@@ -168,6 +168,12 @@ namespace scfa::remote::net
      * that doesn't know it ignores it, as any unknown kind.
      */
     SaveVote = 24,
+    /**
+     * Player to server, reliable: the player ends their game (the menu's End Game, `SessionEndGame`). The server sends
+     * them the score history their score screen waits for, then lets them go as one who leaves. A server that doesn't
+     * know it ignores it.
+     */
+    EndingGame = 25,
   };
 
   /** What became of a player's command. */
@@ -597,7 +603,7 @@ namespace scfa::remote::net
     std::uint64_t mTestDelayUs = 0; // issue #529, tests only: the held datagrams' delay and its jitter
     std::uint64_t mTestJitterUs = 0;
     std::multimap<std::uint64_t, std::vector<std::uint8_t>> mTestHeld; // by when they are let in
-    std::vector<std::vector<std::uint8_t>> mHeld; // sent while a new session starts
+    std::vector<std::vector<std::uint8_t>> mHeld;                      // sent while a new session starts
     std::uint64_t mReliableSends = 0;
     std::deque<std::pair<std::vector<std::uint8_t>, std::uint64_t>> mReady; // whole and decoded, with when
     std::uint64_t mLastReadyUs = 0;

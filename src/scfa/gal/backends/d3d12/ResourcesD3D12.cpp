@@ -505,7 +505,7 @@ namespace scfa::gal
 
     if (
       HasFlag(mLockFlags, MohoD3DLockFlags::NoOverwrite) && mChunkCpu != nullptr &&
-      mChunkSerial == device.RecordingSerial()
+      mChunkSerial == device.RecordingSerial() && mLockOffset + mLockSize <= mChunkBytes
     ) {
       // The caller promises not to touch what earlier draws read.
       std::memcpy(mChunkCpu + mLockOffset, mShadow.data() + mLockOffset, mLockSize);
@@ -517,15 +517,20 @@ namespace scfa::gal
     // engine reads past what it wrote - the vision pass draws its total
     // circle count from every ring batch - and fresh upload memory there
     // drew garbage vision volumes into the minimap fog.
-    const d3d12::UploadAllocation chunk = device.AllocateUpload(mByteWidth, 256U);
-    if (mLockedRangeOnly && gLockedRangeOnly) {
+    // Added in our engine implementation: a discard of a buffer whose draws read only the locked range takes only that
+    // much (as BufferStorageVulkan): the prim batcher's 0x8000-vertex buffer is discarded at every interface flush.
+    const bool rangeOnly = mLockedRangeOnly && gLockedRangeOnly;
+    const std::uint32_t chunkBytes =
+      (rangeOnly && HasFlag(mLockFlags, MohoD3DLockFlags::Discard)) ? mLockOffset + mLockSize : mByteWidth;
+    const d3d12::UploadAllocation chunk = device.AllocateUpload(chunkBytes, 256U);
+    if (rangeOnly) {
       std::memcpy(chunk.cpu + mLockOffset, mShadow.data() + mLockOffset, mLockSize);
     } else {
       // Changed in our engine implementation (ren_CopyWrittenOnly): a marked buffer's draws read only what was written
       // since its last discard.
       std::memcpy(chunk.cpu, mShadow.data(), WrittenCopyBytes());
     }
-    TakeChunk(device, chunk);
+    TakeChunk(device, chunk, chunkBytes);
   }
 
   std::uint32_t BufferStorageD3D12::WrittenCopyBytes() const noexcept
@@ -535,9 +540,11 @@ namespace scfa::gal
 
   void BufferStorageD3D12::TakeChunk(
     DeviceD3D12& device,
-    const d3d12::UploadAllocation& chunk
+    const d3d12::UploadAllocation& chunk,
+    const std::uint32_t bytes
   )
   {
+    mChunkBytes = bytes;
     mChunk = chunk.gpu;
     mChunkCpu = chunk.cpu;
     mChunkResource = chunk.resource;
@@ -558,7 +565,7 @@ namespace scfa::gal
       // The copy a previous submission read may be recycled; take a fresh one.
       const d3d12::UploadAllocation chunk = device.AllocateUpload(mByteWidth, 256U);
       std::memcpy(chunk.cpu, mShadow.data(), WrittenCopyBytes()); // ren_CopyWrittenOnly
-      TakeChunk(device, chunk);
+      TakeChunk(device, chunk, mByteWidth);
     }
     return mChunk;
   }

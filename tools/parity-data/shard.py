@@ -37,6 +37,7 @@ time played of all, speedup over all slots and time left, then each running repl
 done, game and wall time, speedup and time left.
 """
 import argparse
+import gzip
 import json
 import os
 import re
@@ -99,6 +100,60 @@ def link_tree(src, dst):
 # --perf: the sim's full Lua collection runs every 70 beats; headless with SCFA_LUAGC_TIMING=1 logs each one.
 GC_PERIOD = 70
 GC_TIMING_RE = re.compile(r"\[LUAGC-T\] n=\d+ nblocks=\d+ mark=([\d.]+) sweep=([\d.]+) final=([\d.]+) ")
+
+
+GC_HEAP_RE = re.compile(r"\[LUAGC-T\] n=\d+ nblocks=(\d+) mark=([\d.]+) sweep=([\d.]+) final=([\d.]+) ")
+MASS_MARKER_RE = re.compile(r"\['type'\]\s*=\s*STRING\(\s*'Mass'\s*\)")
+
+
+def mass_points(map_dir):
+    """--load-trace: the mass points of the map in map_dir (its *_save.lua markers), or None."""
+    if not map_dir or not os.path.isdir(map_dir):
+        return None
+    for name in os.listdir(map_dir):
+        if name.lower().endswith("_save.lua"):
+            try:
+                with open(os.path.join(map_dir, name), encoding="latin1", errors="replace") as f:
+                    return len(MASS_MARKER_RE.findall(f.read()))
+            except OSError:
+                return None
+    return None
+
+
+def write_series(game, folder):
+    """--load-trace (issue #779): one gzipped JSON file per replay in folder, with every beat's time (us), the
+    load trace's records (load every 10 beats, collections, dispatch times), each logged collection (heap
+    blocks, mark, sweep and final ms) and the game's lobby settings. tools/simspeed reads it."""
+    def lines(path):
+        try:
+            with open(path, encoding="latin1", errors="replace") as f:
+                return f.read().splitlines()
+        except OSError:
+            return []
+    series = {"id": game["item"]["id"], "players": game["item"]["players"], "map": game["info"]["map"],
+              "m28": game["info"]["m28"], "game": game["info"].get("game") or {}, "mass": game.get("mass"),
+              "cpu": cpu_model(), "beat_us": [], "load": [], "collections": [], "dispatch": [], "gc": []}
+    for line in lines(game["ticks"]):
+        try:
+            series["beat_us"].append(float(line))
+        except ValueError:
+            pass
+    for line in lines(game["load_trace"]):
+        parts = line.split()
+        if parts and parts[0] == "L" and len(parts) == 7:
+            series["load"].append([int(v) for v in parts[1:]])
+        elif parts and parts[0] == "C" and len(parts) == 4:
+            series["collections"].append([int(v) for v in parts[1:]])
+        elif parts and parts[0] == "D" and len(parts) in (4, 6):
+            series["dispatch"].append([int(parts[1]), int(parts[2]), float(parts[3])] +
+                                      ([int(parts[4]), int(parts[5])] if len(parts) == 6 else []))
+    for line in lines(game["log"]):
+        m = GC_HEAP_RE.search(line)
+        if m:
+            series["gc"].append([int(m.group(1))] + [float(v) for v in m.groups()[1:]])
+    os.makedirs(folder, exist_ok=True)
+    with gzip.open(os.path.join(folder, "%d.json.gz" % series["id"]), "wt", encoding="utf-8") as f:
+        json.dump(series, f, separators=(",", ":"))
 
 
 def sample_proc(pid, stats):
@@ -263,6 +318,7 @@ class Shard:
         folder = self.map_folder(info["map"])
         if folder:
             link_tree(folder, os.path.join(run, "vault", "maps", info["map"]))
+        mass = mass_points(folder or find_folder(self.retail_maps, info["map"])) if self.args.load_trace else None
         if info["m28"]:
             mod = self.m28_folder(info["m28"])
             if not mod:
@@ -279,7 +335,7 @@ class Shard:
         with open(init, "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
         return {"item": item, "info": info, "run": run, "scfa": scfa, "init": init,
-                "downloaded": downloaded}, None
+                "downloaded": downloaded, "mass": mass}, None
 
     # -------------------------------------------------------------------------- playing
     def launch(self, prepared):
@@ -305,6 +361,9 @@ class Shard:
             game["proc_stats"] = {}
             game["rusage0"] = resource.getrusage(resource.RUSAGE_CHILDREN)  # one replay at a time: the delta is its own
             cmd += ["--tick-times", game["ticks"]]
+            if self.args.load_trace:
+                game["load_trace"] = os.path.join(run, "load.txt")
+                cmd += ["--load-trace", game["load_trace"]]
             env = dict(os.environ, SCFA_LUAGC_TIMING="1")
         with open(game["out"], "wb") as out:
             game["proc"] = subprocess.Popen(cmd, cwd=run, stdout=out, stderr=subprocess.STDOUT,
@@ -417,6 +476,8 @@ class Shard:
             "oracle": game["oracle"], "spy": game["spy"],
             "perf": perf_summary(game) if self.args.perf else None,
         }, game)
+        if self.args.perf and self.args.load_trace and verdict == "pass":
+            write_series(game, os.path.join(self.args.out, "series"))
         self.running.remove(game)
         os.remove(game["init"])
         shutil.rmtree(game["run"], ignore_errors=True)
@@ -535,12 +596,17 @@ def main():
                         help="play through the view bench with Lua routing and the spy; a key or id outside its "
                              "audience, a raw renumbered id, an undecoded view or a guard flag is the verdict spy")
     parser.add_argument("--delay", type=float, default=1.0, help="seconds between requests to FAF")
+    parser.add_argument("--load-trace", action="store_true",
+                        help="with --perf: headless --load-trace too, and each passing replay's series in <out>/series "
+                             "(issue #779, tools/simspeed)")
     parser.add_argument("--perf", action="store_true",
                         help="one replay at a time, timed: each result gets `perf` (beat times, collections, CPU, memory)")
     args = parser.parse_args()
     args.pack = os.path.abspath(args.pack)
     args.work = os.path.abspath(args.work)
     args.headless = os.path.abspath(args.headless)
+    if args.load_trace and not args.perf:
+        raise SystemExit("--load-trace goes with --perf")
     if args.perf:
         if args.oracle_check or args.spy_check:
             raise SystemExit("--perf times plain replays: not with --oracle-check or --spy-check")

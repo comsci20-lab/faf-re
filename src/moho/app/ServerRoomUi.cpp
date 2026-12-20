@@ -316,6 +316,12 @@ namespace
     } else {
       state->GetGlobals().SetNil("ServerLobbyControl");
     }
+    // The lobby hook keeps the host's sim mods only on a server that plays them.
+    if ((signal.flags & scfa::remote::net::kLobbySignalSimMods) != 0) {
+      state->GetGlobals().SetBoolean("ServerLobbySimMods", true);
+    } else {
+      state->GetGlobals().SetNil("ServerLobbySimMods");
+    }
     constexpr const char* kOnlineProviderModule = "/lua/multiplayer/onlineprovider.lua";
     const LuaPlus::LuaObject provider = moho::SCR_Import(state, scfa::StrArg(kOnlineProviderModule));
     if (!provider.IsTable()) {
@@ -324,16 +330,26 @@ namespace
     LuaPlus::LuaObject createLobby = provider["CreateLobby"];
     LuaPlus::LuaFunction<LuaPlus::LuaObject> createLobbyFn(createLobby);
     const std::string uidText = std::to_string(scfa::remote::ServerSessionUid());
+    // In a player-hosted lobby the player goes by their own name, as the launcher they signed in with knows it: the
+    // server's is the seat's ("Player 2") when they took a free one. The host's launch carries it to the game. An
+    // organiser's match names its players itself.
+    std::string name = signal.name;
+    if (
+      const std::string own = scfa::remote::ServerSessionPlayerName();
+      !own.empty() && (signal.flags & scfa::remote::net::kLobbySignalOrganised) == 0
+    ) {
+      name = own;
+    }
     // No NAT-traversal object: `InternalCreateLobby` takes the session's relay connector (CMatchLobby.cpp).
     mLobby = new LuaPlus::LuaObject(createLobbyFn.Call_UDP(
       (signal.flags & scfa::remote::net::kLobbySignalAutoLobby) != 0,
       0,
-      fa::string(signal.name.c_str()),
+      fa::string(name.c_str()),
       uidText.c_str(),
       nullptr,
       1
     ));
-    scfa::Logf("SERVER LOBBY: lobby made for \"%s\" (uid %s).", signal.name.c_str(), uidText.c_str());
+    scfa::Logf("SERVER LOBBY: lobby made for \"%s\" (uid %s).", name.c_str(), uidText.c_str());
     if (!std::exchange(mLobbyToldLauncher, true)) {
       TellLauncher("GameState", {"Lobby"});
     }
@@ -561,6 +577,7 @@ void moho::SERVERROOM_End()
   if (LuaPlus::LuaState* const state = USER_GetLuaState()) {
     state->GetGlobals().SetNil("ServerLobbySession");
     state->GetGlobals().SetNil("ServerLobbyControl");
+    state->GetGlobals().SetNil("ServerLobbySimMods");
   }
   scfa::remote::EndServerSession();
   scfa::Logf("SERVER LOBBY: the server session is over.");

@@ -51,9 +51,15 @@ namespace scfa::gal
     {
       return mByteWidth;
     }
+    /** A streamed buffer's mapping (GpuBufferDesc::cpuStreamed), null for the rest. */
+    [[nodiscard]] std::uint8_t* Mapped() const noexcept
+    {
+      return mMapped;
+    }
 
   private:
     d3d12::TrackedResource mResource;
+    std::uint8_t* mMapped = nullptr;
     D3D12_CPU_DESCRIPTOR_HANDLE mShaderView{};
     D3D12_CPU_DESCRIPTOR_HANDLE mWriteView{};
     std::uint64_t mByteWidth = 0U;

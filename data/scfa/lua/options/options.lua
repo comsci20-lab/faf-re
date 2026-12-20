@@ -903,8 +903,8 @@ do
     end
 end
 
--- Updated UI visuals (/scfa/modules/lua/ui/remaster/remaster.lua): the in-game interface in the remastered look.
--- Off, In replays (the default) or On; switched during a game or a replay, the interface is laid out again at once.
+-- Remastered UI look (/scfa/modules/lua/ui/remaster/remaster.lua): the in-game interface in the remastered look.
+-- Off (the default), In replays or On; switched during a game or a replay, the interface is laid out again at once.
 -- After "Use Factional UI Skin", which also changes how the interface looks.
 do
     for _, tab in options do
@@ -918,10 +918,10 @@ do
             end
             if at then
                 table.insert(items, at + 1, {
-                    title = "Updated UI visuals",
+                    title = "Remastered UI look",
                     key = 'scfa_ui_remaster',
                     type = 'toggle',
-                    default = 'replay',
+                    default = false,
                     set = function(key, value, startup)
                         import('/scfa/modules/lua/ui/remaster/remaster.lua').OnChosen(value, startup)
                     end,
@@ -940,7 +940,8 @@ do
 end
 
 -- Target priority (/scfa/modules/lua/ui/game/prioglass.lua): the Advanced target priorities mod's panel built in, beside
--- the fire-state choices, with the selection's priority on the orders panel. On by default; after Updated UI visuals.
+-- the fire-state choices, with the selection's priority on the orders panel. Auto by default, which is on except in a
+-- game FAF's client started (/scfa/modules/lua/ui/fafstart.lua); after Remastered UI look.
 do
     for _, tab in options do
         local items = type(tab) == 'table' and tab.items
@@ -956,7 +957,7 @@ do
                     title = "Target priority panel",
                     key = 'scfa_target_priority',
                     type = 'toggle',
-                    default = true,
+                    default = 'auto',
                     set = function(key, value, startup)
                         if not startup then
                             local Orders = import('/lua/ui/game/orders.lua')
@@ -968,6 +969,40 @@ do
                     custom = {
                         states = {
                             { text = "<LOC _Off>", key = false },
+                            { text = "Auto", key = 'auto' },
+                            { text = "<LOC _On>", key = true },
+                        },
+                    },
+                })
+                break
+            end
+        end
+    end
+end
+
+-- Launcher-style menus (/scfa/lua/ui/game/tabs.lua, /scfa/lua/ui/lobby/changelog/changelogdialog.lua): the game's menu
+-- and the lobby's patch notes in the launcher's look instead of FAF's. Auto by default, which is on except in a game
+-- FAF's client started (/scfa/modules/lua/ui/fafstart.lua); after the target priority panel.
+do
+    for _, tab in options do
+        local items = type(tab) == 'table' and tab.items
+        if items and not HasOptionKey(items, 'scfa_launcher_menus') then
+            local at = nil
+            for index, item in items do
+                if item.key == 'scfa_target_priority' then
+                    at = index
+                end
+            end
+            if at then
+                table.insert(items, at + 1, {
+                    title = "Launcher-style menus",
+                    key = 'scfa_launcher_menus',
+                    type = 'toggle',
+                    default = 'auto',
+                    custom = {
+                        states = {
+                            { text = "<LOC _Off>", key = false },
+                            { text = "Auto", key = 'auto' },
                             { text = "<LOC _On>", key = true },
                         },
                     },
@@ -1351,5 +1386,22 @@ do
                 table.remove(items, index)
             end
         end
+    end
+end
+
+-- Added in our engine implementation (issue #712): saved old defaults of the engine's opt-in options become the new
+-- ones once per profile (/scfa/modules/lua/ui/fafstart.lua, MigrateSavedDefaults). Here for readers of the profile
+-- before any GetCurrent; the hook of optionslogic.lua's GetCurrent does it again on the table GetCurrent saves.
+do
+    local ok, why = pcall(function()
+        local Prefs = import('/lua/user/prefs.lua')
+        local saved = Prefs.GetFromCurrentProfile('options')
+        if import('/scfa/modules/lua/ui/fafstart.lua').MigrateSavedDefaults(saved) then
+            Prefs.SetToCurrentProfile('options', saved)
+            SavePreferences()
+        end
+    end)
+    if not ok then
+        WARN('scfa-re options: the saved defaults were not updated: ' .. tostring(why))
     end
 end

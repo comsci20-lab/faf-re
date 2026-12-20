@@ -16,7 +16,7 @@
 -- FAF's Lua may carry these rows itself (issue #327): its disconnect.lua then defines its
 -- own GetSessionClients in this module, and this block steps aside.
 
--- Updated UI visuals (Options > Interface): the design's Connectivity dialog (connglass.lua) in place of FAF's, with
+-- Remastered UI look (Options > Interface): the design's Connectivity dialog (connglass.lua) in place of FAF's, with
 -- FAF's rules for when it opens and ejects. The rejoin rows below wrap this Update as they wrap FAF's.
 do
     local fafUpdate = Update

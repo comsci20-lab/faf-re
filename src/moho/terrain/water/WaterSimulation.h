@@ -123,6 +123,13 @@ namespace moho::water
   // Whether the water effect should be patched (the option is on).
   bool SimWanted();
 
+  // The water effect was built while the patch was `wanted` (SimWanted), whether or not it applied.
+  void SetSimPatchBuilt(bool wanted);
+
+  // Rebuilds the water effect when ren_WaterSim no longer matches the effect that was built, outside a game (Off draws
+  // the shipped water from the next map on). True when it did; the caller makes the terrain again.
+  bool ApplySimPatchLive();
+
   // Frees the GPU resources (a device reset, shutdown).
   void ReleaseWaterSimulation();
 } // namespace moho::water

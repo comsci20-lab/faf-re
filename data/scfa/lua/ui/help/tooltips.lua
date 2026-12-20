@@ -63,6 +63,10 @@ do
     Tooltips.options_graphics_adapter = OwnHelp('graphics_adapter', "Graphics card")
     Tooltips.options_secondary_adapter = OwnHelp('secondary_adapter', "<LOC OPTIONS_0147>Secondary Adapter")
     Tooltips.options_selectedlanguage = OwnHelp('selectedlanguage', "<LOC OPTIONS_0007>Language selection")
+    -- Added in our engine implementation (issue #712): the engine's interface options, Auto among them.
+    Tooltips.options_scfa_ui_remaster = OwnHelp('scfa_ui_remaster', "Remastered UI look")
+    Tooltips.options_scfa_target_priority = OwnHelp('scfa_target_priority', "Target priority panel")
+    Tooltips.options_scfa_launcher_menus = OwnHelp('scfa_launcher_menus', "Launcher-style menus")
     Tooltips.options_menu_scale = {
         title = "Pre-game menu scale",
         description = "Resizes the game browser, menus and lobby. Text follows this size by default.",

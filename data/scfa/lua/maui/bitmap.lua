@@ -1,5 +1,5 @@
 
--- Updated UI visuals (Options > Interface): a battle panel's plate texture is drawn as a vector picture from the
+-- Remastered UI look (Options > Interface): a battle panel's plate texture is drawn as a vector picture from the
 -- design while the option is on (/scfa/modules/lua/ui/remaster/chrome.lua); the bitmap gets a clear texture of the
 -- same size in its place, so the game's layout is unchanged. Only the interface's textures (/textures/ui/) are looked
 -- at.

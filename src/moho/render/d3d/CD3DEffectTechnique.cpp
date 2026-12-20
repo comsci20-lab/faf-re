@@ -1797,6 +1797,14 @@ technique EditorMeshFill
         scfa::gal::UsesD3D10EffectDialect(deviceContext->mDeviceType)
       ) {
         const bool wantsSim = water::SimWanted();
+        // The options are applied after this first build: the frame rebuilds the effect when they don't match. A
+        // background compile of the lights' live switch builds a copy that is thrown away: it records nothing.
+        if (!lights::OnWarmupThread()) {
+          water::SetSimPatchBuilt(wantsSim);
+          if (!wantsSim) {
+            water::SetOceanPatched(false, false); // the ocean needs the simulation's patch
+          }
+        }
         const bool wantsFilter = water::EffectPatchWanted(deviceContext->mDeviceType);
         // Dynamic Lights: the water is lit by the light field (glints, scatter). First of the chain: the light patch
         // anchors on lines the other three leave alone, and their anchors are untouched by it.
@@ -1851,7 +1859,9 @@ technique EditorMeshFill
                 scfa::Warnf("Water: %s not patched with the ocean: %s", effectBaseName.c_str(), ocean.error.c_str());
               }
             }
-            water::SetOceanPatched(wantsOcean, oceanPatched);
+            if (!lights::OnWarmupThread()) {
+              water::SetOceanPatched(wantsOcean, oceanPatched);
+            }
           }
           if (wantsRivers) {
             std::string rivered = text;

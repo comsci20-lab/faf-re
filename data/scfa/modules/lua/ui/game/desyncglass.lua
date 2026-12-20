@@ -1,4 +1,4 @@
--- Updated UI visuals (Options > Interface): the desync dialog as the design draws it (dialogs.js desync()). In a game
+-- Remastered UI look (Options > Interface): the desync dialog as the design draws it (dialogs.js desync()). In a game
 -- the players' games went apart and the match will likely end; in a replay the playback no longer follows the match,
 -- and Go Back returns to half a minute before it. Under a plain line of what happened: whose game went apart, at
 -- which beat, the replay's ID and a Copy for a report. FAF's dialog (/lua/ui/dialogs/desync.lua) opens it.

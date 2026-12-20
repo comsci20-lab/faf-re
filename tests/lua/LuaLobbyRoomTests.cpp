@@ -204,4 +204,113 @@ namespace
     EXPECT_EQ(Str("return table.concat(painted, ',')"), "2,2,3,3");
     EXPECT_EQ(Str("return table.concat(fafSaw, ',')"), "2enter,3enter,2exit,3exit");
   }
+
+  TEST_F(
+    LuaLobbyRoom,
+    PlaceRowsWithoutSlotsDoesNotReadAreaHeight
+  )
+  {
+    Run(R"(
+      local Room
+      for i = 1, 100 do
+        local name, value = debug.getupvalue(Create, i)
+        if name == 'LobbyView' then Room = value end
+      end
+      local function MakeRow()
+        local row = {}
+        row.Top = { Set = function(self, v) row.topFn = v end }
+        return row
+      end
+      local rows = { MakeRow(), MakeRow(), MakeRow() }
+      room = setmetatable({
+        rowsArea = {
+          Top = function() return 100 end,
+          Height = function() error('circular dependency') end,
+        },
+        rowPitch = 40,
+        slotsShown = 2,
+        rows = rows,
+      }, Room)
+      room:PlaceRows()
+      function RowState(i)
+        return tostring(rows[i].topFn()) .. ':' .. tostring(rows[i].visible)
+      end
+    )");
+    EXPECT_EQ(Str("return RowState(1)"), "100:true");
+    EXPECT_EQ(Str("return RowState(2)"), "140:true");
+    EXPECT_EQ(Str("return RowState(3)"), "180:false");
+  }
+
+  TEST_F(
+    LuaLobbyRoom,
+    PaintChatUpdatesChatContentTopOnFractionalScroll
+  )
+  {
+    Run(kChat);
+    Run(R"(
+      local function Cell()
+        return { Left = { Set = function() end }, GetStringAdvance = function(self, text) return 2 * string.len(text) end }
+      end
+      rows[4] = { name = Cell(), text = Cell() }
+      room.chatHistory = { Top = function() return 200 end }
+      room.chatContent = {
+        Top = { Set = function(self, fn) room.contentTopFn = fn end },
+        SetShift = function(self, px) self.Top:Set(function() return room.chatHistory.Top() - px end) end
+      }
+      for i = 1, 9 do room:AddChat(nil, 'line ' .. i) end
+      room.chatBack = 1.25
+      room:PaintChat()
+      function ChatShiftState()
+        return tostring(room.chatScrollShift) .. ':' .. tostring(room.contentTopFn()) .. ':' .. Lines()
+      end
+    )");
+    EXPECT_EQ(Str("return ChatShiftState()"), "14:186:line 5|line 6|line 7|line 8");
+  }
+
+  TEST_F(
+    LuaLobbyRoom,
+    PlaceRowsWithRowsContentShiftsContainerWithoutRewritingRowTop
+  )
+  {
+    Run(R"(
+      local Room
+      for i = 1, 100 do
+        local name, value = debug.getupvalue(Create, i)
+        if name == 'LobbyView' then Room = value end
+      end
+      local function MakeRow()
+        local row = { topSetCount = 0 }
+        row.Top = { Set = function(self, v) row.topSetCount = row.topSetCount + 1 end }
+        function row:Height() return 37 end
+        return row
+      end
+      local rows = { MakeRow(), MakeRow(), MakeRow(), MakeRow() }
+      local shiftCalls = {}
+      local markUpdates = 0
+      room = setmetatable({
+        rowsArea = {
+          Top = function() return 100 end,
+          Height = function() return 70 end,
+        },
+        rowsContent = {
+          SetShift = function(self, px) table.insert(shiftCalls, px) end,
+        },
+        slots = {
+          top = 1.5,
+          mark = { Update = function() markUpdates = markUpdates + 1 end },
+        },
+        rowPitch = 40,
+        slotsShown = 2,
+        rows = rows,
+      }, Room)
+      room:PlaceRows()
+      function State()
+        return tostring(shiftCalls[1]) .. ':' .. tostring(markUpdates) .. ':' ..
+          tostring(rows[1].topSetCount) .. ':' ..
+          tostring(rows[1].visible) .. ',' .. tostring(rows[2].visible) .. ',' ..
+          tostring(rows[3].visible) .. ',' .. tostring(rows[4].visible)
+      end
+    )");
+    EXPECT_EQ(Str("return State()"), "20:1:0:true,true,true,false");
+  }
 } // namespace

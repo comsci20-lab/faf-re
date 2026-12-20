@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "CD3DPrimBatcher.h"
 
+#include "moho/render/d3d/PrimClip.h"
 #include "moho/render/font/MsdfTextGpuRenderer.h"
 #include "scfa/gal/RenderProfiler.h"
 
@@ -28,6 +29,7 @@
 #include "moho/render/d3d/ShaderVar.h"
 #include "moho/render/textures/CD3DBatchTexture.h"
 #include "moho/render/textures/CD3DDynamicTextureSheet.h"
+#include "moho/console/CConCommand.h"
 #include "moho/misc/ID3DDeviceResources.h"
 #include "moho/sim/STIMap.h"
 #include "moho/ui/CUIManager.h"
@@ -35,8 +37,21 @@
 
 namespace moho
 {
+  // Added in our engine implementation: small uncompressed pictures (the interface's SVG art) share one 32-bit atlas
+  // instead of each binding a sheet of its own, which ended the batch at every picture.
+  bool ren_UiRgbaAtlas = true;
+
   namespace
   {
+    TConVar<bool> gTConVar_ren_UiRgbaAtlas(
+      "ren_UiRgbaAtlas",
+      "Small uncompressed interface pictures share one 32-bit atlas, so they draw in one batch (1, the default), or "
+      "each binds its own sheet (0). Read at each picture.",
+      &ren_UiRgbaAtlas
+    );
+    constexpr std::int32_t kRgbaAtlasSize = 1024;
+    constexpr std::uint32_t kRgbaAtlasMaxTexels = 128; // larger pictures keep their own sheet
+
     // SCFA_GPU_PROFILE: why a prim batcher flush was requested (the rest are explicit Flush() calls).
     enum class FlushReason : std::uint8_t
     {
@@ -315,6 +330,53 @@ namespace moho
    * Callers call `handle.reset()`.
    */
 
+  bool CD3DPrimBatcher::UseRgbaAtlas(
+    const std::shared_ptr<CD3DBatchTexture>& texture
+  )
+  {
+    const std::uint32_t texelsX = texture->mPixelWidth != 0u ? texture->mPixelWidth : texture->mWidth;
+    const std::uint32_t texelsY = texture->mPixelHeight != 0u ? texture->mPixelHeight : texture->mHeight;
+    if (texelsX > kRgbaAtlasMaxTexels || texelsY > kRgbaAtlasMaxTexels) {
+      return false;
+    }
+    if (!mRgbaAtlas) {
+      mRgbaAtlas = std::make_shared<CD3DTextureBatcher>(kRgbaAtlasSize, kRgbaAtlasSize, true);
+    }
+    CD3DTextureBatcher& atlas = *mRgbaAtlas;
+    if (!atlas.mDynTexSheet) {
+      return false; // no sheet (no device yet): the picture's own sheet
+    }
+    const bool bound = mDynamicTexSheet == atlas.mDynTexSheet;
+    if (!mVertices.empty() && !bound) {
+      ProfileFlushReason(FlushReason::Texture);
+      SCFA_PROFILE_COUNT("prim.flush.texture.torgba", 1);
+      Flush();
+    }
+    const scfa::Rect2f* uvRect = atlas.AddTexture(texture);
+    if (uvRect == nullptr) {
+      // full: what is queued reads the atlas as it is, so it goes out before the atlas starts over (the instanced
+      // list's quads too)
+      MSDF_FlushPendingText();
+      if (!mVertices.empty()) {
+        ProfileFlushReason(FlushReason::AtlasFull);
+        Flush();
+      }
+      atlas.Reset();
+      uvRect = atlas.AddTexture(texture);
+      if (uvRect == nullptr) {
+        return false;
+      }
+    }
+    SCFA_PROFILE_COUNT("prim.rgbaatlas", 1);
+    mTexture.reset();
+    mDynamicTexSheet = atlas.mDynTexSheet;
+    mP2x = uvRect->x0;
+    mP2y = uvRect->z0;
+    mP1x = uvRect->x1 - uvRect->x0;
+    mP1y = uvRect->z1 - uvRect->z0;
+    return true;
+  }
+
   /**
    * Switches between direct-texture and atlas-texture paths, flushing queued
    * primitives on mode changes and updating UV scale/border lanes.
@@ -331,9 +393,14 @@ namespace moho
     const bool useDirectTexture =
       texture->mUncompressed || texture->mWidth >= atlasHalfWidth || texture->mHeight >= atlasHalfHeight;
 
+    if (texture->mUncompressed && ren_UiRgbaAtlas && UseRgbaAtlas(texture)) {
+      return;
+    }
+
     if (useDirectTexture) {
       if (!runtime->mVertices.empty() && runtime->mTexture.get() != texture.get()) {
         ProfileFlushReason(FlushReason::Texture);
+        SCFA_PROFILE_COUNT("prim.flush.texture.direct", 1);
         Flush();
       }
 
@@ -354,6 +421,7 @@ namespace moho
 
     if (!runtime->mVertices.empty() && runtime->mDynamicTexSheet) {
       ProfileFlushReason(FlushReason::Texture);
+      SCFA_PROFILE_COUNT("prim.flush.texture.tobc3", 1);
       Flush();
     }
 
@@ -396,6 +464,7 @@ namespace moho
 
     if (!runtime->mVertices.empty() && runtime->mDynamicTexSheet.get() != derivedSheet.get()) {
       ProfileFlushReason(FlushReason::Texture);
+      SCFA_PROFILE_COUNT("prim.flush.texture.sheet", 1);
       Flush();
     }
 
@@ -438,39 +507,85 @@ namespace moho
   {
     auto* const runtime = this;
 
-    // Added in our engine implementation: with nothing queued here and the atlas bound, an
-    // interface quad joins the instanced list, which keeps submission order and is one draw
-    // (MsdfTextGpuRenderer.h).
+    auto ensureCapacity = [&](const std::uint32_t neededVerts, const std::uint32_t neededPrims) {
+      if (!runtime->mVertices.empty()) {
+        const std::uint32_t vertexCount = static_cast<std::uint32_t>(runtime->mVertices.size());
+        const std::uint32_t primitiveCount = static_cast<std::uint32_t>(runtime->mPrimitives.size());
+        if (
+          runtime->mMode != static_cast<std::uint32_t>(kTriangleListPrimitiveType) ||
+          (vertexCount + neededVerts) > kPrimQueueCapacity || (primitiveCount + neededPrims) > kPrimQueueCapacity
+        ) {
+          ProfileFlushReason(
+            (runtime->mMode != static_cast<std::uint32_t>(kTriangleListPrimitiveType)) ? FlushReason::Mode
+                                                                                       : FlushReason::QueueFull
+          );
+          Flush();
+        }
+      }
+      runtime->mMode = static_cast<std::uint32_t>(kTriangleListPrimitiveType);
+    };
+
+    // UI draws under `SetToViewport` (pixel ortho projection) and `BuildTransformedVertex` only remaps atlas
+    // UVs (`mU`/`mV`), so vertex X/Y stay in UI pixels matching `CMauiControl::ComputeEffectiveClipRect`.
+    Vertex clippedTl{};
+    Vertex clippedTr{};
+    Vertex clippedBr{};
+    Vertex clippedBl{};
+    const Vertex* quadTl = &topLeft;
+    const Vertex* quadTr = &topRight;
+    const Vertex* quadBr = &bottomRight;
+    const Vertex* quadBl = &bottomLeft;
+    if (runtime->mHasClipRect) {
+      if (!IsAxisAlignedQuad(topLeft, topRight, bottomRight, bottomLeft)) {
+        std::array<Vertex, 8> clippedPoly{};
+        const std::size_t polyCount =
+          ClipConvexQuad(topLeft, topRight, bottomRight, bottomLeft, runtime->mClipRect, clippedPoly);
+        if (polyCount < 3uz) {
+          return;
+        }
+        const std::uint32_t triCount = static_cast<std::uint32_t>(polyCount - 2uz);
+        ensureCapacity(static_cast<std::uint32_t>(polyCount), triCount * 3u);
+        const std::uint16_t baseVertexIndex = static_cast<std::uint16_t>(runtime->mVertices.size());
+        for (std::size_t i = 0uz; i < polyCount; ++i) {
+          runtime->mVertices.push_back(BuildTransformedVertex(*runtime, clippedPoly[i]));
+        }
+        for (std::uint16_t i = 1u; i + 1u < static_cast<std::uint16_t>(polyCount); ++i) {
+          AppendPrimitiveIndex(*runtime, baseVertexIndex);
+          AppendPrimitiveIndex(*runtime, static_cast<std::uint16_t>(baseVertexIndex + i));
+          AppendPrimitiveIndex(*runtime, static_cast<std::uint16_t>(baseVertexIndex + i + 1u));
+        }
+        return;
+      }
+      clippedTl = topLeft;
+      clippedTr = topRight;
+      clippedBr = bottomRight;
+      clippedBl = bottomLeft;
+      if (!ClipAxisAlignedQuad(clippedTl, clippedTr, clippedBr, clippedBl, runtime->mClipRect, true)) {
+        return;
+      }
+      quadTl = &clippedTl;
+      quadTr = &clippedTr;
+      quadBr = &clippedBr;
+      quadBl = &clippedBl;
+    }
+
+    // Added in our engine implementation: with nothing queued here and an atlas bound (BC3, or the uncompressed
+    // pictures' one), an interface quad joins the instanced list, which keeps submission order and is one draw.
     if (
-      runtime->mVertices.empty() && !runtime->mDynamicTexSheet &&
-      MsdfTextGpuRenderer::Get().QueueImageQuad(*runtime, topLeft, topRight, bottomRight, bottomLeft)
+      runtime->mVertices.empty() &&
+      MsdfTextGpuRenderer::Get().QueueImageQuad(*runtime, *quadTl, *quadTr, *quadBr, *quadBl)
     ) {
       return;
     }
 
-    if (!runtime->mVertices.empty()) {
-      const std::uint32_t vertexCount = static_cast<std::uint32_t>(runtime->mVertices.size());
-      const std::uint32_t primitiveCount = static_cast<std::uint32_t>(runtime->mPrimitives.size());
-      if (
-        runtime->mMode != static_cast<std::uint32_t>(kTriangleListPrimitiveType) ||
-        (vertexCount + 4u) > kPrimQueueCapacity || (primitiveCount + 6u) > kPrimQueueCapacity
-      ) {
-        ProfileFlushReason(
-          (runtime->mMode != static_cast<std::uint32_t>(kTriangleListPrimitiveType)) ? FlushReason::Mode
-                                                                                     : FlushReason::QueueFull
-        );
-        Flush();
-      }
-    }
-
-    runtime->mMode = static_cast<std::uint32_t>(kTriangleListPrimitiveType);
+    ensureCapacity(4u, 6u);
 
     const std::uint16_t baseVertexIndex = static_cast<std::uint16_t>(runtime->mVertices.size());
 
-    runtime->mVertices.push_back(BuildTransformedVertex(*runtime, topLeft));
-    runtime->mVertices.push_back(BuildTransformedVertex(*runtime, topRight));
-    runtime->mVertices.push_back(BuildTransformedVertex(*runtime, bottomRight));
-    runtime->mVertices.push_back(BuildTransformedVertex(*runtime, bottomLeft));
+    runtime->mVertices.push_back(BuildTransformedVertex(*runtime, *quadTl));
+    runtime->mVertices.push_back(BuildTransformedVertex(*runtime, *quadTr));
+    runtime->mVertices.push_back(BuildTransformedVertex(*runtime, *quadBr));
+    runtime->mVertices.push_back(BuildTransformedVertex(*runtime, *quadBl));
 
     AppendPrimitiveIndex(*runtime, baseVertexIndex);
     AppendPrimitiveIndex(*runtime, static_cast<std::uint16_t>(baseVertexIndex + 1u));
@@ -505,6 +620,20 @@ namespace moho
   )
   {
     auto* const runtime = this;
+    if (runtime->mHasClipRect) {
+      // Clipping turns the bulk block into per-quad `DrawQuad` calls so each screen quad clips cleanly.
+      for (std::size_t i = 0; i < quadCount; ++i) {
+        const ScreenQuad& quad = quads[i];
+        DrawQuad(
+          {quad.mLeft, quad.mTop, 0.0f},
+          {quad.mRight, quad.mTop, 0.0f},
+          {quad.mRight, quad.mBottom, 0.0f},
+          {quad.mLeft, quad.mBottom, 0.0f},
+          quad.mColor
+        );
+      }
+      return;
+    }
     std::size_t done = 0;
     while (done < quadCount) {
       // `DrawQuad`'s flush test, run once per block: each block ends where the next single-quad
@@ -624,6 +753,21 @@ namespace moho
   {
     auto* const runtime = this;
 
+    // Matches `LazyVar` UI pixel coordinates directly under `SetToViewport` (`BuildTransformedVertex` only remaps UVs).
+    Vertex clippedStart{};
+    Vertex clippedEnd{};
+    const Vertex* lineStart = &start;
+    const Vertex* lineEnd = &end;
+    if (runtime->mHasClipRect) {
+      clippedStart = start;
+      clippedEnd = end;
+      if (!ClipLineSegment(clippedStart, clippedEnd, runtime->mClipRect)) {
+        return;
+      }
+      lineStart = &clippedStart;
+      lineEnd = &clippedEnd;
+    }
+
     if (!runtime->mVertices.empty()) {
       const std::uint32_t vertexCount = static_cast<std::uint32_t>(runtime->mVertices.size());
       const std::uint32_t primitiveCount = static_cast<std::uint32_t>(runtime->mPrimitives.size());
@@ -643,8 +787,8 @@ namespace moho
 
     const std::uint16_t baseVertexIndex = static_cast<std::uint16_t>(runtime->mVertices.size());
 
-    runtime->mVertices.push_back(BuildTransformedVertex(*runtime, start));
-    runtime->mVertices.push_back(BuildTransformedVertex(*runtime, end));
+    runtime->mVertices.push_back(BuildTransformedVertex(*runtime, *lineStart));
+    runtime->mVertices.push_back(BuildTransformedVertex(*runtime, *lineEnd));
 
     AppendPrimitiveIndex(*runtime, baseVertexIndex);
     AppendPrimitiveIndex(*runtime, static_cast<std::uint16_t>(baseVertexIndex + 1u));
@@ -750,6 +894,9 @@ namespace moho
     }
 
     if (runtime->mDynamicTexSheet) {
+      if (runtime->mRgbaAtlas && runtime->mDynamicTexSheet == runtime->mRgbaAtlas->mDynTexSheet) {
+        (void)runtime->mRgbaAtlas->GetCompositeTexture(); // the pictures added since the last draw
+      }
       shaderVarPrimBatcherTexture1.GetTexture(runtime->mDynamicTexSheet);
     } else {
       (void)runtime->mTextureBatcher->GetCompositeTexture();

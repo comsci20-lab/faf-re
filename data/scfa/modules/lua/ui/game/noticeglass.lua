@@ -1,4 +1,4 @@
--- Updated UI visuals (Options > Interface): what the game announces, as the design draws it (social.js notice(),
+-- Remastered UI look (Options > Interface): what the game announces, as the design draws it (social.js notice(),
 -- resultBanner()). A notice is a glass bar under the top menu with the title between the light's lines and, when
 -- there is one, a line under it; it fades in, stays as long as FAF's announcement would, and fades out. The player's
 -- own result is a banner in the middle with the way to the score, for a few seconds.

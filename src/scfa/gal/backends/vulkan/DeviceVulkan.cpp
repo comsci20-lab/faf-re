@@ -2228,7 +2228,8 @@ namespace scfa::gal
 
   vulkan::TrackedBuffer DeviceVulkan::CreateDeviceBuffer(
     const VkDeviceSize bytes,
-    const VkBufferUsageFlags usage
+    const VkBufferUsageFlags usage,
+    const VkMemoryPropertyFlags memory
   )
   {
     const std::lock_guard<std::recursive_mutex> lock(mMutex);
@@ -2241,7 +2242,7 @@ namespace scfa::gal
     CheckVk("DeviceVulkan.cpp", __LINE__, Vk().vkCreateBuffer(mDevice, &info, nullptr, &buffer.buffer));
     VkMemoryRequirements requirements{};
     Vk().vkGetBufferMemoryRequirements(mDevice, buffer.buffer, &requirements);
-    buffer.memory = mMemory.Allocate(requirements, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, true);
+    buffer.memory = mMemory.Allocate(requirements, memory, true);
     CheckVk(
       "DeviceVulkan.cpp",
       __LINE__,

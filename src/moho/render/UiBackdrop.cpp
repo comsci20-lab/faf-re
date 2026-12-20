@@ -23,8 +23,17 @@ namespace moho
 
   TConVar<int> gTConVar_ui_GlassBlur(
     "ui_GlassBlur",
-    "Updated UI visuals: 1 (default) blurs the world behind the glass panels, as in the design; 0 shows it sharp.",
+    "Remastered UI look: 1 (default) blurs the world behind the glass panels, as in the design; 0 shows it sharp.",
     &ui_GlassBlur
+  );
+
+  bool ui_GlassDirect = true;
+
+  TConVar<bool> gTConVar_ui_GlassDirect(
+    "ui_GlassDirect",
+    "Remastered UI look: 1 (default) draws the glass straight from the quarter-size blur, filtered up as it is read; "
+    "0 first stretches the blur to a full-size copy every frame.",
+    &ui_GlassDirect
   );
 
   namespace
@@ -104,7 +113,7 @@ namespace moho
       if (state.failed) {
         return false;
       }
-      if (state.width == width && state.height == height && state.full) {
+      if (state.width == width && state.height == height && state.quarter[0] && (state.full || ui_GlassDirect)) {
         return true;
       }
       Release(state);
@@ -115,8 +124,11 @@ namespace moho
       state.half = NewTarget(halfWidth, halfHeight);
       state.quarter[0] = NewTarget(quarterWidth, quarterHeight);
       state.quarter[1] = NewTarget(quarterWidth, quarterHeight);
-      state.full = NewTarget(width, height);
-      if (!state.half || !state.quarter[0] || !state.quarter[1] || !state.full) {
+      // the full-size copy only where the blur is stretched to it first (ui_GlassDirect 0)
+      if (!ui_GlassDirect) {
+        state.full = NewTarget(width, height);
+      }
+      if (!state.half || !state.quarter[0] || !state.quarter[1] || (!ui_GlassDirect && !state.full)) {
         scfa::Logf("UI glass: the backdrop's targets (%dx%d) could not be created; ui_GlassBlur off", width, height);
         Release(state);
         state.failed = true;
@@ -204,12 +216,16 @@ namespace moho
       state.blurFrame.Render(quarterWidth, quarterHeight);
     }
     ren_BloomBlurKernelScale = bloomScale;
-    device->SetViewRect(state.quarter[0].get(), state.full.get(), nullptr, nullptr);
+    // Changed in our engine implementation: the glass reads the quarter-size blur itself unless asked for the copy.
+    const bool direct = ui_GlassDirect || !state.full;
+    if (!direct) {
+      device->SetViewRect(state.quarter[0].get(), state.full.get(), nullptr, nullptr);
+    }
 
-    // Into the glass shapes on the back buffer: each rectangle is a viewport the full-size copy is drawn through.
+    // Into the glass shapes on the back buffer: each rectangle is a viewport the blur is drawn through.
     device->SetRenderTarget2(head, false, 0, 1.0f, 0);
     state.copyFrame.mName = "TFrame";
-    state.copyFrame.SetTexture(0U, state.full);
+    state.copyFrame.SetTexture(0U, direct ? state.quarter[0] : state.full);
     for (const UiBackdropRect& rect : rects) {
       moho::math::Vector2i pos{rect.left, rect.top};
       moho::math::Vector2i size{rect.right - rect.left, rect.bottom - rect.top};

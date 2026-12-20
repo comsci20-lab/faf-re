@@ -1,7 +1,7 @@
--- Updated UI visuals (Options > Interface, option key scfa_ui_remaster: false, 'replay' or true; 'replay' by default,
--- so replays, whose bar is new anyway, show it and games don't): the in-game interface drawn with the remastered
--- textures. Every faction gets the same machined-metal parts; a faction changes only the colour
--- of the light. Panels keep their size and place, so the layouts don't change: a texture the game asks for is looked
+-- Remastered UI look (Options > Interface, option key scfa_ui_remaster: false, 'replay' or true; false by default, so
+-- games and replays keep FAF's classic look until the player chooses it, issue #712): the in-game interface drawn with
+-- the remastered textures. Every faction gets the same machined-metal parts; a faction changes only the colour of the
+-- light. Panels keep their size and place, so the layouts don't change: a texture the game asks for is looked
 -- up under /scfa/textures/ui/remaster/<skin>/ first, then /scfa/textures/ui/remaster/common/, and the game's own
 -- texture is used when neither has it. With the option off nothing here changes what the game draws.
 --
@@ -25,7 +25,7 @@ function Enabled()
     if chosen == nil then
         chosen = Prefs.GetOption('scfa_ui_remaster')
         if chosen == nil then
-            chosen = 'replay'
+            chosen = false
         end
     end
     return On(chosen)
@@ -33,6 +33,7 @@ end
 
 -- What each looked-up name resolved to, per skin: a path, or false for "the game's own".
 --- The design's bold face (Exo 2, packed into scfa-ui.nx2 under fonts/) when the archive has it, else the game's own.
+--- FAF's /lua/ui/game/replay_timeline.lua calls this too (issue #712): keep its arguments and result.
 function BoldFont()
     if DiskGetFileInfo('/scfa/fonts/Exo2-Bold.ttf') then
         return 'Exo 2 Bold'

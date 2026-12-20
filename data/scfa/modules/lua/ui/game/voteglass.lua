@@ -1,4 +1,4 @@
--- Updated UI visuals (Options > Interface): a vote under the top menu as the design draws it (social.js recallVote(),
+-- Remastered UI look (Options > Interface): a vote under the top menu as the design draws it (social.js recallVote(),
 -- saveVote()): a glass panel with the title, a line on what is asked, one block a voter (the recall: the game says how
 -- many voted yes and no, not who) or the voters by name with their answers (the save), the player's own buttons while
 -- they can answer, and the time left as a light that shrinks to the middle.

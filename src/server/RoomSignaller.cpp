@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <iterator>
 #include <utility>
 
 // Added in our engine implementation, dedicated server: see RoomSignaller.h.
@@ -31,8 +32,25 @@ namespace scfa::server
     std::vector<std::int32_t> seats = match.humans;
     std::sort(asked.begin(), asked.end());
     std::sort(seats.begin(), seats.end());
-    if (asked != seats) {
-      return "the players in the slots aren't the match's";
+    const auto uidList = [](const std::vector<std::int32_t>& uids) {
+      std::string text;
+      for (const std::int32_t uid : uids) {
+        text += (text.empty() ? "" : ", ") + std::to_string(uid);
+      }
+      return text;
+    };
+    std::vector<std::int32_t> strangers; // in the launch's slots, not seated in the match (or seated twice)
+    std::vector<std::int32_t> missing;   // seated in the match, not in the launch's slots
+    std::set_difference(asked.begin(), asked.end(), seats.begin(), seats.end(), std::back_inserter(strangers));
+    std::set_difference(seats.begin(), seats.end(), asked.begin(), asked.end(), std::back_inserter(missing));
+    if (!strangers.empty()) {
+      return "the players in the slots aren't the match's (not in the match: uid " + uidList(strangers) + ")";
+    }
+    // The map's slots decide, not the seats the match was made with: a launch may leave seats empty, down to
+    // MatchRules.MinPlayers (one player without it).
+    if (const int least = std::max(match.minHumans, 1); static_cast<int>(asked.size()) < least) {
+      return "the players in the slots aren't enough: " + std::to_string(asked.size()) + " for at least " +
+        std::to_string(least) + (missing.empty() ? "" : " (not in the slots: uid " + uidList(missing) + ")");
     }
     if (requested.gameMods > 0 && !match.allowSimMods) {
       return "a dedicated server runs no sim mods";
@@ -180,7 +198,18 @@ namespace scfa::server
   )
   {
     SParticipant* const participant = Find(uid);
-    if (participant == nullptr || participant->in || participant->left) {
+    if (participant == nullptr || mHostLeft) {
+      return;
+    }
+    if (participant->left) {
+      // Back after leaving the lobby or being turned away by its host: a joiner as any other (a host who left was
+      // succeeded, and the one hosting now stays host).
+      participant->left = false;
+      participant->in = false;
+      participant->away = false;
+      participant->lobbied = false;
+    }
+    if (participant->in) {
       return;
     }
     participant->in = true;

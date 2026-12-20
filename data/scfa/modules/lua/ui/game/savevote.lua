@@ -42,7 +42,7 @@ end
 local testYes = false     -- /savevotepress: the Save button on screen now
 local testPressed = false -- /savevotepress: pressed in this vote already
 
--- Updated UI visuals (Options > Interface): the vote in the design's glass panel (voteglass.lua, social.js saveVote()).
+-- Remastered UI look (Options > Interface): the vote in the design's glass panel (voteglass.lua, social.js saveVote()).
 local function Remastered()
     local ok, on = pcall(function() return import('/scfa/modules/lua/ui/remaster/remaster.lua').Enabled() end)
     return ok and on

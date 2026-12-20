@@ -1,5 +1,5 @@
 
--- Updated UI visuals (Options > Interface): the design's bars are cut in quarters by lines that stay where they are
+-- Remastered UI look (Options > Interface): the design's bars are cut in quarters by lines that stay where they are
 -- while the bar fills. With the option on, a left-to-right bar whose fill is one of the option's pictures (a cut
 -- texture under /remaster/, or the design's drawing in its place) shows the left part of it, cropped to the value,
 -- instead of stretching it or showing its right end, so the lines keep their places. Other fills are drawn as before.

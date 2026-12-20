@@ -110,6 +110,11 @@ namespace moho
     // (the layout size); 0 when they are the same.
     std::uint32_t mPixelWidth = 0;
     std::uint32_t mPixelHeight = 0;
+    // Added in our engine implementation: the vector pack picture this texture was drawn from (uiart::FindVecSource),
+    // which a bitmap draws on the GPU instead; its index once looked up, for pack generation mVecGeneration.
+    std::string mVecSource;
+    std::int32_t mVecPicture = -1;
+    std::uint32_t mVecGeneration = 0;
   };
 
   /**

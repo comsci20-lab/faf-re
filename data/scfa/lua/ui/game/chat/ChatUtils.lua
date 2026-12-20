@@ -1,6 +1,6 @@
 -- Engine hook (data/scfa, mounted at /scfa): appended to FAF's /lua/ui/game/chat/ChatUtils.lua.
 --
--- Updated UI visuals: with a measuring line in the design's look (ChatLineInterface's hook), a message's words start
+-- Remastered UI look: with a measuring line in the design's look (ChatLineInterface's hook), a message's words start
 -- on the row under its header, and every row is as wide as the room right of the names. A message also keeps the
 -- game time it first came in, which the header shows.
 do

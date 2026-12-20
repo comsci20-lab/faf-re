@@ -833,7 +833,7 @@ namespace moho
             }
             quad.mPixelRange = pixelRange;
             quad.mZ = topLeft.z;
-            instancedText.AddGlyph(quad);
+            instancedText.AddGlyph(quad, primBatcher.HasClipRect() ? &primBatcher.GetClipRect() : nullptr);
           } else {
             primBatcher.DrawQuad(
               CD3DPrimBatcher::Vertex{topLeft.x, topLeft.y, topLeft.z, color, u0, v0},

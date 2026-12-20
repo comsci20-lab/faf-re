@@ -1,4 +1,4 @@
--- Updated UI visuals (Options > Interface): diplomacy as the design draws it (social.js diplomacy()), one glass panel
+-- Remastered UI look (Options > Interface): diplomacy as the design draws it (social.js diplomacy()), one glass panel
 -- under the top menu. Allies and enemies, a row each: sign and name, or that they were defeated; an ally's row sends
 -- mass and energy (the panel beside it), gives the selected units or breaks the alliance; an enemy's row offers one.
 -- Under them what the lobby leaves to the players (sharing, allied victory, a draw) and the recall. An alliance

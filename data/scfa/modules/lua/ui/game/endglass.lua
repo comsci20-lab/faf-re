@@ -1,4 +1,4 @@
--- Updated UI visuals (Options > Interface): the screen at the end of a game as the design draws it (endscore.js):
+-- Remastered UI look (Options > Interface): the screen at the end of a game as the design draws it (endscore.js):
 -- the notched window over the dimmed world, Victory or Defeat with the match's line under it, the pages on a tab rail,
 -- the replay's ID to copy and Exit. The Standard page is FAF's table (General, Units, Resources and their value
 -- kinds), sortable by any column. FAF's score screen (/lua/ui/dialogs/score.lua) opens it; the numbers are FAF's

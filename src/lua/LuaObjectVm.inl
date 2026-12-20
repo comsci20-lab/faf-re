@@ -2700,6 +2700,9 @@ void luaC_collectgarbage(
 
   // x64 port test mode (plan 4.1a).
   lua::GcEventLogCollection(state->l_G, state->l_G->nblocks, state->l_G->GCthreshold);
+  if (moho::IsSimThread()) {
+    lua::GcCountSimCollection(); // Added in our engine implementation (headless --load-trace)
+  }
 
   lua::GcTimer timer(state->l_G, state->l_G->nblocks); // Added in our engine implementation: SCFA_LUAGC_TIMING
   gc_reference::Begin(state);                          // Added in our engine implementation: lua_GcCheck

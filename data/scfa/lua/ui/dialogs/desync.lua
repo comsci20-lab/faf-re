@@ -1,6 +1,6 @@
 -- Engine hook (data/scfa, mounted at /scfa): appended to FAF's /lua/ui/dialogs/desync.lua, whose locals it shares.
 --
--- With Updated UI visuals (Options > Interface) a desync opens the design's dialog (desyncglass.lua) in place of
+-- With Remastered UI look (Options > Interface) a desync opens the design's dialog (desyncglass.lua) in place of
 -- FAF's popup. The game still pauses once as FAF's does, and "Don't tell me any more" still silences later ones.
 local ScfaUpdateDialog = UpdateDialog
 function UpdateDialog(beatNumber, strings)

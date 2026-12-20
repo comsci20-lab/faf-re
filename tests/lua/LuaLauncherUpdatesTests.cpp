@@ -954,8 +954,9 @@ namespace
       function GetDisplayScale() return 1 end
       function FafOnline_DesktopNotice() end
       function menuChanged() end
+      function WARN(text) warned = text end
       function import(path)
-        return path == '/scfa/modules/lua/ui/uiscale.lua' and { Steps = { 1, 2, 2.5 } } or { OnMenuChosen = menuChanged }
+        return path == '/scfa/modules/lua/ui/uiscale.lua' and { Steps = { 1, 2, 2.5 }, OnMenuChosen = menuChanged } or {}
       end
       options = { ui = { items = { { key = 'ui_scale', custom = { states = { { key = 2 } } } } } } }
     )");
@@ -971,6 +972,9 @@ namespace
         if item.key then menu[item.key] = item end
       end
     )");
+    // Without the game's prefs module the saved option defaults can't be converted: a warning, and the rest of the
+    // file still runs.
+    EXPECT_TRUE(Bool("return warned ~= nil and string.find(warned, 'saved defaults', 1, true) ~= nil"));
     EXPECT_TRUE(Bool("return options.menu == nil and view.ui ~= options.ui"));
     EXPECT_TRUE(Bool("return view.ui.items[1].key == 'ui_scale' and view.ui.items[2].key == 'ui_scale_auto'"));
     EXPECT_EQ(Num("return table.getn(view.ui.items)"), 2.0);
@@ -1025,6 +1029,7 @@ namespace
     const std::string source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
     Run(R"(
       function GetDisplayScale() return 1 end
+      function WARN() end
       function import() return { Steps = { 1, 2 } } end
       function Has(key)
         for _, item in options.ui.items do
@@ -1040,6 +1045,55 @@ namespace
       EXPECT_EQ(Bool("return Has('scfa_auto_update')"), !phone);
       EXPECT_TRUE(Bool("return Has('scfa_menu_battle') and Has('scfa_steam_status')"));
     }
+  }
+
+  // Added in our engine implementation (issue #712): an option left at Auto is off in a run FAF's client started, and
+  // a profile's saved old defaults become the new ones once, keeping what the player chose.
+  TEST_F(
+    LuaLauncherFiles,
+    AutoOptionsAreOffInFafClientStartsAndOldDefaultsAreConvertedOnce
+  )
+  {
+    std::ifstream in(std::string(SCFA_LAUNCHER_LUA_DIR) + "/../fafstart.lua", std::ios::binary);
+    ASSERT_TRUE(in.good());
+    Run(std::string{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()});
+    Run(R"(
+      saved = {}
+      function import(path) return { GetOption = function(key) return saved[key] end } end
+      fafStart = true
+      function GetEngineInfo() return { FafClientStart = fafStart } end
+    )");
+    // No saved value and 'auto' both follow the start; true and false are kept as set.
+    EXPECT_TRUE(Bool("return On('scfa_target_priority') == false"));
+    Run("saved.scfa_target_priority = 'auto'");
+    EXPECT_TRUE(Bool("return On('scfa_target_priority') == false"));
+    Run("fafStart = false");
+    EXPECT_TRUE(Bool("return On('scfa_target_priority') == true"));
+    Run("saved.scfa_target_priority = false");
+    EXPECT_TRUE(Bool("return On('scfa_target_priority') == false"));
+    Run("saved.scfa_target_priority = true fafStart = true");
+    EXPECT_TRUE(Bool("return On('scfa_target_priority') == true"));
+    // An engine without the field, or whose GetEngineInfo fails, is no FAF-client start.
+    Run("function GetEngineInfo() return {} end");
+    EXPECT_TRUE(Bool("return FromFafClient() == false"));
+    Run("function GetEngineInfo() error('broken') end");
+    EXPECT_TRUE(Bool("return FromFafClient() == false"));
+    Run("GetEngineInfo = nil");
+    EXPECT_TRUE(Bool("return FromFafClient() == false"));
+
+    Run("profile = { scfa_target_priority = true, scfa_ui_remaster = 'replay' }");
+    EXPECT_TRUE(Bool("return MigrateSavedDefaults(profile) == true"));
+    EXPECT_TRUE(Bool(
+      "return profile.scfa_target_priority == 'auto' and profile.scfa_ui_remaster == false "
+      "and profile.scfa_defaults_712 == true"
+    ));
+    // Once: a later true is the player's choice.
+    Run("profile.scfa_target_priority = true");
+    EXPECT_TRUE(Bool("return MigrateSavedDefaults(profile) == false and profile.scfa_target_priority == true"));
+    Run("chosen = { scfa_target_priority = false, scfa_ui_remaster = true }");
+    EXPECT_TRUE(Bool("return MigrateSavedDefaults(chosen) == true"));
+    EXPECT_TRUE(Bool("return chosen.scfa_target_priority == false and chosen.scfa_ui_remaster == true"));
+    EXPECT_TRUE(Bool("return MigrateSavedDefaults(nil) == false"));
   }
 
   TEST_F(

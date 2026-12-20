@@ -3,6 +3,8 @@
 #include "moho/ui/UiPrivate.h"
 #include "moho/ui/UiTransition.h"
 
+#include <algorithm>
+
 #include "scfa/gal/RenderProfiler.h"
 
 namespace
@@ -17,6 +19,27 @@ namespace
     "Control:EnableHitTest([recursive]) -- hit testing will be checked for this control";
   constexpr const char* kCMauiControlIsHitTestDisabledHelpText =
     "Control:IsHitTestDisabled() -- determine if hit testing is disabled";
+  constexpr const char* kCMauiControlSetClipHelpText =
+    "Control:SetClip(bool) -- clip child quads and lines (and axis-aligned glyphs) to this control's bounds";
+  constexpr const char* kCMauiControlGetClipHelpText =
+    "bool Control:GetClip() -- return whether child controls are clipped to this control's bounds";
+  std::uint32_t gClipControlCount = 0u;
+  std::uint32_t gTotalClipControlCount = 0u;
+
+  void UpdateVisibleClipCount(
+    const bool wasActive,
+    const bool nowActive
+  ) noexcept
+  {
+    if (wasActive == nowActive) {
+      return;
+    }
+    if (nowActive) {
+      ++gClipControlCount;
+    } else if (gClipControlCount > 0u) {
+      --gClipControlCount;
+    }
+  }
   constexpr const char* kCMauiControlApplyFunctionHelpText =
     "ApplyFunction(func) - applys a function to this control and all children, function will recieve the control "
     "object "
@@ -670,6 +693,75 @@ int moho::cfunc_CMauiControlIsHitTestDisabledL(
   CMauiControl* const control = SCR_FromLua_CMauiControl(controlObject, state);
 
   lua_pushboolean(state->m_state, control->IsHitTestDisabled());
+  (void)lua_gettop(state->m_state);
+  return 1;
+}
+
+int moho::cfunc_CMauiControlSetClip(
+  lua_State* const luaContext
+)
+{
+  return cfunc_CMauiControlSetClipL(ResolveBindingState(luaContext));
+}
+
+moho::CScrLuaInitForm* moho::func_CMauiControlSetClip_LuaFuncDef()
+{
+  static CScrLuaBinder binder(
+    moho::SCR_UserLuaInitSet(),
+    "SetClip",
+    &moho::cfunc_CMauiControlSetClip,
+    &moho::CScrLuaMetatableFactory<moho::CMauiControl>::Instance(),
+    "CMauiControl",
+    kCMauiControlSetClipHelpText
+  );
+  return &binder;
+}
+
+int moho::cfunc_CMauiControlSetClipL(
+  LuaPlus::LuaState* const state
+)
+{
+  moho::SCR_ExpectExactArgs(state, 2, kCMauiControlSetClipHelpText);
+
+  LuaPlus::LuaObject controlObject(LuaPlus::LuaStackObject(state, 1));
+  CMauiControl* const control = SCR_FromLua_CMauiControl(controlObject, state);
+  LuaPlus::LuaStackObject clipArg(state, 2);
+  const bool clipChildren = LuaPlus::LuaStackObject::GetBoolean(&clipArg);
+
+  control->SetClip(clipChildren);
+  return 0;
+}
+
+int moho::cfunc_CMauiControlGetClip(
+  lua_State* const luaContext
+)
+{
+  return cfunc_CMauiControlGetClipL(ResolveBindingState(luaContext));
+}
+
+moho::CScrLuaInitForm* moho::func_CMauiControlGetClip_LuaFuncDef()
+{
+  static CScrLuaBinder binder(
+    moho::SCR_UserLuaInitSet(),
+    "GetClip",
+    &moho::cfunc_CMauiControlGetClip,
+    &moho::CScrLuaMetatableFactory<moho::CMauiControl>::Instance(),
+    "CMauiControl",
+    kCMauiControlGetClipHelpText
+  );
+  return &binder;
+}
+
+int moho::cfunc_CMauiControlGetClipL(
+  LuaPlus::LuaState* const state
+)
+{
+  moho::SCR_ExpectExactArgs(state, 1, kCMauiControlGetClipHelpText);
+
+  LuaPlus::LuaObject controlObject(LuaPlus::LuaStackObject(state, 1));
+  CMauiControl* const control = SCR_FromLua_CMauiControl(controlObject, state);
+
+  lua_pushboolean(state->m_state, control->GetClip() ? 1 : 0);
   (void)lua_gettop(state->m_state);
   return 1;
 }
@@ -1674,6 +1766,7 @@ moho::CMauiControl::CMauiControl(
   , mRenderPass(0)
   , mRootFrame(nullptr)
   , mDebugName()
+  , mClipChildren(false)
 {
   mDebugName = controlKind;
 
@@ -1732,6 +1825,7 @@ moho::CMauiControl::~CMauiControl()
   // like. The splash screen reaches this: it captures its screen group, and
   // the group is destroyed on the click that leaves the splash.
   func_RemoveInputCapture(this);
+  SetClip(false);
 
   // Added in our engine implementation: no transition may name this control once it is gone.
   UI_ForgetTransitions(this);
@@ -1939,6 +2033,7 @@ void moho::CMauiControl::Destroy()
     ListLinkBefore(static_cast<CMauiControlListNode*>(&rootFrame->mDeletedControlList));
   }
 
+  SetClip(false);
   (void)RunScript("OnDestroy");
   ClearChildren();
 }
@@ -2023,7 +2118,9 @@ void moho::CMauiControl::SetHidden(
     UI_OnHiddenChanged(this, true);
   }
 
+  const bool wasClipActive = mClipChildren && !mIsHidden;
   mIsHidden = hidden;
+  UpdateVisibleClipCount(wasClipActive, mClipChildren && !mIsHidden);
 
   CMauiControlListNode* const sentinel = static_cast<CMauiControlListNode*>(&mChildrenList);
   for (CMauiControlListNode* childNode = mChildrenList.mNext; childNode != sentinel; childNode = childNode->mNext) {
@@ -2173,6 +2270,71 @@ bool moho::CMauiControl::IsHitTestDisabled()
   return mDisableHitTest;
 }
 
+void moho::CMauiControl::SetClip(
+  const bool clipChildren
+) noexcept
+{
+  if (mClipChildren == clipChildren) {
+    return;
+  }
+  const bool wasClipActive = mClipChildren && !mIsHidden;
+  mClipChildren = clipChildren;
+  if (clipChildren) {
+    ++gTotalClipControlCount;
+  } else if (gTotalClipControlCount > 0u) {
+    --gTotalClipControlCount;
+  }
+  UpdateVisibleClipCount(wasClipActive, mClipChildren && !mIsHidden);
+}
+
+bool moho::CMauiControl::GetClip() const noexcept
+{
+  return mClipChildren;
+}
+
+bool moho::CMauiControl::HasAnyClippedControl() noexcept
+{
+  return gClipControlCount > 0u || (UI_TransitionsRunning() && gTotalClipControlCount > 0u);
+}
+
+scfa::Rect2f moho::CMauiControl::GetBoundsRect()
+{
+  return scfa::Rect2f{
+    CScriptLazyVar_float::GetValue(&mLeftLV),
+    CScriptLazyVar_float::GetValue(&mTopLV),
+    CScriptLazyVar_float::GetValue(&mRightLV),
+    CScriptLazyVar_float::GetValue(&mBottomLV),
+  };
+}
+
+bool moho::CMauiControl::ComputeEffectiveClipRect(
+  scfa::Rect2f& outClip
+)
+{
+  if (!HasAnyClippedControl()) {
+    return false;
+  }
+
+  bool hasClip = false;
+  for (CMauiControl* ancestor = mParent; ancestor != nullptr; ancestor = ancestor->mParent) {
+    if (!ancestor->mClipChildren) {
+      continue;
+    }
+
+    const scfa::Rect2f bounds = ancestor->GetBoundsRect();
+    if (!hasClip) {
+      outClip = bounds;
+      hasClip = true;
+    } else {
+      outClip.x0 = (std::max)(outClip.x0, bounds.x0);
+      outClip.z0 = (std::max)(outClip.z0, bounds.z0);
+      outClip.x1 = (std::min)(outClip.x1, bounds.x1);
+      outClip.z1 = (std::min)(outClip.z1, bounds.z1);
+    }
+  }
+  return hasClip;
+}
+
 /**
  * Invokes script callback `ScrollLines(axisText, amount)`.
  */
@@ -2227,8 +2389,20 @@ bool moho::CMauiControl::HitTest(
   const float y
 )
 {
-  return x >= CScriptLazyVar_float::GetValue(&mLeftLV) && CScriptLazyVar_float::GetValue(&mRightLV) > x &&
-    y >= CScriptLazyVar_float::GetValue(&mTopLV) && CScriptLazyVar_float::GetValue(&mBottomLV) > y;
+  const bool insideOwn = x >= CScriptLazyVar_float::GetValue(&mLeftLV) &&
+    CScriptLazyVar_float::GetValue(&mRightLV) > x && y >= CScriptLazyVar_float::GetValue(&mTopLV) &&
+    CScriptLazyVar_float::GetValue(&mBottomLV) > y;
+  if (!insideOwn) {
+    return false;
+  }
+
+  if (gClipControlCount > 0u) {
+    scfa::Rect2f clip{};
+    if (ComputeEffectiveClipRect(clip)) {
+      return x >= clip.x0 && clip.x1 > x && y >= clip.z0 && clip.z1 > y;
+    }
+  }
+  return true;
 }
 
 /**

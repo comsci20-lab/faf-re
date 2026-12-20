@@ -60,9 +60,10 @@ local function Label(name)
     return LOC(kLabels[name] or name)
 end
 
---- Whether the built-in panel is wanted: the option on and the mod itself not running.
+--- Whether the built-in panel is wanted: the option on (Auto: not in a game FAF's client started) and the mod itself not
+--- running.
 function Wanted()
-    if import('/lua/user/prefs.lua').GetOption('scfa_target_priority') == false then
+    if not import('/scfa/modules/lua/ui/fafstart.lua').On('scfa_target_priority') then
         return false
     end
     for _, mod in rawget(_G, '__active_mods') or {} do

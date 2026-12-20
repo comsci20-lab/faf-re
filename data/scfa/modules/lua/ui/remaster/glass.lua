@@ -1,4 +1,4 @@
--- Updated UI visuals (Options > Interface): what the design's windows are made of, on a window `panel` laid out in
+-- Remastered UI look (Options > Interface): what the design's windows are made of, on a window `panel` laid out in
 -- the design's pixels (1920 x 1080 = UI scale 1.25): vector pictures drawn by the engine at their pixel size
 -- (ScfaUi_Svg through vector.lua), the game's texts placed by their baseline, and places that take the mouse. The
 -- options window, the desync dialog and the other remastered dialogs build on it.
@@ -24,6 +24,7 @@ end
 --- A faction's sign in `color` (the game's 'ffrrggbb'), `size` screen pixels square, as the design draws it (the sign's
 --- shape filled with the player's colour): a texture path, or nil for a faction without the game's large sign
 --- (`faction` is FAF's 1-based index into /lua/factions.lua).
+--- FAF's /lua/ui/game/replay_timeline.lua calls this too (issue #712): keep its arguments and result.
 function Sign(faction, color, size)
     local data = import('/lua/factions.lua').Factions[faction or 0]
     if not data or not data.Key then

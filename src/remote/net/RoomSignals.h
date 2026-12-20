@@ -47,6 +47,7 @@ namespace scfa::remote::net
       1u, // `Host`, `Join`: FAF's automatch lobby (autolobby.lua) instead of the custom game lobby
     kLobbySignalOrganised =
       2u, // `Host`, `Join` (plan WP17.6): an organiser-run lobby; the screen shows it and changes nothing
+    kLobbySignalSimMods = 4u, // `Host`, `Join`: the server plays sim mods (`--allow-sim-mods`); without it, none
   };
 
   struct SRoomSignal

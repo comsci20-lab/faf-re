@@ -778,6 +778,10 @@ namespace moho
 
     void AdvanceBeat(int) override;
 
+    /// Added in our engine implementation (SimBeatTimes.h, headless --load-trace): the load record of the beat that
+    /// just ended, every `kSimLoadTraceEvery` beats while recording. Reads only.
+    void NoteLoadTrace() const;
+
     /**
      * Sets the game-ended latch used by sim-side game-over checks.
      */

@@ -401,6 +401,15 @@ do
         if scfaDevice then
             ScfaFollowDeviceClass(current)
         end
+        -- FAF's GetCurrent took its copy of the profile before options.lua (and its migration) loaded, and saves that copy
+        -- when a key is missing: the engine's opt-in options' old defaults are turned into the new ones here too (#712)
+        local ok, changed = pcall(function()
+            return import('/scfa/modules/lua/ui/fafstart.lua').MigrateSavedDefaults(current)
+        end)
+        if ok and changed then
+            import('/lua/user/prefs.lua').SetToCurrentProfile('options', current)
+            SavePreferences()
+        end
         return current
     end
 

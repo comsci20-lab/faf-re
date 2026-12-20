@@ -1,0 +1,90 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// A lobby on a game server plays no sim mods (data/scfa/lua/ui/lobby/lobby.lua): the host's sim mods are off for the
+// game, the chat says which once, and a joiner without them isn't turned away (FAF's HostUtils.UpdateMods). Elsewhere
+// FAF's own check stands.
+
+#include <gtest/gtest.h>
+
+#include "LuaLobbyHookSupport.h"
+
+namespace
+{
+  class LuaLobbyServerMods : public scfa_lua_tests::LuaLobbyHookFixture
+  {
+  protected:
+    const char* BeforeHook() const override
+    {
+      // FAF's UpdateMods, cut to what decides a kick: without a joiner the game's sim mods become the host's; with
+      // one, the host's that the joiner has too, and a game whose mods differ from those turns the joiner away.
+      return R"(
+        if not table.empty then table.empty = function(t) return next(t) == nil end end
+        chat = {}
+        kicked = nil
+        joinerMods = {}
+        function AddChatText(text) table.insert(chat, text) end
+        selectedSimMods = { ['prebuilt-uid'] = true }
+        selectedUIMods = { ['ui-uid'] = true }
+        gameInfo.GameMods = { ['prebuilt-uid'] = true }
+        Mods = { GetGameMods = function() return { { uid = 'prebuilt-uid', name = 'Prebuild improved' } } end }
+        function OnModsChanged() end
+        HostUtils = {
+          UpdateMods = function(newPlayerID)
+            local newmods = {}
+            for id in selectedSimMods do
+              if not newPlayerID or joinerMods[id] then newmods[id] = true end
+            end
+            if not newPlayerID then
+              gameInfo.GameMods = newmods
+            elseif next(gameInfo.GameMods) ~= next(newmods) then
+              kicked = newPlayerID
+            end
+          end,
+        }
+      )";
+    }
+  };
+
+  TEST_F(
+    LuaLobbyServerMods,
+    OnAGameServerTheHostsSimModsAreOffAndNobodyIsTurnedAway
+  )
+  {
+    Run("ServerLobbySession = true UpdateGame() HostUtils.UpdateMods('20', 'Bo')");
+    EXPECT_EQ(Str("return tostring(kicked)"), "nil");
+    EXPECT_EQ(Num("return table.getn(chat)"), 1.0);
+    EXPECT_EQ(Str("return chat[1]"), "A game on a game server runs no sim mods; off for this game: Prebuild improved");
+    EXPECT_TRUE(Bool("return next(selectedSimMods) == nil"));
+    EXPECT_TRUE(Bool("return next(gameInfo.GameMods) == nil"));
+    EXPECT_TRUE(Bool("return selectedUIMods['ui-uid'] == true"));
+
+    // The host picks the mod again: off again, and the chat doesn't repeat itself in the same lobby.
+    Run(
+      "selectedSimMods = { ['prebuilt-uid'] = true } OnModsChanged() HostUtils.UpdateMods() HostUtils.UpdateMods('30')"
+    );
+    EXPECT_EQ(Str("return tostring(kicked)"), "nil");
+    EXPECT_EQ(Num("return table.getn(chat)"), 1.0);
+  }
+
+  TEST_F(
+    LuaLobbyServerMods,
+    AServerThatPlaysSimModsKeepsThem
+  )
+  {
+    Run("ServerLobbySession = true ServerLobbySimMods = true UpdateGame() HostUtils.UpdateMods('20', 'Bo')");
+    EXPECT_EQ(Str("return tostring(kicked)"), "20");
+    EXPECT_EQ(Num("return table.getn(chat)"), 0.0);
+    EXPECT_TRUE(Bool("return selectedSimMods['prebuilt-uid'] == true"));
+  }
+
+  TEST_F(
+    LuaLobbyServerMods,
+    APeerToPeerLobbyKeepsFafsCheck
+  )
+  {
+    Run("UpdateGame() HostUtils.UpdateMods('20', 'Bo')");
+    EXPECT_EQ(Str("return tostring(kicked)"), "20");
+    EXPECT_EQ(Num("return table.getn(chat)"), 0.0);
+    EXPECT_TRUE(Bool("return selectedSimMods['prebuilt-uid'] == true"));
+  }
+} // namespace

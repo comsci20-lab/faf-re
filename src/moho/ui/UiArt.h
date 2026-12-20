@@ -10,6 +10,7 @@
 
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <memory>
 #include <span>
 #include <string>
@@ -93,9 +94,34 @@ namespace moho::uiart
   /** The pixels kept under `path` (case-insensitive), or null. */
   [[nodiscard]] std::shared_ptr<const Image> FindPixels(std::string_view path);
 
+  /** Added in our engine implementation: a picture of known size whose pixels are drawn only once something reads
+   *  them, for the pictures the GPU usually draws from their vector form. */
+  struct DeferredPicture
+  {
+    int width = 0;
+    int height = 0;
+    int logicalWidth = 0;
+    int logicalHeight = 0;
+    std::size_t bytes = 0; // what `draw` holds, counted against the picture budget
+    std::function<std::expected<Image, std::string>()> draw;
+  };
+
+  /** Keeps `picture` under `path` for the texture loader, which draws it when its texels are first read. */
+  void RegisterDeferred(const std::string& path, std::shared_ptr<const DeferredPicture> picture);
+
+  /** The picture kept under `path` by RegisterDeferred (case-insensitive), or null. */
+  [[nodiscard]] std::shared_ptr<const DeferredPicture> FindDeferred(std::string_view path);
+
   /** The memory the kept pictures may take before the least recently used are dropped (96 MB on x86, 384 on x64). */
   void SetPictureBudget(std::size_t bytes);
 
   /** True for a path under kMemoryPrefix. */
   [[nodiscard]] bool IsMemoryPath(std::string_view path);
+
+  /** Added in our engine implementation: the picture kept under `path` is also `name` in the vector pack, so a bitmap
+   * showing it can draw that on the GPU instead (CMauiBitmap::DoRender). */
+  void RegisterVecSource(const std::string& path, std::string name);
+
+  /** The vector pack name registered for `path` (case-insensitive), or empty. */
+  [[nodiscard]] std::string FindVecSource(std::string_view path);
 } // namespace moho::uiart

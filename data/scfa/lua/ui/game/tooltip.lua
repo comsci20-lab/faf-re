@@ -1,5 +1,5 @@
 
--- Updated UI visuals (Options > Interface): the hover tooltips in the design's glass. FAF builds and sizes the tooltip
+-- Remastered UI look (Options > Interface): the hover tooltips in the design's glass. FAF builds and sizes the tooltip
 -- as before; with the option on its black body and grey frame turn clear and a glass plate with rounded corners and a
 -- dim faction rim takes exactly the place they covered, so no tooltip grows. The pieces are four fixed corners and
 -- solid strips, so the pictures stay four however many tooltip sizes a game shows.

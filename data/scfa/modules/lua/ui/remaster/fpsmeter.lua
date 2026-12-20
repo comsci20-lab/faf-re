@@ -1,4 +1,4 @@
--- The score panel's FPS meter for Updated UI visuals (Options > Interface): frames per second with a small line of
+-- The score panel's FPS meter for Remastered UI look (Options > Interface): frames per second with a small line of
 -- the last frame times, at the right end of the panel's map line, coloured green at 60 and above, amber from 30, red
 -- below. A click opens the frame-time graph inside the panel below the line (the last 120 frames, with the 60 and 144 FPS
 -- lines, the frame time, 1% low, sim speed and ping); the panel grows while it is open. Frame times come from this control's own frame updates. With the option off it
@@ -106,34 +106,91 @@ local function Place(b, path, left, top, w, h)
     b.Height:Set(h)
 end
 
--- The design's line through the last `count` frame times inside `area`, `stroke` layout units thick, with its soft
--- fill below when `fill` is set; `parts` collects the pieces the meter shows and hides.
-local function Plot(parent, area, count, stroke, fill, parts)
-    local plot = { area = area, count = count, stroke = Scale(stroke), lines = {}, tris = {}, rects = {} }
-    for i = 1, count - 1 do
-        plot.lines[i] = Piece(parent, 3)
-        if parts then
-            table.insert(parts, plot.lines[i])
-        end
-        if fill then
-            plot.tris[i] = Piece(parent, 2)
+-- Whether the engine draws a line graph on a bitmap as GPU shapes (Bitmap:SetPlot); then the graph is one bitmap.
+local function GpuPlots()
+    return rawget(_G, 'ScfaUi_ShapesActive') ~= nil and ScfaUi_ShapesActive() and moho.bitmap_methods.SetPlot ~= nil
+end
+
+-- The pieces of the picture-drawn line (where the engine can't draw shapes): one picture per segment, made when
+-- first needed.
+local function Pieces(plot)
+    if plot.lines[1] or plot.count < 2 then
+        return
+    end
+    for i = 1, plot.count - 1 do
+        plot.lines[i] = Piece(plot.parent, 3)
+        if plot.fill then
+            plot.tris[i] = Piece(plot.parent, 2)
             -- every edge set from the start: an edge left to Maui's defaults (top from bottom and back) is circular, and
             -- the control is then drawn from the screen's corner
-            plot.rects[i] = Rect(parent, '00000000', 2)
+            plot.rects[i] = Rect(plot.parent, '00000000', 2)
             plot.rects[i].Left:Set(0)
             plot.rects[i].Top:Set(0)
             plot.rects[i].Width:Set(0)
             plot.rects[i].Height:Set(0)
         end
+        if plot.parts then
+            table.insert(plot.parts, plot.lines[i])
+        end
+    end
+end
+
+-- The design's line through the last `count` frame times inside `area`, `stroke` layout units thick, with its soft
+-- fill below when `fill` is set; `parts` collects the pieces the meter shows and hides.
+local function Plot(parent, area, count, stroke, fill, parts)
+    local plot = { parent = parent, area = area, count = count, width = stroke, stroke = Scale(stroke), fill = fill,
+        parts = parts, lines = {}, tris = {}, rects = {}, values = {} }
+    if GpuPlots() then
+        local b = Bitmap(parent)
+        b:DisableHitTest()
+        b.Depth:Set(function() return parent.Depth() + 3 end)
+        b.Left:Set(area.Left)
+        b.Top:Set(area.Top)
+        b.Width:Set(area.Width)
+        b.Height:Set(area.Height)
+        -- the engine can't draw it any more (renderer changed, GPU interface pass off): pictures from then on, made
+        -- now so the next update draws them; the empty bitmap leaves the parts the meter shows again
+        b.OnShapesUnavailable = function(self)
+            plot.gpu = nil
+            if parts then
+                for i, part in parts do
+                    if part == self then
+                        table.remove(parts, i)
+                        break
+                    end
+                end
+            end
+            self:Hide()
+            Pieces(plot)
+        end
+        plot.gpu = b
+        if parts then
+            table.insert(parts, b)
+        end
+    else
+        Pieces(plot)
     end
     return plot
 end
 
 -- Draws `plot` for `history` (seconds per frame), full height at `top` seconds.
 local function DrawPlot(plot, history, color, top)
-    local area = plot.area
     local n = table.getn(history)
     local count = plot.count
+    if plot.gpu then
+        local values = plot.values
+        local m = math.min(n, count)
+        for i = 1, m do
+            values[i] = history[n - m + i]
+        end
+        for i = m + 1, table.getn(values) do
+            values[i] = nil
+        end
+        plot.gpu:SetPlot(values, top, color, plot.width, plot.fill and ('29' .. string.sub(color, 3)) or nil, count)
+        return
+    end
+    Pieces(plot)
+    local area = plot.area
     local left, bottom, height = area.Left(), area.Bottom(), area.Height()
     local step = area.Width() / (count - 1)
     local function Y(v)
@@ -281,8 +338,24 @@ function Attach(line, panel, grow)
     local m = Group(line)
     meter = m
     LayoutHelpers.SetDimensions(m, 77, 15)
-    m.Right:Set(function() return line.Right() + Scale(2) end)
+    -- a ranked game's icon keeps the line's right end (FAF's score.lua)
+    local ranked = line.RankedIcon
+    m.Right:Set(function()
+        return ranked and ranked.Left() - Scale(3) or line.Right() + Scale(2)
+    end)
     LayoutHelpers.AtVerticalCenterIn(m, line)
+    -- FAF clips the map name 32 units before the line's end; with the meter shown it ends before the meter instead
+    local name = line.MapName
+    local function NameEnd(on)
+        if name and name.SetClipToWidth then
+            if on then
+                name.Right:Set(function() return m.Left() - Scale(4) end)
+            else
+                name.Right:Set(function() return line.Right() - 32 end)
+            end
+            name:SetClipToWidth(true)
+        end
+    end
     m.Depth:Set(function() return line.Depth() + 5 end)
     local skin = UIUtil.GetCurrentSkinName and UIUtil.GetCurrentSkinName() or 'uef'
     local frame = Frame.Attach(m, 'btn_off', skin, 0)
@@ -341,6 +414,7 @@ function Attach(line, panel, grow)
             end
             -- hidden, it takes no mouse either: no tooltip and no click over the score's line
             if on then m:EnableHitTest() else m:DisableHitTest() end
+            NameEnd(on)
             if not on then
                 Close()
             end

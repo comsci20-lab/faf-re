@@ -20,11 +20,13 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include <memory>
 #include "moho/math/VMatrix4.h"
 #include "moho/render/d3d/CD3DPrimBatcher.h"
+#include "moho/ui/UiRasterCache.h"
 #include "moho/ui/UiShape.h"
 
 namespace scfa::gal
@@ -32,17 +34,24 @@ namespace scfa::gal
   class EffectTechnique;
   class GpuBuffer;
   class GpuProgram;
+  class RenderTarget;
   class Texture;
 } // namespace scfa::gal
 
 namespace moho
 {
   class CD3DDynamicTextureSheet;
+  class ID3DRenderTarget;
+  class UiVecPack;
 
   /// `ren_GpuText`: draw MSDF text through MsdfTextGpuRenderer when the backend can (-1 auto, 1 force, 0 never).
   extern int ren_GpuText;
   /// `ren_GpuUiQuads`: image quads join the same draw as the text; off, each break between them is a draw.
   extern bool ren_GpuUiQuads;
+  extern bool ren_GpuUiRgbaQuads;
+  extern bool ren_UiSvgPictures;
+  /// `ren_UiRasterCache`: unchanging vector shapes and pictures are drawn once into a texture and read from it.
+  extern bool ren_UiRasterCache;
 
   /** One quad (`QuadInstance` in the shader). Corners in `DrawQuad` order. */
   struct MsdfUiQuad
@@ -53,9 +62,10 @@ namespace moho
     float mV[4] = {};
     std::uint32_t mColor[4] = {}; // ARGB
     float mZ = 0.0f;
-    float mPixelRange = 0.0f; // screen pixels covered by the distance range; 0 for an image quad
-    std::uint32_t mKind = 0u; // 0 image or glyph, 1 vector shape (UiShape.h)
-    std::uint32_t mShape = 0u; // the shape's place among this draw's shapes
+    float mPixelRange = 0.0f;  // screen pixels covered by the distance range; 0 for an image quad
+    std::uint32_t mKind = 0u;  // 0 image or glyph, 1 vector shape (UiShape.h), 2 vector picture (UiVecPack.h),
+                               // 3 a shape and 4 a picture read from the raster cache (UiRasterCache.h)
+    std::uint32_t mShape = 0u; // the shape's place among this draw's shapes; a picture's index in the pack
   };
   static_assert(sizeof(MsdfUiQuad) == 96, "MsdfUiQuad must match QuadInstance");
 
@@ -73,7 +83,11 @@ namespace moho
      */
     [[nodiscard]] bool BeginString(CD3DPrimBatcher& batcher, const std::shared_ptr<CD3DDynamicTextureSheet>& page);
 
-    void AddGlyph(const MsdfUiQuad& glyph);
+    /**
+     * Queues one glyph; with clip set it is cut to that screen rectangle first (non-axis-aligned quads are
+     * AABB-culled or left unchanged).
+     */
+    void AddGlyph(const MsdfUiQuad& glyph, const scfa::Rect2f* clip = nullptr);
 
     /**
      * Adds an image quad whose vertices already have their atlas coordinates. False when it has to go
@@ -93,24 +107,92 @@ namespace moho
      */
     [[nodiscard]] bool QueueShape(CD3DPrimBatcher& batcher, const UiShapeQuad& shape, std::uint32_t color);
 
+    /**
+     * Adds picture `picture` of the interface's vector pack (UI_GetVecPack) over left, top, right, bottom in screen
+     * pixels, `color` (ARGB) its currentColor and alpha. False when the path is off, no pack is loaded or the index
+     * is out of range: the caller draws it some other way. Its strokes are `strokeScale` times as wide as packed.
+     * With `luaSerial` (not 0) it draws that Lua-made picture (UiVecLuaPictures.h) instead of `picture`.
+     */
+    [[nodiscard]] bool QueuePicture(
+      CD3DPrimBatcher& batcher,
+      std::uint32_t picture,
+      float left,
+      float top,
+      float right,
+      float bottom,
+      std::uint32_t color,
+      float strokeScale = 1.0f,
+      std::uint32_t luaSerial = 0u
+    );
+
     /** Draws the pending quads. */
     void Flush();
 
+    /**
+     * Added in our engine implementation: draws the pieces queued for the raster cache into its texture, before an
+     * interface pass; `head`'s target is bound again after.
+     */
+    void DrawRasterCache(int head);
+
+    /** Added in our engine implementation: a frame was presented (the streamed rings' frame window moves on). */
+    void FramePresented();
+
   private:
+    /** A piece to draw into the raster cache: the shape or picture, and where its pixels start on the screen. */
+    struct CacheJob
+    {
+      UiShapeQuad shape{};
+      bool picture = false;
+      std::uint32_t pictureIndex = 0u;
+      std::uint32_t luaSerial = 0u; // a Lua-made picture's serial (UiVecLuaPictures.h), its index looked up when drawn
+      float strokeScale = 1.0f;
+      std::uint32_t color = 0u;
+      float rect[4] = {}; // a picture's left, top, right, bottom on the screen
+      float originX = 0.0f;
+      float originY = 0.0f;
+    };
+
+    /** Draws the pending quads with `program`, `composite` and `cacheMode` (the shader's CacheMode). */
+    void DrawPending(scfa::gal::GpuProgram* program, const VMatrix4& composite, float alpha, std::uint32_t cacheMode);
     /** Pending quads keep to one batcher and its matrices. */
     void PrepareFor(CD3DPrimBatcher& batcher);
+    /** The file pack `pack` and the Lua-made pictures' pack on the GPU as they are now; false when it can't be. */
+    [[nodiscard]] bool UploadVecPacks(const UiVecPack& pack);
     void Push(const MsdfUiQuad& quad);
     /** The current technique is the interface's, so quads may join the list. */
     [[nodiscard]] bool TechniqueAllowsQuads();
 
     std::shared_ptr<scfa::gal::GpuProgram> mProgram;
+    std::shared_ptr<scfa::gal::GpuProgram> mCacheProgram; // the same shaders, written as they are into the cache
+    std::shared_ptr<scfa::gal::GpuProgram> mSlimProgram;  // without the shapes' and pictures' own shading
     std::shared_ptr<scfa::gal::GpuBuffer> mBuffer;
     std::shared_ptr<scfa::gal::GpuBuffer> mShapeBuffer;
+    // The vector pack as uploaded once (UiVecPack.h), and which UI_SetVecPack it holds; a one-element stand-in
+    // while there is none, so the slot is never empty.
+    std::shared_ptr<scfa::gal::GpuBuffer> mVecBuffer;
+    std::shared_ptr<scfa::gal::GpuBuffer> mVecStandIn;
+    std::uint32_t mVecGeneration = 0u;
+    // the Lua-made pictures' pack after the file pack in mVecBuffer (mVecCapacity words), as last uploaded
+    std::shared_ptr<const UiVecPack> mLuaPack;
+    std::uint32_t mLuaGeneration = ~0u;
+    std::uint32_t mVecCapacity = 0u;
     std::vector<MsdfUiQuad> mPending;
     std::vector<UiShapeGpu> mPendingShapes;
-    std::uint32_t mNextShape = 0u;              // where the next shape upload goes in its buffer
-    std::shared_ptr<scfa::gal::Texture> mPage;  // the MSDF atlas page
-    CD3DPrimBatcher* mBatcher = nullptr;        // whose atlas and matrices the pending quads use
+    bool mPendingDirect = false; // a pending quad works a shape or picture out in the shader
+    // The streamed rings (ren_UiStreamBuffers): what the frame being recorded and those in flight used of each, and
+    // copied rings for a draw that would reach that.
+    static constexpr int kStreamFrames = 4;
+    bool mStreamed = false;
+    std::uint32_t mFrameQuads[kStreamFrames] = {};
+    std::uint32_t mFrameShapes[kStreamFrames] = {};
+    int mFrameSlot = 0;
+    std::shared_ptr<scfa::gal::GpuBuffer> mCopiedBuffer;
+    std::shared_ptr<scfa::gal::GpuBuffer> mCopiedShapeBuffer;
+    std::uint32_t mCopiedNextQuad = 0u;
+    std::uint32_t mCopiedNextShape = 0u;
+    std::uint32_t mNextShape = 0u;             // where the next shape upload goes in its buffer
+    std::shared_ptr<scfa::gal::Texture> mPage; // the MSDF atlas page
+    CD3DPrimBatcher* mBatcher = nullptr;       // whose atlas and matrices the pending quads use
     VMatrix4 mComposite{};
     float mAlphaMultiplier = 1.0f;
     std::uint32_t mNextQuad = 0u; // where the next upload goes in the buffer
@@ -118,6 +200,13 @@ namespace moho
     // makes a new object, so this compares by pointer once and by name only when that changes.
     std::shared_ptr<scfa::gal::EffectTechnique> mCheckedTechnique;
     bool mCheckedTechniqueAllowsQuads = false;
+    // The raster cache: its texture, what is in it, and the pieces to draw into it before the next pass.
+    std::shared_ptr<ID3DRenderTarget> mCacheTarget;
+    std::shared_ptr<scfa::gal::RenderTarget> mCacheSurface;
+    UiRasterCache mCache;
+    std::vector<CacheJob> mCacheJobs;
+    std::string mCacheKey;
+    bool mCacheFailed = false; // its texture could not be made: everything is drawn directly
     bool mInitialized = false;
     bool mSupported = false;
   };
@@ -126,6 +215,12 @@ namespace moho
   extern bool gMsdfTextPending;
 
   void MSDF_FlushPendingTextSlow();
+
+  /** Added in our engine implementation: MsdfTextGpuRenderer::DrawRasterCache, once the path exists. */
+  void MSDF_DrawRasterCache(int head);
+
+  /** Added in our engine implementation: MsdfTextGpuRenderer::FramePresented. */
+  void MSDF_FramePresented();
 
   inline void MSDF_FlushPendingText()
   {

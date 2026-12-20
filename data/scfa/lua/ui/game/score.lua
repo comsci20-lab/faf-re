@@ -17,9 +17,31 @@ do
         end
     end
 
+    -- FAF adds the row to the list whenever it is hidden, so a row hidden with its panel was added a second time and
+    -- laid out below itself. Once it is listed, FAF's test sees it shown for that beat. FAF's own fix marks the row
+    -- `listed` (issue #712); with that field this steps aside.
+    local function Listed()
+        for _, line in controls.armyLines or {} do
+            if line == observerLine then
+                return true
+            end
+        end
+        return false
+    end
+
     function _OnBeat()
-        fafOnBeat()
-        local ok, why = pcall(KeepObserverRowWithPanel)
+        local guard = observerLine and rawget(observerLine, 'listed') == nil and observerLine:IsHidden() and Listed()
+        if guard then
+            observerLine.IsHidden = function() return false end
+        end
+        local ok, why = pcall(fafOnBeat)
+        if guard then
+            observerLine.IsHidden = nil
+        end
+        if not ok then
+            error(why, 0)
+        end
+        ok, why = pcall(KeepObserverRowWithPanel)
         if not ok and not warned then
             warned = true
             WARN('scfa-re score hook: the observer row was not kept with the panel: ' .. tostring(why))
@@ -27,7 +49,7 @@ do
     end
 end
 
--- Updated UI visuals (Options > Interface): the FPS meter at the right end of the panel's map line
+-- Remastered UI look (Options > Interface): the FPS meter at the right end of the panel's map line
 -- (/scfa/modules/lua/ui/remaster/fpsmeter.lua), built with the lines; it shows only while the option is on. Its graph
 -- opens inside the panel below the map line, so the panel's height adds the graph's while it is open.
 do
@@ -68,7 +90,7 @@ do
     end
 end
 
--- Updated UI visuals: the header's clock and unit-count icons as the design's glyphs (kit.js clock and tank), square,
+-- Remastered UI look: the header's clock and unit-count icons as the design's glyphs (kit.js clock and tank), square,
 -- centred on the header row with their texts and spaced from them as in the design; FAF's layout puts the texts against
 -- the icons' tops and stretches the tank wide.
 do

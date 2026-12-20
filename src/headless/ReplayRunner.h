@@ -26,10 +26,12 @@ namespace scfa::headless
       rejoinPeers;      // when set, no replay: take seat `rejoinSource` back from these peers (address:port=source,...)
     int rejoinPort = 0; // with `rejoinPeers`: this client's game port
     SLiveOptions live;  // issue #529: with `live.matchPath`, no replay: one player of a live lockstep game
-    int rejoinSource = -1;         // when set: play as this source of a live game (CRejoinFeed.h)
-    int rejoinBeat = 0;            // with `rejoinSource`: the beat the driver takes over
-    std::string digestPath;        // when set: one "beat digest" line per checksummed beat
-    std::string tickTimesPath;     // when set: each beat's time on the sim thread in microseconds, one per line
+    int rejoinSource = -1;     // when set: play as this source of a live game (CRejoinFeed.h)
+    int rejoinBeat = 0;        // with `rejoinSource`: the beat the driver takes over
+    std::string digestPath;    // when set: one "beat digest" line per checksummed beat
+    std::string tickTimesPath; // when set: each beat's time on the sim thread in microseconds, one per line
+    std::string
+      loadTracePath; // issue #779: when set, units, entities and Lua heap every 10 beats, collections, dispatch times
     std::string effectOpsPath;     // plan WP9.1: when set, the sim's effect operations per beat (ReplayEffectOps.h)
     std::string effectRecordPath;  // plan WP9.1: when set, those operations encoded for replication, per beat
     std::string syncKeysPath;      // when set: every top-level Lua `Sync` key seen, with beat counts
@@ -67,14 +69,14 @@ namespace scfa::headless
     int luaResyncView = 0;
     int focusSwitchBeat = -1; // at this beat the sim's focus moves to `focusSwitchArmy`, as a lockstep client's does
     int focusSwitchArmy = 0;
-    std::string syncDumpPath;    // when set: each beat's Lua `Sync` bytes go here
-    std::string syncAlliesPath;  // when set: each army's allies, on the first beat and whenever they change
-    int viewPipelineThreads = 0; // with `viewBenchPath`: threads that finish the views while the sim goes on
-    bool viewTables = false;     // `--view-tables`: the session tables as a server keeps them (plan WP11 step 4)
-    int statsEvery = 0;          // `--stats-every <beats>` with `viewTables` (0: the server's default)
-    bool viewPoses = false;      // `--view-poses`: each view's pose lane as a server sends it (plan WP8.1)
-    bool viewEffects = false;    // `--view-effects`: each view's effects lane, routed and with every op (plan WP9.2)
-    std::string effectDumpPath;  // `--effect-dump <prefix>`: the focus army's effects, lockstep against its client's
+    std::string syncDumpPath;       // when set: each beat's Lua `Sync` bytes go here
+    std::string syncAlliesPath;     // when set: each army's allies, on the first beat and whenever they change
+    int viewPipelineThreads = 0;    // with `viewBenchPath`: threads that finish the views while the sim goes on
+    bool viewTables = false;        // `--view-tables`: the session tables as a server keeps them (plan WP11 step 4)
+    int statsEvery = 0;             // `--stats-every <beats>` with `viewTables` (0: the server's default)
+    bool viewPoses = false;         // `--view-poses`: each view's pose lane as a server sends it (plan WP8.1)
+    bool viewEffects = false;       // `--view-effects`: each view's effects lane, routed and with every op (plan WP9.2)
+    std::string effectDumpPath;     // `--effect-dump <prefix>`: the focus army's effects, lockstep against its client's
     bool effectDumpCentred = false; // `--effect-dump-centred`: effect curves' random spread held at its centre
     std::string poseDumpPath;       // `--pose-dump <prefix>`: the focus army's units drawn, lockstep against its client
     bool viewCommands = false;      // `--view-commands`: each view's command-records lane (plan WP5.14)
@@ -83,8 +85,8 @@ namespace scfa::headless
     float poseCameraX = 0.0f;       // `--pose-camera x,z,half-width`: the focus army's client's camera for the pose
     float poseCameraZ = 0.0f;       // budget (a top-down square, as scfa_server_probe --camera-at), and the dump's
     float poseCameraHalf = 0.0f;    // on-screen units; 0: none
-    bool viewTeams = false;      // with `viewPipelineThreads`: one view per team and each player's own units
-    std::string viewDumpPath;    // with `viewBenchPath`: what each client holds, every 2000 beats, to compare two runs
+    bool viewTeams = false;         // with `viewPipelineThreads`: one view per team and each player's own units
+    std::string viewDumpPath; // with `viewBenchPath`: what each client holds, every 2000 beats, to compare two runs
     bool parallelViews =
       false; // with `viewFramesPath`, `viewBenchPath` or `viewPacketsPath`: views built on the sim's workers
     bool keepClientData = false; // keep what only a client reads (`--keep-client-data`)

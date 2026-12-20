@@ -79,7 +79,7 @@ namespace
         return Control()
       end
       function widgets.VirtualList(parent, columns, pick, opts)
-        return { pick = pick, menu = opts.onContext }
+        return { pick = pick, menu = opts.onContext, ResetScroll = function(self) self.top = 1 end }
       end
       widgets.MapPicture, widgets.Tabs, widgets.PlayerTag = Noop, Control, Control
       function widgets.Heading() return edge end

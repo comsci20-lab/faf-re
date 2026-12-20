@@ -298,7 +298,7 @@ namespace scfa::remote::client
     struct SWalkLead
     {
       CWalkPhase phase;
-      std::int32_t dataBeat = -1; // the view whose bones were read last
+      std::int32_t dataBeat = -1;     // the view whose bones were read last
       moho::math::Vector3f dataPos{}; // the unit's place in that view
       bool dataWalking = false;
       float dataTime = 0.0f; // the data's clip time there, from the distance it walked
@@ -1734,7 +1734,12 @@ namespace scfa::remote::client
   {
     // `SessionEndGame` (the score screen): a lockstep client closes its peers here. Issue #190: the server's silence
     // stops being the other players' quiet time, so the Connectivity dialog doesn't open over the score screen.
-    mGameLeft = true;
+    // The server's game goes on without this player: it sends the score history the score screen waits for, then
+    // lets them go. Once, as the score screen and a quit each end the game.
+    if (!std::exchange(mGameLeft, true) && !mShutDown) {
+      const std::uint8_t ending = static_cast<std::uint8_t>(net::ESeatMessage::EndingGame);
+      (void)SendServerGameMessage(std::span<const std::uint8_t>(&ending, 1u));
+    }
     mClientManager.SetServerQuietMs(0.0f);
   }
 

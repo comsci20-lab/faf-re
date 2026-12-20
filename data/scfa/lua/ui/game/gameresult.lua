@@ -1,6 +1,6 @@
 -- Engine hook (data/scfa, mounted at /scfa): appended to FAF's /lua/ui/game/gameresult.lua, so its locals are FAF's.
 --
--- Updated UI visuals (Options > Interface): the player's own result is a banner in the middle with the way to the
+-- Remastered UI look (Options > Interface): the player's own result is a banner in the middle with the way to the
 -- score (/scfa/modules/lua/ui/game/noticeglass.lua) instead of the word on the menu tab. Everything else is FAF's:
 -- other players' results are announced, the sounds, the game-over state and Score in the top menu.
 do

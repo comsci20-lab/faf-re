@@ -522,6 +522,72 @@ namespace
     return players;
   }
 
+  /** A `PlayerOptions` or `Observers` entry's `OwnerID` as a uid; -1 when it has none. */
+  [[nodiscard]] std::int32_t OwnerUid(
+    const LuaPlus::LuaObject& entry
+  )
+  {
+    const LuaPlus::LuaObject owner = entry["OwnerID"];
+    return owner.IsString() ? std::atoi(owner.GetString())
+                            : (owner.IsNumber() ? static_cast<std::int32_t>(owner.GetNumber()) : -1);
+  }
+
+  /**
+   * A player-hosted game is played by the players who are in, with no army for a seat left empty. `config`'s
+   * `PlayerOptions` become the host's slots (`hostLaunch`; the match's own without it) for the humans in `playing` and
+   * every AI; the match's other humans are listed first among the observers, so each player keeps their place in the
+   * order the launch numbers clients by and the server's own observer entry stays last.
+   */
+  void SeatThePlayers(
+    LuaPlus::LuaState* const state,
+    LuaPlus::LuaObject& config,
+    const LuaPlus::LuaObject* const hostLaunch,
+    const std::set<std::int32_t>& playing
+  )
+  {
+    LuaPlus::LuaObject matchPlayers = config["PlayerOptions"];
+    LuaPlus::LuaObject from = hostLaunch != nullptr ? (*hostLaunch)["PlayerOptions"] : matchPlayers;
+    if (!from.IsTable() || !matchPlayers.IsTable()) {
+      return; // the launch check refuses such a launch before this
+    }
+    LuaPlus::LuaObject players;
+    players.AssignNewTable(state, 0, 0u);
+    for (LuaPlus::LuaTableIterator it(&from, 1); !it.m_isDone; it.Next()) {
+      LuaPlus::LuaObject player = it.GetValue();
+      if (!player.IsTable()) {
+        continue;
+      }
+      const LuaPlus::LuaObject human = player["Human"];
+      if (human.IsBoolean() && human.GetBoolean() && !playing.contains(OwnerUid(player))) {
+        continue;
+      }
+      players.SetObject(it.GetKey(), player);
+    }
+    LuaPlus::LuaObject observers;
+    observers.AssignNewTable(state, 0, 0u);
+    int next = 1;
+    for (LuaPlus::LuaTableIterator it(&matchPlayers, 1); !it.m_isDone; it.Next()) {
+      LuaPlus::LuaObject player = it.GetValue();
+      const LuaPlus::LuaObject human = player.IsTable() ? player["Human"] : LuaPlus::LuaObject{};
+      if (!human.IsBoolean() || !human.GetBoolean() || playing.contains(OwnerUid(player))) {
+        continue;
+      }
+      LuaPlus::LuaObject watcher;
+      watcher.AssignNewTable(state, 0, 2u);
+      watcher.SetObject("OwnerID", player["OwnerID"]);
+      watcher.SetObject("PlayerName", player["PlayerName"]);
+      observers.SetObject(next++, watcher);
+    }
+    LuaPlus::LuaObject before = config["Observers"];
+    if (before.IsTable()) {
+      for (int i = 1; i <= before.GetN(); ++i) {
+        observers.SetObject(next++, before[i]);
+      }
+    }
+    config.SetObject("PlayerOptions", players);
+    config.SetObject("Observers", observers);
+  }
+
   /** Plan WP2.14: what a launch check compares, from a game configuration. */
   [[nodiscard]] scfa::server::SLaunchFacts ReadLaunchFacts(
     const LuaPlus::LuaObject& config
@@ -1649,7 +1715,7 @@ namespace
     // Plan WP15.4 (#200): each player's pause budget stays with the server, by command source; the sim gets unlimited.
     std::map<std::uint32_t, int> pauseBudgets;
     const auto pauseBook = std::make_shared<scfa::server::CPauseBook>(); // what the players are shown (step 5)
-    std::map<std::uint32_t, int> pauseGranted;                          // what each source was given, for the book
+    std::map<std::uint32_t, int> pauseGranted;                           // what each source was given, for the book
     const auto takePauseBudgets = [&pauseBudgets, &pauseBook, &pauseGranted](moho::SLaunchBuild& launch) {
       pauseBudgets.clear();
       pauseGranted.clear();
@@ -1908,7 +1974,8 @@ namespace
     };
     const std::map<std::int32_t, std::string> tokens = ReadTokens(state);
     std::map<std::uint32_t, scfa::remote::CServerClient*> pauseSeats; // plan WP15.4: by command source
-    std::map<std::int32_t, std::uint32_t> pauseSources;              // and each uid's source
+    std::map<std::int32_t, std::uint32_t> pauseSources;               // and each uid's source
+    std::map<std::int32_t, scfa::remote::CServerClient*> seatsByUid;
     for (const moho::SLaunchClient& client : roster.Remotes()) {
       scfa::remote::CServerClient& seat = scfa::remote::CServerClient::Create(
         *static_cast<moho::CClientManagerImpl*>(sessionInfo->mClientManager),
@@ -1917,6 +1984,7 @@ namespace
         client.uid,
         client.commandSource
       );
+      seatsByUid[client.uid] = &seat;
       pauseSeats[client.commandSource] = &seat;
       pauseSources[client.uid] = client.commandSource;
       if (
@@ -1988,8 +2056,11 @@ namespace
         const LuaPlus::LuaObject scenarioFile = gameOptions["ScenarioFile"];
         scfa::server::CRoomSignaller signaller(
           scenarioFile.IsString() ? scenarioFile.GetString() : "",
-          netConfig.lobbyControl == scfa::server::ERoomControl::Organiser ? scfa::remote::net::kLobbySignalOrganised
-                                                                          : std::uint8_t{0}
+          static_cast<std::uint8_t>(
+            (netConfig.lobbyControl == scfa::server::ERoomControl::Organiser ? scfa::remote::net::kLobbySignalOrganised
+                                                                             : 0u) |
+            (moho::CFG_GetArgOption("--allow-sim-mods", 0, nullptr) ? scfa::remote::net::kLobbySignalSimMods : 0u)
+          )
         );
         for (const moho::SLaunchClient& client : roster.Remotes()) {
           signaller.AddParticipant(client.uid, client.name.c_str());
@@ -2024,7 +2095,14 @@ namespace
         }
         // Plan WP2.14: what the host's launch is checked against. The match file's configuration stays the one the
         // game starts with (plan WPR.55: the clients' launch comes from the server, never from the lobby's message).
-        const scfa::server::SLaunchFacts matchFacts = ReadLaunchFacts(config);
+        scfa::server::SLaunchFacts matchFacts = ReadLaunchFacts(config);
+        // A player-hosted game goes by the map: the seats it was made with may stay empty, down to MinPlayers. An
+        // organiser's (a tournament's) match keeps every seat it was made with.
+        const bool seatsMayStayEmpty = netConfig.lobbyControl == scfa::server::ERoomControl::Player;
+        std::optional<std::vector<std::int32_t>> hostSlots; // the humans in the host's slots, once the host launched
+        LuaPlus::LuaObject hostLaunch;                      // and the host's launch
+        matchFacts.minHumans =
+          seatsMayStayEmpty ? matchRules.minPlayers.value_or(0) : static_cast<int>(matchFacts.humans.size());
         const auto signal = [&net](const std::int32_t to, const scfa::remote::net::ERoomSignal kind, std::string text) {
           scfa::remote::net::SRoomSignal message;
           message.kind = kind;
@@ -2111,6 +2189,8 @@ namespace
             }
             Say("Lobby: the host launched; starting the match");
             controlEvent("launched", "\"by\":\"host\"");
+            hostSlots = ReadLaunchFacts(requested).humans;
+            hostLaunch = requested;
             for (const std::int32_t uid : signaller.InLobbyUids()) {
               signal(uid, scfa::remote::net::ERoomSignal::Launching, {});
             }
@@ -2387,13 +2467,23 @@ namespace
                 continue; // as in FAF's lobby, the host has no Ready: it is the one who launches once the others are
               }
               const bool in = std::find(inLobby.begin(), inLobby.end(), client.uid) != inLobby.end();
+              if (!in && seatsMayStayEmpty) {
+                continue; // a player-hosted game starts with whoever came
+              }
               const auto ready = readyOf.find(client.uid);
               if (!in || ready == readyOf.end() || !ready->second) {
                 waitingFor = std::string(client.name.c_str()) + (in ? " isn't ready" : " isn't in the lobby");
                 break;
               }
             }
-            const bool everyoneReady = waitingFor.empty() && roster.Remotes().size() > 1u;
+            // At least two players, and MinPlayers of them where the seats may stay empty.
+            const std::size_t least = seatsMayStayEmpty
+              ? static_cast<std::size_t>(std::max(matchRules.minPlayers.value_or(2), 2))
+              : std::size_t{2};
+            if (waitingFor.empty() && (seatsMayStayEmpty ? inLobby.size() : roster.Remotes().size()) < least) {
+              waitingFor = "fewer than " + std::to_string(least) + " players are in the lobby";
+            }
+            const bool everyoneReady = waitingFor.empty();
             if (everyoneReady && !countdownEnd) {
               countdownEnd = Clock::now() +
                 std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(startWhenReadySeconds));
@@ -2434,6 +2524,87 @@ namespace
           controlEvent("ended", "\"reason\":\"every player left\"");
           WriteResult(resultPath, end);
           return kExitEnded;
+        }
+        // A player-hosted game may start with seats left empty (the host's launch, the countdown, a force start or the
+        // lobby's time running out with enough players): those seats are out of the game now, so it doesn't wait for
+        // them until the join time runs out. Their armies are abandoned at the start, as a player who drops is.
+        if (seatsMayStayEmpty && gStopSignal == 0) {
+          const std::vector<std::int32_t> inLobby = signaller.InLobbyUids();
+          std::set<std::int32_t> playing;
+          std::vector<std::pair<std::int32_t, const char*>> outs;
+          for (const std::int32_t uid : matchFacts.humans) {
+            const bool in = std::find(inLobby.begin(), inLobby.end(), uid) != inLobby.end();
+            const bool slotted = !hostSlots || std::find(hostSlots->begin(), hostSlots->end(), uid) != hostSlots->end();
+            if (in && slotted) {
+              playing.insert(uid);
+            } else {
+              outs.emplace_back(uid, in ? "not in the host's slots at launch" : "not in the lobby at launch");
+            }
+          }
+          // The armies are the players who are in, with the names, factions, teams, colours and start spots the host's
+          // lobby gave them; nobody plays an empty seat's army. The seats are numbered again as each player's game
+          // numbers them from the launch it is sent (ServerRoomUi's Launch).
+          if (!playing.empty() && (!outs.empty() || !hostLaunch.IsNil())) {
+            const LuaPlus::LuaObject keptPlayers = config["PlayerOptions"];
+            const LuaPlus::LuaObject keptObservers = config["Observers"];
+            SeatThePlayers(state, config, hostLaunch.IsTable() ? &hostLaunch : nullptr, playing);
+            moho::CLaunchRoster seated(kServerUid, kServerName, {});
+            moho::SLaunchBuild rebuilt = moho::BuildLaunchInfo(config, seated, seed, true, state);
+            std::string why;
+            if (rebuilt.failure != nullptr) {
+              why = std::string("it doesn't launch: ") + rebuilt.failure;
+            } else if (
+              rebuilt.clientCount != build.clientCount || rebuilt.localClientIndex != build.localClientIndex ||
+              rebuilt.localSourceId != build.localSourceId || seated.Remotes().size() != roster.Remotes().size()
+            ) {
+              why = "the server's own seat would move";
+            }
+            if (!why.empty()) {
+              config.SetObject("PlayerOptions", keptPlayers);
+              config.SetObject("Observers", keptObservers);
+              Say("Lobby: the game keeps every seat's army: %s", why.c_str());
+            } else {
+              for (moho::SSTICommandSource& source : rebuilt.launchInfo->mCommandSources.mSrcs) {
+                if (source.mIndex == rebuilt.localSourceId) {
+                  source.mTimeouts = -1; // as for the match's own launch
+                }
+              }
+              takePauseBudgets(rebuilt);
+              std::vector<scfa::remote::CServerClient::SReseat> reseats;
+              pauseSeats.clear();
+              pauseSources.clear();
+              std::string names;
+              for (const moho::SLaunchClient& client : seated.Remotes()) {
+                scfa::remote::CServerClient* const seat = seatsByUid.at(client.uid);
+                reseats.push_back(
+                  scfa::remote::CServerClient::SReseat{
+                    seat, client.clientIndex, client.commandSource, std::string(client.name.c_str())
+                  }
+                );
+                pauseSeats[client.commandSource] = seat;
+                pauseSources[client.uid] = client.commandSource;
+                const auto budget = pauseBudgets.find(client.commandSource);
+                seat->SetPauseAllowed(budget == pauseBudgets.end() || budget->second != 0);
+                net->RequestReseat(client.uid, client.name.c_str(), client.clientIndex, client.commandSource);
+                if (playing.contains(client.uid)) {
+                  names += (names.empty() ? "" : ", ") + std::string(client.name.c_str());
+                }
+              }
+              scfa::remote::CServerClient::Reseat(
+                *static_cast<moho::CClientManagerImpl*>(sessionInfo->mClientManager), reseats
+              );
+              build = std::move(rebuilt);
+              roster = std::move(seated);
+              sessionInfo->mLaunchInfo = std::static_pointer_cast<moho::LaunchInfoBase>(build.launchInfo);
+              end.players = ReadPlayers(config);
+              Say("Lobby: the game starts with %d players: %s", static_cast<int>(playing.size()), names.c_str());
+            }
+          }
+          for (const auto& [uid, why] : outs) {
+            if (net->RequestEject(uid, why)) {
+              Say("Lobby: uid %d is out of the game: %s", uid, why);
+            }
+          }
         }
         Say(
           "Lobby closed: %d of %d participants in, %llu messages to the server",
@@ -2545,6 +2716,7 @@ namespace
     std::set<std::size_t> focusFreed;                             // plan WP11.1: defeated players free to focus
     std::vector<std::pair<double, std::int32_t>> defeatedLeaving; // and when each such player goes
     std::vector<std::pair<double, std::int32_t>> defeatedScored;  // issue #190: sent their score, going after a second
+    std::vector<std::pair<double, std::int32_t>> endedScored;     // players who ended their game, likewise
     if (net) {
       // Plan WP2.6, WP1.4: what each player's report is compared with: the server's own rules, before any player has
       // the launch to load them from.
@@ -3549,6 +3721,25 @@ namespace
         controlNews();
       }
       // Requests wait in the listener until a control service is connected to hear them.
+      if (net) {
+        // A player who ends their game from its menu: their score screen waits for the score history, as a lockstep
+        // player's gets it from their own sim; then they leave as any player who does.
+        const double now = SecondsSince(playStart);
+        for (const std::int32_t uid : net->TakeEndingGame()) {
+          if (views) {
+            views->SendScoreHistory(uid);
+          }
+          endedScored.emplace_back(now + kDefeatedScoreSeconds, uid);
+          Say("uid %d ends their game", static_cast<int>(uid));
+        }
+        std::erase_if(endedScored, [&](const std::pair<double, std::int32_t>& ending) {
+          if (now < ending.first) {
+            return false;
+          }
+          (void)net->RequestEject(ending.second, "ended their game");
+          return true;
+        });
+      }
       if (net && !defeatedLeaving.empty()) {
         // Plan WP13.7: out of the match as a player who leaves is (the seat's eject); no view after this.
         const double now = SecondsSince(playStart);

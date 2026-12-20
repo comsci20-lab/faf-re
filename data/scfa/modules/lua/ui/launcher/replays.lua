@@ -208,7 +208,7 @@ function Build(launcher, page)
     view.search:OnChange(function()
         if view.tab ~= 'vault' then
             local list = view.tab == 'live' and view.liveList or view.localList
-            list.top = 1
+            list:ResetScroll()
             view:Refresh()
         end
     end)
@@ -1095,7 +1095,7 @@ function Build(launcher, page)
                     self.vaultPage = self.searchPage
                     self.vaultPages = job.totalPages or 0
                     self.vaultTotal = job.totalRecords or 0
-                    self.vaultList.top = 1
+                    self.vaultList:ResetScroll()
                     -- A name typed in part: whose games these are.
                     self.status, self.statusColor = job.message or '', C.subtle
                     LOG('LAUNCHER: replay vault page ' .. self.vaultPage .. ' of ' .. self.vaultPages .. ', ' ..

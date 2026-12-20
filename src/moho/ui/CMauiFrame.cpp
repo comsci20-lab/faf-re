@@ -3,8 +3,11 @@
 #include "moho/ui/UiPrivate.h"
 #include "moho/ui/UiTransition.h"
 
+#include <algorithm>
+#include <array>
 #include <unordered_map>
 
+#include "moho/render/d3d/CD3DPrimBatcher.h"
 #include "scfa/gal/RenderProfiler.h"
 
 namespace
@@ -403,6 +406,32 @@ void moho::CMauiFrame::RenderChildControls(
   const bool transitions = UI_TransitionsRunning();
   UiEffectBatch effects(primBatcher);
 
+  struct ClipResetGuard
+  {
+    CD3DPrimBatcher* batcher = nullptr;
+    ~ClipResetGuard()
+    {
+      if (batcher != nullptr) {
+        batcher->ClearClipRect();
+      }
+    }
+  };
+
+  const bool anyClipped = CMauiControl::HasAnyClippedControl() && primBatcher != nullptr;
+  ClipResetGuard clipGuard{anyClipped ? primBatcher : nullptr};
+
+  // Cache effective clips by nearest clipping ancestor across this render pass, plus fast parent hit.
+  struct ClipAncestorCacheEntry
+  {
+    const CMauiControl* control = nullptr;
+    scfa::Rect2f effectiveClip{};
+  };
+  std::array<ClipAncestorCacheEntry, 16> clipCache{};
+  std::size_t clipCacheCount = 0uz;
+  CMauiControl* lastParent = nullptr;
+  bool lastParentClipped = false;
+  scfa::Rect2f lastParentClip{};
+
   for (std::uint32_t childIndex = 0;; ++childIndex) {
     CMauiControl* const* const renderedBegin = mRenderedChildren.begin();
     if (renderedBegin == nullptr) {
@@ -423,10 +452,64 @@ void moho::CMauiFrame::RenderChildControls(
       continue;
     }
 
-    SCFA_PROFILE_COUNT("ui.rendered", 1);
     if (transitions && !effects.Use(UI_TransitionEffect(childControl))) {
       continue; // faded out or scaled to nothing
     }
+
+    if (anyClipped) {
+      scfa::Rect2f clip{};
+      bool clipped = false;
+      CMauiControl* const childParent = childControl->GetParent();
+      if (childParent != nullptr) {
+        if (childParent == lastParent) {
+          clipped = lastParentClipped;
+          clip = lastParentClip;
+        } else {
+          CMauiControl* clipper = childParent;
+          while (clipper != nullptr && !clipper->mClipChildren) {
+            clipper = clipper->mParent;
+          }
+          if (clipper != nullptr) {
+            bool cacheHit = false;
+            for (std::size_t i = 0uz; i < clipCacheCount; ++i) {
+              if (clipCache[i].control == clipper) {
+                clipped = true;
+                clip = clipCache[i].effectiveClip;
+                cacheHit = true;
+                break;
+              }
+            }
+            if (!cacheHit) {
+              clip = clipper->GetBoundsRect();
+              scfa::Rect2f ancestorClip{};
+              if (clipper->ComputeEffectiveClipRect(ancestorClip)) {
+                clip.x0 = (std::max)(clip.x0, ancestorClip.x0);
+                clip.z0 = (std::max)(clip.z0, ancestorClip.z0);
+                clip.x1 = (std::min)(clip.x1, ancestorClip.x1);
+                clip.z1 = (std::min)(clip.z1, ancestorClip.z1);
+              }
+              if (clipCacheCount < clipCache.size()) {
+                clipCache[clipCacheCount++] = {clipper, clip};
+              }
+              clipped = true;
+            }
+          }
+          lastParent = childParent;
+          lastParentClipped = clipped;
+          lastParentClip = clip;
+        }
+      }
+      if (clipped) {
+        if (clip.x1 <= clip.x0 || clip.z1 <= clip.z0) {
+          continue;
+        }
+        primBatcher->SetClipRect(clip);
+      } else if (primBatcher->HasClipRect()) {
+        primBatcher->ClearClipRect();
+      }
+    }
+
+    SCFA_PROFILE_COUNT("ui.rendered", 1);
     childControl->DoRender(primBatcher, drawMask);
   }
 }

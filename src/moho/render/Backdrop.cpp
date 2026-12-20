@@ -16,6 +16,7 @@
 namespace moho
 {
   int ren_Backdrop = 0;
+  int ren_BackdropMotion = 0;
   float ren_BackdropFps = 30.0f;
   float ren_BackdropScale = 0.5f;
 
@@ -26,6 +27,13 @@ namespace moho
       "1 while the in-game launcher covers the battle behind it: the world is drawn at ren_BackdropFps and "
       "ren_BackdropScale. Set by the launcher; only while a game session runs, and off at every session's start.",
       &ren_Backdrop
+    );
+
+    TConVar<int> gTConVar_ren_BackdropMotion(
+      "ren_BackdropMotion",
+      "1 while launcher UI motion or smooth scrolling is active: lifts ren_BackdropFps while keeping "
+      "ren_BackdropScale.",
+      &ren_BackdropMotion
     );
 
     TConVar<float> gTConVar_ren_BackdropFps(
@@ -84,7 +92,7 @@ namespace moho
     const float limit
   )
   {
-    return REN_BackdropFrameLimitFor(REN_BackdropActive(), limit, ren_BackdropFps);
+    return REN_BackdropFrameLimitFor(REN_BackdropActive(), limit, ren_BackdropFps, ren_BackdropMotion != 0);
   }
 
   float REN_RequestedRenderScale(
@@ -99,5 +107,6 @@ namespace moho
   void REN_ResetBackdrop()
   {
     ren_Backdrop = 0;
+    ren_BackdropMotion = 0;
   }
 } // namespace moho

@@ -36,7 +36,10 @@ namespace scfa::gal
       D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
     constexpr D3D12_RESOURCE_STATES kTextureRead =
       D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
-    constexpr std::uint32_t kReadSlots = kGpuMaxReadBuffers + kGpuMaxTextures + 1U; // t0..t6, t6 the bound depth
+    constexpr std::uint32_t kDepthSlot = kGpuMaxReadBuffers + kGpuMaxTextures; // t6, the bound depth
+    constexpr std::uint32_t kExtraSlot = kDepthSlot + 1U;                      // t7, GpuBindings::extraTarget
+    constexpr std::uint32_t kExtraTextureSlot = kExtraSlot + 1U;               // t8, GpuBindings::extraTexture
+    constexpr std::uint32_t kReadSlots = kExtraTextureSlot + 1U;               // t0..t8
 
     /** The Direct3D 12 device, while it exists (buffers can outlive it at exit). */
     [[nodiscard]] DeviceD3D12* ActiveDevice() noexcept
@@ -133,8 +136,10 @@ namespace scfa::gal
     mDesc.capacity = capacity;
     mByteWidth = static_cast<std::uint64_t>(stride) * capacity;
 
+    // a streamed buffer lives in the upload heap, always readable, written through its mapping
+    const bool streamed = desc.cpuStreamed && !desc.shaderWrite && !indirect;
     D3D12_HEAP_PROPERTIES heap{};
-    heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+    heap.Type = streamed ? D3D12_HEAP_TYPE_UPLOAD : D3D12_HEAP_TYPE_DEFAULT;
     D3D12_RESOURCE_DESC resourceDesc{};
     resourceDesc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
     resourceDesc.Width = mByteWidth;
@@ -151,12 +156,18 @@ namespace scfa::gal
         &heap,
         D3D12_HEAP_FLAG_NONE,
         &resourceDesc,
-        D3D12_RESOURCE_STATE_COMMON,
+        streamed ? D3D12_RESOURCE_STATE_GENERIC_READ : D3D12_RESOURCE_STATE_COMMON,
         nullptr,
         IID_PPV_ARGS(&mResource.resource)
       )
     );
-    mResource.state = D3D12_RESOURCE_STATE_COMMON;
+    mResource.state = streamed ? D3D12_RESOURCE_STATE_GENERIC_READ : D3D12_RESOURCE_STATE_COMMON;
+    if (streamed) {
+      const D3D12_RANGE noRead{0U, 0U};
+      void* mapped = nullptr;
+      CheckHresult("GpuDrivenD3D12.cpp", __LINE__, mResource.resource->Map(0U, &noRead, &mapped));
+      mMapped = static_cast<std::uint8_t*>(mapped);
+    }
 
     // Indirect arguments are a ByteAddressBuffer to the shaders, the rest structured.
     D3D12_SHADER_RESOURCE_VIEW_DESC view{};
@@ -228,7 +239,7 @@ namespace scfa::gal
 
   void DeviceD3D12::CreateGpuDrivenObjects()
   {
-    // One root signature per sampler kind: b0 root CBV, t0..t5 table, u0..u1 table, s0 static.
+    // One root signature per sampler kind: b0 root CBV, t0..t8 table, u0..u1 table, s0 static.
     D3D12_DESCRIPTOR_RANGE reads{};
     reads.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
     reads.NumDescriptors = kReadSlots;
@@ -436,6 +447,14 @@ namespace scfa::gal
     }
     const std::uint32_t elements = std::min(count, desc.capacity - firstElement);
     const std::uint64_t bytes = static_cast<std::uint64_t>(elements) * desc.stride;
+    if (std::uint8_t* const mapped = static_cast<GpuBufferD3D12&>(buffer).Mapped(); mapped != nullptr) {
+      // streamed: the caller writes where the GPU no longer reads, so no copy, no barrier
+      std::memcpy(
+        mapped + static_cast<std::uint64_t>(firstElement) * desc.stride, data, static_cast<std::size_t>(bytes)
+      );
+      RecordUpload(bytes);
+      return;
+    }
     const std::lock_guard<std::recursive_mutex> lock(mMutex);
     UploadBuffer(
       static_cast<GpuBufferD3D12&>(buffer).Resource(),
@@ -694,6 +713,19 @@ namespace scfa::gal
             Transition(buffer.resource, kTextureRead);
           }
         }
+      } else if (slot == kExtraSlot) {
+        if (auto* const target = static_cast<RenderTargetD3D12*>(bindings.extraTarget)) {
+          RenderTargetD3D12::Buffer& buffer = target->Current();
+          if (buffer.shaderResourceView.ptr != 0U) {
+            view = buffer.shaderResourceView;
+            Transition(buffer.resource, kTextureRead);
+          }
+        }
+      } else if (slot == kExtraTextureSlot) {
+        if (auto* const texture = static_cast<TextureD3D12*>(bindings.extraTexture)) {
+          view = texture->View();
+          Transition(texture->Resource(), kTextureRead);
+        }
       } else if (
         bindings.depthTarget != nullptr || (bindings.readBoundDepth && outputContext_.depthStencil != nullptr)
       ) {
@@ -789,7 +821,7 @@ namespace scfa::gal
     MarkDraw(program->mName.c_str());
 
     if (indices != nullptr) {
-      const D3D12_INDEX_BUFFER_VIEW indexView{indexAddress, indices->Storage().ByteWidth(), indices->IndexFormat()};
+      const D3D12_INDEX_BUFFER_VIEW indexView{indexAddress, indices->Storage().ViewBytes(), indices->IndexFormat()};
       mList->IASetIndexBuffer(&indexView);
       mList->DrawIndexedInstanced(call.vertexCountPerInstance, call.instanceCount, 0U, 0, call.firstInstance);
       RecordDraw(

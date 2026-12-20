@@ -37,7 +37,7 @@ WorldView = ClassUI(WorldViewBase) {
         return WorldViewBase.HandleEvent(self, event)
     end,
 
-    -- Updated UI visuals: a marker's name in the design's white bold on its plate (social.js pings()); the pictures
+    -- Remastered UI look: a marker's name in the design's white bold on its plate (social.js pings()); the pictures
     -- themselves come from the texture swap (/scfa/modules/lua/ui/remaster/pingart.lua).
     DisplayPing = function(self, pingData)
         WorldViewBase.DisplayPing(self, pingData)

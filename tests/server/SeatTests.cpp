@@ -1647,6 +1647,53 @@ TEST(
   EXPECT_TRUE(SignalsTo(out, 1002).empty());
 }
 
+// A participant who left the lobby, or whom its host turned away, joins it again as anyone would, while it is open.
+TEST(
+  RoomSignaller,
+  OneWhoLeftJoinsAgain
+)
+{
+  CRoomSignaller signaller("");
+  signaller.AddParticipant(1001, "Ann");
+  signaller.AddParticipant(1002, "Bo");
+  signaller.AddParticipant(1003, "Cy");
+  std::vector<CRoomSignaller::SOutgoing> out;
+  for (const std::int32_t uid : {1001, 1002, 1003}) {
+    signaller.OnJoined(uid, out);
+  }
+  out.clear();
+
+  // Bo is turned away and comes back: the host and Cy hear of him again, and he joins Ann's lobby.
+  signaller.OnLeft(1002, out);
+  EXPECT_EQ(signaller.InLobby(), 2u);
+  out.clear();
+  signaller.OnJoined(1002, out);
+  EXPECT_EQ(signaller.InLobby(), 3u);
+  EXPECT_EQ(SignalsTo(out, 1001), (std::vector<std::string>{"3 1002 Bo "}));
+  EXPECT_EQ(SignalsTo(out, 1002), (std::vector<std::string>{"2 1001 Bo Ann", "3 1003 Cy "}));
+  EXPECT_EQ(SignalsTo(out, 1003), (std::vector<std::string>{"3 1002 Bo "}));
+
+  // Ann, the host, leaves and comes back: Bo hosts now, and Ann joins his lobby.
+  out.clear();
+  signaller.OnLeft(1001, out);
+  EXPECT_EQ(signaller.Host(), 1002);
+  out.clear();
+  signaller.OnJoined(1001, out);
+  EXPECT_EQ(signaller.Host(), 1002);
+  EXPECT_EQ(SignalsTo(out, 1001), (std::vector<std::string>{"2 1002 Ann Bo", "3 1003 Cy "}));
+  EXPECT_EQ(signaller.InLobby(), 3u);
+
+  // Everyone gone: the lobby has ended, and nobody comes back into it.
+  for (const std::int32_t uid : {1001, 1002, 1003}) {
+    signaller.OnLeft(uid, out);
+  }
+  EXPECT_TRUE(signaller.HostLeft());
+  out.clear();
+  signaller.OnJoined(1003, out);
+  EXPECT_TRUE(out.empty());
+  EXPECT_EQ(signaller.InLobby(), 0u);
+}
+
 // Plan WP2.13, WP12.1: the client's relay connector (remote/client/ServerRelayConnector.h) against the server's relay
 // and signals in one process. `CMatchLobby` isn't in this build, so the test makes its calls as the signals ask: the
 // host accepts each participant it is told of (`ConnectToPeer`), a joiner connects to the host and sends Join on
@@ -2053,9 +2100,8 @@ TEST(
     CheckLaunch(SLaunchFacts{"/maps/SCMP_010/SCMP_010_scenario.lua", {1001, 1002}, 0}, match).find("map"),
     std::string::npos
   );
-  EXPECT_NE(
-    CheckLaunch(SLaunchFacts{match.scenario, {1001}, 0}, match).find("slots"), std::string::npos
-  ); // a seat empty
+  EXPECT_EQ(CheckLaunch(SLaunchFacts{match.scenario, {1001}, 0}, match), ""); // a seat empty: the map decides
+  EXPECT_NE(CheckLaunch(SLaunchFacts{match.scenario, {}, 0}, match).find("enough"), std::string::npos); // nobody
   EXPECT_NE(
     CheckLaunch(SLaunchFacts{match.scenario, {1001, 1002, 1003}, 0}, match).find("slots"), std::string::npos
   ); // a stranger
@@ -2064,7 +2110,43 @@ TEST(
   SLaunchFacts withMods = match;
   withMods.allowSimMods = true;
   EXPECT_EQ(CheckLaunch(SLaunchFacts{match.scenario, {1001, 1002}, 1}, withMods), "");
-  EXPECT_NE(CheckLaunch(SLaunchFacts{match.scenario, {1001}, 1}, withMods).find("slots"), std::string::npos);
+  EXPECT_NE(CheckLaunch(SLaunchFacts{match.scenario, {1001, 1003}, 1}, withMods).find("slots"), std::string::npos);
+}
+
+// A launch may leave the match's seats empty (the map's slots decide), down to MatchRules.MinPlayers.
+TEST(
+  LaunchCheck,
+  MinPlayersLeavesSeatsEmpty
+)
+{
+  using scfa::server::CheckLaunch;
+  using scfa::server::SLaunchFacts;
+  SLaunchFacts match{"/maps/SCMP_038/SCMP_038_scenario.lua", {6132, 2002, 2003, 2004}, 0};
+  match.minHumans = 2;
+  EXPECT_EQ(CheckLaunch(SLaunchFacts{match.scenario, {2002, 6132}, 0}, match), "");
+  EXPECT_EQ(CheckLaunch(SLaunchFacts{match.scenario, {6132, 2002, 2003, 2004}, 0}, match), "");
+  // Too few, a stranger, or one player in two slots: still refused, naming the uids.
+  EXPECT_NE(
+    CheckLaunch(SLaunchFacts{match.scenario, {6132}, 0}, match).find("not in the slots: uid 2002, 2003, 2004"),
+    std::string::npos
+  );
+  EXPECT_NE(
+    CheckLaunch(SLaunchFacts{match.scenario, {6132, 9999}, 0}, match).find("not in the match: uid 9999"),
+    std::string::npos
+  );
+  EXPECT_NE(
+    CheckLaunch(SLaunchFacts{match.scenario, {6132, 6132}, 0}, match).find("not in the match: uid 6132"),
+    std::string::npos
+  );
+  // Without MinPlayers one player is enough.
+  match.minHumans = 0;
+  EXPECT_EQ(CheckLaunch(SLaunchFacts{match.scenario, {2003}, 0}, match), "");
+  // An organiser's match asks for every seat it was made with (the server sets minHumans to all of them).
+  match.minHumans = 4;
+  EXPECT_NE(
+    CheckLaunch(SLaunchFacts{match.scenario, {6132, 2002, 2003}, 0}, match).find("uid 2004"), std::string::npos
+  );
+  EXPECT_EQ(CheckLaunch(SLaunchFacts{match.scenario, {6132, 2002, 2003, 2004}, 0}, match), "");
 }
 
 TEST(

@@ -246,6 +246,28 @@ namespace moho
           std::copy_n(pixels->rgba.data(), pixels->rgba.size(), data->mRgba.begin());
           return data;
         }
+        // a picture the GPU usually draws from its vector form: its texels are drawn once something reads them
+        if (
+          auto deferred = uiart::FindDeferred(filename);
+          deferred != nullptr && deferred->width > 0 && deferred->height > 0
+        ) {
+          std::shared_ptr<SBatchTextureData> data(new SBatchTextureData());
+          data->mWidth = static_cast<std::uint32_t>(deferred->width);
+          data->mHeight = static_cast<std::uint32_t>(deferred->height);
+          data->mLayoutWidth = static_cast<std::uint32_t>(std::max(deferred->logicalWidth, 0));
+          data->mLayoutHeight = static_cast<std::uint32_t>(std::max(deferred->logicalHeight, 0));
+          data->mRgbaSource = std::make_shared<SBatchRgbaSource>();
+          data->mRgbaSource->draw = [picture = std::move(deferred)](fa::vector<std::uint8_t>& rgba) {
+            const std::int64_t start = scfa::gal::RenderProfiler::NowTicks();
+            const auto image = picture->draw();
+            if (image && image->width == picture->width && image->height == picture->height) {
+              rgba.resize(image->rgba.size());
+              std::copy_n(image->rgba.data(), image->rgba.size(), rgba.begin());
+            }
+            batch_texture_stats::OnPicture(scfa::gal::RenderProfiler::NowTicks() - start, true);
+          };
+          return data;
+        }
         const auto bytes = uiart::FindImage(filename);
         return bytes != nullptr && !bytes->empty()
           ? SBatchTextureDataFactory::FromImageBytes(
@@ -395,6 +417,9 @@ namespace moho
     );
     if (keepStats) {
       batch_texture_stats::OnLoaded(fileTexture.get(), normalizedPath, *textureData, loadTicks);
+    }
+    if (uiart::IsMemoryPath(normalizedPath)) {
+      fileTexture->mVecSource = uiart::FindVecSource(normalizedPath);
     }
     if (cachedIt != sTextureMap.end()) {
       cachedIt->second = fileTexture;

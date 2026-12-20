@@ -19,6 +19,8 @@ func startPinned(cmd *exec.Cmd, cpus []int, nodes []int) (string, error) {
 
 func allowedCPUs(int) string { return "" }
 
+func repin(int, []int) error { return errors.New("moving a lobby to other CPUs needs Linux") }
+
 func stopProcess(p *os.Process, kill bool) {
 	if kill {
 		_ = p.Kill()

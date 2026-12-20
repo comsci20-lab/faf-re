@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Added in our engine implementation (Updated UI visuals, Connectivity window): the UI Lua's view of how this game's
+// Added in our engine implementation (Remastered UI look, Connectivity window): the UI Lua's view of how this game's
 // players are linked: whether the game runs on a server or between the players, whether this game runs its peer
 // links itself or a launcher's ICE adapter does, each link's numbers as the F11 network panel shows them, and which
 // players announced links of their own (EPeerFeature::NativeLinks).

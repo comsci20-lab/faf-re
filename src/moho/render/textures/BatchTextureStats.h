@@ -30,5 +30,9 @@ namespace moho
 
     /** An image atlas of `bytes` bytes was made, or deleted (`bytes` negative). */
     void OnAtlas(std::int64_t bytes) noexcept;
+
+    /** A picture the UI drew on the CPU in `ticks` (`late`: when its texels were first read), or one it left undrawn
+     *  for the GPU (`ticks` < 0). Added in our engine implementation. */
+    void OnPicture(std::int64_t ticks, bool late) noexcept;
   } // namespace batch_texture_stats
 } // namespace moho

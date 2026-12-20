@@ -11,6 +11,7 @@
 #include "moho/render/ID3DTextureSheet.h"
 #include "moho/render/d3d/CD3DDevice.h"
 #include "moho/render/textures/BatchTextureStats.h"
+#include "scfa/gal/Device.hpp"
 #include "moho/render/textures/CD3DBatchTexture.h"
 #include "moho/render/textures/CD3DDynamicTextureSheet.h"
 
@@ -52,6 +53,7 @@ namespace moho
     constexpr std::int32_t kCompositeWidth = 1024;
     constexpr std::int32_t kCompositeHeight = 1024;
     constexpr std::int32_t kDynamicTextureFormat = 12;
+    constexpr std::int32_t kRgbaTextureFormat = 2; // 32-bit texels, as the uncompressed pictures' own sheets
 
     /**
      * Copies one batch-texture shared handle into destination scratch storage.
@@ -117,6 +119,14 @@ namespace moho
     const std::int32_t width,
     const std::int32_t height
   )
+    : CD3DTextureBatcher(width, height, false)
+  {}
+
+  CD3DTextureBatcher::CD3DTextureBatcher(
+    const std::int32_t width,
+    const std::int32_t height,
+    const bool rgba
+  )
     : mWidth(width)
     , mHeight(height)
     , mRects()
@@ -124,15 +134,22 @@ namespace moho
     , mMap()
     , mDirty(0)
     , mPixels()
+    , mRgba(rgba)
   {
-    if (CD3DDevice* const device = D3D_GetDevice(); device != nullptr) {
+    // Changed in our engine implementation: a process without a graphics device (the unit tests) gets an atlas with no
+    // sheet, as a device that failed to make one does.
+    CD3DDevice* const device = scfa::gal::Device::GetInstance() != nullptr ? D3D_GetDevice() : nullptr;
+    if (device != nullptr) {
       if (ID3DDeviceResources* const resources = device->GetResources(); resources != nullptr) {
-        (void)resources->NewDynamicTextureSheet(mDynTexSheet, width, height, kDynamicTextureFormat);
+        (void)resources->NewDynamicTextureSheet(
+          mDynTexSheet, width, height, rgba ? kRgbaTextureFormat : kDynamicTextureFormat
+        );
       }
     }
 
-    // One byte per texel, rows in blocks of four (GetCompositeTexture): 0x100000 bytes at 1024x1024.
-    mPixels.resize(static_cast<std::size_t>(width) * static_cast<std::size_t>(height));
+    // One byte per texel, rows in blocks of four (GetCompositeTexture): 0x100000 bytes at 1024x1024; four bytes per
+    // texel in rows for the 32-bit atlas.
+    mPixels.resize(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * (rgba ? 4u : 1u));
     Reset();
     batch_texture_stats::OnAtlas(static_cast<std::int64_t>(width) * static_cast<std::int64_t>(height));
   }
@@ -151,11 +168,32 @@ namespace moho
    * Returns cached UVs for one batch texture or allocates new atlas space,
    * uploads the texture payload, and stores one new UV mapping.
    */
+  void CD3DTextureBatcher::RepeatEdgesIntoGutter(
+    const int x,
+    const int z,
+    const int width,
+    const int height
+  )
+  {
+    const std::size_t rowBytes = static_cast<std::size_t>(mWidth) * 4u;
+    std::uint8_t* const pixels = mPixels.begin();
+    for (int row = z; row < z + height; ++row) {
+      std::uint8_t* const line = pixels + (rowBytes * static_cast<std::size_t>(row));
+      std::memcpy(line + (4 * (x - 1)), line + (4 * x), 4u);
+      std::memcpy(line + (4 * (x + width)), line + (4 * (x + width - 1)), 4u);
+    }
+    const std::size_t spanBytes = (static_cast<std::size_t>(width) + 2u) * 4u;
+    std::uint8_t* const first = pixels + (rowBytes * static_cast<std::size_t>(z)) + (4 * (x - 1));
+    std::uint8_t* const last = pixels + (rowBytes * static_cast<std::size_t>(z + height - 1)) + (4 * (x - 1));
+    std::memcpy(first - rowBytes, first, spanBytes);
+    std::memcpy(last + rowBytes, last, spanBytes);
+  }
+
   const scfa::Rect2f* CD3DTextureBatcher::AddTexture(
     const std::shared_ptr<CD3DBatchTexture>& texture
   )
   {
-    if (!texture || texture->mUncompressed) { // the atlas holds BC3 blocks only
+    if (!texture || texture->mUncompressed != mRgba) { // BC3 blocks, or (mRgba) 32-bit pictures only
       return nullptr;
     }
 
@@ -171,8 +209,15 @@ namespace moho
     if (found == mMap.end()) {
       scfa::Rect2i allocatedRect{};
       const int border = static_cast<int>(texture->mBorder);
-      const int requiredWidth = (static_cast<int>(texture->mWidth) + (2 * border) + 3) & ~3;
-      const int requiredHeight = (static_cast<int>(texture->mHeight) + (2 * border) + 3) & ~3;
+      // a finer picture has more texels than its layout size
+      const int texelsX =
+        static_cast<int>(mRgba && texture->mPixelWidth != 0u ? texture->mPixelWidth : texture->mWidth);
+      const int texelsY =
+        static_cast<int>(mRgba && texture->mPixelHeight != 0u ? texture->mPixelHeight : texture->mHeight);
+      // 32-bit: one texel of gutter on each side repeats the picture's edge, so filtering never reads a neighbour
+      const int gutter = mRgba ? 1 : 0;
+      const int requiredWidth = (texelsX + (2 * border) + (2 * gutter) + 3) & ~3;
+      const int requiredHeight = (texelsY + (2 * border) + (2 * gutter) + 3) & ~3;
 
       if (!FindRect(allocatedRect, requiredWidth, requiredHeight)) {
         SCFA_PROFILE_COUNT("atlas.full", 1);
@@ -181,6 +226,9 @@ namespace moho
 
       SCFA_PROFILE_COUNT("atlas.inserted", 1);
       AllocateRect(allocatedRect);
+      scfa::Rect2i pictureRect = allocatedRect;
+      pictureRect.x0 += gutter;
+      pictureRect.z0 += gutter;
 
       TextureAtlasEntry insertedEntry{};
       BatchTextureHandle insertionScratch;
@@ -190,14 +238,27 @@ namespace moho
       insertedEntry.mUvRect.z0 = static_cast<float>(border + allocatedRect.z0) / static_cast<float>(mHeight);
       insertedEntry.mUvRect.x1 = static_cast<float>(allocatedRect.x1 - border) / static_cast<float>(mWidth);
       insertedEntry.mUvRect.z1 = static_cast<float>(allocatedRect.z1 - border) / static_cast<float>(mHeight);
+      if (mRgba) { // the picture's own texels, not the rounding after them
+        insertedEntry.mUvRect.x0 = static_cast<float>(pictureRect.x0 + border) / static_cast<float>(mWidth);
+        insertedEntry.mUvRect.z0 = static_cast<float>(pictureRect.z0 + border) / static_cast<float>(mHeight);
+        insertedEntry.mUvRect.x1 = static_cast<float>(pictureRect.x0 + border + texelsX) / static_cast<float>(mWidth);
+        insertedEntry.mUvRect.z1 = static_cast<float>(pictureRect.z0 + border + texelsY) / static_cast<float>(mHeight);
+      }
 
       found = mMap.insert(insertedEntry).first;
       ReleaseBatchTextureHandle(&insertionScratch);
 
-      const std::size_t destinationOffset =
-        (static_cast<std::size_t>(mWidth) * static_cast<std::size_t>(allocatedRect.z0)) +
-        (static_cast<std::size_t>(allocatedRect.x0) * 4u);
+      // BC3: rows of 4x4 blocks, 16 bytes each; 32-bit: rows of texels, 4 bytes each
+      const std::size_t destinationOffset = mRgba
+        ? ((static_cast<std::size_t>(mWidth) * static_cast<std::size_t>(pictureRect.z0)) +
+           static_cast<std::size_t>(pictureRect.x0)) *
+          4u
+        : (static_cast<std::size_t>(mWidth) * static_cast<std::size_t>(allocatedRect.z0)) +
+          (static_cast<std::size_t>(allocatedRect.x0) * 4u);
       texture->BuildTextureData(mPixels.begin() + destinationOffset, static_cast<std::uint32_t>(4 * mWidth));
+      if (mRgba) {
+        RepeatEdgesIntoGutter(pictureRect.x0, pictureRect.z0, texelsX + (2 * border), texelsY + (2 * border));
+      }
       mDirty = 1;
     }
 
@@ -248,7 +309,17 @@ namespace moho
         // imul of width*height, bytes not pixels); otherwise height/4 blocks of
         // 4*width bytes each, destination strided by pitch. Both paths move
         // exactly width*height bytes.
-        if (pitch == static_cast<std::uint32_t>(4 * mWidth)) {
+        if (mRgba) {
+          // Added in our engine implementation: 32-bit texels, one row of 4 * width bytes at a time
+          const std::size_t rowBytes = static_cast<std::size_t>(mWidth) * 4u;
+          for (std::int32_t row = 0; row < mHeight; ++row) {
+            std::copy_n(
+              mPixels.begin() + (rowBytes * static_cast<std::size_t>(row)),
+              rowBytes,
+              static_cast<std::uint8_t*>(lockedBits) + (static_cast<std::size_t>(pitch) * static_cast<std::size_t>(row))
+            );
+          }
+        } else if (pitch == static_cast<std::uint32_t>(4 * mWidth)) {
           std::copy_n(
             mPixels.begin(),
             static_cast<std::size_t>(mWidth) * static_cast<std::size_t>(mHeight),

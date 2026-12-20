@@ -1,4 +1,4 @@
--- Updated UI visuals (Options > Interface): the Connectivity dialog as the design draws it (dialogs.js connection()).
+-- Remastered UI look (Options > Interface): the Connectivity dialog as the design draws it (dialogs.js connection()).
 -- Every player in one list, two columns of up to eight, the players without contact on top: slot number, faction sign
 -- and name, then how long they have been quiet and when the game ejects them, or their ping, or that they were
 -- defeated or ejected. A quiet player's row has a meter of the votes to eject them (a click lights up the voters) and

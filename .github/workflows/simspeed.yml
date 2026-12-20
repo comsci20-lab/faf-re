@@ -1,0 +1,28 @@
+name: Sim-speed model
+
+# Unit tests of tools/simspeed, the sim-speed prediction model of issue 779. The Replay parity workflow runs the
+# model on replays (input load_trace); this checks the formulas on every change to the tool.
+on:
+  push:
+    branches: [master]
+    paths: &paths
+      - "tools/simspeed/**"
+      - "tools/replay-parity/replayfile.py"
+      - ".github/workflows/simspeed.yml"
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    if: github.repository == 'Draiget/scfa-re'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - run: python -m unittest discover -s tools/simspeed -p "test_*.py" -v

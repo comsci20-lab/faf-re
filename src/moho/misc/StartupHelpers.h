@@ -491,6 +491,13 @@ namespace moho
   [[nodiscard]] bool CFG_LegacyGpgNetAllowed();
 
   /**
+   * Added in our engine implementation (issue #712): whether FAF's client started this run (update/UpdateRules.h,
+   * StartedByFafClient). Set once by the startup check (moho/app/OutsideLaunch.h); false until then.
+   */
+  void CFG_SetFafClientStart(bool started);
+  [[nodiscard]] bool CFG_FafClientStart();
+
+  /**
    * Lua C callback thunk that unwraps `lua_State*` to `LuaPlus::LuaState*` and
    * forwards to `cfunc_GetCommandLineArgL`.
    */

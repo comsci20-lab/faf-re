@@ -1,6 +1,6 @@
 -- Engine hook (data/scfa, mounted at /scfa): appended to FAF's /lua/ui/game/recall.lua.
 --
--- Updated UI visuals (Options > Interface): the recall vote is a glass panel under the top menu
+-- Remastered UI look (Options > Interface): the recall vote is a glass panel under the top menu
 -- (/scfa/modules/lua/ui/game/voteglass.lua): one block a voter, the player's Yes / No while they can answer, the time
 -- left, then the result for five seconds. The sim's messages and FAF's announcements are as FAF has them.
 do

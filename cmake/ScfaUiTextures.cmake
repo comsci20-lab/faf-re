@@ -43,7 +43,10 @@ endif()
 if(_scfa_ui_ok)
   set(SCFA_UI_ARCHIVE "${CMAKE_BINARY_DIR}/ui-textures/scfa-ui.nx2" CACHE INTERNAL "scfa-ui.nx2 as the build makes it, empty when it isn't made")
   file(GLOB _scfa_ui_inputs CONFIGURE_DEPENDS
-    "${_scfa_ui_dir}/*.py" "${_scfa_ui_dir}/*.html" "${_scfa_ui_dir}/design/*.js" "${_scfa_ui_dir}/maps/*.json")
+    "${_scfa_ui_dir}/*.py" "${_scfa_ui_dir}/*.html" "${_scfa_ui_dir}/design/*.js" "${_scfa_ui_dir}/maps/*.json"
+    "${PROJECT_SOURCE_DIR}/tools/ui-vec/vecpack.py")
+  # the vector pictures' pack (vec/scfa-vec.bin) is compiled from the launcher's icon table
+  list(APPEND _scfa_ui_inputs "${PROJECT_SOURCE_DIR}/data/scfa/modules/lua/ui/launcher/icons.lua")
   list(APPEND _scfa_ui_inputs "${PROJECT_SOURCE_DIR}/docs/images/logo.png")
   # Exo 2 (cmake/ScfaDependencies.cmake), the design's face for labels and titles, with its licence.
   set(_scfa_ui_fonts "")

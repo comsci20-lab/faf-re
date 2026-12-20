@@ -154,6 +154,56 @@ namespace moho
     return sGlobalScale;
   }
 
+  void UiPlotLayers(
+    const UiPlot& plot,
+    const float width,
+    const float height,
+    std::vector<UiShapeLayer>& out
+  )
+  {
+    out.clear();
+    const int count = static_cast<int>(plot.mValues.size());
+    const int slots = std::max(plot.mSlots, count);
+    if (count < 2 || slots < 2 || !(width > 0.0f) || !(height > 0.0f)) {
+      return;
+    }
+    const int first = slots - count; // the values fill the last places
+    const auto x = [&](const int i) {
+      return static_cast<float>(first + i) / static_cast<float>(slots - 1);
+    };
+    const auto y = [&](const int i) {
+      const float v = plot.mValues[static_cast<std::size_t>(i)];
+      const float f = plot.mTop > 0.0f && std::isfinite(v) ? v / plot.mTop : 0.0f;
+      return 1.0f - std::clamp(f, 0.0f, 1.0f);
+    };
+    out.reserve(static_cast<std::size_t>(count - 1) * 2u);
+    if ((plot.mFillColor >> 24u) != 0u) {
+      for (int i = 0; i + 1 < count; ++i) {
+        // a strip from the segment's middle height down: stepped by under a pixel at the graph's spacing
+        UiShapeLayer fill;
+        fill.mInset[0] = x(i) * width;
+        fill.mInset[1] = (y(i) + y(i + 1)) * 0.5f * height;
+        fill.mInset[2] = (1.0f - x(i + 1)) * width;
+        fill.mFillTop = plot.mFillColor;
+        fill.mFillBottom = plot.mFillColor;
+        out.push_back(fill);
+      }
+    }
+    for (int i = 0; i + 1 < count; ++i) {
+      UiShapeLayer segment;
+      segment.mKind = UiShapeKind::Line;
+      segment.mPointCount = 2;
+      segment.mAnchors[0] = x(i);
+      segment.mAnchors[1] = y(i);
+      segment.mAnchors[2] = x(i + 1);
+      segment.mAnchors[3] = y(i + 1);
+      segment.mCoreWidth = plot.mLineWidth;
+      segment.mCoreColor = plot.mLineColor;
+      segment.mGlow = 0.0f; // the core alone
+      out.push_back(segment);
+    }
+  }
+
   void UiShapeSetGlobalScale(
     const float scale
   )
@@ -173,6 +223,8 @@ namespace moho
   {
     UiShapeGpu& s = out.mShape;
     s = UiShapeGpu{};
+    out.mOriented = false;
+    out.mHasHole = false;
     const float k = scale > 0.0f ? scale : 1.0f;
     for (int i = 0; i < 4; ++i) {
       s.mCorners[i] = layer.mCorners[i] * k;
@@ -231,6 +283,33 @@ namespace moho
       s.mSizeX = bx1 - bx0;
       s.mSizeY = by1 - by0;
       s.mKind = static_cast<std::uint32_t>(UiShapeKind::Box);
+      // a hollow frame: how deep inside its outline anything still draws, then the rest is left out
+      const bool hollow = (s.mFillTop >> 24u) == 0u && (s.mFillMid >> 24u) == 0u && (s.mFillBottom >> 24u) == 0u &&
+        ((s.mScanColor >> 24u) == 0u || !(s.mScanPeriod > 0.0f)) && !(s.mShadowAlpha > 0.0f && s.mShadowBlur > 0.0f);
+      if (hollow) {
+        float depth = s.mCoreWidth * 0.5f + 0.9f; // the core and the glow's bright rim
+        if (s.mGlow > 0.0f && s.mHaloWidth > 0.0f) {
+          depth = std::max(depth, s.mCoreWidth * 0.5f + s.mHaloWidth * 0.5f + s.mHaloBlur * 3.0f);
+        }
+        if ((s.mEdgeColor >> 24u) != 0u && s.mEdgeWidth > 0.0f) {
+          depth = std::max(depth, s.mEdgeWidth * 0.5f);
+        }
+        if ((s.mWashColor >> 24u) != 0u && s.mWashWidth > 0.0f) {
+          depth = std::max(depth, s.mWashWidth * 0.5f + s.mWashBlur * 3.0f);
+        }
+        float corner = 0.0f;
+        for (const float c : s.mCorners) {
+          corner = std::max(corner, std::fabs(c));
+        }
+        // whole pixels, past the anti-aliased edge; cut corners and the notch reach further in
+        const float insetX = std::ceil(depth + 2.0f + corner);
+        const float insetY = std::ceil(depth + 2.0f + corner + std::max(0.0f, s.mNotchDepth));
+        const float hole[4] = {bx0 + insetX, by0 + insetY, bx1 - insetX, by1 - insetY};
+        if (hole[2] - hole[0] >= 4.0f && hole[3] - hole[1] >= 4.0f) {
+          std::copy(std::begin(hole), std::end(hole), out.mHole);
+          out.mHasHole = true;
+        }
+      }
     } else {
       const auto AnchorX = [&](const int point) {
         return left + (right - left) * layer.mAnchors[point * 2];
@@ -275,6 +354,21 @@ namespace moho
         s.mPoints[i * 2 + 1] = screen[i * 2 + 1] - y0;
       }
       s.mKind = static_cast<std::uint32_t>(layer.mKind) | (static_cast<std::uint32_t>(count) << 8u);
+      // a diagonal line: a quad turned along it covers its reach on each side, not the whole box around it
+      if (layer.mKind == UiShapeKind::Line && count == 2) {
+        const float dx = screen[2] - screen[0];
+        const float dy = screen[3] - screen[1];
+        const float length = std::sqrt(dx * dx + dy * dy);
+        if (length > 0.0f && std::fabs(dx) > 0.5f && std::fabs(dy) > 0.5f) {
+          const float ux = dx / length * reach, uy = dy / length * reach; // along the line
+          const float nx = -uy, ny = ux;                                  // across it
+          const float ax = screen[0] - ux, ay = screen[1] - uy;           // the ends, pushed out by the reach
+          const float bx = screen[2] + ux, by = screen[3] + uy;
+          const float corners[8] = {ax + nx, ay + ny, bx + nx, by + ny, bx - nx, by - ny, ax - nx, ay - ny};
+          std::copy(std::begin(corners), std::end(corners), out.mCorners);
+          out.mOriented = true;
+        }
+      }
     }
     out.mLeft = x0;
     out.mTop = y0;

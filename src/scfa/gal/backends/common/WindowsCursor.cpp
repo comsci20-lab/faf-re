@@ -217,15 +217,23 @@ namespace scfa::gal
     if (mCursorIcon == nullptr) {
       backend::ThrowError("WindowsCursor.cpp", __LINE__, "cursor used before initialisation");
     }
-    int count = 0;
-    if (show) {
-      do {
-        count = ::ShowCursor(TRUE);
-      } while (count < 0);
-    } else {
-      do {
-        count = ::ShowCursor(FALSE);
-      } while (count >= 0);
+    return ShowWindowsCursor(show);
+  }
+
+  int ShowWindowsCursor(
+    const bool show,
+    const ShowCursorFunction showCursor
+  )
+  {
+    constexpr int kMaxCalls = 16;
+    const BOOL step = show ? TRUE : FALSE;
+    int count = showCursor(step);
+    // Already on that side before this call: take the step back, so the count doesn't grow at every request.
+    if (show ? count > 0 : count < -1) {
+      return showCursor(show ? FALSE : TRUE);
+    }
+    for (int calls = 1; calls < kMaxCalls && (show ? count < 0 : count >= 0); ++calls) {
+      count = showCursor(step);
     }
     return count;
   }

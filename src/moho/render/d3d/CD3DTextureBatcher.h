@@ -63,6 +63,12 @@ namespace moho
     CD3DTextureBatcher(std::int32_t width, std::int32_t height);
 
     /**
+     * Added in our engine implementation: with `rgba`, an atlas of 32-bit texels (format 2) for the uncompressed
+     * pictures (the interface's SVG art), which the BC3 atlas can't hold (`ren_UiRgbaAtlas`, CD3DPrimBatcher.cpp).
+     */
+    CD3DTextureBatcher(std::int32_t width, std::int32_t height, bool rgba);
+
+    /**
      * Releases atlas buffers, tree nodes, and retained dynamic-sheet ownership.
      */
     ~CD3DTextureBatcher();
@@ -109,8 +115,12 @@ namespace moho
     std::int32_t mHeight;
     AvailableRectVector mRects;
     DynamicTextureSheetHandle mDynTexSheet;
+    /** Added in our engine implementation: copies a 32-bit picture's edge texels one texel outward. */
+    void RepeatEdgesIntoGutter(int x, int z, int width, int height);
+
     TextureAtlasSet mMap;
     std::uint8_t mDirty;
     PixelByteVector mPixels;
+    bool mRgba = false; // Added in our engine implementation: 32-bit texels, uncompressed pictures only
   };
 } // namespace moho

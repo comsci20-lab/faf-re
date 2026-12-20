@@ -224,7 +224,11 @@ namespace scfa::gal
     [[nodiscard]] bool HasAcquiredImage(std::uint32_t swapChain) const noexcept;
 
     [[nodiscard]] vulkan::UploadAllocation AllocateUpload(VkDeviceSize bytes, VkDeviceSize alignment);
-    [[nodiscard]] vulkan::TrackedBuffer CreateDeviceBuffer(VkDeviceSize bytes, VkBufferUsageFlags usage);
+    [[nodiscard]] vulkan::TrackedBuffer CreateDeviceBuffer(
+      VkDeviceSize bytes,
+      VkBufferUsageFlags usage,
+      VkMemoryPropertyFlags memory = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT
+    );
     void UploadBuffer(vulkan::TrackedBuffer& destination, VkDeviceSize offset, const void* data, VkDeviceSize bytes);
     /** Uploads one level of one layer; `data` holds tightly packed rows (blocks for BC formats). */
     void UploadImageLevel(
@@ -497,8 +501,8 @@ namespace scfa::gal
     bool mDepthBiasClamp = false;        // the depthBiasClamp feature: pipelines keep the rasterizer state's clamp
     bool mMemoryBudget = false;          // VK_EXT_memory_budget enabled
     PFN_vkGetDeviceFaultInfoEXT mDeviceFaultInfo = nullptr; // VK_EXT_device_fault enabled
-    bool mSetUp = false;                 // Setup is done: a failed frame ends the program (CheckFrame)
-    std::string mDriverName;             // VkPhysicalDeviceDriverProperties driverName + driverInfo
+    bool mSetUp = false;     // Setup is done: a failed frame ends the program (CheckFrame)
+    std::string mDriverName; // VkPhysicalDeviceDriverProperties driverName + driverInfo
     VkFormat mDepthStencilFormat = VK_FORMAT_D24_UNORM_S8_UINT;
 
     vulkan::MemoryAllocator mMemory;

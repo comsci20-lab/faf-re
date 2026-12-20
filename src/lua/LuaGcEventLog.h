@@ -3,6 +3,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 
 struct global_State;
 
@@ -22,6 +23,15 @@ namespace lua
 
   /** luaC_collectgarbage, before the collection runs. */
   void GcEventLogCollection(const global_State* globalState, std::size_t nblocks, std::size_t threshold) noexcept;
+
+  /**
+   * Added in our engine implementation (headless --load-trace, issue #779): luaC_collectgarbage counts every full
+   * collection the sim thread runs, the same ones `SCFA_LUAGC_TIMING` logs, in the same order.
+   */
+  void GcCountSimCollection() noexcept;
+
+  /** How many full collections the sim thread has run since the process started. */
+  [[nodiscard]] std::uint64_t GcSimCollections() noexcept;
 
   /**
    * Added in our engine implementation, measurement only: with `SCFA_LUAGC_TIMING=1` every collection the sim

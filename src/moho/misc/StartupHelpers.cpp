@@ -1954,6 +1954,9 @@ namespace
   /// Set by the startup check (moho/app/OutsideLaunch.cpp): the command line's `/gpgnet` may be used (legacy launch).
   std::atomic<bool> gLegacyGpgNetAllowed{false};
 
+  /// Set by the startup check (moho/app/OutsideLaunch.cpp): FAF's client started this run (issue #712).
+  std::atomic<bool> gFafClientStart{false};
+
   /**
    * FAF's GPGNet switch: from the in-game launcher's match switches, as FAF's lobby script's marker
    * (online/LaunchArgs.cpp), or from the real command line when the startup check allowed the legacy launch.
@@ -2044,6 +2047,18 @@ void moho::CFG_SetLegacyGpgNetAllowed(
 bool moho::CFG_LegacyGpgNetAllowed()
 {
   return gLegacyGpgNetAllowed.load(std::memory_order_relaxed);
+}
+
+void moho::CFG_SetFafClientStart(
+  const bool started
+)
+{
+  gFafClientStart.store(started, std::memory_order_relaxed);
+}
+
+bool moho::CFG_FafClientStart()
+{
+  return gFafClientStart.load(std::memory_order_relaxed);
 }
 
 bool moho::CFG_GetArgOption(

@@ -1282,6 +1282,7 @@ local function AddOrder(orderInfo, slot, batchMode)
     checkbox.HandleEvent = function(self, event)
         if event.Type == 'MouseEnter' then
             Tooltip.CreateMouseoverDisplay(self, self._curHelpText, nil, true)
+            self._tooltipShown = true
 
             if not self:IsDisabled() then
                 if controls.orderGlow then
@@ -1292,6 +1293,7 @@ local function AddOrder(orderInfo, slot, batchMode)
             end
         elseif event.Type == 'MouseExit' then
             Tooltip.DestroyMouseoverDisplay()
+            self._tooltipShown = false
             if controls.orderGlow then
                 controls.orderGlow:Destroy()
                 controls.orderGlow = false
@@ -1344,6 +1346,20 @@ local function SameOrderInfo(a, b)
     return true
 end
 
+--- What decides the hotkey label `AddOrder` puts on the button of `orderInfo`: the show_hotkeylabels option, the order's
+--- key (the keybindings dialog sets new keys through `setOrderKeys`) and the UI scale. A kept button whose label would
+--- differ is made new.
+---@param orderInfo table
+---@return string
+local function OrderLabelLook(orderInfo)
+    local key = orderKeys[orderInfo.helpText]
+    if not key or not Prefs.GetFromCurrentProfile('options').show_hotkeylabels then
+        return 'none'
+    end
+    return tostring(key.key) .. '|' .. tostring(key.textsize) .. '|' .. tostring(key.colour) .. '|' ..
+        tostring(LayoutHelpers.GetPixelScaleFactor())
+end
+
 --- The grid's column and row of an order slot, as `AddOrder` computes them.
 ---@param slot number
 ---@return number col
@@ -1361,7 +1377,8 @@ local function TakeKeptCommonOrders()
     for key, kept in keptCommonOrders do
         local orderInfo = standardOrdersTable[key]
         local checkbox = kept.checkbox
-        if orderInfo and commonOrders[key] and not IsDestroyed(checkbox) and SameOrderInfo(kept.info, orderInfo) then
+        if orderInfo and commonOrders[key] and not IsDestroyed(checkbox) and SameOrderInfo(kept.info, orderInfo)
+            and kept.label == OrderLabelLook(orderInfo) then
             local col, row = SlotPosition(orderInfo.preferredSlot)
             if controls.orderButtonGrid:GetItem(col, row) == checkbox then
                 controls.orderButtonGrid:RemoveItem(col, row, true)
@@ -1373,6 +1390,27 @@ local function TakeKeptCommonOrders()
         end
     end
     return taken
+end
+
+--- Removes the tooltip and hover glow of a kept button the new selection disabled. A disabled control isn't hit
+--- tested, so no MouseExit would remove them, and a new button in its place would have neither. A kept button that
+--- stays enabled keeps them: the cursor is still over it.
+---@param checkbox Checkbox
+local function DropHoverOfDisabled(checkbox)
+    if not checkbox:IsDisabled() then
+        return
+    end
+    if checkbox._tooltipShown then
+        Tooltip.DestroyMouseoverDisplay()
+        checkbox._tooltipShown = false
+    end
+    if controls.orderGlow and not IsDestroyed(controls.orderGlow) and controls.orderGlow:GetParent() == checkbox then
+        controls.orderGlow:Destroy()
+        controls.orderGlow = false
+        if glowThread then
+            KillThread(glowThread)
+        end
+    end
 end
 
 --- Puts a kept button back in the state `AddOrder` leaves a new one in.
@@ -1411,7 +1449,8 @@ local function CreateCommonOrders(availableOrders, init, kept)
         else
             orderCheckbox = AddOrder(orderInfo, orderInfo.preferredSlot, true)
             if IsKeepableOrder(orderInfo) then
-                keptCommonOrders[key] = { checkbox = orderCheckbox, info = table.copy(orderInfo) }
+                keptCommonOrders[key] = { checkbox = orderCheckbox, info = table.copy(orderInfo),
+                    label = OrderLabelLook(orderInfo) }
             else
                 keptCommonOrders[key] = nil
             end
@@ -1434,6 +1473,9 @@ local function CreateCommonOrders(availableOrders, init, kept)
             local ck = orderCheckboxMap[availOrder]
             ck:Enable()
         end
+    end
+    for _, checkbox in kept or {} do
+        DropHoverOfDisabled(checkbox)
     end
 
     local units = {}
@@ -1781,7 +1823,14 @@ function SetAvailableOrders(availableOrders, availableToggles, newSelection)
     standardOrdersTable = CopyOrdersTable(defaultOrdersTable)
 
     -- Apply any overrides
-    ApplyOverrides(standardOrdersTable, newSelection)
+    -- A blueprint override of an order the table lacks raises an error here. The previous selection's buttons
+    -- mustn't stay clickable then, so the grid is cleared before the error goes on.
+    local ok, err = pcall(ApplyOverrides, standardOrdersTable, newSelection)
+    if not ok then
+        keptCommonOrders = {}
+        controls.orderButtonGrid:DestroyAllItems(true)
+        error(err, 0)
+    end
 
     -- Clear existing orders, except the common order buttons the new orders can use as they are
     local kept = TakeKeptCommonOrders()

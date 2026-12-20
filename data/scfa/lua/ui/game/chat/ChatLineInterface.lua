@@ -1,6 +1,6 @@
 -- Engine hook (data/scfa, mounted at /scfa): appended to FAF's /lua/ui/game/chat/ChatLineInterface.lua.
 --
--- Updated UI visuals (Options > Interface): a message's first row is its header, as the design draws it (social.js
+-- Remastered UI look (Options > Interface): a message's first row is its header, as the design draws it (social.js
 -- chat()): the game time it came in, the sender's faction sign in their colour, the name in that colour and to whom
 -- it went; the words take the rows under it, indented to the name. A line takes the look when it is made, and
 -- ChatUtils.WrapEntry gives the header row no words for lines that have it.

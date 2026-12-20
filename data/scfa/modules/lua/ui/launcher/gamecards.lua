@@ -420,16 +420,32 @@ function DetailsPanel(parent, launcher, opts)
         end
         return out
     end
-    roster.top = 1
+    roster:SetClip(true)
+    local rosterContent = Widgets.ScrollContent(roster)
     local function RosterFit()
         return math.max(0, math.floor(roster.Height() / Scale(22)))
     end
-    function roster:Scrolled()
-        return self.top, RosterFit(), table.getn(rosterLines)
+    local function RosterExactFit()
+        return math.max(1, roster.Height() / Scale(22))
     end
-    Theme.WheelArea(roster, function(up)
-        roster.top = roster.top + (up and -2 or 2)
-        roster:Paint()
+    local rowScroller = Widgets.RowScroller(roster, rosterContent, {
+        exactShown = RosterExactFit,
+        total = function() return table.getn(rosterLines) end,
+        pitch = function() return Scale(22) end,
+        paint = function(fromScroller) roster:Paint(fromScroller) end,
+        wheelStep = 2.0,
+    })
+    function roster:Scrolled()
+        return rowScroller:Scrolled()
+    end
+    function roster:ScrollToFloat(first)
+        rowScroller:Jump(first)
+    end
+    function roster:ScrollWheel(event)
+        rowScroller:Wheel(event)
+    end
+    Theme.WheelArea(roster, function(_, _, event)
+        roster:ScrollWheel(event)
     end)
 
     local empty = Theme.Text(panel, opts.hint or 'Pick a game to see its players.', 13, C.subtle)
@@ -455,11 +471,11 @@ function DetailsPanel(parent, launcher, opts)
     local function RosterRow(i)
         local row = rosterRows[i]
         if not row then
-            row = Group(roster)
+            row = Group(rosterContent)
             row:DisableHitTest()
-            row.Left:Set(roster.Left)
-            row.Right:Set(function() return roster.Right() - Scale(10) end) -- the scroll bar's
-            row.Top:Set(function() return roster.Top() + (i - 1) * Scale(22) end)
+            row.Left:Set(rosterContent.Left)
+            row.Right:Set(function() return rosterContent.Right() - Scale(10) end) -- the scroll bar's
+            row.Top:Set(function() return rosterContent.Top() + (i - 1) * Scale(22) end)
             row.Height:Set(Scale(22))
             row.Width:Set(function() return row.Right() - row.Left() end)
             row.left = Theme.Cell(row, 13, C.text)
@@ -599,6 +615,7 @@ function DetailsPanel(parent, launcher, opts)
         if self.rosterKey ~= game.key then
             self.rosterKey = game.key
             roster.top = 1
+            roster.paintedTop = nil
         end
         rosterLines = lines
         roster:Paint()
@@ -611,12 +628,12 @@ function DetailsPanel(parent, launcher, opts)
         Theme.SetColor(note, why and C.warn or C.subtle)
     end
 
-    function roster:Paint()
-        local fit = RosterFit()
-        self.top = math.max(1, math.min(self.top, table.getn(rosterLines) - fit + 1))
-        for i = 1, math.max(fit, table.getn(rosterRows)) do
+    function roster:Paint(fromScroller)
+        rowScroller:SyncPaint(fromScroller)
+        local slotCount = math.max(1, RosterFit() + 2)
+        for i = 1, math.max(slotCount, table.getn(rosterRows)) do
             local line = rosterLines[self.top + i - 1]
-            if i <= fit then
+            if i <= slotCount then
                 local row = RosterRow(i)
                 Theme.SetVisible(row, line ~= nil)
                 if line then

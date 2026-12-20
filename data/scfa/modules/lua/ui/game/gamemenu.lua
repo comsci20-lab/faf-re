@@ -55,7 +55,7 @@ end
 
 --- Opens the menu with FAF's `entries` ({action, label, disableOnGameOver}, ...), running `actions[action]` on a
 --- click; a second call closes it. onClose runs when it goes (the tab's button unchecks).
--- The remastered menu (Options > Interface > Updated UI visuals): the same entries on glass buttons in a light glass
+-- The remastered menu (Options > Interface > Remastered UI look): the same entries on glass buttons in a light glass
 -- window, from the design's pieces in scfa-ui.nx2 (remaster/frame.lua). Sizes in units: the design's pixels * 0.8.
 local kGlass = { width = 332.8, top = 51.2, pitch = 54.4, button = 46.4, bottom = 67.2, side = 20 }
 -- The design gives the title, the buttons' labels and Close Menu the game's own title face.
@@ -296,7 +296,7 @@ local function OptionsPlace()
     return w, h, left, top
 end
 
--- Updated UI visuals: the design's compact options window (optionsglass.lua), over the world dimmed a little and
+-- Remastered UI look: the design's compact options window (optionsglass.lua), over the world dimmed a little and
 -- still clickable around it; moved by its title band, resized by its edges, its place kept. Nil when it can't open.
 local function OpenGlass()
     local Glass = import('/scfa/modules/lua/ui/game/optionsglass.lua')
@@ -378,7 +378,7 @@ function OpenOptions(tab)
     local w, h, left, top = OptionsPlace()
     -- In pixels from here on: where the dialog rests, which a move or a resize changes.
     local spot = { left = Scale(left), top = Scale(top) }
-    -- Updated UI visuals (Options > Interface): the design's notched glass window with its title, when its pieces are
+    -- Remastered UI look (Options > Interface): the design's notched glass window with its title, when its pieces are
     -- there (scfa-ui.nx2).
     local skin = UIUtil.GetCurrentSkinName and UIUtil.GetCurrentSkinName() or 'uef'
     local glass = not low and Remaster.Enabled() and Frame.Has('holo', skin)

@@ -14,7 +14,7 @@ do
     end
 end
 
--- Updated UI visuals (Options > Interface): the design's end-of-game screen (endglass.lua) in place of FAF's skirmish
+-- Remastered UI look (Options > Interface): the design's end-of-game screen (endglass.lua) in place of FAF's skirmish
 -- screen. Exit does what FAF's Continue / Exit to FAF does.
 do
     local fafCreateSkirmishScreen = CreateSkirmishScreen

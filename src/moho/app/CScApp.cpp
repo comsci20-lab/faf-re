@@ -11,9 +11,11 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstdint>
+#include <cstring>
 #include <exception>
 #include <filesystem>
 #include <limits>
+#include <mutex>
 #include <sstream>
 #include <stdexcept>
 #include <system_error>
@@ -68,6 +70,7 @@
 #include "moho/render/FrameLimiter.h"
 #include "moho/render/RenderFeatures.h"
 #include "moho/task/CTaskThread.h"
+#include "moho/terrain/water/WaterSimulation.h"
 #include "moho/ui/IUIManager.h"
 #include "moho/ui/UiWorldShapes.h"
 #include "platform/Window.h"
@@ -373,6 +376,23 @@ namespace
    * Added in our engine implementation: what the command-line bootstrap does before it picks a session - the telemetry
    * flags and switch defaults (issue #218).
    */
+  // Added in our engine implementation: the water effect takes the wave simulation's patch as CreateDevice builds it,
+  // before the options are applied. The profile's choice is read first, so Off builds the shipped water once.
+  void ApplyProfileWaterSim()
+  {
+    moho::IUserPrefs* const prefs = moho::USER_GetPreferences();
+    if (prefs == nullptr) {
+      return;
+    }
+    const std::lock_guard<std::recursive_mutex> lock(moho::USER_PreferencesLock()); // #247
+    const LuaPlus::LuaObject value = prefs->LookupCurrentOption("water_sim");
+    if (value.IsNumber()) {
+      moho::water::ren_WaterSim = value.GetNumber() != 0.0 ? 1 : 0;
+    } else if (value.IsString()) {
+      moho::water::ren_WaterSim = std::strcmp(value.GetString(), "0") != 0 ? 1 : 0;
+    }
+  }
+
   void RunCommandLinePrologue()
   {
     static bool sDone = false;
@@ -1398,6 +1418,7 @@ bool CScApp::Init()
   moho::REN_Init();
 
   moho::UI_Init();
+  ApplyProfileWaterSim();
   const bool deviceCreated = CreateDevice();
   // Added in our engine implementation (wld_EarlyCommandLineSession): an early load's unit icons may
   // use the device now, or find there is none, as a load that starts after this does.

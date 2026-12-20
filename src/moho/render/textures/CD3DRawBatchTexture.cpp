@@ -28,13 +28,13 @@ namespace moho
     const std::uint32_t border
   )
     : CD3DBatchTexture(
-        LayoutSize(data->mWidth, data->mLayoutWidth, border, !data->mRgba.empty()),
-        LayoutSize(data->mHeight, data->mLayoutHeight, border, !data->mRgba.empty()),
+        LayoutSize(data->mWidth, data->mLayoutWidth, border, !data->mRgba.empty() || data->mRgbaSource),
+        LayoutSize(data->mHeight, data->mLayoutHeight, border, !data->mRgba.empty() || data->mRgbaSource),
         border
       )
     , mData(data)
   {
-    mUncompressed = !data->mRgba.empty();
+    mUncompressed = !data->mRgba.empty() || data->mRgbaSource != nullptr;
     if (mUncompressed && data->mLayoutWidth != 0u && data->mLayoutHeight != 0u) {
       mPixelWidth = data->mWidth - (2u * border);
       mPixelHeight = data->mHeight - (2u * border);
@@ -44,6 +44,16 @@ namespace moho
   CD3DRawBatchTexture::~CD3DRawBatchTexture()
   {
     mData.reset();
+  }
+
+  void CD3DRawBatchTexture::DrawRgba() const
+  {
+    if (mData && mData->mRgbaSource) {
+      SBatchRgbaSource& source = *mData->mRgbaSource;
+      std::call_once(source.once, [&] {
+        source.draw(mData->mRgba);
+      });
+    }
   }
 
   void CD3DRawBatchTexture::BuildTextureData(
@@ -57,9 +67,16 @@ namespace moho
 
     if (mUncompressed) {
       // Added in our engine implementation: 32-bit rows, blue first, as every backend keeps format 2 in memory.
+      DrawRgba();
       const std::size_t rowBytes = static_cast<std::size_t>(mData->mWidth) * 4u;
       const std::uint8_t* source = mData->mRgba.begin();
       std::uint8_t* row = static_cast<std::uint8_t*>(destination);
+      if (mData->mRgba.size() < rowBytes * mData->mHeight) { // a picture that failed to draw stays clear
+        for (std::uint32_t y = 0; y < mData->mHeight; ++y, row += destinationPitchBytes) {
+          std::fill_n(row, rowBytes, std::uint8_t{0});
+        }
+        return;
+      }
       for (std::uint32_t y = 0; y < mData->mHeight; ++y) {
         for (std::size_t x = 0; x < rowBytes; x += 4) {
           row[x] = source[x + 2];
@@ -97,6 +114,7 @@ namespace moho
     }
 
     if (mUncompressed) {
+      DrawRgba();
       // a finer picture: the layout point's texel
       const std::uint32_t px = mPixelWidth != 0u && mWidth != 0u ? x * mPixelWidth / mWidth : x;
       const std::uint32_t py = mPixelHeight != 0u && mHeight != 0u ? y * mPixelHeight / mHeight : y;

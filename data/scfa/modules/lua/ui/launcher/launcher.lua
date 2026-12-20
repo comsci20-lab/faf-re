@@ -311,6 +311,10 @@ local function MakeTile(grid, launcher)
     tile.host.Bottom:Set(function() return tile.Bottom() - Scale(low and 7 or 10) end)
     tile.brackets = Theme.Brackets(tile, C.accent, false, 10)
 
+    tile.SetHover = function(self, selected, hover)
+        self:SetColors(selected and C.selected or (hover and C.raised or C.panel),
+            selected and C.accent or (hover and C.lineStrong or C.line))
+    end
     tile.Bind = function(self, item, selected, hover)
         self.item = item
         Theme.SetVisible(self, item ~= nil)
@@ -384,6 +388,10 @@ local function MakeRow(grid, launcher)
     row.rating = Column(5, 13, C.gold)
     row.info = Column(6, 11, C.muted)
     row.host = Column(7, 12, C.muted)
+    row.SetHover = function(self, selected, hover)
+        self:SetColors(selected and C.selected or (hover and C.raised or C.panel),
+            selected and C.accent or (hover and C.lineStrong or C.line))
+    end
     row.Bind = function(self, item, selected, hover)
         self.item = item
         Theme.SetVisible(self, item ~= nil)
@@ -425,6 +433,7 @@ local function GameGrid(parent, launcher)
     LayoutHelpers.SetHeight(header, headHeight)
     header.Width:Set(function() return header.Right() - header.Left() end)
     local sortPaints = {}
+    grid.hoverCell = nil
     for _, loopColumn in kListColumns do
         -- Lua 5.0 keeps one loop variable for every pass: the closures below need their own copy.
         local column = loopColumn
@@ -436,7 +445,7 @@ local function GameGrid(parent, launcher)
         end, function()
             return header.Left() + math.floor(header.Width() * column[3]) - Scale(4)
         end, grid.sort, function()
-            grid.top = 1
+            grid:ScrollToFloat(1)
             launcher:Refresh()
         end))
     end
@@ -444,6 +453,20 @@ local function GameGrid(parent, launcher)
     local function HeadRoom()
         return grid.mode == 'list' and Scale(headHeight + 4) or 0
     end
+
+    local viewport = Group(grid)
+    viewport:DisableHitTest()
+    viewport.Left:Set(grid.Left)
+    viewport.Right:Set(function() return grid.Right() - Scale(10) end)
+    viewport.Top:Set(function() return grid.Top() + HeadRoom() end)
+    viewport.Bottom:Set(grid.Bottom)
+    Theme.SizeFromEdges(viewport)
+    viewport:SetClip(true)
+    local content = Widgets.ScrollContent(viewport)
+    grid.viewport = viewport
+    grid.content = content
+    grid.rowPitch = 1
+    grid.exactRows = 1
 
     function grid:Geometry()
         if self.mode == 'list' then
@@ -465,22 +488,28 @@ local function GameGrid(parent, launcher)
             cell:Destroy()
         end
         self.cells = {}
+        self.hoverCell = nil
         local cols, cellHeight, gap = self:Geometry()
         local head = HeadRoom()
         local rows = math.max(1, math.floor((self.Height() - head + gap) / (cellHeight + gap)))
+        local pitch = cellHeight + gap
+        self.rowPitch = pitch
+        local exactRows = math.max(1, (self.Height() - head + gap) / math.max(1, pitch))
+        self.exactRows = exactRows
         local cellWidth = math.floor((self.Width() - Scale(10) - (cols - 1) * gap) / cols)
-        for r = 1, rows do
+        local allocRows = math.max(rows + 2, math.ceil(exactRows) + 2)
+        for r = 1, allocRows do
             for c = 1, cols do
-                local cell = (self.mode == 'list' and MakeRow or MakeTile)(grid, launcher)
+                local cell = (self.mode == 'list' and MakeRow or MakeTile)(content, launcher)
                 local x = (c - 1) * (cellWidth + gap)
-                local y = head + (r - 1) * (cellHeight + gap)
-                cell.Left:Set(function() return grid.Left() + x end)
-                cell.Top:Set(function() return grid.Top() + y end)
+                local y = (r - 1) * pitch
+                cell.Left:Set(function() return content.Left() + x end)
+                cell.Top:Set(function() return content.Top() + y end)
                 cell.Width:Set(cellWidth)
                 cell.Height:Set(cellHeight)
                 Theme.HitArea(cell, function(self, event)
                     if event.Type == 'WheelRotation' then
-                        grid:Scroll(event.WheelRotation > 0 and -1 or 1)
+                        grid:ScrollWheel(event)
                         if grid.onHover then
                             grid.onHover(nil)
                         end
@@ -491,19 +520,27 @@ local function GameGrid(parent, launcher)
                         return false
                     end
                     if event.Type == 'MouseEnter' then
+                        local prev = grid.hoverCell
                         grid.hoverKey = item.key
-                        grid:Paint()
+                        grid.hoverCell = cell
+                        if prev and prev ~= cell and prev.item then
+                            prev:SetHover(prev.item.key == grid.selectedKey, false)
+                        end
+                        cell:SetHover(item.key == grid.selectedKey, true)
                         if grid.onHover then
                             grid.onHover(item, cell)
                         end
                     elseif event.Type == 'MouseExit' then
                         if grid.hoverKey == item.key then
                             grid.hoverKey = false
+                            if grid.hoverCell == cell then
+                                grid.hoverCell = nil
+                            end
+                            cell:SetHover(item.key == grid.selectedKey, false)
                             if grid.onHover then
                                 grid.onHover(nil)
                             end
                         end
-                        grid:Paint()
                     elseif (event.Type == 'ButtonPress' or event.Type == 'ButtonDClick') and event.Modifiers.Left then
                         Theme.ClickSound()
                         launcher:SelectGame(item.key)
@@ -522,18 +559,31 @@ local function GameGrid(parent, launcher)
         self.shape = self.mode .. ':' .. cols .. 'x' .. rows .. ':' .. self.Width() .. 'x' .. self.Height()
     end
 
+    local rowScroller = Widgets.RowScroller(grid, content, {
+        exactShown = function() return grid.exactRows or grid.rows or 1 end,
+        total = function() return math.ceil(table.getn(grid.items) / math.max(1, grid.cols or 1)) end,
+        pitch = function() return grid.rowPitch end,
+        paint = function(fromScroller) grid:Paint(fromScroller) end,
+    })
+
     function grid:Scrolled()
-        local total = math.ceil(table.getn(self.items) / math.max(1, self.cols or 1))
-        return self.top, self.rows or 1, total
+        return rowScroller:Scrolled()
     end
 
     function grid:Scroll(rows)
-        local _, shown, total = self:Scrolled()
-        local top = math.max(1, math.min(self.top + rows, math.max(1, total - shown + 1)))
-        if top ~= self.top then
-            self.top = top
-            self:Paint()
-        end
+        rowScroller:ScrollBy(rows)
+    end
+
+    function grid:ScrollWheel(event)
+        rowScroller:Wheel(event, self.mode == 'list' and 2.5 or 0.65)
+    end
+
+    function grid:ScrollToFloat(first)
+        rowScroller:Jump(first)
+    end
+
+    function grid:ResetScroll()
+        rowScroller:SyncTo(1)
     end
 
     function grid:SetItems(items)
@@ -551,11 +601,11 @@ local function GameGrid(parent, launcher)
         self.mode = mode
         Prefs.SetToCurrentProfile('scfa_launcher_view', mode)
         self.shape = false
-        self.top = 1
+        self:ResetScroll()
         self:Paint()
     end
 
-    function grid:Paint()
+    function grid:Paint(fromScroller)
         local cols, cellHeight, gap = self:Geometry()
         local rows = math.max(1, math.floor((self.Height() - HeadRoom() + gap) / (cellHeight + gap)))
         Theme.SetVisible(header, self.mode == 'list')
@@ -567,11 +617,15 @@ local function GameGrid(parent, launcher)
         if self.shape ~= self.mode .. ':' .. cols .. 'x' .. rows .. ':' .. self.Width() .. 'x' .. self.Height() then
             self:Rebuild()
         end
-        local _, shown, total = self:Scrolled()
-        self.top = math.max(1, math.min(self.top, math.max(1, total - shown + 1)))
+        rowScroller:SyncPaint(fromScroller)
+        self.hoverCell = nil
         for i, cell in self.cells do
             local item = self.items[(self.top - 1) * self.cols + i]
-            cell:Bind(item, item ~= nil and item.key == self.selectedKey, item ~= nil and item.key == self.hoverKey)
+            local hovered = item ~= nil and item.key == self.hoverKey
+            if hovered then
+                self.hoverCell = cell
+            end
+            cell:Bind(item, item ~= nil and item.key == self.selectedKey, hovered)
         end
         if self.mark then
             self.mark:Update()
@@ -579,6 +633,9 @@ local function GameGrid(parent, launcher)
     end
 
     grid.mark = ScrollMark(grid, grid)
+    Theme.WheelArea(viewport, function(_, _, event)
+        grid:ScrollWheel(event)
+    end)
     return grid
 end
 
@@ -624,7 +681,7 @@ local function BuildOnlinePage(launcher, page)
 
     -- Under the top bar's Play strip: the list's own heading, Games with its count (no page title of its own).
     view.tabs = Tabs(page, { { 'all', 'Games' } }, function(key)
-        view.grid.top = 1
+        view.grid:ResetScroll()
         launcher:Refresh()
     end)
     view.tabs.Left:Set(page.Left)
@@ -755,7 +812,7 @@ local function BuildOnlinePage(launcher, page)
     view.search.Left:Set(function() return view.hostButton.Right() + Scale(low and 8 or 12) end)
     LayoutHelpers.AtTopIn(view.search, games, 0)
     view.search:OnChange(function()
-        view.grid.top = 1
+        view.grid:ResetScroll()
         launcher:Refresh()
     end)
 
@@ -802,7 +859,7 @@ local function BuildOnlinePage(launcher, page)
         local key = entry[1]
         local box = Theme.Checkbox(games, entry[2], function(self)
             Prefs.SetToCurrentProfile('scfa_launcher_' .. key, self.on)
-            view.grid.top = 1
+            view.grid:ResetScroll()
             launcher:Refresh()
         end)
         box:SetOn(Prefs.GetFromCurrentProfile('scfa_launcher_' .. key) and true or false)
@@ -1792,7 +1849,7 @@ local function OpenHostDialog(launcher)
                 set(item.key)
                 Prefs.SetToCurrentProfile(key, item.key)
                 button:SetLabel(item[1])
-                mapList.top = 1
+                mapList:ResetScroll()
                 FillMaps()
             end, { width = 140 })
         end, 'secondary', { width = 106, icon = 'chevronDown', size = 12 })
@@ -1903,7 +1960,7 @@ local function OpenHostDialog(launcher)
     Selector(kSizeChoices, function() return mapSize end, function(v) mapSize = v end, 'scfa_host_map_size', 2)
     Selector(kSortChoices, function() return mapSort end, function(v) mapSort = v end, 'scfa_host_map_sort', 3)
     mapSearch:OnChange(function()
-        mapList.top = 1
+        mapList:ResetScroll()
         FillMaps()
     end)
     FillMaps()
@@ -7576,7 +7633,7 @@ function TestWalk()
                     'line %d (track height %d, thumb %d, grip %d)', before, after, total, shown, thumbBefore, thumbAfter,
                     track.Top(), track.Bottom(), dragged, document.top, track.Height(), mark.size or -1,
                     mark.offset or -1))
-                document.top = 1
+                document:ResetScroll()
                 document:Paint()
             else
                 Step('changelog scrollbar: nothing to scroll (' .. total .. ' lines, ' .. shown .. ' shown)')

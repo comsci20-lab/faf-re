@@ -18,7 +18,7 @@ function Build(launcher, page)
 
     view.tabs = Widgets.Tabs(page, kTabs, function(key)
         view.tab = key
-        view.list.top = 1
+        view.list:ResetScroll()
         view:Paint()
     end)
     local top = Widgets.Heading(page, 'Contacts', view.tabs, launcher.chatStrip)
@@ -28,7 +28,7 @@ function Build(launcher, page)
     LayoutHelpers.AtLeftIn(view.search, page, 0)
     view.search.Top:Set(top)
     view.search:OnChange(function()
-        view.list.top = 1
+        view.list:ResetScroll()
         view:Paint()
     end)
     view.count = Theme.Text(page, '', 12, C.subtle)

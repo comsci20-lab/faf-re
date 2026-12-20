@@ -1602,6 +1602,8 @@ namespace moho
         device->Present();
       }
       sPresentSeconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - presentStart).count();
+      // Added in our engine implementation: the interface's streamed rings count frames by presents.
+      MSDF_FramePresented();
       (void)AddToStatCounter(EnsureEngineIntStat(sEngineStatRenderPresentCount, "Render_PresentCount"), 1);
 
       if (mClearEnabled != 0) {

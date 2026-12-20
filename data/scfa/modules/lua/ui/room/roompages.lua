@@ -70,27 +70,47 @@ end
 local function Rows(page, area, height, build, paint)
     page.rows = {}
     page.top = 1
-    local function Visible()
-        return math.max(1, math.floor(area.Height() / Scale(height)))
-    end
-    function page:Scrolled()
-        return self.top, Visible(), table.getn(self.items or {})
-    end
-    function page:ScrollTo(first)
-        self.top = first
-        self:PaintRows()
+    page.paintedTop = 1
+    area:SetClip(true)
+    local content = Widgets.ScrollContent(area)
+    local function ExactVisible()
+        return math.max(1, area.Height() / math.max(1, Scale(height)))
     end
     local low = Theme.Low()
-    local mark = low and Widgets.ScrollMark(area, page) or nil
+    local mark
+    local rowScroller = Widgets.RowScroller(page, content, {
+        exactShown = ExactVisible,
+        total = function() return table.getn(page.items or {}) end,
+        pitch = function() return Scale(height) end,
+        paint = function(fromScroller) page:PaintRows(fromScroller) end,
+        mark = function() return mark end,
+        wheelStep = 2.5,
+    })
+    function page:Scrolled()
+        return rowScroller:Scrolled()
+    end
+    function page:ScrollTo(first)
+        rowScroller:Jump(first)
+    end
+    function page:ScrollToFloat(first)
+        self:ScrollTo(first)
+    end
+    function page:ResetScroll()
+        rowScroller:SyncTo(1)
+    end
+    function page:ScrollWheel(event)
+        rowScroller:Wheel(event)
+    end
+    mark = low and Widgets.ScrollMark(area, page) or nil
     if not mark then
         Widgets.FollowFinger(area, page, function(first) page:ScrollTo(first) end)
     end
-    for i = 1, 16 do
+    for i = 1, 18 do
         local offset = (i - 1) * height
-        local row = Group(area)
-        row.Left:Set(area.Left)
-        row.Right:Set(function() return area.Right() - Scale(low and 12 or 0) end)
-        row.Top:Set(function() return area.Top() + Scale(offset) end)
+        local row = Group(content)
+        row.Left:Set(content.Left)
+        row.Right:Set(function() return content.Right() - Scale(low and 12 or 0) end)
+        row.Top:Set(function() return content.Top() + Scale(offset) end)
         LayoutHelpers.SetHeight(row, height)
         row.Width:Set(function() return row.Right() - row.Left() end)
         local line = Theme.Rect(row, C.line)
@@ -103,12 +123,12 @@ local function Rows(page, area, height, build, paint)
         build(row)
         page.rows[i] = row
     end
-    function page:PaintRows()
+    function page:PaintRows(fromScroller)
         local items = self.items or {}
-        local visible = Visible()
-        self.top = math.max(1, math.min(self.top, table.getn(items) - visible + 1))
+        rowScroller:SyncPaint(fromScroller)
+        local rowCount = math.min(table.getn(self.rows), math.ceil(ExactVisible()) + 1)
         for i, row in self.rows do
-            local item = (i <= visible) and items[self.top + i - 1] or nil
+            local item = (i <= rowCount) and items[self.top + i - 1] or nil
             row.item = item
             Theme.SetVisible(row, item ~= nil)
             if item then
@@ -119,9 +139,8 @@ local function Rows(page, area, height, build, paint)
             mark:Update()
         end
     end
-    Theme.WheelArea(area, function(up)
-        page.top = page.top + (up and -3 or 3)
-        page:PaintRows()
+    Theme.WheelArea(area, function(_, _, event)
+        page:ScrollWheel(event)
     end)
 end
 
@@ -171,12 +190,12 @@ function OpenOptions(view)
     page.search = Theme.TextField(body, low and 260 or 320, 'Search the options', 'search', 40)
     LayoutHelpers.AtLeftTopIn(page.search, body, 0, 0)
     page.search:OnChange(function()
-        page.top = 1
+        page:ResetScroll()
         page:Refresh()
     end)
     page.onlyBox = Theme.Checkbox(body, 'Only changed', function(box)
         page.onlyChanged = box.on
-        page.top = 1
+        page:ResetScroll()
         page:Refresh()
     end)
     page.onlyBox.Left:Set(function() return page.search.Right() + Scale(20) end)
@@ -327,7 +346,7 @@ function OpenMods(view)
     local low = Theme.Low()
     page.tabs = Widgets.Tabs(body, { { 'game', 'Game mods' }, { 'ui', 'Interface mods' } }, function(key)
         page.kind = key
-        page.top = 1
+        page:ResetScroll()
         page:Refresh()
     end)
     LayoutHelpers.AtLeftTopIn(page.tabs, body, 0, 0)

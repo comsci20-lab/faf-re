@@ -18,7 +18,7 @@ end
 -- window). The UI Scale change keeps both as they were (/scfa/modules/lua/ui/uiscale.lua, KeepHud); so does the
 -- layout key here.
 
--- Updated UI visuals (/scfa/modules/lua/ui/remaster/remaster.lua): with the option on, a texture of the current skin
+-- Remastered UI look (/scfa/modules/lua/ui/remaster/remaster.lua): with the option on, a texture of the current skin
 -- comes from the remastered set when it has one. FAF's own lookup runs first in any case: it reads the current skin,
 -- so a SkinnableFile still follows a skin change, and the option's switch (which sets the skin again) reaches it.
 
@@ -37,7 +37,7 @@ do
     end
 end
 
--- Updated UI visuals: the design's typeface, Exo 2 (packed into scfa-ui.nx2 under fonts/), for the skin's text while
+-- Remastered UI look: the design's typeface, Exo 2 (packed into scfa-ui.nx2 under fonts/), for the skin's text while
 -- the option is on: semi-bold for body text, bold for titles and buttons. Text made with these fonts follows them, so
 -- the option's switch (which sets the skin again) changes the text that is up.
 do
@@ -65,7 +65,7 @@ do
     end
 end
 
--- Updated UI visuals: FAF's confirmation dialog in a game as a glass window (/scfa/modules/lua/ui/game/quickglass.lua).
+-- Remastered UI look: FAF's confirmation dialog in a game as a glass window (/scfa/modules/lua/ui/game/quickglass.lua).
 -- FAF's dialog is made as before; the frame pieces it makes are noted so the glass can stand in for them.
 do
     local OldQuickDialog = QuickDialog

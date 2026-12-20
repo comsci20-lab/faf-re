@@ -1279,14 +1279,15 @@ void moho::WRenViewport::D3DWindowOnDeviceRender()
   // of this frame is drawn. The terrain renderers set the water and terrain variables once, when they are made: the new
   // effects have lost them, so they are made again.
   // The same for the terrain effect of a map with water bodies (the water level patch, TerrainWaterLevels.h), and for
-  // the water effect when the ocean is switched (its terrain makes the water surface again, WaterOcean.h).
+  // the water effect when the ocean or the wave simulation is switched (its terrain makes the water surface again).
   // The particle effect is patched only while the soft particles or the large-particle quality are on: built again when
   // that changes (its variables find the new effect by name, nothing else holds on to it).
   (void)moho::particlelowres::ApplyLive();
   const bool lightsRebuilt = moho::lights::ApplyLiveLevel();
   (void)moho::lights::ApplyPropsGgxLive(); // mesh.fx with or without the props material patch (#512)
   const bool terrainEffectRebuilt = moho::water::ApplyTerrainWaterLevelsLive();
-  const bool waterEffectRebuilt = moho::water::ApplyOceanLive();
+  const bool simEffectRebuilt = moho::water::ApplySimPatchLive();
+  const bool waterEffectRebuilt = moho::water::ApplyOceanLive() || simEffectRebuilt;
   if (terrainEffectRebuilt || waterEffectRebuilt || lightsRebuilt) {
     for (SWorldViewInfo& worldView : mWorldViews) {
       if (worldView.mTerrain && moho::REN_GetTerrainRes() != nullptr) {
@@ -2296,7 +2297,7 @@ void moho::WRenViewport::Render(
     if (moho::IUIManager* const uiManager = moho::UI_GetManager(); uiManager != nullptr) {
       SCFA_PROFILE_ZONE_NAMED("UI");
       const scfa::gal::RenderProfileScope profileDrawUi("DrawUi");
-      // Added in our engine implementation (Updated UI visuals): the world behind the glass panels, blurred.
+      // Added in our engine implementation (Remastered UI look): the world behind the glass panels, blurred.
       moho::REN_RenderUiBackdrop(mHead);
       uiManager->DrawUI(mHead, mPrimBatcher.get());
     }

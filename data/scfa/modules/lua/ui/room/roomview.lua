@@ -15,6 +15,7 @@ local Group = import('/lua/maui/group.lua').Group
 local Prefs = import('/lua/user/prefs.lua')
 local MapUtil = import('/lua/ui/maputil.lua')
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
+local Anim = import('/scfa/modules/lua/ui/launcher/anim.lua')
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local C = Theme.Colors
 
@@ -1117,7 +1118,7 @@ function LobbyView:OpenMapPicker()
         list:SetItems(items)
     end
     search:OnChange(function()
-        list.top = 1
+        list:ResetScroll()
         Fill()
     end)
     list.selectedKey = currentFile
@@ -1289,15 +1290,22 @@ local kChatIndent = 12 -- where a message goes on that is longer than a line
 local kChatMaxRows = 200 -- as many as the chat keeps
 
 --- The top of chat line `i`.
-function LobbyView:ChatRowTop(i)
-    return self.chatPanel.Top() + Scale((self.low and 8 or kChatTop) + (i - 1) * kChatLine)
+function LobbyView:ChatRowTop(i, unshifted)
+    if unshifted then
+        local parent = self.chatHistory or self.chatPanel
+        local base = self.chatHistory and 0 or Scale(self.low and 8 or kChatTop)
+        return parent.Top() + base + (i - 1) * Scale(kChatLine)
+    end
+    local parent = self.chatContent or self.chatHistory or self.chatPanel
+    local base = (self.chatContent or self.chatHistory) and 0 or Scale(self.low and 8 or kChatTop)
+    return parent.Top() + base + (i - 1) * Scale(kChatLine)
 end
 
 --- How many chat lines fit above the input field now (fewer when a bigger map adds player rows, more in a taller
 --- window).
 function LobbyView:ChatFit()
     local fit = 0
-    while fit < kChatMaxRows and self:ChatRowTop(fit + 1) + Scale(kChatLine) <= self.chatField.Top() do
+    while fit < kChatMaxRows and self:ChatRowTop(fit + 1, true) + Scale(kChatLine) <= self.chatField.Top() do
         fit = fit + 1
     end
     return fit
@@ -1310,15 +1318,15 @@ function LobbyView:ChatRow(i)
     if row then
         return row
     end
-    local chat = self.chatPanel
+    local chat = self.chatContent or self.chatHistory or self.chatPanel
     local nameCell = Theme.Text(chat, '', 12, C.accent, true)
-    LayoutHelpers.AtLeftIn(nameCell, chat, 14)
+    LayoutHelpers.AtLeftIn(nameCell, self.chatPanel, 14)
     nameCell.Top:Set(function() return self:ChatRowTop(i) end)
     local textCell = Theme.Cell(chat, 12, C.text)
     textCell.Left:Set(function() return nameCell.Right() + Scale(8) end)
-    textCell.Right:Set(function() return chat.Right() - Scale(14) end)
+    textCell.Right:Set(function() return self.chatPanel.Right() - Scale(14) end)
     textCell.Top:Set(nameCell.Top)
-    if chat:IsHidden() then
+    if self.chatPanel:IsHidden() then
         -- A new control draws although its page is hidden (classic view): it shows with the page (Theme.SetVisible).
         nameCell:Hide()
         textCell:Hide()
@@ -1352,27 +1360,50 @@ function LobbyView:ChatLines()
     return lines
 end
 
-function LobbyView:PaintChat()
+function LobbyView:PaintChat(fromScroller)
     local lines = self:ChatLines()
     local count = table.getn(lines)
     -- The lines above the input field.
     local fit = self:ChatFit()
     self.chatFit = fit
+    local externalChange = self.paintedChatBack ~= nil and self.chatBack ~= self.paintedChatBack
     -- Scrolled back (chatBack lines from the newest), the same lines stay on screen when new ones come.
     if self.chatBack > 0 then
         self.chatBack = self.chatBack + count - self.chatCount
     end
-    self.chatBack = math.max(0, math.min(self.chatBack, count - fit))
+    self.chatBack = math.max(0, math.min(self.chatBack, math.max(0, count - fit)))
     self.chatCount = count
+    if not fromScroller and self.chatScroller then
+        local maxBack = math.max(0, count - fit)
+        local prevMaxBack = self.chatScroller:Max()
+        self.chatScroller:SetMax(maxBack, true)
+        if self.paintedChatBack == nil or externalChange or
+            (self.chatBack == 0 and math.abs(self.chatScroller:Target() - self.chatScroller:Current()) <= 0.004) then
+            self.chatScroller:Sync(maxBack - self.chatBack)
+        elseif self.chatBack == 0 and maxBack > prevMaxBack and
+            math.abs(self.chatScroller:Target() - prevMaxBack) <= 0.004 then
+            self.chatScroller:ScrollTo(maxBack)
+        end
+    end
     if self.chatMark then self.chatMark:Update() end
-    for i = 1, fit do
+    self.paintedChatBack = self.chatBack
+    local baseBack = math.floor(self.chatBack)
+    local fracBack = self.chatBack - baseBack
+    local shift = fracBack > 0 and 1 or 0
+    local shiftPx = math.floor((shift - fracBack) * Scale(kChatLine) + 0.5)
+    self.chatScrollShift = shiftPx
+    if self.chatContent and self.chatHistory then
+        self.chatContent:SetShift(shiftPx)
+    end
+    local needed = self.chatHistory and (fit + shift) or fit
+    for i = 1, needed do
         self:ChatRow(i)
     end
     for i, loopRow in self.chatRows do
         -- Lua 5.0 keeps one loop variable for every pass: the closure below needs its own copy.
         local row = loopRow
-        local inside = i <= fit
-        local line = inside and lines[count - self.chatBack - fit + i] or nil
+        local inside = i <= needed
+        local line = inside and lines[count - baseBack - fit + i - shift] or nil
         local named = line ~= nil and line.first and line.message.name ~= nil
         Theme.SetVisible(row.text, inside)
         Theme.SetVisible(row.name, named)
@@ -1454,6 +1485,7 @@ function LobbyView:Build()
     root.Height:Set(function() return root.Bottom() - root.Top() end)
     root.Depth:Set(GetFrame(0):GetTopmostDepth() + 1) -- over everything FAF's screen has; its later popups go over this
     self.root = root
+    Anim.Attach(root)
     -- Takes every click over FAF's screen underneath.
     local back = Theme.Rect(root, C.page)
     LayoutHelpers.FillParent(back, root)
@@ -1706,17 +1738,41 @@ function LobbyView:Build()
     self.rowsArea = area
     self.rows = {}
     if low then
+        area:SetClip(true)
+        local rowsContent = Widgets.ScrollContent(area)
+        self.rowsContent = rowsContent
         -- More players than the window has room for: a finger, the wheel and the bar move through them.
         local slots = { top = 1 }
+        local function SlotsMax()
+            return math.max(0, table.getn(view.rows) - (view.slotsShown or 1))
+        end
+        local slotsScroller = Anim.SmoothScroll(slots, function(offset)
+            slots.top = 1 + offset
+            view:PlaceRows()
+        end, { epsilon = 0.004 })
+        rowsContent:StopOnDestroy(slotsScroller)
         function slots:Scrolled()
             return self.top, view.slotsShown, table.getn(view.rows)
+        end
+        function slots:ScrollToFloat(first)
+            slotsScroller:SetMax(SlotsMax(), true)
+            slotsScroller:Jump((first or 1) - 1)
+        end
+        function slots:ScrollWheel(event)
+            local notches = Theme.WheelNotches(event)
+            slotsScroller:SetMax(SlotsMax(), true)
+            slotsScroller:ScrollBy(notches * 1.5)
         end
         function slots:Paint()
             view:PlaceRows()
         end
+        function slots:Reset()
+            slotsScroller:Sync(0)
+            self.top = 1
+        end
         self.slots = slots
         slots.mark = Widgets.ScrollMark(area, slots)
-        Theme.WheelArea(area, function(up) area:ScrollLines('Vert', up and -1 or 1) end)
+        Theme.WheelArea(area, function(_, _, event) slots:ScrollWheel(event) end)
     end
     self:BuildRows()
 
@@ -1827,25 +1883,33 @@ function LobbyView:Build()
     local history = Group(chat)
     history.Left:Set(chat.Left)
     history.Right:Set(function() return chat.Right() - Scale(4) end)
-    history.Top:Set(function() return view:ChatRowTop(1) end)
+    history.Top:Set(function() return chat.Top() + Scale(low and 8 or kChatTop) end)
     history.Bottom:Set(field.Top)
     Theme.SizeFromEdges(history)
+    history:SetClip(true)
+    self.chatHistory = history
+    self.chatContent = Widgets.ScrollContent(history)
+    self.chatScroller = Anim.SmoothScroll(history, function(pos)
+        local maxBack = math.max(0, view.chatCount - view.chatFit)
+        view.chatBack = math.max(0, math.min(maxBack, maxBack - pos))
+        view:PaintChat(true)
+    end, { speed = 18, epsilon = 0.004 })
+    self.chatContent:StopOnDestroy(self.chatScroller)
     function history:Scrolled()
         local shown = math.min(view.chatFit, view.chatCount)
         return view.chatCount - view.chatBack - shown + 1, shown, view.chatCount
     end
-    function history:ScrollTo(first)
-        local _, shown, total = self:Scrolled()
-        local last = total - shown + 1
-        local back = last - math.max(1, math.min(first, last))
-        if back ~= view.chatBack then
-            view.chatBack = back
-            view:PaintChat()
-        end
+    function history:ScrollToFloat(first)
+        view.chatScroller:SetMax(math.max(0, view.chatCount - view.chatFit), true)
+        view.chatScroller:Jump(first - 1)
+    end
+    function history:ScrollWheel(event)
+        view.chatScroller:SetMax(math.max(0, view.chatCount - view.chatFit), true)
+        view.chatScroller:ScrollBy(Theme.WheelNotches(event) * 2.5)
     end
     self.chatMark = Widgets.ScrollMark(history, history)
     self.chatMark:Update()
-    Theme.WheelArea(history, function(up) history:ScrollLines('Vert', up and -3 or 3) end)
+    Theme.WheelArea(history, function(_, _, event) history:ScrollWheel(event) end)
 
     -- Right: map, mods and restrictions, options.
     local modsHeight = low and 70 or 64
@@ -1918,7 +1982,7 @@ function LobbyView:Build()
         if rawget(_G, 'SavePreferences') then
             SavePreferences()
         end
-        view.options.top = 1
+        view.options:ResetScroll()
         view:Refresh()
     end)
     onlyChanged:SetOn(self.onlyChanged)
@@ -2021,29 +2085,45 @@ function LobbyView:BuildRows()
     self.slotsShown = shown
     self.rowPitch = rowHeight + 3
     local besideBar = shown < slots and 10 or 0
+    local parent = self.rowsContent or area
     for slot = 1, slots do
-        local row = MakeSlotRow(self, area, slot, self.layout)
-        row.Left:Set(area.Left)
-        row.Right:Set(function() return area.Right() - Scale(besideBar) end)
+        local row = MakeSlotRow(self, parent, slot, self.layout)
+        row.Left:Set(parent.Left)
+        row.Right:Set(function() return parent.Right() - Scale(besideBar) end)
         row.Height:Set(Scale(rowHeight))
         row.Width:Set(function() return row.Right() - row.Left() end)
         self.rows[slot] = row
     end
     if self.slots then
-        self.slots.top = 1
+        self.slots:Reset()
     end
-    self:PlaceRows()
     self.rowsEnd.Top:Set(function()
         return area.Top() + shown * Scale(rowHeight + 3) - Scale(3)
     end)
+    self:OrderRows()
+end
+
+--- Sort only when the roster refreshes. Scrolling moves the container without changing the slot behind a row.
+function LobbyView:OrderRows()
+    local parent = self.rowsContent
+    for position, entry in ipairs(self.api.RatedSlotOrder()) do
+        local row = self.rows[entry.slot]
+        if parent and row.displayPosition ~= position then
+            local offset = (position - 1) * self.rowPitch
+            row.Top:Set(function() return parent.Top() + Scale(offset) end)
+        end
+        row.displayPosition = position
+    end
+    self:PlaceRows()
 end
 
 function LobbyView:RefreshRows()
     if self.api.NumSlots() ~= self.builtSlots then
         self:BuildRows()
         Theme.RepaintAll()
+    else
+        self:OrderRows()
     end
-    self:PlaceRows()
     for _, row in self.rows do
         self:PaintSlot(row)
     end
@@ -2052,15 +2132,24 @@ end
 --- Puts the rows on screen from the first shown one on (a low window's list is scrolled, elsewhere all show).
 function LobbyView:PlaceRows()
     local area, pitch = self.rowsArea, self.rowPitch
-    local first = self.slots and self.slots.top or 1
-    for position, entry in ipairs(self.api.RatedSlotOrder()) do
-        local row = self.rows[entry.slot]
-        local at = position - first
-        row.Top:Set(function() return area.Top() + at * Scale(pitch) end)
-        Theme.SetVisible(row, at >= 0 and at < self.slotsShown)
-    end
-    if self.slots then
+    local scalePitch = Scale(pitch)
+    if self.slots and self.rowsContent then
+        local first = self.slots.top or 1
+        local areaH = area.Height()
+        local shiftPx = math.floor((first - 1) * scalePitch + 0.5)
+        self.rowsContent:SetShift(shiftPx)
+        for slot, row in self.rows do
+            local topPx = math.floor(((row.displayPosition or slot) - first) * scalePitch + 0.5)
+            Theme.SetVisible(row, topPx + row.Height() > 0 and topPx < areaH)
+        end
         self.slots.mark:Update()
+        return
+    end
+    for slot, row in self.rows do
+        local at = (row.displayPosition or slot) - 1
+        local topPx = math.floor(at * scalePitch + 0.5)
+        row.Top:Set(function() return area.Top() + topPx end)
+        Theme.SetVisible(row, at >= 0 and at < self.slotsShown)
     end
 end
 

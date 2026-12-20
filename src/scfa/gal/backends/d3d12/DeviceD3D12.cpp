@@ -1703,7 +1703,7 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     if (
       &to == &from || byteCount == 0U || target == nullptr ||
       static_cast<std::uint64_t>(destinationOffset) + byteCount > to.ByteWidth() ||
-      static_cast<std::uint64_t>(sourceOffset) + byteCount > from.ByteWidth()
+      static_cast<std::uint64_t>(sourceOffset) + byteCount > from.ViewBytes() // a dynamic source: its current copy
     ) {
       return false;
     }
@@ -4175,7 +4175,7 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
       BufferStorageD3D12& storage = static_cast<VertexBufferD3D12*>(stream.buffer.get())->Storage();
       const D3D12_GPU_VIRTUAL_ADDRESS address = storage.PrepareForDraw(*this);
       views[slot].BufferLocation = address + stream.offset;
-      views[slot].SizeInBytes = (storage.ByteWidth() > stream.offset) ? storage.ByteWidth() - stream.offset : 0U;
+      views[slot].SizeInBytes = (storage.ViewBytes() > stream.offset) ? storage.ViewBytes() - stream.offset : 0U;
       views[slot].StrideInBytes = stream.stride;
     }
     FlushBarriers();
@@ -4222,7 +4222,7 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
       return;
     }
     const D3D12_INDEX_BUFFER_VIEW indexView{
-      indexAddress, indexBuffer->Storage().ByteWidth(), indexBuffer->IndexFormat()
+      indexAddress, indexBuffer->Storage().ViewBytes(), indexBuffer->IndexFormat()
     };
     mList->IASetIndexBuffer(&indexView);
     // D3D10 passes base vertex 0; D3D9 passes BaseVertexIndex.

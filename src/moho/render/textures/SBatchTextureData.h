@@ -4,6 +4,9 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <memory>
+#include <mutex>
 #include <type_traits>
 
 #include "scfa/core/streams/MemBufferStream.h"
@@ -25,6 +28,13 @@ namespace moho
     return (texelCount + static_cast<TUnsigned>(3)) >> static_cast<TUnsigned>(2);
   }
 
+  /** Added in our engine implementation: draws an mRgba picture once, the first time its texels are read. */
+  struct SBatchRgbaSource
+  {
+    std::once_flag once;
+    std::function<void(fa::vector<std::uint8_t>& rgba)> draw;
+  };
+
   struct SBatchTextureData
   {
     static scfa::RType* sType;
@@ -39,6 +49,9 @@ namespace moho
     // drawn finer than that (sharp at any UI scale); 0 when its own size is its layout size.
     std::uint32_t mLayoutWidth = 0;
     std::uint32_t mLayoutHeight = 0;
+    // Added in our engine implementation: set when mRgba is drawn only once read (CD3DRawBatchTexture::DrawRgba), for
+    // a UI picture the GPU usually draws from its vector form instead.
+    std::shared_ptr<SBatchRgbaSource> mRgbaSource;
   };
 
   /**

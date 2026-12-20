@@ -286,6 +286,11 @@ function Icon(parent, name, size, color, stroke)
         self.iconColor = iconColor
         local svg = Icons[iconName]
         Picture(self, svg and rawget(_G, 'ScfaUi_Icon') and ScfaUi_Icon(svg, px, iconColor, stroke or 1.8) or nil, px)
+        -- drawn by the GPU from the vector pack where it can be (its icons are stroked 2 units wide); the picture
+        -- above stays for a renderer that can't
+        if self.SetPicture then
+            self:SetPicture(svg and ('icon_' .. iconName) or nil, iconColor, (stroke or 1.8) / 2)
+        end
     end
     icon:SetIcon(name, color or Colors.text)
     return icon
@@ -504,14 +509,27 @@ function HitArea(under, handler)
     return area
 end
 
---- Scrolls a list with the wheel wherever the mouse is over it: onWheel(up) once a notch, up toward the list's top.
+--- Wheel notches as a positive (down) / negative (up) float; 0 when no rotation.
+function WheelNotches(event)
+    local rot = event and event.WheelRotation or 0
+    if rot == 0 then
+        return 0
+    end
+    local delta = event.WheelDelta
+    if not delta or delta == 0 then
+        delta = 120
+    end
+    return -rot / math.abs(delta)
+end
+
+--- Scrolls a list with the wheel wherever the mouse is over it: onWheel(up, notches, event) once a wheel event, up toward the list's top.
 --- The wheel over a row's control goes to that control and then up through its parents, so the list's container
 --- `area` takes it there itself (#521); a clear area under the rows takes it in the gaps, where nothing else is hit,
 --- and passes it on to `area`. A control that uses the wheel itself returns true for it and keeps it.
 function WheelArea(area, onWheel)
     area.HandleEvent = function(self, event)
         if event.Type == 'WheelRotation' then
-            onWheel(event.WheelRotation > 0)
+            onWheel(event.WheelRotation > 0, WheelNotches(event), event)
             return true
         end
         return false
@@ -519,7 +537,7 @@ function WheelArea(area, onWheel)
     local gaps = HitArea(area, function(self, event)
         return false
     end)
-    gaps.Depth:Set(function() return area.Depth() - 1 end) -- under the rows' own controls
+    gaps.Depth:Set(function() return area.Depth() end) -- under the rows' own controls, above area's parent
     return gaps
 end
 

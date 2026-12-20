@@ -1,4 +1,4 @@
--- The frames of Updated UI visuals (Options > Interface) as vector drawings: each frame is written as SVG from the
+-- The frames of Remastered UI look (Options > Interface) as vector drawings: each frame is written as SVG from the
 -- design's parts (tools/ui-textures/design/kit.js and metal.js: box, notched, tube, glass, wash, bracket, hbtn) at
 -- the size of the control it frames, and the engine draws it at that pixel size (ScfaUi_Svg), so it is sharp at any
 -- size and UI scale and nothing of a neighbour comes with it. frame.lua uses this when the engine has ScfaUi_Svg.
@@ -360,7 +360,7 @@ local Kinds = {
     c_divider = { pad = 6, draw = Divider },
     c_box = { pad = 14, draw = SmallBox },
     c_minimap = { pad = { 20, 10, 20, 16 }, draw = Minimap },
-    c_clamp_l = { pad = { 4, 10, 4, 10 }, draw = function(T, X, Y, W, H) return Clamp(T, X, Y + 5, H - 8, 1) end },
+    c_clamp_l = { pad = { 4, 10, 4, 10 }, draw = function(T, X, Y, W, H) return Clamp(T, X, Y - 0.5, H - 2.5, 1) end },
     c_clamp_u = { pad = { 4, 10, 4, 10 }, draw = function(T, X, Y, W, H) return Clamp(T, X, Y + 5, H - 8, 1) end },
     c_clamp_r = { pad = { 4, 10, 4, 10 }, draw = function(T, X, Y, W, H) return Clamp(T, X + W, Y + 5, H - 8, -1) end },
     holo = { pad = 30, draw = function(T, X, Y, W, H)
@@ -530,8 +530,10 @@ local function Builder(T, l, t, r, b, W, H)
             layer.fill = { A(T.tint, 0.62 * a), A(T.tint2, 0.74 * a), A(T.tint, 0.8 * a) }
             layer.scan = A('ffffff', 0.0175 * a)
             layer.scanPeriod = 3
-            layer.edge = 9
-            layer.edgeColor = A('000000', o.soft and 0.1 or 0.28)
+            if o.rim ~= false then
+                layer.edge = 9
+                layer.edgeColor = A('000000', o.soft and 0.1 or 0.28)
+            end
         end
         local shadow = o.shadow
         if shadow == nil then shadow = 0.55 end
@@ -578,6 +580,24 @@ local function Builder(T, l, t, r, b, W, H)
     function S.VLine(x, y1, y2, o, color, width)
         return { kind = 'line', points = { { x + l, y1 + t }, { x + l, y2 + t } }, line = width or 1,
             core = A(color or T.dim, o or 0.7) }
+    end
+    -- a line point: x right of the control's left edge (or left of its right one with `right`), y below its top (or
+    -- above its bottom with `bottom`); it stays that far from that edge however the control is sized
+    function S.P(x, y, right, bottom)
+        return { right and -(x + r) or x + l, bottom and -(y + b) or y + t, right and 1 or 0, bottom and 1 or 0 }
+    end
+    -- a point y0 + k * height below the control's top: it keeps its place in proportion as the control grows
+    function S.PH(x, right, y0, k)
+        return { right and -(x + r) or x + l, t + y0 - k * (t + b), right and 1 or 0, k }
+    end
+    -- a light tube through up to four points
+    function S.Tube(points, w, k)
+        return { kind = 'line', points = points, line = w, core = A(T.core, 1), glow = A(T.glow, 1), intensity = k or 1 }
+    end
+    -- a lit joint on a tube: a dot of radius `rad`
+    function S.Node(point, rad)
+        return { kind = 'circle', points = { point[1], point[2], rad * 0.5 }, anchor = { point[3], point[4] },
+            line = rad, core = A(T.core, 1), glow = A(T.glow, 1), intensity = 1 }
     end
     return S
 end
@@ -630,11 +650,93 @@ local ShapeKinds = {
         return { S.Panel(S.In(12, 7, 24, 15), 10, { glass = 0.42, shadow = 0.28, soft = true, tube = 1.5 }),
             S.Bracket(true, -14, 5, 6, 1, 9), S.Bracket(false, 14, 5, 6, -1, 9) }
     end,
+    -- the construction panel (Build): with the tech buttons' raised tab when it is 155 or taller; its outline is not
+    -- one box, so the glass is two boxes and the light tube runs along the whole outline as lines
+    c_build = function(T, S, W, H)
+        local tabs = H >= 155
+        local B = tabs and 0 or -33 -- where the plate's top would be with the tab
+        local glass = { glass = 0.6, shadow = 0.2, rim = false }
+        local out = {}
+        if tabs then
+            table.insert(out, S.Panel(S.In(5, 4, W - 296, H - 34), { 11, 12, 0, 0 }, glass))
+            table.insert(out, S.Panel(S.In(5, 38, 9, 39), { 0, 12, 12, 0 }, glass))
+            table.insert(out, S.Fill(S.In(101, 4, W - 200, H - 34), { 0, 12, 0, 0 }, T.glow, 0.15))
+        else
+            table.insert(out, S.Panel(S.In(5, B + 38, 9, B + 39), { 11, 12, 12, 0 }, glass))
+        end
+        table.insert(out, S.Fill(S.In(5, B + 101, 9, B + 102), { 0, 0, 12, 0 }, '000000', 0.18))
+        table.insert(out, S.Hair(107, 64, B + 100.5, 0.5))
+        if tabs then
+            table.insert(out, S.Tube({ S.P(16, 4), S.P(289, 4), S.P(301, 16), S.P(301, 38) }, 1.5))
+            table.insert(out, S.Tube({ S.P(301, 38), S.P(16, 38, true), S.P(4, 50, true), S.P(4, 13, true, true) }, 1.5))
+            table.insert(out, S.Tube({ S.P(4, 13, true, true), S.P(16, 1, true, true), S.P(5, 1, false, true),
+                S.P(5, 15) }, 1.5))
+            table.insert(out, S.Tube({ S.P(5, 15), S.P(16, 4) }, 1.5))
+        else
+            table.insert(out, S.Panel(S.In(5, B + 38, 9, B + 39), { 11, 12, 12, 0 }, { glass = 0, shadow = 0, tube = 1.5 }))
+        end
+        table.insert(out, S.Bracket(false, -63, B + 35, H - (B + 173), -1, 10))
+        return out
+    end,
+    -- the minimap's frame (Minimap): glass under the map (the map covers its middle), the map's own ring, a header
+    -- band, a second frame with lit corner marks, side brackets, lit tubes with joints, ticks and the resize handle
+    c_minimap = function(T, S, W, H)
+        local o, oc = S.In(0, 3, 1, 8), { 4, 26, 26, 26 }
+        local v = S.In(13, 39, 28, 54)
+        -- the map is drawn under the interface: the glass is the ring around it, as four strips (GlassShapes)
+        local glass = { glass = 0.92, shadow = 0, rim = false }
+        local out = { S.Panel(S.In(0, 3, 1, H - 36), { 4, 26, 0, 0 }, glass),
+            S.Panel(S.In(0, 39, W - 13, 44), { 0, 0, 0, 26 }, glass),
+            S.Panel(S.In(W - 15, 39, W - 14, 44), { 0, 0, 26, 0 }, glass),
+            S.Panel(S.In(13, H - 15, 28, H - 10), { 0, 0, 12, 12 }, glass),
+            { l = o.l, t = o.t, r = o.r, b = o.b, cut = oc, edge = 9, edgeColor = A('000000', 0.28) },
+            S.Fill(S.Top(0, 3, 1, 27), { 4, 26, 0, 0 }, T.glow, 0.1),
+            S.Hair(4, 5, 30, 0.7), S.Panel(o, oc, { glass = 0, shadow = 0, tube = 1.5, k = 0.9 }),
+            { l = v.l, t = v.t, r = v.r, b = v.b, cut = 9, line = 4, core = A('000000', 0.5) },
+            { l = v.l, t = v.t, r = v.r, b = v.b, cut = 9, line = 1.2, core = A(T.core, 1), glow = A(T.glow, 1),
+                intensity = 0.6 },
+            S.Bracket(false, -6, 29, 29, -1, 10), S.Bracket(true, 5, 29, 29, 1, 10) }
+        -- the second frame and its corner marks
+        local f = S.In(9, 35, 20, 46)
+        table.insert(out, { l = f.l, t = f.t, r = f.r, b = f.b, cut = 11, line = 1, core = A(T.dim, 0.55) })
+        local mark = { line = 1.6, core = A(T.core, 0.9) }
+        for _, c in { { false, false }, { true, false }, { false, true }, { true, true } } do
+            local right, bottom = c[1], c[2]
+            local x, y = right and 11 or 9, bottom and 11 or 35
+            table.insert(out, { kind = 'line', line = mark.line, core = mark.core, points = { S.P(x, y + 22, right, bottom),
+                S.P(x, y + 11, right, bottom), S.P(x + 11, y, right, bottom), S.P(x + 22, y, right, bottom) } })
+        end
+        -- lit tubes down the sides (30 % to 71 % of the height) and along the bottom, with joints
+        local function Side(right)
+            local x = right and 1 or 0
+            local a, z = S.PH(x, right, 3 - 8 * 0.3, 0.3), S.PH(x, right, 3 - 8 * 0.71, 0.71)
+            table.insert(out, S.Tube({ a, z }, 2.2))
+            table.insert(out, S.Node(a, 2.2))
+            table.insert(out, S.Node(z, 2.2))
+        end
+        Side(false)
+        Side(true)
+        local b1, b2 = S.P(50, 4, false, true), S.P(51, 4, true, true)
+        table.insert(out, S.Tube({ b1, b2 }, 2.2))
+        table.insert(out, S.Node(b1, 2.2))
+        table.insert(out, S.Node(b2, 2.2))
+        -- ticks every 12 along the bottom, every third one longer
+        for i = 0, math.floor((W - 61) / 12) - 1 do
+            local major = math.mod(i, 3) == 0
+            table.insert(out, { kind = 'line', line = 1, core = A(T.glow, major and 0.6 or 0.35),
+                points = { S.P(32 + i * 12, 10, false, true), S.P(32 + i * 12, major and 6 or 7.5, false, true) } })
+        end
+        -- the resize handle at the bottom right corner
+        table.insert(out, S.Tube({ S.P(24.5, 6.5, true, true), S.P(20.5, 2.5, true, true), S.P(-1.5, 24.5, true, true),
+            S.P(2.5, 28.5, true, true) }, 2.2))
+        return out
+    end,
     c_divider = function(T, S, W, H)
         return { { kind = 'line', points = { { 1, 11 + 6, 0.5, 0 }, { 1, -(8 + 6), 0.5, 1 } }, line = 2,
             core = A(T.glow, 0.35) } }
     end,
-    c_clamp_l = function(T, S, W, H) return { S.Bracket(false, 25, 6, 4, -1, 8, 1.8, 0.9) } end,
+    -- its top starts above the panel's, as the design's: the game's bracket starts lower than the panel
+    c_clamp_l = function(T, S, W, H) return { S.Bracket(false, 25, 0.5, 4, -1, 8, 1.8, 0.9) } end,
     c_clamp_u = function(T, S, W, H) return { S.Bracket(false, 25, 6, 4, -1, 8, 1.8, 0.9) } end,
     c_clamp_r = function(T, S, W, H) return { S.Bracket(true, -25, 6, 4, 1, 8, 1.8, 0.9) } end,
     menuwin = function(T, S, W, H)
@@ -691,7 +793,8 @@ ShapeKinds.hbtn_red = function(T, S, W, H) return HButtonShapes(T, S, W, H, 'ff5
 ShapeKinds.hbtn_red_over = function(T, S, W, H) return HButtonShapes(T, S, W, H, 'ff5a4a', true) end
 
 -- Frames whose drawing depends on the control's width (the notch grows with it): set again when it changes.
-local SizedShapes = { holo = true, hbtn = true, hbtn_over = true, hbtn_red = true, hbtn_red_over = true }
+local SizedShapes = { holo = true, hbtn = true, hbtn_over = true, hbtn_red = true, hbtn_red_over = true,
+    c_build = true, c_minimap = true }
 
 --- Whether frame `name`'s shapes must be set again when its control's width changes.
 function ShapesFollowWidth(name)

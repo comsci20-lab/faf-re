@@ -222,6 +222,11 @@ namespace scfa::gal
     {
       return mByteWidth;
     }
+    /** Added in our engine implementation: the bytes a draw's view may cover, a dynamic buffer's current copy only. */
+    [[nodiscard]] std::uint32_t ViewBytes() const noexcept
+    {
+      return mDynamic && mChunkCpu != nullptr ? mChunkBytes : mByteWidth;
+    }
     [[nodiscard]] bool IsDynamic() const noexcept
     {
       return mDynamic;
@@ -249,7 +254,7 @@ namespace scfa::gal
     }
 
   private:
-    void TakeChunk(DeviceD3D12& device, const d3d12::UploadAllocation& chunk);
+    void TakeChunk(DeviceD3D12& device, const d3d12::UploadAllocation& chunk, std::uint32_t bytes);
     /** A placed buffer's first upload sends the whole zeroed shadow (see the constructor). */
     void FillUnwritten(DeviceD3D12& device);
 
@@ -269,6 +274,7 @@ namespace scfa::gal
     ID3D12Resource* mChunkResource = nullptr; // the upload page holding that copy, and where in it
     std::uint64_t mChunkOffset = 0;
     std::uint64_t mChunkSerial = 0;
+    std::uint32_t mChunkBytes = 0; // the size of that copy: the locked end for a range-only discard, else the buffer
     bool mLocked = false;
     std::uint32_t mLockOffset = 0;
     std::uint32_t mLockSize = 0;

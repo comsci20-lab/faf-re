@@ -35,6 +35,7 @@ local function Path(skin, name, row, column)
 end
 
 --- Whether frame `name` can be drawn: as a vector picture, or from its pieces.
+--- FAF's /lua/ui/game/replay_timeline.lua calls this too (issue #712): keep its arguments and result.
 function Has(name, skin)
     if Vector.Has(name) then
         return true
@@ -224,6 +225,7 @@ end
 
 --- Lays frame `name` around `control`, `depth` above it (negative: below its other children). Returns the frame
 --- (:Set(name) swaps to another frame with the same cuts, :Destroy()), or nil when it can't be drawn.
+--- FAF's /lua/ui/game/replay_timeline.lua calls this too (issue #712): keep its arguments and result.
 function Attach(control, name, skin, depth)
     if Vector.Has(name) then
         return AttachVector(control, name, skin, depth)

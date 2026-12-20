@@ -2,7 +2,8 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The Windows cursor of the Direct3D 12 and Vulkan backends (backends/common/WindowsCursor.h): with
 // ren_CursorIconCache on, a cursor texture is locked (on D3D12 a read-back that waits for the GPU) once per texture
-// and hotspot, not at every cursor change; off, at every change as before.
+// and hotspot, not at every cursor change; off, at every change as before. ShowWindowsCursor ends in a bounded
+// number of calls whatever a hooked ShowCursor answers, and repeated requests don't pile up the display count (#757).
 
 #include <gtest/gtest.h>
 
@@ -114,7 +115,133 @@ namespace
     context.texture_ = texture;
     (void)cursor.SetCursor(context);
   }
+
+  /** A stand-in for ::ShowCursor: Windows' uncapped display count, or a hook that always answers `fixedAnswer`. */
+  struct FakeShowCursor
+  {
+    int count = 0;
+    int calls = 0;
+    int visibilityChanges = 0; // the count crossing between shown (>= 0) and hidden (< 0)
+    bool hooked = false;
+    int fixedAnswer = 0;
+  };
+  FakeShowCursor gFake;
+
+  int WINAPI FakeShowCursorCall(
+    const BOOL show
+  )
+  {
+    ++gFake.calls;
+    const bool wasShown = gFake.count >= 0;
+    gFake.count += show ? 1 : -1;
+    if ((gFake.count >= 0) != wasShown) {
+      ++gFake.visibilityChanges;
+    }
+    return gFake.hooked ? gFake.fixedAnswer : gFake.count;
+  }
+
+  int ShowWithFake(
+    const bool show
+  )
+  {
+    return scfa::gal::ShowWindowsCursor(show, &FakeShowCursorCall);
+  }
 } // namespace
+
+TEST(
+  GalWindowsCursor,
+  HookThatNeverCrossesZeroStopsAfterSixteenCalls
+)
+{
+  // Steam's overlay hooks ShowCursor; before, a count that never crossed zero kept the main thread in the loop.
+  gFake = {};
+  gFake.hooked = true;
+  gFake.fixedAnswer = 5;
+  EXPECT_EQ(ShowWithFake(false), 5);
+  EXPECT_EQ(gFake.calls, 16);
+
+  gFake = {};
+  gFake.hooked = true;
+  gFake.fixedAnswer = -3;
+  EXPECT_EQ(ShowWithFake(true), -3);
+  EXPECT_EQ(gFake.calls, 16);
+}
+
+TEST(
+  GalWindowsCursor,
+  RepeatedShowsKeepTheCountAtZero
+)
+{
+  // A shown cursor is shown again at every cursor change and mouse move; before, each added one to the count.
+  gFake = {};
+  for (int i = 0; i < 1000; ++i) {
+    EXPECT_EQ(ShowWithFake(true), 0);
+  }
+  EXPECT_EQ(gFake.visibilityChanges, 0);
+  EXPECT_LE(gFake.calls, 2000);
+
+  gFake.calls = 0;
+  EXPECT_EQ(ShowWithFake(false), -1);
+  EXPECT_EQ(gFake.calls, 1);
+}
+
+TEST(
+  GalWindowsCursor,
+  RepeatedHidesKeepTheCountAtMinusOne
+)
+{
+  gFake = {};
+  for (int i = 0; i < 1000; ++i) {
+    EXPECT_EQ(ShowWithFake(false), -1);
+  }
+  EXPECT_EQ(gFake.visibilityChanges, 1);
+
+  gFake.calls = 0;
+  EXPECT_EQ(ShowWithFake(true), 0);
+  EXPECT_EQ(gFake.calls, 1);
+}
+
+TEST(
+  GalWindowsCursor,
+  AShowHeldByOtherCodeIsLeftAlone
+)
+{
+  // An overlay shows the cursor while its window is open and hides it again when it closes.
+  gFake = {};
+  (void)FakeShowCursorCall(TRUE);
+  EXPECT_EQ(ShowWithFake(true), 1);
+  EXPECT_EQ(ShowWithFake(true), 1);
+  (void)FakeShowCursorCall(FALSE);
+  EXPECT_EQ(gFake.count, 0);
+  EXPECT_EQ(gFake.visibilityChanges, 0);
+}
+
+TEST(
+  GalWindowsCursor,
+  AHideHeldByOtherCodeIsLeftAlone
+)
+{
+  gFake = {};
+  EXPECT_EQ(ShowWithFake(false), -1);
+  (void)FakeShowCursorCall(FALSE);
+  EXPECT_EQ(ShowWithFake(false), -2);
+  (void)FakeShowCursorCall(TRUE);
+  EXPECT_EQ(gFake.count, -1);
+  EXPECT_EQ(gFake.visibilityChanges, 1);
+}
+
+TEST(
+  GalWindowsCursor,
+  RealShowCursorEndsShownOrHidden
+)
+{
+  // The test thread's own display count, which starts at 0 (a mouse is installed) or -1.
+  for (int i = 0; i < 50; ++i) {
+    EXPECT_EQ(scfa::gal::ShowWindowsCursor(true), 0);
+  }
+  EXPECT_EQ(scfa::gal::ShowWindowsCursor(false), -1);
+  EXPECT_EQ(scfa::gal::ShowWindowsCursor(true), 0);
+}
 
 TEST(
   GalWindowsCursor,

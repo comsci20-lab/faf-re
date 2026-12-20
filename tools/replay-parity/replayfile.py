@@ -177,8 +177,34 @@ def replay_body_info(data):
         raise ValueError("sim mod table missing (%d bytes)" % size)
     mod_list = [{"name": str(v.get("name")), "uid": str(v.get("uid")), "version": v.get("version")}
                 for v in mods.values() if isinstance(v, dict)]
+    scenario = scenario_table(data, pos + 8 + size)
     return {"version": version, "scmap": scmap, "map": folder.group(1).lower() if folder else None,
-            "mods": mod_list, "matchmaker": started_by_matchmaker(data, pos + 8 + size)}
+            "mods": mod_list, "matchmaker": started_by_matchmaker(data, pos + 8 + size),
+            "game": game_options(scenario)}
+
+
+def scenario_table(data, pos):
+    """The scenario table the lobby wrote at pos (after the sim mods), or {} when it can't be read."""
+    try:
+        scenario, _ = lua_value(data, pos + 4)
+    except (ValueError, IndexError, struct.error):
+        return {}
+    return scenario if isinstance(scenario, dict) else {}
+
+
+def game_options(scenario):
+    """What the sim-speed prediction buckets games by (issue #779): the unit cap per army (None when the
+    lobby didn't set it: the sim then uses 500) and the map size in game units."""
+    options = scenario.get("Options") if isinstance(scenario.get("Options"), dict) else {}
+    size = scenario.get("size")
+    cap = options.get("UnitCap")
+    try:
+        cap = int(float(cap)) if isinstance(cap, (str, int, float)) and not isinstance(cap, bool) else None
+    except (ValueError, OverflowError):
+        cap = None
+    if isinstance(size, dict):
+        size = [size.get(1), size.get(2)] if 1 in size else list(size.values())[:2]
+    return {"unit_cap": cap, "map_size": size if isinstance(size, list) else None}
 
 
 def started_by_matchmaker(data, pos):

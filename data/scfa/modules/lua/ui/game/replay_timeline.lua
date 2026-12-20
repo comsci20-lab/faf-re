@@ -546,14 +546,17 @@ function Create(keepMoments)
     total.Left:Set(function() return row.Right() - Scale(K.GrooveRight) + Scale(8) end)
     LayoutHelpers.AtVerticalCenterIn(total, row)
 
-    local eye = Button(row, 27, 'eye', nil, "Show or hide what is still to come")
-    eye.Left:Set(function() return row.Right() - Scale(92) end)
+    -- Events is as wide as its label with room on both sides of its arrow, at the bar's right end; the eye sits just
+    -- before it
+    local open = Button(row, 51, nil, "Events", "Keep the events view open, or close it")
+    open.Width:Set(function() return open.mLabel.Width() + Scale(25) end)
+    open.Left:Set(function() return row.Right() - Scale(8) - open.Width() end)
+    LayoutHelpers.AtVerticalCenterIn(open, row)
+
+    local eye = Button(row, 24, 'eye', nil, "Show or hide what is still to come")
+    eye.Left:Set(function() return open.Left() - Scale(3) - eye.Width() end)
     LayoutHelpers.AtVerticalCenterIn(eye, row)
     eye:SetOn(true)
-
-    local open = Button(row, 51, nil, "Events", "Keep the events view open, or close it")
-    open.Left:Set(function() return row.Right() - Scale(61) end)
-    LayoutHelpers.AtVerticalCenterIn(open, row)
 
     local scrubber = Scrubber(row, totalTicks, FormatTicks)
     scrubber.Left:Set(function() return row.Left() + Scale(K.GrooveLeft) end)

@@ -868,17 +868,26 @@ function Profile:BuildMaps(body)
     -- Rows: as many as fit; the wheel and a finger move through the maps.
     local kRow = low and 44 or 64
     page.rows = {}
-    local function Visible()
-        return math.max(1, math.floor((page.Bottom() - header.Bottom()) / Scale(kRow)))
+    local viewport = Group(page)
+    viewport:DisableHitTest()
+    viewport.Left:Set(page.Left)
+    viewport.Right:Set(page.Right)
+    viewport.Top:Set(header.Bottom)
+    viewport.Bottom:Set(page.Bottom)
+    Theme.SizeFromEdges(viewport)
+    viewport:SetClip(true)
+    local content = Widgets.ScrollContent(viewport)
+    local function ExactVisible()
+        return math.max(1, (page.Bottom() - header.Bottom()) / math.max(1, Scale(kRow)))
     end
-    page.Visible = Visible
-    for i = 1, 14 do
+    page.ExactVisible = ExactVisible
+    for i = 1, 16 do
         local offset = (i - 1) * kRow
-        local row = Group(page)
+        local row = Group(content)
         row:DisableHitTest()
-        row.Left:Set(page.Left)
-        row.Right:Set(page.Right)
-        row.Top:Set(function() return header.Bottom() + Scale(offset) end)
+        row.Left:Set(content.Left)
+        row.Right:Set(content.Right)
+        row.Top:Set(function() return content.Top() + Scale(offset) end)
         LayoutHelpers.SetHeight(row, kRow)
         local line = Theme.Rect(row, C.line)
         line.Left:Set(row.Left)
@@ -928,25 +937,24 @@ function Profile:BuildMaps(body)
     page.empty = Theme.Text(page, '', 13, C.subtle)
     LayoutHelpers.AtLeftIn(page.empty, page, 0)
     page.empty.Top:Set(function() return header.Bottom() + Scale(16) end)
+    local profile = self
+    page.rowScroller = Widgets.RowScroller(page, content, {
+        exactShown = ExactVisible,
+        total = function() return profile.maps and table.getn(profile.maps) or 0 end,
+        pitch = function() return Scale(kRow) end,
+        paint = function(fromScroller) profile:PaintMaps(page, fromScroller) end,
+        wheelStep = 1.5,
+    })
     local area = Theme.HitArea(page, function(self, event)
         if event.Type == 'WheelRotation' and self.profile and self.profile.maps then
-            local count = table.getn(self.profile.maps)
-            page.top = math.max(1, math.min(page.top + (event.WheelRotation > 0 and -2 or 2),
-                count - Visible() + 1))
-            self.profile:PaintMaps(page)
+            page.rowScroller:Wheel(event)
             return true
         end
         return false
     end)
     area.profile = self
-    local profile = self
-    local list = {}
-    function list:Scrolled()
-        return page.top, Visible(), profile.maps and table.getn(profile.maps) or 0
-    end
-    Widgets.FollowFinger(area, list, function(first)
-        page.top = first
-        profile:PaintMaps(page)
+    Widgets.FollowFinger(area, page.rowScroller, function(first)
+        page.rowScroller:Jump(first)
     end)
 end
 
@@ -1216,15 +1224,15 @@ function Profile:PaintHistory(page)
     end
 end
 
-function Profile:PaintMaps(page)
+function Profile:PaintMaps(page, fromScroller)
     local maps = self.maps or {}
     page.heading.note:SetText(self.maps and string.format('%d maps in the last %d games', table.getn(maps),
         self.mapGames or 0) or '')
     Theme.SetText(page.empty, self.maps and table.getn(maps) == 0 and 'No finished games yet.' or '')
-    local visible = page.Visible()
-    page.top = math.max(1, math.min(page.top, table.getn(maps) - visible + 1))
+    page.rowScroller:SyncPaint(fromScroller)
+    local slotCount = math.min(table.getn(page.rows), math.ceil(page.ExactVisible()) + 1)
     for i, row in page.rows do
-        local map = (i <= visible) and maps[page.top + i - 1] or nil
+        local map = (i <= slotCount) and maps[page.top + i - 1] or nil
         Theme.SetVisible(row, map ~= nil)
         if map then
             -- Its own preview when the map is on this computer; FAF's thumbnail over it otherwise.

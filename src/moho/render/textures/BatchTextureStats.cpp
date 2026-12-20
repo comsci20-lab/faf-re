@@ -41,6 +41,10 @@ namespace moho::batch_texture_stats
       std::unordered_map<const void*, Live> live;
       std::int64_t atlases = 0;
       std::int64_t atlasBytes = 0;
+      std::uint64_t pictures = 0; // drawn on the CPU (moho/ui/UiArt.h), since the start
+      std::uint64_t latePictures = 0;
+      std::uint64_t deferredPictures = 0;
+      std::int64_t pictureTicks = 0;
       bool hooked = false;
     };
 
@@ -148,7 +152,7 @@ namespace moho::batch_texture_stats
       scfa::Logf(
         "uitex loads %llu in %.1f ms (ui %llu in %.1f ms), since last %llu in %.1f ms (ui %llu in %.1f ms); "
         "held %llu images %.2f MB (ui %llu %.2f MB); identical copies %llu %.2f MB (ui %llu %.2f MB); "
-        "atlases %lld %.2f MB",
+        "atlases %lld %.2f MB; pictures drawn %llu in %.1f ms (%llu when first read), left to the GPU %llu",
         static_cast<unsigned long long>(state.all.loads),
         ms(state.all.ticks),
         static_cast<unsigned long long>(state.ui.loads),
@@ -166,7 +170,11 @@ namespace moho::batch_texture_stats
         static_cast<unsigned long long>(uiCopies),
         Megabytes(uiCopyBytes),
         static_cast<long long>(state.atlases),
-        Megabytes(static_cast<std::uint64_t>(state.atlasBytes > 0 ? state.atlasBytes : 0))
+        Megabytes(static_cast<std::uint64_t>(state.atlasBytes > 0 ? state.atlasBytes : 0)),
+        static_cast<unsigned long long>(state.pictures),
+        ms(state.pictureTicks),
+        static_cast<unsigned long long>(state.latePictures),
+        static_cast<unsigned long long>(state.deferredPictures)
       );
       state.allSinceLast = {};
       state.uiSinceLast = {};
@@ -245,5 +253,24 @@ namespace moho::batch_texture_stats
     HookReport(state);
     state.atlases += bytes >= 0 ? 1 : -1;
     state.atlasBytes += bytes;
+  }
+
+  void OnPicture(
+    const std::int64_t ticks,
+    const bool late
+  ) noexcept
+  {
+    if (!Enabled()) {
+      return;
+    }
+    State& state = Get();
+    std::lock_guard<std::mutex> scoped(state.lock);
+    if (ticks < 0) {
+      ++state.deferredPictures;
+      return;
+    }
+    ++state.pictures;
+    state.latePictures += late ? 1u : 0u;
+    state.pictureTicks += ticks;
   }
 } // namespace moho::batch_texture_stats

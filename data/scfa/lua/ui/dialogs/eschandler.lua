@@ -27,3 +27,43 @@ do
         battleHandleEsc(quit_game)
     end
 end
+
+-- Closing the window in a game (ShowEscapeDialog(true)) quits, also in one the in-game launcher started: its Yes,
+-- and the quick-exit option, set ScfaQuitToDesktop for the engine's ExitApplication, as the game menu's Exit to
+-- Windows does (data/scfa/lua/ui/game/tabs.lua). End Game and the score screen still go back to the launcher; in a
+-- lobby, and over the launcher's background battle, closing does what it did.
+do
+    local closeHandleEsc = HandleEsc
+    local function QuitToDesktop()
+        rawset(_G, 'ScfaQuitToDesktop', true)
+        SafeQuit()
+    end
+    function HandleEsc(quit_game)
+        local ok, inBattle = pcall(function()
+            return import('/scfa/modules/lua/ui/launcher/battle.lua').InBattle()
+        end)
+        if not quit_game or (ok and inBattle) or not SessionIsActive() then
+            return closeHandleEsc(quit_game)
+        end
+        if Prefs.GetOption('quick_exit') == 'true' then
+            QuitToDesktop()
+            return
+        end
+        if quickDialog then
+            return
+        end
+        GetCursor():Show()
+        local text3, fn3
+        if SessionIsActive() and SessionCanRestart() then
+            text3 = "Restart Session"
+            fn3 = function() RestartSession() end
+        end
+        quickDialog = UIUtil.QuickDialog(GetFrame(0), "<LOC EXITDLG_0000>Are you sure you'd like to quit?",
+            "<LOC _Yes>", QuitToDesktop,
+            "<LOC _No>", function() quickDialog:Destroy() quickDialog = false end,
+            text3, fn3,
+            true,
+            {escapeButton = 2, enterButton = 1}
+        )
+    end
+end

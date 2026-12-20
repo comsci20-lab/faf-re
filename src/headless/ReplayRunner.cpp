@@ -192,6 +192,61 @@ namespace scfa::headless
     }
 
     /**
+     * `--load-trace` (issue #779): one record per line, `L index beat tick units entities lua_kb` every 10 beats,
+     * `C index beat tick` for a 70-tick Lua collection, `D index beat dispatch_us collections first` per dispatched
+     * beat, `first` being the sim thread's collections before it since the process started, so the dispatch's own
+     * are entries first.. of the SCFA_LUAGC_TIMING log (moho/sim/SimBeatTimes.h). The first line names the format.
+     */
+    void WriteLoadTrace(
+      const std::string& path,
+      const char* const label,
+      const std::vector<moho::SSimLoadRecord>& records
+    )
+    {
+      std::FILE* const file = std::fopen(path.c_str(), "w");
+      if (file == nullptr) {
+        std::println("[{}] load trace: cannot write {}", label, path);
+        return;
+      }
+      std::println(file, "# scfa load trace 2");
+      std::size_t loads = 0;
+      for (const moho::SSimLoadRecord& record : records) {
+        switch (record.kind) {
+        case moho::SSimLoadRecord::EKind::Load:
+          ++loads;
+          std::println(
+            file,
+            "L {} {} {} {} {} {}",
+            record.index,
+            record.beat,
+            record.tick,
+            record.units,
+            record.entities,
+            record.luaKilobytes
+          );
+          break;
+        case moho::SSimLoadRecord::EKind::Collection:
+          std::println(file, "C {} {} {}", record.index, record.beat, record.tick);
+          break;
+        case moho::SSimLoadRecord::EKind::Dispatch:
+          std::println(
+            file,
+            "D {} {} {:.1f} {} {}",
+            record.index,
+            record.beat,
+            static_cast<double>(record.dispatchNanoseconds) / 1000.0,
+            record.collections,
+            record.firstCollection
+          );
+          break;
+        }
+      }
+      std::fclose(file);
+      std::println("[{}] load trace: {} records, {} load samples", label, records.size(), loads);
+      std::fflush(stdout);
+    }
+
+    /**
      * `--tick-times`: each beat's time on the sim thread, in microseconds, one per line, and one summary line on stdout
      * (mean, p50, p95, p99, max in milliseconds; total in seconds).
      */
@@ -1050,6 +1105,9 @@ namespace scfa::headless
     if (!options.tickTimesPath.empty()) {
       moho::SIM_BeatTimesStart();
     }
+    if (!options.loadTracePath.empty()) {
+      moho::SIM_LoadTraceStart();
+    }
 
     // `--keyframe-every`: the sim saved between beats, as a saved game is.
     std::unique_ptr<CReplayKeyframes> keyframes;
@@ -1468,6 +1526,9 @@ namespace scfa::headless
     effectOps.Finish(label);
     if (!options.tickTimesPath.empty()) {
       WriteTickTimes(options.tickTimesPath, label, moho::SIM_BeatTimesTake());
+    }
+    if (!options.loadTracePath.empty()) {
+      WriteLoadTrace(options.loadTracePath, label, moho::SIM_LoadTraceTake());
     }
     if (digestFile != nullptr) {
       std::fclose(digestFile);

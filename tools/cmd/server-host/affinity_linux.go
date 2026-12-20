@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"unsafe"
@@ -73,6 +74,40 @@ func setMemPolicy(mode int, nodemask uint64) error {
 		return errno
 	}
 	return nil
+}
+
+// repin moves a running process to cpus: every thread it has, as a thread's mask is its own and a new one copies its
+// creator's.
+func repin(pid int, cpus []int) error {
+	var set unix.CPUSet
+	for _, c := range cpus {
+		set.Set(c)
+	}
+	// Again until a pass finds no thread it hadn't moved: one a thread not yet moved made meanwhile has the old mask.
+	done := map[int]bool{}
+	for pass := 0; pass < 8; pass++ {
+		tasks, err := os.ReadDir(fmt.Sprintf("/proc/%d/task", pid))
+		if err != nil {
+			return err
+		}
+		fresh := false
+		for _, t := range tasks {
+			tid, err := strconv.Atoi(t.Name())
+			if err != nil || done[tid] {
+				continue
+			}
+			fresh = true
+			// A thread that ended meanwhile is no error.
+			if err := unix.SchedSetaffinity(tid, &set); err != nil && err != unix.ESRCH {
+				return fmt.Errorf("thread %d: %w", tid, err)
+			}
+			done[tid] = true
+		}
+		if !fresh {
+			return nil
+		}
+	}
+	return fmt.Errorf("process %d kept making threads while it was moved", pid)
 }
 
 // allowedCPUs is what the kernel says the process may run on (Cpus_allowed_list), for the report.

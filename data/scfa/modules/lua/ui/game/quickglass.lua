@@ -1,4 +1,4 @@
--- Updated UI visuals (Options > Interface): FAF's confirmation dialog in a game (UIUtil.QuickDialog: quit, exit,
+-- Remastered UI look (Options > Interface): FAF's confirmation dialog in a game (UIUtil.QuickDialog: quit, exit,
 -- surrender, an alliance offer) as a glass window. FAF's dialog stays underneath as it is (its text, its buttons'
 -- clicks, Enter and Esc, what the caller gets back); only its frame is left out, and the glass plate and buttons are
 -- drawn over it, each glass button pressing FAF's.

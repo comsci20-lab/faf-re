@@ -190,7 +190,10 @@ namespace
       "usage: headless --replay <file.scfareplay> /init <init.lua> [options]\n  --focus <army|-1>         army whose "
       "view the sim builds (0-based; -1 observer, default)\n  --digests <file>          write \"beat md5\" for every "
       "checksummed beat\n  --tick-times <file>       write each beat's sim-thread time in microseconds; prints "
-      "p50/p95/p99\n  --sync-keys <file>        write every top-level Lua Sync key seen, with beat counts\n  "
+      "p50/p95/p99\n  --load-trace <file>       with the beat order of --tick-times: units, entities and Lua heap "
+      "every 10 beats, "
+      "the 70-tick collections and the driver's dispatch time per beat (issue #779)\n  --sync-keys <file>        write "
+      "every top-level Lua Sync key seen, with beat counts\n  "
       "--sync-dump <file>        write each beat's Lua Sync bytes (tools/sync-routing/compare.py)\n  --sync-allies "
       "<file>      write each army's allies on the first beat and when they change\n                            "
       "(tools/sync-routing/policy_gen.py)\n  --lua-routing-dump <pre>  with --lua-routing: each view's Sync bytes, to "
@@ -395,6 +398,7 @@ int HEADLESS_Main(
   }
   (void)ReadOption("--digests", options.digestPath);
   (void)ReadOption("--tick-times", options.tickTimesPath);
+  (void)ReadOption("--load-trace", options.loadTracePath);
   (void)ReadOption("--effect-ops", options.effectOpsPath);       // plan WP9.1
   (void)ReadOption("--effect-record", options.effectRecordPath); // plan WP9.1
   (void)ReadOption("--sync-keys", options.syncKeysPath);
@@ -512,7 +516,7 @@ int HEADLESS_Main(
   options.viewEffects = moho::CFG_GetArgOption("--view-effects", 0, nullptr);
   (void)ReadOption("--effect-dump", options.effectDumpPath); // plan WP9.5
   options.effectDumpCentred = moho::CFG_GetArgOption("--effect-dump-centred", 0, nullptr);
-  (void)ReadOption("--pose-dump", options.poseDumpPath); // plan WP8.4
+  (void)ReadOption("--pose-dump", options.poseDumpPath);                        // plan WP8.4
   options.viewCommands = moho::CFG_GetArgOption("--view-commands", 0, nullptr); // plan WP5.14
   (void)ReadOption("--command-dump", options.commandDumpPath);
   (void)ReadIntOption("--command-dump-army", options.commandDumpArmy, bad);

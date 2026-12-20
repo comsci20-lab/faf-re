@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"math/big"
 	"net"
 	"net/http"
@@ -90,8 +91,14 @@ type Lobby struct {
 	Exit           string         `json:"exit"`
 	Dir            string         `json:"dir"`
 	Recoveries     int            `json:"recoveries"` // issue #196: times its game went on in a new server after its server stopped
+	// ShareCores is its worst 30 s in cores while it shares one CPU with other small games (Plan.ShareCores); 0 keeps
+	// its CPUs to itself. Players counts the human seats its game started with (0 until it starts).
+	ShareCores float64 `json:"share_cores,omitempty"`
+	Players    int     `json:"players,omitempty"`
 
 	restPort   int
+	resized    bool // its game's start was seen: the placement was redone for the players who play
+	autoCPUs   bool // the placement picked its CPUs, with no core count above one asked for: resize may move it
 	lastTicks  uint64
 	lastSample time.Time
 	restToken  string
@@ -581,11 +588,14 @@ func cpuArg(cpus []int) string {
 // machine is the placement engine's view: CPUs with the lobbies on them, NUMA nodes, links, the running lobbies'
 // upload estimates and the memory available.
 func (m *manager) machine() *machine {
-	mc := &machine{cpus: m.cpusWithLobbies(), nodes: m.nodes(), links: m.links()}
+	mc := &machine{cpus: m.cpusWithLobbies(), nodes: m.nodes(), links: m.links(), share: map[string]float64{}}
 	m.mu.Lock()
-	for _, l := range m.lobbies {
+	for id, l := range m.lobbies {
 		if running(l.State) {
 			mc.lobbiesUpload += l.Hint.ServerUploadKBps
+			if l.ShareCores > 0 {
+				mc.share[id] = l.ShareCores
+			}
 		}
 	}
 	m.mu.Unlock()
@@ -816,7 +826,7 @@ func (m *manager) start(req CreateRequest, o startOpts) (*Lobby, int, string, er
 		ContentCheck: req.ContentCheck, UIMods: req.UIMods,
 		Seats: req.Seats, Observers: req.Observers, ObserverDelay: req.ObserverDelay, ObservePort: observePort,
 		Hint: hint, Nodes: plan.Nodes, Warnings: plan.Warnings, Kind: req.Kind, Side: o.side, StartedAt: now.Format(time.RFC3339),
-		restPort: restPort, restToken: randomHex(24), done: make(chan struct{})}
+		ShareCores: plan.ShareCores, autoCPUs: plan.Movable, restPort: restPort, restToken: randomHex(24), done: make(chan struct{})}
 	if o.request != "" {
 		r := o.request
 		l.Request = &r
@@ -1004,7 +1014,8 @@ func (m *manager) watch(l *Lobby) {
 			return
 		case <-time.After(wait):
 		}
-		phase, beat, ok := m.childStatus(l)
+		st, ok := m.childStatus(l)
+		phase, beat := st.phase, st.beat
 		m.mu.Lock()
 		pid := l.PID // a recovery (issue #196) changes it
 		m.mu.Unlock()
@@ -1026,26 +1037,127 @@ func (m *manager) watch(l *Lobby) {
 				wait = 2 * time.Second
 			}
 		}
+		resize := ok && phase == "game" && st.started && !l.resized && running(l.State)
+		if resize {
+			l.resized = true
+		}
 		m.mu.Unlock()
+		if resize {
+			m.resize(l, st.humans)
+		}
 	}
 }
 
-func (m *manager) childStatus(l *Lobby) (string, int, bool) {
+// repinProcess moves a running server to other CPUs (a test swaps it).
+var repinProcess = repin
+
+// resize redoes a lobby's placement once its game starts, for the players who play rather than the seats it was
+// made with: a game that started short of players and is now small shares one CPU with other small games, and gives
+// back the cores it no longer needs. CPUs chosen by hand stay as they are.
+func (m *manager) resize(l *Lobby, humans int) {
+	m.startMu.Lock() // the placement it reads is the one it changes, as for a lobby's start
+	defer m.startMu.Unlock()
+	m.mu.Lock()
+	players := humans
+	for _, s := range l.Seats {
+		if s.Kind != "human" {
+			players++ // AI seats play whoever joined
+		}
+	}
+	l.Players = players
+	auto, pid, id, side, km := l.autoCPUs, l.PID, l.ID, l.Side, l.Map.KM
+	cpus := append([]int(nil), l.CPUs...)
+	m.mu.Unlock()
+	if !auto || players < 1 {
+		return
+	}
+	est := estimateFor(players, km)
+	if est.SuggestedCores != 1 || est.WorstCores > shareGameMax {
+		return
+	}
+	mc := m.machineFor(side)
+	// It stays on its NUMA node: its memory was preferred there when it started (startPinned).
+	nodeOf := mc.nodeOf()
+	if len(cpus) > 0 {
+		home := nodeOf[cpus[0]]
+		onHome := map[int]bool{}
+		for _, c := range mc.cpus {
+			if nodeOf[c.ID] == home && (mc.allowed == nil || mc.allowed[c.ID]) {
+				onHome[c.ID] = true
+			}
+		}
+		mc.allowed = onHome
+	}
+	alone := true
+	for _, c := range cpus {
+		if len(sharedWith(mc, c, id)) > 0 {
+			alone = false
+		}
+	}
+	target := -1
+	why := ""
+	if alone {
+		if cpu, total := sharePick(mc, est.WorstCores, id); cpu >= 0 {
+			target = cpu
+			why = fmt.Sprintf("its game started with %d player(s): it now shares CPU %d with lobby %v (together about %.2f of %.2f cores at their worst)", players, cpu, sharedWith(mc, cpu, id), total, shareBudget)
+		} else if len(cpus) > 1 {
+			target = cpus[0]
+			why = fmt.Sprintf("its game started with %d player(s): it keeps CPU %d and gives back %v", players, target, cpus[1:])
+		}
+	}
+	if target >= 0 {
+		if err := repinProcess(pid, []int{target}); err != nil {
+			log.Printf("lobby %s: moving its server to CPU %d failed: %v", id, target, err)
+			target = -1
+		}
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	l.ShareCores = est.WorstCores
+	if target >= 0 {
+		l.CPUs, l.Nodes = []int{target}, []int{nodeOf[target]}
+		l.CPUsAllowed = allowedCPUs(pid)
+		add(&l.Warnings, "resized", "info", "%s", why)
+		log.Printf("lobby %s: %s", id, why)
+	}
+}
+
+// childState is what watch reads from a lobby's status: its phase and beat, whether its game has started, and how
+// many of its human seats play (joined and not gone).
+type childState struct {
+	phase   string
+	beat    int
+	started bool
+	humans  int
+}
+
+func (m *manager) childStatus(l *Lobby) (childState, bool) {
 	req, _ := http.NewRequest(http.MethodGet, fmt.Sprintf("http://127.0.0.1:%d/api/v1/status", l.restPort), nil)
 	req.Header.Set("Authorization", "Bearer "+l.restToken)
 	resp, err := m.client.Do(req)
 	if err != nil {
-		return "", 0, false
+		return childState{}, false
 	}
 	defer resp.Body.Close()
 	var st struct {
-		Phase string `json:"phase"`
-		Beat  int    `json:"beat"`
+		Phase   string `json:"phase"`
+		Beat    int    `json:"beat"`
+		Started bool   `json:"started"`
+		Seats   []struct {
+			Joined bool `json:"joined"`
+			Gone   bool `json:"gone"`
+		} `json:"seats"`
 	}
 	if resp.StatusCode != http.StatusOK || json.NewDecoder(resp.Body).Decode(&st) != nil {
-		return "", 0, false
+		return childState{}, false
 	}
-	return st.Phase, st.Beat, true
+	s := childState{phase: st.Phase, beat: st.Beat, started: st.Started}
+	for _, seat := range st.Seats {
+		if seat.Joined && !seat.Gone {
+			s.humans++
+		}
+	}
+	return s, true
 }
 
 // stop ends a lobby's server: SIGTERM, then a kill after 10 s.

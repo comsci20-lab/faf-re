@@ -2,6 +2,8 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "scfa/gal/backends/d3d10/D3D10Private.h"
 
+#include "scfa/gal/backends/common/WindowsCursor.h"
+
 namespace scfa::gal
 {
   namespace
@@ -155,17 +157,6 @@ namespace scfa::gal
       ThrowGalError("CursorD3D10.cpp", 76, "cursor used before initialisation");
     }
 
-    int result = 0;
-    if (show) {
-      do {
-        result = ::ShowCursor(TRUE);
-      } while (result < 0);
-    } else {
-      do {
-        result = ::ShowCursor(FALSE);
-      } while (result >= 0);
-    }
-
-    return result;
+    return ShowWindowsCursor(show);
   }
 } // namespace scfa::gal

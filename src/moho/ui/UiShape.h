@@ -108,6 +108,23 @@ namespace moho
     float mAnchors[8] = {};
   };
 
+  /**
+   * A line graph drawn as shapes (Bitmap:SetPlot): `mValues` spread evenly across the control, the last of them at
+   * its right edge, over `mSlots` places (at least the value count); a value of `mTop` reaches the top.
+   */
+  struct UiPlot
+  {
+    std::vector<float> mValues;
+    int mSlots = 0;
+    float mTop = 1.0f;
+    std::uint32_t mLineColor = 0u;
+    float mLineWidth = 1.0f;       // design units
+    std::uint32_t mFillColor = 0u; // under the line; 0: none
+  };
+
+  /** The layers of `plot` on a control `width` x `height` design units: the fill strips, then the line's segments. */
+  void UiPlotLayers(const UiPlot& plot, float width, float height, std::vector<UiShapeLayer>& out);
+
   /** Where one shape's quad goes on screen and what it reads. */
   struct UiShapeQuad
   {
@@ -116,6 +133,15 @@ namespace moho
     float mRight = 0.0f;
     float mBottom = 0.0f;
     UiShapeGpu mShape{};
+    // Added in our engine implementation: a diagonal two-point line's quad turned along it (screen x, y of the
+    // top-left, top-right, bottom-right and bottom-left corners), so the shader runs only near the line; the
+    // rectangle above still bounds it and sets the shape's local origin.
+    bool mOriented = false;
+    float mCorners[8] = {};
+    // Added in our engine implementation: a box that draws nothing deep inside (no fill, scan lines or shadow) has
+    // this screen rectangle (left, top, right, bottom) cut out, and is drawn as four strips around it.
+    bool mHasHole = false;
+    float mHole[4] = {};
   };
 
   /**

@@ -1,0 +1,170 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Added in our engine implementation: the raster cache's bookkeeping (moho/ui/UiRasterCache.h).
+
+#include <gtest/gtest.h>
+
+#include <string>
+#include <vector>
+
+#include "moho/ui/UiRasterCache.h"
+
+namespace
+{
+  using moho::UiRasterCache;
+
+  // One frame of the interface: each key looked up, queued when asked, then the pass between frames.
+  std::vector<bool> Frame(
+    UiRasterCache& cache,
+    const std::vector<std::string>& keys,
+    const int w,
+    const int h,
+    bool* startedOver = nullptr
+  )
+  {
+    std::vector<bool> hits;
+    for (std::size_t i = 0; i < keys.size(); ++i) {
+      UiRasterCache::Slot slot;
+      bool queue = false;
+      hits.push_back(cache.Find(keys[i], w, h, slot, queue));
+      if (queue) {
+        cache.QueueDraw(keys[i], static_cast<std::uint32_t>(i));
+      }
+    }
+    bool over = false;
+    (void)cache.Place(over);
+    if (startedOver != nullptr) {
+      *startedOver = over;
+    }
+    cache.Drawn();
+    return hits;
+  }
+
+  TEST(
+    UiRasterCache,
+    APieceSeenTwiceIsDrawnIntoTheTextureAndReadAfter
+  )
+  {
+    UiRasterCache cache;
+    EXPECT_FALSE(Frame(cache, {"plate"}, 100, 40)[0]); // first sight: drawn directly
+    EXPECT_FALSE(Frame(cache, {"plate"}, 100, 40)[0]); // the same again: queued, drawn into the texture after
+    EXPECT_TRUE(Frame(cache, {"plate"}, 100, 40)[0]);  // read from the texture
+    UiRasterCache::Slot slot;
+    bool queue = true;
+    ASSERT_TRUE(cache.Find("plate", 100, 40, slot, queue));
+    EXPECT_FALSE(queue);
+    EXPECT_EQ(slot.w, 100);
+    EXPECT_EQ(slot.h, 40);
+    EXPECT_GE(slot.x, 1); // the texture's first column and row stay clear
+    EXPECT_GE(slot.y, 1);
+  }
+
+  TEST(
+    UiRasterCache,
+    APieceThatChangesEveryFrameIsNeverQueued
+  )
+  {
+    UiRasterCache cache;
+    for (int frame = 0; frame < 20; ++frame) {
+      UiRasterCache::Slot slot;
+      bool queue = true;
+      EXPECT_FALSE(cache.Find("glow " + std::to_string(frame), 64, 64, slot, queue));
+      EXPECT_FALSE(queue);
+      bool over = false;
+      EXPECT_TRUE(cache.Place(over).empty());
+      cache.Drawn();
+    }
+  }
+
+  TEST(
+    UiRasterCache,
+    PiecesNeverOverlapAndKeepAGap
+  )
+  {
+    UiRasterCache cache;
+    std::vector<std::string> keys;
+    for (int i = 0; i < 200; ++i) {
+      keys.push_back("piece " + std::to_string(i));
+    }
+    for (int frame = 0; frame < 3; ++frame) {
+      (void)Frame(cache, keys, 37 + 0, 21);
+    }
+    std::vector<UiRasterCache::Slot> slots;
+    for (const std::string& key : keys) {
+      UiRasterCache::Slot slot;
+      bool queue = false;
+      ASSERT_TRUE(cache.Find(key, 37, 21, slot, queue)) << key;
+      EXPECT_LE(slot.x + slot.w, UiRasterCache::kSize);
+      EXPECT_LE(slot.y + slot.h, UiRasterCache::kSize);
+      slots.push_back(slot);
+    }
+    for (std::size_t a = 0; a < slots.size(); ++a) {
+      for (std::size_t b = a + 1; b < slots.size(); ++b) {
+        // grown by the one-texel gap, two pieces still don't touch
+        const bool apart = slots[a].x + slots[a].w + 1 <= slots[b].x || slots[b].x + slots[b].w + 1 <= slots[a].x ||
+          slots[a].y + slots[a].h + 1 <= slots[b].y || slots[b].y + slots[b].h + 1 <= slots[a].y;
+        EXPECT_TRUE(apart) << a << " and " << b;
+      }
+    }
+  }
+
+  TEST(
+    UiRasterCache,
+    AFullTextureStartsOverAndPlacesTheNewPiecesFirst
+  )
+  {
+    UiRasterCache cache;
+    // 300 x 300 pieces, each seen two frames running, until one doesn't fit: 6 rows of 6 do
+    int placed = 0;
+    bool over = false;
+    while (!over && placed < 100) {
+      const std::string key = "piece " + std::to_string(placed);
+      (void)Frame(cache, {key}, 300, 300);
+      (void)Frame(cache, {key}, 300, 300, &over);
+      ++placed;
+    }
+    ASSERT_TRUE(over);
+    EXPECT_EQ(placed, 37);
+    EXPECT_TRUE(Frame(cache, {"piece 36"}, 300, 300)[0]); // the newest is placed first after starting over
+    EXPECT_FALSE(Frame(cache, {"piece 0"}, 300, 300)[0]); // the rest are drawn directly until placed again
+  }
+
+  TEST(
+    UiRasterCache,
+    PiecesThatCannotFitTogetherStopBeingQueued
+  )
+  {
+    UiRasterCache cache;
+    // 40 pieces of 300 x 300 seen every frame: more than fit, so the texture starts over and over at first
+    std::vector<std::string> keys;
+    for (int i = 0; i < 40; ++i) {
+      keys.push_back("big " + std::to_string(i));
+    }
+    int startOvers = 0;
+    for (int frame = 0; frame < 300; ++frame) {
+      bool over = false;
+      (void)Frame(cache, keys, 300, 300, &over);
+      startOvers += over ? 1 : 0;
+    }
+    // once full again so soon, it keeps what it holds instead of drawing them into it every frame
+    EXPECT_EQ(startOvers, 1);
+    int hits = 0;
+    for (const bool hit : Frame(cache, keys, 300, 300)) {
+      hits += hit ? 1 : 0;
+    }
+    EXPECT_GE(hits, 30); // what fitted is still read from the texture
+  }
+
+  TEST(
+    UiRasterCache,
+    PiecesPastTheLimitsAreAlwaysDrawnDirectly
+  )
+  {
+    UiRasterCache cache;
+    for (int frame = 0; frame < 4; ++frame) {
+      EXPECT_FALSE(Frame(cache, {"wide"}, UiRasterCache::kMaxSide + 1, 8)[0]);
+      EXPECT_FALSE(Frame(cache, {"big"}, 600, 600)[0]);
+    }
+    EXPECT_EQ(cache.Size(), 0u);
+  }
+} // namespace

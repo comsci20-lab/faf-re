@@ -131,6 +131,7 @@ std::optional<std::string> moho::APP_CheckOutsideLaunch()
   const std::optional<std::string> refusal = OutsideLaunchRefusal(facts);
   CFG_SetExternalLaunchLinkAllowed(facts.handoff && !refusal.has_value());
   CFG_SetLegacyGpgNetAllowed(facts.gpgnet && !refusal.has_value());
+  CFG_SetFafClientStart(StartedByFafClient(facts.gpgnet && !refusal.has_value(), args));
   if (refusal) {
     scfa::Warnf("Startup: refused: %s", refusal->c_str());
   } else if (facts.gpgnet) {

@@ -3,7 +3,8 @@
 python build.py [--out DIR] [--archive FILE] [screen ...]   (default: tmp/ui-textures in the repository, every map)
 python build.py --check                                     (exit 0 when Pillow, NumPy and Chrome are there)
 
-DIR gets textures/ui/remaster/<faction>/... and textures/ui/launcher/logo_<size>.dds. With --archive, they are also
+DIR gets textures/ui/remaster/<faction>/..., textures/ui/launcher/logo_<size>.dds and vec/scfa-vec.bin (the vector
+pictures the GPU draws, tools/ui-vec/vecpack.py, from the launcher's icon table). With --archive, they are also
 packed into FILE, scfa-ui.nx2, which the build puts next to the executable and the engine mounts at /scfa
 (cmake/ScfaUiTextures.cmake). Nothing made here is kept in the repository.
 
@@ -327,6 +328,20 @@ def pack(out, archive):
     print(archive, len(names), 'files')
 
 
+def build_vec(out):
+    """The vector pictures' pack (Bitmap:SetPicture): the launcher's icons, compiled from their Lua table, and the
+    design's drawings written under svg/ (named svg/<faction>/..., as in the archive)."""
+    sys.path.insert(0, os.path.join(REPO, 'tools', 'ui-vec'))
+    import vecpack
+    os.makedirs(os.path.join(out, 'vec'), exist_ok=True)
+    icons = os.path.join(REPO, 'data', 'scfa', 'modules', 'lua', 'ui', 'launcher', 'icons.lua')
+    argv = ['--out', os.path.join(out, 'vec', 'scfa-vec.bin'), '--lua-icons', icons]
+    if os.path.isdir(os.path.join(out, 'svg')):
+        argv += ['--svg-dir', os.path.join(out, 'svg') + '=svg/']
+    if vecpack.main(argv) != 0:
+        sys.exit('the vector pictures could not be compiled')
+
+
 if __name__ == '__main__':
     args = sys.argv[1:]
     if args[:1] == ['--check']:
@@ -356,5 +371,7 @@ if __name__ == '__main__':
             build_frames(out)
         else:
             build(s, out)
+    if not args:
+        build_vec(out)  # after the screens: it packs the drawings they wrote under svg/
     if archive:
         pack(out, archive)

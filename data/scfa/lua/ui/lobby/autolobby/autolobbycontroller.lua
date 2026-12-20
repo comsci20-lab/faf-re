@@ -36,7 +36,8 @@ do
             if rawget(_G, 'FafOnline_MatchProblem') then
                 pcall(FafOnline_MatchProblem, reason)
             end
-            if self.ScfaFailureDialog then
+            -- FAF's own file shows the reason and keeps the status Failed when it marks the launch failed (issue #712)
+            if self.ScfaFailureDialog or rawget(self, 'LaunchFailure') ~= nil then
                 return
             end
             local shown, why = pcall(function()

@@ -87,7 +87,11 @@ function Build(launcher, page)
 
     view.tabs = Widgets.Tabs(page, { { 'local', 'On this computer' }, { 'vault', 'FAF vault' } }, function(key)
         view.tab = key
-        view.top = 0
+        if view.ResetScroll then
+            view:ResetScroll()
+        else
+            view.top = 0
+        end
         view.chosen = nil
         if key == 'vault' and not view.searched then
             view:Search()
@@ -101,7 +105,11 @@ function Build(launcher, page)
     LayoutHelpers.AtLeftIn(view.search, page, 0)
     view.search.Top:Set(top)
     view.search:OnChange(function()
-        view.top = 0
+        if view.ResetScroll then
+            view:ResetScroll()
+        else
+            view.top = 0
+        end
         if view.tab == 'local' then
             view:Refresh()
         end
@@ -301,8 +309,7 @@ function Build(launcher, page)
                 view:Paint()
                 return true
             elseif event.Type == 'WheelRotation' then
-                view.top = math.max(0, view.top + (event.WheelRotation > 0 and -1 or 1))
-                view:Paint()
+                cards:Wheel(event)
                 return true
             end
             return false
@@ -359,7 +366,11 @@ function Build(launcher, page)
             local meta = doc.meta and doc.meta.page or {}
             view.vaultPages = meta.totalPages or 1
             view.vaultTotal = meta.totalRecords or table.getn(maps)
-            view.top = 0
+            if view.ResetScroll then
+                view:ResetScroll()
+            else
+                view.top = 0
+            end
         end }
     end
 

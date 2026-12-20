@@ -15,6 +15,8 @@ namespace moho
 {
   // ren_Backdrop: 1 while the launcher covers a battle (the launcher sets and clears it).
   extern int ren_Backdrop;
+  // ren_BackdropMotion: 1 while launcher UI animations or smooth scrolling are active: lifts ren_BackdropFps.
+  extern int ren_BackdropMotion;
   // ren_BackdropFps: the frame rate limit in backdrop mode; 0 = none. /backdropfps N on the command line. Default 30.
   extern float ren_BackdropFps;
   // ren_BackdropScale: the render scale in backdrop mode (0.5 to 1; 1 = the player's own). /backdropscale N (percent)
@@ -34,14 +36,18 @@ namespace moho
   // A game session starts: backdrop mode is off until the launcher asks for it again.
   void REN_ResetBackdrop();
 
-  /** The frame limit (frames per second, 0 = none) for `limit` and a backdrop limit, with backdrop mode `active`. */
+  /**
+   * The frame limit (frames per second, 0 = none) for `limit` and a backdrop limit, with backdrop mode `active`.
+   * When `motionBoost` is true, the backdrop frame-rate cap is lifted while keeping the player's own limit.
+   */
   [[nodiscard]] inline float REN_BackdropFrameLimitFor(
     const bool active,
     const float limit,
-    const float backdropFps
+    const float backdropFps,
+    const bool motionBoost = false
   ) noexcept
   {
-    if (!active || !(backdropFps > 0.0f) || !std::isfinite(backdropFps)) {
+    if (!active || motionBoost || !(backdropFps > 0.0f) || !std::isfinite(backdropFps)) {
       return limit;
     }
     return limit > 0.0f ? std::min(limit, backdropFps) : backdropFps;

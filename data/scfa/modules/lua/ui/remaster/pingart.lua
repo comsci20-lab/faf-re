@@ -1,4 +1,4 @@
--- Updated UI visuals (Options > Interface): the pings' pictures and the pause frame's edges from the design (social.js
+-- Remastered UI look (Options > Interface): the pings' pictures and the pause frame's edges from the design (social.js
 -- pingRing(), pingEdge(), pingPin(), plate, pauseEdge()), drawn on the game's own texture squares so the game sizes,
 -- turns and moves them as before: the ring that grows where a ping was put (alert, move, attack, nuke), the arrows at
 -- the screen's edge toward one out of sight, a marker's pin and its name plate, the light along the screen's edges

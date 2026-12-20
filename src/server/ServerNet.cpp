@@ -145,8 +145,8 @@ namespace scfa::server
     : mConfig(config)
     , mLinks([&config] {
       remote::net::ChannelConfig channel;
-      channel.congestionControl = config.congestionControl; // plan WP10.7
-      channel.reorderPersist = config.reorderPersist;       // issue #529
+      channel.congestionControl = config.congestionControl;                                             // plan WP10.7
+      channel.reorderPersist = config.reorderPersist;                                                   // issue #529
       channel.timeoutCopyUs = static_cast<std::uint64_t>(std::max(0.0, config.timeoutCopyMs) * 1000.0); // issue #529
       // Issue #529: repeats of the view stream while lossy (--view-repeats).
       channel.reliableRepeats = config.viewRepeats;
@@ -178,6 +178,7 @@ namespace scfa::server
   {
     SSeat& entry = mSeats[uid];
     entry.name = name;
+    entry.token = token;
     entry.seat = &seat;
     entry.clientIndex = seat.GetIndex();
     const moho::BVIntSet* const sources = seat.GetValidCommandSources();
@@ -195,6 +196,7 @@ namespace scfa::server
   {
     mRecovering = true;
     mJoinWaitOver = true; // every player was in the game: nobody "never joined"
+    mAnyoneJoined = true;
     for (auto& [uid, seat] : mSeats) {
       seat.joinedEver = true;
       seat.loaded = true;
@@ -438,6 +440,12 @@ namespace scfa::server
     return std::exchange(mSaveVotesIn, {});
   }
 
+  std::vector<std::int32_t> CServerNet::TakeEndingGame()
+  {
+    const std::scoped_lock lock(mNewsLock);
+    return std::exchange(mEndingGame, {});
+  }
+
   std::vector<std::int32_t> CServerNet::TakeLobbyLeft()
   {
     const std::scoped_lock lock(mNewsLock);
@@ -612,6 +620,17 @@ namespace scfa::server
     return known;
   }
 
+  void CServerNet::RequestReseat(
+    const std::int32_t uid,
+    std::string name,
+    const int clientIndex,
+    const std::uint32_t source
+  )
+  {
+    const std::scoped_lock lock(mNewsLock);
+    mReseats.push_back(SReseat{uid, std::move(name), clientIndex, source});
+  }
+
   void CServerNet::RequestPins(
     SPinnedOptions pinned
   )
@@ -689,11 +708,24 @@ namespace scfa::server
     std::vector<std::pair<std::int32_t, std::string>> ejects;
     std::vector<std::pair<remote::net::IpAddress, bool>> addresses;
     std::vector<SSubstitute> substitutes;
+    std::vector<SReseat> reseats;
     {
       const std::scoped_lock lock(mNewsLock);
       ejects.swap(mEjects);
       addresses.swap(mAddressChanges);
       substitutes.swap(mSubstitutes);
+      reseats.swap(mReseats);
+    }
+    for (SReseat& reseat : reseats) {
+      const auto found = mSeats.find(reseat.uid);
+      if (found == mSeats.end()) {
+        continue;
+      }
+      SSeat& seat = found->second;
+      seat.name = std::move(reseat.name);
+      seat.clientIndex = reseat.clientIndex;
+      seat.sources.assign(1u, static_cast<std::uint8_t>(reseat.source));
+      seat.rosterOwed = true;
     }
     for (SSubstitute& substitute : substitutes) {
       const auto found = mSeats.find(substitute.uid);
@@ -704,6 +736,7 @@ namespace scfa::server
       // The old channel goes with the old token; the seat waits for its new player as for one who lost the connection.
       mLinks.RemovePlayer(substitute.uid);
       mLinks.AddPlayer(substitute.uid, remote::net::MakeToken(substitute.token));
+      seat.token = substitute.token;
       const std::string before = seat.name;
       seat.name = std::move(substitute.name);
       seat.lost = true;
@@ -809,32 +842,38 @@ namespace scfa::server
       mLinks.RemovePlayer(uid);
     }
     mToUnlink.clear();
+    // Their old channel goes; the same token lets them in again with a new one.
+    for (const std::int32_t uid : mToReopen) {
+      if (const auto found = mSeats.find(uid); found != mSeats.end() && !found->second.gone) {
+        mLinks.RemovePlayer(uid);
+        mLinks.AddPlayer(uid, remote::net::MakeToken(found->second.token));
+      }
+    }
+    mToReopen.clear();
 
     SendRosters(nowUs);
 
     if (!mJoinWaitOver && nowUs - mStartUs >= static_cast<std::uint64_t>(mConfig.joinSeconds * 1e6)) {
       mJoinWaitOver = true;
-      bool anyone = false;
       for (auto& [uid, seat] : mSeats) {
-        anyone = anyone || seat.joinedEver;
         if (!seat.gone && !seat.joinedEver) {
           Remove(uid, seat, "never joined");
         }
       }
-      if (!anyone && !mSeats.empty()) {
+      // Anyone who joined at all, also one who left the lobby since (`Reopen` counts them as not joined).
+      if (!mAnyoneJoined && !mSeats.empty()) {
         mNobodyCame.store(true, std::memory_order_relaxed);
       }
     }
     if (!mSeats.empty() && !mEveryoneGone.load(std::memory_order_relaxed)) {
-      bool anyoneJoined = false;
       bool allGone = true;
       for (const auto& [uid, seat] : mSeats) {
-        anyoneJoined = anyoneJoined || seat.joinedEver;
         // A seat nobody took doesn't keep it going: a lobby's seats wait as long as it is open (--join-seconds), so
         // a host who left a lobby nobody else joined would otherwise hold the server until the lobby's time ran out.
+        // One who left the lobby counts as gone until they join again.
         allGone = allGone && (seat.gone || !seat.joinedEver);
       }
-      if (anyoneJoined && allGone) {
+      if (mAnyoneJoined && allGone) {
         mEveryoneGone.store(true, std::memory_order_relaxed);
       }
     }
@@ -982,6 +1021,26 @@ namespace scfa::server
       mPresence.push_back(SPresence{uid, false, true});
     }
     Say(seat.name + " is out of the game: " + why);
+  }
+
+  void CServerNet::Reopen(
+    const std::int32_t uid,
+    SSeat& seat,
+    const std::string& why
+  )
+  {
+    // As if they had not joined yet: their next join is a first one, which the lobby's signals hear (`OnJoined`).
+    seat.joinedEver = false;
+    seat.lost = false;
+    seat.lobbyAway = false;
+    seat.address.clear();
+    mLobby.RemoveParticipant(uid);
+    mToReopen.push_back(uid);
+    {
+      const std::scoped_lock lock(mNewsLock);
+      mLobbyLeft.push_back(uid);
+    }
+    Say(seat.name + " is out of the lobby: " + why + "; their seat stays theirs while the lobby is open");
   }
 
   void CServerNet::LogLinkStats(
@@ -1226,7 +1285,9 @@ namespace scfa::server
     SSeat& seat = found->second;
     // Plan WP15.4: a substitute's first join is the seat's return (the links see a new player: its record is new).
     const bool returning = linkReturning || std::exchange(seat.substituted, false);
+    mAnyoneJoined = true;
     if (!std::exchange(seat.joinedEver, true) && mLobby.Open()) {
+      mLobby.AddParticipant(uid); // again, after `Reopen`
       const std::scoped_lock lock(mNewsLock);
       mLobbyJoined.push_back(uid);
     }
@@ -1329,7 +1390,12 @@ namespace scfa::server
       return;
     }
     case remote::net::ESeatMessage::Leaving:
-      Remove(uid, seat, "left");
+      // Once the game is launching, one who leaves is out of it (the launch may already count them in).
+      if (mLobby.Open() && !mCloseLobby.load(std::memory_order_relaxed)) {
+        Reopen(uid, seat, "left");
+      } else {
+        Remove(uid, seat, "left");
+      }
       return;
     case remote::net::ESeatMessage::ViewMismatch:
       // Plan WPR.30: the next view goes whole. At most one in `kResyncSeconds`, as each costs a whole frame.
@@ -1359,14 +1425,19 @@ namespace scfa::server
           ++mLobbyUndelivered;
         }
         // Plan WP17.1: a player-hosted lobby's host rejected a participant (`CMatchLobby::KickPeer`): they're out of
-        // the match.
-        // (`LOBMSG_DeletePeer` tells the others; it takes nobody out by itself.)
+        // the lobby, and may join it again while it is open, as after a lockstep lobby's kick; once the game is
+        // launching, out of the match. (`LOBMSG_DeletePeer` tells the others; it takes nobody out by itself.)
         if (
           verdict == ERoomRelayVerdict::EjectForwarded &&
           lobbyMessage[0] == static_cast<std::uint8_t>(moho::EMatchLobbyMsg::LOBMSG_Rejected)
         ) {
           if (const auto ejected = mSeats.find(to); ejected != mSeats.end() && !ejected->second.gone) {
-            Remove(to, ejected->second, "ejected by the lobby's host, " + seat.name);
+            const std::string why = "turned away by the lobby's host, " + seat.name;
+            if (!mCloseLobby.load(std::memory_order_relaxed)) {
+              Reopen(to, ejected->second, why);
+            } else {
+              Remove(to, ejected->second, why);
+            }
           }
         }
       } else if (verdict == ERoomRelayVerdict::ToServer) {
@@ -1379,6 +1450,12 @@ namespace scfa::server
     }
     case remote::net::ESeatMessage::Chat:
       RelayChat(seat, message); // plan WP11.4
+      return;
+    case remote::net::ESeatMessage::EndingGame:
+      if (!mLobby.Open()) {
+        const std::scoped_lock lock(mNewsLock);
+        mEndingGame.push_back(uid);
+      }
       return;
     case remote::net::ESeatMessage::SaveVote: {
       // Issue #577: the main thread runs the vote; a player's ask or answer waits for it there.

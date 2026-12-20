@@ -3,6 +3,8 @@
 #include "SimDriver.h"
 
 #include "moho/sim/ReplayTimeline.h"
+#include "lua/LuaGcEventLog.h"
+#include "moho/sim/SimBeatTimes.h"
 #include "scfa/core/profiling/Profiler.h"
 #include "platform/Interlocked.h"
 #include "moho/core/ThreadPlacement.h"
@@ -1054,6 +1056,7 @@ void CSimDriver::ExecuteDispatchStepLocked(
   ++mDispatchBeat;
 
   scfa::time::Timer dispatchTimer;
+  const std::uint64_t collectionsBefore = SIM_LoadTraceOn() ? ::lua::GcSimCollections() : 0u; // headless --load-trace
 
   lock.unlock();
   {
@@ -1068,11 +1071,27 @@ void CSimDriver::ExecuteDispatchStepLocked(
   }
   SCFA_PROFILE_FRAME("Sim Beat");
 
+  // Headless --load-trace: the trace's own work in this dispatch, taken even when the dispatch isn't sampled.
+  const std::uint64_t traceOwnNs = SIM_LoadTraceOn() ? SIM_LoadTraceTakeOwnNanoseconds() : 0u;
+
   if (mSimBusy) {
     return;
   }
 
   const float dispatchDurationMs = static_cast<float>(dispatchTimer.ElapsedMilliseconds());
+  if (SIM_LoadTraceOn()) { // Added in our engine implementation (headless --load-trace): the time the speed uses
+    SSimLoadRecord record;
+    record.kind = SSimLoadRecord::EKind::Dispatch;
+    record.index = SIM_LoadTraceBeatIndex();
+    record.beat = static_cast<std::uint32_t>(beatToDispatch);
+    // Without the trace's own unit walk, which ran inside this dispatch.
+    const std::uint64_t own = traceOwnNs;
+    const auto dispatchNs = static_cast<std::uint64_t>(static_cast<double>(dispatchDurationMs) * 1.0e6);
+    record.dispatchNanoseconds = dispatchNs > own ? dispatchNs - own : 0u;
+    record.collections = static_cast<std::uint32_t>(::lua::GcSimCollections() - collectionsBefore);
+    record.firstCollection = collectionsBefore;
+    SIM_LoadTraceNote(record);
+  }
   mSimSpeedSamples.Append(dispatchDurationMs);
 
   const float medianDispatchMs = mSimSpeedSamples.Median();

@@ -61,7 +61,21 @@ type Plan struct {
 	Nodes    []int     `json:"nodes"` // the NUMA nodes its CPUs are on; one when it fits a node
 	Fits     bool      `json:"fits"`  // no error
 	Warnings []Warning `json:"warnings"`
+	// ShareCores is the game's worst 30 s in cores when it is small enough to share its one CPU with other small
+	// games (shareGameMax); 0 keeps its CPUs to itself. Movable: no CPUs and no core count above one were asked
+	// for, so the placement may be redone when the game starts.
+	ShareCores float64 `json:"share_cores,omitempty"`
+	Movable    bool    `json:"-"`
 }
+
+// shareBudget is how much of one CPU the small games on it may take together, by their worst 30 s estimates: a game
+// of 1-2 players (0.144 cores worst) shares a CPU with several others, so a pool of a few CPUs runs many small games.
+// shareGameMax is the most one game's worst 30 s may be for it to share: 1-2 players on any map, 3-5 on maps up to
+// 10 km (0.578); bigger games keep their CPUs.
+const (
+	shareBudget  = 0.9
+	shareGameMax = 0.6
+)
 
 // PlanRequest asks where a game goes: its size, and either a core count (0: the suggestion) or CPUs by hand.
 type PlanRequest struct {
@@ -82,6 +96,61 @@ type machine struct {
 	// while player hosting runs. A CPU picked by hand outside them is warned with outsideCode.
 	allowed     map[int]bool
 	outsideCode string // pool_overlap (an operator's lobby on the pool) or outside_pool (a pool game off it)
+	// share is each running lobby that shares its CPU (Plan.ShareCores), by id: its worst 30 s in cores.
+	share map[string]float64
+}
+
+// sharePick is the CPU a small game shares with other small games: one whose lobbies all share, with room for this
+// game's worst 30 s inside shareBudget; the fullest that fits first, so the free cores stay free for bigger games.
+// -1 when none fits. `self` is left out of the sums (a running game moving).
+func sharePick(m *machine, worst float64, self string) (cpu int, total float64) {
+	cpu = -1
+	best := -1.0
+	for _, c := range m.cpus {
+		if m.allowed != nil && !m.allowed[c.ID] {
+			continue
+		}
+		sum, others := 0.0, 0
+		fits := true
+		for _, id := range c.Lobbies {
+			if id == self {
+				continue
+			}
+			w, ok := m.share[id]
+			if !ok {
+				fits = false
+				break
+			}
+			sum += w
+			others++
+		}
+		if !fits || others == 0 || sum+worst > shareBudget {
+			continue
+		}
+		if sum > best || (sum == best && c.Load10 < loadOf(m, cpu)) {
+			cpu, best = c.ID, sum
+		}
+	}
+	return cpu, best + worst
+}
+
+func loadOf(m *machine, id int) float64 {
+	if c, ok := m.cpu(id); ok {
+		return c.Load10
+	}
+	return 0
+}
+
+// sharedWith is the lobbies other than self on cpu.
+func sharedWith(m *machine, cpu int, self string) []string {
+	c, _ := m.cpu(cpu)
+	var out []string
+	for _, id := range c.Lobbies {
+		if id != self {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 type physCore struct {
@@ -143,6 +212,7 @@ func place(m *machine, req PlanRequest) Plan {
 	p := Plan{Estimate: est, Warnings: []Warning{}}
 	nodeOf := m.nodeOf()
 	busy := func(c CPU) bool { return len(c.Lobbies) > 0 }
+	sharedOn := map[int]bool{} // CPUs it shares with small games on purpose: no "shared_cpu" warning for them
 
 	if len(req.CPUs) > 0 {
 		seen := map[int]bool{}
@@ -168,7 +238,21 @@ func place(m *machine, req PlanRequest) Plan {
 		if want <= 0 {
 			want = est.SuggestedCores
 		}
-		p.CPUs = autoPick(m, want, est.MemoryMB, &p.Warnings)
+		small := want == 1 && est.WorstCores <= shareGameMax
+		if small {
+			if cpu, total := sharePick(m, est.WorstCores, ""); cpu >= 0 {
+				p.CPUs = []int{cpu}
+				sharedOn[cpu] = true
+				add(&p.Warnings, "shares_cpu", "info", "a small game: it shares CPU %d with lobby %v (together about %.2f of %.2f cores at their worst)", cpu, sharedWith(m, cpu, ""), total, shareBudget)
+			}
+		}
+		if len(p.CPUs) == 0 {
+			p.CPUs = autoPick(m, want, est.MemoryMB, &p.Warnings)
+		}
+		if small && len(p.CPUs) == 1 {
+			p.ShareCores = est.WorstCores
+		}
+		p.Movable = req.Cores <= 1
 	}
 	p.Cores = len(p.CPUs)
 
@@ -198,7 +282,9 @@ func place(m *machine, req PlanRequest) Plan {
 	for _, id := range p.CPUs {
 		c, _ := m.cpu(id)
 		byCore[[3]int{nodeOf[id], c.Socket, c.Core}] = append(byCore[[3]int{nodeOf[id], c.Socket, c.Core}], id)
-		if busy(c) {
+		if sharedOn[id] {
+			// a small game among small games: said above
+		} else if busy(c) {
 			add(&p.Warnings, "shared_cpu", "warn", "CPU %d already runs lobby %v: both games compete for it", id, c.Lobbies)
 		} else if c.Load10 >= 50 {
 			add(&p.Warnings, "busy_cpu", "warn", "CPU %d is %.0f%% busy over the last 10 s (outside the lobbies)", id, c.Load10)

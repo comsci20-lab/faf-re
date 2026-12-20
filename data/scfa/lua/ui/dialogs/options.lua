@@ -40,14 +40,36 @@ do
         end
     end
 
+    -- FAF's file keeps its tab, its controls by option and its callbacks until its own buttons close the dialog, so the
+    -- next opening called a destroyed tab button. Reset here however the dialog went, unless FAF's own fix already did
+    -- (it sets its `dialog` back to nil, issue #712). Its locals are in scope: this file is appended to FAF's.
+    local function ResetFafState(control)
+        local ok, why = pcall(function()
+            if dialog ~= control then
+                return
+            end
+            currentTabButton = false
+            currentTabBitmap = false
+            optionKeyToControlMap = nil
+            local OptionsLogic = import('/lua/options/optionslogic.lua')
+            OptionsLogic.SetCustomDataChangedCallback(nil)
+            OptionsLogic.SetSummonRestartDialogCallback(nil)
+            OptionsLogic.SetSummonVerifyDialogCallback(nil)
+            dialog = nil
+        end)
+        if not ok then
+            WARN('scfa-re options hook: the dialog state was not reset: ' .. tostring(why))
+        end
+    end
+
     function CreateDialog(over, exitBehavior)
         local UIUtil = import('/lua/ui/uiutil.lua')
         local OptionsLogic = import('/lua/options/optionslogic.lua')
         local baseModal = UIUtil.MakeInputModal
         local baseSetRestart = OptionsLogic.SetSummonRestartDialogCallback
-        local dialog = nil
+        local modal = nil
         UIUtil.MakeInputModal = function(control, onEnter, onEscape)
-            dialog = dialog or control
+            modal = modal or control
             return baseModal(control, onEnter, onEscape)
         end
         OptionsLogic.SetSummonRestartDialogCallback = function(question)
@@ -59,13 +81,14 @@ do
         if not made then
             error(why, 0)
         end
-        if dialog then
-            local baseOnDestroy = dialog.OnDestroy
-            dialog.OnDestroy = function(self)
+        if modal then
+            local baseOnDestroy = modal.OnDestroy
+            modal.OnDestroy = function(self)
                 Closed()
                 if baseOnDestroy then
                     baseOnDestroy(self)
                 end
+                ResetFafState(self)
             end
             open = true
         end

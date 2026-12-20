@@ -1,4 +1,4 @@
--- Updated UI visuals (Options > Interface): FAF's Connectivity window as the design draws it (social.js connectivity()):
+-- Remastered UI look (Options > Interface): FAF's Connectivity window as the design draws it (social.js connectivity()):
 -- the game's mode (peer to peer or a game server), who runs its links (this game's own ICE or a launcher's adapter) and
 -- the lane's encryption; then every client with its sign and name, its ping in green, yellow or red (FAF's 200 and
 -- 400 ms), how long a quiet one has said nothing (after 3 s), its link's loss, resends, data, path and lane as the F11

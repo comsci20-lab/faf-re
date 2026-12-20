@@ -381,7 +381,7 @@ function Build(launcher, page)
         self.note:SetText(note, self.failure and C.bad or C.subtle)
         local rows = self.rows or {}
         if self.list.items ~= rows then
-            self.list.top = 1
+            self.list:ResetScroll()
             self.list:SetItems(rows)
         end
         if self.scrollTo and self.rows then

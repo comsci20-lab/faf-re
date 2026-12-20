@@ -81,6 +81,26 @@ namespace scfa::remote
     return *seat;
   }
 
+  void CServerClient::Reseat(
+    moho::CClientManagerImpl& manager,
+    const std::vector<SReseat>& seats
+  )
+  {
+    std::scoped_lock lock(manager.mLock);
+    for (const SReseat& reseat : seats) {
+      CServerClient& seat = *reseat.seat;
+      seat.mIndex = reseat.index;
+      seat.mNickname = fa::string(reseat.name.c_str());
+      seat.mCommandSourceId = reseat.sourceId;
+      seat.mValidCommandSources = moho::BVIntSet{};
+      seat.mValidCommandSources.Add(reseat.sourceId);
+    }
+    // Every seat is in its new slot once all have moved: two seats may swap places.
+    for (const SReseat& reseat : seats) {
+      manager.mClients[static_cast<std::size_t>(reseat.index)] = reseat.seat;
+    }
+  }
+
   void CServerClient::Process(
     moho::CMessage& message
   )

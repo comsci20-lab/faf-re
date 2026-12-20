@@ -564,6 +564,7 @@ namespace scfa::remote
     };
 
     std::unique_ptr<SServerSession> sSession;
+    std::string sSessionPlayerName; // the session's request's `playerName` (empty from the command line)
 
     // How long startup waits for the server's answer before telling the player.
     constexpr double kConnectSeconds = 15.0;
@@ -608,6 +609,7 @@ namespace scfa::remote
     )
     {
       sSession = std::make_unique<SServerSession>(request.uid, net::MakeToken(request.token), server);
+      sSessionPlayerName = request.playerName;
       // SCFA_SERVER_LOCAL_ADDRESS (a test hook, unset for players): the client's socket on that one address (IPv4, or
       // IPv6 in brackets) instead of every address, for a test machine that drops what any-address sockets send.
       net::SEndpoint local;
@@ -791,6 +793,11 @@ namespace scfa::remote
   std::int32_t ServerSessionUid()
   {
     return sSession != nullptr ? sSession->uid : 0;
+  }
+
+  std::string ServerSessionPlayerName()
+  {
+    return sSession != nullptr ? sSessionPlayerName : std::string();
   }
 
   bool ServerSessionUp()

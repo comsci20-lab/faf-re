@@ -1,4 +1,4 @@
--- Updated UI visuals (Options > Interface): the game's options as the design's compact window (metal.js options()):
+-- Remastered UI look (Options > Interface): the game's options as the design's compact window (metal.js options()):
 -- the notched glass window with its title, four flat tabs on a rail with the carriage under the open one, the rows
 -- (a section heading, a two-state switch, a box that steps through choices, a slider), a scroll bar, the hint line
 -- and Reset / Ok / Cancel / Apply. It moves by its title band, resizes by its edges and shows two columns from 1400
@@ -6,6 +6,7 @@
 -- The values go through the launcher's options model (optionspage.lua Model), so they behave as on its page.
 
 local Bitmap = import('/lua/maui/bitmap.lua').Bitmap
+local Edit = import('/lua/maui/edit.lua').Edit
 local Group = import('/lua/maui/group.lua').Group
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local UIUtil = import('/lua/ui/uiutil.lua')
@@ -19,8 +20,9 @@ local P = Vector.Parts
 local N = P.N
 
 local kUnits = 0.8 -- the design's pixels are screen pixels at UI scale 1.25
-local kSize = { 864, 719 } -- design pixels
-local kMin = { 760, 480 }
+local kSize = { 1040, 719 } -- design pixels
+local kMin = { 900, 480 }
+local kSearchW = 270 -- the search box at the tab rail's right end
 local kPlace = 'scfa_options_glass'
 local kTabs = { 'gameplay', 'ui', 'video', 'sound' }
 local kTabIcons = {
@@ -77,6 +79,31 @@ local function Rows(section)
     return rows
 end
 
+-- The rows of every tab whose option title or help holds `query` (lower case), under a heading for each tab.
+local function SearchRows(data, tabs, query)
+    local rows = {}
+    for _, key in tabs do
+        local section = data[key]
+        local found = {}
+        for _, r in Rows(section) do
+            if r.k ~= 'h' then
+                local title = string.lower(LOC(r.item.title or ''))
+                local help = string.lower(OptionsPage.Help(r.item) or '')
+                if string.find(title, query, 1, true) or string.find(help, query, 1, true) then
+                    table.insert(found, r)
+                end
+            end
+        end
+        if table.getn(found) > 0 then
+            table.insert(rows, { k = 'h', item = { title = section.title or key } })
+            for _, r in found do
+                table.insert(rows, r)
+            end
+        end
+    end
+    return rows
+end
+
 local function SliderStep(item)
     local custom = item.custom or {}
     local inc = tonumber(custom.inc) or 1
@@ -122,7 +149,7 @@ function Build(panel, dialog, onPlace)
             table.insert(tabs, key)
         end
     end
-    local view = { data = data, tab = tabs[1], scroll = 0 }
+    local view = { data = data, tab = tabs[1], scroll = 0, search = '' }
     OptionsPage.Model(view)
     dialog.view = view
     local W, H = kSize[1], kSize[2] -- the window in design pixels, from its size on the screen
@@ -159,6 +186,14 @@ function Build(panel, dialog, onPlace)
         g.gap = 34
         g.cw = (W - 92 - g.gap * (g.cols - 1)) / g.cols
         return g
+    end
+
+    -- The rows on show: the open tab's, or every tab's matches while the search box holds text.
+    local function CurrentRows()
+        if view.search ~= '' then
+            return SearchRows(view.data, tabs, view.search)
+        end
+        return Rows(view.data[view.tab])
     end
 
     -- Which row goes in which slot from row `from` on (0-based slots), and the row after the last shown.
@@ -451,7 +486,7 @@ function Build(panel, dialog, onPlace)
             bar.thumb = nil
         end
         local g = Geometry()
-        local rows = Rows(view.data[view.tab])
+        local rows = CurrentRows()
         for _, r in rows do
             local states = r.item.custom and r.item.custom.states
             r.pill = r.k == 'st' and table.getn(states) == 2 and Fits(LOC(states[1].text)) and Fits(LOC(states[2].text))
@@ -512,7 +547,7 @@ function Build(panel, dialog, onPlace)
     end
 
     OnWheel = function(event)
-        local rows = Rows(view.data[view.tab])
+        local rows = CurrentRows()
         local to = Scroll(rows, Geometry(), event.WheelRotation > 0 and -1 or 1)
         if to ~= view.scroll then
             view.scroll = to
@@ -522,6 +557,41 @@ function Build(panel, dialog, onPlace)
     end
 
     function view:Hush()
+    end
+
+    -- The search box: typing lists the matching options of every tab; a tab picked clears it.
+    local search = Edit(panel)
+    -- placed before the font, which measures the field (Layout places it again for the window's size)
+    canvas.Pin(search, W - 22 - kSearchW + 36, 83, kSearchW - 46, 20)
+    search:SetFont(UIUtil.bodyFont, 15 * 0.8)
+    search:SetForegroundColor('fff1f6f7')
+    search:SetBackgroundColor('00000000')
+    search:SetHighlightForegroundColor('ff05090b')
+    search:SetHighlightBackgroundColor(Argb(T.glow))
+    search:SetCaretColor(Argb(T.core))
+    search:ShowBackground(false)
+    search:SetDropShadow(false)
+    search:SetMaxChars(40)
+    dialog.search = search -- for tests
+    local searchHint
+    search.OnTextChanged = function(self, new, old)
+        local query = string.lower(new or '')
+        if searchHint then
+            if query == '' then searchHint:Show() else searchHint:Hide() end
+        end
+        if query ~= view.search then
+            view.search = query
+            view.scroll = 0
+            view:Paint()
+        end
+    end
+    search.OnEnterPressed = function(self) return true end
+    search.OnEscPressed = function(self)
+        if self:GetText() ~= '' then
+            self:SetText('')
+            return true
+        end
+        return false
     end
 
     -- The window's fixed parts for its size: title, tabs, list box, hint line and buttons.
@@ -548,7 +618,11 @@ function Build(panel, dialog, onPlace)
             end
             table.insert(labels, LOC(view.data[key].title or key))
         end
-        canvas.Tabs(layer, g.L, W - 44, 70, math.min(300, (W - 44) / 4), labels, kTabIcons, open, function(i)
+        local railW = W - 44 - kSearchW - 12
+        canvas.Tabs(layer, g.L, railW, 70, math.min(300, railW / 4), labels, kTabIcons, open, function(i)
+            if search:GetText() ~= '' then
+                search:SetText('')
+            end
             if view.tab ~= tabs[i] then
                 view.tab = tabs[i]
                 view.scroll = 0
@@ -558,6 +632,20 @@ function Build(panel, dialog, onPlace)
                 end)
             end
         end)
+        -- The search box at the rail's right end: a dim box with a lens, the field over it.
+        local sx, sy = W - 22 - kSearchW, 74
+        Picture(layer, sx - 1, sy - 1, kSearchW + 2, 38, 5, 'search', function()
+            return '<path d="' .. P.Box(sx, sy, kSearchW, 36, 6) .. '" fill="#04080a" fill-opacity=".7" stroke="#' ..
+                T.dim .. '" stroke-opacity=".7"/><g fill="none" stroke="#' .. T.glow .. '" stroke-width="2">' ..
+                '<circle cx="' .. N(sx + 19) .. '" cy="' .. N(sy + 16) .. '" r="6"/><path d="M' .. N(sx + 23.5) .. ' ' ..
+                N(sy + 20.5) .. 'L' .. N(sx + 28) .. ' ' .. N(sy + 25) .. '"/></g>'
+        end)
+        canvas.Pin(search, sx + 36, sy + 9, kSearchW - 46, 20)
+        canvas.Depth(search, 14)
+        searchHint = Text(layer, sx + 38, sy + 23, 'Search options', 15, Argb(T.soft, 0.7))
+        if search:GetText() ~= '' then
+            searchHint:Hide()
+        end
         -- The list's box, the line between its columns, the wheel over it.
         Picture(layer, g.L - 1, g.top - 1, W - 42, g.bot - g.top + 2, 2, 'list', function()
             return '<path d="' .. P.Box(g.L, g.top, W - 44, g.bot - g.top, 8) .. '" fill="#04080a" fill-opacity=".66"/>'

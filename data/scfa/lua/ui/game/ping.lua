@@ -1,6 +1,6 @@
 -- Engine hook (data/scfa, mounted at /scfa): appended to FAF's /lua/ui/game/ping.lua.
 --
--- Updated UI visuals (Options > Interface): a marker's name is asked in the glass input dialog
+-- Remastered UI look (Options > Interface): a marker's name is asked in the glass input dialog
 -- (/scfa/modules/lua/ui/game/inputglass.lua); the ping goes out as FAF sends it.
 do
     local Remaster = import('/scfa/modules/lua/ui/remaster/remaster.lua')

@@ -89,6 +89,13 @@ do
 
     CreateChangelogDialog = function(parent)
         CloseChangelogDialog()
+        -- The option Launcher-style menus off (Auto: off in a game FAF's client started) keeps FAF's own window.
+        local wanted, on = pcall(function()
+            return import('/scfa/modules/lua/ui/fafstart.lua').On('scfa_launcher_menus')
+        end)
+        if wanted and not on then
+            return fafCreate and fafCreate(parent)
+        end
         local ok, dialog = pcall(Open)
         if ok then
             return dialog

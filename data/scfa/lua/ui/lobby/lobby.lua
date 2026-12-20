@@ -217,6 +217,74 @@ do
     end
 end
 
+-- A lobby on a game server plays no sim mods unless the server says it does (ServerLobbySimMods, its --allow-sim-mods):
+-- the server's sim runs the game with its own content and refuses a launch that names any. There the host's sim mods
+-- are off for the game (their saved choice stays for other lobbies) and the chat says which, so FAF's lobby doesn't
+-- turn away a joiner who lacks them (HostUtils.UpdateMods) for a game that couldn't start with them anyway. UI mods
+-- stay each player's own.
+do
+    local toldFor = false -- the lobby (GUI) the host was told in
+    local function NoSimMods()
+        return rawget(_G, 'ServerLobbySession') and not rawget(_G, 'ServerLobbySimMods')
+    end
+    local function DropSimMods()
+        if not NoSimMods() or not selectedSimMods or table.empty(selectedSimMods) then
+            return
+        end
+        local names = {}
+        for modId in selectedSimMods do
+            local name = modId
+            for _, mod in Mods.GetGameMods() or {} do
+                if mod.uid == modId and mod.name then
+                    name = mod.name
+                end
+            end
+            table.insert(names, name)
+        end
+        selectedSimMods = {}
+        if toldFor ~= GUI then
+            toldFor = GUI
+            AddChatText('A game on a game server runs no sim mods; off for this game: ' .. table.concat(names, ', '))
+        end
+    end
+
+    local function WrapUpdateMods()
+        if HostUtils and type(HostUtils.UpdateMods) == 'function' and not rawget(HostUtils, 'ScfaSimModsOff') then
+            local OriginalUpdateMods = HostUtils.UpdateMods
+            HostUtils.UpdateMods = function(newPlayerID, newPlayerName)
+                local dropped, why = pcall(DropSimMods)
+                if not dropped then
+                    WARN('scfa-re lobby (server sim mods): ' .. tostring(why))
+                end
+                -- A joiner is checked against the game's sim mods: they become the host's (none) first, or the joiner
+                -- would be turned away for mods the game no longer has.
+                if newPlayerID and NoSimMods() and gameInfo.GameMods and
+                    not table.empty(gameInfo.GameMods) then
+                    OriginalUpdateMods()
+                end
+                return OriginalUpdateMods(newPlayerID, newPlayerName)
+            end
+            rawset(HostUtils, 'ScfaSimModsOff', true)
+        end
+    end
+
+    local hooked, problem = pcall(function()
+        local OriginalUpdateGame = UpdateGame
+        UpdateGame = function(...)
+            pcall(WrapUpdateMods)
+            return OriginalUpdateGame(unpack(arg))
+        end
+        local OriginalOnModsChanged = OnModsChanged
+        OnModsChanged = function(...)
+            pcall(WrapUpdateMods)
+            return OriginalOnModsChanged(unpack(arg))
+        end
+    end)
+    if not hooked then
+        WARN('scfa-re lobby (server sim mods) not installed: ' .. tostring(problem))
+    end
+end
+
 -- An observer's "become a player" button lists the open seats to pick from. FAF's own button sends no seat, and the
 -- host gives the first free one; a pick goes out as FAF's seat request (DoSlotBehavior 'occupy').
 do

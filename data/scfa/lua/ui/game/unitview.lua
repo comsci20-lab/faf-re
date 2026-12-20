@@ -1,6 +1,6 @@
 -- Engine hook (data/scfa, appended to FAF's /lua/ui/game/unitview.lua, so this file's locals are FAF's).
 --
--- Updated UI visuals (Options > Interface): the unit view's "Idle" label in the design's amber (screens.js
+-- Remastered UI look (Options > Interface): the unit view's "Idle" label in the design's amber (screens.js
 -- unitview(): 13 pixels at UI scale 1.25, semi-bold, #ffd98a); its other action texts keep FAF's colour.
 do
     local fafUpdateWindow = UpdateWindow
@@ -30,7 +30,7 @@ do
     end
 end
 
--- Updated UI visuals: the name and the health bar where the design has them (screens.js unitview(): the name's
+-- Remastered UI look: the name and the health bar where the design has them (screens.js unitview(): the name's
 -- baseline 25.5 under the panel's top, the bar 34 under it, 232 x 15, from 84 in), in the design's pixels. FAF's
 -- detailed unit view (gui_detailed_unitview) puts the bar 25 under the top, into the name. Laid out again after each
 -- of FAF's layouts; with the option off FAF's stays.

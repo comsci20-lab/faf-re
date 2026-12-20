@@ -169,8 +169,13 @@ int moho::cfunc_ExitApplication(
   moho::SCR_ExpectExactArgs(state, 0, kExitApplicationHelpText);
 
   // Added in our engine implementation (in-game launcher plan, WP4): a match the in-game launcher started goes
-  // back to the launcher instead; in launcher mode a finished game never quits.
-  if (moho::ONLINE_ReturnToLauncherInsteadOfQuitting()) {
+  // back to the launcher instead; in launcher mode a finished game never quits. The game menu's Exit to Windows sets
+  // `ScfaQuitToDesktop` (data/scfa/lua/ui/game/tabs.lua): that one quits.
+  lua_pushstring(luaContext, "ScfaQuitToDesktop");
+  lua_rawget(luaContext, LUA_GLOBALSINDEX);
+  const bool toDesktop = lua_toboolean(luaContext, -1) != 0;
+  lua_pop(luaContext, 1);
+  if (!toDesktop && moho::ONLINE_ReturnToLauncherInsteadOfQuitting()) {
     return 0;
   }
   gShellApp->ExitMainLoop();

@@ -791,6 +791,13 @@ set_target_properties(scfa_jobstream_tests PROPERTIES FOLDER "Tests/Sim")
 add_test(NAME jobstream COMMAND scfa_jobstream_tests)
 set_tests_properties(jobstream PROPERTIES LABELS "Sim")
 
+# The load records of headless --load-trace (issue #779); no game data required.
+add_executable(scfa_sim_load_trace_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/sim/SimLoadTraceTests.cpp")
+target_link_libraries(scfa_sim_load_trace_tests PRIVATE scfa_sim gtest_main)
+set_target_properties(scfa_sim_load_trace_tests PROPERTIES FOLDER "Tests/Sim")
+add_test(NAME sim_load_trace COMMAND scfa_sim_load_trace_tests)
+set_tests_properties(sim_load_trace PROPERTIES LABELS "Sim")
+
 # The Lua collections' own worker pool (lua_GcWorkers); no game data required.
 add_executable(scfa_collector_pool_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/sim/CollectorPoolTests.cpp")
 target_link_libraries(scfa_collector_pool_tests PRIVATE scfa_sim gtest_main)

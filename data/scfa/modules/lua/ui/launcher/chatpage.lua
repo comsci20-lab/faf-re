@@ -337,13 +337,10 @@ function Build(launcher, page)
             self.shownFor = self.channel
             -- Following the newest lines unless the player scrolled up to read.
             local document = self.document
-            local wasAtBottom = self.atBottom or (document.top or 1) >= table.getn(document.lines) - (document.shownLines or 0)
+            local wasAtBottom = self.atBottom or document:AtEnd()
             document:SetBlocks(self:Blocks())
             if wasAtBottom then
-                document.top = math.max(1, table.getn(document.lines) - (document.shownLines or 1) + 1)
-                document:Paint()
-                document.top = math.max(1, table.getn(document.lines) - (document.shownLines or 1) + 1)
-                document:Paint()
+                document:ScrollToEnd()
             end
             self.atBottom = false
         end

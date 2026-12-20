@@ -33,10 +33,6 @@ namespace
                               { __call = function() return 100 end })
         end
         local function Noop() end
-        local function Control()
-          return { Left = Edge(), Right = Edge(), Top = Edge(), Bottom = Edge(), Width = Edge(), Height = Edge(),
-                   Depth = Edge(), SetText = Noop, SetSolidColor = Noop }
-        end
         -- A layout value as MAUI's: a number, a function of others or another value, read by calling it.
         function Var(value)
           local var = { value = value }
@@ -52,6 +48,11 @@ namespace
           control.Bottom = Var(function() return control.Top() + control.Height() end)
           function control:DisableHitTest() self.noHits = true end
           function control:Destroy() self.destroyed = true end
+          function control:SetSolidColor(color) self.color = color end
+          function control:SetClip(clip) self.clipped = clip end
+          function control:SetText(text) self.text = text end
+          function control:GetStringAdvance(text) return string.len(text) * 6 end
+          function control:GetRootFrame() return screen end
           function control:Place(left, top, width, height)
             self.Left:Set(left) self.Top:Set(top) self.Width:Set(width) self.Height:Set(height)
           end
@@ -76,11 +77,29 @@ namespace
                      SetVisible = function(control, visible) control.visible = visible end,
                      Rect = function(parent, color) local rect = Control() rect.color = color return rect end,
                      Panel = function() return Control() end, Title = function() return Control() end,
-                     SizeFromEdges = function() end, Brackets = function() end, WheelArea = function() end }
+                     SizeFromEdges = function() end, Brackets = function() end, WheelArea = function() end,
+                     WheelNotches = function(event) return event.WheelRotation > 0 and -1 or 1 end }
           elseif path == '/lua/ui/uiutil.lua' then
             return { GetCursor = function(name) return name end }
           elseif path == '/scfa/modules/lua/ui/launcher/anim.lua' then
-            return { DialogIn = function() end }
+            return {
+              DialogIn = function() end,
+              Boost = function() end,
+              SmoothScroll = function(key, onApply)
+                local cur, max = 0, 0
+                return {
+                  Current = function() return cur end,
+                  Target = function() return cur end,
+                  Max = function() return max end,
+                  SetMax = function(_, m) max = math.max(0, m or 0); if cur > max then cur = max end end,
+                  Sync = function(_, p) cur = math.max(0, math.min(max, p or 0)) end,
+                  Jump = function(_, p) cur = math.max(0, math.min(max, p or 0)); onApply(cur) end,
+                  ScrollTo = function(_, p) cur = math.max(0, math.min(max, p or 0)); onApply(cur) end,
+                  ScrollBy = function(self, d) self:ScrollTo(cur + (d or 0)) end,
+                  Stop = function() end,
+                }
+              end,
+            }
           elseif path == '/lua/maui/bitmap.lua' then
             return { Bitmap = function()
               local image = { Left = Edge(), Top = Edge(), Depth = Edge(), loads = 0 }
@@ -90,6 +109,8 @@ namespace
             end }
           elseif path == '/lua/maui/group.lua' then
             return { Group = Control }
+          elseif path == '/lua/lazyvar.lua' then
+            return { Create = Var }
           elseif path == '/lua/maui/layouthelpers.lua' then
             return { SetHeight = Noop, AtVerticalCenterIn = function() end, FillParent = function() end, AtCenterIn = function() end,
                      InvScaleNumber = function(n) return n end,
@@ -228,7 +249,7 @@ namespace
 
   TEST_F(
     LuaLauncherWidgets,
-    OnlyVisibleReplaysBindMapPicturesAndReusedRowsClearThem
+    OnlyBufferedReplayRowsBindMapPicturesAndReusedRowsClearThem
   )
   {
     Run(R"(
@@ -240,11 +261,13 @@ namespace
       local function Folder(item) reads = reads + 1 return item.folder end
       local function Pick(item, double) if double then watched = item.key end end
       list = VirtualList({}, { { 'Title', 1, function(item) return item.key end, mapThumbnail = Folder } }, Pick)
-      list.items = { { key = 'A', folder = 'alpha' }, { key = 'B', folder = 'beta' }, { key = 'C' } }
+      list.body:Place(0, 0, 300, 76)
+      list.items = { { key = 'A', folder = 'alpha' }, { key = 'B', folder = 'beta' }, { key = 'C' },
+                     { key = 'D', folder = 'delta' }, { key = 'E', folder = 'echo' } }
       list:Paint()
       first, second = list.rows[1].mapFrame, list.rows[2].mapFrame
     )");
-    EXPECT_EQ(Num("return reads"), 2.0); // Two 38-unit rows fit into the 100-unit body.
+    EXPECT_EQ(Num("return reads"), 4.0); // Two 38-unit rows fit, plus the two rows kept for smooth scrolling.
     EXPECT_EQ(Str("return first.map"), "alpha");
     Run("list:ScrollLines(nil, 1)");
     EXPECT_EQ(Str("return first.map"), "beta");
@@ -486,12 +509,24 @@ namespace
       card = Control()
       Place(card, 6)
     )");
-    EXPECT_EQ(Str("return above .. ',' .. places"), "0,12");
+    EXPECT_EQ(Str("return above .. ',' .. places"), "0,20");
+    EXPECT_TRUE(Bool("return area.clipped"));
     EXPECT_EQ(Str("return card.Left() .. ',' .. card.Top() .. ',' .. card.Width()"), "250,160,0");
     Run("cards:ScrollTo(3)");
     EXPECT_EQ(Num("return above"), 8.0);
     Run("cards:ScrollTo(100)");
-    EXPECT_EQ(Num("return above"), 20.0);
+    EXPECT_EQ(Num("return above"), 16.0);
+    // ScrollWheel is exposed for ScrollMark so wheel events over the scrollbar scroll by 0.65 rows, not 3.
+    Run("cards:ScrollTo(1) cards:ScrollWheel({ Type = 'WheelRotation', WheelRotation = -120, WheelDelta = 120 })");
+    EXPECT_NEAR(Num("return cards:Scrolled()"), 1.65, 1e-6);
+    Run("cards:ScrollToFloat(1.4) view:Paint()");
+    EXPECT_EQ(Num("return view.top"), 0.0);
+    EXPECT_NEAR(Num("return cards.scrollOffset"), 0.4, 1e-6);
+    EXPECT_EQ(Num("return card.Top()"), 96.0);
+    Run("view:ResetScroll() view:Paint()");
+    EXPECT_EQ(Num("return view.top"), 0.0);
+    EXPECT_EQ(Num("return cards.scrollOffset"), 0.0);
+    EXPECT_EQ(Num("return card.Top()"), 160.0);
     Run("low = true cards = CardList(area, view) view:Paint() Place(card, 6)");
     EXPECT_EQ(Str("return card.Left() .. ',' .. card.Top()"), "250,170");
     EXPECT_EQ(Str("return card.Width() .. ',' .. card.Height()"), "240,160");
@@ -527,5 +562,587 @@ namespace
       std::string message;
       EXPECT_EQ(Load(source, &message), 0) << path << ": " << message;
     }
+  }
+
+  TEST_F(
+    LuaLauncherWidgets,
+    SmoothScrollAccumulatesFractionalWheelEasesOverFramesAndRespectsReduceMotion
+  )
+  {
+    const std::string animPath = std::string(SCFA_LAUNCHER_LUA_DIR) + "/anim.lua";
+    std::ifstream animIn(animPath, std::ios::binary);
+    ASSERT_TRUE(animIn.good()) << animPath;
+    const std::string animSource{std::istreambuf_iterator<char>(animIn), std::istreambuf_iterator<char>()};
+
+    Run(R"(
+      reduceMotion = false
+      frameDriver = nil
+      conCmds = {}
+      function ConExecute(cmd) table.insert(conCmds, cmd) end
+      function HasCommandLineArg() return false end
+      local origImport = import
+      function import(path)
+        if path == '/lua/user/prefs.lua' then
+          return { GetOption = function() return reduceMotion end }
+        elseif path == '/lua/maui/group.lua' then
+          return {
+            Group = function(p, name)
+              local g = origImport('/lua/maui/group.lua').Group(p, name)
+              function g:SetNeedsFrameUpdate(need) self.needsFrame = need end
+              frameDriver = g
+              return g
+            end
+          }
+        end
+        return origImport(path)
+      end
+      function LoadModule(src)
+        local env = setmetatable({}, { __index = _G })
+        local fn, err = loadstring(src)
+        assert(fn, err)
+        setfenv(fn, env)
+        fn()
+        return env
+      end
+    )");
+
+    // Load anim.lua into isolated environment and verify SmoothScroll.
+    std::string escapedAnim;
+    for (char c : animSource) {
+      if (c == '\\' || c == '"') {
+        escapedAnim.push_back('\\');
+      } else if (c == '\n') {
+        escapedAnim += "\\n";
+        continue;
+      } else if (c == '\r') {
+        continue;
+      }
+      escapedAnim.push_back(c);
+    }
+    Run("Anim = LoadModule(\"" + escapedAnim + "\")");
+
+    Run(R"(
+      root = Control()
+      Anim.Attach(root)
+      applied = {}
+      scroller = Anim.SmoothScroll('test', function(v) table.insert(applied, v) end, { speed = 15, epsilon = 0.004 })
+      scroller:SetMax(10)
+      scroller:ScrollBy(0.25)
+      scroller:ScrollBy(0.25)
+      cmdsAfterScrollStart = table.concat(conCmds, ',')
+      targetBeforeTick = scroller:Target()
+      curBeforeTick = scroller:Current()
+      frameDriver:OnFrame(0.016)
+      curAfterOne = scroller:Current()
+      frameDriver:OnFrame(0.016)
+      curAfterTwo = scroller:Current()
+      for i = 1, 60 do
+        if frameDriver.needsFrame then
+          frameDriver:OnFrame(0.025)
+        end
+      end
+      curSettled = scroller:Current()
+      needsFrameSettled = frameDriver.needsFrame
+      cmdsAfterSettle = table.concat(conCmds, ',')
+
+      -- Jump snaps immediately without needing frames
+      scroller:Jump(3.5)
+      curJumped = scroller:Current()
+
+      -- ReduceMotion snaps on ScrollTo
+      reduceMotion = true
+      scroller:ScrollTo(6.0)
+      curReduced = scroller:Current()
+    )");
+
+    EXPECT_EQ(Str("return cmdsAfterScrollStart"), "ren_BackdropMotion 1");
+    EXPECT_EQ(Str("return cmdsAfterSettle"), "ren_BackdropMotion 1,ren_BackdropMotion 0");
+    EXPECT_DOUBLE_EQ(Num("return targetBeforeTick"), 0.5);
+    EXPECT_DOUBLE_EQ(Num("return curBeforeTick"), 0.0);
+    EXPECT_GT(Num("return curAfterOne"), 0.0);
+    EXPECT_LT(Num("return curAfterOne"), 0.5);
+    EXPECT_GT(Num("return curAfterTwo") - Num("return curAfterOne"), Num("return curAfterOne"));
+    EXPECT_DOUBLE_EQ(Num("return curSettled"), 0.5);
+    EXPECT_FALSE(Bool("return needsFrameSettled"));
+    EXPECT_DOUBLE_EQ(Num("return curJumped"), 3.5);
+    EXPECT_DOUBLE_EQ(Num("return curReduced"), 6.0);
+
+    // Non-silent SetMax applies clamped position; silent SetMax updates position without re-entering onApply.
+    Run(R"(
+      reduceMotion = false
+      applied = {}
+      scroller:SetMax(10)
+      scroller:Jump(5.0)
+      appliedBeforeClamp = table.getn(applied)
+      scroller:SetMax(3.0, true)
+      curSilentClamped = scroller:Current()
+      appliedAfterSilentClamp = table.getn(applied)
+      scroller:SetMax(1.5)
+      curAppliedClamped = scroller:Current()
+      appliedAfterNonSilentClamp = table.getn(applied)
+      lastAppliedClamped = applied[appliedAfterNonSilentClamp]
+
+      -- Adding a follower inside a running follower step is safe under Lua 5.0 table iteration.
+      stepsA, stepsB = 0, 0
+      Anim.Follow('a', function()
+        stepsA = stepsA + 1
+        Anim.Follow('b', function()
+          stepsB = stepsB + 1
+          return false
+        end)
+        return false
+      end)
+      frameDriver:OnFrame(0.016)
+      frameDriver:OnFrame(0.016)
+
+      -- Boost raises backdrop motion hold and clears cleanly on release.
+      conCmds = {}
+      holdKey = {}
+      Anim.Boost(holdKey, true)
+      Anim.Boost(holdKey, false)
+      boostCmds = table.concat(conCmds, ',')
+
+      -- Re-entrancy guard prevents recursive onApply from SetMax inside onApply.
+      reentrantCalls = 0
+      reentrantScroller = nil
+      reentrantScroller = Anim.SmoothScroll('reentrant', function(pos)
+        reentrantCalls = reentrantCalls + 1
+        if pos > 1.0 then
+          reentrantScroller:SetMax(1.0)
+        end
+      end)
+      reentrantScroller:SetMax(10.0)
+      reentrantScroller:Jump(5.0)
+      reentrantScroller:SetMax(2.0)
+      reentrantCurrent = reentrantScroller:Current()
+    )");
+
+    EXPECT_DOUBLE_EQ(Num("return curSilentClamped"), 3.0);
+    EXPECT_EQ(Num("return appliedAfterSilentClamp"), Num("return appliedBeforeClamp"));
+    EXPECT_DOUBLE_EQ(Num("return curAppliedClamped"), 1.5);
+    EXPECT_EQ(Num("return appliedAfterNonSilentClamp"), Num("return appliedAfterSilentClamp") + 1);
+    EXPECT_DOUBLE_EQ(Num("return lastAppliedClamped"), 1.5);
+    EXPECT_EQ(Num("return stepsA"), 1);
+    EXPECT_EQ(Num("return stepsB"), 1);
+    EXPECT_EQ(Str("return boostCmds"), "ren_BackdropMotion 1,ren_BackdropMotion 0");
+    // Jump(5.0) triggers 1 call (SetMax(1.0) inside it sets current=1.0 without recursing); SetMax(2.0) does not move.
+    EXPECT_EQ(Num("return reentrantCalls"), 1);
+    EXPECT_DOUBLE_EQ(Num("return reentrantCurrent"), 1.0);
+  }
+
+  TEST_F(
+    LuaLauncherWidgets,
+    ScrollMarkDestroyDuringDragReleasesBoostAndDestroysDragger
+  )
+  {
+    const std::string animPath = std::string(SCFA_LAUNCHER_LUA_DIR) + "/anim.lua";
+    std::ifstream animIn(animPath, std::ios::binary);
+    ASSERT_TRUE(animIn.good()) << animPath;
+    const std::string animSource{std::istreambuf_iterator<char>(animIn), std::istreambuf_iterator<char>()};
+
+    const std::string widgetsPath = std::string(SCFA_LAUNCHER_LUA_DIR) + "/widgets.lua";
+    std::ifstream widgetsIn(widgetsPath, std::ios::binary);
+    ASSERT_TRUE(widgetsIn.good()) << widgetsPath;
+    const std::string widgetsSource{std::istreambuf_iterator<char>(widgetsIn), std::istreambuf_iterator<char>()};
+
+    auto escapeLua = [](const std::string& src) {
+      std::string out;
+      out.reserve(src.size() + 64);
+      for (char c : src) {
+        if (c == '\\' || c == '"') {
+          out.push_back('\\');
+        } else if (c == '\n') {
+          out += "\\n";
+          continue;
+        } else if (c == '\r') {
+          continue;
+        }
+        out.push_back(c);
+      }
+      return out;
+    };
+
+    Run(R"(
+      reduceMotion = false
+      conCmds = {}
+      createdDrag = nil
+      postedDrag = nil
+      function ConExecute(cmd) table.insert(conCmds, cmd) end
+      function HasCommandLineArg() return false end
+      local origImport = import
+      function import(path)
+        if path == '/lua/user/prefs.lua' then
+          return { GetOption = function() return reduceMotion end }
+        elseif path == '/lua/maui/group.lua' then
+          return {
+            Group = function(p, name)
+              local g = origImport('/lua/maui/group.lua').Group(p, name)
+              function g:SetNeedsFrameUpdate(need) self.needsFrame = need end
+              return g
+            end
+          }
+        elseif path == '/lua/maui/dragger.lua' then
+          return {
+            Dragger = function()
+              createdDrag = { destroyed = false, Destroy = function(self) self.destroyed = true end }
+              return createdDrag
+            end,
+            PostDragger = function(root, keyCode, drag) postedDrag = drag end
+          }
+        end
+        return origImport(path)
+      end
+      function LoadModule(src)
+        local env = setmetatable({}, { __index = _G })
+        local fn, err = loadstring(src)
+        assert(fn, err)
+        setfenv(fn, env)
+        fn()
+        return env
+      end
+    )");
+
+    Run("RealAnim = LoadModule(\"" + escapeLua(animSource) + "\")");
+    Run(R"(
+      local baseImport = import
+      function import(path)
+        if path == '/scfa/modules/lua/ui/launcher/anim.lua' then
+          return RealAnim
+        end
+        return baseImport(path)
+      end
+    )");
+    Run("RealWidgets = LoadModule(\"" + escapeLua(widgetsSource) + "\")");
+
+    Run(R"(
+      RealAnim.Attach(screen)
+      area = Control()
+      area:Place(0, 0, 200, 100)
+      list = { Scrolled = function() return 1, 5, 20 end, ScrollToFloat = function() end }
+      mark = RealWidgets.ScrollMark(area, list)
+      mark:Update()
+      mark.hit:HandleEvent({ Type = 'ButtonPress', Modifiers = { Left = true }, MouseY = 10, KeyCode = 1 })
+      cmdsDuringDrag = table.concat(conCmds, ',')
+      hadDragBeforeDestroy = mark.drag ~= nil
+      mark.hit:OnDestroy()
+      cmdsAfterDestroy = table.concat(conCmds, ',')
+      hasDragAfterDestroy = mark.drag ~= nil
+      dragDestroyed = createdDrag and createdDrag.destroyed or false
+    )");
+
+    EXPECT_EQ(Str("return cmdsDuringDrag"), "ren_BackdropMotion 1");
+    EXPECT_TRUE(Bool("return hadDragBeforeDestroy"));
+    EXPECT_EQ(Str("return cmdsAfterDestroy"), "ren_BackdropMotion 1,ren_BackdropMotion 0");
+    EXPECT_FALSE(Bool("return hasDragAfterDestroy"));
+    EXPECT_TRUE(Bool("return dragDestroyed"));
+  }
+
+  TEST_F(
+    LuaLauncherWidgets,
+    StackLinesAndVisibleLinesFindExactOverlap
+  )
+  {
+    Run(R"(
+      empty = {}
+      emptyTotal = StackLines(empty)
+      eFirst, eLast = VisibleLines(empty, 0, 50)
+
+      lines = { { height = 20 }, { height = 30 }, { height = 50 } }
+      total = StackLines(lines)
+      y1, y2, y3 = lines[1].y, lines[2].y, lines[3].y
+
+      tFirst, tLast = VisibleLines(lines, 0, 40)
+      mFirst, mLast = VisibleLines(lines, 25, 25)
+      bFirst, bLast = VisibleLines(lines, 50, 60)
+      pFirst, pLast = VisibleLines(lines, 100, 40)
+      zFirst, zLast = VisibleLines(lines, 0, 0)
+    )");
+
+    EXPECT_EQ(Num("return emptyTotal"), 0.0);
+    EXPECT_EQ(Num("return eFirst"), 0.0);
+    EXPECT_EQ(Num("return eLast"), -1.0);
+    EXPECT_EQ(Num("return total"), 100.0);
+    EXPECT_EQ(Num("return y1"), 0.0);
+    EXPECT_EQ(Num("return y2"), 20.0);
+    EXPECT_EQ(Num("return y3"), 50.0);
+    EXPECT_EQ(Num("return tFirst"), 1.0);
+    EXPECT_EQ(Num("return tLast"), 2.0);
+    EXPECT_EQ(Num("return mFirst"), 2.0);
+    EXPECT_EQ(Num("return mLast"), 2.0);
+    EXPECT_EQ(Num("return bFirst"), 3.0);
+    EXPECT_EQ(Num("return bLast"), 3.0);
+    EXPECT_EQ(Num("return pFirst"), 0.0);
+    EXPECT_EQ(Num("return pLast"), -1.0);
+    EXPECT_EQ(Num("return zFirst"), 0.0);
+    EXPECT_EQ(Num("return zLast"), -1.0);
+  }
+
+  TEST_F(
+    LuaLauncherWidgets,
+    ATextViewScrolledToItsEndShowsItsLastLineWhole
+  )
+  {
+    // The Chat page follows its newest lines with ScrollToEnd. Its lines are 18 and 19 px, so a view of 110 px is no
+    // multiple of them: scrolling to the top of a line near the end left the newest line cut at the bottom.
+    Run(R"(
+      local baseImport = import
+      local function Text()
+        local text = Control()
+        function text:GetStringAdvance(piece) return 6 * string.len(piece) end
+        return text
+      end
+      function import(path)
+        if path == '/lua/maui/text.lua' then
+          return { WrapText = function(text) return { text } end }
+        end
+        local module = baseImport(path)
+        if path == '/scfa/modules/lua/ui/launcher/theme.lua' then
+          module.Text = Text
+          module.Cell = Text
+          module.SetText = function() end
+          module.SetColor = function() end
+          module.HitArea = function() return Control() end
+          module.Icon = function() return Control() end
+          module.Tag = function() return Control() end
+          module.Button = function() return Control() end
+        end
+        return module
+      end
+    )");
+    const std::string path = std::string(SCFA_LAUNCHER_LUA_DIR) + "/widgets.lua";
+    std::ifstream in(path, std::ios::binary);
+    ASSERT_TRUE(in.good()) << path;
+    Run(std::string{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()});
+    Run(R"(
+      parent = Control()
+      document = TextView(parent)
+      document:Place(0, 0, 300, 110)
+      blocks = {}
+      for i = 1, 10 do
+        table.insert(blocks, { style = math.mod(i, 3) == 0 and 'chatEvent' or 'chat', text = 'line ' .. i })
+      end
+      emptyAtEnd = document:AtEnd()
+      document:SetBlocks(blocks)
+      atEndAfterFill = document:AtEnd()
+      document:ScrollToEnd()
+      last = document.lines[table.getn(document.lines)]
+      lastBottom = last.y + last.height - document.scrollY
+      atEndAfterScroll = document:AtEnd()
+      -- A first line past the last one (a caller counting entries or old lines) scrolls to the end, not to the top.
+      document:ResetScroll()
+      document.top = 99
+      document:Paint()
+      pastEndScroll = document.scrollY
+    )");
+    EXPECT_EQ(Num("return pastEndScroll"), 77.0);
+    EXPECT_TRUE(Bool("return emptyAtEnd"));
+    EXPECT_FALSE(Bool("return atEndAfterFill"));
+    EXPECT_EQ(Num("return document.totalHeight"), 187.0);
+    EXPECT_EQ(Num("return document.scrollY"), 77.0);
+    EXPECT_EQ(Num("return lastBottom"), 110.0);
+    EXPECT_TRUE(Bool("return atEndAfterScroll"));
+  }
+
+  TEST_F(
+    LuaLauncherWidgets,
+    RowScrollerContentDestroyStopsAnimationAndWheelNotchesHandlesNegativeDelta
+  )
+  {
+    auto readAndEscape = [](const std::string& fileName) {
+      const std::string path = std::string(SCFA_LAUNCHER_LUA_DIR) + "/" + fileName;
+      std::ifstream in(path, std::ios::binary);
+      EXPECT_TRUE(in.good()) << path;
+      const std::string src{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+      std::string out;
+      out.reserve(src.size() + 64);
+      for (char c : src) {
+        if (c == '\\' || c == '"') {
+          out.push_back('\\');
+        } else if (c == '\n') {
+          out += "\\n";
+          continue;
+        } else if (c == '\r') {
+          continue;
+        }
+        out.push_back(c);
+      }
+      return out;
+    };
+
+    Run(R"(
+      reduceMotion = false
+      conCmds = {}
+      function ConExecute(cmd) table.insert(conCmds, cmd) end
+      function HasCommandLineArg() return false end
+      local origImport = import
+      function import(path)
+        if path == '/lua/user/prefs.lua' then
+          return { GetOption = function() return reduceMotion end }
+        elseif path == '/lua/maui/group.lua' then
+          return {
+            Group = function(p, name)
+              local g = origImport('/lua/maui/group.lua').Group(p, name)
+              function g:SetNeedsFrameUpdate(need) self.needsFrame = need end
+              return g
+            end
+          }
+        elseif path == '/lua/maui/edit.lua' then
+          return { Edit = Control }
+        elseif path == '/scfa/modules/lua/ui/launcher/icons.lua' then
+          return { Icons = {} }
+        end
+        return origImport(path)
+      end
+      function LoadModule(src)
+        local env = setmetatable({}, { __index = _G })
+        local fn, err = loadstring(src)
+        assert(fn, err)
+        setfenv(fn, env)
+        fn()
+        return env
+      end
+    )");
+
+    Run("RealTheme = LoadModule(\"" + readAndEscape("theme.lua") + "\")");
+    Run("RealAnim = LoadModule(\"" + readAndEscape("anim.lua") + "\")");
+    Run(R"(
+      local baseImport = import
+      function import(path)
+        if path == '/scfa/modules/lua/ui/launcher/anim.lua' then
+          return RealAnim
+        elseif path == '/scfa/modules/lua/ui/launcher/theme.lua' then
+          return RealTheme
+        end
+        return baseImport(path)
+      end
+    )");
+    Run("RealWidgets = LoadModule(\"" + readAndEscape("widgets.lua") + "\")");
+
+    Run(R"(
+      RealAnim.Attach(screen)
+      viewport = Control()
+      viewport:Place(0, 0, 200, 100)
+      content = RealWidgets.ScrollContent(viewport)
+      owner = {}
+      rowScroller = RealWidgets.RowScroller(owner, content, {
+        exactShown = function() return 4 end,
+        total = function() return 20 end,
+        pitch = function() return 25 end,
+        paint = function() end,
+      })
+      rowScroller:ScrollBy(3)
+      runningBeforeDestroy = RealAnim.Running()
+      cmdsDuringScroll = table.concat(conCmds, ',')
+      content:OnDestroy()
+      runningAfterDestroy = RealAnim.Running()
+      cmdsAfterDestroy = table.concat(conCmds, ',')
+
+      notchFrac = RealTheme.WheelNotches({ WheelRotation = 30, WheelDelta = 120 })
+      notchNegDelta = RealTheme.WheelNotches({ WheelRotation = 120, WheelDelta = -120 })
+      notchZero = RealTheme.WheelNotches({ WheelRotation = 0, WheelDelta = 120 })
+    )");
+
+    EXPECT_EQ(Num("return runningBeforeDestroy"), 1.0);
+    EXPECT_EQ(Str("return cmdsDuringScroll"), "ren_BackdropMotion 1");
+    EXPECT_EQ(Num("return runningAfterDestroy"), 0.0);
+    EXPECT_EQ(Str("return cmdsAfterDestroy"), "ren_BackdropMotion 1,ren_BackdropMotion 0");
+    EXPECT_DOUBLE_EQ(Num("return notchFrac"), -0.25);
+    EXPECT_DOUBLE_EQ(Num("return notchNegDelta"), -1.0);
+    EXPECT_DOUBLE_EQ(Num("return notchZero"), 0.0);
+  }
+
+  TEST_F(
+    LuaLauncherWidgets,
+    AnimAttachOldDriverDestroyDoesNotClearNewDriver
+  )
+  {
+    auto readAndEscape = [](const std::string& fileName) {
+      const std::string path = std::string(SCFA_LAUNCHER_LUA_DIR) + "/" + fileName;
+      std::ifstream in(path, std::ios::binary);
+      EXPECT_TRUE(in.good()) << path;
+      const std::string src{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+      std::string out;
+      out.reserve(src.size() + 64);
+      for (char c : src) {
+        if (c == '\\' || c == '"') {
+          out.push_back('\\');
+        } else if (c == '\n') {
+          out += "\\n";
+          continue;
+        } else if (c == '\r') {
+          continue;
+        }
+        out.push_back(c);
+      }
+      return out;
+    };
+
+    Run(R"(
+      reduceMotion = false
+      drivers = {}
+      conCmds = {}
+      function ConExecute(cmd) table.insert(conCmds, cmd) end
+      function HasCommandLineArg() return false end
+      local origImport = import
+      function import(path)
+        if path == '/lua/user/prefs.lua' then
+          return { GetOption = function() return reduceMotion end }
+        elseif path == '/lua/maui/group.lua' then
+          return {
+            Group = function(p, name)
+              local g = origImport('/lua/maui/group.lua').Group(p, name)
+              function g:SetNeedsFrameUpdate(need) self.needsFrame = need end
+              function g:Destroy()
+                self.destroyed = true
+                if self.OnDestroy then self:OnDestroy() end
+              end
+              if name == 'launcher motion' then
+                table.insert(drivers, g)
+              end
+              return g
+            end
+          }
+        end
+        return origImport(path)
+      end
+      function LoadModule(src)
+        local env = setmetatable({}, { __index = _G })
+        local fn, err = loadstring(src)
+        assert(fn, err)
+        setfenv(fn, env)
+        fn()
+        return env
+      end
+    )");
+
+    Run("RealAnim = LoadModule(\"" + readAndEscape("anim.lua") + "\")");
+
+    Run(R"(
+      local root1 = Control()
+      local root2 = Control()
+      RealAnim.Attach(root1)
+      local driver1 = drivers[1]
+      RealAnim.Attach(root2)
+      local driver2 = drivers[2]
+      assert(driver1 ~= nil and driver2 ~= nil and driver1 ~= driver2)
+
+      -- Re-firing the old driver's OnDestroy must not wipe out the newer active driver.
+      driver1:Destroy()
+      local key = {}
+      local scroller = RealAnim.SmoothScroll(key, function() end)
+      scroller:SetMax(10, true)
+      scroller:ScrollTo(3)
+      runningAfterOldDestroy = RealAnim.Running()
+      cmdsDuringScroll = table.concat(conCmds, ',')
+
+      driver2:Destroy()
+      runningAfterNewDestroy = RealAnim.Running()
+      cmdsAfterNewDestroy = table.concat(conCmds, ',')
+    )");
+
+    EXPECT_EQ(Num("return runningAfterOldDestroy"), 1.0);
+    EXPECT_EQ(Str("return cmdsDuringScroll"), "ren_BackdropMotion 1");
+    EXPECT_EQ(Num("return runningAfterNewDestroy"), 0.0);
+    EXPECT_EQ(Str("return cmdsAfterNewDestroy"), "ren_BackdropMotion 1,ren_BackdropMotion 0");
   }
 } // namespace

@@ -18,6 +18,7 @@ on:
       - "tools/setup/**"
       - "tools/release-sign/**"
       - "tools/fa-lua/**"
+      - "tools/ui-vec/**"
       - "data/fa-lua/**"
       - "src/update/**"
       - "src/online/**"
@@ -57,6 +58,8 @@ jobs:
         run: python -m unittest discover -s tools/release -p "test_*.py"
       - name: The FAF Lua fix refresh (scfa-lua.nx2)
         run: python -m unittest discover -s tools/fa-lua -p "test_*.py"
+      - name: The interface's vector picture pack (scfa-vec.bin)
+        run: python -m unittest discover -s tools/ui-vec -p "test_*.py"
 
   # scfa-re-setup's tests on Windows, built as the nightly builds setup (clang-cl, the same pin as the Network links
   # and Replay check workflows). They don't link the engine, so a runner without the game's DLLs runs them.

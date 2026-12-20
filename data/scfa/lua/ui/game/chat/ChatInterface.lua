@@ -1,6 +1,6 @@
 -- Engine hook (data/scfa, mounted at /scfa): appended to FAF's /lua/ui/game/chat/ChatInterface.lua.
 --
--- Updated UI visuals (Options > Interface): the chat window as the design draws it (social.js chat()): one glass
+-- Remastered UI look (Options > Interface): the chat window as the design draws it (social.js chat()): one glass
 -- panel above the unit view with the title, what the feed shows (all, allies, notices), keep open, settings and
 -- close in its head; the messages under a hairline; and the line being written at the bottom: to whom it goes (a
 -- click picks), the words and send. FAF's window keeps its rules (moving, resizing, closing when idle, the settings);

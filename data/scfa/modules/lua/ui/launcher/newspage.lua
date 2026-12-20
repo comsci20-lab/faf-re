@@ -184,7 +184,11 @@ function Build(launcher, page)
     --- Shows a tab: its feed, loaded on first sight, and its first post read.
     function view:PickTab(key)
         self.tab = key
-        self.top = 0
+        if self.ResetScroll then
+            self:ResetScroll()
+        else
+            self.top = 0
+        end
         local feed = self:Feed()
         if not feed.posts then
             -- Its first post is read once it is in; meanwhile the reader is empty, not the last tab's post.
@@ -328,6 +332,7 @@ function Build(launcher, page)
         row = Theme.Panel(area, 'ff0d1c27', C.line)
         row.Left:Set(area.Left)
         row.Right:Set(function() return area.Right() - Scale(low and 10 or 0) end) -- beside a low window's scroll bar
+        row.Top:Set(area.Top)
         LayoutHelpers.SetHeight(row, pitch - 8)
         row.Width:Set(function() return row.Right() - row.Left() end)
         row.frame = Theme.Panel(row, 'ff08121a', C.line)
@@ -367,7 +372,7 @@ function Build(launcher, page)
                 view:Choose(row.post)
                 return true
             elseif event.Type == 'WheelRotation' then
-                view:Scroll(event.WheelRotation > 0 and -1 or 1)
+                cards:Wheel(event)
                 return true
             end
             return false
@@ -556,16 +561,19 @@ function Build(launcher, page)
 
         -- Load more has its room under the cards; in a low window it takes the place of one after the last.
         local more = feed.posts ~= nil and feed.more
-        local rows = math.max(1, math.floor((self.area.Height() + Scale(low and 8 or -44)) / Scale(pitch)))
-        cards:Rows(rows, table.getn(shown) + (low and more and 1 or 0))
-        for i = 1, rows do
+        local pitchPx = Scale(pitch)
+        local exactRows = math.max(1, (self.area.Height() + Scale(low and 8 or -44)) / pitchPx)
+        local rows = math.max(1, math.floor(exactRows))
+        cards:Rows(rows, table.getn(shown) + (low and more and 1 or 0), exactRows, pitchPx)
+        local slotCount = math.max(rows + 1, math.ceil(exactRows) + 1)
+        for i = 1, slotCount do
             local row = Row(i)
             local post = shown[self.top + i]
             row.post = post
             Theme.SetVisible(row, post ~= nil)
             if post then
                 local slot = i - 1
-                row.Top:Set(function() return self.area.Top() + slot * Scale(pitch) end)
+                row.Top:Set(function() return cards.offsetTop() + slot * pitchPx end)
                 local picture = Picture(post.small)
                 if picture and row.shownPicture ~= picture then
                     row.shownPicture = picture
@@ -583,18 +591,20 @@ function Build(launcher, page)
                     chosen and C.accent or (row.over and C.lineStrong or C.line))
             end
         end
-        for i = rows + 1, table.getn(self.rows) do
+        for i = slotCount + 1, table.getn(self.rows) do
             Theme.SetVisible(self.rows[i], false)
         end
         -- Load more under the last card, when the cards end on screen and FAF has more.
         -- With no card, under the note, never over it.
-        local last = math.min(rows, table.getn(shown) - self.top)
+        local last = math.min(slotCount, table.getn(shown) - self.top)
         if last > 0 then
-            self.moreButton.Top:Set(function() return self.area.Top() + last * Scale(pitch) + Scale(low and 14 or 4) end)
+            self.moreButton.Top:Set(function()
+                return cards.offsetTop() + last * pitchPx + Scale(low and 14 or 4)
+            end)
         else
             self.moreButton.Top:Set(function() return self.note.Bottom() + Scale(12) end)
         end
-        Theme.SetVisible(self.moreButton, more and self.top + rows >= table.getn(shown) + (low and 1 or 0))
+        Theme.SetVisible(self.moreButton, more and self.top + math.ceil(exactRows) >= table.getn(shown) + (low and 1 or 0))
         self.moreButton:SetEnabled(self.jobs[feed.tab] == nil)
 
         local post = self.chosen

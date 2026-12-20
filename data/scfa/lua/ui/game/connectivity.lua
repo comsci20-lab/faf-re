@@ -1,6 +1,6 @@
 -- Engine hook (data/scfa, mounted at /scfa): appended to FAF's /lua/ui/game/connectivity.lua.
 --
--- Updated UI visuals (Options > Interface): the Connectivity window is a glass panel
+-- Remastered UI look (Options > Interface): the Connectivity window is a glass panel
 -- (/scfa/modules/lua/ui/game/netglass.lua) with a row a client: sign, name, ping, how long it has been quiet, state.
 -- It opens and closes as FAF's does (multiplayer only, the network stats on while it is open, the clients read fast).
 do

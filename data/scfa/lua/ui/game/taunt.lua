@@ -1,6 +1,6 @@
 -- Engine hook (data/scfa, mounted at /scfa): appended to FAF's /lua/ui/game/taunt.lua.
 --
--- Updated UI visuals (Options > Interface): a taunt's chat line is marked as one (Type 'Taunt'), so the chat draws it
+-- Remastered UI look (Options > Interface): a taunt's chat line is marked as one (Type 'Taunt'), so the chat draws it
 -- as the design does (social.js chat()): "taunt" where "to all" stands and the commander's words in gold, "Hall: ..."
 -- for FAF's "[Hall]: ...". Who may taunt, the voice and its pause are FAF's.
 do

@@ -1,6 +1,6 @@
 -- Engine hook (data/scfa, mounted at /scfa): appended to FAF's /lua/ui/game/diplomacy.lua, so its locals are FAF's.
 --
--- Updated UI visuals (Options > Interface): diplomacy is one glass panel (/scfa/modules/lua/ui/game/diplglass.lua),
+-- Remastered UI look (Options > Interface): diplomacy is one glass panel (/scfa/modules/lua/ui/game/diplglass.lua),
 -- which reads and sets FAF's state here (sharing, allied victory, the draw offer, the recall) through FAF's own sim
 -- calls, and an alliance offered to the player waits under the top menu instead of FAF's dialog.
 do

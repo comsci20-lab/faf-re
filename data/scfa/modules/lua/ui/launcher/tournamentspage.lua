@@ -257,7 +257,7 @@ function Build(launcher, page)
         if self.list.items ~= shown and (self.shownTab ~= self.tab or self.shownFrom ~= self.tournaments) then
             self.shownTab = self.tab
             self.shownFrom = self.tournaments
-            self.list.top = 1
+            self.list:ResetScroll()
             self.list:SetItems(shown)
             -- The chosen one stays while the tab shows it.
             local still = false

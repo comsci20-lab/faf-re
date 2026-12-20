@@ -1,5 +1,5 @@
 
--- Updated UI visuals (Options > Interface): a button's hotkey label as the design's key cap (tools/ui-textures/design
+-- Remastered UI look (Options > Interface): a button's hotkey label as the design's key cap (tools/ui-textures/design
 -- kit.js key()): a dark cap with cut corners at the button's bottom right, edged in the key's colour, the key in
 -- bold, drawn by the engine at the cap's size on the screen. Without the option, FAF's label as before.
 do

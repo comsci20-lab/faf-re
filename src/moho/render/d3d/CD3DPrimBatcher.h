@@ -83,6 +83,9 @@ namespace moho
      */
     void SetTexture(std::shared_ptr<ID3DTextureSheet> sheet);
 
+    /** Added in our engine implementation: binds `texture` through the shared 32-bit atlas; false when it can't. */
+    bool UseRgbaAtlas(const std::shared_ptr<CD3DBatchTexture>& texture);
+
     /**
      * Added in our engine implementation: what `SetTexture` bound, so a draw with its own
      * texture can put it back.
@@ -171,6 +174,38 @@ namespace moho
      */
     void SetToViewport(int head, const CUIManager& manager);
 
+    /**
+     * Enables axis-aligned screen-space clipping for primitives queued through this batcher
+     * (used for scrollable Maui UI containers). Applies to `DrawQuad`/`DrawChar`, `DrawScreenQuads` and `DrawLine`
+     * (everything the Maui controls draw with); `DrawQuads`, `DrawTriangles` and `AddVerts` are world-space paths
+     * and are not clipped. Only valid under `SetToViewport` (identity view matrix, UI pixel coordinates).
+     */
+    void SetClipRect(
+      const scfa::Rect2f& clipRect
+    ) noexcept
+    {
+      mHasClipRect = true;
+      mClipRect = clipRect;
+    }
+
+    /** Clears active screen-space clipping on this batcher. */
+    void ClearClipRect() noexcept
+    {
+      mHasClipRect = false;
+    }
+
+    /** Returns whether screen-space clipping is active. */
+    [[nodiscard]] bool HasClipRect() const noexcept
+    {
+      return mHasClipRect;
+    }
+
+    /** Returns the active screen-space clip rectangle. */
+    [[nodiscard]] const scfa::Rect2f& GetClipRect() const noexcept
+    {
+      return mClipRect;
+    }
+
   private:
     /**
      * Appends transformed vertices and generated primitive indices in capacity-aware chunks.
@@ -197,6 +232,11 @@ namespace moho
     std::uint8_t mResetComposite = 0;
     std::uint8_t mRebuildComposite = 0;
     float mAlphaMultiplier = 1.0f;
+    // Added in our engine implementation: the 32-bit atlas the small uncompressed pictures share (`ren_UiRgbaAtlas`),
+    // made on first use.
+    std::shared_ptr<CD3DTextureBatcher> mRgbaAtlas{};
+    bool mHasClipRect = false;
+    scfa::Rect2f mClipRect{};
   };
 
   static_assert(sizeof(CD3DPrimBatcher::Vertex) == 0x18, "moho::CD3DPrimBatcher::Vertex size must be 0x18");

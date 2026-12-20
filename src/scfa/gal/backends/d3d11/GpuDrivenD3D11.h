@@ -20,7 +20,7 @@ namespace scfa::gal
   class GpuBufferD3D11 final : public GpuBuffer
   {
   public:
-    GpuBufferD3D11(ID3D11Device* device, const GpuBufferDesc& desc);
+    GpuBufferD3D11(ID3D11Device* device, const GpuBufferDesc& desc, bool canStream);
     ~GpuBufferD3D11() override;
 
     [[nodiscard]] ID3D11Buffer* Buffer() const noexcept
@@ -35,11 +35,17 @@ namespace scfa::gal
     {
       return mWriteView.Get();
     }
+    /** Added in our engine implementation: a CPU-streamed buffer, written by mapping it without overwrite. */
+    [[nodiscard]] bool Dynamic() const noexcept
+    {
+      return mDynamic;
+    }
 
   private:
     Microsoft::WRL::ComPtr<ID3D11Buffer> mBuffer;
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> mShaderView;
     Microsoft::WRL::ComPtr<ID3D11UnorderedAccessView> mWriteView;
+    bool mDynamic = false;
   };
 
   class GpuProgramD3D11 final : public GpuProgram
@@ -112,6 +118,8 @@ namespace scfa::gal
     Microsoft::WRL::ComPtr<ID3D11Device> mDevice;
     Microsoft::WRL::ComPtr<ID3D11DeviceContext> mImmediate;
     std::uint32_t mFeatures = 0U;
+    // Added in our engine implementation: dynamic structured buffers can be mapped without overwrite (D3D11.1).
+    bool mNoOverwriteViews = false;
     Microsoft::WRL::ComPtr<ID3D11Buffer> mConstants;
     ProfileFrame mProfileFrames[kProfileFrames];
     std::uint32_t mProfileFrame = 0U;

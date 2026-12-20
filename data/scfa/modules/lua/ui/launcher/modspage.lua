@@ -62,28 +62,56 @@ local function DetailsBody(parent, left, right, top, bottom)
     body.Bottom:Set(bottom)
     Theme.SizeFromEdges(body)
     body.top = 1
+    body:SetClip(true)
+    local content = Widgets.ScrollContent(body)
+
     local rows, lines = {}, {}
-    local probe = Theme.Cell(body, 13, C.text)
-    probe.Left:Set(body.Left)
+    local probe = Theme.Cell(content, 13, C.text)
+    probe.Left:Set(content.Left)
     probe.Right:Set(function() return body.Right() - Scale(16) end)
-    probe.Top:Set(body.Top)
+    probe.Top:Set(content.Top)
     rows[1] = probe
 
-    function body:Scrolled()
-        return self.top, math.max(0, math.floor(self.Height() / Scale(18))), table.getn(lines)
+    local function ExactFit()
+        return math.max(1, body.Height() / math.max(1, Scale(18)))
     end
 
-    function body:ScrollTo(first)
-        local _, fit, total = self:Scrolled()
-        self.top = math.max(1, math.min(first, total - math.max(1, fit) + 1))
+    local rowScroller = Widgets.RowScroller(body, content, {
+        exactShown = ExactFit,
+        total = function() return table.getn(lines) end,
+        pitch = function() return Scale(18) end,
+        paint = function(fromScroller) body:ScrollTo(body.top, fromScroller) end,
+        wheelStep = 2.5,
+    })
+
+    function body:Scrolled()
+        return rowScroller:Scrolled()
+    end
+
+    function body:ScrollToFloat(first)
+        rowScroller:Jump(first)
+    end
+
+    function body:ScrollWheel(event)
+        rowScroller:Wheel(event)
+    end
+
+    function body:ScrollTo(first, fromScroller)
+        if fromScroller then
+            rowScroller:SyncPaint(true)
+        else
+            rowScroller:SyncTo(first)
+        end
+        local fit = math.ceil(ExactFit()) + 1
+        local total = table.getn(lines)
         for i = 1, math.max(table.getn(rows), math.min(fit, total)) do
             local label = rows[i]
             if not label then
-                label = Theme.Cell(self, 13, C.text)
-                label.Left:Set(self.Left)
+                label = Theme.Cell(content, 13, C.text)
+                label.Left:Set(content.Left)
                 label.Right:Set(probe.Right)
-                local offset = (i - 1) * Scale(18)
-                label.Top:Set(function() return self.Top() + offset end)
+                local offset = (i - 1) * 18
+                label.Top:Set(function() return content.Top() + Scale(offset) end)
                 rows[i] = label
             end
             local index = self.top + i - 1
@@ -111,14 +139,14 @@ local function DetailsBody(parent, left, right, top, bottom)
             end
             self.wrapWidth, self.meta, self.description = width, meta, text
         end
-        self:ScrollTo(self.key == key and self.top or 1)
+        self:ScrollTo(self.key == key and ((self.scrollOffset or 0) + 1) or 1)
         self.key = key
     end
 
     body.mark = Widgets.ScrollMark(body, body)
     body.HandleEvent = function(self, event)
         if event.Type == 'WheelRotation' then
-            self:ScrollTo(self.top + (event.WheelRotation > 0 and -3 or 3))
+            self:ScrollWheel(event)
             return true
         end
         return false
@@ -145,7 +173,7 @@ function Build(launcher, page)
     view.search.Top:Set(top)
     view.search:OnChange(function()
         if view.tab == 'local' then
-            view.localList.top = 1
+            view.localList:ResetScroll()
             view:Refresh()
         end
     end)
@@ -162,7 +190,7 @@ function Build(launcher, page)
         local choice = Theme.Choice(page, entry[2], low and 64 or 80, function()
             view.typeByTab[view.tab] = value
             if view.tab == 'local' then
-                view.localList.top = 1
+                view.localList:ResetScroll()
             end
             view:Refresh()
         end)
@@ -482,7 +510,7 @@ function Build(launcher, page)
                     self.vaultPage = self.searchPage
                     self.vaultPages = job.totalPages or 0
                     self.vaultTotal = job.totalRecords or 0
-                    self.vaultList.top = 1
+                    self.vaultList:ResetScroll()
                     self.status, self.statusColor = '', C.subtle
                     LOG('LAUNCHER: mod vault page ' .. self.vaultPage .. ' of ' .. self.vaultPages .. ', ' ..
                         table.getn(job.items) .. ' mods')

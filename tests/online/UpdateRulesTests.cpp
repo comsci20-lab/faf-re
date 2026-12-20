@@ -7,6 +7,7 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include <vector>
 
 #include "update/UpdateRules.h"
 #include "online/Json.h"
@@ -266,4 +267,26 @@ TEST(
     ASSERT_TRUE(launcherRefusal.has_value());
     EXPECT_NE(launcherRefusal->find("faforever-rust-client.exe"), std::string::npos);
   }
+}
+
+TEST(
+  UpdateRules,
+  FafClientStartIsTheLegacyLaunchOrAReplayTheLauncherDidNotRestart
+)
+{
+  using Args = std::vector<std::string>;
+  // FAF's client: its legacy launch, one of its replays, or its offline game, which has only /nobugreport of these
+  // (any spelling of the switches).
+  EXPECT_TRUE(moho::StartedByFafClient(true, Args{"/init", "init.lua", "/gpgnet", "127.0.0.1:7237"}));
+  EXPECT_TRUE(moho::StartedByFafClient(false, Args{"/init", "init.lua", "/replay", "gpgnet://x", "/replayid", "1"}));
+  EXPECT_TRUE(moho::StartedByFafClient(false, Args{"/Replay", "x.scfareplay"}));
+  EXPECT_TRUE(moho::StartedByFafClient(false, Args{"/init", "init.lua", "/nobugreport", "/map", "SCMP_009"}));
+  // The game's own shortcut, a launcher match's switches (not on the real command line), and the in-game launcher's
+  // own restarts onto another game version, which carry their replay and a return switch.
+  EXPECT_FALSE(moho::StartedByFafClient(false, Args{}));
+  EXPECT_FALSE(moho::StartedByFafClient(false, Args{"/init", "init_faf.lua", "/map", "SCMP_009"}));
+  EXPECT_FALSE(moho::StartedByFafClient(false, Args{"/init", "init.lua", "/nobugreport", "/scfa_return_init", "x"}));
+  EXPECT_FALSE(moho::StartedByFafClient(false, Args{"/replay", "x.scfareplay", "/scfa_return_init", "init.lua"}));
+  EXPECT_FALSE(moho::StartedByFafClient(false, Args{"/replay", "x.scfareplay", "/FAFRE_RETURN_INIT", "init.lua"}));
+  EXPECT_FALSE(moho::StartedByFafClient(false, Args{"/scfa_resume", "/replay", "x.scfareplay"}));
 }

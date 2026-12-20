@@ -7,6 +7,7 @@
 #include "scfa/core/diagnostics/BuildInfo.h"
 #include "moho/ui/UiDisplayScale.h"
 #include "moho/sim/FafGameVersion.h"
+#include "moho/misc/StartupHelpers.h"
 
 #include <algorithm>
 #include <charconv>
@@ -1944,6 +1945,9 @@ namespace
     lua_pushstring(rawState, "LatestGameVersion");
     lua_pushnumber(rawState, static_cast<lua_Number>(moho::kFafGameVersionLatest));
     lua_rawset(rawState, -3);
+    lua_pushstring(rawState, "FafClientStart");
+    lua_pushboolean(rawState, moho::CFG_FafClientStart() ? 1 : 0);
+    lua_rawset(rawState, -3);
     return 1;
   }
 
@@ -1978,7 +1982,8 @@ namespace
       "<global>",
       "table GetEngineInfo() - the engine running the UI: Name 'faf-re', Version (release or nightly tag), Commit, "
       "TestedGameVersions (the FAF game versions its replay checks play), OldestGameVersion and LatestGameVersion "
-      "(the FAF game versions whose engine patches it carries). Absent on the original executable."
+      "(the FAF game versions whose engine patches it carries), FafClientStart (FAF's client started this game or "
+      "replay). Absent on the original executable."
     );
     static CScrLuaBinder total(
       moho::SCR_UserLuaInitSet(),

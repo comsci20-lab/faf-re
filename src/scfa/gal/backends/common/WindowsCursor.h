@@ -26,6 +26,13 @@ namespace scfa::gal
    */
   extern bool gCursorIconCache;
 
+  /** Added in our engine implementation: the signature of `::ShowCursor`, so tests can stand in for it. */
+  using ShowCursorFunction = int(WINAPI*)(BOOL show);
+
+  /** Added in our engine implementation: shows or hides the cursor in at most 16 calls, as a hook (Steam's overlay) may
+   * never let its count cross zero; a cursor already so leaves the count as it was. Returns the last count. */
+  int ShowWindowsCursor(bool show, ShowCursorFunction showCursor = &::ShowCursor);
+
   class WindowsCursor
   {
   public:

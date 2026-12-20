@@ -1,6 +1,6 @@
 -- Engine hook (data/scfa, mounted at /scfa): appended to FAF's /lua/ui/game/announcement.lua, so its locals are FAF's.
 --
--- Updated UI visuals (Options > Interface): an announcement is a glass bar under the top menu
+-- Remastered UI look (Options > Interface): an announcement is a glass bar under the top menu
 -- (/scfa/modules/lua/ui/game/noticeglass.lua) instead of FAF's box that grows out of the screen's top or a player's
 -- line. It is skipped and replaced as FAF's are, stays as long, and calls the caller back at its end.
 do

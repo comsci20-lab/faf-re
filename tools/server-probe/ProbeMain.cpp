@@ -252,14 +252,15 @@ namespace
     double pauseEvery = 0.0; // with `pauseAt`: asks to pause again this often, and to resume halfway between
     double forgeAt = -1.0;
     double vanishAt = -1.0;
-    double vanishFor = 0.0; // 0: for good
+    double vanishFor = 0.0;  // 0: for good
     double reconnect = 60.0; // issue #529: a lost link connects again for this long, as the game client's; 0: off
     bool linkThread = false; // issue #529: the link reads and acknowledges on a thread of its own, as the game client's
     bool congestionControl = true; // issue #529: a congestion window on the player's channel, as the game client's
     double leaveAt = -1.0;
+    double endGameAt = -1.0; // sends `EndingGame`, as the menu's End Game does
     double saveAskAt = -1.0; // issue #577: asks the server for a save vote this many seconds in
     int saveAnswer = -1;     // issue #577: answers a vote it is asked in: 1 yes, 0 no, -1 not at all
-    double rateEvery = 0.0; // > 0: every this many seconds, the view bytes of that interval as KB/s (plan WPR.7)
+    double rateEvery = 0.0;  // > 0: every this many seconds, the view bytes of that interval as KB/s (plan WPR.7)
     double orderAt = -1.0;
     // > 0: after the first order, another every this many seconds, each a short move beside the unit (so it stays
     // out of the fight), with the latency figures of all of them summed up at the end.
@@ -505,6 +506,8 @@ namespace
 
       } else if (name == "--leave-at") {
         out.leaveAt = Argument(value);
+      } else if (name == "--end-game-at") {
+        out.endGameAt = Argument(value);
       } else if (name == "--save-ask-at") {
         out.saveAskAt = Argument(value);
       } else if (name == "--save-answer") {
@@ -1460,7 +1463,7 @@ int main(
       "usage: scfa_server_probe --server <ip:port> --uid <n> --token <t> [--seconds <s>] [--no-load] [--pause-at <s> "
       "[--pause-every <s>]] [--resume-at <s>] [--forge-at <s>] [--vanish-at <s> [--vanish-for <s>]] [--reconnect <s>] "
       "[--link-thread] [--no-congestion-control] "
-      "[--leave-at <s>] [--save-ask-at <s>] [--save-answer yes|no] "
+      "[--leave-at <s>] [--end-game-at <s>] [--save-ask-at <s>] [--save-answer yes|no] "
       "[--rate-every <s>] [--order-at <s> [--order-every <s>]] [--attack-blip-at <s>] [--forge-id-at <s>] "
       "[--attack-hidden-at <s> --hidden-id <id>] [--fuzz-at <s> [--fuzz-count <n>]] [--flood-at <s>] "
       "[--break-alliance-at <s> --break-with <army>] [--save-views <file>] [--no-view-compression] [--damage-at <s>] "
@@ -2713,6 +2716,12 @@ int main(
       const std::vector<std::uint8_t> ask = scfa::remote::EncodeSaveVoteAsk();
       (void)link.SendReliable(ask.data(), ask.size());
       std::println("probe {}: {:.1f} s: asked for a save vote", options.uid, elapsed);
+    }
+    if (Due(options.endGameAt, elapsed)) {
+      // The menu's End Game (`SessionEndGame`): the server sends the score history, then lets this seat go.
+      const auto kind = static_cast<std::uint8_t>(ESeatMessage::EndingGame);
+      (void)link.SendReliable(&kind, 1u);
+      std::println("probe {}: {:.1f} s: ended the game", options.uid, elapsed);
     }
     if (Due(options.leaveAt, elapsed)) {
       const auto kind = static_cast<std::uint8_t>(ESeatMessage::Leaving);

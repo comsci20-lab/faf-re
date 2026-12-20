@@ -1,4 +1,4 @@
--- Updated UI visuals (Options > Interface): FAF's input dialog in a game (a unit's new name, a marker's name) as the
+-- Remastered UI look (Options > Interface): FAF's input dialog in a game (a unit's new name, a marker's name) as the
 -- design draws it (social.js inputDialog()): the title, the field with the words, how to leave it, Cancel and Ok. As
 -- FAF's: Enter or Ok gives the words (an `onOk` that returns true keeps it open), Esc, Cancel or a click outside
 -- leaves it.

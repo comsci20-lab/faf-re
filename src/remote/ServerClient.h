@@ -7,6 +7,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <string>
+#include <vector>
 
 #include "moho/net/CClientBase.h"
 #include "moho/net/ECmdStreamOp.h"
@@ -58,6 +60,19 @@ namespace scfa::remote
     {
       return 0.0f;
     }
+
+    /**
+     * Before the game starts: the seats of the players who are in take slot `index[i]` and source `sourceId[i]` under
+     * `name[i]`, as a launch built for them alone numbers them. The seats change places among themselves only.
+     */
+    struct SReseat
+    {
+      CServerClient* seat = nullptr;
+      std::int32_t index = -1;
+      std::uint32_t sourceId = 0;
+      std::string name;
+    };
+    static void Reseat(moho::CClientManagerImpl& manager, const std::vector<SReseat>& seats);
 
     /** What the server's side sends to every client: a beat is queued here too, an ack noted, the rest isn't for a
      * seat. */

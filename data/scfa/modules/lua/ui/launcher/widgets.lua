@@ -5,13 +5,191 @@ local UIUtil = import('/lua/ui/uiutil.lua')
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local Bitmap = import('/lua/maui/bitmap.lua').Bitmap
 local Group = import('/lua/maui/group.lua').Group
+local LazyVar = import('/lua/lazyvar.lua')
 local Prefs = import('/lua/user/prefs.lua')
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
+local Anim = import('/scfa/modules/lua/ui/launcher/anim.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
 
+local function NewLazyVar(initial)
+    if LazyVar and LazyVar.Create then
+        return LazyVar.Create(initial)
+    end
+    return nil
+end
+
 -- ModIcon's answer per mod table (false for none): a list asks again on every paint, and each answer is a disk lookup.
 local modIcons = setmetatable({}, { __mode = 'k' })
+
+--- A clipped list's moving inner container: binds to `viewport` edges and shifts by `px` pixels upward without
+--- dirtying LazyVars when `px` has not changed.
+function ScrollContent(viewport)
+    local content = Group(viewport)
+    content:DisableHitTest()
+    content.Left:Set(viewport.Left)
+    content.Right:Set(viewport.Right)
+    content.Top:Set(viewport.Top)
+    content.Bottom:Set(viewport.Bottom)
+    Theme.SizeFromEdges(content)
+    local lastPx = 0
+    local shiftVar = NewLazyVar(0)
+    if shiftVar then
+        content.Top:Set(function() return viewport.Top() - shiftVar() end)
+    end
+    function content:SetShift(px)
+        px = math.floor((px or 0) + 0.5)
+        if px == lastPx then
+            return false
+        end
+        lastPx = px
+        if shiftVar then
+            shiftVar:Set(px)
+        elseif px == 0 then
+            self.Top:Set(viewport.Top)
+        else
+            self.Top:Set(function() return viewport.Top() - px end)
+        end
+        return true
+    end
+    function content:StopOnDestroy(scroller)
+        local prevDestroy = self.OnDestroy
+        self.OnDestroy = function(self)
+            scroller:Stop()
+            if prevDestroy then
+                prevDestroy(self)
+            end
+        end
+    end
+    return content
+end
+
+--- Shared fractional row-scrolling controller for virtualized 1-based row lists.
+--- Keeps `owner.top`, `owner.paintedTop`, and `owner.scrollOffset` synchronized with `content:SetShift`.
+function RowScroller(owner, content, opts)
+    owner.top = owner.top or 1
+    owner.paintedTop = owner.paintedTop or owner.top
+    owner.scrollOffset = owner.scrollOffset or math.max(0, owner.top - 1)
+    local wheelStep = opts.wheelStep or 2.5
+
+    local function MaxOffset()
+        return math.max(0, (opts.total() or 0) - (opts.exactShown() or 1))
+    end
+
+    local function PitchPx()
+        return math.max(1, opts.pitch())
+    end
+
+    local function ApplyShift(offset, first)
+        local subPx = math.floor((offset - (first - 1)) * PitchPx() + 0.5)
+        content:SetShift(subPx)
+    end
+
+    local function UpdateMark()
+        local mark = opts.mark and opts.mark() or owner.mark
+        if mark then
+            mark:Update()
+        end
+    end
+
+    local scroller = Anim.SmoothScroll(owner, function(offset)
+        owner.scrollOffset = offset
+        local first = math.floor(offset) + 1
+        ApplyShift(offset, first)
+        if first ~= owner.top then
+            owner.top = first
+            opts.paint(true)
+        else
+            UpdateMark()
+        end
+    end, { speed = opts.speed, epsilon = opts.epsilon or 0.004 })
+    content:StopOnDestroy(scroller)
+
+    local rowScroller = { scroller = scroller }
+
+    local function CommitCurrent()
+        local offset = scroller:Current()
+        owner.scrollOffset = offset
+        local top = math.floor(offset) + 1
+        owner.top = top
+        owner.paintedTop = top
+        ApplyShift(offset, top)
+    end
+
+    function rowScroller:SyncPaint(fromScroller)
+        scroller:SetMax(MaxOffset(), true)
+        if not fromScroller and owner.top ~= owner.paintedTop then
+            scroller:Sync((owner.top or 1) - 1)
+        end
+        CommitCurrent()
+    end
+
+    function rowScroller:SyncTo(first)
+        scroller:SetMax(MaxOffset(), true)
+        scroller:Sync((first or 1) - 1)
+        CommitCurrent()
+    end
+
+    function rowScroller:Scrolled()
+        return (owner.scrollOffset or (owner.top - 1)) + 1, opts.exactShown() or 1, opts.total() or 0
+    end
+
+    function rowScroller:Jump(first)
+        scroller:SetMax(MaxOffset(), true)
+        scroller:Jump((first or 1) - 1)
+    end
+
+    function rowScroller:ScrollBy(delta)
+        scroller:SetMax(MaxOffset(), true)
+        scroller:ScrollBy(delta)
+    end
+
+    function rowScroller:Wheel(event, step)
+        local notches = Theme.WheelNotches(event)
+        if notches == 0 then
+            return
+        end
+        self:ScrollBy(notches * (step or wheelStep))
+    end
+
+    function rowScroller:Stop()
+        scroller:Stop()
+    end
+
+    return rowScroller
+end
+
+--- Lays `lines` (each with a `height`) out top to bottom: sets every `line.y` and returns the total height.
+function StackLines(lines)
+    local total = 0
+    for _, line in lines do
+        line.y = total
+        total = total + line.height
+    end
+    return total
+end
+
+--- The first and last of `lines` (laid out by StackLines) that overlap `[from, from + size)`; 0, -1 when none.
+function VisibleLines(lines, from, size)
+    local count = table.getn(lines)
+    local lo, hi = 1, count + 1
+    while lo < hi do
+        local mid = math.floor((lo + hi) / 2)
+        if lines[mid].y + lines[mid].height > from then
+            hi = mid
+        else
+            lo = mid + 1
+        end
+    end
+    if lo > count or lines[lo].y >= from + size then
+        return 0, -1
+    end
+    local last = lo
+    while last < count and lines[last + 1].y < from + size do
+        last = last + 1
+    end
+    return lo, last
+end
 
 --- A mod's picture: its mod_info icon when the file exists, else icon.png in its folder, else nil.
 function ModIcon(mod)
@@ -501,12 +679,65 @@ function TextView(parent)
             end
         end
         self.lines = lines
+        self.totalHeight = StackLines(lines)
+        self.paintedFirst = nil
+        self.paintedLast = nil
+    end
+    view:SetClip(true)
+    local offsetAnchor = ScrollContent(view)
+    view.scrollY = 0
+    view.paintedTop = 1
+    view.paintedFirst = nil
+    view.paintedLast = nil
+    local docScroller = Anim.SmoothScroll(view, function(y)
+        view.scrollY = y
+        offsetAnchor:SetShift(y)
+        local width = view.Right() - view.Left() - Scale(14)
+        local height = math.max(0, view.Bottom() - view.Top())
+        local firstLine, lastLine = VisibleLines(view.lines or {}, y, height)
+        if view.wrappedFor == width and firstLine == view.paintedFirst and lastLine == view.paintedLast then
+            if firstLine > 0 then
+                view.top = firstLine
+                view.paintedTop = firstLine
+            end
+            if view.mark then
+                view.mark:Update()
+            end
+            return
+        end
+        view:Paint(true)
+    end, { epsilon = 0.35 })
+    offsetAnchor:StopOnDestroy(docScroller)
+    local function MaxScroll()
+        return math.max(0, (view.totalHeight or 0) - math.max(0, view.Bottom() - view.Top()))
+    end
+    function view:ResetScroll()
+        self.top = 1
+        self.paintedTop = 1
+        self.paintedFirst = nil
+        self.paintedLast = nil
+        self.scrollY = 0
+        offsetAnchor:SetShift(0)
+        docScroller:Sync(0)
     end
     function view:SetBlocks(blocks)
         self.blocks = blocks or {}
-        self.top = 1
+        self:ResetScroll()
         self.wrappedFor = -1
         self:Paint()
+    end
+    --- At the document's end (within a pixel), where a chat that follows its newest lines stays.
+    function view:AtEnd()
+        return (self.scrollY or 0) >= MaxScroll() - 1
+    end
+    --- Shows the document's end at once: its last line whole at the bottom, not only the top of a line near it.
+    function view:ScrollToEnd()
+        if self.wrappedFor ~= self.Right() - self.Left() - Scale(14) then
+            self:Wrap()
+        end
+        docScroller:SetMax(MaxScroll(), true)
+        docScroller:Sync(MaxScroll())
+        self:Paint(true)
     end
     local function Row(index)
         local row = view.rows[index]
@@ -657,7 +888,7 @@ function TextView(parent)
         local indent = line.indent or 0
         head.back.Left:Set(function() return view.Left() + indent end)
         head.back.Right:Set(function() return view.Right() - Scale(14) end)
-        head.back.Top:Set(function() return view.Top() + top + Scale(4) end)
+        head.back.Top:Set(function() return offsetAnchor.Top() + top + Scale(4) end)
         head.back.Height:Set(Scale(kHeadHeight + count * kStatHeight + (count > 0 and 10 or 0)))
         head.back.Width:Set(function() return head.back.Right() - head.back.Left() end)
         if data.icon and head.shownIcon ~= data.icon then
@@ -700,36 +931,41 @@ function TextView(parent)
             view.statRows[index] = row
         end
         local indent = line.indent or 0
-        PlaceStat(row, line.stat, function() return view.Left() + indent end, function() return view.Top() + top end)
+        PlaceStat(row, line.stat, function() return view.Left() + indent end, function() return offsetAnchor.Top() + top end)
     end
     local function HideStat(index)
         if view.statRows[index] then
             HideStatPieces(view.statRows[index])
         end
     end
-    function view:Paint()
+    function view:Paint(fromScroller)
         if self.wrappedFor ~= self.Right() - self.Left() - Scale(14) then
             self:Wrap()
         end
-        local y = 0
-        local height = self.Bottom() - self.Top()
+        local height = math.max(0, self.Bottom() - self.Top())
+        docScroller:SetMax(MaxScroll(), true)
+        if not fromScroller and self.top ~= self.paintedTop then
+            -- A first line past the last one scrolls to the end, not back to the top.
+            local line = self.lines[math.min(self.top, table.getn(self.lines))]
+            docScroller:Sync(line and line.y or 0)
+        end
+        local scrollY = docScroller:Current()
+        self.scrollY = scrollY
+        offsetAnchor:SetShift(scrollY)
+        local firstShownLine, lastShownLine = VisibleLines(self.lines, scrollY, height)
         local used = 0
-        local index = self.top
-        while index <= table.getn(self.lines) do
+        for index = firstShownLine, lastShownLine do
             local line = self.lines[index]
-            if y + line.height > height then
-                break
-            end
+            local top = line.y
             used = used + 1
             local row = Row(used)
-            local top = y
             for style, text in row do
                 if style ~= 'dot' then
                     if style == line.style then
                         Theme.SetText(text, line.text)
                         local indent = line.indent or 0
                         text.Left:Set(function() return view.Left() + indent end)
-                        text.Top:Set(function() return view.Top() + top end)
+                        text.Top:Set(function() return offsetAnchor.Top() + top end)
                         Theme.SetVisible(text, true)
                     else
                         Theme.SetVisible(text, false)
@@ -753,7 +989,7 @@ function TextView(parent)
                     local cell = pool[i]
                     local left = (line.indent or 0) + Scale((i - 1) * kUnitCell)
                     cell.frame.Left:Set(function() return view.Left() + left end)
-                    cell.frame.Top:Set(function() return view.Top() + top + Scale(2) end)
+                    cell.frame.Top:Set(function() return offsetAnchor.Top() + top + Scale(2) end)
                     if cell.shownIcon ~= unit.icon then
                         cell.shownIcon = unit.icon
                         cell.icon:SetTexture(unit.icon)
@@ -777,10 +1013,8 @@ function TextView(parent)
             if line.mark then
                 local markAt = line.markAt or Scale(4)
                 row.dot.Left:Set(function() return view.Left() + markAt end)
-                row.dot.Top:Set(function() return view.Top() + top end)
+                row.dot.Top:Set(function() return offsetAnchor.Top() + top end)
             end
-            y = y + line.height
-            index = index + 1
         end
         for i = used + 1, table.getn(self.rows) do
             for _, text in self.rows[i] do
@@ -790,21 +1024,33 @@ function TextView(parent)
             HideHead(i)
             HideStat(i)
         end
+        self.top = firstShownLine > 0 and firstShownLine or 1
+        self.paintedTop = self.top
+        self.paintedFirst = firstShownLine
+        self.paintedLast = lastShownLine
         self.shownLines = used
         if self.mark then
             self.mark:Update()
         end
     end
+    -- The scroll bar counts in pixels: position, view height, document height.
     function view:Scrolled()
-        return self.top, self.shownLines or 0, table.getn(self.lines)
+        local height = math.max(1, self.Bottom() - self.Top())
+        return (self.scrollY or 0) + 1, height, math.max(height, self.totalHeight or 0)
+    end
+    function view:ScrollToFloat(first)
+        docScroller:SetMax(MaxScroll(), true)
+        docScroller:Jump((first or 1) - 1)
+    end
+    function view:ScrollWheel(event)
+        docScroller:SetMax(MaxScroll(), true)
+        docScroller:ScrollBy(Theme.WheelNotches(event) * Scale(84))
     end
     view.mark = ScrollMark(view, view)
     -- Groups take no events: the wheel goes to a transparent area over the text.
     Theme.HitArea(view, function(self, event)
         if event.Type == 'WheelRotation' then
-            local step = event.WheelRotation > 0 and -3 or 3
-            view.top = math.max(1, math.min(view.top + step, math.max(1, table.getn(view.lines) - (view.shownLines or 1) + 1)))
-            view:Paint()
+            view:ScrollWheel(event)
             return true
         end
         return false
@@ -1201,13 +1447,19 @@ function ScrollMark(area, list)
     end
     -- The first row for the thumb's top at `y` (screen pixels).
     local function FirstAt(y)
-        local _, last = Range()
+        local _, shown, total = list:Scrolled()
+        local last = math.max(1, total - shown + 1)
         local room = math.max(1, track.Height() - mark.size)
         local share = math.max(0, math.min(1, (y - track.Top()) / room))
-        return math.max(1, math.min(last, math.floor(share * (last - 1) + 1.5)))
+        if list.ScrollToFloat then
+            return 1 + share * (last - 1)
+        end
+        return math.max(1, math.min(math.floor(last), math.floor(share * (last - 1) + 1.5)))
     end
     local function ScrollTo(first)
-        if list.ScrollTo then
+        if list.ScrollToFloat then
+            list:ScrollToFloat(first)
+        elseif list.ScrollTo then
             list:ScrollTo(first)
         elseif first ~= list.top then
             list.top = first
@@ -1238,10 +1490,19 @@ function ScrollMark(area, list)
         if not scrolls then
             return false
         end
-        if event.Type == 'WheelRotation' and list.ScrollTo then
-            local first = list:Scrolled()
-            list:ScrollTo(first + (event.WheelRotation > 0 and -3 or 3))
-            return true
+        if event.Type == 'WheelRotation' then
+            if list.ScrollWheel then
+                list:ScrollWheel(event)
+                return true
+            elseif list.ScrollToFloat then
+                local notches = Theme.WheelNotches(event)
+                list:ScrollToFloat(list:Scrolled() + notches * 3)
+                return true
+            elseif list.ScrollTo then
+                local first = list:Scrolled()
+                list:ScrollTo(first + (event.WheelRotation > 0 and -3 or 3))
+                return true
+            end
         elseif event.Type == 'MouseEnter' then
             over = true
             Style()
@@ -1262,6 +1523,7 @@ function ScrollMark(area, list)
             end
             dragging = true
             Style()
+            Anim.Boost(mark, true)
             local Dragger = import('/lua/maui/dragger.lua').Dragger
             local drag = Dragger()
             drag.OnMove = function(dragSelf, x, moveY)
@@ -1270,12 +1532,14 @@ function ScrollMark(area, list)
             drag.OnRelease = function(dragSelf, x, upY)
                 dragging = false
                 mark.drag = nil
+                Anim.Boost(mark, false)
                 Style()
                 dragSelf:Destroy()
             end
             drag.OnCancel = function(dragSelf)
                 dragging = false
                 mark.drag = nil
+                Anim.Boost(mark, false)
                 Style()
                 dragSelf:Destroy()
             end
@@ -1285,8 +1549,21 @@ function ScrollMark(area, list)
         end
         return false
     end
+    hit.OnDestroy = function(self)
+        Anim.Boost(mark, false)
+        if mark.drag then
+            local drag = mark.drag
+            mark.drag = nil
+            drag:Destroy()
+        end
+    end
     mark.hit = hit
 
+    local lastTop, lastSize, lastHeight
+    local thumbTopVar = NewLazyVar(0)
+    if thumbTopVar then
+        thumb.Top:Set(function() return track.Top() + thumbTopVar() end)
+    end
     mark.Update = function(self)
         local first, shown, total = list:Scrolled()
         local visible = total > shown
@@ -1296,10 +1573,20 @@ function ScrollMark(area, list)
         if visible then
             local height = track.Height()
             local size = math.max(Scale(16), math.floor(height * shown / total))
-            local top = math.floor((height - size) * (first - 1) / math.max(1, total - shown))
+            local span = math.max(0.0001, total - shown)
+            local top = math.floor((height - size) * math.max(0, math.min(1, (first - 1) / span)) + 0.5)
             self.size = size
-            thumb.Top:Set(function() return track.Top() + top end)
-            thumb.Height:Set(size)
+            if top ~= lastTop or size ~= lastSize or height ~= lastHeight then
+                lastTop, lastSize, lastHeight = top, size, height
+                if thumbTopVar then
+                    thumbTopVar:Set(top)
+                else
+                    thumb.Top:Set(function() return track.Top() + top end)
+                end
+                thumb.Height:Set(size)
+            end
+        else
+            lastTop, lastSize, lastHeight = nil, nil, nil
         end
     end
     return mark
@@ -1485,7 +1772,10 @@ function VirtualList(parent, columns, onPick, opts)
     body.Right:Set(function() return list.Right() - Scale(10) end)
     body.Top:Set(function() return header.Bottom() + Scale(4) end)
     body.Bottom:Set(list.Bottom)
+    body:SetClip(true)
+    local content = ScrollContent(body)
     list.body = body
+    list.content = content
     list.header = header
 
     -- The columns' places for a width: each its share, but never narrower than its title (the first, widest one gives
@@ -1564,6 +1854,7 @@ function VirtualList(parent, columns, onPick, opts)
         titles[index] = title
     end
     local sortPaints = {}
+    local rowScroller
     for index, column in columns do
         local title = titles[index]
         LayoutHelpers.AtVerticalCenterIn(title, header)
@@ -1571,8 +1862,7 @@ function VirtualList(parent, columns, onPick, opts)
         if sortable and column.sort ~= false then
             table.insert(sortPaints, SortTitle(header, title, column[1], Edge(index, body, false),
                 Edge(index, body, true), list.sort, function()
-                    list.top = 1
-                    list:Arrange()
+                    rowScroller:SyncTo(1)
                     list:Paint()
                 end))
         else
@@ -1590,11 +1880,37 @@ function VirtualList(parent, columns, onPick, opts)
         return math.max(1, math.floor(body.Height() / Scale(rowHeight)))
     end
 
+    local function ExactShown()
+        return math.max(1, body.Height() / math.max(1, Scale(rowHeight)))
+    end
+
+    local function PaintRowColor(row)
+        if not row or not row.item then
+            if row then
+                row:SetSolidColor(C.clear)
+            end
+            return
+        end
+        local selected = row.item.key == list.selectedKey
+        row:SetSolidColor(selected and C.selected or (list.hoverRow == row and C.raised or C.clear))
+    end
+
+    local function UpdateHover()
+        if opts.onHover then
+            local item = list.hoverRow and list.hoverRow.item or nil
+            local key = item and item.key or nil
+            if key ~= list.hoverKey then
+                list.hoverKey = key
+                opts.onHover(item, item and list.hoverRow or nil)
+            end
+        end
+    end
+
     local function MakeRow(index)
-        local row = Theme.Rect(body, C.clear)
-        row.Left:Set(body.Left)
-        row.Right:Set(body.Right)
-        row.Top:Set(function() return body.Top() + (index - 1) * Scale(rowHeight) end)
+        local row = Theme.Rect(content, C.clear)
+        row.Left:Set(content.Left)
+        row.Right:Set(content.Right)
+        row.Top:Set(function() return content.Top() + (index - 1) * Scale(rowHeight) end)
         LayoutHelpers.SetHeight(row, rowHeight)
         row.Width:Set(function() return row.Right() - row.Left() end)
         row.cells = {}
@@ -1631,23 +1947,29 @@ function VirtualList(parent, columns, onPick, opts)
         end
         row.HandleEvent = function(self, event)
             if event.Type == 'WheelRotation' then
-                list:ScrollLines(nil, event.WheelRotation > 0 and -3 or 3)
+                list:ScrollWheel(event)
                 return true
             end
             -- A row the mouse leaves after its item went (a game that closed) still stops being the one under it.
             if event.Type == 'MouseExit' then
                 if list.hoverRow == self then
                     list.hoverRow = false
+                    PaintRowColor(self)
+                    UpdateHover()
                 end
-                list:Paint()
                 return false
             end
             if not self.item then
                 return false
             end
             if event.Type == 'MouseEnter' then
+                local prevHover = list.hoverRow
                 list.hoverRow = self
-                list:Paint()
+                if prevHover and prevHover ~= self then
+                    PaintRowColor(prevHover)
+                end
+                PaintRowColor(self)
+                UpdateHover()
             elseif event.Type == 'ButtonPress' or event.Type == 'ButtonDClick' then
                 local context = event.Modifiers.Right and opts.onContext
                 if not event.Modifiers.Left and not context then return false end
@@ -1664,7 +1986,7 @@ function VirtualList(parent, columns, onPick, opts)
     end
 
     function list:EnsureRows()
-        local wanted = VisibleCount()
+        local wanted = VisibleCount() + 2
         if table.getn(self.rows) == wanted then
             return
         end
@@ -1722,14 +2044,20 @@ function VirtualList(parent, columns, onPick, opts)
         return nil
     end
 
+    rowScroller = RowScroller(list, content, {
+        exactShown = ExactShown,
+        total = function() return table.getn(list.items) end,
+        pitch = function() return Scale(rowHeight) end,
+        paint = function(fromScroller) list:Paint(fromScroller) end,
+    })
+
     function list:SetItems(items)
         -- New content fades in row by row; the same list painted again (a refresh) doesn't.
         local fresh = items ~= self.items and table.getn(items) > 0 and table.getn(self.items or {}) == 0
         self.items = items
-        self.top = math.min(self.top, math.max(1, table.getn(items) - VisibleCount() + 1))
         self:Paint()
         if fresh then
-            import('/scfa/modules/lua/ui/launcher/anim.lua').RowsIn(self.rows, 14)
+            Anim.RowsIn(self.rows, 14)
         end
     end
 
@@ -1743,12 +2071,13 @@ function VirtualList(parent, columns, onPick, opts)
     end
 
     function list:Scrolled()
-        return self.top, VisibleCount(), table.getn(self.items)
+        return rowScroller:Scrolled()
     end
 
-    function list:Paint()
+    function list:Paint(fromScroller)
         self:EnsureRows()
         self:Arrange()
+        rowScroller:SyncPaint(fromScroller)
         for _, paint in sortPaints do
             paint()
         end
@@ -1817,19 +2146,28 @@ function VirtualList(parent, columns, onPick, opts)
     end
 
     function list:ScrollLines(axis, delta)
-        self:ScrollSetTop(axis, self.top + math.floor(delta))
+        rowScroller:ScrollBy(delta)
+    end
+
+    function list:ScrollWheel(event)
+        rowScroller:Wheel(event)
+    end
+
+    function list:ScrollToFloat(first)
+        rowScroller:Jump(first)
     end
 
     function list:ScrollSetTop(axis, top)
-        local maxTop = math.max(1, table.getn(self.items) - VisibleCount() + 1)
-        top = math.max(1, math.min(math.floor(top), maxTop))
-        if top ~= self.top then
-            self.top = top
-            self:Paint()
-        end
+        rowScroller:Jump(math.floor(top or 1))
+    end
+    function list:ResetScroll()
+        rowScroller:SyncTo(1)
     end
 
     list.mark = ScrollMark(body, list)
+    Theme.WheelArea(body, function(_, _, event)
+        list:ScrollWheel(event)
+    end)
     return list
 end
 
@@ -1837,25 +2175,82 @@ end
 --- takes the rows along, and in a low window a scroll bar, beside which the cards grow to fill the area.
 function CardList(area, view)
     local low = Theme.Low()
-    local cards = { shown = 1, total = 0 }
+    area:SetClip(true)
+    local offsetAnchor = ScrollContent(area)
+    local cards = { shown = 1, total = 0, exactShown = 1, down = 1, rowPitchPx = 1, scrollOffset = 0,
+        syncedTop = view.top or 0, offsetTop = offsetAnchor.Top }
+    local mark
+    local scroller = Anim.SmoothScroll(cards, function(offset)
+        cards.scrollOffset = offset
+        local firstRow = math.floor(offset)
+        local subPx = math.floor((offset - firstRow) * math.max(1, cards.rowPitchPx) + 0.5)
+        offsetAnchor:SetShift(subPx)
+        if firstRow ~= view.top then
+            view.top = firstRow
+            cards.syncedTop = firstRow
+            view:Paint()
+        elseif mark then
+            mark:Update()
+        end
+    end, { epsilon = 0.004 })
+    offsetAnchor:StopOnDestroy(scroller)
     function cards:Scrolled()
-        return view.top + 1, self.shown, self.total
+        return self.scrollOffset + 1, self.exactShown or self.shown, self.total
     end
     function cards:ScrollTo(first)
-        view.top = math.max(0, first - 1)
-        view:Paint()
+        scroller:SetMax(math.max(0, self.total - (self.exactShown or self.shown)), true)
+        scroller:Jump((first or 1) - 1)
     end
-    Theme.WheelArea(area, function(up)
-        cards:ScrollTo(view.top + 1 + (up and -1 or 1))
+    function cards:ScrollToFloat(first)
+        scroller:SetMax(math.max(0, self.total - (self.exactShown or self.shown)), true)
+        scroller:Jump((first or 1) - 1)
+    end
+    function cards:Reset()
+        view.top = 0
+        self.syncedTop = 0
+        self.scrollOffset = 0
+        scroller:Sync(0)
+        offsetAnchor:SetShift(0)
+        if mark then
+            mark:Update()
+        end
+    end
+    view.ResetScroll = function()
+        cards:Reset()
+    end
+    function cards:Wheel(event)
+        local notches = Theme.WheelNotches(event)
+        if notches == 0 then
+            return
+        end
+        scroller:SetMax(math.max(0, self.total - (self.exactShown or self.shown)), true)
+        scroller:ScrollBy(notches * 0.65)
+    end
+    cards.ScrollWheel = cards.Wheel
+    Theme.WheelArea(area, function(_, _, event)
+        cards:Wheel(event)
     end)
-    local mark = low and ScrollMark(area, cards) or nil
+    mark = low and ScrollMark(area, cards) or nil
     if not mark then
         FollowFinger(area, cards, function(first) cards:ScrollTo(first) end)
     end
     --- The area shows `shown` rows of `total`.
-    function cards:Rows(shown, total)
+    function cards:Rows(shown, total, exactShown, rowPitchPx)
         self.shown, self.total = shown, total
-        view.top = math.max(0, math.min(view.top, total - shown))
+        self.exactShown = exactShown or shown
+        if rowPitchPx then
+            self.rowPitchPx = rowPitchPx
+        end
+        local maxOffset = math.max(0, total - self.exactShown)
+        scroller:SetMax(maxOffset, true)
+        if (view.top or 0) ~= self.syncedTop then
+            scroller:Sync(view.top or 0)
+        end
+        self.scrollOffset = scroller:Current()
+        view.top = math.floor(self.scrollOffset)
+        self.syncedTop = view.top
+        local subPx = math.floor((self.scrollOffset - view.top) * math.max(1, self.rowPitchPx) + 0.5)
+        offsetAnchor:SetShift(subPx)
         if mark then
             mark:Update()
         end
@@ -1870,11 +2265,14 @@ function CardList(area, view)
         if low then
             across, down = math.floor(wide / perRow), math.floor(high / rows)
         end
-        self:Rows(rows, math.ceil(count / perRow))
-        return view.top * perRow, perRow * rows, function(card, i)
+        local exactRows = math.max(1, high / math.max(1, down))
+        self:Rows(rows, math.ceil(count / perRow), exactRows, down)
+        local firstRow = math.floor(self.scrollOffset)
+        local allocRows = math.max(rows + 1, math.ceil(exactRows) + 1)
+        return firstRow * perRow, perRow * allocRows, function(card, i)
             local slot = i - 1
             card.Left:Set(function() return area.Left() + math.mod(slot, perRow) * across end)
-            card.Top:Set(function() return area.Top() + math.floor(slot / perRow) * down end)
+            card.Top:Set(function() return offsetAnchor.Top() + math.floor(slot / perRow) * down end)
             if low then
                 card.Width:Set(across - between)
                 card.Height:Set(down - between)
@@ -1918,21 +2316,36 @@ function Dropdown(anchor, items, onPick, opts)
         end
         return below
     end)
-    local list = { top = 1 }
+    local viewport = Group(panel)
+    viewport:DisableHitTest()
+    viewport.Left:Set(function() return panel.Left() + 1 end)
+    viewport.Right:Set(function() return panel.Right() - 1 end)
+    viewport.Top:Set(function() return panel.Top() + Scale(4) end)
+    viewport.Bottom:Set(function() return panel.Bottom() - Scale(4) end)
+    Theme.SizeFromEdges(viewport)
+    viewport:SetClip(true)
+    local content = ScrollContent(viewport)
+    local list = { top = 1, paintedTop = 1, scrollOffset = 0 }
     local rows = {}
     table.insert(covers, catcher)
+    local rowScroller
     local function Close()
+        if rowScroller then
+            rowScroller:Stop()
+        end
         if not IsDestroyed(catcher) then
             catcher:Destroy()
         end
     end
     function list:Scrolled()
-        return self.top, shown, count
+        return rowScroller:Scrolled()
     end
-    function list:Paint()
+    function list:Paint(fromScroller)
+        rowScroller:SyncPaint(fromScroller)
         for i, row in rows do
             local item = items[self.top + i - 1]
             row.item = item
+            Theme.SetVisible(row, item ~= nil)
             Theme.SetText(row.label, item and item[1] or '')
             Theme.SetColor(row.label, item and (item.color or item[3]) or C.text)
             if row.icon then
@@ -1953,13 +2366,28 @@ function Dropdown(anchor, items, onPick, opts)
         end
         self.mark:Update()
     end
-    for loopRow = 1, shown do
+    rowScroller = RowScroller(list, content, {
+        exactShown = function() return shown end,
+        total = function() return count end,
+        pitch = function() return Scale(rowHeight) end,
+        paint = function(fromScroller) list:Paint(fromScroller) end,
+        wheelStep = 2.0,
+        speed = 18,
+    })
+    function list:ScrollToFloat(first)
+        rowScroller:Jump(first)
+    end
+    function list:ScrollWheel(event)
+        rowScroller:Wheel(event)
+    end
+    local rowSlots = count > shown and (shown + 1) or shown
+    for loopRow = 1, rowSlots do
         -- Lua 5.0 keeps one loop variable for every pass: a closure needs its own copy.
         local i = loopRow
-        local row = Theme.Rect(panel, C.clear)
-        row.Left:Set(function() return panel.Left() + 1 end)
-        row.Right:Set(function() return panel.Right() - 1 end)
-        row.Top:Set(function() return panel.Top() + Scale(4) + (i - 1) * Scale(rowHeight) end)
+        local row = Theme.Rect(content, C.clear)
+        row.Left:Set(content.Left)
+        row.Right:Set(content.Right)
+        row.Top:Set(function() return content.Top() + (i - 1) * Scale(rowHeight) end)
         row.Height:Set(Scale(rowHeight))
         row.Width:Set(function() return row.Right() - row.Left() end)
         row.Depth:Set(function() return panel.Depth() + 2 end)
@@ -1989,8 +2417,7 @@ function Dropdown(anchor, items, onPick, opts)
         row.label.Depth:Set(function() return row.Depth() + 1 end)
         row.HandleEvent = function(self, event)
             if event.Type == 'WheelRotation' then
-                list.top = math.max(1, math.min(list.top + (event.WheelRotation > 0 and -1 or 1), count - shown + 1))
-                list:Paint()
+                list:ScrollWheel(event)
                 return true
             elseif event.Type == 'MouseEnter' then
                 self:SetSolidColor(C.raised)

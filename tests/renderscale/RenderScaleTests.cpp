@@ -720,6 +720,11 @@ TEST(
   EXPECT_FLOAT_EQ(REN_BackdropFrameLimitFor(true, 20.0f, 30.0f), 20.0f); // a lower limit of the player's stays
   EXPECT_FLOAT_EQ(REN_BackdropFrameLimitFor(true, 60.0f, 0.0f), 60.0f);  // ren_BackdropFps 0: no backdrop limit
   EXPECT_FLOAT_EQ(REN_BackdropFrameLimitFor(true, 60.0f, std::numeric_limits<float>::quiet_NaN()), 60.0f);
+  // Active launcher UI motion/scroll lifts the backdrop cap while keeping the player's own limit.
+  EXPECT_FLOAT_EQ(REN_BackdropFrameLimitFor(true, 0.0f, 30.0f, true), 0.0f);
+  EXPECT_FLOAT_EQ(REN_BackdropFrameLimitFor(true, 144.0f, 30.0f, true), 144.0f);
+  EXPECT_FLOAT_EQ(REN_BackdropFrameLimitFor(false, 0.0f, 0.0f, true), 0.0f);
+  EXPECT_FLOAT_EQ(REN_BackdropFrameLimitFor(false, 144.0f, 0.0f, true), 144.0f);
 
   EXPECT_FLOAT_EQ(REN_BackdropScaleFor(false, 1.0f, 0.5f), 1.0f);
   EXPECT_FLOAT_EQ(REN_BackdropScaleFor(true, 1.0f, 0.5f), 0.5f);

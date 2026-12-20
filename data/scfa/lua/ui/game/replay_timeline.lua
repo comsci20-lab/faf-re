@@ -8,8 +8,8 @@ do
     local function Ours()
         return import('/scfa/modules/lua/ui/game/replay_timeline.lua')
     end
-    function Create()
-        return Ours().Create()
+    function Create(keepMoments)
+        return Ours().Create(keepMoments)
     end
     function Toggle()
         return Ours().Toggle()
@@ -25,5 +25,12 @@ do
     end
     function Seek(tick)
         return Ours().Seek(tick)
+    end
+    -- FAF's copy of the bar has these too since it carries the engine's bar (issue #712)
+    function ShowEvents(open, graph)
+        return Ours().ShowEvents(open, graph)
+    end
+    function ViewState()
+        return Ours().ViewState()
     end
 end

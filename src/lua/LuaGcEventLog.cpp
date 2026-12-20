@@ -119,6 +119,21 @@ void lua::GcEventLogCountRealloc(
   }
 }
 
+namespace
+{
+  std::atomic<std::uint64_t> gSimCollections{0};
+} // namespace
+
+void lua::GcCountSimCollection() noexcept
+{
+  gSimCollections.fetch_add(1u, std::memory_order_relaxed);
+}
+
+std::uint64_t lua::GcSimCollections() noexcept
+{
+  return gSimCollections.load(std::memory_order_relaxed);
+}
+
 void lua::GcEventLogCollection(
   const global_State* const globalState,
   const std::size_t nblocks,

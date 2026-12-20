@@ -83,7 +83,11 @@ function Build(launcher, page)
     end
     view.tabs = Widgets.Tabs(page, factionEntries, function(key)
         view.faction = key
-        view.top = 0
+        if view.ResetScroll then
+            view:ResetScroll()
+        else
+            view.top = 0
+        end
         view.chosen = nil
         view:Filter()
     end)
@@ -94,7 +98,11 @@ function Build(launcher, page)
     LayoutHelpers.AtLeftIn(view.search, page, 0)
     view.search.Top:Set(top)
     view.search:OnChange(function()
-        view.top = 0
+        if view.ResetScroll then
+            view:ResetScroll()
+        else
+            view.top = 0
+        end
         view:Filter()
     end)
     -- Tech and kind beside the search: two rows of choices, in a low window two buttons that open them.
@@ -106,7 +114,11 @@ function Build(launcher, page)
             -- About 8 units a letter at 13 px, and room around it.
             local choice = Theme.Choice(page, entry[2], math.max(56, string.len(entry[2]) * 8 + 28), function()
                 view[field] = key
-                view.top = 0
+                if view.ResetScroll then
+                    view:ResetScroll()
+                else
+                    view.top = 0
+                end
                 view:Filter()
             end)
             choice.key = key
@@ -126,7 +138,11 @@ function Build(launcher, page)
         end
         local button = Widgets.Picker(page, named, 121, function(key)
             view[field] = key
-            view.top = 0
+            if view.ResetScroll then
+                view:ResetScroll()
+            else
+                view.top = 0
+            end
             view:Filter()
         end)
         button.field = field
@@ -288,8 +304,7 @@ function Build(launcher, page)
                 view:Paint()
                 return true
             elseif event.Type == 'WheelRotation' then
-                view.top = math.max(0, view.top + (event.WheelRotation > 0 and -1 or 1))
-                view:Paint()
+                tiles:Wheel(event)
                 return true
             end
             return false
@@ -525,7 +540,7 @@ function Build(launcher, page)
         end
         local weapons = facts and facts.weapons or {}
         if self.weapons.items ~= weapons then
-            self.weapons.top = 1
+            self.weapons:ResetScroll()
             self.weapons:SetItems(weapons)
         end
         Theme.SetVisible(self.noWeapons, unit ~= nil and table.getn(weapons) == 0)

@@ -204,6 +204,8 @@ namespace scfa::server
     /** Issue #577: players' save vote messages (`ESeatMessage::SaveVote`), whole, for the main thread. From any thread.
      */
     [[nodiscard]] std::vector<SMatchLobbyMessage> TakeSaveVotes();
+    /** Players who ended their game from its menu since the last call (`ESeatMessage::EndingGame`). From any thread. */
+    [[nodiscard]] std::vector<std::int32_t> TakeEndingGame();
     /** A lobby signal from the server to a participant, in order, once they've joined. From any thread. */
     void QueueLobbyFromServer(std::int32_t uid, const std::vector<std::uint8_t>& message);
     /** Plan WP17.2: a lobby message to `uid` in `from`'s name (`CRoomRelay::FrameFrom`), queued like the server's own.
@@ -305,6 +307,11 @@ namespace scfa::server
      * name become `token` and `name`, the old player's channel goes.
      */
     bool RequestSubstitute(std::int32_t uid, const std::string& token, std::string name);
+    /**
+     * Before the launch goes out: a player-hosted game launched for the players who are in, so a seat takes the name,
+     * client and command source that launch gives it. Done on the network thread.
+     */
+    void RequestReseat(std::int32_t uid, std::string name, int clientIndex, std::uint32_t source);
     /** Plan WP17.1: the current logical host (0: none), from the lobby's succession; its ejects go through in a
      * player-hosted lobby. */
     void SetLobbyHost(
@@ -365,6 +372,7 @@ namespace scfa::server
     struct SSeat
     {
       std::string name;
+      std::string token;   // its admission token, for a return to the lobby after leaving it (`Reopen`)
       std::string address; // where it last joined from
       std::string country; // its flag as last said in the news
       // Plan WP10.7: the reliable bytes queued to it from the views' path, and where each view's message ended in
@@ -424,6 +432,11 @@ namespace scfa::server
     void NoteJudged(std::int32_t uid, const SSeat& seat);
     void Tick(std::uint64_t nowUs);
     void Remove(std::int32_t uid, SSeat& seat, const std::string& why);
+    /**
+     * While the lobby is open, a participant out of it (the host turned them away, or they left) keeps their seat:
+     * their channel goes, and they may join again until the lobby closes, as in a lockstep lobby.
+     */
+    void Reopen(std::int32_t uid, SSeat& seat, const std::string& why);
     void LogLinkStats(std::uint64_t nowUs);
     void Say(std::string line);
     void SendViews();
@@ -500,10 +513,10 @@ namespace scfa::server
     };
     std::map<std::int32_t, SFocusRule> mFocusRules; // plan WP11.1, under mNewsLock
     std::vector<std::string> mNews;
-    std::vector<SSeatState> mSeatStates;                         // under mNewsLock
-    std::vector<std::pair<std::int32_t, std::string>> mEjects;   // likewise: uid, reason
+    std::vector<SSeatState> mSeatStates;                                  // under mNewsLock
+    std::vector<std::pair<std::int32_t, std::string>> mEjects;            // likewise: uid, reason
     std::vector<std::pair<remote::net::IpAddress, bool>> mAddressChanges; // likewise: address, allow
-    std::optional<SPinnedOptions> mPinsIn;                       // likewise
+    std::optional<SPinnedOptions> mPinsIn;                                // likewise
     struct SSubstitute
     {
       std::int32_t uid;
@@ -511,17 +524,30 @@ namespace scfa::server
       std::string name;
     };
     std::vector<SSubstitute> mSubstitutes; // likewise
+    struct SReseat
+    {
+      std::int32_t uid = 0;
+      std::string name;
+      int clientIndex = -1;
+      std::uint32_t source = 0;
+    };
+    std::vector<SReseat> mReseats; // likewise
+    // On the network thread: participants the host turned away or who left while the lobby is open, whose channel goes
+    // at the end of the pass while their seat stays theirs (`Reopen`).
+    std::vector<std::int32_t> mToReopen;
+    bool mAnyoneJoined = false; // on the network thread: a player's channel came up at least once
 
     CRoomRelay mLobby;                     // on the network thread
     std::vector<std::uint8_t> mLobbyFrame; // the frame being relayed
     std::atomic<bool> mCloseLobby{false};
     std::atomic<std::int32_t> mLobbyHost{0};
-    std::uint64_t mLobbyUndelivered = 0;    // relayed to a participant with no channel
-    std::vector<SMatchLobbyMessage> mLobbyIn; // for the host; under mNewsLock
+    std::uint64_t mLobbyUndelivered = 0;          // relayed to a participant with no channel
+    std::vector<SMatchLobbyMessage> mLobbyIn;     // for the host; under mNewsLock
     std::vector<SMatchLobbyMessage> mSaveVotesIn; // issue #577; under mNewsLock
-    std::vector<std::int32_t> mLobbyLeft;   // likewise
-    std::vector<std::int32_t> mLobbyJoined; // likewise
-    std::vector<SPresence> mLobbyPresence;  // likewise
+    std::vector<std::int32_t> mEndingGame;        // players who ended their game (`EndingGame`); under mNewsLock
+    std::vector<std::int32_t> mLobbyLeft;         // likewise
+    std::vector<std::int32_t> mLobbyJoined;       // likewise
+    std::vector<SPresence> mLobbyPresence;        // likewise
     std::vector<SMatchLobbyMessage> mLobbyOut; // from the host, `from` being the participant it's for; under mViewLock
 
     // Plan WP2.6. Set from any thread under mNewsLock; the network thread takes it over once.

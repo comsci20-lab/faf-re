@@ -6,6 +6,7 @@
 #include "moho/sim/SimPrivate2.h"
 #include "moho/sim/SimEditorHook.h"
 #include "legacy/math/X87Math.h"
+#include "lua/LuaGcEventLog.h"
 #include "moho/sim/SimBeatTimes.h"
 #include <vector>
 #include <algorithm>
@@ -56,7 +57,7 @@ namespace
   struct SReconOverlap
   {
     Sim* mSim = nullptr;
-    std::size_t mEnd = 0; // armies [0, mEnd) are being refreshed
+    std::size_t mEnd = 0;                                     // armies [0, mEnd) are being refreshed
     std::span<const CAiReconDBImpl::SRefreshTarget> mTargets; // those armies, when refreshed blip by blip
     std::size_t mRefreshParts = 0;                            // the job's parts that refresh: blip chunks or armies
     bool mPending = false;
@@ -1483,6 +1484,90 @@ void moho::SIM_BeatTimeEnd(
   }
 }
 
+// Added in our engine implementation (moho/sim/SimBeatTimes.h): load records for headless --load-trace.
+namespace
+{
+  std::atomic<bool> gLoadTraceOn{false};
+  std::atomic<std::uint32_t> gLoadTraceIndex{0};
+  std::atomic<std::uint64_t> gLoadTraceOwnNs{0};
+  std::mutex gLoadTraceLock;
+  std::vector<moho::SSimLoadRecord> gLoadTrace;
+} // namespace
+
+void moho::SIM_LoadTraceStart()
+{
+  const std::lock_guard<std::mutex> lock(gLoadTraceLock);
+  gLoadTrace.clear();
+  gLoadTrace.reserve(1u << 16);
+  gLoadTraceIndex.store(0u, std::memory_order_relaxed);
+  gLoadTraceOwnNs.store(0u, std::memory_order_relaxed);
+  gLoadTraceOn.store(true, std::memory_order_relaxed);
+}
+
+std::vector<moho::SSimLoadRecord> moho::SIM_LoadTraceTake()
+{
+  const std::lock_guard<std::mutex> lock(gLoadTraceLock);
+  gLoadTraceOn.store(false, std::memory_order_relaxed);
+  return std::move(gLoadTrace);
+}
+
+bool moho::SIM_LoadTraceOn() noexcept
+{
+  return gLoadTraceOn.load(std::memory_order_relaxed);
+}
+
+std::uint32_t moho::SIM_LoadTraceBeatIndex() noexcept
+{
+  return gLoadTraceIndex.load(std::memory_order_relaxed);
+}
+
+void moho::SIM_LoadTraceNote(
+  const SSimLoadRecord& record
+)
+{
+  const std::lock_guard<std::mutex> lock(gLoadTraceLock);
+  if (gLoadTraceOn.load(std::memory_order_relaxed)) {
+    gLoadTrace.push_back(record);
+  }
+}
+
+void moho::SIM_LoadTraceEndBeat() noexcept
+{
+  gLoadTraceIndex.fetch_add(1u, std::memory_order_relaxed);
+}
+
+std::uint64_t moho::SIM_LoadTraceTakeOwnNanoseconds() noexcept
+{
+  return gLoadTraceOwnNs.exchange(0u, std::memory_order_relaxed);
+}
+
+void Sim::NoteLoadTrace() const
+{
+  const std::uint32_t index = SIM_LoadTraceBeatIndex();
+  if (index % kSimLoadTraceEvery != 0u) {
+    return;
+  }
+  const std::uint64_t begin = SteadyNanoseconds();
+  SSimLoadRecord record;
+  record.kind = SSimLoadRecord::EKind::Load;
+  record.index = index;
+  record.beat = mCurBeat;
+  record.tick = mCurTick;
+  if (mEntityDB != nullptr) {
+    record.entities = static_cast<std::uint32_t>(mEntityDB->mAllUnits.size());
+    const CEntityDbAllUnitsNode* const end = mEntityDB->AllUnitsEnd();
+    for (CEntityDbAllUnitsNode* node = mEntityDB->AllUnitsEnd(0u); node != end;
+         node = EntityDB::NextAllUnitsNode(node)) {
+      ++record.units;
+    }
+  }
+  if (mLuaState != nullptr && mLuaState->m_state != nullptr) {
+    record.luaKilobytes = static_cast<std::uint32_t>(lua_getgccount(mLuaState->m_state));
+  }
+  SIM_LoadTraceNote(record);
+  gLoadTraceOwnNs.fetch_add(SteadyNanoseconds() - begin, std::memory_order_relaxed);
+}
+
 /**
  * int Advances one simulation beat: updates rules/lua hooks, ticks armies/tasks, advances coord entities, drains
  * deferred destroys, and runs periodic checksum/GC maintenance.
@@ -1495,14 +1580,20 @@ void Sim::AdvanceBeat(
 
   // Added in our engine implementation (SimBeatTimes.h, headless --tick-times): this beat's time on the sim
   // thread, when a tool asks.
+  // With headless --load-trace, the beat's load is recorded after its time.
   struct SBeatTimeScope
   {
+    const Sim* mSim = nullptr;
     std::uint64_t mBegin = SIM_BeatTimeBegin();
     ~SBeatTimeScope()
     {
       SIM_BeatTimeEnd(mBegin);
+      if (SIM_LoadTraceOn()) {
+        mSim->NoteLoadTrace();
+        SIM_LoadTraceEndBeat();
+      }
     }
-  } beatTimeScope;
+  } beatTimeScope{this};
 
   CPartSlab::ResetThread(); // Added in our engine implementation (sim_UnitParts): no part scope a script error left
                             // open lives on
@@ -1747,6 +1838,14 @@ void Sim::AdvanceBeat(
     // collector is being brought up for the user VM.
     SCFA_PROFILE_ZONE_NAMED("Sim::LuaGC");
     lua_setgcthreshold(mLuaState->m_state, 0);
+    if (SIM_LoadTraceOn()) { // Added in our engine implementation (headless --load-trace)
+      SSimLoadRecord record;
+      record.kind = SSimLoadRecord::EKind::Collection;
+      record.index = SIM_LoadTraceBeatIndex();
+      record.beat = static_cast<std::uint32_t>(mCurBeat);
+      record.tick = static_cast<std::uint32_t>(mCurTick);
+      SIM_LoadTraceNote(record);
+    }
   }
 
   // Latch: set here in AdvanceBeat, cleared in Sim::Sync.

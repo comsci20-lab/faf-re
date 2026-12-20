@@ -29,11 +29,14 @@ namespace scfa::remote
   /** What `/connectserver <host:port> /servertoken <token>` asks for. */
   struct SServerConnectRequest
   {
-    std::string endpoint;    // as given on the command line, for messages
+    std::string endpoint;     // as given on the command line, for messages
     net::IpAddress address{}; // IPv6, or IPv4 as ::ffff:a.b.c.d (remote/net/UdpSocket.h)
     std::uint16_t port{};
     std::string token;
     std::int32_t uid{}; // `/serveruid`: the player the token was made for (the handshake names both)
+    // The player's own name, as the launcher they signed in with knows it: their name in a player-hosted lobby, where
+    // the server's is the seat's ("Player 2"). Empty: the server's.
+    std::string playerName;
   };
 
   enum class EServerConnectArgs
@@ -131,6 +134,8 @@ namespace scfa::remote
   bool SendServerGameMessage(std::span<const std::uint8_t> message);
   /** This player's uid in the server session, or 0 outside one. */
   [[nodiscard]] std::int32_t ServerSessionUid();
+  /** The session's `SServerConnectRequest::playerName`: empty when the launcher gave none. */
+  [[nodiscard]] std::string ServerSessionPlayerName();
   /** The channel to the server is connected or reconnecting. */
   [[nodiscard]] bool ServerSessionUp();
   /**

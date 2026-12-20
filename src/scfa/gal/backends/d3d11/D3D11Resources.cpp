@@ -17,6 +17,7 @@
 
 #include "scfa/gal/CursorContext.hpp"
 #include "scfa/gal/Device.hpp"
+#include "scfa/gal/backends/common/WindowsCursor.h"
 #include "scfa/gal/DrawStatistics.h"
 
 namespace scfa::gal
@@ -876,16 +877,6 @@ namespace scfa::gal
       ThrowError("CursorD3D11.cpp", __LINE__, "cursor used before initialisation");
     }
 
-    int count = 0;
-    if (show) {
-      do {
-        count = ::ShowCursor(TRUE);
-      } while (count < 0);
-    } else {
-      do {
-        count = ::ShowCursor(FALSE);
-      } while (count >= 0);
-    }
-    return count;
+    return ShowWindowsCursor(show);
   }
 } // namespace scfa::gal

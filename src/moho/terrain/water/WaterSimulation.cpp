@@ -34,7 +34,9 @@
 #include "scfa/gal/RenderTargetContext.hpp"
 #include "moho/console/CConCommand.h"
 #include "moho/render/camera/GeomCamera3.h"
+#include "moho/misc/ID3DDeviceResources.h"
 #include "moho/render/d3d/CD3DDevice.h"
+#include "moho/render/d3d/CD3DDeviceResources.h"
 #include "moho/render/d3d/ShaderVar.h"
 #include "moho/render/WRenViewport.h"
 #include "moho/sim/CWldMap.h"
@@ -1356,6 +1358,52 @@ float4 SimCopyPS(float4 position : SV_Position) : SV_Target
   bool SimWanted()
   {
     return ren_WaterSim != 0;
+  }
+
+  namespace
+  {
+    // What the water effect was last built with: nothing yet (the first build decides), or with or without the patch.
+    struct SimPatchBuild
+    {
+      bool built = false;
+      bool wanted = false;
+    };
+
+    SimPatchBuild& PatchBuild()
+    {
+      static SimPatchBuild build;
+      return build;
+    }
+  } // namespace
+
+  void SetSimPatchBuilt(
+    const bool wanted
+  )
+  {
+    PatchBuild() = SimPatchBuild{true, wanted};
+  }
+
+  bool ApplySimPatchLive()
+  {
+    SimPatchBuild& build = PatchBuild();
+    // In a game the switch only stops or starts the simulation: Direct3D 11 compiles the effect for seconds on this
+    // thread, so the rebuild waits for the menus, before the next map loads.
+    if (!build.built || SimWanted() == build.wanted || WLD_GetActiveSession() != nullptr) {
+      return false;
+    }
+    CD3DDevice* const device = D3D_GetDevice();
+    ID3DDeviceResources* const resources = device != nullptr ? device->GetResources() : nullptr;
+    if (resources == nullptr) {
+      return false;
+    }
+    build.wanted = SimWanted(); // first: a failed rebuild must not repeat every frame
+    const bool rebuilt = static_cast<CD3DDeviceResources*>(resources)->ReloadEffectNamed("water2");
+    scfa::Logf(
+      "Water: water2.fx rebuilt %s the wave simulation (%s)",
+      build.wanted ? "with" : "without",
+      rebuilt ? "ok" : "the effect could not be rebuilt"
+    );
+    return rebuilt;
   }
 
   void StepWaterSimulation(

@@ -4,7 +4,7 @@ Draws the engine's own interface textures from the design and packs them into `s
 
 What the archive holds:
 
-- `textures/ui/remaster/<faction>/...`: the battle interface for Options > Interface > Updated UI visuals, under the names and sizes of the game's own textures, so the layout code places them as it places the originals (`data/scfa/modules/lua/ui/remaster/remaster.lua` looks them up while the option is on).
+- `textures/ui/remaster/<faction>/...`: the battle interface for Options > Interface > Remastered UI look, under the names and sizes of the game's own textures, so the layout code places them as it places the originals (`data/scfa/modules/lua/ui/remaster/remaster.lua` looks them up while the option is on).
 - `textures/ui/remaster/<faction>/frames/` and `modules/lua/ui/remaster/framespec.lua`: panels drawn at any size (the replay bar's glass, buttons and chips, windows), as fixed corners and stretchable strips that `remaster/frame.lua` lays out.
 - `textures/ui/launcher/logo_<size>.dds`: the project's logo (`docs/images/logo.png`) for the launcher.
 

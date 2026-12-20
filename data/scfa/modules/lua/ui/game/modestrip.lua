@@ -1,4 +1,4 @@
--- Updated UI visuals (Options > Interface): FAF's mode strip under the top menu as the design draws it (screens.js
+-- Remastered UI look (Options > Interface): FAF's mode strip under the top menu as the design draws it (screens.js
 -- modeStrip()): a glass plate with the menu's brackets, what the game is in (Tracking, Build Mode) in the light, and a
 -- mode with a click (Score once the game is over) as a small button; a hairline between them.
 

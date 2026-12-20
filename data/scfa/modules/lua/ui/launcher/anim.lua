@@ -12,9 +12,62 @@ local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local Group = import('/lua/maui/group.lua').Group
 local Prefs = import('/lua/user/prefs.lua')
 
+local kMaxStepSeconds = 0.05
+
 local driver = false
 local tweens = {}
 local count = 0
+local followers = {}
+local followerCount = 0
+local followerKeys = {}
+local followerFns = {}
+local holds = setmetatable({}, { __mode = 'k' })
+local motionBoosted = false
+
+local function SyncMotionBoost()
+    local active = driver ~= false and (count > 0 or followerCount > 0 or next(holds) ~= nil)
+    if active == motionBoosted then
+        return
+    end
+    motionBoosted = active
+    local exec = rawget(_G, 'ConExecute')
+    if exec then
+        exec('ren_BackdropMotion ' .. (active and '1' or '0'))
+    end
+end
+
+local function ResetState()
+    tweens = {}
+    count = 0
+    followers = {}
+    followerCount = 0
+    holds = setmetatable({}, { __mode = 'k' })
+    SyncMotionBoost()
+end
+
+local function DriverAlive()
+    if not driver then
+        return false
+    end
+    local isDestroyed = rawget(_G, 'IsDestroyed')
+    if isDestroyed and isDestroyed(driver) then
+        driver = false
+        ResetState()
+        return false
+    end
+    return true
+end
+
+local function StopDriverIfIdle()
+    if count <= 0 and followerCount <= 0 then
+        count = 0
+        followerCount = 0
+        if DriverAlive() then
+            driver:SetNeedsFrameUpdate(false)
+        end
+    end
+    SyncMotionBoost()
+end
 
 --- Easing curves on 0..1.
 Ease = {
@@ -69,31 +122,59 @@ local function Step(delta)
             pcall(entry.tween.done)
         end
     end
-    if count <= 0 and driver then
-        count = 0
-        driver:SetNeedsFrameUpdate(false)
+    if followerCount > 0 then
+        local n = 0
+        for key, stepFn in followers do
+            n = n + 1
+            followerKeys[n] = key
+            followerFns[n] = stepFn
+        end
+        local stepDt = math.min(math.max(0, delta or 0), kMaxStepSeconds)
+        for i = 1, n do
+            local key, stepFn = followerKeys[i], followerFns[i]
+            followerKeys[i] = nil
+            followerFns[i] = nil
+            if followers[key] == stepFn then
+                local ok, keepGoing = pcall(stepFn, stepDt)
+                if not ok then
+                    local warn = rawget(_G, 'WARN')
+                    if warn then
+                        warn('Anim follower failed: ' .. tostring(keepGoing))
+                    end
+                end
+                if (not ok or not keepGoing) and followers[key] == stepFn then
+                    followers[key] = nil
+                    followerCount = math.max(0, followerCount - 1)
+                end
+            end
+        end
     end
+    StopDriverIfIdle()
 end
 
 --- Makes the driver on `root` (once; the launcher's root).
 function Attach(root)
-    if driver then
-        driver:Destroy()
+    local isDestroyed = rawget(_G, 'IsDestroyed')
+    local old = driver
+    driver = false
+    ResetState()
+    if old and (not isDestroyed or not isDestroyed(old)) then
+        old:Destroy()
     end
-    tweens = {}
-    count = 0
-    driver = Group(root, 'launcher motion')
-    driver:DisableHitTest()
-    LayoutHelpers.AtLeftTopIn(driver, root)
-    driver.Width:Set(1)
-    driver.Height:Set(1)
-    driver.OnFrame = function(self, delta)
+    local nextDriver = Group(root, 'launcher motion')
+    driver = nextDriver
+    nextDriver:DisableHitTest()
+    LayoutHelpers.AtLeftTopIn(nextDriver, root)
+    nextDriver.Width:Set(1)
+    nextDriver.Height:Set(1)
+    nextDriver.OnFrame = function(self, delta)
         Step(delta)
     end
-    driver.OnDestroy = function(self)
-        driver = false
-        tweens = {}
-        count = 0
+    nextDriver.OnDestroy = function(self)
+        if driver == self then
+            driver = false
+            ResetState()
+        end
     end
 end
 
@@ -119,7 +200,8 @@ function Run(key, seconds, apply, done, opts)
             pcall(old.done)
         end
     end
-    if ReduceMotion() or not driver or seconds <= 0 or (not opts.always and GetSystemTimeSeconds() < quietUntil) then
+    if ReduceMotion() or not DriverAlive() or seconds <= 0 or (not opts.always and GetSystemTimeSeconds() < quietUntil) then
+        StopDriverIfIdle() -- the tween just replaced may have been the last one running
         pcall(apply, 1)
         if done then
             pcall(done)
@@ -131,11 +213,197 @@ function Run(key, seconds, apply, done, opts)
         ease = opts.ease or Ease.out }
     count = count + 1
     driver:SetNeedsFrameUpdate(true)
+    SyncMotionBoost()
+end
+
+--- Holds or releases a backdrop FPS cap boost for non-tween continuous UI motion (such as scrollbar dragging).
+--- `key` must be a non-nil table/userdata identity so weak cleanup can release abandoned holds.
+function Boost(key, active)
+    if not DriverAlive() or not key then
+        return
+    end
+    if active then
+        holds[key] = true
+    else
+        holds[key] = nil
+    end
+    SyncMotionBoost()
+end
+
+--- Runs `stepFn(dt)` every frame until it returns false or nil (or StopFollow is called).
+function Follow(key, stepFn)
+    if not DriverAlive() then
+        return false
+    end
+    if not followers[key] then
+        followerCount = followerCount + 1
+    end
+    followers[key] = stepFn
+    driver:SetNeedsFrameUpdate(true)
+    SyncMotionBoost()
+    return true
+end
+
+function StopFollow(key)
+    if followers[key] then
+        followers[key] = nil
+        followerCount = math.max(0, followerCount - 1)
+        StopDriverIfIdle()
+    end
+end
+
+--- Critically-damped spring smooth scroll position in `[0, max]` driving `onApply(current)`.
+function SmoothScroll(key, onApply, opts)
+    opts = opts or {}
+    local omega = opts.speed or 15
+    local epsilon = opts.epsilon or 0.004
+    local current = 0
+    local target = 0
+    local velocity = 0
+    local max = 0
+    local applying = false
+    local scroller = {}
+
+    local function Clamp(pos)
+        return math.max(0, math.min(max, pos or 0))
+    end
+
+    local function Apply(pos)
+        if applying then
+            return
+        end
+        applying = true
+        local ok, err = pcall(onApply, pos)
+        applying = false
+        if not ok then
+            error(err, 0)
+        end
+    end
+
+    local function Settled()
+        return math.abs(current - target) <= epsilon and math.abs(velocity) <= epsilon * omega
+    end
+
+    local function StepScroll(dt)
+        if Settled() then
+            current = target
+            velocity = 0
+            Apply(current)
+            return false
+        end
+        if dt <= 0 then
+            return true
+        end
+        local u = current - target
+        local b = velocity + omega * u
+        local decay = math.exp(-omega * dt)
+        local nextU = (u + b * dt) * decay
+        velocity = (velocity - omega * b * dt) * decay
+        local nextPos = target + nextU
+        if nextPos <= 0 then
+            nextPos = 0
+            velocity = 0
+        elseif nextPos >= max then
+            nextPos = max
+            velocity = 0
+        end
+        current = nextPos
+        if Settled() then
+            current = target
+            velocity = 0
+            Apply(current)
+            return false
+        end
+        Apply(current)
+        return true
+    end
+
+    function scroller:Current()
+        return current
+    end
+
+    function scroller:Target()
+        return target
+    end
+
+    function scroller:Max()
+        return max
+    end
+
+    function scroller:SetMax(maxPos, silent)
+        max = math.max(0, maxPos or 0)
+        local clampedTarget = Clamp(target)
+        local clampedCurrent = Clamp(current)
+        local currentMoved = clampedCurrent ~= current
+        if clampedTarget ~= target or currentMoved then
+            velocity = 0
+        end
+        target = clampedTarget
+        current = clampedCurrent
+        if currentMoved then
+            if math.abs(current - target) <= epsilon then
+                StopFollow(key)
+            end
+            -- Guard against SetMax -> Apply -> Paint -> SetMax recursion even if max shrinks mid-Apply.
+            if not silent and not applying then
+                Apply(current)
+            end
+        end
+    end
+
+    function scroller:Sync(pos)
+        StopFollow(key)
+        local clamped = Clamp(pos)
+        current = clamped
+        target = clamped
+        velocity = 0
+    end
+
+    function scroller:Jump(pos)
+        StopFollow(key)
+        local clamped = Clamp(pos)
+        current = clamped
+        target = clamped
+        velocity = 0
+        Apply(current)
+    end
+
+    function scroller:ScrollTo(pos)
+        target = Clamp(pos)
+        if ReduceMotion() or not DriverAlive() then
+            StopFollow(key)
+            current = target
+            velocity = 0
+            Apply(current)
+            return
+        end
+        if Settled() then
+            StopFollow(key)
+            velocity = 0
+            if current ~= target then
+                current = target
+                Apply(current)
+            end
+            return
+        end
+        Follow(key, StepScroll)
+    end
+
+    function scroller:ScrollBy(delta)
+        self:ScrollTo(target + (delta or 0))
+    end
+
+    function scroller:Stop()
+        StopFollow(key)
+        velocity = 0
+    end
+
+    return scroller
 end
 
 --- How many tweens run (tests).
 function Running()
-    return count
+    return count + followerCount
 end
 
 --- Fades `control` (and its children) in from transparent.

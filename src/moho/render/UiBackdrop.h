@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Added in our engine implementation (Updated UI visuals): the glass behind the interface's panels. The design lays
+// Added in our engine implementation (Remastered UI look): the glass behind the interface's panels. The design lays
 // every glass panel on a blurred copy of the world; the interface's Lua reports where its glass panels are each
 // frame (ScfaUi_Backdrop), and before the interface is drawn the world inside those shapes is replaced by a blurred
 // copy of itself (a quarter-size copy blurred with the bloom's own blur).
@@ -13,7 +13,7 @@
 
 namespace moho
 {
-  // ui_GlassBlur: 1 (default) blurs the world behind the Updated UI visuals' glass panels; 0 draws it sharp.
+  // ui_GlassBlur: 1 (default) blurs the world behind the Remastered UI look' glass panels; 0 draws it sharp.
   extern int ui_GlassBlur;
 
   /** One glass panel in head pixels: its rectangle and the cut of each corner (top left, then clockwise). */

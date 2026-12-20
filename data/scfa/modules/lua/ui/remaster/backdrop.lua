@@ -1,4 +1,4 @@
--- Added in our engine implementation (Updated UI visuals): where the interface's glass panels are, told to the engine
+-- Added in our engine implementation (Remastered UI look): where the interface's glass panels are, told to the engine
 -- each frame (ScfaUi_Backdrop), which draws the world blurred behind them as the design does. A panel is a control and
 -- a function giving its glass in design pixels from the control's top left: { x, y, w, h, cut }, the cut one number
 -- or the four corners (top left, then clockwise).
@@ -32,34 +32,60 @@ local function Shown(control)
     return true
 end
 
-local function Collect()
-    local list = {}
-    if not Remaster.Enabled() then
-        return list
-    end
-    local px = Px()
-    for control, shapes in pairs(entries) do
-        if Shown(control) then
-            local ok, left, top, width, height = pcall(function()
-                return control.Left(), control.Top(), control.Width(), control.Height()
-            end)
-            local okShapes, glass = false, nil
-            if ok then
-                okShapes, glass = pcall(shapes, width / px, height / px)
+local function Edges(control)
+    return control.Left(), control.Top(), control.Width(), control.Height()
+end
+
+-- A panel's glass rectangles in screen pixels, from its edges and the scale.
+local function Rects(shapes, left, top, width, height, px)
+    local rects = {}
+    local ok, glass = pcall(shapes, width / px, height / px)
+    if ok and glass then
+        for _, g in glass do
+            local c = g[5] or 0
+            local a, b, d, e = c, c, c, c
+            if type(c) == 'table' then
+                a, b, d, e = c[1], c[2], c[3], c[4]
             end
-            if okShapes and glass then
-                for _, g in glass do
-                    local c = g[5] or 0
-                    local a, b, d, e = c, c, c, c
-                    if type(c) == 'table' then
-                        a, b, d, e = c[1], c[2], c[3], c[4]
+            table.insert(rects, { left + g[1] * px, top + g[2] * px, left + (g[1] + g[3]) * px,
+                top + (g[2] + g[4]) * px, a * px, b * px, d * px, e * px })
+        end
+    end
+    return rects
+end
+
+-- Each panel's rectangles, made again only when it moves, changes size or the scale changes; and the one list handed
+-- to the engine, filled again each frame without new tables.
+local made = setmetatable({}, { __mode = 'k' })
+local list, listCount = {}, 0
+
+local function Collect()
+    local n = 0
+    if Remaster.Enabled() then
+        local px = Px()
+        for control, shapes in pairs(entries) do
+            if Shown(control) then
+                local ok, left, top, width, height = pcall(Edges, control)
+                if ok then
+                    local m = made[control]
+                    if not m or m.left ~= left or m.top ~= top or m.width ~= width or m.height ~= height or
+                        m.px ~= px or m.shapes ~= shapes then
+                        m = { left = left, top = top, width = width, height = height, px = px, shapes = shapes,
+                            rects = Rects(shapes, left, top, width, height, px) }
+                        made[control] = m
                     end
-                    table.insert(list, { left + g[1] * px, top + g[2] * px, left + (g[1] + g[3]) * px,
-                        top + (g[2] + g[4]) * px, a * px, b * px, d * px, e * px })
+                    for _, r in m.rects do
+                        n = n + 1
+                        list[n] = r
+                    end
                 end
             end
         end
     end
+    for i = n + 1, listCount do
+        list[i] = nil
+    end
+    listCount = n
     return list
 end
 

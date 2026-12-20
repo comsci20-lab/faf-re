@@ -1,6 +1,6 @@
 -- Engine hook (data/scfa, mounted at /scfa): appended to FAF's /lua/ui/game/rename.lua.
 --
--- Updated UI visuals (Options > Interface): the unit's new name is asked in the glass input dialog
+-- Remastered UI look (Options > Interface): the unit's new name is asked in the glass input dialog
 -- (/scfa/modules/lua/ui/game/inputglass.lua); the name goes to the first selected unit, as FAF does.
 do
     local Remaster = import('/scfa/modules/lua/ui/remaster/remaster.lua')
