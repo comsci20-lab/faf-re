@@ -10,6 +10,7 @@ using System.Text.RegularExpressions;
 using System.Diagnostics;
 using System.Threading.Tasks;
 using System.Security.AccessControl;
+using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
@@ -17,16 +18,19 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 
 [assembly: AssemblyTitle("Microchip faf-re installer")]
-[assembly: AssemblyDescription("Build and install faf-re, Lag Test and configurable simulation threading")]
+[assembly: AssemblyDescription("Install official x64 releases or build Microchip faf-re from source")]
 [assembly: AssemblyCompany("Microchip")]
 [assembly: AssemblyProduct("Microchip faf-re installer")]
 [assembly: AssemblyCopyright("Author: Microchip")]
 [assembly: AssemblyVersion("3.0.0.0")]
-[assembly: AssemblyInformationalVersion("3.0.0-rc.2")]
+[assembly: AssemblyInformationalVersion("3.0.0-rc.3")]
 
 internal sealed class VersionChoice
 {
     public string Label, Revision;
+    public string SetupDigest;
+    public int SetupSize;
+    public bool Official { get { return SetupDigest != null; } }
     public override string ToString() { return Label; }
 }
 
@@ -37,7 +41,18 @@ internal static class Setup
     internal static string Work { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microchip", "faf-re-builder"); } }
     // Your fork's branch: the engine and its scfa Lua are built and installed together from it.
     internal const string SourceRepo = "comsci20-lab/faf-re";
-    internal const string SourceBranch = "master";
+    internal const string SourceBranch = "codex/deploy-scout-vision";
+    const string OfficialRepo = "Draiget/scfa-re";
+    internal const string OfficialFolder = "bin_x64_official";
+    internal static bool IsOfficial(string target)
+    {
+        return target != null && (new DirectoryInfo(target).Name.Equals(OfficialFolder, StringComparison.OrdinalIgnoreCase)
+            || File.Exists(Path.Combine(target, "scfa-re-setup.json")) || File.Exists(Path.Combine(target, "faf-re-setup.json")));
+    }
+    static void RequireCustom(string target)
+    {
+        if (IsOfficial(target)) throw new IOException("Choose a separate Microchip installation. Official releases cannot be patched.");
+    }
     internal static string RunningApps(IEnumerable<string> names)
     {
         var running = new HashSet<string>(names, StringComparer.OrdinalIgnoreCase);
@@ -206,6 +221,7 @@ internal static class Setup
     }
     internal static string SetThreading(string target, bool enabled, int workers, bool allCores = false)
     {
+        RequireCustom(target);
         if (!IsEngine(target)) throw new IOException("Install faf-re first.");
         if (HookFolder(target) != "scfa") throw new IOException("Update this legacy engine before applying current lobby hooks.");
         if (workers < 1 || workers > MaximumWorkers) throw new ArgumentOutOfRangeException("workers");
@@ -256,6 +272,7 @@ internal static class Setup
     }
     internal static string InstallHooks(string target)
     {
+        RequireCustom(target);
         if (!IsEngine(target) || HookFolder(target) != "scfa") throw new IOException("Choose an engine with the current scfa hook layout.");
         var files = new Dictionary<string, byte[]>(); AddHooks(files, target);
         if (File.Exists(Path.Combine(target, "microchip-threading.json"))) AddAffinity(files, target, Threading(target)[2] != 0);
@@ -265,12 +282,15 @@ internal static class Setup
     {
         root = Path.GetFullPath(root);
         string target = existingTarget ?? Path.Combine(root, "bin_x64"), original = Path.Combine(root, "bin");
+        RequireCustom(target);
         if (!File.Exists(Path.Combine(root, "fa_path.lua")) || !File.Exists(Path.Combine(original, "init_faf.lua"))) throw new IOException("Choose the FAF data folder containing fa_path.lua and bin. Launch a normal FAF game once first.");
         if (!IsEngine(output)) throw new IOException("The build did not produce a valid x64 engine and its scfa folder.");
         var files = new Dictionary<string, byte[]>();
         string hooks = HookFolder(output);
         string archive = hooks == "scfa" ? "scfa-lua.nx2" : "faf-re-lua.nx2";
         foreach (string name in new[] { "main_x64.exe", "dxcompiler.dll", "dxil.dll", archive }) files.Add(Path.Combine(target, name), File.ReadAllBytes(Path.Combine(output, name)));
+        string textures = Path.Combine(output, "scfa-ui.nx2");
+        if (File.Exists(textures)) files.Add(Path.Combine(target, "scfa-ui.nx2"), File.ReadAllBytes(textures));
         string engineHooks = Path.Combine(output, hooks);
         if (Directory.Exists(engineHooks))
             foreach (string source in Directory.GetFiles(engineHooks, "*", SearchOption.AllDirectories))
@@ -381,26 +401,70 @@ internal static class Setup
         }
         result.Append('\\', slashes * 2); return result.Append('"').ToString();
     }
-    internal static object Api(string endpoint)
+    internal static object Api(string endpoint, string repo = SourceRepo)
     {
         using (var client = new WebClient())
         {
             client.Headers["User-Agent"] = "Microchip-faf-re-installer";
-            return Json.DeserializeObject(client.DownloadString("https://api.github.com/repos/" + SourceRepo + "/" + endpoint));
+            return Json.DeserializeObject(client.DownloadString("https://api.github.com/repos/" + repo + "/" + endpoint));
         }
     }
-    internal static List<VersionChoice> Versions()
+    internal static VersionChoice OfficialVersion(Dictionary<string, object> release)
     {
-        var latest = (Dictionary<string, object>)((object[])Api("commits?sha=" + SourceBranch + "&per_page=1"))[0];
-        string sha = (string)latest["sha"];
-        var choices = new List<VersionChoice> { new VersionChoice { Label = "Latest " + SourceBranch + " (" + sha.Substring(0, 8) + ")", Revision = sha } };
-        object[] tags;
-        try { tags = (object[])Api("tags?per_page=50"); } catch (WebException) { tags = new object[0]; }
-        foreach (Dictionary<string, object> tag in tags)
+        string tag = (string)release["tag_name"];
+        if ((bool)release["draft"] || (bool)release["prerelease"] || !Regex.IsMatch(tag, @"\A[0-9]{4}\.[0-9]{2}\.[0-9]{3}\z"))
+            throw new InvalidDataException("Expected a stable official release.");
+        var assets = ((object[])release["assets"]).Cast<Dictionary<string, object>>().ToDictionary(a => (string)a["name"]);
+        if (!assets.ContainsKey("scfa-engine-" + tag + "-x64.zip") || !assets.ContainsKey("scfa-re-setup.exe")
+            || !assets.ContainsKey("release.json") || !assets.ContainsKey("release.json.sig"))
+            throw new InvalidDataException("The signed Windows x64 package or setup is missing.");
+        var setup = assets["scfa-re-setup.exe"];
+        object digest;
+        if (!setup.TryGetValue("digest", out digest) || !Regex.IsMatch(digest as string ?? "", @"\Asha256:[0-9a-f]{64}\z") || (int)setup["size"] <= 0)
+            throw new InvalidDataException("GitHub did not supply a valid setup checksum or size.");
+        return new VersionChoice { Label = "Official x64 " + tag + " (precompiled)", Revision = tag,
+            SetupDigest = (string)digest, SetupSize = (int)setup["size"] };
+    }
+    internal static void VerifySetup(VersionChoice version, byte[] bytes)
+    {
+        using (var hash = SHA256.Create())
         {
-            var commit = (Dictionary<string, object>)tag["commit"];
-            choices.Add(new VersionChoice { Label = (string)tag["name"] + " (" + ((string)commit["sha"]).Substring(0, 8) + ")", Revision = (string)commit["sha"] });
+            string digest = "sha256:" + BitConverter.ToString(hash.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
+            if (bytes.Length != version.SetupSize || digest != version.SetupDigest)
+                throw new InvalidDataException("GitHub setup download failed size or SHA-256 verification.");
         }
+    }
+    internal static void DownloadSetup(VersionChoice version, string file)
+    {
+        using (var client = new WebClient())
+        {
+            client.Headers["User-Agent"] = "Microchip-faf-re-installer";
+            byte[] bytes = client.DownloadData("https://github.com/" + OfficialRepo + "/releases/download/" + version.Revision + "/scfa-re-setup.exe");
+            VerifySetup(version, bytes);
+            File.WriteAllBytes(file, bytes);
+        }
+    }
+    internal static List<VersionChoice> Versions(Action<string> progress)
+    {
+        var choices = new List<VersionChoice>();
+        try { choices.Add(OfficialVersion((Dictionary<string, object>)Api("releases/latest", OfficialRepo))); }
+        catch (Exception error) { progress("Official download unavailable: " + error.Message + " Refresh to retry."); }
+        try
+        {
+            var latest = (Dictionary<string, object>)((object[])Api("commits?sha=" + Uri.EscapeDataString(SourceBranch) + "&per_page=1"))[0];
+            string sha = (string)latest["sha"];
+            choices.Add(new VersionChoice { Label = "Microchip x64 (" + sha.Substring(0, 8) + ", build from source)", Revision = sha });
+        }
+        catch (Exception error) { progress("Microchip branch unavailable: " + error.Message); }
+        try
+        {
+            foreach (Dictionary<string, object> tag in (object[])Api("tags?per_page=50"))
+            {
+                var commit = (Dictionary<string, object>)tag["commit"];
+                choices.Add(new VersionChoice { Label = (string)tag["name"] + " (" + ((string)commit["sha"]).Substring(0, 8) + ", build from source)", Revision = (string)commit["sha"] });
+            }
+        }
+        catch (Exception error) { progress("Source tags unavailable: " + error.Message); }
         return choices;
     }
     internal static string RunWorker(string mode, string revision, Action<string> progress)
@@ -411,6 +475,53 @@ internal static class Setup
         progress("Log: " + log);
         var start = new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "System32", "WindowsPowerShell", "v1.0", "powershell.exe"));
         start.Arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File " + Quote(script) + " -Mode " + mode + " -Workspace " + Quote(Work) + " -ResultFile " + Quote(result) + (mode == "Build" ? " -Revision " + revision : "");
+        int exitCode = RunLogged(start, log, progress);
+        if (!File.Exists(result)) throw new IOException("The operation failed before it could report a result. Log: " + log);
+        var data = Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(result));
+        if (exitCode != 0 || !(bool)data["success"])
+        {
+            object reason;
+            throw new IOException((data.TryGetValue("error", out reason) ? Convert.ToString(reason) : "The operation failed.") + "\r\n\r\nLog: " + log);
+        }
+        return mode == "Build" ? (string)data["output"] : null;
+    }
+    internal static string OfficialTarget(string root)
+    {
+        string target = Path.Combine(Path.GetFullPath(root), OfficialFolder);
+        CheckPath(target);
+        if (Directory.Exists(target) && Directory.EnumerateFileSystemEntries(target).Any()
+            && (!File.Exists(Path.Combine(target, "scfa-re-setup.json")) || File.Exists(Path.Combine(target, "microchip-install.json"))))
+            throw new IOException("Reserved official folder already contains another installation: " + target);
+        return target;
+    }
+    internal static string InstallOfficial(string root, VersionChoice version, Action<string> progress, bool shortcut = true)
+    {
+        string target = OfficialTarget(root);
+        string run = Path.Combine(Work, "runs", Guid.NewGuid().ToString("N"));
+        CheckPath(run); Directory.CreateDirectory(run);
+        string setup = Path.Combine(run, "scfa-re-setup.exe"), log = Path.Combine(run, "setup.log");
+        progress("Downloading official setup from Draiget/scfa-re " + version.Revision + "...");
+        try
+        {
+            DownloadSetup(version, setup);
+            CheckAfterWorker();
+            progress("Setup verified. Installing the signed x64 release into " + target + ". Log: " + log);
+            var start = new ProcessStartInfo(setup) { WorkingDirectory = run };
+            start.Arguments = "--yes --no-game-files --version " + version.Revision + " --faf-data " + Quote(Path.GetDirectoryName(target))
+                + " --dir " + Quote(target) + (shortcut ? "" : " --no-shortcut");
+            if (RunLogged(start, log, progress) != 0 || !IsEngine(target) || OfficialTag(target) != version.Revision)
+                throw new IOException("Official x64 setup did not finish successfully. Log: " + log);
+            return target;
+        }
+        finally { File.Delete(setup); }
+    }
+    internal static string OfficialTag(string target)
+    {
+        string record = Path.Combine(target, "scfa-re-setup.json");
+        return File.Exists(record) ? (string)Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(record))["version"] : null;
+    }
+    static int RunLogged(ProcessStartInfo start, string log, Action<string> progress)
+    {
         start.UseShellExecute = false; start.CreateNoWindow = true; start.RedirectStandardOutput = true; start.RedirectStandardError = true;
         using (var writer = new StreamWriter(log, false, Encoding.UTF8))
         using (var process = new Process { StartInfo = start })
@@ -418,17 +529,8 @@ internal static class Setup
             Action<string> line = text => { if (text == null) return; lock (writer) { writer.WriteLine(text); writer.Flush(); } progress(text); };
             process.OutputDataReceived += (s, e) => line(e.Data); process.ErrorDataReceived += (s, e) => line(e.Data);
             process.Start(); process.BeginOutputReadLine(); process.BeginErrorReadLine(); process.WaitForExit();
-            if (!File.Exists(result)) throw new IOException("The operation failed before it could report a result. Log: " + log);
-            if (process.ExitCode != 0)
-            {
-                var failure = Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(result));
-                object reason;
-                throw new IOException((failure.TryGetValue("error", out reason) ? Convert.ToString(reason) : "The operation failed.") + "\r\n\r\nLog: " + log);
-            }
+            return process.ExitCode;
         }
-        var data = Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(result));
-        if (!(bool)data["success"]) throw new IOException((string)data["error"]);
-        return mode == "Build" ? (string)data["output"] : null;
     }
 }
 
@@ -460,6 +562,7 @@ internal sealed class BuilderForm : Form
     readonly TextBox data = new TextBox { Left = 145, Top = 152, Width = 410 };
     readonly TextBox log = new TextBox { Left = 20, Top = 302, Width = 650, Height = 210, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical };
     readonly Label appStatus = new Label();
+    readonly Label installInfo = new Label();
     readonly Timer appTimer = new Timer { Interval = 2000 };
     readonly Label installedInfo = new Label { Left = 20, Top = 216, Width = 650, Height = 18 };
     readonly FafButton install = new FafButton { Left = 20, Top = 238, Width = 200, Height = 38, Text = "Install faf-re" };
@@ -477,7 +580,7 @@ internal sealed class BuilderForm : Form
     string Engine { get { return engines.SelectedItem as string; } }
     internal BuilderForm()
     {
-        Text = "Microchip faf-re installer v3.0.0 RC2"; ClientSize = new Size(900, 870);
+        Text = "Microchip faf-re installer v3.0.0 RC3"; ClientSize = new Size(900, 870);
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         AutoScaleMode = AutoScaleMode.Dpi; Font = new Font("Segoe UI", 10f);
         BackColor = Color.FromArgb(8, 14, 20); ForeColor = Color.FromArgb(218, 231, 238);
@@ -488,6 +591,7 @@ internal sealed class BuilderForm : Form
         data.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "FAForever");
         Detect();
         engines.SelectedIndexChanged += delegate { LoadThreading(); UpdateButtons(); };
+        versions.SelectedIndexChanged += delegate { UpdateButtons(); };
         parallel.CheckedChanged += delegate { UpdateButtons(); };
         applyThreading.Click += async delegate { await Act("Threading"); };
         data.TextChanged += delegate { if (!busy) Detect(); };
@@ -529,12 +633,13 @@ internal sealed class BuilderForm : Form
         allCores.SetBounds(44, 378, 600, 26); allCores.ForeColor = ForeColor; allCores.BackColor = Color.FromArgb(17, 28, 38);
         Caption("Up to " + Setup.MaximumWorkers + " CPU threads detected. CPU access changes require a new game process.", 44, 411, 810, 9, muted);
         appStatus.SetBounds(44, 447, 810, 26); appStatus.BackColor = Color.FromArgb(17, 28, 38);
-        Caption("02  /  BUILD ENGINE", 44, 519, 240, 10, cyan, FontStyle.Bold);
+        Caption("02  /  INSTALL ENGINE", 44, 519, 240, 10, cyan, FontStyle.Bold);
         Caption("03  /  PREPARE LOBBY", 334, 519, 240, 10, cyan, FontStyle.Bold);
         Caption("04  /  FAF MODE", 624, 519, 240, 10, cyan, FontStyle.Bold);
         install.SetBounds(44, 554, 232, 44); install.Primary = true;
         lag.SetBounds(334, 554, 232, 44); connect.SetBounds(624, 554, 232, 44);
-        Caption("Download, build and install faf-re.", 44, 611, 236, 9, muted);
+        installInfo.SetBounds(44, 607, 236, 40); installInfo.ForeColor = muted; installInfo.BackColor = Color.Transparent;
+        installInfo.Font = new Font("Segoe UI", 9f); Controls.Add(installInfo);
         Caption("Detect, install or update Lag Test.", 334, 611, 236, 9, muted);
         modeInfo.SetBounds(624, 611, 236, 26); modeInfo.ForeColor = cyan; modeInfo.BackColor = Color.Transparent; modeInfo.Font = new Font("Segoe UI", 9f);
         Caption("ACTIVITY LOG", 30, 674, 300, 10, cyan, FontStyle.Bold);
@@ -582,6 +687,8 @@ internal sealed class BuilderForm : Form
     {
         string selected = extra ?? Engine;
         var candidates = new List<string> { Path.Combine(data.Text, "bin_x64"), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FAForever", "bin_x64") };
+        candidates.Add(Path.Combine(data.Text, Setup.OfficialFolder));
+        candidates.Add(Path.Combine(data.Text, "bin_x64_microchip"));
         if (selected != null) candidates.Insert(0, selected);
         var found = Setup.Detect(Setup.Prefs, candidates);
         engines.Items.Clear(); engines.Items.AddRange(found.Cast<object>().ToArray());
@@ -591,13 +698,17 @@ internal sealed class BuilderForm : Form
             string parent = Path.GetDirectoryName(Engine);
             if (File.Exists(Path.Combine(parent, "fa_path.lua")) && data.Text != parent) data.Text = parent;
         }
-        installedInfo.Text = Engine == null ? "No existing faf-re found. Select a version and click Install faf-re." : "Existing faf-re found; installed version unknown.";
+        installedInfo.Text = Engine == null ? "No existing faf-re found. Select a version to install." : "Existing faf-re found; installed version unknown.";
         if (Engine != null)
             try
             {
-                var info = Setup.Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(Path.Combine(Engine, "microchip-install.json")));
-                string revision = (string)info["revision"];
-                if (revision.Length >= 8) installedInfo.Text = "Installed version: " + revision.Substring(0, 8);
+                if (Setup.IsOfficial(Engine)) installedInfo.Text = "Official x64 " + Setup.OfficialTag(Engine) + "  /  Microchip hooks disabled";
+                else
+                {
+                    var info = Setup.Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(Path.Combine(Engine, "microchip-install.json")));
+                    string revision = (string)info["revision"];
+                    if (revision.Length >= 8) installedInfo.Text = "Installed version: " + revision.Substring(0, 8);
+                }
             }
             catch { }
         LoadThreading(); UpdateButtons();
@@ -611,9 +722,13 @@ internal sealed class BuilderForm : Form
     }
     void UpdateButtons()
     {
-        install.Text = Engine == null ? "Install faf-re" : "Update / install version";
-        install.Enabled = !busy && versions.SelectedItem != null;
-        lag.Enabled = applyThreading.Enabled = !busy && Engine != null && Setup.HookFolder(Engine) == "scfa";
+        var choice = versions.SelectedItem as VersionChoice;
+        bool official = choice != null && choice.Official;
+        install.Text = choice == null ? "Select a version" : official ? "Install official x64" : "Build from source";
+        installInfo.Text = choice == null ? "Choose a version above." : official ? "Downloads to bin_x64_official.\nNo Microchip extras." : "Compiles locally from GitHub.";
+        install.Enabled = !busy && choice != null;
+        bool custom = !Setup.IsOfficial(Engine);
+        lag.Enabled = applyThreading.Enabled = !busy && custom && Engine != null && Setup.HookFolder(Engine) == "scfa";
         bool x64 = Setup.UsesX64(Setup.Prefs, Engine);
         bool legacyClient = Setup.SupportsLegacyClient(Engine);
         connect.Text = x64 ? "Switch to classic FAF" : legacyClient ? "Switch to x64 faf-re" : "Launch x64 directly";
@@ -621,13 +736,20 @@ internal sealed class BuilderForm : Form
         modeInfo.Text = x64 ? "FAF currently launches: x64 faf-re" : "FAF currently launches: classic";
         try { lag.Text = Setup.LagTestCurrent(Engine) ? "Already installed" : Setup.LagTestInstalled(Engine) ? "Update Lag Test" : "Install Lag Test"; }
         catch { lag.Text = "Update Lag Test"; }
-        allCores.Enabled = parallel.Enabled = !busy; workers.Enabled = !busy && parallel.Checked;
+        allCores.Enabled = parallel.Enabled = !busy && custom; workers.Enabled = !busy && custom && parallel.Checked;
         versions.Enabled = refresh.Enabled = engines.Enabled = browseEngine.Enabled = browseData.Enabled = data.Enabled = !busy;
     }
     async Task LoadVersions()
     {
         busy = true; UpdateButtons();
-        try { var values = await Task.Run(() => Setup.Versions()); versions.Items.Clear(); versions.Items.AddRange(values.Cast<object>().ToArray()); versions.SelectedIndex = 0; Progress("Latest upstream revision selected. " + values.Count + " versions available."); }
+        versions.Items.Clear();
+        try
+        {
+            var values = await Task.Run(() => Setup.Versions(Progress));
+            versions.Items.AddRange(values.Cast<object>().ToArray());
+            versions.SelectedIndex = values.FindIndex(v => v.Official);
+            if (versions.SelectedIndex >= 0) Progress("Selected " + versions.SelectedItem + ". Select the Microchip source build for custom features.");
+        }
         catch (Exception error) { Progress("Could not load versions: " + error.Message + " Click Refresh to retry. Existing Lag Test and FAF connection controls still work offline."); }
         finally { busy = false; UpdateButtons(); }
     }
@@ -646,10 +768,24 @@ internal sealed class BuilderForm : Form
         bool useAllCores = allCores.Checked; bool enableWorkers = parallel.Checked; int workerCount = (int)workers.Value;
         var version = versions.SelectedItem as VersionChoice;
         if (action == "Build" && version == null) return;
-        if (action == "Build" && (!File.Exists(Path.Combine(root, "fa_path.lua")) || !File.Exists(Path.Combine(root, "bin", "init_faf.lua")))) { MessageBox.Show(this, "Select your FAF data folder. Launch a normal FAF game once before setup."); return; }
+        if (action == "Build" && version.Official) action = "Official";
+        if (action == "Build" && Setup.IsOfficial(target))
+        {
+            target = Path.Combine(root, "bin_x64_microchip");
+            if (MessageBox.Show(this, "Build a separate Microchip copy in " + target + "?", Text, MessageBoxButtons.OKCancel) != DialogResult.OK) return;
+        }
+        if ((action == "Build" || action == "Official") && (!File.Exists(Path.Combine(root, "fa_path.lua")) || !File.Exists(Path.Combine(root, "bin", "init_faf.lua")))) { MessageBox.Show(this, "Select your FAF data folder. Launch a normal FAF game once before setup."); return; }
         busy = true; UpdateButtons();
         try
         {
+            if (action == "Official")
+            {
+                string folder = await Task.Run(() => Setup.InstallOfficial(root, version, Progress));
+                Detect(folder);
+                Progress("Installed " + version.Label + " in " + folder);
+                MessageBox.Show(this, "Official x64 " + version.Revision + " installed in " + folder + ".\nFAF launch settings are unchanged.", Text);
+                return;
+            }
             string backup = await Task.Run(() => {
                 if (action == "Threading") return Setup.SetThreading(target, enableWorkers, workerCount, useAllCores);
                 if (action == "Connect") return Setup.Connect(target, Setup.Prefs);

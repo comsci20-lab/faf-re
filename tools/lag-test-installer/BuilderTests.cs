@@ -8,6 +8,48 @@ using System.Text;
 internal static class BuilderTests
 {
     static void Assert(bool condition, string message) { if (!condition) throw new Exception(message); }
+    static void Reject(Action action, string message)
+    {
+        try { action(); }
+        catch (InvalidDataException) { return; }
+        catch (IOException) { return; }
+        throw new Exception(message);
+    }
+    static void TestOfficial(string data)
+    {
+        const string digest = "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        var setup = new Dictionary<string, object> { { "name", "scfa-re-setup.exe" }, { "size", 3 }, { "digest", digest } };
+        var zip = new Dictionary<string, object> { { "name", "scfa-engine-2026.12.004-x64.zip" } };
+        var release = new Dictionary<string, object> {
+            { "tag_name", "2026.12.004" }, { "draft", false }, { "prerelease", false },
+            { "assets", new object[] { setup, zip, new Dictionary<string, object> { { "name", "release.json" } },
+                new Dictionary<string, object> { { "name", "release.json.sig" } } } }
+        };
+        var version = Setup.OfficialVersion(release);
+        Assert(version.Official && version.Revision == "2026.12.004", "Wrong x64 release");
+        Setup.VerifySetup(version, Encoding.ASCII.GetBytes("abc"));
+        Reject(() => Setup.VerifySetup(version, Encoding.ASCII.GetBytes("abd")), "Accepted corrupt setup");
+        version.SetupSize++;
+        Reject(() => Setup.VerifySetup(version, Encoding.ASCII.GetBytes("abc")), "Accepted wrong size");
+        release["prerelease"] = true;
+        Reject(() => Setup.OfficialVersion(release), "Accepted preview");
+        release["prerelease"] = false;
+        zip["name"] = "scfa-engine-2026.12.004-x86.zip";
+        Reject(() => Setup.OfficialVersion(release), "Accepted x86-only release");
+        zip["name"] = "scfa-engine-2026.12.004-x64.zip";
+        setup.Remove("digest");
+        Reject(() => Setup.OfficialVersion(release), "Accepted absent digest");
+
+        string target = Setup.OfficialTarget(data);
+        Assert(target != Path.Combine(data, "bin_x64"), "Would replace the custom engine");
+        FakeEngine(target);
+        Reject(() => Setup.OfficialTarget(data), "Accepted an unrelated folder");
+        File.WriteAllText(Path.Combine(target, "scfa-re-setup.json"), "{\"version\":\"2026.12.004\"}");
+        Assert(Setup.OfficialTag(Setup.OfficialTarget(data)) == version.Revision, "Missed official update target");
+        Reject(() => Setup.InstallHooks(target), "Patched official hooks");
+        Reject(() => Setup.SetThreading(target, false, 1), "Patched official threading");
+        Reject(() => Setup.InstallBuild(data, target, new string('a', 40), false, target), "Replaced official release");
+    }
     static void FakeEngine(string directory)
     {
         Directory.CreateDirectory(Path.Combine(directory, "scfa"));
@@ -34,6 +76,7 @@ internal static class BuilderTests
             Directory.CreateDirectory(Path.Combine(data, "bin"));
             File.WriteAllText(Path.Combine(data, "fa_path.lua"), "-- local path");
             File.WriteAllText(Path.Combine(data, "bin", "init_faf.lua"), "-- local init");
+            TestOfficial(data);
             string prefs = Path.Combine(root, "client.prefs");
             string original = "{\"forgedAlliance\":{\"executionDirectory\":\"\"},\"keep\":123}";
             File.WriteAllText(prefs, original);
@@ -61,7 +104,9 @@ internal static class BuilderTests
             File.WriteAllBytes(Path.Combine(output, "dxcompiler.dll"), new byte[] { 1, 2, 3 });
             File.WriteAllBytes(Path.Combine(output, "dxil.dll"), new byte[] { 4, 5, 6 });
             File.WriteAllText(Path.Combine(output, "scfa-lua.nx2"), "selected revision archive");
+            File.WriteAllText(Path.Combine(output, "scfa-ui.nx2"), "matching UI");
             string backup = Setup.InstallBuild(data, output, new string('a', 40), false);
+            Assert(File.ReadAllText(Path.Combine(engine, "scfa-ui.nx2")) == "matching UI", "Missing UI archive");
             Assert(File.ReadAllText(prefs) == original, "Build modified FAF settings");
             Assert(Setup.IsEngine(engine), "Build did not install engine");
             Assert(File.ReadAllText(Path.Combine(engine, "scfa-lua.nx2")) == "selected revision archive", "Missing build archive");
