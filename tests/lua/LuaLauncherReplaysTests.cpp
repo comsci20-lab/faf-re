@@ -129,6 +129,34 @@ namespace
 
   TEST_F(
     LuaLauncherReplays,
+    LiveRowsReuseUnchangedTeamsAndAdvanceTheWatchClock
+  )
+  {
+    Run(
+      R"(
+      local game = Game('80', 295)
+      game.liveDelay = 4.25
+      revision, reads, page = '1', 0, {}
+      function FafOnline_Games(mode, known)
+          assert(mode == 'live')
+          if known == revision then return nil, revision end
+          reads = reads + 1
+          return {game}, revision
+      end
+      first = LiveRows(page, '', 100)
+      assert(LiveRows(page, '', 100.5)[1].delay == 4)
+      second = LiveRows(page, '', 102)
+      )"
+    );
+    EXPECT_TRUE(Bool("return first == second and reads == 1 and second[1].elapsed == 297 and second[1].delay == 3"));
+    EXPECT_EQ(Num("return LiveRows(page, '', 106)[1].delay"), 0);
+    EXPECT_EQ(Num("return table.getn(LiveRows(page, 'absent', 106))"), 0);
+    Run("revision = '2'; LiveRows(page, 'absent', 107)");
+    EXPECT_EQ(Num("return reads"), 3);
+  }
+
+  TEST_F(
+    LuaLauncherReplays,
     OnlyPublicRunningGamesWithValidIdsAppearLongestFirst
   )
   {

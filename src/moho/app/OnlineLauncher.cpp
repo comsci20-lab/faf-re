@@ -26,6 +26,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -485,6 +486,8 @@ namespace
     bool haveMe = false;
     /// Every player the lobby told us about (player_info), by login: ratings, country and clan for the game list.
     std::map<std::string, LaunchPlayer> players;
+    std::set<std::string> livePlayers;
+    std::uint64_t playerRevision = 0;
     std::string notice;
     /// The player's friends and foes by FAF id, as the lobby's `social` message lists them (and changes made since).
     std::set<std::string> friends;
@@ -2416,9 +2419,21 @@ namespace
     lua_State* const L
   )
   {
+    auto& service = TheService();
+    const bool live = lua_gettop(L) >= 1 && lua_isstring(L, 1) && std::string_view(lua_tostring(L, 1)) == "live";
+    std::string revision;
+    if (live) {
+      revision = std::to_string(service.lobby.LiveGamesRevision()) + "/" + std::to_string(service.playerRevision);
+      if (lua_gettop(L) >= 2 && lua_isstring(L, 2) && revision == lua_tostring(L, 2)) {
+        lua_pushnil(L);
+        lua_pushstring(L, revision.c_str());
+        return 2;
+      }
+      service.livePlayers.clear();
+    }
     lua_newtable(L);
     int index = 1;
-    for (const FafGame& game : TheService().lobby.Games()) {
+    for (const FafGame& game : service.lobby.Games(live)) {
       lua_newtable(L);
       SetField(L, "uid", game.uid);
       SetField(L, "title", game.title);
@@ -2468,6 +2483,9 @@ namespace
         lua_newtable(L);
         int playerIndex = 1;
         for (const std::string& login : logins) {
+          if (live) {
+            service.livePlayers.insert(login);
+          }
           lua_newtable(L);
           SetField(L, "login", login);
           if (const auto player = TheService().players.find(login); player != TheService().players.end()) {
@@ -2492,6 +2510,10 @@ namespace
         SetField(L, "ratingMax", *game.ratingMax);
       }
       lua_rawseti(L, -2, index++);
+    }
+    if (live) {
+      lua_pushstring(L, revision.c_str());
+      return 2;
     }
     return 1;
   }
@@ -4277,7 +4299,8 @@ namespace
       &Binding<&GamesBody>,
       nullptr,
       "<global>",
-      "table FafOnline_Games() - FAF's open and running games."
+      "table FafOnline_Games() - open and running games. With live and a revision, returns changed live games or nil "
+      "and the current revision."
     );
     static CScrLuaBinder liveReplay(
       moho::SCR_UserLuaInitSet(),
@@ -4855,6 +4878,10 @@ void moho::ONLINE_Frame()
       ) {
         for (const JsonNode& player : players->items) {
           LaunchPlayer record = ReadLaunchPlayer(player);
+          // Presence updates for unrelated players must not rebuild the live replay list.
+          if (s.livePlayers.contains(record.login)) {
+            ++s.playerRevision;
+          }
           // A player who left FAF: the lobby says so with state "offline" (Java commons' Player.State).
           if (player.String("state") == "offline") {
             s.players.erase(record.login);

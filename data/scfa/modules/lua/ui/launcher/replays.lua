@@ -175,7 +175,8 @@ function LiveItems(games, filter)
                 Contains(game.host, filter) or Contains(names, filter) or Contains(Widgets.MapTitle(game.map), filter) then
                 table.insert(items, { key = uid, title = game.title, host = game.host, map = game.map,
                     players = players, teamsText = names, featuredMod = game.featuredMod, mods = game.mods,
-                    elapsed = game.playingSeconds, delay = math.ceil(game.liveDelay or 0) })
+                    elapsed = game.playingSeconds, delay = math.ceil(game.liveDelay or 0),
+                    sampleElapsed = game.playingSeconds, sampleDelay = game.liveDelay or 0 })
             end
         end
     end
@@ -184,6 +185,25 @@ function LiveItems(games, filter)
         return (a.elapsed or -1) > (b.elapsed or -1)
     end)
     return items
+end
+
+--- Reuse the public rows until the lobby feed, player ratings or search changes.
+--- Derive both clocks from the original sample so rounding cannot accumulate.
+function LiveRows(view, filter, now)
+    local cache = view.liveCache
+    local same = cache and cache.filter == filter and now >= cache.sampled
+    local games, revision = FafOnline_Games('live', same and cache.revision or nil)
+    if games then
+        local rows = LiveItems(games, filter)
+        view.liveCache = { filter = filter, sampled = now, revision = revision, rows = rows }
+        return rows
+    end
+    local delta = now - cache.sampled
+    for _, row in cache.rows do
+        if row.sampleElapsed then row.elapsed = row.sampleElapsed + delta end
+        row.delay = math.max(0, math.ceil(row.sampleDelay - delta))
+    end
+    return cache.rows
 end
 
 --- The page. Returns its view; view:Refresh() runs while the page shows.
@@ -754,10 +774,13 @@ function Build(launcher, page)
             self.readingAll = true
             local items = self.localItems or {}
             ForkThread(function()
-                for index, replay in items do
+                local reads = 0
+                for _, replay in items do
                     if self.infos[replay.path] == nil then
                         self:Info(replay)
-                        if math.mod(index, 8) == 0 then
+                        reads = reads + 1
+                        if reads == 8 then
+                            reads = 0
                             WaitFrames(1)
                         end
                     end
@@ -835,6 +858,7 @@ function Build(launcher, page)
 
     function view:SetTab(key)
         self:CancelLive()
+        self.liveCache = nil
         self.tab = key
         self.selected = nil
         if key == 'live' then self.liveList.selectedKey = nil end
@@ -1334,11 +1358,13 @@ function Build(launcher, page)
             local filter = self.search.edit:GetText()
             local items = {}
             if not rawget(_G, 'FafOnline_Games') or status.signIn ~= 'signedin' then
+                self.liveCache = nil
                 empty = 'Sign in to FAF to see live replays.'
             elseif status.lobby ~= 'signedin' then
+                self.liveCache = nil
                 empty = 'Waiting for the FAF lobby connection.'
             else
-                items = LiveItems(FafOnline_Games(), filter)
+                items = LiveRows(self, filter, GetSystemTimeSeconds())
                 if not items[1] then
                     empty = filter ~= '' and 'No live game matches the search.' or 'No public games are running.'
                 end

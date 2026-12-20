@@ -134,7 +134,9 @@ namespace scfa::online
     [[nodiscard]] std::string Login() const;
     [[nodiscard]] std::string PlayerId() const;
     /** The games the lobby announced and hasn't closed, in no particular order. */
-    [[nodiscard]] std::vector<FafGame> Games() const;
+    [[nodiscard]] std::vector<FafGame> Games(bool liveOnly = false) const;
+    /** Changes when the public live replay list could have changed, including on reconnect. */
+    [[nodiscard]] std::uint64_t LiveGamesRevision() const;
     /**
      * The messages other than the handshake's, `ping` and `game_info`, in the order they came (welcome, notice,
      * player_info, social, game_launch, ...). At most 1000 wait; older ones are dropped.
@@ -172,6 +174,7 @@ namespace scfa::online
     std::string mLogin;
     std::string mPlayerId;
     std::map<std::string, FafGame> mGames;
+    std::uint64_t mLiveGamesRevision = 0;
     std::vector<JsonNode> mMessages;
     std::map<std::string, int> mCounts;
   };

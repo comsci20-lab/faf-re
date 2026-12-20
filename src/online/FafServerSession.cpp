@@ -238,13 +238,30 @@ namespace scfa::online
     return mPlayerId;
   }
 
-  std::vector<FafGame> FafServerSession::Games() const
+  std::uint64_t FafServerSession::LiveGamesRevision() const
+  {
+    std::lock_guard<std::mutex> lock(mLock);
+    return mLiveGamesRevision;
+  }
+
+  static bool IsPublicLiveGame(
+    const FafGame& game
+  )
+  {
+    return game.state == "playing" && game.visibility == "public" && !game.passwordProtected;
+  }
+
+  std::vector<FafGame> FafServerSession::Games(
+    const bool liveOnly
+  ) const
   {
     std::lock_guard<std::mutex> lock(mLock);
     std::vector<FafGame> games;
     games.reserve(mGames.size());
     for (const auto& [uid, game] : mGames) {
-      games.push_back(game);
+      if (!liveOnly || IsPublicLiveGame(game)) {
+        games.push_back(game);
+      }
     }
     return games;
   }
@@ -275,6 +292,7 @@ namespace scfa::online
     {
       std::lock_guard<std::mutex> lock(mLock);
       mGames.clear();
+      ++mLiveGamesRevision;
       mMessages.clear();
       mCounts.clear();
       mLogin.clear();
@@ -516,6 +534,10 @@ namespace scfa::online
         FafGame game = ReadGame(node);
         if (game.uid.empty()) {
           return;
+        }
+        const auto previous = mGames.find(game.uid);
+        if (IsPublicLiveGame(game) || (previous != mGames.end() && IsPublicLiveGame(previous->second))) {
+          ++mLiveGamesRevision;
         }
         if (game.state == "closed") {
           mGames.erase(game.uid);

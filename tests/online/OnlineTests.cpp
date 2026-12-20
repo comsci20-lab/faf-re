@@ -1523,7 +1523,7 @@ TEST(
         R"({"uid":104,"title":"Three","featured_mod":"coop","state":"open","hosted_at":"2026-12-04T05:05:44+02:00"},)"
         R"({"uid":105,"title":"Four","featured_mod":"coop","state":"open","hosted_at":null},)"
         R"({"uid":106,"title":"Five","featured_mod":"coop","state":"open","hosted_at":"yesterday"},)"
-        R"({"uid":107,"title":"Six","featured_mod":"coop","state":"open","hosted_at":"2026-13-04T03:05:44Z"}]})"
+        R"({"uid":107,"title":"Six","featured_mod":"coop","state":"playing","visibility":"public","hosted_at":"2026-13-04T03:05:44Z"}]})"
         "\n",
         // Two messages in one frame: a game closes, and the lobby asks for a pong.
         R"({"command":"game_info","uid":101,"state":"closed"})"
@@ -1562,6 +1562,12 @@ TEST(
   ASSERT_TRUE(WaitUntil([&] {
     return ponged.load() && lobby.Games().size() == 5u;
   }));
+  const auto revision = lobby.LiveGamesRevision();
+  const auto live = lobby.Games(true);
+  ASSERT_EQ(live.size(), 1u);
+  EXPECT_EQ(live[0].uid, "107");
+  EXPECT_GT(revision, 0u);
+  EXPECT_EQ(revision, lobby.LiveGamesRevision());
   const auto games = lobby.Games();
   ASSERT_EQ(games.size(), 5u);
   EXPECT_EQ(games[0].uid, "102");
