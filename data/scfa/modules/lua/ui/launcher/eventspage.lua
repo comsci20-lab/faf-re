@@ -783,6 +783,12 @@ function Build(launcher, page)
     end
 
     function view:Refresh()
+        -- Preparing the hidden calendar must not start requests for a page nobody has opened.
+        if not self.started then
+            self.started = true
+            self:Load()
+            self:Paint()
+        end
         self:Poll()
     end
 
@@ -918,8 +924,6 @@ function Build(launcher, page)
         Suggest(launcher, view)
     end
 
-    view:Load()
-    view:Paint()
     return view
 end
 

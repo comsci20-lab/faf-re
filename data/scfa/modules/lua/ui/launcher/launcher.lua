@@ -2144,6 +2144,35 @@ function Launcher:PageView(name)
     return self[field]
 end
 
+-- Front tabs first, then the less common destinations on their strips. One hidden page at
+-- a time, using the same builder as a click. A click never waits for the queue.
+local kPreloadOrder = { 'chat', 'replays', 'maps', 'mods', 'leaderboards', 'units', 'matchmaking', 'coop',
+    'options', 'news', 'contacts', 'training', 'lan', 'tournaments', 'events', 'links', 'changelog' }
+
+function Launcher:PreloadStep(delta)
+    if self.preloadDone or self.screen or self.hostDialog or self.resume or self.watching then return end
+    self.preloadDelay = self.preloadDelay - delta
+    if self.preloadDelay > 0 then return end
+
+    local name = self.preloadHint
+    self.preloadHint = nil
+    if not (name and self.pendingPages[name]) then
+        name = nil
+        for _, key in kPreloadOrder do
+            if self.pendingPages[key] then
+                name = key
+                break
+            end
+        end
+    end
+    if not name then
+        self.preloadDone = true
+        return
+    end
+    self.preloadDelay = 0.08
+    self:PageView(name)
+end
+
 function Launcher:SetHomeEscape()
     local launcher = self
     import('/lua/ui/uimain.lua').SetEscapeHandler(function()
@@ -3694,6 +3723,8 @@ function Launcher:ShowPage(name)
         self.lanView:Stop()
     end
     local previous = self.page
+    -- Let the selected page draw and finish its slide before preparing any other controls.
+    self.preloadDelay, self.preloadHint = 0.25, nil
     if name ~= 'online' and name ~= 'coop' then self.openGames = nil end
     self.page, self.activeView = name, view
     if not self.hosted then
@@ -3785,6 +3816,14 @@ local function TopTab(launcher, bar, iconName, label, action, pages)
         if event.Type == 'MouseEnter' then
             Theme.HoverSound()
             item:Paint(true)
+            if not launcher.preloadDone and not item:Chosen() then
+                for _, key in kPreloadOrder do
+                    if pages[key] and launcher.pendingPages[key] then
+                        launcher.preloadHint = key
+                        break
+                    end
+                end
+            end
             if item.compact and launcher.topTip then
                 launcher.topTip:Say(label, C.text, item)
             end
@@ -4054,6 +4093,9 @@ local function BuildTopBar(launcher, body)
         LayoutHelpers.SetHeight(strip, metrics.strip)
         strip.Width:Set(function() return strip.Right() - strip.Left() end)
         strip.tabs = Widgets.Tabs(strip, entries, onPick)
+        strip.tabs.onHover = function(key)
+            if launcher.pendingPages[key] then launcher.preloadHint = key end
+        end
         strip.tabs.Left:Set(strip.Left)
         strip.tabs.Top:Set(strip.Top)
         strip.tabs.Right:Set(strip.Right)
@@ -4563,7 +4605,7 @@ local function Build(launcher)
     launcher.pages = { online = onlinePage }
     BuildOnlinePage(launcher, onlinePage)
 
-    -- Keep a lightweight root for navigation and capability checks. Build each page on first use.
+    -- Register lightweight roots first so the initial screen can draw before the other pages.
     launcher.pendingPages = {}
     local function Register(name, module, capability)
         if capability and not rawget(_G, capability) then return end
@@ -4607,6 +4649,9 @@ local function Build(launcher)
             if not launcher.screen then
                 launcher:Refresh()
             end
+        elseif not launcher.preloadDone and not body:IsHidden() and not Battle.BuildingOverLoad() and
+            Anim.Running() == 0 then
+            launcher:PreloadStep(delta)
         end
     end
 

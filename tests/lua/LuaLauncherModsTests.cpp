@@ -193,6 +193,22 @@ namespace
 
   TEST_F(
     LuaLauncherMods,
+    PreloadedCalendarRequestsEventsOnlyOnFirstRefresh
+  )
+  {
+    Run(R"(
+      requests = 0
+      function FafLibrary_Events() requests = requests + 1 return 1 end
+      function FafLibrary_Job() return { state = 'working' } end
+    )");
+    BuildPage("eventspage.lua");
+    EXPECT_EQ(Num("return requests"), 0);
+    Run("view:Refresh() view:Refresh()");
+    EXPECT_EQ(Num("return requests"), 1);
+  }
+
+  TEST_F(
+    LuaLauncherMods,
     SubmissionsIncludeNewLocalModsAndExcludeInvalidFolders
   )
   {

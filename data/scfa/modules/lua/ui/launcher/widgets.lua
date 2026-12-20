@@ -455,6 +455,7 @@ function Tabs(parent, entries, onPick)
             if event.Type == 'MouseEnter' then
                 tab.over = true
                 tabs:Paint()
+                if tabs.onHover then tabs.onHover(key) end
             elseif event.Type == 'MouseExit' then
                 tab.over = false
                 tabs:Paint()

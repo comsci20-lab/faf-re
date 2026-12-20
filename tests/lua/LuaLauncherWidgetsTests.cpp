@@ -1289,6 +1289,53 @@ namespace
 
   TEST_F(
     LuaLauncherWidgets,
+    PreloadingPrioritisesHoverAndSkipsPagesOpenedBetweenSteps
+  )
+  {
+    const std::string path = std::string(SCFA_LAUNCHER_LUA_DIR) + "/launcher.lua";
+    std::ifstream in(path, std::ios::binary);
+    ASSERT_TRUE(in.good()) << path;
+    const std::string source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    Run(source + R"(
+      local menu = setmetatable({
+          page = 'online', pages = { online = { visible = true } }, pendingPages = {},
+          preloadDelay = 0, preloadHint = 'mods',
+      }, Launcher)
+      for _, name in { 'chat', 'maps', 'mods' } do
+          menu.pages[name] = { name = name }
+          menu.pendingPages[name] = name .. 'page'
+      end
+      local built, refreshed = 0, 0
+      function import(path)
+          return { Build = function(launcher, page)
+              built = built + 1
+              launcher[page.name .. 'View'] = { Refresh = function() refreshed = refreshed + 1 end }
+          end }
+      end
+
+      for _, key in { 'resume', 'hostDialog', 'screen' } do
+          menu[key] = {}
+          menu:PreloadStep(0.016)
+          menu[key] = nil
+      end
+      assert(built == 0)
+      menu:PreloadStep(0.016)
+      local warm = menu.modsView
+      assert(warm and built == 1 and not menu.pendingPages.mods and not menu.pages.mods.visible)
+      menu:PreloadStep(0.016)
+      assert(built == 1)
+
+      local clicked = menu:PageView('maps')
+      assert(clicked and built == 2)
+      for i = 1, 100 do menu:PreloadStep(0.016) end
+      assert(menu.chatView and not menu.pages.chat.visible)
+      assert(menu:PageView('mods') == warm and menu:PageView('maps') == clicked)
+      assert(menu.page == 'online' and menu.pages.online.visible and built == 3 and refreshed == 0)
+    )");
+  }
+
+  TEST_F(
+    LuaLauncherWidgets,
     OpenGamesReusesOnlyTheCurrentSnapshotAndAdvancesItsClock
   )
   {
