@@ -8,7 +8,43 @@
 
 #include "LuaTestSupport.h"
 #include "moho/lua/CScrLuaInitForm.h"
+#include "moho/misc/OfflineTranslation.h"
 #include "moho/ui/KokoroVoice.h"
+
+TEST(
+  OfflineTranslation,
+  DropsStaleMessagesBeforeDispatchAndKeepsFreshMessagesInOrder
+)
+{
+  moho::OfflineTranslationQueue queue;
+  ASSERT_NE(queue.Push("expired", 100), 0u);
+  const auto first = queue.Push("first", 101);
+  const auto second = queue.Push("second", 102);
+  const auto request = queue.Pop(35100);
+  ASSERT_TRUE(request);
+  EXPECT_EQ(request->id, first);
+  EXPECT_EQ(request->text, "first");
+  const auto next = queue.Pop(35101);
+  ASSERT_TRUE(next);
+  EXPECT_EQ(next->id, second);
+  EXPECT_TRUE(queue.Empty());
+}
+
+TEST(
+  OfflineTranslation,
+  ExpiredBacklogCannotBlockNewMessages
+)
+{
+  moho::OfflineTranslationQueue queue;
+  for (int i = 0; i < 32; ++i) {
+    ASSERT_NE(queue.Push("waiting", 500), 0u);
+  }
+  EXPECT_EQ(queue.Push("still full", 35499), 0u);
+  const auto fresh = queue.Push("fresh", 35500);
+  ASSERT_NE(fresh, 0u);
+  EXPECT_FALSE(queue.Pop(70500));
+  EXPECT_TRUE(queue.Empty());
+}
 
 namespace
 {

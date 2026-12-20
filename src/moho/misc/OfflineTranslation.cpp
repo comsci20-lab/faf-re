@@ -2,18 +2,61 @@
 #if SCFA_PLATFORM_WINDOWS
 #include "moho/misc/OfflineTranslation.h"
 #include <Windows.h>
+#include <algorithm>
 #include <condition_variable>
 #include <deque>
 #include <mutex>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 #include "moho/lua/CScrLuaBinder.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
 #include "scfa/core/utils/Logging.h"
 
-namespace {
-  struct Request { unsigned id; std::string text; };
+void moho::OfflineTranslationQueue::DiscardExpired(
+  std::uint64_t now
+)
+{
+  // All messages have the same lifetime, so stale ones are always at the front.
+  while (!mRequests.empty() && mRequests.front().expires <= now) {
+    mRequests.pop_front();
+  }
+}
+
+unsigned moho::OfflineTranslationQueue::Push(
+  std::string text,
+  std::uint64_t now
+)
+{
+  DiscardExpired(now);
+  if (text.empty() || text.size() > 2048 || mRequests.size() >= 32) {
+    return 0;
+  }
+  if (++mNextId >= 8000000) {
+    mNextId = 1;
+  }
+  // Match the pending message lifetime in data/scfa/lua/ui/translation.lua.
+  mRequests.push_back({mNextId, std::move(text), now + 35000});
+  return mNextId;
+}
+
+std::optional<moho::OfflineTranslationQueue::Request> moho::OfflineTranslationQueue::Pop(
+  std::uint64_t now
+)
+{
+  DiscardExpired(now);
+  if (mRequests.empty()) {
+    return std::nullopt;
+  }
+  auto request = std::move(mRequests.front());
+  mRequests.pop_front();
+  return request;
+}
+
+namespace
+{
+  using Request = moho::OfflineTranslationQueue::Request;
   struct Result { unsigned id; std::string language, text; };
 
   std::string Hex(const std::string& text) {
@@ -39,9 +82,8 @@ namespace {
   class Translator {
     std::mutex mutex;
     std::condition_variable ready;
-    std::deque<Request> requests;
+    moho::OfflineTranslationQueue requests;
     std::deque<Result> results;
-    unsigned nextId = 0;
     HANDLE input = nullptr, output = nullptr, process = nullptr;
 
     void Close() {
@@ -126,6 +168,9 @@ namespace {
     Result Translate(const Request& request) {
       Result result{request.id, {}, {}};
       if (!process && !Start()) { result.language = "unavailable"; return result; }
+      if (GetTickCount64() >= request.expires) {
+        return result;
+      }
       const std::string line = std::to_string(request.id) + "\t" + Hex(request.text) + "\n";
       DWORD written = 0;
       // A request is <=4108 bytes and the child consumes stdin before translating.
@@ -133,7 +178,7 @@ namespace {
         Close(); result.language = "unavailable"; return result;
       }
       std::string response;
-      const ULONGLONG deadline = GetTickCount64() + 30000;
+      const auto deadline = (std::min)(request.expires, GetTickCount64() + 30000);
       while (GetTickCount64() < deadline && response.size() < 16384) {
         DWORD available = 0;
         if (!PeekNamedPipe(output, nullptr, 0, nullptr, &available, nullptr)) break;
@@ -155,6 +200,12 @@ namespace {
         }
         break;
       }
+      if (GetTickCount64() >= request.expires) {
+        // The in-flight answer belongs to the expired request. Do not let
+        // the next request read it, or report a normal expiry as a failure.
+        Close();
+        return result;
+      }
       DWORD exitCode = 0;
       GetExitCodeProcess(process, &exitCode);
       scfa::Logf("OfflineTranslation: worker response failed (exit=%lu, pipe=%lu)", exitCode, GetLastError());
@@ -162,15 +213,27 @@ namespace {
     }
     void Run() {
       for (;;) {
-        Request request;
+        std::optional<Request> request;
         {
           std::unique_lock<std::mutex> lock(mutex);
-          ready.wait(lock, [&] { return !requests.empty(); });
-          request = std::move(requests.front()); requests.pop_front();
+          ready.wait(lock, [&] {
+            return !requests.Empty();
+          });
+          request = requests.Pop(GetTickCount64());
+        }
+        if (!request) {
+          continue;
         }
         Result result;
-        try { result = Translate(request); }
-        catch (...) { Close(); result = {request.id, "unavailable", {}}; }
+        try {
+          result = Translate(*request);
+        } catch (...) {
+          Close();
+          result = {request->id, "unavailable", {}};
+        }
+        if (GetTickCount64() >= request->expires) {
+          continue;
+        }
         std::lock_guard<std::mutex> lock(mutex);
         if (results.size() == 64) results.pop_front();
         results.push_back(std::move(result));
@@ -180,9 +243,11 @@ namespace {
     Translator() { std::thread([this] { Run(); }).detach(); }
     unsigned Queue(std::string text) {
       std::lock_guard<std::mutex> lock(mutex);
-      if (text.empty() || text.size() > 2048 || requests.size() >= 32) return 0;
-      if (++nextId >= 8000000) nextId = 1;
-      requests.push_back({nextId, std::move(text)}); ready.notify_one(); return nextId;
+      const auto id = requests.Push(std::move(text), GetTickCount64());
+      if (id) {
+        ready.notify_one();
+      }
+      return id;
     }
     std::deque<Result> Poll() {
       std::lock_guard<std::mutex> lock(mutex);
@@ -212,7 +277,7 @@ namespace {
     }
     entries.PushStack(state); return 1;
   }
-}
+} // namespace
 
 void moho::RegisterOfflineTranslation() {
   auto* set = SCR_FindLuaInitFormSet("User");
