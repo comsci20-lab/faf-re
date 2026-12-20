@@ -2488,6 +2488,15 @@ namespace
     return std::max(0.0, std::chrono::duration<double>(now).count() - *game.launchedAt);
   }
 
+  // The launcher can show the first list on the next frame without polling the entire lobby status.
+  int GameListReadyBody(
+    lua_State* const L
+  )
+  {
+    lua_pushboolean(L, TheService().lobby.GameListReady() ? 1 : 0);
+    return 1;
+  }
+
   /** table FafOnline_Games(): FAF's open and running games, each a table. */
   int GamesBody(
     lua_State* const L
@@ -4371,6 +4380,14 @@ namespace
       nullptr,
       "<global>",
       "FafOnline_MatchProblem(text) - the match's lobby couldn't start the game: logged, and the launcher shows it."
+    );
+    static CScrLuaBinder gameListReady(
+      moho::SCR_UserLuaInitSet(),
+      "FafOnline_GameListReady",
+      &Binding<&GameListReadyBody>,
+      nullptr,
+      "<global>",
+      "bool FafOnline_GameListReady() - whether FAF's lobby has supplied the first game list, even an empty one."
     );
     static CScrLuaBinder games(
       moho::SCR_UserLuaInitSet(),

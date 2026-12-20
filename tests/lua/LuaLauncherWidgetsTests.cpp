@@ -1313,6 +1313,22 @@ namespace
           end }
       end
 
+      local connected = { signIn = 'signedin', lobby = 'signedin' }
+      local received = false
+      function FafOnline_GameListReady() return received end
+      assert(not PendingGameList({signIn='signedout'}))
+      assert(not PendingGameList({signIn='signedin', lobby='failed'}))
+      assert(PendingGameList({signIn='working'}))
+      assert(PendingGameList({signIn='signedin', lobby='connecting'}))
+      menu.gameListPoll = PendingGameList(connected)
+      assert(menu.gameListPoll and not menu.gameListPoll())
+      menu:PreloadStep(1)
+      assert(built == 0 and menu.preloadHint == 'mods')
+      received = true
+      assert(menu.gameListPoll())
+      menu.gameListPoll = PendingGameList(connected)
+      assert(not menu.gameListPoll)
+
       for _, key in { 'resume', 'hostDialog', 'screen' } do
           menu[key] = {}
           menu:PreloadStep(0.016)

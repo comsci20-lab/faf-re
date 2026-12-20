@@ -294,6 +294,7 @@ namespace scfa::online
     mStop = false;
     mAuthSent = false;
     mKicked = false;
+    mGameListReady = false;
     mState = State::Connecting;
     {
       std::lock_guard<std::mutex> lock(mLock);
@@ -540,7 +541,7 @@ namespace scfa::online
       const auto apply = [this](const JsonNode& node) {
         FafGame game = ReadGame(node);
         if (game.uid.empty()) {
-          return;
+          return false;
         }
         const auto previous = mGames.find(game.uid);
         if (game.state == "open" || (previous != mGames.end() && previous->second.state == "open")) {
@@ -554,14 +555,16 @@ namespace scfa::online
         } else {
           mGames[game.uid] = std::move(game);
         }
+        return true;
       };
       if (list != nullptr && list->kind == JsonNode::Kind::Array) {
         for (const JsonNode& item : list->items) {
           apply(item);
         }
-      } else {
-        apply(message);
+      } else if (!apply(message)) {
+        return;
       }
+      mGameListReady = true;
       return;
     }
     if (command == "welcome") {

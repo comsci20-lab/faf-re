@@ -1623,6 +1623,7 @@ TEST(
   ASSERT_TRUE(WaitUntil([&] {
     return ponged.load() && lobby.Games().size() == 5u;
   }));
+  EXPECT_TRUE(lobby.GameListReady());
   const auto revision = lobby.LiveGamesRevision();
   using GameList = scfa::online::FafServerSession::GameList;
   const auto openRevision = lobby.OpenGamesRevision();
@@ -1691,6 +1692,51 @@ TEST(
     "{\"command\":\"game_host\",\"title\":\"Mine\",\"mod\":\"faf\",\"mapname\":\"scmp_009\",\"visibility\":\"public\","
     "\"enforce_rating_range\":false}\n"
   );
+}
+
+TEST(
+  OnlineFafLobby,
+  DistinguishesAnEmptyGameListFromOneThatHasNotArrived
+)
+{
+  using namespace scfa::online;
+  EchoServer server(false, [](const std::string& text) -> std::vector<std::string> {
+    const auto message = ParseJson(text.substr(0, text.find('\n')));
+    const std::string command = message ? message->String("command") : "";
+    if (command == "ask_session") {
+      return {R"({"command":"session","session":42})"
+              "\n"};
+    }
+    if (command == "auth") {
+      return {R"({"command":"welcome","me":{"id":1,"login":"Tester"}})"
+              "\n"};
+    }
+    if (command == "send_list") {
+      return {R"({"command":"game_info","games":[]})"
+              "\n"};
+    }
+    return {};
+  });
+  FafServerSessionSettings settings;
+  settings.webSocketUrl = server.Url();
+  settings.testUniqueId = "test-uid";
+  FafServerSession lobby(settings);
+  lobby.Connect([] {
+    return std::expected<std::string, std::string>("ACCESS");
+  });
+  ASSERT_TRUE(WaitUntil([&] {
+    return lobby.GetState() == FafServerSession::State::SignedIn;
+  }));
+  EXPECT_FALSE(lobby.GameListReady());
+  const auto revision = lobby.OpenGamesRevision();
+  ASSERT_TRUE(lobby.Send(JsonObject({{"command", JsonString("send_list")}})));
+  ASSERT_TRUE(WaitUntil([&] {
+    return lobby.GameListReady();
+  }));
+  EXPECT_TRUE(lobby.Games().empty());
+  EXPECT_EQ(lobby.OpenGamesRevision(), revision);
+  lobby.Disconnect();
+  EXPECT_FALSE(lobby.GameListReady());
 }
 
 TEST(

@@ -1018,6 +1018,16 @@ function ServerGameItem(lobby)
     }
 end
 
+-- A welcome can precede the game list by several frames. While waiting, poll only the
+-- native ready flag. A received list can be empty, or every game can be filtered out.
+local function PendingGameList(status)
+    local ready = rawget(_G, 'FafOnline_GameListReady')
+    if ready and (status.signIn == 'working' or
+        (status.signIn == 'signedin' and status.lobby ~= 'failed' and not ready())) then
+        return ready
+    end
+end
+
 local function RefreshOnline(launcher)
     local view = launcher.online
     if not view then
@@ -1027,6 +1037,7 @@ local function RefreshOnline(launcher)
         return
     end
     local status = launcher.lastStatus -- Launcher:Refresh took it just now
+    launcher.gameListPoll = PendingGameList(status)
 
     local signedIn = status.signIn == 'signedin'
     local waiting = status.signIn == 'waiting' or status.signIn == 'working'
@@ -1161,8 +1172,12 @@ local function RefreshOnline(launcher)
     if launcher.pages.coop then
         for _, game in items do
             if game.featuredMod == 'coop' then
-                local coop = launcher:PageView('coop')
-                if coop then coop:WantMissions() end
+                -- Give the game cards a frame to draw before constructing another page.
+                if launcher.coopView then
+                    launcher.coopView:WantMissions()
+                else
+                    launcher.preloadHint = launcher.preloadHint or 'coop'
+                end
                 break
             end
         end
@@ -1183,7 +1198,7 @@ local function RefreshOnline(launcher)
 
     local empty = ''
     -- FAF's lobby not there yet: the games are still on their way, whatever the filters say.
-    local loading = status.lobby == 'connecting' or status.lobby == 'off'
+    local loading = status.lobby == 'connecting' or status.lobby == 'off' or launcher.gameListPoll ~= nil
     if loading and table.getn(items) == 0 then
         empty = status.lobby == 'off' and 'Connecting to the FAF lobby...' or 'Loading games from the FAF lobby...'
     elseif status.lobby == 'failed' and table.getn(items) == 0 then
@@ -2150,7 +2165,9 @@ local kPreloadOrder = { 'chat', 'replays', 'maps', 'mods', 'leaderboards', 'unit
     'options', 'news', 'contacts', 'training', 'lan', 'tournaments', 'events', 'links', 'changelog' }
 
 function Launcher:PreloadStep(delta)
-    if self.preloadDone or self.screen or self.hostDialog or self.resume or self.watching then return end
+    if self.preloadDone or self.gameListPoll or self.screen or self.hostDialog or self.resume or self.watching then
+        return
+    end
     self.preloadDelay = self.preloadDelay - delta
     if self.preloadDelay > 0 then return end
 
@@ -3724,7 +3741,7 @@ function Launcher:ShowPage(name)
     end
     local previous = self.page
     -- Let the selected page draw and finish its slide before preparing any other controls.
-    self.preloadDelay, self.preloadHint = 0.25, nil
+    self.preloadDelay, self.preloadHint, self.gameListPoll = 0.25, nil, nil
     if name ~= 'online' and name ~= 'coop' then self.openGames = nil end
     self.page, self.activeView = name, view
     if not self.hosted then
@@ -4644,11 +4661,10 @@ local function Build(launcher)
     ticker:SetNeedsFrameUpdate(true)
     ticker.OnFrame = function(self, delta)
         self.elapsed = self.elapsed + delta
-        if self.elapsed >= kRefreshSeconds then
+        if launcher.screen then return end
+        if self.elapsed >= kRefreshSeconds or (launcher.gameListPoll and launcher.gameListPoll()) then
             self.elapsed = 0
-            if not launcher.screen then
-                launcher:Refresh()
-            end
+            launcher:Refresh()
         elseif not launcher.preloadDone and not body:IsHidden() and not Battle.BuildingOverLoad() and
             Anim.Running() == 0 then
             launcher:PreloadStep(delta)
