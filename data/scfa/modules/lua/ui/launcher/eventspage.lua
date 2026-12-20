@@ -27,7 +27,6 @@ local kCategories = {
     ladderPool = { 'Ladder pool', 'ff7fb4ff' },
     other = { 'Other', C.muted },
 }
-local kCategoryOrder = { 'meetup', 'cgn', 'tournament', 'patch', 'ladderPool', 'other' }
 local kUpcomingDays = 60
 local kChipsPerCell = 3
 
@@ -556,7 +555,7 @@ function Build(launcher, page)
         heads[i] = head
     end
     view.cells = {}
-    for index = 1, 42 do
+    local function DayCell(index)
         local cell = Theme.Panel(view.grid, 'ff0a1620', C.line)
         local column = math.mod(index - 1, 7)
         cell.Left:Set(function() return view.grid.Left() + math.floor(column * view.grid.Width() / 7) end)
@@ -567,12 +566,6 @@ function Build(launcher, page)
         cell.more.Left:Set(function() return cell.Left() + Scale(8) end)
         cell.more.Bottom:Set(function() return cell.Bottom() - Scale(4) end)
         cell.chips = {}
-        for slot = 1, kChipsPerCell + 5 do
-            local chip = Chip(cell, view)
-            chip.Right:Set(function() return cell.Right() - Scale(4) end)
-            chip.Width:Set(function() return chip.Right() - chip.Left() end)
-            cell.chips[slot] = chip
-        end
         Theme.HitArea(cell, function(self, event)
             if event.Type == 'ButtonPress' and event.Modifiers.Left and cell.day then
                 Theme.ClickSound()
@@ -581,7 +574,36 @@ function Build(launcher, page)
             end
             return false
         end)
-        view.cells[index] = cell
+        return cell
+    end
+
+    -- The list needs no calendar cells. Even a full month rarely has events on all 42 days.
+    -- Allocate a chip only for a visible event, then reuse it when paging the calendar.
+    local function EventChip(cell, slot)
+        local chip = cell.chips[slot]
+        if not chip then
+            chip = Chip(cell, view)
+            chip.Right:Set(function() return cell.Right() - Scale(4) end)
+            chip.Width:Set(function() return chip.Right() - chip.Left() end)
+            cell.chips[slot] = chip
+        end
+        if chip.placedFor ~= view.mode then
+            chip.placedFor = view.mode
+            local s = slot - 1
+            if view.marks then
+                chip.Left:Set(function() return cell.Left() + Scale(30) end)
+                chip.Top:Set(function() return cell.Top() + Scale(7) + s * Scale(6) end)
+            else
+                local height = view.twoLines and 34 or 20
+                chip.Left:Set(function() return cell.Left() + Scale(4) end)
+                chip.Top:Set(function() return cell.number.Bottom() + Scale(6) + s * Scale(height + 4) end)
+            end
+            LayoutHelpers.SetHeight(chip, view.marks and 4 or view.twoLines and 34 or 20)
+            if view.twoLines then
+                LayoutHelpers.AtTopIn(chip.label, chip, 3)
+            end
+        end
+        return chip
     end
 
     --- The grid for the mode: a week's days fill it, a month has six rows of them. In a low window a week's day has an
@@ -593,8 +615,9 @@ function Build(launcher, page)
         self.placedFor = self.mode
         local rows = self.mode == 'week' and 1 or 6
         self.marks, self.twoLines = low and rows > 1, low and rows == 1
-        for index, entry in self.cells do
-            local cell = entry
+        for index = 1, rows * 7 do
+            local cell = self.cells[index] or DayCell(index)
+            self.cells[index] = cell
             local row = math.floor((index - 1) / 7)
             cell.Top:Set(function()
                 local top = heads[1].Bottom() + Scale(low and 4 or 8)
@@ -604,24 +627,8 @@ function Build(launcher, page)
                 local top = heads[1].Bottom() + Scale(low and 4 or 8)
                 return math.floor((self.grid.Bottom() - top) / rows) - Scale(4)
             end)
-            for slot, chip in cell.chips do
-                local s = slot - 1
-                if self.marks then
-                    chip.Left:Set(function() return cell.Left() + Scale(30) end)
-                    chip.Top:Set(function() return cell.Top() + Scale(7) + s * Scale(6) end)
-                else
-                    local height = self.twoLines and 34 or 20
-                    chip.Left:Set(function() return cell.Left() + Scale(4) end)
-                    chip.Top:Set(function() return cell.number.Bottom() + Scale(6) + s * Scale(height + 4) end)
-                end
-                LayoutHelpers.SetHeight(chip, self.marks and 4 or self.twoLines and 34 or 20)
-                if self.twoLines then
-                    LayoutHelpers.AtTopIn(chip.label, chip, 3)
-                end
-            end
         end
     end
-    view:PlaceCells()
 
     --- A day clicked: its events are listed beside the calendar. Where the calendar only marks them, a day's one event
     --- is chosen with it.
@@ -818,23 +825,21 @@ function Build(launcher, page)
                     Theme.SetColor(cell.number, day == self.today and C.accent or (inMonth and C.text or C.subtle))
                     cell:SetColors(day == self.day and 'ff10222f' or (inMonth and 'ff0a1620' or 'ff070f16'),
                         day == self.today and C.accent or (day == self.day and Theme.WithAlpha(C.accent, 0.5) or C.line))
-                    local list = byDay[day] or {}
-                    for slot, chip in cell.chips do
-                        chip:Set(slot <= room and list[slot] or nil)
+                    local list = byDay[day]
+                    local total = list and table.getn(list) or 0
+                    local used = math.min(total, room)
+                    for slot = 1, used do
+                        EventChip(cell, slot):Set(list[slot])
                     end
-                    local extra = table.getn(list) - room
+                    for slot = used + 1, table.getn(cell.chips) do
+                        cell.chips[slot]:Set(nil)
+                    end
+                    local extra = total - room
                     Theme.SetText(cell.more, extra > 0 and not self.marks and ('+' .. extra .. ' more') or '')
                 end
             end
         end
         self:PaintDetail()
-        local counts = {}
-        for _, key in kCategoryOrder do
-            counts[key] = 0
-        end
-        for _, occurrence in shown do
-            counts[occurrence.entry.category] = counts[occurrence.entry.category] + 1
-        end
         local loading = next(self.jobs) ~= nil
         Theme.SetText(self.note, self.failure or ((loading and 'Reading the calendar...  ' or '') .. table.getn(shown) ..
             ' events shown  -  times in your time zone'))
