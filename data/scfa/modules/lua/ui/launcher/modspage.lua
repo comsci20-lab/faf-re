@@ -31,11 +31,38 @@ local function Contains(text, filter)
     return text and string.find(string.lower(text), filter, 1, true) ~= nil
 end
 
+-- VirtualList reuses its sorted rows when given the same list. Notice replacements, edits and On changes
+-- even when the installed table or the number of mods stays the same.
+-- Keep the snapshot in array slots so each installed mod doesn't need a second table of named fields.
+local kMod, kName, kAuthor, kUI, kVersion, kOn = 1, 2, 3, 4, 5, 6
+local function SameRows(cache, installed, active)
+    local count = 0
+    for uid, mod in installed do
+        local row = cache.rows[uid]
+        if not row or row[kMod] ~= mod or row[kName] ~= mod.name or row[kAuthor] ~= mod.author or
+            row[kUI] ~= mod.ui_only or row[kVersion] ~= mod.version or row[kOn] ~= active[mod.uid] then
+            return false
+        end
+        count = count + 1
+    end
+    return count == cache.count
+end
+
 --- The installed mods the local tab lists, by name: of type `modType` ('' for any, 'UI' or 'SIM') and, when `filter`
 --- (lower case) isn't empty, with it in their name or author. Each one's key is its uid.
-function InstalledMatching(installed, modType, filter)
+function InstalledMatching(installed, modType, filter, cache, active)
+    if cache and cache.filter == filter and cache.modType == modType and SameRows(cache, installed, active) then
+        return cache.items
+    end
     local items = {}
+    if cache then
+        cache.rows, cache.count = {}, 0
+    end
     for uid, mod in installed do
+        if cache then
+            cache.rows[uid] = { mod, mod.name, mod.author, mod.ui_only, mod.version, active[mod.uid] }
+            cache.count = cache.count + 1
+        end
         if (modType == '' or modType == (mod.ui_only and 'UI' or 'SIM'))
             and (filter == '' or Contains(mod.name, filter) or Contains(mod.author, filter)) then
             mod.key = uid
@@ -43,6 +70,9 @@ function InstalledMatching(installed, modType, filter)
         end
     end
     table.sort(items, function(a, b) return string.lower(a.name or '') < string.lower(b.name or '') end)
+    if cache then
+        cache.items, cache.filter, cache.modType = items, filter, modType
+    end
     return items
 end
 
@@ -248,7 +278,7 @@ end
 --- The page. Returns its view; view:Refresh() runs while the page shows.
 function Build(launcher, page)
     local view = { tab = 'local', vaultItems = {}, vaultPage = 1, vaultPages = 0, vaultTotal = 0,
-        typeByTab = { ['local'] = '', vault = '' },
+        typeByTab = { ['local'] = '', vault = '' }, localRows = {}, active = {}, installed = {},
         status = '', statusColor = C.subtle }
     launcher.modsView = view
 
@@ -347,7 +377,7 @@ function Build(launcher, page)
             kind = 'badge' },
         { 'Version', low and 0.18 or 0.12, function(item) return tostring(item.version or '') end, C.muted },
         { 'Author', 0.22, function(item) return item.author or '' end, C.subtle },
-        { 'On', 0.14, function(item) return view:IsOn(item.uid) and 'On' or '' end, C.good },
+        { 'On', 0.14, function(item) return view.active[item.uid] and 'On' or '' end, C.good },
     }
     local vaultColumns = {
         { 'Name', low and 0.48 or 0.38, function(item) return item.name end, thumbnail = Picture },
@@ -485,9 +515,8 @@ function Build(launcher, page)
         if self.installing and self.installing.uid == item.uid then
             return 'Installing...'
         end
-        local installed = self:Installed()[item.uid]
-        if installed then
-            return self:IsOn(item.uid) and 'On' or 'Installed'
+        if self.installed[item.uid] then
+            return self.active[item.uid] and 'On' or 'Installed'
         end
         return ''
     end
@@ -660,8 +689,8 @@ function Build(launcher, page)
             return
         end
         Theme.SetVisible(self.reviewsButton, item.id ~= nil and item.id ~= '' and self.tab == 'vault')
-        local installed = self:Installed()[item.uid]
-        local on = self:IsOn(item.uid)
+        local installed = self.installed[item.uid]
+        local on = self.active[item.uid]
         local lines = {}
         local description
         if self.tab == 'local' then
@@ -721,13 +750,15 @@ function Build(launcher, page)
         local vault = self.tab == 'vault'
         local installed = self:Installed()
         self.installed = installed
+        -- FAF's GetSelectedMods scans every installed mod. Share one reading across the sort, rows and details.
+        self.active = self:Selected()
         local filter = string.lower(self.search.edit:GetText())
         local modType = self.typeByTab[self.tab]
-        local installedCount = 0
-        for _ in installed do
-            installedCount = installedCount + 1
+        local localItems
+        if not vault then
+            localItems = InstalledMatching(installed, modType, filter, self.localRows, self.active)
         end
-        local localItems = vault and {} or InstalledMatching(installed, modType, filter)
+        local installedCount = vault and table.getsize(installed) or self.localRows.count
         self.tabs:Set(self.tab, { ['local'] = vault and installedCount or table.getn(localItems),
             vault = vault and self.vaultTotal > 0 and self.vaultTotal or nil })
         for _, choice in self.types do

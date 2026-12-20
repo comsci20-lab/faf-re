@@ -1,7 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
-// The launcher's Mods page (data/scfa/modules/lua/ui/launcher/modspage.lua) without the launcher: which installed mods
-// its local tab lists for a type and a search, and how a new mod is submitted.
+// The launcher's Mods, Maps and Units pages without a window.
 
 #include <fstream>
 #include <iterator>
@@ -49,7 +48,148 @@ namespace
       );
       Run(source);
     }
+
+    // One visible card. The pages keep their own refresh, selection and filter logic.
+    void BuildPage(
+      const char* page
+    )
+    {
+      Run(R"(
+        function noop() end
+        function identity(x) return x end
+        local edge = setmetatable({ Set = noop }, { __call = function() return 1 end })
+        text, first = '', 0
+        function Control()
+          return setmetatable({ Left = edge, Right = edge, Top = edge, Bottom = edge, Depth = edge,
+            Width = edge, Height = edge, items = {}, edit = { GetText = function() return text end } },
+            { __index = function() return noop end })
+        end
+        setmetatable(layout, { __index = function() return noop end })
+        setmetatable(theme, { __index = function() return Control end })
+        theme.Low, theme.Clicks = function() return false end, identity
+        theme.SetText, theme.SetColor, theme.SetVisible = noop, noop, noop
+        setmetatable(widgets, { __index = function() return Control end })
+        function widgets.ListAndDetails() return Control(), Control() end
+        function widgets.LocalScenario() return false end
+        function widgets.CardList()
+          local cards = Control()
+          function cards:Fit() return first, 1, noop end
+          return cards
+        end
+        function widgets.VirtualList(parent, columns)
+          local list = Control()
+          list.columns = columns
+          function list:SetItems(items) self.items = items end
+          return list
+        end
+        LOC, Bitmap, Group, UIFile = identity, Control, Control, identity
+        local previous = import
+        function import(path)
+          if path == '/lua/maui/layouthelpers.lua' or string.find(path, '/launcher/', 1, true) then
+            return previous(path)
+          end
+          return _G
+        end
+      )");
+      std::ifstream in(std::string(SCFA_LAUNCHER_LUA_DIR) + "/" + page, std::ios::binary);
+      ASSERT_TRUE(in.good());
+      Run(std::string{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()});
+      Run("view = Build({}, Control())");
+    }
   };
+
+  TEST_F(
+    LuaLauncherMods,
+    RefreshSharesOneModSelectionAndInvalidatesChangedSortKeys
+  )
+  {
+    BuildPage("modspage.lua");
+    Run(R"(
+      for uid, mod in installed do mod.uid = uid end
+      reads, active = 0, {}
+      function AllMods() return installed end
+      function GetSelectedMods() reads = reads + 1 return active end
+      FafLibrary_InstallMod = noop
+      view.body.SetContent = noop
+      view:Refresh()
+      list = view.localList
+      rows = list.items
+      on = list.columns[5][3]
+      for _, item in rows do on(item) end
+      view:Refresh()
+    )");
+    EXPECT_TRUE(Bool("return reads == 2 and rows == list.items"));
+    Run("active['uid-bal'] = true view:Refresh()");
+    EXPECT_TRUE(Bool("return rows ~= list.items and on(list.items[1]) == 'On'"));
+    Run("text = 'ann' view:Refresh()");
+    EXPECT_EQ(Num("return table.getn(list.items)"), 2);
+    Run("installed['uid-bal'].author = 'Other' view:Refresh()");
+    EXPECT_EQ(Num("return table.getn(list.items)"), 1);
+    Run("installed['uid-hud'] = nil installed.other = {uid='other',name='Ann'} view:Refresh()");
+    EXPECT_EQ(Str("return list.items[1].key"), "other");
+  }
+
+  TEST_F(
+    LuaLauncherMods,
+    MapFilterFollowsRescanAndCardsSharePendingThumbnail
+  )
+  {
+    BuildPage("mapspage.lua");
+    Run(R"(
+      scenarios = { { file = '/maps/a/a.lua', name = 'Gap' } }
+      function EnumerateSkirmishScenarios() return scenarios end
+      text = 'GAP'
+      rows = view:Items()
+    )");
+    EXPECT_TRUE(Bool("return rows == view:Items() and table.getn(rows) == 1"));
+    Run("scenarios = {} view.localMaps = nil");
+    EXPECT_EQ(Num("return table.getn(view:Items())"), 0);
+    Run(R"(
+      calls, done = 0, false
+      function FafLibrary_Thumbnail(url)
+        calls = calls + 1
+        if mounted then return 'preview.dds' end
+        return nil, 7
+      end
+      function FafLibrary_Job() return {state = done and 'done' or 'working'} end
+      function FafLibrary_MountThumbnails() mounted = true end
+      map = { key = 'a', thumbnail = 'image', folder = 'a', size = '', name = 'a', players = 2, author = '', played = 1 }
+      view.tab, view.vault, view.chosen = 'vault', {map}, map
+      view:Refresh() view:Refresh()
+    )");
+    EXPECT_EQ(Num("return calls"), 1);
+    Run("done = true view:Refresh() view:Refresh() view:Refresh()");
+    EXPECT_TRUE(Bool("return calls == 2 and view.shownBig == 'preview.dds' and not view:ThumbsBusy()"));
+  }
+
+  TEST_F(
+    LuaLauncherMods,
+    UnitPicturesFollowVisibleTilesAndSelection
+  )
+  {
+    BuildPage("unitspage.lua");
+    Run(R"(
+      pictures, checks = 0, 0
+      function DiskGetFileInfo() checks = checks + 1 return true end
+      function GetImagePath(bp) pictures = pictures + 1 return bp.ID end
+      function GetEconomyStats() return {} end
+      function GetWeaponsStats() return {} end
+      function GetBlueprintsList()
+        local units = {}
+        for i = 1, 4 do
+          units[i] = {ID = 'u' .. i, Type = 'LAND', Faction = 'UEF', Tech = 'T1', General = {Icon = 'land'}}
+        end
+        return {All = units}
+      end
+      view:Loaded(_G)
+      view:Refresh()
+    )");
+    EXPECT_TRUE(Bool("return pictures == 1 and view.chosen.icon == 'u1'"));
+    Run("first = 1 view:Refresh()");
+    EXPECT_TRUE(Bool("return pictures == 2 and checks == 1 and view.tiles[1].shownIcon == 'u2'"));
+    Run("first = 0 text = 'u4' view:Filter() text = '' view:Filter()");
+    EXPECT_TRUE(Bool("return pictures == 3 and view.chosen.id == 'u4' and view.shownIcon == 'u4'"));
+  }
 
   TEST_F(
     LuaLauncherMods,

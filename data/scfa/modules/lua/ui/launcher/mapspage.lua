@@ -461,11 +461,18 @@ function Build(launcher, page)
     end
 
     --- A picture from FAF's content server, downloaded once and mounted with the next batch; nil until then.
-    function view:Thumbnail(url)
+    function view:Thumbnail(map)
+        local url = map.thumbnail
         if not url or not rawget(_G, 'FafLibrary_Thumbnail') then
             return nil
         end
+        -- A cache miss in the native binding starts a download. The card, detail panel and later paints
+        -- share the same request. Only a mounted path is final, so failed jobs can be retried.
+        if map.picture or self.thumbJobs[map.thumbJob] or (map.thumbJob == 0 and self.mountWanted) then
+            return map.picture
+        end
         local path, job = FafLibrary_Thumbnail(url)
+        map.picture, map.thumbJob = path, job
         if not path and job and job > 0 then
             self.thumbJobs[job] = true
         elseif not path and job == 0 then
@@ -479,22 +486,42 @@ function Build(launcher, page)
         return next(self.thumbJobs) ~= nil or self.mountWanted == true
     end
 
+    local function InstalledMaps()
+        if not view.localMaps then
+            view.localMaps = LocalMaps()
+            view.filteredMaps = nil
+        end
+        return view.localMaps
+    end
+
     function view:Items()
         if self.tab == 'local' then
-            self.localMaps = self.localMaps or LocalMaps()
+            local maps = InstalledMaps()
             local filter = string.lower(self.search.edit:GetText())
             if filter == '' then
-                return self.localMaps
+                return maps
+            end
+            if self.filteredMaps and self.mapFilter == filter then
+                return self.filteredMaps
             end
             local shown = {}
-            for _, map in self.localMaps do
+            for _, map in maps do
                 if string.find(string.lower(map.name), filter, 1, true) then
                     table.insert(shown, map)
                 end
             end
+            self.mapFilter, self.filteredMaps = filter, shown
             return shown
         end
         return self.vault
+    end
+
+    local function ClearCard(card)
+        if card.map then
+            card.map = nil
+            card.frame:SetMap(nil)
+            card.frame:SetLoading(false)
+        end
     end
 
     function view:Paint()
@@ -504,13 +531,16 @@ function Build(launcher, page)
         for i = 1, places do
             local card = Card(i)
             local map = items[first + i]
-            card.map = map
+            if not map then
+                ClearCard(card)
+            end
             Theme.SetVisible(card, map ~= nil)
             if map then
+                card.map = map
                 Place(card, i)
                 local installed = map.isLocal or self:Installed(map)
                 card.frame:SetMap(installed and map.folder or nil)
-                local thumb = not installed and self:Thumbnail(map.thumbnail) or nil
+                local thumb = not installed and self:Thumbnail(map) or nil
                 if thumb and card.shownThumb ~= thumb then
                     card.shownThumb = thumb
                     card.thumb:SetTexture(thumb)
@@ -526,6 +556,7 @@ function Build(launcher, page)
             end
         end
         for i = places + 1, table.getn(self.cards) do
+            ClearCard(self.cards[i])
             Theme.SetVisible(self.cards[i], false)
         end
         for job in self.thumbJobs do
@@ -541,8 +572,7 @@ function Build(launcher, page)
         end
         -- The tabs, the sort and the pages.
         -- A download or removal drops the local list; it is read again here so its count stays right on the vault tab.
-        self.localMaps = self.localMaps or LocalMaps()
-        self.tabs:Set(self.tab, { ['local'] = table.getn(self.localMaps), vault = self.vaultTotal })
+        self.tabs:Set(self.tab, { ['local'] = table.getn(InstalledMaps()), vault = self.vaultTotal })
         for _, choice in self.sortChoices do
             choice.selected = choice.key == self.sort
             choice:Paint(false)
@@ -580,7 +610,7 @@ function Build(launcher, page)
         end
         local installed = map and (map.isLocal or self:Installed(map))
         self.bigFrame:SetMap(installed and map.folder or nil)
-        local thumb = map and not installed and self:Thumbnail(map.thumbnail) or nil
+        local thumb = map and not installed and self:Thumbnail(map) or nil
         if thumb and self.shownBig ~= thumb then
             self.shownBig = thumb
             self.bigThumb:SetTexture(thumb)

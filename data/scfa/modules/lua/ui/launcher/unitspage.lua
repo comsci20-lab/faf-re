@@ -43,21 +43,25 @@ local function Number(value)
     return text
 end
 
---- The game's build-bar picture of a unit: its icon and the background of its kind (land, air, sea, amphibious).
-local function Pictures(bp, analyzer)
-    local icon = analyzer.GetImagePath(bp, bp.Faction or '')
-    local back = nil
+--- The analyzer searches several directories for an icon. Only do that when a tile or the detail card needs it.
+local function LoadPictures(unit, view)
+    if unit.picturesReady then
+        return
+    end
+    local bp = unit.bp
+    unit.icon = view.analyzer.GetImagePath(bp, bp.Faction or '')
     local kind = bp.General and bp.General.Icon
     if kind then
-        local path = UIUtil.UIFile('/icons/units/' .. kind .. '_up.dds')
-        if path and DiskGetFileInfo(path) then
-            back = path
+        if view.backgrounds[kind] == nil then
+            local path = UIUtil.UIFile('/icons/units/' .. kind .. '_up.dds')
+            view.backgrounds[kind] = path and DiskGetFileInfo(path) and path or false
         end
+        unit.back = view.backgrounds[kind] or nil
     end
-    return icon, back
+    unit.picturesReady = true
 end
 
-local function UnitOf(bp, analyzer)
+local function UnitOf(bp)
     local tech = bp.Tech
     if tech == '' then
         tech = 'command'
@@ -65,10 +69,9 @@ local function UnitOf(bp, analyzer)
     local kind = bp.Type == 'HOVER' and 'LAND' or bp.Type
     local proper = bp.General and bp.General.UnitName and LOC(bp.General.UnitName) or ''
     local role = LOC(bp.Description or (bp.Interface and bp.Interface.HelpText) or '') or ''
-    local icon, back = Pictures(bp, analyzer)
     return {
         key = bp.ID, id = bp.ID, bp = bp, faction = bp.Faction, tech = tech, kind = kind,
-        name = proper ~= '' and proper or role, role = proper ~= '' and role or '', icon = icon, back = back,
+        name = proper ~= '' and proper or role, role = proper ~= '' and role or '',
         search = string.lower(bp.ID .. ' ' .. proper .. ' ' .. role),
     }
 end
@@ -345,7 +348,7 @@ function Build(launcher, page)
         local counts = {}
         for id, bp in all do
             if bp.Type ~= 'UPGRADE' and bp.Faction and bp.Faction ~= 'UNKNOWN' and kTechOrder[bp.Tech == '' and 'command' or bp.Tech] then
-                local unit = UnitOf(bp, analyzer)
+                local unit = UnitOf(bp)
                 table.insert(units, unit)
                 counts[unit.faction] = (counts[unit.faction] or 0) + 1
             end
@@ -362,6 +365,7 @@ function Build(launcher, page)
             return a.id < b.id
         end)
         self.analyzer = analyzer
+        self.backgrounds = {}
         self.units = units
         self.counts = counts
         self.loading = false
@@ -375,18 +379,16 @@ function Build(launcher, page)
         end
         local text = string.lower(self.search.edit:GetText() or '')
         local shown = {}
+        local still = false
         for _, unit in self.units do
             if unit.faction == self.faction and (self.tech == 'all' or unit.tech == self.tech) and
                 (self.kind == 'all' or unit.kind == self.kind) and (text == '' or string.find(unit.search, text, 1, true)) then
                 table.insert(shown, unit)
+                still = still or unit == self.chosen
             end
         end
         self.shown = shown
         -- The chosen unit stays while the filter still shows it.
-        local still = false
-        for _, unit in shown do
-            still = still or unit == self.chosen
-        end
         if not still then
             self.chosen = shown[1]
         end
@@ -491,6 +493,7 @@ function Build(launcher, page)
             Theme.SetVisible(tile, unit ~= nil)
             if unit then
                 Place(tile, i)
+                LoadPictures(unit, self)
                 if tile.shownIcon ~= unit.icon then
                     tile.shownIcon = unit.icon
                     tile.icon:SetTexture(unit.icon)
@@ -516,6 +519,7 @@ function Build(launcher, page)
         local unit = self.chosen
         Theme.SetVisible(self.frame, unit ~= nil)
         if unit then
+            LoadPictures(unit, self)
             if self.shownIcon ~= unit.icon then
                 self.shownIcon = unit.icon
                 self.icon:SetTexture(unit.icon)
