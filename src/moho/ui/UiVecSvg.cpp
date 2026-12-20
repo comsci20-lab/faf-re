@@ -1143,7 +1143,8 @@ namespace moho
       UiVecPointD prev = q.p[0];
       for (int i = 1; i <= steps; ++i) {
         const UiVecPointD p = QuadPoint(q, static_cast<double>(i) / steps);
-        total += std::hypot(p.x - prev.x, p.y - prev.y);
+        // sqrt, not std::hypot: glibc 2.35 versioned hypot anew and the Linux client must run on glibc 2.34
+        total += std::sqrt((p.x - prev.x) * (p.x - prev.x) + (p.y - prev.y) * (p.y - prev.y));
         out.push_back(total);
         prev = p;
       }
@@ -1419,10 +1420,10 @@ namespace moho
             stops.push_back(child.get());
           }
         }
-        if (stops.size() < 2 || stops.size() > 4) {
+        if (stops.size() < 2 || stops.size() > kUiVecMaxStops) {
           Gradient g;
-          g.refused =
-            "gradient " + el.GetOr("id", "") + " has " + std::to_string(stops.size()) + " stops, 2 to 4 are supported";
+          g.refused = "gradient " + el.GetOr("id", "") + " has " + std::to_string(stops.size()) + " stops, 2 to " +
+            std::to_string(kUiVecMaxStops) + " are supported";
           gradients[el.GetOr("id", "")] = std::move(g);
           for (const auto& child : el.children) {
             CollectGradients(*child, gradients);
@@ -1568,12 +1569,28 @@ namespace moho
         if (target != nullptr) {
           const double sx = target[2] / mOut.viewBox[2];
           const double sy = target[3] / mOut.viewBox[3];
-          // a document keeping its aspect (SVG's default) is only stretched when the target has it too
+          // a document keeping its aspect (SVG's default) is scaled evenly to fit (meet) and placed by its
+          // alignment; one that would fill and crop the target (slice) only when the aspects already agree
           const std::string aspect(Trim(root.GetOr("preserveAspectRatio", "xMidYMid meet")));
-          if (!aspect.starts_with("none") && std::fabs(sx - sy) > 0.01 * std::max(sx, sy)) {
-            Fail("its view box doesn't have the target's aspect");
-          }
           start = {sx, 0.0, 0.0, sy, target[0] - mOut.viewBox[0] * sx, target[1] - mOut.viewBox[1] * sy};
+          if (!aspect.starts_with("none") && std::fabs(sx - sy) > 0.01 * std::max(sx, sy)) {
+            if (aspect.find("slice") != std::string::npos) {
+              Fail("its view box doesn't have the target's aspect and it slices");
+            }
+            const double s = std::min(sx, sy);
+            const auto place = [&aspect](const std::string_view axis, const double spare) {
+              // "xMid", "xMax", "xMin" (and y): where the spare room goes
+              const std::size_t at = aspect.find(axis);
+              if (at == std::string::npos) {
+                return spare / 2.0;
+              }
+              const std::string_view rest = std::string_view(aspect).substr(at + axis.size());
+              return rest.starts_with("Max") ? spare : rest.starts_with("Min") ? 0.0 : spare / 2.0;
+            };
+            const double dx = place("x", target[2] - mOut.viewBox[2] * s);
+            const double dy = place("Y", target[3] - mOut.viewBox[3] * s);
+            start = {s, 0.0, 0.0, s, target[0] + dx - mOut.viewBox[0] * s, target[1] + dy - mOut.viewBox[1] * s};
+          }
           std::copy(target, target + 4, mOut.viewBox);
         }
         Walk(root, start, Style{});
@@ -2013,8 +2030,10 @@ namespace moho
         row.mNameHash = UiVecNameHash(name.data(), name.size());
         names += name;
         names += '\0';
-        const auto paintBase = static_cast<std::uint32_t>(paints.size());
+        // a picture's paint i is at paintAt[i]: a gradient of over 4 stops takes two records
+        std::vector<std::uint32_t> paintAt;
         for (const UiVecCompiledPaint& paint : picture.paints) {
+          paintAt.push_back(static_cast<std::uint32_t>(paints.size()));
           // colours 0-1 then 2-3 after the ends; offsets 0-255 a byte each, stop 0 lowest
           std::vector<std::uint32_t> cols;
           std::vector<std::uint32_t> offs;
@@ -2026,7 +2045,8 @@ namespace moho
             cols = {paint.color0, paint.color1};
             offs = {0u, 255u};
           }
-          while (cols.size() < 4u) {
+          const std::size_t records = cols.size() > 4u ? 2u : 1u;
+          while (cols.size() < 4u * records) {
             cols.push_back(cols.back());
             offs.push_back(255u);
           }
@@ -2044,6 +2064,16 @@ namespace moho
           out.mStopCount = static_cast<std::uint32_t>(std::max<std::size_t>(paint.stops.size(), 2u));
           out.mOffsets = offs[0] | (offs[1] << 8) | (offs[2] << 16) | (offs[3] << 24);
           paints.push_back(out);
+          if (records == 2u) {
+            UiVecPaint more;
+            more.mKind = static_cast<std::uint32_t>(UiVecPaintKind::Stops);
+            more.mColor0 = cols[4];
+            more.mColor1 = cols[5];
+            more.mColor2 = cols[6];
+            more.mColor3 = cols[7];
+            more.mOffsets = offs[4] | (offs[5] << 8) | (offs[6] << 16) | (offs[7] << 24);
+            paints.push_back(more);
+          }
         }
         row.mFirstLayer = static_cast<std::uint32_t>(layers.size());
         for (const UiVecCompiledLayer& layer : picture.layers) {
@@ -2060,7 +2090,7 @@ namespace moho
           }
           out.mSegmentCount = static_cast<std::uint32_t>(layer.quads.size());
           out.mKind = static_cast<std::uint32_t>(layer.kind);
-          out.mPaint = paintBase + layer.paint;
+          out.mPaint = layer.paint < paintAt.size() ? paintAt[layer.paint] : 0xffffffffu;
           out.mHalfWidth = static_cast<float>(layer.halfWidth);
           out.mBlur = static_cast<float>(layer.blur);
           out.mGroup = layer.group;

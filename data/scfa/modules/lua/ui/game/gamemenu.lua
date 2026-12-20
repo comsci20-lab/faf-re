@@ -198,11 +198,22 @@ local function OpenRemastered(entries, actions, onClose, gameOver)
         table.insert(menu.buttons, text)
     end
 
+    local closed = false
     function menu:Close()
         if current == menu then
             current = false
         end
-        root:Destroy()
+        if closed then
+            return
+        end
+        closed = true
+        -- it fades out as drawn and takes no more clicks; gone once the fade ends
+        Anim.DialogOut(root, function()
+            local isDestroyed = rawget(_G, 'IsDestroyed')
+            if not (isDestroyed and isDestroyed(root)) then
+                root:Destroy()
+            end
+        end)
         if onClose then
             pcall(onClose)
         end

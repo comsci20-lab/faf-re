@@ -20,11 +20,11 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 MAGIC = 0x43455653
-VERSION = 2  # 2: a paint carries up to 4 gradient stops with their offsets
-MAX_STOPS = 4
+VERSION = 2  # 2: a paint carries up to 4 gradient stops with their offsets (8 with a PAINT_STOPS row after it)
+MAX_STOPS = 8  # over 4: stops 4-7 go in a PAINT_STOPS record right after the gradient's
 FILL_NONZERO, FILL_EVENODD, STROKE = 0, 1, 2
 STROKE_BUTT, STROKE_SQUARE = 3, 4  # strokes whose open ends are cut flat, or squared half the width past the end
-PAINT_SOLID, PAINT_LINEAR, PAINT_CURRENT, PAINT_STRIPES = 0, 1, 2, 3
+PAINT_SOLID, PAINT_LINEAR, PAINT_CURRENT, PAINT_STRIPES, PAINT_STOPS = 0, 1, 2, 3, 4
 CLIP_NONZERO, CLIP_EVENODD = 5, 6  # a clip-path outline: the layers naming it (group >> 16) show only inside it
 TOLERANCE = 1.0 / 64.0  # picture units: how far a quadratic may stray from the cubic it replaces
 
@@ -720,24 +720,30 @@ def pack(pictures):
     for name, (vb, layers, paints) in sorted(pictures, key=lambda p: p[0]):
         name_off = len(names)
         names += name.encode('utf-8') + b'\0'
-        paint_base = len(paint_rows)
+        paint_at = []  # a picture's paint i is row paint_at[i]: a gradient of over 4 stops takes two rows
         for kind, c0, c1, op, v, stops in paints:
+            paint_at.append(len(paint_rows))
             # colours 0-1 then 2-3 after the ends; offsets 0-255 a byte each, stop 0 lowest
             cols = [c for _, c in stops] or [c0, c1]
             offs = [int(round(o * 255)) for o, _ in stops] or [0, 255]
-            while len(cols) < MAX_STOPS:
+            records = 2 if len(cols) > 4 else 1
+            while len(cols) < 4 * records:
                 cols.append(cols[-1])
                 offs.append(255)
             packed = offs[0] | (offs[1] << 8) | (offs[2] << 16) | (offs[3] << 24)
             paint_rows.append(struct.pack('<IIIf4fIIII', kind, cols[0], cols[1], op, *v, cols[2], cols[3],
                                           max(len(stops), 2), packed))
+            if records == 2:
+                more = offs[4] | (offs[5] << 8) | (offs[6] << 16) | (offs[7] << 24)
+                paint_rows.append(struct.pack('<IIIf4fIIII', PAINT_STOPS, cols[4], cols[5], 1.0, 0, 0, 0, 0,
+                                              cols[6], cols[7], 2, more))
         first_layer = len(layer_rows)
         for kind, paint, half, quads, bounds, blur, group, group_opacity in layers:
             first_seg = len(seg_rows)
             for q in quads:
                 seg_rows.append(struct.pack('<6H', *(quantise(q[i // 2][i % 2], vb[i % 2], vb[2 + i % 2])
                                                       for i in range(6))))
-            layer_rows.append(struct.pack('<IIIIffIf4f', first_seg, len(quads), kind, paint_base + paint, half,
+            layer_rows.append(struct.pack('<IIIIffIf4f', first_seg, len(quads), kind, paint_at[paint], half,
                                           blur, group, group_opacity, *bounds))
         pic_rows.append(struct.pack('<II4fII', name_off, name_hash(name), *vb, first_layer, len(layers)))
     while len(names) % 4:

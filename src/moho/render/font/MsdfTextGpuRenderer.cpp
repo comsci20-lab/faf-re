@@ -712,6 +712,32 @@ float4 MsdfTextPS(QuadVertex input) : SV_Target
     return true;
   }
 
+  namespace
+  {
+    // A picture quad's corners (top left, top right, bottom right, bottom left) in picture units: the part `uv` of
+    // its view box. Added in our engine implementation.
+    void PictureCorners(
+      const float box[4],
+      const float uv[4],
+      float us[4],
+      float vs[4]
+    )
+    {
+      const float u0 = box[0] + box[2] * uv[0];
+      const float u1 = box[0] + box[2] * uv[2];
+      const float v0 = box[1] + box[3] * uv[1];
+      const float v1 = box[1] + box[3] * uv[3];
+      us[0] = u0;
+      us[1] = u1;
+      us[2] = u1;
+      us[3] = u0;
+      vs[0] = v0;
+      vs[1] = v0;
+      vs[2] = v1;
+      vs[3] = v1;
+    }
+  } // namespace
+
   bool MsdfTextGpuRenderer::QueuePicture(
     CD3DPrimBatcher& batcher,
     const std::uint32_t picture,
@@ -721,9 +747,12 @@ float4 MsdfTextPS(QuadVertex input) : SV_Target
     const float bottom,
     const std::uint32_t color,
     const float strokeScale,
-    const std::uint32_t luaSerial
+    const std::uint32_t luaSerial,
+    const float* const uv
   )
   {
+    static constexpr float kWhole[4] = {0.0f, 0.0f, 1.0f, 1.0f};
+    const float* const part = uv != nullptr ? uv : kWhole;
     if (!IsActive() || !TechniqueAllowsQuads() || !(right > left) || !(bottom > top)) {
       return false;
     }
@@ -771,17 +800,20 @@ float4 MsdfTextPS(QuadVertex input) : SV_Target
       AppendFloat(mCacheKey, top - originY);
       AppendFloat(mCacheKey, right - originX);
       AppendFloat(mCacheKey, bottom - originY);
+      for (int k = 0; k < 4; ++k) {
+        AppendFloat(mCacheKey, part[k]);
+      }
       const int w = static_cast<int>(std::ceil(right) - originX);
       const int h = static_cast<int>(std::ceil(bottom) - originY);
       cached = mCache.Find(mCacheKey, w, h, slot, queue);
     }
 
-    const float* const box = record->mViewBox;
     MsdfUiQuad quad;
     const float xs[4] = {left, right, right, left};
     const float ys[4] = {top, top, bottom, bottom};
-    const float us[4] = {box[0], box[0] + box[2], box[0] + box[2], box[0]};
-    const float vs[4] = {box[1], box[1], box[1] + box[3], box[1] + box[3]};
+    float us[4];
+    float vs[4];
+    PictureCorners(record->mViewBox, part, us, vs);
     const float texel = 1.0f / static_cast<float>(UiRasterCache::kSize);
     for (int corner = 0; corner < 4; ++corner) {
       quad.mX[corner] = xs[corner];
@@ -814,6 +846,7 @@ float4 MsdfTextPS(QuadVertex input) : SV_Target
       job.rect[1] = top;
       job.rect[2] = right;
       job.rect[3] = bottom;
+      std::copy_n(part, 4, job.uv);
       job.originX = originX;
       job.originY = originY;
       mCache.QueueDraw(mCacheKey, static_cast<std::uint32_t>(mCacheJobs.size()));
@@ -1043,11 +1076,11 @@ float4 MsdfTextPS(QuadVertex input) : SV_Target
         } else {
           continue;
         }
-        const float* const box = record->mViewBox;
         const float xs[4] = {job.rect[0], job.rect[2], job.rect[2], job.rect[0]};
         const float ys[4] = {job.rect[1], job.rect[1], job.rect[3], job.rect[3]};
-        const float us[4] = {box[0], box[0] + box[2], box[0] + box[2], box[0]};
-        const float vs[4] = {box[1], box[1], box[1] + box[3], box[1] + box[3]};
+        float us[4];
+        float vs[4];
+        PictureCorners(record->mViewBox, job.uv, us, vs);
         MsdfUiQuad quad;
         for (int corner = 0; corner < 4; ++corner) {
           quad.mX[corner] = xs[corner] + dx;

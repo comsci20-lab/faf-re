@@ -78,6 +78,15 @@ namespace moho
   /** Signed crossings of the ray from x, y towards +x with the quadratic p0, p1, p2 (its winding share). */
   [[nodiscard]] int UiVecQuadWinding(const float p[6], float x, float y);
 
+  /** Where the line at height y crosses the quadratic p0, p1, p2: up to 2 x values, each with +1 going down or -1
+   *  going up; UiVecQuadWinding counts those right of its x. Added in our engine implementation. */
+  [[nodiscard]] int UiVecQuadCrossings(const float p[6], float y, float xs[2], int directions[2]);
+
+  /** A stroke's signed `distance` (round ends) cut at its open end ex, ey whose outward direction is ox, oy: flat
+   *  there, or (`square`) squared half the width past it. Added in our engine implementation. */
+  [[nodiscard]] float
+  UiVecCapEnd(float distance, float x, float y, float ex, float ey, float ox, float oy, float halfWidth, bool square);
+
   /** The interface's pack, set once it is loaded; null until then. */
   [[nodiscard]] std::shared_ptr<const UiVecPack> UI_GetVecPack();
   /** Counts `UI_SetVecPack` calls, so a GPU copy knows when it is stale. */

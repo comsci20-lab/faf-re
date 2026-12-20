@@ -1029,6 +1029,7 @@ set(SCFA_ENGINE_SOURCES
   moho/ui/UiShape.cpp
   moho/ui/UiShapeLua.cpp
   moho/ui/UiVecPack.cpp
+  moho/ui/UiVecRaster.cpp
   moho/ui/UiVecLuaPictures.cpp
   moho/ui/UiVecSvg.cpp
   moho/ui/UiRasterCache.cpp

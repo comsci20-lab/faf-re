@@ -111,7 +111,8 @@ namespace moho
      * Adds picture `picture` of the interface's vector pack (UI_GetVecPack) over left, top, right, bottom in screen
      * pixels, `color` (ARGB) its currentColor and alpha. False when the path is off, no pack is loaded or the index
      * is out of range: the caller draws it some other way. Its strokes are `strokeScale` times as wide as packed.
-     * With `luaSerial` (not 0) it draws that Lua-made picture (UiVecLuaPictures.h) instead of `picture`.
+     * With `luaSerial` (not 0) it draws that Lua-made picture (UiVecLuaPictures.h) instead of `picture`; `uv`
+     * (u0, v0, u1, v1 over the picture, as a bitmap's SetUV) shows only that part of it, null for all.
      */
     [[nodiscard]] bool QueuePicture(
       CD3DPrimBatcher& batcher,
@@ -122,7 +123,8 @@ namespace moho
       float bottom,
       std::uint32_t color,
       float strokeScale = 1.0f,
-      std::uint32_t luaSerial = 0u
+      std::uint32_t luaSerial = 0u,
+      const float* uv = nullptr
     );
 
     /** Draws the pending quads. */
@@ -147,7 +149,8 @@ namespace moho
       std::uint32_t luaSerial = 0u; // a Lua-made picture's serial (UiVecLuaPictures.h), its index looked up when drawn
       float strokeScale = 1.0f;
       std::uint32_t color = 0u;
-      float rect[4] = {}; // a picture's left, top, right, bottom on the screen
+      float rect[4] = {};                     // a picture's left, top, right, bottom on the screen
+      float uv[4] = {0.0f, 0.0f, 1.0f, 1.0f}; // the part of the picture shown there
       float originX = 0.0f;
       float originY = 0.0f;
     };

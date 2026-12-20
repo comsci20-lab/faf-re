@@ -210,12 +210,28 @@ class PatternsAndClips(unittest.TestCase):
             vp.compile_svg(svg(bad), 'dots')
 
     def test_an_unused_gradient_with_too_many_stops_is_left_alone(self):
-        stops = ''.join('<stop offset="%g" stop-color="#fff"/>' % (i / 7.0) for i in range(8))
+        stops = ''.join('<stop offset="%g" stop-color="#fff"/>' % (i / 8.0) for i in range(9))
         defs = '<defs><linearGradient id="g8">%s</linearGradient></defs>' % stops
         _, layers, _ = vp.compile_svg(svg(defs + '<rect width="4" height="4" fill="#f00"/>'), 'g8unused')
         self.assertEqual(len(layers), 1)
         with self.assertRaises(vp.VecError):
             vp.compile_svg(svg(defs + '<rect width="4" height="4" fill="url(#g8)"/>'), 'g8used')
+
+    def test_eight_stops_take_a_second_paint_row(self):
+        stops = ''.join('<stop offset="%g" stop-color="#%02x0000"/>' % (i / 7.0, i * 32) for i in range(8))
+        body = ('<defs><linearGradient id="g">%s</linearGradient></defs><rect width="24" height="24" fill="url(#g)"/>'
+                '<rect width="2" height="2" fill="#0f0"/>' % stops)
+        data = vp.pack([('p', vp.compile_svg(svg(body), 'eight'))])
+        header = struct.unpack_from('<8I', data, 0)
+        self.assertEqual(header[4], 3)  # gradient, its stops 4-7, the green fill
+        layer_at = 32 + 32 * header[2]
+        paint_at = layer_at + 48 * header[3]
+        second_layer_paint = struct.unpack_from('<IIII', data, layer_at + 48)[3]
+        self.assertEqual(second_layer_paint, 2)
+        more = struct.unpack_from('<IIIf4fIIII', data, paint_at + 48)
+        self.assertEqual(more[0], vp.PAINT_STOPS)
+        self.assertEqual(more[9], 0xffe00000)  # stop 7's colour in the row's 4th colour
+        self.assertEqual(more[11] >> 24, 255)
 
     def test_a_clip_path_adds_its_outline_and_marks_the_clipped_layers(self):
         body = ('<clipPath id="c"><path d="M2 2H12V12H2Z" clip-rule="evenodd"/></clipPath>'

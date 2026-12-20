@@ -95,11 +95,30 @@ namespace moho
         return false;
       }
     }
-    for (const UiVecPaint& paint : mPaints) {
+    constexpr auto kLinear = static_cast<std::uint32_t>(UiVecPaintKind::Linear);
+    constexpr auto kStops = static_cast<std::uint32_t>(UiVecPaintKind::Stops);
+    for (std::size_t i = 0; i < mPaints.size(); ++i) {
+      const UiVecPaint& paint = mPaints[i];
       const bool badStripes = paint.mKind == static_cast<std::uint32_t>(UiVecPaintKind::Stripes) &&
         !(paint.mFrom[0] > 0.0f && paint.mFrom[0] < 1e30f && paint.mFrom[1] >= 0.0f);
-      if (paint.mStopCount < 2u || paint.mStopCount > 4u || paint.mKind > 3u || badStripes) {
+      // a gradient of over 4 stops is followed by its Stops paint, and a Stops paint only follows one
+      const std::uint32_t maxStops = paint.mKind == kLinear ? kUiVecMaxStops : 4u;
+      const bool needsMore = paint.mKind == kLinear && paint.mStopCount > 4u;
+      const bool badMore = needsMore && (i + 1 >= mPaints.size() || mPaints[i + 1].mKind != kStops);
+      const bool badStops =
+        paint.mKind == kStops && (i == 0 || mPaints[i - 1].mKind != kLinear || mPaints[i - 1].mStopCount <= 4u);
+      if (
+        paint.mStopCount < 2u || paint.mStopCount > maxStops || paint.mKind > kStops || badStripes || badMore ||
+        badStops
+      ) {
         why = "a paint's kind, gradient stop count or stripes are out of range";
+        *this = UiVecPack{};
+        return false;
+      }
+    }
+    for (const UiVecLayer& layer : mLayers) {
+      if (mPaints[layer.mPaint].mKind == kStops) {
+        why = "a layer names a gradient's second stop record as its paint";
         *this = UiVecPack{};
         return false;
       }
@@ -181,6 +200,23 @@ namespace moho
     const float y
   )
   {
+    float xs[2];
+    int directions[2];
+    const int count = UiVecQuadCrossings(p, y, xs, directions);
+    int winding = 0;
+    for (int i = 0; i < count; ++i) {
+      winding += xs[i] > x ? directions[i] : 0;
+    }
+    return winding;
+  }
+
+  int UiVecQuadCrossings(
+    const float p[6],
+    const float y,
+    float xs[2],
+    int directions[2]
+  )
+  {
     // y(t) = y: a t^2 + b t + c = 0; a root in [0, 1) right of x counts +1 going down, -1 going up
     const float a = p[1] - 2.0f * p[3] + p[5];
     const float b = 2.0f * (p[3] - p[1]);
@@ -204,7 +240,7 @@ namespace moho
         }
       }
     }
-    int winding = 0;
+    int crossings = 0;
     for (int i = 0; i < count; ++i) {
       float t = roots[i];
       const float slope0 = 2.0f * a * t + b;
@@ -217,11 +253,13 @@ namespace moho
       const float u = 1.0f - t;
       const float rx = u * u * p[0] + 2.0f * u * t * p[2] + t * t * p[4];
       const float slope = 2.0f * a * t + b; // dy/dt
-      if (rx > x && slope != 0.0f) {
-        winding += slope > 0.0f ? 1 : -1;
+      if (slope != 0.0f) {
+        xs[crossings] = rx;
+        directions[crossings] = slope > 0.0f ? 1 : -1;
+        ++crossings;
       }
     }
-    return winding;
+    return crossings;
   }
 
   namespace
@@ -244,35 +282,34 @@ namespace moho
         marker.mPoints[1] == segment.mPoints[point * 2 + 1];
     }
 
-    // `distance` (a stroke's, round ends) cut at its open end ex, ey whose outward direction is ox, oy: flat there,
-    // or squared half the width past it
-    float CapEnd(
-      const float distance,
-      const float x,
-      const float y,
-      const float ex,
-      const float ey,
-      float ox,
-      float oy,
-      const float halfWidth,
-      const bool square
-    )
-    {
-      const float length = std::sqrt(Dot(ox, oy, ox, oy));
-      if (!(length > 0.0f)) {
-        return distance;
-      }
-      ox /= length;
-      oy /= length;
-      const float u = Dot(x - ex, y - ey, ox, oy);
-      const float flat = std::max(distance, u);
-      if (!square) {
-        return flat;
-      }
-      const float across = std::fabs(ox * (y - ey) - oy * (x - ex));
-      return std::min(flat, std::max(std::max(u - halfWidth, -u), across - halfWidth));
-    }
   } // namespace
+
+  float UiVecCapEnd(
+    const float distance,
+    const float x,
+    const float y,
+    const float ex,
+    const float ey,
+    float ox,
+    float oy,
+    const float halfWidth,
+    const bool square
+  )
+  {
+    const float length = std::sqrt(Dot(ox, oy, ox, oy));
+    if (!(length > 0.0f)) {
+      return distance;
+    }
+    ox /= length;
+    oy /= length;
+    const float u = Dot(x - ex, y - ey, ox, oy);
+    const float flat = std::max(distance, u);
+    if (!square) {
+      return flat;
+    }
+    const float across = std::fabs(ox * (y - ey) - oy * (x - ex));
+    return std::min(flat, std::max(std::max(u - halfWidth, -u), across - halfWidth));
+  }
 
   float UiVecLayerDistance(
     const UiVecPack& pack,
@@ -316,12 +353,12 @@ namespace moho
         if (i > 0 && MarksPoint(segments[i - 1], segment, 0)) {
           const float ox = p[0] - (middleAtStart ? p[4] : p[2]);
           const float oy = p[1] - (middleAtStart ? p[5] : p[3]);
-          sd = CapEnd(sd, x, y, p[0], p[1], ox, oy, halfWidth, square);
+          sd = UiVecCapEnd(sd, x, y, p[0], p[1], ox, oy, halfWidth, square);
         }
         if (i + 1 < segments.size() && MarksPoint(segments[i + 1], segment, 2)) {
           const float ox = p[4] - (middleAtEnd ? p[0] : p[2]);
           const float oy = p[5] - (middleAtEnd ? p[1] : p[3]);
-          sd = CapEnd(sd, x, y, p[4], p[5], ox, oy, halfWidth, square);
+          sd = UiVecCapEnd(sd, x, y, p[4], p[5], ox, oy, halfWidth, square);
         }
       }
       nearest = std::min(nearest, sd);
@@ -624,18 +661,19 @@ float4 UiVecShade(uint picture, float2 pos, float aa, float4 current, float stro
             float2 to = float2(asfloat(UiVecPacks[pa + 6u]), asfloat(UiVecPacks[pa + 7u]));
             float2 dir = to - from;
             float t = saturate(dot(pos - from, dir) / max(dot(dir, dir), 1e-12));
-            // stops 0-3: colours in words 1, 2, 8, 9, offsets a byte each in word 11
+            // stops 0-3: colours in words 1, 2, 8, 9, offsets a byte each in word 11; stops 4-7 the same in the
+            // Stops paint right after
             uint stopCount = UiVecPacks[pa + 10u];
-            uint offsets = UiVecPacks[pa + 11u];
-            uint colors[4] = { UiVecPacks[pa + 1u], UiVecPacks[pa + 2u], UiVecPacks[pa + 8u], UiVecPacks[pa + 9u] };
-            float before = float(offsets & 255u) / 255.0;
-            paint = UiVecArgb(colors[0]);
+            float before = float(UiVecPacks[pa + 11u] & 255u) / 255.0;
+            paint = UiVecArgb(UiVecPacks[pa + 1u]);
             for (uint si = 1u; si < stopCount; ++si)
             {
-                float at = float((offsets >> (si * 8u)) & 255u) / 255.0;
+                uint rec = si < 4u ? pa : pa + 12u;
+                uint slot = si & 3u;
+                float at = float((UiVecPacks[rec + 11u] >> (slot * 8u)) & 255u) / 255.0;
                 if (t > before)
                 {
-                    float4 next = UiVecArgb(colors[si]);
+                    float4 next = UiVecArgb(UiVecPacks[rec + (slot < 2u ? 1u + slot : 6u + slot)]);
                     paint = t >= at ? next : lerp(paint, next, (t - before) / max(at - before, 1e-6));
                 }
                 before = at;

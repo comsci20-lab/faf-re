@@ -14,6 +14,7 @@
 #include <cstdio>
 #include <expected>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -29,6 +30,7 @@
 #include "moho/ui/UiShape.h"
 #include "moho/ui/UiArt.h"
 #include "moho/ui/UiVecLuaPictures.h"
+#include "moho/ui/UiVecRaster.h"
 #include "moho/ui/UiVecSvg.h"
 #include "scfa/gal/RenderProfiler.h"
 #include "scfa/gal/backends/common/ImageCodec.h"
@@ -396,6 +398,21 @@ namespace
 
   /** string|nil, why = ScfaUi_Svg(widthPixels, heightPixels, layers[, layoutWidth, layoutHeight]): each layer an SVG
    *  document, or a table { svg = document, blur = pixels, opacity = 0..1 }, the first at the bottom. */
+  // Added in our engine implementation: `picture` alone in a pack, for the CPU rasterizer; null when it won't pack.
+  std::shared_ptr<const moho::UiVecPack> OnePicturePack(
+    const moho::UiVecCompiled& picture
+  )
+  {
+    const std::pair<std::string_view, const moho::UiVecCompiled*> one[1] = {{"p", &picture}};
+    auto bytes = moho::UiVecBuildPack(std::span<const std::pair<std::string_view, const moho::UiVecCompiled*>>(one));
+    if (!bytes) {
+      return nullptr;
+    }
+    auto pack = std::make_shared<moho::UiVecPack>();
+    std::string why;
+    return pack->Load(std::move(*bytes), why) && pack->Pictures().size() == 1u ? pack : nullptr;
+  }
+
   int SvgBody(
     lua_State* const L
   )
@@ -447,6 +464,7 @@ namespace
       layers.push_back(std::move(layer));
     }
     const std::string path = NameFor("svg", request);
+    std::shared_ptr<const moho::UiVecPack> raster; // the picture compiled, when it is
     // Added in our engine implementation: one design file filling the picture (inset 1, the texture's border) is
     // also in the vector pack under its archive path, which bitmaps draw on the GPU (ren_UiSvgPictures).
     if (
@@ -475,6 +493,7 @@ namespace
         documents[index].document = std::move(*text);
       }
       if (std::optional<moho::UiVecCompiled> picture = read ? CompileLayers(width, height, documents) : std::nullopt) {
+        raster = OnePicturePack(*picture);
         if (const std::uint32_t serial = moho::UI_AddLuaVecPicture(path, std::move(*picture)); serial != 0u) {
           RegisterVecSource(path, "#" + std::to_string(serial));
         }
@@ -494,14 +513,37 @@ namespace
           layers[index].document = std::move(*text);
         }
         auto picture = std::make_shared<DeferredPicture>();
-        for (SvgLayer& layer : layers) {
-          layer.document = LinkTextures(std::move(layer.document));
-          picture->bytes += layer.document.size();
-        }
         picture->width = width;
         picture->height = height;
         picture->logicalWidth = layoutWidth;
         picture->logicalHeight = layoutHeight;
+        if (!raster) {
+          if (std::optional<moho::UiVecCompiled> compiled = CompileLayers(width, height, layers)) {
+            raster = OnePicturePack(*compiled);
+          }
+        }
+        if (raster) {
+          // drawn as the GPU draws it, from the same layers (UiVecRaster.h)
+          picture->bytes = raster->Bytes().size();
+          picture->draw = [raster, width, height, layoutWidth, layoutHeight]() -> std::expected<Image, std::string> {
+            Image image;
+            image.width = width;
+            image.height = height;
+            image.logicalWidth = layoutWidth;
+            image.logicalHeight = layoutHeight;
+            image.rgba.resize(static_cast<std::size_t>(width) * height * 4u);
+            moho::UiVecRasterize(*raster, raster->Pictures()[0], width, height, 0.0f, 0.0f, 1.0f, image.rgba);
+            return image;
+          };
+          RegisterDeferred(path, std::move(picture));
+          moho::batch_texture_stats::OnPicture(-1, false);
+          lua_pushstring(L, path.c_str());
+          return 1;
+        }
+        for (SvgLayer& layer : layers) {
+          layer.document = LinkTextures(std::move(layer.document));
+          picture->bytes += layer.document.size();
+        }
         picture->draw = [width, height, layoutWidth, layoutHeight, layers = std::move(layers)] {
           auto image = DrawSvgLayers(width, height, layers);
           if (image) {

@@ -1627,17 +1627,23 @@ void moho::CMauiBitmap::DoRender(
   const std::uint32_t vertexColor = mVertexAlpha;
 
   // Added in our engine implementation: a picture drawn from a design SVG file that the vector pack holds is drawn
-  // from the pack on the GPU, filling the bitmap as the texture would (untinted, whole, not tiled).
+  // on the GPU from the pack, filling the bitmap as the texture would (untinted, not tiled, whole or the part SetUV
+  // names, as a slider's lit part up to its knob).
+  const bool whole = mU0 == 0.0f && mV0 == 0.0f && mU1 == 1.0f && mV1 == 1.0f;
+  const bool part = mU0 >= 0.0f && mV0 >= 0.0f && mU1 <= 1.0f && mV1 <= 1.0f && mU1 > mU0 && mV1 > mV0;
+  const float uv[4] = {mU0, mV0, mU1, mV1};
   if (
     ren_UiSvgPictures && !texture->mVecSource.empty() && !mIsTiled && (vertexColor & 0x00ffffffu) == 0x00ffffffu &&
-    mU0 == 0.0f && mV0 == 0.0f && mU1 == 1.0f && mV1 == 1.0f && EnsureVecPack()
+    (whole || part) && EnsureVecPack()
   ) {
     bool drawn = false;
     if (texture->mVecSource.front() == '#') {
       // a picture the interface's Lua made (UiVecLuaPictures.h), named by its serial
       const auto serial = static_cast<std::uint32_t>(std::strtoul(texture->mVecSource.c_str() + 1, nullptr, 10));
       drawn = serial != 0u &&
-        MsdfTextGpuRenderer::Get().QueuePicture(*primBatcher, 0u, left, top, right, bottom, vertexColor, 1.0f, serial);
+        MsdfTextGpuRenderer::Get().QueuePicture(
+          *primBatcher, 0u, left, top, right, bottom, vertexColor, 1.0f, serial, whole ? nullptr : uv
+        );
     } else {
       const std::shared_ptr<const UiVecPack> pack = UI_GetVecPack();
       if (texture->mVecGeneration != UI_VecPackGeneration()) {
@@ -1647,7 +1653,16 @@ void moho::CMauiBitmap::DoRender(
       }
       drawn = texture->mVecPicture >= 0 &&
         MsdfTextGpuRenderer::Get().QueuePicture(
-          *primBatcher, static_cast<std::uint32_t>(texture->mVecPicture), left, top, right, bottom, vertexColor, 1.0f
+          *primBatcher,
+          static_cast<std::uint32_t>(texture->mVecPicture),
+          left,
+          top,
+          right,
+          bottom,
+          vertexColor,
+          1.0f,
+          0u,
+          whole ? nullptr : uv
         );
     }
     if (drawn) {

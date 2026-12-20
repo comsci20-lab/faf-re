@@ -274,7 +274,7 @@ TEST(
   moho::UiVecPaint paint;
   const std::size_t paintAt = layerAt + sizeof(moho::UiVecLayer);
   std::memcpy(&paint, bad.data() + paintAt, sizeof(paint));
-  paint.mStopCount = 5u; // a gradient has 2 to 4 stops
+  paint.mStopCount = 5u; // over 4 stops needs a Stops record after it
   std::memcpy(bad.data() + paintAt, &paint, sizeof(paint));
   EXPECT_FALSE(pack.Load(bad, why));
 

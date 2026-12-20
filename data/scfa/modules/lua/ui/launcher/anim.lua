@@ -439,6 +439,20 @@ end
 --- rests in the middle of `root`.
 function DialogIn(cover, panel, root, place)
     local Scale = LayoutHelpers.ScaleNumber
+    -- In our engine the dialog rests where it ends at once and the engine fades and lifts it as drawn
+    -- (Control:Transition), so no Lua runs each frame and its layout never moves.
+    if cover.Transition and panel.Transition then
+        if place then
+            place(panel, 0)
+        else
+            LayoutHelpers.AtCenterIn(panel, root)
+        end
+        if not ReduceMotion() and GetSystemTimeSeconds() >= quietUntil then
+            cover:Transition({ alpha = { 0, 1 }, seconds = 0.2 })
+            panel:Transition({ y = { Scale(16), 0 }, seconds = 0.2 })
+        end
+        return
+    end
     Run(cover, 0.2, function(t)
         cover:SetAlpha(t, true)
         local rise = math.floor(Scale(16) * (1 - t))
@@ -455,6 +469,22 @@ function DialogIn(cover, panel, root, place)
             LayoutHelpers.AtCenterIn(panel, root)
         end
     end)
+end
+
+--- A dialog leaving: `root` stops taking input at once and fades out as drawn, then `done()` runs (it destroys
+--- `root`). Without the engine's transitions, or with motion off, `done()` runs at once.
+function DialogOut(root, done)
+    if root.SetHideTransition and not ReduceMotion() then
+        root:SetHideTransition({ alpha = 0, seconds = 0.14, ease = 'in', notify = true })
+        root.OnTransitionDone = function(self, leaving)
+            if leaving then
+                done()
+            end
+        end
+        root:Hide()
+        return
+    end
+    done()
 end
 
 --- Rows filling a list: each fades in a little after the one above it (at most `limit` rows staggered).
