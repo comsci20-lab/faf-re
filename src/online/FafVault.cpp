@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <initializer_list>
 #include <map>
+#include <random>
 #include <sstream>
 #include <utility>
 
@@ -667,5 +668,164 @@ namespace scfa::online
       rows.push_back(std::move(row));
     }
     return rows;
+  }
+
+  std::expected<ModUpdate, std::string> PlanModUpdate(
+    const std::string& body,
+    const std::string& uid,
+    const int localVersion
+  )
+  {
+    const auto root = ReadRoot(body, nullptr);
+    if (!root) {
+      return std::unexpected(root.error());
+    }
+    const auto& versions = root->Get("data")->items;
+    if (uid.empty() || versions.size() != 1 || Attributes(&versions.front()).String("uid") != uid) {
+      return std::unexpected("No published mod matches this UID. Use Upload for a first release.");
+    }
+    const auto& source = versions.front();
+    auto included = IndexIncluded(*root);
+    // JSON:API can omit the latest version from included when it's the primary resource.
+    included[source.String("type") + "/" + source.String("id")] = &source;
+    const auto* mod = One(source, "mod", included);
+    if (!mod) {
+      return std::unexpected("FAF did not identify the original mod.");
+    }
+    ModUpdate update;
+    update.name = Attributes(mod).String("displayName");
+    update.uploader = Attributes(One(*mod, "uploader", included)).String("login");
+    const auto& latest = Attributes(One(*mod, "latestVersion", included));
+    const std::string number = latest.String("version");
+    const auto parsed = std::from_chars(number.data(), number.data() + number.size(), update.published);
+    if (
+      update.name.empty() || update.uploader.empty() || parsed.ec != std::errc{} ||
+      parsed.ptr != number.data() + number.size() || update.published < 0 || update.published >= 32767 ||
+      localVersion < 0 || localVersion > 32767
+    ) {
+      return std::unexpected("Cannot verify the published name, uploader or version.");
+    }
+    // Keep an author's already advanced version, including skipped development revisions.
+    update.version = std::max(localVersion, update.published + 1);
+    std::random_device random;
+    update.uid = "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx";
+    for (char& c : update.uid) {
+      if (c == 'x' || c == 'y') {
+        c = "0123456789abcdef"[c == 'y' ? 8 + (random() & 3U) : random() & 15U];
+      }
+    }
+    return update;
+  }
+
+  std::expected<std::string, std::string> UpdatedModInfo(
+    const std::string& text,
+    const std::string& oldUid,
+    const int localVersion,
+    const ModUpdate& update
+  )
+  {
+    if (
+      update.name.empty() || update.name.find_first_of("\r\n") != std::string::npos || update.uid.size() != 36 ||
+      update.uid.find_first_not_of("0123456789abcdef-") != std::string::npos || oldUid.empty() ||
+      oldUid == update.uid || update.version < localVersion || update.version < 1 || update.version > 32767
+    ) {
+      return std::unexpected("Invalid new mod metadata.");
+    }
+    std::string name = "\"";
+    for (const char c : update.name) {
+      if (c == '"' || c == '\\') {
+        name += '\\';
+      }
+      name += c;
+    }
+    std::map<std::string, std::string> replacements = {
+      {"name", name + "\""}, {"uid", "\"" + update.uid + "\""}, {"version", std::to_string(update.version)}
+    };
+    // Only replace simple, standalone assignments. Never run mod code or match lines inside descriptions or tables.
+    std::string out;
+    std::size_t copied = 0;
+    int depth = 0;
+    std::string close;
+    for (std::size_t pos = text.starts_with("\xef\xbb\xbf") ? 3 : 0; pos < text.size();) {
+      auto end = text.find('\n', pos);
+      if (end == std::string::npos)
+        end = text.size();
+      const std::string_view line(text.data() + pos, end - pos);
+      std::size_t i = 0;
+      if (depth == 0 && close.empty()) {
+        const auto first = line.find_first_not_of(" \t");
+        if (first != std::string_view::npos) {
+          const auto last = line.find_first_of(" \t=", first);
+          const std::string key(line.substr(first, last - first));
+          if (key == "name" || key == "uid" || key == "version") {
+            const auto equals = line.find_first_not_of(" \t", last);
+            const auto start =
+              equals == line.npos || line[equals] != '=' ? line.npos : line.find_first_not_of(" \t", equals + 1);
+            if (start == line.npos || !replacements.contains(key)) {
+              return std::unexpected("Missing or repeated " + key + " in mod_info.lua.");
+            }
+            const char quote = line[start];
+            const bool quoted = quote == '\'' || quote == '"';
+            const auto from = start + (quoted ? 1 : 0);
+            auto to = quoted ? line.find(quote, from) : line.find_first_not_of("0123456789", from);
+            if (!quoted && to == line.npos)
+              to = line.size();
+            if (to == line.npos || to == from || (!quoted && key != "version")) {
+              return std::unexpected("Expected a simple " + key + " value in mod_info.lua.");
+            }
+            const auto value = line.substr(from, to - from);
+            const auto after = to + (quoted ? 1 : 0);
+            const auto tail = line.find_first_not_of(" \t;\r", after);
+            if (
+              (tail != line.npos && !line.substr(tail).starts_with("--")) || (key == "uid" && value != oldUid) ||
+              (key == "version" && value != std::to_string(localVersion))
+            ) {
+              return std::unexpected("Check " + key + " in mod_info.lua and reopen the upload dialog.");
+            }
+            out.append(text, copied, pos + start - copied);
+            out += replacements.at(key);
+            replacements.erase(key);
+            copied = pos + after;
+            i = after;
+          }
+        }
+      }
+      while (i < line.size()) {
+        if (!close.empty()) {
+          const auto at = line.find(close, i);
+          if (at == line.npos)
+            break;
+          i = at + close.size();
+          close.clear();
+        } else if (line[i] == '"' || line[i] == '\'') {
+          const char quote = line[i++];
+          while (i < line.size() && line[i] != quote)
+            i += line[i] == '\\' ? 2 : 1;
+          ++i;
+        } else {
+          const bool comment = line.substr(i).starts_with("--");
+          if (comment)
+            i += 2;
+          if (i < line.size() && line[i] == '[') {
+            const auto at = line.find_first_not_of('=', i + 1);
+            if (at != line.npos && line[at] == '[') {
+              close = "]" + std::string(at - i - 1, '=') + "]";
+              i = at + 1;
+              continue;
+            }
+          }
+          if (comment)
+            break;
+          depth += line[i] == '{' ? 1 : line[i] == '}' ? -1 : 0;
+          ++i;
+        }
+      }
+      pos = end + 1;
+    }
+    if (!replacements.empty() || !close.empty() || depth != 0) {
+      return std::unexpected("Check name, uid and version in mod_info.lua. Use one assignment per line.");
+    }
+    out.append(text, copied);
+    return out;
   }
 } // namespace scfa::online

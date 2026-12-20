@@ -277,6 +277,42 @@ namespace
     Run("buttons.Upload.click() dialog:Upload() dialog:Poll() dialog:Upload()");
     EXPECT_TRUE(Bool("return calls == 2 and dialog.done and not buttons.Upload.enabled"));
     EXPECT_EQ(Str("return sent.kind .. '/' .. sent.folder"), "mod/MyFolder");
+    EXPECT_TRUE(Bool("return not sent.newUid and not sent.newVersion and not sent.publishedName"));
+
+    Run(R"(
+      previews = 0
+      function FafLibrary_PreviewModUpdate(request)
+        previews = previews + 1
+        source = request
+        return 10
+      end
+      plan = { name = 'Published Name', uploader = 'Author', uid = 'fresh', published = 2, version = 7 }
+      function FafLibrary_Job(id)
+        if id == 10 then return lookup end
+        return { state = 'done' }
+      end
+      ChooseMod(launcher, { old = { name = 'localName', version = 7, location = '/mods/MyFolder' } })
+      list:Select()
+      buttons.Review.click()
+      dialog = Current()
+      update = buttons['Upload New Version']
+      lookup = { state = 'working' }
+      update.click() update.click() dialog:Poll() dialog:Upload()
+    )");
+    EXPECT_TRUE(Bool("return previews == 1 and calls == 2 and not buttons.Upload.enabled and not update.enabled"));
+    EXPECT_TRUE(Bool("return source.uid == 'old' and source.version == 7"));
+    Run("lookup = { state = 'failed', message = 'No match' } dialog:Poll()");
+    EXPECT_TRUE(Bool("return not dialog.plan and update.enabled and calls == 2"));
+    Run("lookup = { state = 'done', data = plan } update.click() dialog:Poll()");
+    EXPECT_TRUE(Bool("return calls == 2 and dialog.plan == plan and buttons.Upload.enabled"));
+    Run("launcher.lastStatus.login = 'Other' dialog:Upload() dialog:Poll() update.click() dialog:Poll()");
+    EXPECT_TRUE(Bool("return not dialog.plan and calls == 2"));
+    Run("launcher.lastStatus.login = 'Author' dialog:Poll() update.click() dialog:Poll() update.click()");
+    EXPECT_TRUE(Bool("return not dialog.plan and calls == 2"));
+    Run("update.click() dialog:Poll() buttons.Upload.click() buttons.Upload.click() dialog:Poll()");
+    EXPECT_TRUE(Bool("return calls == 3 and dialog.done and not update.enabled and not buttons.Upload.enabled"));
+    EXPECT_TRUE(Bool("return sent.sourceUid == 'old' and sent.sourceVersion == 7 and sent.newVersion == 7"));
+    EXPECT_TRUE(Bool("return sent.publishedName == 'Published Name' and sent.newUid == 'fresh'"));
   }
 
   TEST_F(

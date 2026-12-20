@@ -181,6 +181,21 @@ namespace scfa::online
   [[nodiscard]] std::expected<std::vector<VaultMod>, std::string>
   ReadModPage(const std::string& body, VaultPage* page = nullptr);
 
+  /** The confirmed overrides apply only to the uploaded copy of mod_info.lua. */
+  struct ModUpdate
+  {
+    std::string name;
+    std::string uid;
+    int version = 0;
+    std::string uploader;
+    int published = 0;
+  };
+
+  [[nodiscard]] std::expected<ModUpdate, std::string>
+  PlanModUpdate(const std::string& body, const std::string& uid, int localVersion);
+  [[nodiscard]] std::expected<std::string, std::string>
+  UpdatedModInfo(const std::string& text, const std::string& oldUid, int localVersion, const ModUpdate& update);
+
   /** An ISO 8601 UTC time as FAF's API writes it ("2026-11-27T10:05:00Z") in seconds since 1970; 0 when it isn't one.
    */
   [[nodiscard]] double IsoSeconds(const std::string& text);

@@ -133,7 +133,7 @@ function ChooseMod(launcher, installed)
         if not item then return end
         Close()
         import('/scfa/modules/lua/ui/launcher/upload.lua').Open(launcher, {
-            kind = 'mod', name = item.name, folder = item.folder, version = item.mod.version,
+            kind = 'mod', name = item.name, folder = item.folder, version = item.mod.version, uid = item.key,
             icon = Widgets.ModIcon(item.mod),
         })
     end
@@ -478,7 +478,7 @@ function Build(launcher, page)
         local folder = installed and FolderOf(installed)
         if folder then
             import('/scfa/modules/lua/ui/launcher/upload.lua').Open(launcher, { kind = 'mod', folder = folder,
-                name = installed.name, version = installed.version, icon = view.picture.path })
+                name = installed.name, version = installed.version, uid = item.uid, icon = view.picture.path })
         end
     end, 'ghost', { icon = 'upload', height = 30 })
     view.uploadButton.Left:Set(textLeft)

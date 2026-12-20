@@ -2211,6 +2211,46 @@ namespace
     return std::unexpected(why);
   }
 
+  /** Resolve a previous release by UID, even when the local mod was renamed. No upload until confirmation. */
+  int ModUpdateBody(
+    lua_State* const L
+  )
+  {
+    const std::string uid = lua_istable(L, 1) ? TableString(L, 1, "uid") : "";
+    if (uid.empty() || RsqlSafe(uid) != uid) {
+      lua_pushnil(L);
+      lua_pushstring(L, "Check the original UID in mod_info.lua.");
+      return 2;
+    }
+    const int version = TableInt(L, 1, "version").value_or(-1);
+    const std::string url = ApiUrl(
+      moho::ONLINE_ApiBase(),
+      "/data/modVersion",
+      {{"filter", "uid==\"" + uid + "\""}, {"include", "mod,mod.latestVersion,mod.uploader"}, {"page[size]", "1"}}
+    );
+    lua_pushnumber(L, static_cast<lua_Number>(StartJob("api", [url, uid, version](Job& job) {
+      const auto reply = ApiGet(url);
+      if (!reply) {
+        job.Fail(reply.error());
+        return;
+      }
+      const auto plan = PlanModUpdate(*reply, uid, version);
+      if (!plan) {
+        job.Fail(plan.error());
+        return;
+      }
+      std::lock_guard<std::mutex> guard(job.lock);
+      job.answer = JsonObject(
+        {{"name", JsonString(plan->name)},
+         {"uid", JsonString(plan->uid)},
+         {"version", JsonNumber(plan->version)},
+         {"published", JsonNumber(plan->published)},
+         {"uploader", JsonString(plan->uploader)}}
+      );
+    })));
+    return 1;
+  }
+
   /**
    * id, why = FafLibrary_Upload{kind = "map" or "mod", folder = <its name in the vault's maps or mods folder>,
    * ranked = <a map's ranked flag>}: the folder zipped and sent to FAF's vault under the signed-in player.
@@ -2236,11 +2276,39 @@ namespace
       return 2;
     }
     const std::string api = moho::ONLINE_ApiBase();
-    lua_pushnumber(L, static_cast<lua_Number>(StartJob("api", [kind, folder, path, ranked, api](Job& job) {
-      const auto entries = FolderEntries(path);
+    const auto oldUid = TableString(L, 1, "sourceUid");
+    const int localVersion = TableInt(L, 1, "sourceVersion").value_or(-1);
+    const ModUpdate update{
+      TableString(L, 1, "publishedName"), TableString(L, 1, "newUid"), TableInt(L, 1, "newVersion").value_or(0), {}, 0
+    };
+    const int id = StartJob("api", [kind, folder, path, ranked, api, oldUid, localVersion, update](Job& job) {
+      auto entries = FolderEntries(path);
       if (!entries) {
         job.Fail(entries.error());
         return;
+      }
+      if (kind == "mod" && (!oldUid.empty() || !update.uid.empty())) {
+        const auto infoPath = Lower(folder + "/mod_info.lua");
+        ZipEntry* info = nullptr;
+        for (auto& entry : *entries) {
+          if (Lower(entry.name) == infoPath) {
+            if (info) {
+              job.Fail("The mod folder contains more than one mod_info.lua.");
+              return;
+            }
+            info = &entry;
+          }
+        }
+        if (!info) {
+          job.Fail("Missing mod_info.lua in the selected folder.");
+          return;
+        }
+        auto revised = UpdatedModInfo(info->data, oldUid, localVersion, update);
+        if (!revised) {
+          job.Fail(revised.error());
+          return;
+        }
+        info->data = std::move(*revised);
       }
       const auto zip = scfa::online::WriteZip(*entries);
       if (!zip) {
@@ -2300,7 +2368,8 @@ namespace
       std::lock_guard<std::mutex> guard(job.lock);
       job.message = folder;
       job.answer = scfa::online::JsonObject({});
-    })));
+    });
+    lua_pushnumber(L, static_cast<lua_Number>(id));
     return 1;
   }
 
@@ -2899,6 +2968,14 @@ namespace
       nullptr,
       "<global>",
       "number FafLibrary_Events() - FAF's community events catalogue, as the job's data."
+    );
+    static moho::CScrLuaBinder modUpdate(
+      moho::SCR_UserLuaInitSet(),
+      "FafLibrary_PreviewModUpdate",
+      &Binding<&ModUpdateBody>,
+      nullptr,
+      "<global>",
+      "number, string FafLibrary_PreviewModUpdate{uid=, version=} - previews a new release of a vault mod."
     );
     static moho::CScrLuaBinder upload(
       moho::SCR_UserLuaInitSet(),

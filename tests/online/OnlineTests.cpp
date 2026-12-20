@@ -1403,6 +1403,63 @@ TEST(
   EXPECT_FALSE(scfa::online::ReadReplayPage(R"({"errors":[{"detail":"bad filter"}]})"));
 }
 
+TEST(
+  FafVault,
+  ModUpdateFollowsTheOriginalUidAndAdvancesOnlyWhenNeeded
+)
+{
+  const std::string page = R"({
+    "data":[{"type":"modVersion","id":"12","attributes":{"uid":"old","version":2},
+      "relationships":{"mod":{"data":{"type":"mod","id":"7"}}}}],
+    "included":[{"type":"mod","id":"7","attributes":{"displayName":"Team Colours"},
+      "relationships":{"latestVersion":{"data":{"type":"modVersion","id":"12"}},
+                       "uploader":{"data":{"type":"player","id":"4"}}}},
+      {"type":"player","id":"4","attributes":{"login":"Author"}}]})";
+  const auto plan = scfa::online::PlanModUpdate(page, "old", 6);
+  ASSERT_TRUE(plan.has_value()) << plan.error();
+  EXPECT_EQ(plan->name, "Team Colours");
+  EXPECT_EQ(plan->uploader, "Author");
+  EXPECT_EQ(plan->published, 2);
+  EXPECT_EQ(plan->version, 6);
+  EXPECT_EQ(plan->uid.size(), 36U);
+  EXPECT_EQ(plan->uid[14], '4');
+  const auto next = scfa::online::PlanModUpdate(page, "old", 2);
+  ASSERT_TRUE(next.has_value());
+  EXPECT_EQ(next->version, 3);
+  EXPECT_NE(next->uid, plan->uid);
+  std::string later = page;
+  later.replace(later.rfind("\"12\""), 4, "\"13\"");
+  EXPECT_FALSE(scfa::online::PlanModUpdate(later, "old", 6));
+  later.insert(later.rfind(']'), R"(,{"type":"modVersion","id":"13","attributes":{"version":"7"}})");
+  const auto newer = scfa::online::PlanModUpdate(later, "old", 6);
+  ASSERT_TRUE(newer.has_value());
+  EXPECT_EQ(newer->version, 8);
+  EXPECT_FALSE(scfa::online::PlanModUpdate(page, "unrelated", 6));
+  EXPECT_FALSE(scfa::online::PlanModUpdate(R"({"data":[]})", "old", 6));
+}
+
+TEST(
+  FafVault,
+  ModUpdateEditsOnlyTheThreeTopLevelFieldsInTheArchive
+)
+{
+  const scfa::online::ModUpdate update{"Team \"Colours\"", "cdec22e6-9497-493f-b91a-2ee17ec24517", 7, "Author", 6};
+  const std::string fields = "name = 'localName'\r\nuid = \"old\" -- original\r\nversion = 6\r\n";
+  const std::string other =
+    "description = [[\nuid = 'example'\n]]\n--[[\nversion = 1\n]]\nrequires = {\nname = 'Other'\n}\n";
+  const std::string original = other + fields;
+  const auto result = scfa::online::UpdatedModInfo(original, "old", 6, update);
+  ASSERT_TRUE(result.has_value()) << result.error();
+  EXPECT_EQ(
+    *result, other + "name = \"Team \\\"Colours\\\"\"\r\nuid = \"" + update.uid + "\" -- original\r\nversion = 7\r\n"
+  );
+  EXPECT_EQ(original, other + fields);
+  EXPECT_FALSE(scfa::online::UpdatedModInfo(original, "different", 6, update));
+  EXPECT_FALSE(scfa::online::UpdatedModInfo(original, "old", 5, update));
+  EXPECT_FALSE(scfa::online::UpdatedModInfo(original + fields, "old", 6, update));
+  EXPECT_FALSE(scfa::online::UpdatedModInfo(other, "old", 6, update));
+}
+
 // A match's map from FAF's content server, named as FAF's client names it (MapService.getDownloadUrl: lower case,
 // escaped, <content>/maps/<folder>.zip); a generated map isn't there.
 TEST(
