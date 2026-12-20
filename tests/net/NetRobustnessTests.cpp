@@ -19,11 +19,14 @@
 #include <cstring>
 #include <exception>
 #include <filesystem>
+#include <fstream>
 #include <functional>
+#include <future>
 #include <limits>
 #include <new>
 #include <random>
 #include <string>
+#include <iterator>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -48,6 +51,7 @@
 #include "moho/misc/SessionStartup.h"
 #include "moho/net/CClientManagerImpl.h"
 #include "moho/net/NetworkWaitTracker.h"
+#include "moho/net/NetworkWaitWriter.h"
 #include "moho/net/MatchLobby.h"
 #include "moho/net/CMessage.h"
 #include "moho/net/CNetClient.h"
@@ -2595,6 +2599,139 @@ TEST(
 )
 {
   TestNetworkWaitGameTotals();
+}
+TEST(
+  Existing_NetRobustness,
+  NetworkWaitSnapshot
+)
+{
+  NetworkWaitTracker tracker;
+  constexpr auto lastPeer = std::uint64_t{1} << 63;
+  tracker.Observe(0, true, lastPeer | 1);
+  tracker.Observe(1, true, lastPeer);
+  tracker.Observe(2, true, lastPeer | 1);
+  const auto sample = tracker.Totals();
+  tracker.Observe(3, false, 0);
+  EXPECT_EQ(sample.activeSeconds, 2);
+  EXPECT_EQ(sample.episodes[0], 1u);
+  EXPECT_EQ(sample.episodes[63], 0u);
+  EXPECT_EQ(sample.peerSeconds[63], 2);
+  EXPECT_EQ(tracker.Totals().peerSeconds[0], 2);
+  EXPECT_EQ(tracker.Totals().episodes[0], 2u);
+  EXPECT_EQ(tracker.Totals().episodes[63], 1u);
+  EXPECT_EQ(tracker.Totals().peerSeconds[63], 3);
+  tracker.Observe(1, true, 0);
+  EXPECT_EQ(tracker.Totals().activeSeconds, 0);
+  EXPECT_EQ(tracker.Totals().episodes[63], 0u);
+}
+TEST(
+  Existing_NetRobustness,
+  NetworkWaitWriterDrainsLatestRows
+)
+{
+  std::vector<NetworkWaitRow> written;
+  std::promise<void> started, release;
+  auto ready = started.get_future();
+  auto resume = release.get_future();
+  {
+    NetworkWaitWriter writer([&](const NetworkWaitRow& row) {
+      if (written.empty()) {
+        started.set_value();
+        (void)resume.wait_for(std::chrono::seconds(5));
+      }
+      written.push_back(row);
+    });
+    NetworkWaitRow sample;
+    sample.game.id = "first";
+    sample.totals.activeSeconds = 60;
+    writer.Queue(sample);
+    ASSERT_EQ(ready.wait_for(std::chrono::seconds(5)), std::future_status::ready);
+    // While the first write is blocked, replace two samples with the final one.
+    sample.totals.activeSeconds = 120;
+    writer.Queue(sample);
+    sample.totals.activeSeconds = 180;
+    writer.Queue(sample);
+    sample.totals.activeSeconds = 181;
+    sample.ended = true;
+    writer.Queue(sample);
+    for (std::size_t i = 1; i < NetworkWaitWriter::kMaxPending; ++i) {
+      sample.game.id = std::to_string(i);
+      writer.Queue(sample);
+    }
+    sample.game.id = "overflow";
+    sample.ended = false;
+    writer.Queue(sample);
+    release.set_value();
+    sample.ended = true;
+    writer.Queue(sample);
+  }
+  ASSERT_EQ(written.size(), NetworkWaitWriter::kMaxPending + 2);
+  EXPECT_FALSE(written.front().ended);
+  EXPECT_EQ(written.front().totals.activeSeconds, 60);
+  EXPECT_EQ(written[1].game.id, "first");
+  EXPECT_EQ(written[1].totals.activeSeconds, 181);
+  EXPECT_EQ(written.back().game.id, "overflow");
+  for (std::size_t i = 1; i < written.size(); ++i) {
+    EXPECT_TRUE(written[i].ended);
+  }
+}
+TEST(
+  Existing_NetRobustness,
+  NetworkWaitCsvKeepsOtherGames
+)
+{
+  const auto path =
+    (std::filesystem::temp_directory_path() / ("scfa_wait_test_" + std::to_string(::GetCurrentProcessId()) + ".csv"))
+      .string();
+  {
+    std::ofstream old(path, std::ios::binary);
+    old << "game_id,started,last_updated,status,minutes_played,worst_player,worst_wait_percent,all_players_wait_"
+           "percent\r\n"
+        << "\"legacy\",start,end,ended,1.0,,,";
+  }
+  NetworkWaitRow row;
+  row.game.id = "current";
+  row.game.names[1] = "P\"1";
+  row.game.ownerIds[1] = 17;
+  row.totals.activeSeconds = 60;
+  row.totals.peerSeconds[1] = 3;
+  row.totals.episodes[1] = 2;
+  WriteNetworkWaitCsv(path, row);
+  row.ended = true;
+  row.totals.activeSeconds = 120;
+  WriteNetworkWaitCsv(path, row);
+  {
+    std::ifstream in(path, std::ios::binary);
+    std::string line;
+    EXPECT_TRUE(std::getline(in, line) && line.ends_with("player_ids\r"));
+    EXPECT_TRUE(std::getline(in, line));
+    EXPECT_EQ(line, "\"legacy\",start,end,ended,1.0,,,,,,,\r");
+    EXPECT_TRUE(std::getline(in, line));
+    EXPECT_TRUE(line.starts_with("\"current\",\"\",\"\",ended,2.0,\"P\"\"1\",2.50,"));
+    EXPECT_TRUE(line.ends_with("\"P\"\"1 2\",\"P\"\"1 1500.000000\",\"P\"\"1 17\"\r"));
+    EXPECT_FALSE(std::getline(in, line));
+  }
+#ifdef _WIN32
+  // Two engine instances can update the same file. Neither should drop the other game's row.
+  const auto update = [&](const char* name) {
+    auto sample = row;
+    sample.game.id = name;
+    for (int i = 0; i < 4; ++i) {
+      WriteNetworkWaitCsv(path, sample);
+    }
+  };
+  std::thread first(update, "first");
+  std::thread second(update, "second");
+  first.join();
+  second.join();
+  {
+    std::ifstream in(path, std::ios::binary);
+    const std::string contents((std::istreambuf_iterator<char>(in)), {});
+    EXPECT_NE(contents.find("\"first\","), std::string::npos);
+    EXPECT_NE(contents.find("\"second\","), std::string::npos);
+  }
+#endif
+  std::remove(path.c_str());
 }
 TEST(
   Existing_NetRobustness,

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <deque>
@@ -128,6 +129,19 @@ namespace moho
     static constexpr double kAverageHalfLifeSeconds = 300.0;
     static constexpr double kAveragePriorStalls = 10.0;
 
+    // The CSV needs whole-game counters only. Copy them without reading the rolling window.
+    struct GameTotals
+    {
+      double activeSeconds = 0;
+      double peerSeconds[kMaxPeers]{};
+      std::uint64_t episodes[kMaxPeers]{};
+    };
+
+    [[nodiscard]] const GameTotals& Totals() const
+    {
+      return mTotals;
+    }
+
     void Observe(
       const double now,
       const bool active,
@@ -141,21 +155,21 @@ namespace moho
 
       const double elapsed = mHaveSample ? (std::max)(0.0, (std::min)(now - mLastTime, kMaxSampleGapSeconds)) : 0.0;
       if (mLastActive) {
-        mGameSeconds += elapsed;
-        for (unsigned i = 0; i < kMaxPeers; ++i) {
-          if (mLastPeers & (std::uint64_t{1} << i)) {
-            mPeerGameSeconds[i] += elapsed;
-            mStallSeconds[i] += elapsed;
-          }
+        mTotals.activeSeconds += elapsed;
+        for (auto pending = mLastPeers; pending; pending &= pending - 1) {
+          const auto i = std::countr_zero(pending);
+          mTotals.peerSeconds[i] += elapsed;
+          mStallSeconds[i] += elapsed;
         }
       }
 
       const std::uint64_t peers = active ? waitingOn : 0;
       // A peer's stall ends when it is no longer waited on; a stall shared with other
       // peers is one stall for each of them, however the others come and go.
-      for (unsigned i = 0; i < kMaxPeers; ++i) {
-        if (!(peers & (std::uint64_t{1} << i)) && mStallSeconds[i] > 0) {
-          ++mEpisodeCounts[i];
+      for (auto ended = mLastPeers & ~peers; ended; ended &= ended - 1) {
+        const auto i = std::countr_zero(ended);
+        if (mStallSeconds[i] > 0) {
+          ++mTotals.episodes[i];
           const double decay = Decay(now - mAverageTime[i]);
           mAverageSeconds[i] = mAverageSeconds[i] * decay + mStallSeconds[i];
           mAverageWeight[i] = mAverageWeight[i] * decay + 1.0;
@@ -202,11 +216,11 @@ namespace moho
         }
       }
 
-      result.gameSeconds = mGameSeconds;
+      result.gameSeconds = mTotals.activeSeconds;
       if (peer < kMaxPeers) {
-        result.gameWaitEpisodes = mEpisodeCounts[peer];
-        if (mGameSeconds > 0) {
-          result.gameWaitPercent = mPeerGameSeconds[peer] * 100.0 / mGameSeconds;
+        result.gameWaitEpisodes = mTotals.episodes[peer];
+        if (mTotals.activeSeconds > 0) {
+          result.gameWaitPercent = mTotals.peerSeconds[peer] * 100.0 / mTotals.activeSeconds;
         }
         const double decay = Decay(now - mAverageTime[peer]);
         result.gameAverageWaitMs =
@@ -230,14 +244,12 @@ namespace moho
     };
 
     std::deque<Span> mSpans;
-    std::uint64_t mEpisodeCounts[kMaxPeers]{};
+    GameTotals mTotals;
     double mAverageSeconds[kMaxPeers]{}; // decayed sum of stall lengths
     double mAverageWeight[kMaxPeers]{};  // decayed number of stalls
     double mAverageTime[kMaxPeers]{};    // when the two above were last decayed
     double mStallSeconds[kMaxPeers]{};   // length of the stall in progress
 
-    double mGameSeconds = 0;
-    double mPeerGameSeconds[kMaxPeers]{};
     bool mHaveSample = false;
     double mLastTime = 0;
     bool mLastActive = false;

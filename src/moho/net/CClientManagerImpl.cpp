@@ -12,6 +12,7 @@
 #include "CReplayClient.h"
 #include "EClientMsg.h"
 #include "ECmdStreamOp.h"
+#include "NetworkWaitWriter.h"
 #include "SessionSave.h"
 #include "moho/command/ClientOnlyIds.h"
 #include "lua/LuaTableIterator.h"
@@ -22,7 +23,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <chrono>
+#include <cerrno>
 #include <cstring>
+#include <fstream>
 #include <mutex>
 #include <cstdio>
 #include <string>
@@ -46,14 +49,15 @@
 using namespace moho;
 namespace
 {
-  // Whole-game totals for the per-game CSV (one row per game, rewritten each minute).
-  struct GameWaitTotals {
-    std::string id, started;
-    double lastTime = 0, lastWrite = 0, activeSeconds = 0;
-    bool lastActive = false; std::uint64_t lastMissing = 0;
-    double peerSeconds[64]{}; std::string names[64]; std::int32_t ownerIds[64]{};
+  struct WaitState
+  {
+    NetworkWaitTracker history;
+    bool active = false;
+    bool waiting = false;
+    int target = 0;
+    NetworkWaitGame game;
+    double lastWrite = 0;
   };
-  struct WaitState { NetworkWaitTracker history; bool active = false; bool waiting = false; int target = 0; GameWaitTotals game; };
   struct WaitStore { std::mutex mutex; std::unordered_map<const CClientManagerImpl*, WaitState> sessions; };
   WaitStore& WaitDiagnostics() { static auto* store = new WaitStore; return *store; }
   double WaitClock() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
@@ -73,69 +77,138 @@ namespace
   }
 
   // %LOCALAPPDATA%\Microchip\faf-lag\game-waits.csv; replaces this game's row, keeps all others.
-  void WriteGameWaitRow(const GameWaitTotals& game, const NetworkWaitTracker& history, bool ended)
+  void WriteGameWaitRow(
+    const NetworkWaitRow& snapshot
+  )
   {
-    if (game.activeSeconds <= 0 || game.id.empty()) return;
     char local[MAX_PATH]; const DWORD count = GetEnvironmentVariableA("LOCALAPPDATA", local, MAX_PATH);
     if (!count || count >= MAX_PATH) return;
     std::string dir = std::string(local) + "\\Microchip"; CreateDirectoryA(dir.c_str(), nullptr);
     dir += "\\faf-lag"; CreateDirectoryA(dir.c_str(), nullptr);
-    const std::string path = dir + "\\game-waits.csv", temp = path + ".tmp";
-    const char* header = "game_id,started,last_updated,status,minutes_played,worst_player,worst_wait_percent,all_players_wait_percent,all_players_total_wait_seconds,all_players_wait_episodes,all_players_average_wait_ms,player_ids";
-    bool legacy = false, noIds = false;
-    std::vector<std::string> lines;
-    if (FILE* in = std::fopen(path.c_str(), "rb")) {
-      std::string line; int c;
-      while ((c = std::fgetc(in)) != EOF || !line.empty()) {
-        if (c == '\n' || c == EOF) {
-          if (!line.empty() && line.back() == '\r') line.pop_back();
-          if (line.rfind("game_id,", 0) == 0) {
-            legacy = line.find("all_players_total_wait_seconds") == std::string::npos;
-            noIds = line.find("player_ids") == std::string::npos;
-          }
-          if (legacy && !line.empty() && line.rfind("game_id,", 0) != 0) line += ",,,";
-          // Rows from before player_ids keep an empty player_ids field.
-          if (noIds && !line.empty() && line.rfind("game_id,", 0) != 0) line += ",";
-          if (!line.empty() && line.rfind("game_id,", 0) != 0 && line.rfind(CsvField(game.id) + ",", 0) != 0) lines.push_back(line);
-          line.clear(); if (c == EOF) break;
-        } else line += static_cast<char>(c);
-      }
-      std::fclose(in);
+    WriteNetworkWaitCsv(dir + "\\game-waits.csv", snapshot);
+  }
+} // namespace
+
+void moho::WriteNetworkWaitCsv(
+  const std::string& path,
+  const NetworkWaitRow& snapshot
+)
+{
+  const auto& game = snapshot.game;
+  const auto& stats = snapshot.totals;
+  const std::string temp = path + ".tmp";
+  const char* header =
+    "game_id,started,last_updated,status,minutes_played,worst_player,worst_wait_percent,all_players_wait_percent,all_"
+    "players_total_wait_seconds,all_players_wait_episodes,all_players_average_wait_ms,player_ids";
+  std::vector<std::pair<double, std::string>> peers;
+  for (int i = 0; i < 64; ++i)
+    if (!game.names[i].empty())
+      peers.push_back({stats.peerSeconds[i] * 100.0 / stats.activeSeconds, game.names[i]});
+  std::sort(peers.begin(), peers.end(), [](const auto& a, const auto& b) {
+    return a.first > b.first;
+  });
+  std::string all;
+  char number[64];
+  for (const auto& peer : peers) {
+    std::snprintf(number, sizeof(number), " %.2f%%", peer.first);
+    all += (all.empty() ? "" : "; ") + peer.second + number;
+  }
+  std::snprintf(number, sizeof(number), "%.1f", stats.activeSeconds / 60.0);
+  const auto prefixId = CsvField(game.id) + ",";
+  std::string row = prefixId + CsvField(game.started) + "," + CsvField(snapshot.updated) + "," +
+    (snapshot.ended ? "ended" : "in progress") + "," + number + ",";
+  if (!peers.empty()) {
+    std::snprintf(number, sizeof(number), "%.2f", peers.front().first);
+    row += CsvField(peers.front().second) + "," + number + ",";
+  } else
+    row += ",,";
+  std::string totals, episodes, averages, ids;
+  for (unsigned i = 0; i < 64; ++i) {
+    if (game.names[i].empty())
+      continue;
+    const auto count = stats.episodes[i];
+    const std::string prefix = (totals.empty() ? "" : "; ") + game.names[i] + " ";
+    std::snprintf(number, sizeof(number), "%.6f", stats.peerSeconds[i]);
+    totals += prefix + number;
+    episodes += prefix + std::to_string(count);
+    std::snprintf(number, sizeof(number), "%.6f", count ? stats.peerSeconds[i] * 1000.0 / count : 0.0);
+    averages += prefix + number;
+    // FAF account ID (OwnerID in the lobby): names can change, the ID does not.
+    ids += prefix + std::to_string(game.ownerIds[i]);
+  }
+  // Windows clients in the same desktop session share the history and its replacement file.
+  // Only the background worker can wait here. A crashed writer leaves the original intact.
+#ifdef _WIN32
+  const HANDLE mutex = CreateMutexW(nullptr, FALSE, L"Local\\Microchip_FAF_GameWaitCsv");
+  if (!mutex) {
+    return;
+  }
+  const DWORD result = WaitForSingleObject(mutex, 5000);
+  if (result != WAIT_OBJECT_0 && result != WAIT_ABANDONED) {
+    CloseHandle(mutex);
+    return;
+  }
+  struct ReleaseHistory
+  {
+    HANDLE handle;
+    ~ReleaseHistory()
+    {
+      ReleaseMutex(handle);
+      CloseHandle(handle);
     }
-    std::vector<std::pair<double, std::string>> peers;
-    for (int i = 0; i < 64; ++i)
-      if (!game.names[i].empty()) peers.push_back({game.peerSeconds[i] * 100.0 / game.activeSeconds, game.names[i]});
-    std::sort(peers.begin(), peers.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
-    std::string all; char number[64];
-    for (const auto& peer : peers) {
-      std::snprintf(number, sizeof(number), " %.2f%%", peer.first);
-      all += (all.empty() ? "" : "; ") + peer.second + number;
+  } release{mutex};
+#endif
+  // Stream old rows to the replacement, retaining at most one line of history.
+  std::ifstream in(path, std::ios::binary);
+  if (!in && errno != ENOENT) {
+    return;
+  }
+  std::ofstream out(temp, std::ios::binary);
+  if (!out) {
+    return;
+  }
+  out << header << "\r\n";
+  bool legacy = false, noIds = false;
+  std::string line;
+  while (std::getline(in, line)) {
+    if (!line.empty() && line.back() == '\r') {
+      line.pop_back();
     }
-    std::snprintf(number, sizeof(number), "%.1f", game.activeSeconds / 60.0);
-    std::string row = CsvField(game.id) + "," + CsvField(game.started) + "," + CsvField(LocalTimeText()) + ","
-      + (ended ? "ended" : "in progress") + "," + number + ",";
-    if (!peers.empty()) { std::snprintf(number, sizeof(number), "%.2f", peers.front().first); row += CsvField(peers.front().second) + "," + number + ","; }
-    else row += ",,";
-    std::string totals, episodes, averages, ids;
-    for (unsigned i = 0; i < 64; ++i) {
-      if (game.names[i].empty()) continue;
-      const auto count = history.Read(game.lastTime, i).gameWaitEpisodes;
-      const std::string prefix = (totals.empty() ? "" : "; ") + game.names[i] + " ";
-      std::snprintf(number, sizeof(number), "%.6f", game.peerSeconds[i]);
-      totals += prefix + number;
-      episodes += prefix + std::to_string(count);
-      std::snprintf(number, sizeof(number), "%.6f", count ? game.peerSeconds[i] * 1000.0 / count : 0.0);
-      averages += prefix + number;
-      // FAF account ID (OwnerID in the lobby): names can change, the ID does not.
-      ids += prefix + std::to_string(game.ownerIds[i]);
+    if (line.starts_with("game_id,")) {
+      legacy = !line.contains("all_players_total_wait_seconds");
+      noIds = !line.contains("player_ids");
+    } else if (!line.empty() && !line.starts_with(prefixId)) {
+      out << line << (legacy ? ",,," : "") << (noIds ? "," : "") << "\r\n";
     }
-    lines.push_back(row + CsvField(all) + "," + CsvField(totals) + "," + CsvField(episodes) + "," + CsvField(averages) + "," + CsvField(ids));
-    FILE* out = std::fopen(temp.c_str(), "wb"); if (!out) return;
-    std::fprintf(out, "%s\r\n", header);
-    for (const auto& line : lines) std::fprintf(out, "%s\r\n", line.c_str());
-    const bool written = std::fclose(out) == 0;
-    if (written) MoveFileExA(temp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING);
-    else DeleteFileA(temp.c_str());
+  }
+  const bool readOk = !in.is_open() || (in.eof() && !in.bad());
+  in.close();
+  out << row << CsvField(all) << ',' << CsvField(totals) << ',' << CsvField(episodes) << ',' << CsvField(averages)
+      << ',' << CsvField(ids) << "\r\n";
+  out.close();
+  if (!readOk || !out || !MoveFileExA(temp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+    DeleteFileA(temp.c_str());
+  }
+}
+
+namespace
+{
+  void QueueGameWaitRow(
+    const WaitState& state,
+    const bool ended
+  )
+  {
+    const auto& totals = state.history.Totals();
+    if (totals.activeSeconds <= 0 || state.game.id.empty()) {
+      return;
+    }
+    try {
+      // Start on the first real sample. Normal process shutdown drains and joins the writer.
+      static NetworkWaitWriter writer(WriteGameWaitRow);
+      writer.Queue({state.game, totals, LocalTimeText(), ended});
+    } catch (const std::exception&) {
+      // Diagnostics are optional, including when the OS cannot start a thread.
+    }
   }
 
   float GetBottleneckUiTimestampMs(
@@ -917,9 +990,15 @@ void CMarshaller::WriteCells(
  */
 CClientManagerImpl::~CClientManagerImpl()
 {
-  { auto& store = WaitDiagnostics(); std::scoped_lock guard(store.mutex);
-    auto found = store.sessions.find(this);
-    if (found != store.sessions.end()) { WriteGameWaitRow(found->second.game, found->second.history, true); store.sessions.erase(found); } }
+  {
+    auto& store = WaitDiagnostics();
+    std::unique_lock guard(store.mutex);
+    auto session = store.sessions.extract(this);
+    guard.unlock();
+    if (session) {
+      QueueGameWaitRow(session.mapped(), true);
+    }
+  }
   // It holds client pointers, and deleting a client can still route a message.
   mRejoinFeed.reset();
   // Added in our engine implementation (issue #275): rejoin candidates hold this manager, its seats and
@@ -1280,18 +1359,14 @@ void CClientManagerImpl::RefreshNetworkWaitDiagnostics()
   const double now = WaitClock();
   state.history.Observe(now, active, missing);
 
-  auto& game = state.game;
-  if (game.lastTime > 0 && game.lastActive) {
-    const double seconds = (std::max)(0.0, (std::min)(now - game.lastTime, 5.0));
-    game.activeSeconds += seconds;
-    for (int i = 0; i < 64; ++i) if (game.lastMissing & (std::uint64_t{1} << i)) game.peerSeconds[i] += seconds;
-  }
-  game.lastTime = now; game.lastActive = active; game.lastMissing = missing;
   if (active) {
+    auto& game = state.game;
     if (game.id.empty()) {
       SYSTEMTIME t; GetLocalTime(&t); char id[48];
       std::snprintf(id, sizeof(id), "%04u%02u%02u-%02u%02u%02u-%lu", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, GetCurrentProcessId());
-      game.id = id; game.started = LocalTimeText(); game.lastWrite = now;
+      game.id = id;
+      game.started = LocalTimeText();
+      state.lastWrite = now;
     }
     for (std::size_t i = 0; i < mClients.size() && i < 64; ++i)
       if (mClients[i] && mClients[i] != mLocalClient && game.names[i].empty())
@@ -1299,7 +1374,10 @@ void CClientManagerImpl::RefreshNetworkWaitDiagnostics()
         game.names[i] = mClients[i]->GetNickname().c_str();
         game.ownerIds[i] = mClients[i]->GetOwnerId();
       }
-    if (now - game.lastWrite >= 60.0) { game.lastWrite = now; WriteGameWaitRow(game, state.history, false); }
+    if (now - state.lastWrite >= 60.0) {
+      state.lastWrite = now;
+      QueueGameWaitRow(state, false);
+    }
   }
 }
 
@@ -1311,12 +1389,8 @@ std::vector<NetworkWaitMetrics> CClientManagerImpl::GetNetworkWaitMetrics()
   const auto found = store.sessions.find(this);
   if (found != store.sessions.end()) {
     const double now = WaitClock();
-    const auto& game = found->second.game;
     for (unsigned i = 0; i < result.size(); ++i) {
       result[i] = found->second.history.Read(now, i);
-      result[i].gameSeconds = game.activeSeconds;
-      if (i < 64 && game.activeSeconds > 0) result[i].gameWaitPercent = game.peerSeconds[i] * 100.0 / game.activeSeconds;
-      // gameAverageWaitMs stays the tracker's: the average length of a stall.
     }
   }
   return result;
