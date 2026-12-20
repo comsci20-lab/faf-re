@@ -142,11 +142,11 @@ function Build(launcher, page)
     --- A private conversation with the chosen player in the chat (which signs in first when it isn't).
     function view:Message()
         local login = Login(self.chosen)
-        if not login or not launcher.chatView then
+        if not login or not launcher.pages.chat then
             return
         end
         launcher:ShowPage('chat')
-        launcher.chatView:OpenPrivate(login)
+        if launcher.chatView then launcher.chatView:OpenPrivate(login) end
     end
 
     --- Friend or foe on (when off) or off (when on), through FAF's lobby.

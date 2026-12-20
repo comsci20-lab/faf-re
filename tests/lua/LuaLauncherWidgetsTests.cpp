@@ -1247,4 +1247,43 @@ namespace
     EXPECT_EQ(Num("return runningAfterNewDestroy"), 0.0);
     EXPECT_EQ(Str("return cmdsAfterNewDestroy"), "ren_BackdropMotion 1,ren_BackdropMotion 0");
   }
+  TEST_F(
+    LuaLauncherWidgets,
+    PagesAreBuiltOncePerLauncherAndFailedPagesFallBack
+  )
+  {
+    const std::string path = std::string(SCFA_LAUNCHER_LUA_DIR) + "/launcher.lua";
+    std::ifstream in(path, std::ios::binary);
+    ASSERT_TRUE(in.good()) << path;
+    const std::string source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    Run(source + R"(
+      local built, failed, destroyed = 0, 0, 0
+      local function NewMenu()
+          local function Drop() destroyed = destroyed + 1 end
+          return setmetatable({
+              pages = { matchmaking = {}, mods = { Destroy = Drop } },
+              pendingPages = { matchmaking = 'matchpage', mods = 'modspage' },
+          }, Launcher)
+      end
+      function WARN() failed = failed + 1 end
+      function import(path)
+          if path == '/scfa/modules/lua/ui/launcher/matchpage.lua' then
+              return { Build = function(menu, page)
+                  assert(page.visible)
+                  built = built + 1
+                  menu.matchView = {}
+              end }
+          end
+          return { Build = function(menu) menu.modsView = {} error('missing resource') end }
+      end
+      local menu, hosted = NewMenu(), NewMenu()
+      assert(menu:PageView('unsupported') == nil and built == 0)
+      local view = menu:PageView('matchmaking')
+      assert(view and view == menu:PageView('matchmaking') and built == 1)
+      assert(not menu.pages.matchmaking.visible and not hosted.matchView)
+      assert(hosted:PageView('matchmaking') ~= view and built == 2)
+      assert(not menu:PageView('mods') and not menu:PageView('mods'))
+      assert(failed == 1 and destroyed == 1 and not menu.pages.mods and not menu.modsView)
+    )");
+  }
 } // namespace
