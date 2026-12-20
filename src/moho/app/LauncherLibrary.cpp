@@ -92,14 +92,9 @@ namespace
 
   /** A file's last change in seconds since 1970. */
   double FileSeconds(
-    const std::filesystem::path& path
+    const std::filesystem::file_time_type written
   )
   {
-    std::error_code error;
-    const auto written = std::filesystem::last_write_time(path, error);
-    if (error) {
-      return 0;
-    }
     const auto system = written - std::filesystem::file_time_type::clock::now() + std::chrono::system_clock::now();
     return std::chrono::duration<double>(system.time_since_epoch()).count();
   }
@@ -514,17 +509,14 @@ namespace
   // ---------------------------------------------------------------------------------------------------------------
   // Replays on this computer.
 
-  struct LocalReplay
-  {
-    std::filesystem::path path;
-    std::string source; ///< "game", "faf", "downloads"
-  };
-
+  // Emit each row while the directory entry still holds the size and timestamp returned by
+  // enumeration. Reopening every path for both fields is expensive on large Windows libraries.
   void ListFolder(
+    lua_State* const L,
     const std::filesystem::path& folder,
     const std::string& source,
     const int depth,
-    std::vector<LocalReplay>& out
+    int& index
   )
   {
     std::error_code error;
@@ -535,13 +527,20 @@ namespace
       const std::filesystem::path& path = it->path();
       if (it->is_directory(error)) {
         if (depth > 0 && path.filename() != "play") {
-          ListFolder(path, source, depth - 1, out);
+          ListFolder(L, path, source, depth - 1, index);
         }
         continue;
       }
       const std::string extension = Lower(moho::PathToUtf8(path.extension()));
       if (extension == ".fafreplay" || extension == ".scfareplay") {
-        out.push_back({path, source});
+        lua_newtable(L);
+        SetField(L, "path", moho::PathToUtf8(path));
+        SetField(L, "file", moho::PathToUtf8(path.filename()));
+        SetField(L, "source", source);
+        SetField(L, "size", static_cast<double>(it->file_size(error)));
+        const auto written = it->last_write_time(error);
+        SetField(L, "time", error ? 0.0 : FileSeconds(written));
+        lua_rawseti(L, -2, index++);
       }
     }
   }
@@ -554,24 +553,13 @@ namespace
     lua_State* const L
   )
   {
-    std::vector<LocalReplay> found;
-    ListFolder(moho::NativeFolder(moho::USER_GetReplayDir().c_str()), "game", 1, found);
-    for (const std::filesystem::path& folder : moho::FafDataFolders(moho::ONLINE_InitFiles())) {
-      ListFolder(folder / "replays", "faf", 0, found);
-    }
-    ListFolder(DownloadsFolder(), "downloads", 0, found);
     lua_newtable(L);
     int index = 1;
-    for (const LocalReplay& replay : found) {
-      std::error_code error;
-      lua_newtable(L);
-      SetField(L, "path", moho::PathToUtf8(replay.path));
-      SetField(L, "file", moho::PathToUtf8(replay.path.filename()));
-      SetField(L, "source", replay.source);
-      SetField(L, "size", static_cast<double>(std::filesystem::file_size(replay.path, error)));
-      SetField(L, "time", FileSeconds(replay.path));
-      lua_rawseti(L, -2, index++);
+    ListFolder(L, moho::NativeFolder(moho::USER_GetReplayDir().c_str()), "game", 1, index);
+    for (const std::filesystem::path& folder : moho::FafDataFolders(moho::ONLINE_InitFiles())) {
+      ListFolder(L, folder / "replays", "faf", 0, index);
     }
+    ListFolder(L, DownloadsFolder(), "downloads", 0, index);
     return 1;
   }
 
@@ -659,7 +647,9 @@ namespace
     SetField(L, "title", moho::PathToUtf8(path.stem()));
     SetField(L, "map", MapFolderOf(summary->map));
     SetField(L, "version", summary->version);
-    SetField(L, "launchedAt", FileSeconds(path));
+    std::error_code timeError;
+    const auto written = std::filesystem::last_write_time(path, timeError);
+    SetField(L, "launchedAt", timeError ? 0.0 : FileSeconds(written));
     PushStrings(L, "mods", summary->mods);
     lua_pushstring(L, "players");
     lua_newtable(L);

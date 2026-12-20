@@ -114,11 +114,27 @@ local function Teams(players)
     return teams
 end
 
---- A head's teams ({["2"] = {logins}}) as players for Teams.
+--- Keep a compact name/team pair per player. A library can have tens of thousands of player records,
+--- but only the rows on screen need player tables. The binding returns a new header on every read.
+local function ReadHeader(item)
+    local info = FafLibrary_ReplayInfo(item.path)
+    if not info then return false end
+    local roster = {}
+    for _, player in info.players or {} do
+        table.insert(roster, player.name or '')
+        table.insert(roster, player.team or 0)
+    end
+    info.players = nil
+    info.roster = roster
+    info.fileTime, info.fileSize = item.time, item.size
+    return info
+end
+
+--- Expand a replay's roster for the team formatter or the selected replay's details.
 local function HeadPlayers(info)
     local players = {}
-    for _, player in info and info.players or {} do
-        table.insert(players, { name = player.name, team = player.team })
+    for index = 1, table.getn(info.roster), 2 do
+        table.insert(players, { name = info.roster[index], team = info.roster[index + 1] })
     end
     return players
 end
@@ -436,7 +452,10 @@ function Build(launcher, page)
         { 'Map', low and 0.32 or 0.19, function(item) return view:MapText(item) end, C.muted,
             sort = function(item) return view:Known(item) and view:MapText(item) or '' end },
         { 'Teams', 0.36, function(item) return view:TeamsText(item) end, C.muted, sort = false },
-        { 'Date', low and 0.28 or 0.21, function(item) return item.when end, C.subtle },
+        { 'Date', low and 0.28 or 0.21, function(item)
+            if not item.when then item.when = LocalTime(item.time) end
+            return item.when
+        end, C.subtle },
     }
     local vaultColumns = {
         { 'Title', low and 0.34 or 0.17, function(item) return item.title end, mapThumbnail = function(item) return item.map end },
@@ -761,8 +780,8 @@ function Build(launcher, page)
     --- What a local replay's head says, read once per file.
     function view:Info(item)
         if self.infos[item.path] == nil then
-            local info = FafLibrary_ReplayInfo(item.path)
-            self.infos[item.path] = info or false
+            self.infos[item.path] = ReadHeader(item)
+            self.localFilter = nil
         end
         return self.infos[item.path]
     end
@@ -782,6 +801,7 @@ function Build(launcher, page)
                         if reads == 8 then
                             reads = 0
                             WaitFrames(1)
+                            if items ~= self.localItems then return end -- a rescan replaced this batch
                         end
                     end
                     if IsDestroyed(self.localList) then
@@ -816,7 +836,11 @@ function Build(launcher, page)
             return ''
         end
         local found = info.uid and self.lookups and self.lookups[info.uid]
-        return TeamsText(Teams(found and found.players or HeadPlayers(info)))
+        local source = found or info
+        if not source.teamsText then
+            source.teamsText = TeamsText(Teams(found and found.players or HeadPlayers(info)))
+        end
+        return source.teamsText
     end
 
     --- A FAF replay's game in the vault (ratings, results), asked once per game while signed in.
@@ -843,17 +867,72 @@ function Build(launcher, page)
     end
 
     function view:ScanLocal()
-        local items = {}
+        local items, infos, lengths, lookups = {}, {}, {}, {}
+        local selected = self.tab == 'local' and self.selected
+        if selected then self.selected = nil end
         if Available() then
             for _, replay in FafLibrary_LocalReplays() do
                 replay.key = replay.path
-                replay.when = LocalTime(replay.time)
+                local info = self.infos[replay.path]
+                if info and info.fileTime == replay.time and info.fileSize == replay.size then
+                    infos[replay.path] = info
+                    if self.lengths then lengths[replay.path] = self.lengths[replay.path] end
+                    if info.uid and self.lookups then lookups[info.uid] = self.lookups[info.uid] end
+                end
+                if selected and selected.path == replay.path then self.selected = replay end
                 table.insert(items, replay)
             end
         end
         table.sort(items, function(a, b) return a.time > b.time end)
-        self.localItems = items
+        self.localItems, self.infos, self.lengths, self.lookups = items, infos, lengths, lookups
+        self.localFilter, self.readingAll = nil, false
         LOG('LAUNCHER: ' .. table.getn(items) .. ' replays on this computer')
+    end
+
+    --- Reuse the list itself so VirtualList can retain its sorted order across refreshes. Only the latest
+    --- filter is kept. A map installed or removed in the vault can change its title without a rescan.
+    function view:LocalRows(filter)
+        if filter == '' then
+            self.localFilter = nil
+            return self.localItems
+        end
+        local cache = self.localFilter
+        if cache and cache.filter == filter then
+            local current = true
+            for folder, title in cache.maps do
+                if Widgets.MapTitle(folder) ~= title then
+                    current = false
+                    break
+                end
+            end
+            if current then return cache.rows end
+        end
+
+        -- Search filenames immediately. Only use headers already read for a row or a sort.
+        local rows, maps = {}, {}
+        for _, item in self.localItems do
+            local info = self.infos[item.path]
+            local match = Contains(item.file, filter)
+            if not match and info then
+                match = Contains(info.title, filter) or Contains(info.map, filter)
+                if not match and info.map then
+                    local title = maps[info.map] or Widgets.MapTitle(info.map)
+                    maps[info.map] = title
+                    match = Contains(title, filter)
+                end
+                if not match then
+                    for index = 1, table.getn(info.roster), 2 do
+                        if Contains(info.roster[index], filter) then
+                            match = true
+                            break
+                        end
+                    end
+                end
+            end
+            if match then table.insert(rows, item) end
+        end
+        self.localFilter = { filter = filter, rows = rows, maps = maps }
+        return rows
     end
 
     function view:SetTab(key)
@@ -1254,7 +1333,7 @@ function Build(launcher, page)
                 if table.getn(info.mods or {}) > 0 then
                     table.insert(lines, 'Mods: ' .. table.concat(info.mods, ', '))
                 end
-                players = HeadPlayers(info)
+                players = nil
                 if info.kind == 'faf' and info.uid and info.uid ~= '' then
                     self:LookUp(info.uid)
                     local found = self.lookups and self.lookups[info.uid]
@@ -1266,6 +1345,7 @@ function Build(launcher, page)
                         teamNote = 'FAF has no ratings for this game, or you aren\'t signed in.'
                     end
                 end
+                players = players or HeadPlayers(info)
             else
                 table.insert(lines, 'Its head can\'t be read.')
             end
@@ -1399,25 +1479,7 @@ function Build(launcher, page)
                 self:ScanLocal()
             end
             local filter = string.lower(self.search.edit:GetText())
-            local shown = self.localItems
-            if filter ~= '' then
-                -- File names always; titles, maps and players once read (rows read theirs as they come on screen).
-                shown = {}
-                for _, item in self.localItems do
-                    local info = self.infos[item.path]
-                    local match = Contains(item.file, filter)
-                    if not match and info then
-                        match = Contains(info.title, filter) or Contains(info.map, filter) or
-                            Contains(Widgets.MapTitle(info.map), filter)
-                        for _, player in info.players or {} do
-                            match = match or Contains(player.name, filter)
-                        end
-                    end
-                    if match then
-                        table.insert(shown, item)
-                    end
-                end
-            end
+            local shown = self:LocalRows(filter)
             if table.getn(shown) == 0 then
                 empty = filter ~= '' and 'No replay matches the search.' or 'No replays on this computer yet.'
             end
