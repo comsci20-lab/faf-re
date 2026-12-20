@@ -1096,22 +1096,35 @@ function PlayerTag(parent, size, onClick)
     tag.name.Left:Set(function() return tag.clan.Right() end)
     LayoutHelpers.SetHeight(tag, (size or 13) + 8)
     tag.Width:Set(function() return tag.name.Right() - tag.Left() end)
+    local flagCountry, flagPath, hasClan = nil, nil, false
     tag.Set = function(self, player)
-        player = player or {}
-        local facts = (player.country == nil or player.clan == nil) and PlayerFacts(player.login) or {}
-        local flag = FlagPath(player.country or facts.country)
-        local clan = player.clan or facts.clan or ''
-        self.login = player.login
-        self.color = player.color or C.text
-        if flag then
-            self.flag:SetTexture(flag)
-            LayoutHelpers.SetDimensions(self.flag, 20, 14)
+        local country, clan = player and player.country, player and player.clan
+        if player and (country == nil or clan == nil) then
+            local facts = PlayerFacts(player.login)
+            country = country or facts.country
+            clan = clan or facts.clan
         end
+        self.login = player and player.login or nil
+        self.color = player and player.color or C.text
+        -- Keep looking up missing flags, but do not reload a texture already on this tag.
+        local flag = (country == flagCountry and flagPath) or FlagPath(country)
+        if flag ~= flagPath then
+            if flag then
+                self.flag:SetTexture(flag)
+                LayoutHelpers.SetDimensions(self.flag, 20, 14)
+            end
+            self.clan.Left:Set(function() return self.Left() + (flag and Scale(26) or 0) end)
+            flagPath = flag
+        end
+        flagCountry = country
         Theme.SetVisible(self.flag, flag ~= nil)
+        clan = clan or ''
         Theme.SetText(self.clan, clan ~= '' and ('[' .. clan .. ']') or '')
-        self.clan.Left:Set(function() return self.Left() + (flag and Scale(26) or 0) end)
-        self.name.Left:Set(function() return self.clan.Right() + (clan ~= '' and Scale(5) or 0) end)
-        Theme.SetText(self.name, player.login or '')
+        if hasClan ~= (clan ~= '') then
+            hasClan = clan ~= ''
+            self.name.Left:Set(function() return self.clan.Right() + (hasClan and Scale(5) or 0) end)
+        end
+        Theme.SetText(self.name, self.login or '')
         Theme.SetColor(self.name, self.color)
     end
     if onClick then
@@ -1641,14 +1654,17 @@ end
 --- `items` in the order of key(item), in a new table: numbers before texts, and items with no key last either way.
 --- Equal ones keep the order they came in (table.sort alone would mix them on every refresh).
 function Sorted(items, key, down)
-    local entries = {}
+    -- Sort the original positions, then reuse that array for the result. A large replay
+    -- list needs two arrays instead of a temporary table for every replay.
+    local sorted, values = {}, {}
     for index, item in items do
-        entries[index] = { item = item, index = index, value = SortValue(key(item)) }
+        sorted[index] = index
+        values[index] = SortValue(key(item))
     end
-    table.sort(entries, function(a, b)
-        local x, y = a.value, b.value
+    table.sort(sorted, function(a, b)
+        local x, y = values[a], values[b]
         if x == y then
-            return a.index < b.index
+            return a < b
         elseif x == nil or y == nil then
             return y == nil
         elseif type(x) ~= type(y) then
@@ -1658,9 +1674,8 @@ function Sorted(items, key, down)
         end
         return x < y
     end)
-    local sorted = {}
-    for index, entry in entries do
-        sorted[index] = entry.item
+    for index, original in sorted do
+        sorted[index] = items[original]
     end
     return sorted
 end
@@ -1831,27 +1846,25 @@ function VirtualList(parent, columns, onPick, opts)
             at = at + want[i]
         end
     end
-    local function Edge(index, of, last)
-        if last then
-            return function()
-                Layout(of.Width())
-                if widths[index] <= 0 then
-                    return of.Left() + starts[index]
-                end
-                return of.Left() + starts[index] + widths[index] - Scale(6)
-            end
-        end
+    -- The header and all visible cells in a column use the same two layout functions.
+    local leftEdges, rightEdges = {}, {}
+    local function Edge(index, last)
         return function()
-            Layout(of.Width())
+            Layout(body.Width())
+            local left = body.Left() + starts[index]
             if widths[index] <= 0 then
-                return of.Left() + starts[index]
+                return left
             end
-            return of.Left() + starts[index] + Scale(10)
+            if last then
+                return left + widths[index] - Scale(6)
+            end
+            return left + Scale(10)
         end
     end
     for index, column in columns do
-        local title = Theme.Cell(header, 10, C.subtle, true)
-        titles[index] = title
+        titles[index] = Theme.Cell(header, 10, C.subtle, true)
+        leftEdges[index] = Edge(index, false)
+        rightEdges[index] = Edge(index, true)
     end
     local sortPaints = {}
     local rowScroller
@@ -1860,14 +1873,14 @@ function VirtualList(parent, columns, onPick, opts)
         LayoutHelpers.AtVerticalCenterIn(title, header)
         title:SetText(string.upper(column[1]))
         if sortable and column.sort ~= false then
-            table.insert(sortPaints, SortTitle(header, title, column[1], Edge(index, body, false),
-                Edge(index, body, true), list.sort, function()
+            table.insert(sortPaints, SortTitle(header, title, column[1], leftEdges[index],
+                rightEdges[index], list.sort, function()
                     rowScroller:SyncTo(1)
                     list:Paint()
                 end))
         else
-            title.Left:Set(Edge(index, body, false))
-            title.Right:Set(Edge(index, body, true))
+            title.Left:Set(leftEdges[index])
+            title.Right:Set(rightEdges[index])
         end
     end
     local line = Theme.Rect(list, C.line)
@@ -1885,14 +1898,12 @@ function VirtualList(parent, columns, onPick, opts)
     end
 
     local function PaintRowColor(row)
-        if not row or not row.item then
-            if row then
-                row:SetSolidColor(C.clear)
-            end
-            return
+        local selected = row.item and row.item.key == list.selectedKey
+        local color = selected and C.selected or (row.item and list.hoverRow == row and C.raised or C.clear)
+        if color ~= row.rowColor then
+            row.rowColor = color
+            row:SetSolidColor(color)
         end
-        local selected = row.item.key == list.selectedKey
-        row:SetSolidColor(selected and C.selected or (list.hoverRow == row and C.raised or C.clear))
     end
 
     local function UpdateHover()
@@ -1908,41 +1919,43 @@ function VirtualList(parent, columns, onPick, opts)
 
     local function MakeRow(index)
         local row = Theme.Rect(content, C.clear)
+        row.rowColor = C.clear
         row.Left:Set(content.Left)
         row.Right:Set(content.Right)
         row.Top:Set(function() return content.Top() + (index - 1) * Scale(rowHeight) end)
         LayoutHelpers.SetHeight(row, rowHeight)
         row.Width:Set(function() return row.Right() - row.Left() end)
+        local function CellDepth() return row.Depth() + 1 end
         row.cells = {}
         for c, column in columns do
             local cell
             if column.kind == 'player' then
                 cell = PlayerTag(row, 13)
-                cell.Left:Set(Edge(c, body, false))
+                cell.Left:Set(leftEdges[c])
             elseif column.kind == 'badge' then
                 cell = Theme.Tag(row, '', C.muted)
-                cell.Left:Set(Edge(c, body, false))
-                cell.roomRight = Edge(c, body, true) -- what the tag may take: its column, as a text cell's
+                cell.Left:Set(leftEdges[c])
+                cell.roomRight = rightEdges[c] -- what the tag may take: its column, as a text cell's
             else
                 cell = Theme.Cell(row, 13, column[4] or C.text)
-                cell.Left:Set(Edge(c, body, false))
-                cell.Right:Set(Edge(c, body, true))
+                cell.Left:Set(leftEdges[c])
+                cell.Right:Set(rightEdges[c])
                 if c == mapColumn then
                     local frame = Theme.Panel(row, 'ff060d13', C.line)
                     LayoutHelpers.SetDimensions(frame, 32, 32)
-                    frame.Left:Set(Edge(c, body, false))
+                    frame.Left:Set(leftEdges[c])
                     LayoutHelpers.AtVerticalCenterIn(frame, row)
                     MapPicture(frame)
                     row.mapFrame = frame
                     cell.Left:Set(function() return math.min(frame.Right() + Scale(6), cell.Right()) end)
                 elseif column.thumbnail then
-                    local left = Edge(c, body, false)
+                    local left = leftEdges[c]
                     row.thumbnail = Thumbnail(row, 22, left)
                     cell.Left:Set(function() return left() + Scale(28) end)
                 end
             end
             LayoutHelpers.AtVerticalCenterIn(cell, row)
-            cell.Depth:Set(function() return row.Depth() + 1 end)
+            cell.Depth:Set(CellDepth)
             row.cells[c] = cell
         end
         row.HandleEvent = function(self, event)
@@ -1987,16 +2000,18 @@ function VirtualList(parent, columns, onPick, opts)
 
     function list:EnsureRows()
         local wanted = VisibleCount() + 2
-        if table.getn(self.rows) == wanted then
-            return
-        end
-        for _, row in self.rows do
+        local count = table.getn(self.rows)
+        -- The existing rows already follow the body's edges. Only the tail changes on resize.
+        for i = count, wanted + 1, -1 do
+            local row = self.rows[i]
+            if self.hoverRow == row then
+                self.hoverRow = false
+            end
+            table.remove(self.rows)
             row:Destroy()
         end
-        self.rows = {}
-        self.hoverRow = false
-        for i = 1, wanted do
-            self.rows[i] = MakeRow(i)
+        for i = count + 1, wanted do
+            table.insert(self.rows, MakeRow(i))
         end
     end
 
@@ -2116,7 +2131,6 @@ function VirtualList(parent, columns, onPick, opts)
                         Theme.SetColor(row.cells[c], selected and C.accent or (item.color or column[4] or C.text))
                     end
                 end
-                row:SetSolidColor(selected and C.selected or (self.hoverRow == row and C.raised or C.clear))
             else
                 for c, column in columns do
                     if column.kind == 'player' or column.kind == 'badge' then
@@ -2128,18 +2142,11 @@ function VirtualList(parent, columns, onPick, opts)
                         Theme.SetText(row.cells[c], '')
                     end
                 end
-                row:SetSolidColor(C.clear)
             end
+            PaintRowColor(row)
         end
         -- The item under the mouse changes with the mouse, and also when the list moves under it.
-        if opts.onHover then
-            local item = self.hoverRow and self.hoverRow.item or nil
-            local key = item and item.key or nil
-            if key ~= self.hoverKey then
-                self.hoverKey = key
-                opts.onHover(item, item and self.hoverRow or nil)
-            end
-        end
+        UpdateHover()
         if self.mark then
             self.mark:Update()
         end
