@@ -102,7 +102,7 @@ class LobbyStartupTests(unittest.TestCase):
             assert(returned == 1)
         """)
 
-    def test_only_an_accepted_peer_join_prepares_the_room(self):
+    def test_join_leaves_room_build_to_the_lobby(self):
         lua = LuaRuntime()
         lua.execute("""
             function LOG() end
@@ -113,8 +113,6 @@ class LobbyStartupTests(unittest.TestCase):
             function import(path)
                 if path == '/scfa/modules/lua/ui/room/roomview.lua' then
                     loads = loads + 1
-                    preparedAfterSend = sent
-                    error('room unavailable')
                 end
                 return {Leave = function() return false end}
             end
@@ -128,10 +126,10 @@ class LobbyStartupTests(unittest.TestCase):
             assert(loads == 0 and launcher.lastError)
             sent, accepted = false, true
             launcher:Join({uid = '3'})
-            assert(loads == 1 and preparedAfterSend and not launcher.lastError)
+            assert(sent and loads == 0 and not launcher.lastError)
         """)
 
-    def test_new_room_paints_once_and_classic_defers_until_shown(self):
+    def test_new_room_paints_at_entry_and_first_frame_and_classic_defers_until_shown(self):
         lua = LuaRuntime()
         lua.execute("""
             function LOG() end
@@ -165,9 +163,9 @@ class LobbyStartupTests(unittest.TestCase):
             assert(mainMenu, 'joined players can open the main menu')
             assert(paints == 1)
             ticker:OnFrame(0.016)
-            assert(paints == 1)
-            ticker:OnFrame(0.3)
             assert(paints == 2)
+            ticker:OnFrame(0.3)
+            assert(paints == 3)
             paints, classic = 0, true
             local room = Create(api)
             assert(paints == 0)
