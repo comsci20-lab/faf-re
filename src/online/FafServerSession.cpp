@@ -8,6 +8,10 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <ctime>
+#include <iomanip>
+#include <locale>
+#include <sstream>
 #include <string_view>
 
 #include "platform/Process.h"
@@ -17,6 +21,33 @@ namespace scfa::online
   namespace
   {
     constexpr std::size_t kMaxWaitingMessages = 1000;
+
+    // launched_at is on FAF's clock. Anchor the countdown to the upgrade response's HTTP Date, so
+    // changing the PC clock cannot skip the delay. A proxy may omit Date; only then use local UTC.
+    double LobbyTime(
+      const std::string& date
+    )
+    {
+      using namespace std::chrono;
+      std::tm fields{};
+      std::istringstream input(date);
+      input.imbue(std::locale::classic());
+      if (input >> std::get_time(&fields, "%a, %d %b %Y %H:%M:%S GMT")) {
+        const year_month_day day{
+          year(fields.tm_year + 1900), month(fields.tm_mon + 1), std::chrono::day(fields.tm_mday)
+        };
+        if (day.ok()) {
+          return duration<double>(sys_days(day).time_since_epoch()).count() + fields.tm_hour * 3600 +
+            fields.tm_min * 60 + fields.tm_sec;
+        }
+      }
+      return duration<double>(system_clock::now().time_since_epoch()).count();
+    }
+
+    double SteadySeconds()
+    {
+      return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    }
 
     /** The host part of a link ("wss://ws.faforever.com/?verify=x" -> "ws.faforever.com"). */
     std::string HostOf(
@@ -264,9 +295,13 @@ namespace scfa::online
     std::lock_guard<std::mutex> lock(mLock);
     std::vector<FafGame> games;
     games.reserve(mGames.size());
+    const double now = mLobbyEpoch + SteadySeconds();
     for (const auto& [uid, game] : mGames) {
       if (list == GameList::All || (list == GameList::Open ? game.state == "open" : IsPublicLiveGame(game))) {
         games.push_back(game);
+        if (game.launchedAt) {
+          games.back().playingSeconds = std::max(0.0, now - *game.launchedAt);
+        }
       }
     }
     return games;
@@ -407,9 +442,16 @@ namespace scfa::online
       return;
     }
     Log("linking up to " + HostOf(url));
-    if (const auto opened = mSocket.Open(url, {}, mSettings.userAgent + "/" + mSettings.version); !opened) {
+    std::string serverDate;
+    if (
+      const auto opened = mSocket.Open(url, {}, mSettings.userAgent + "/" + mSettings.version, &serverDate); !opened
+    ) {
       Fail("the lobby: " + opened.error());
       return;
+    }
+    {
+      std::lock_guard<std::mutex> lock(mLock);
+      mLobbyEpoch = LobbyTime(serverDate) - SteadySeconds();
     }
     if (
       const auto sent = Send(JsonObject({
@@ -553,6 +595,14 @@ namespace scfa::online
         if (game.state == "closed") {
           mGames.erase(game.uid);
         } else {
+          // A feed without launched_at must not bypass the five-minute spectator delay.
+          // Count from first sight in that case, keeping the estimate across later game_info updates.
+          if (game.state == "playing" && !game.launchedAt) {
+            game.launchedAt =
+              previous != mGames.end() && previous->second.state == "playing" && previous->second.launchedAt
+              ? *previous->second.launchedAt
+              : mLobbyEpoch + SteadySeconds();
+          }
           mGames[game.uid] = std::move(game);
         }
         return true;

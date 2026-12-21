@@ -26,7 +26,10 @@ namespace scfa::online
     )
     {
       const auto token = tokens ? tokens() : std::expected<std::string, std::string>();
-      if (!token || (token->empty() && settings.webSocketUrl.empty())) {
+      if (!token) {
+        return std::unexpected("Sign in to FAF to access the replay service (" + token.error() + ").");
+      }
+      if (token->empty() && settings.webSocketUrl.empty()) {
         return std::unexpected("Sign in to FAF to access the replay service.");
       }
       if (!settings.webSocketUrl.empty()) {
@@ -38,8 +41,8 @@ namespace scfa::online
       call.userAgent = settings.userAgent;
       long status = 0;
       std::string body;
-      if (!platform::http::Request(call, status, body)) {
-        return std::unexpected("FAF's replay service could not be reached.");
+      if (const auto sent = platform::http::Request(call, status, body); !sent) {
+        return std::unexpected("FAF's replay service could not be reached: " + sent.error());
       }
       const auto answer = ParseJson(body);
       if (status != 200 || !answer || answer->String("accessUrl").empty()) {
@@ -308,8 +311,9 @@ namespace scfa::online
     // A delayed or unavailable replay must not leave the launcher for a blocking read in the engine.
     std::string bytes;
     const auto receive = [&] {
-      const auto got = mSocket.Receive(bytes);
-      return got && *got == platform::http::WebSocket::Received::Message;
+      bool binary = false;
+      const auto got = mSocket.Receive(bytes, &binary);
+      return got && *got == platform::http::WebSocket::Received::Message && binary;
     };
     while (!mStop && bytes.empty()) {
       if (!receive()) {
@@ -330,7 +334,7 @@ namespace scfa::online
     }
     // Only the expected engine opening gets this stream. Discard other connections and partial requests.
     link::SocketHandle game = link::kInvalidSocket;
-    const auto until = Clock::now() + 30s;
+    const auto until = Clock::now() + mSettings.liveOpenWait;
     while (!mStop && Clock::now() < until) {
       const int ready = link::WaitReadable(listener, 100);
       if (ready < 0) {

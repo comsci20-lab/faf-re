@@ -250,7 +250,7 @@ namespace
         at = end == std::string::npos ? head.size() : end + 2;
       }
       const std::string answer = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
-                                 "Sec-WebSocket-Accept: " +
+                                 "Date: Fri, 04 Dec 2026 03:16:40 GMT\r\nSec-WebSocket-Accept: " +
         AcceptKey(key) + "\r\n" + (protocol.empty() ? std::string() : "Sec-WebSocket-Protocol: " + protocol + "\r\n") +
         "\r\n";
       (void)net::SendAll(client, answer.data(), answer.size());
@@ -1653,9 +1653,15 @@ TEST(
   // When the host opened it: 2026-12-04 03:05:44 UTC, also written in another zone; none, or not a time, is none.
   EXPECT_EQ(games[0].hostedAt, 1796353544);
   EXPECT_EQ(games[0].launchedAt, 1796353900.25);
+  // The test lobby's HTTP Date is 299.75 seconds after launch, regardless of the machine's clock.
+  ASSERT_TRUE(games[0].playingSeconds);
+  EXPECT_NEAR(*games[0].playingSeconds, 299.75, 10.0);
+  EXPECT_FALSE(games[1].playingSeconds);
   EXPECT_FALSE(games[1].launchedAt);
   EXPECT_EQ(games[1].hostedAt, 1796353544);
   EXPECT_FALSE(games[2].hostedAt);
+  ASSERT_TRUE(games[4].playingSeconds);
+  EXPECT_LT(*games[4].playingSeconds, 10.0);
   EXPECT_FALSE(games[3].hostedAt);
   EXPECT_FALSE(games[4].hostedAt);
 
@@ -3093,6 +3099,25 @@ TEST(
 
 TEST(
   OnlineReplayRelay,
+  LiveViewerDoesNotGiveAnErrorTextToTheGame
+)
+{
+  // Send a complete 16-byte text frame first. The fixture's default binary path records
+  // uploads without sending a reply, so a text callback there would never run.
+  EchoServer server(false, {}, "\x81\x10Replay not ready");
+  scfa::online::ReplayRelaySettings settings;
+  settings.webSocketUrl = server.Url();
+  scfa::online::LiveReplayViewer viewer(settings);
+  viewer.Start({}, "51", "Viewer");
+  ASSERT_TRUE(WaitUntil([&] {
+    const auto result = viewer.Poll();
+    return !result || !result->empty();
+  }));
+  EXPECT_FALSE(viewer.Poll());
+}
+
+TEST(
+  OnlineReplayRelay,
   LiveViewerStreamsBinaryFramesOnlyToTheMatchingGame
 )
 {
@@ -3158,6 +3183,40 @@ TEST(
   EXPECT_EQ(viewer.Poll(), "");
   viewer.Stop();
   EXPECT_EQ(viewer.Poll(), "");
+}
+
+TEST(
+  OnlineReplayRelay,
+  LiveViewerReportsATimeoutAfterARejectedConnection
+)
+{
+  // When the game never comes, the wait ends as a failure that Poll reports.
+  const std::string opening = std::string("G/52/Viewer.scfareplay") + '\0';
+  EchoServer server(false, [&](const std::string&) {
+    return std::vector<std::string>{std::string("version\0header\0", 15)};
+  }, {}, true);
+  scfa::online::ReplayRelaySettings settings;
+  settings.webSocketUrl = server.Url();
+  settings.liveOpenWait = std::chrono::milliseconds(1500);
+  scfa::online::LiveReplayViewer viewer(settings);
+  viewer.Start({}, "52", "Viewer");
+  ASSERT_TRUE(WaitUntil([&] {
+    const auto result = viewer.Poll();
+    return !result || !result->empty();
+  }));
+  const auto uri = viewer.Poll();
+  ASSERT_TRUE(uri) << uri.error();
+  const auto port = static_cast<std::uint16_t>(std::stoi(uri->substr(std::string_view("gpgnet://127.0.0.1:").size())));
+  // A connection that sends part of an opening and holds on past the wait: the viewer closes it as the wait ends.
+  auto stranger = ConnectLocal(port, 3000);
+  ASSERT_NE(stranger, net::kInvalidSocket);
+  EXPECT_TRUE(net::SendAll(stranger, opening.data(), 3));
+  ASSERT_TRUE(WaitUntil([&] {
+    return !viewer.Poll();
+  }, std::chrono::milliseconds(5000)));
+  EXPECT_EQ(viewer.Poll().error(), "The game did not open the live replay in time.");
+  net::CloseSocket(stranger);
+  viewer.Stop();
 }
 
 // --- platform::http: answers a server can get wrong ---------------------------------------------------------------

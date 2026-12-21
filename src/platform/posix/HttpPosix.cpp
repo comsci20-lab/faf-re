@@ -986,12 +986,11 @@ namespace platform::http
     }
   }
 
-  std::string Stream::Header(
+  static std::string ResponseHeader(
+    const std::string& top,
     const std::string_view name
-  ) const
+  )
   {
-    std::lock_guard<std::mutex> lock(mState->lock);
-    const std::string& top = mState->head.headers;
     const std::string wanted = Lower(std::string(name));
     for (std::size_t at = top.find("\r\n"); at != std::string::npos;) {
       const std::size_t lineEnd = top.find("\r\n", at + 2);
@@ -1006,6 +1005,14 @@ namespace platform::http
       at = lineEnd;
     }
     return {};
+  }
+
+  std::string Stream::Header(
+    const std::string_view name
+  ) const
+  {
+    std::lock_guard<std::mutex> lock(mState->lock);
+    return ResponseHeader(mState->head.headers, name);
   }
 
   void Stream::Close()
@@ -1057,7 +1064,8 @@ namespace platform::http
   std::expected<void, std::string> WebSocket::Open(
     const std::string& url,
     const std::string& headers,
-    const std::string& userAgent
+    const std::string& userAgent,
+    std::string* const serverDate
   )
   {
     Close();
@@ -1139,6 +1147,9 @@ namespace platform::http
     }
     mState->opening.reset();
     mState->connection = connection;
+    if (serverDate) {
+      *serverDate = ResponseHeader(head->headers, "date");
+    }
     mState->buffer = std::move(head->extra);
     return {};
   }
@@ -1205,7 +1216,8 @@ namespace platform::http
   }
 
   std::expected<WebSocket::Received, std::string> WebSocket::Receive(
-    std::string& message
+    std::string& message,
+    bool* const binary
   )
   {
     message.clear();
@@ -1268,6 +1280,10 @@ namespace platform::http
           }
           if (opcode == 0xA) {
             continue;
+          }
+          // Continuation frames have no type of their own.
+          if (binary && (opcode == 0x1 || opcode == 0x2)) {
+            *binary = opcode == 0x2;
           }
           message += payload;
           if (fin) {

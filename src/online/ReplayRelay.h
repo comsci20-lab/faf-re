@@ -33,6 +33,8 @@ namespace scfa::online
     std::string userAgent = "scfa-re-client";
     /** The most a stream may hold (as the Rust client's MAX_REPLAY_BYTES). */
     std::size_t maxBytes = 512u * 1024u * 1024u;
+    /** How long a live viewer waits for the game to open its local stream (tests use less). */
+    std::chrono::milliseconds liveOpenWait{30000};
   };
 
   class ReplayRelay

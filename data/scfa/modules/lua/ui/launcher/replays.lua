@@ -1492,10 +1492,11 @@ function Build(launcher, page)
         Theme.SetVisible(self.loader, loading and listed)
         local feedback = vault and self.copyUntil and GetSystemTimeSeconds() < self.copyUntil
         Theme.SetText(self.footer, feedback and self.copyMessage or
-            live and 'Double-click a live game to watch. The countdown shows when viewing opens.' or
+            live and Theme.Clicks('Double-click a live game to watch. The countdown shows when viewing opens.') or
             self.status ~= '' and self.status or (vault and
-            'Double-click to watch. Right-click to copy the replay link.' or
-            'Double-click a replay to watch it.'))
+            (Theme.Touch() and Theme.Clicks('Double-click a game to watch it.') or
+                'Double-click to watch. Right-click to copy the replay link.') or
+            Theme.Clicks('Double-click a replay to watch it.')))
         Theme.SetColor(self.footer, feedback and self.copyColor or live and C.subtle or self.statusColor)
         self:ShowDetails()
     end

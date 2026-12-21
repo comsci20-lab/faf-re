@@ -103,14 +103,19 @@ namespace platform::http
     WebSocket& operator=(const WebSocket&) = delete;
 
     /** Connects and upgrades. `headers` as in Call; the error names the HTTP status when the server refused. */
-    [[nodiscard]] std::expected<void, std::string>
-    Open(const std::string& url, const std::string& headers = {}, const std::string& userAgent = {});
+    [[nodiscard]] std::expected<void, std::string> Open(
+      const std::string& url,
+      const std::string& headers = {},
+      const std::string& userAgent = {},
+      std::string* serverDate = nullptr
+    );
     /** One whole text message. */
     [[nodiscard]] std::expected<void, std::string> SendText(std::string_view text);
     /** One whole binary message. */
     [[nodiscard]] std::expected<void, std::string> SendBinary(std::string_view bytes);
-    /** Blocks until one whole message (text or binary) has come, the server closed, or the connection failed. */
-    [[nodiscard]] std::expected<Received, std::string> Receive(std::string& message);
+    /** Blocks until one whole message (text or binary) has come, the server closed, or the connection failed.
+     * When requested, binary distinguishes binary data from text on a complete message. */
+    [[nodiscard]] std::expected<Received, std::string> Receive(std::string& message, bool* binary = nullptr);
     /** Sends a normal close and drops the connection; a blocked Receive returns. Safe to call more than once. */
     void Close();
     [[nodiscard]] bool IsOpen() const;

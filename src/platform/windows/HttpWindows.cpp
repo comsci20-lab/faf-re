@@ -462,7 +462,8 @@ namespace platform::http
   std::expected<void, std::string> WebSocket::Open(
     const std::string& url,
     const std::string& headers,
-    const std::string& userAgent
+    const std::string& userAgent,
+    std::string* const serverDate
   )
   {
     Close();
@@ -516,6 +517,24 @@ namespace platform::http
         error = "the server answered " + std::to_string(code) + " instead of switching to a WebSocket";
         ok = false;
       } else {
+        if (serverDate) {
+          wchar_t date[64]{};
+          DWORD bytes = sizeof(date);
+          serverDate->clear();
+          if (
+            ::WinHttpQueryHeaders(
+              request, WINHTTP_QUERY_DATE, WINHTTP_HEADER_NAME_BY_INDEX, date, &bytes, WINHTTP_NO_HEADER_INDEX
+            )
+          ) {
+            // HTTP dates are ASCII.
+            for (const wchar_t c : date) {
+              if (!c) {
+                break;
+              }
+              serverDate->push_back(static_cast<char>(c));
+            }
+          }
+        }
         socket = ::WinHttpWebSocketCompleteUpgrade(request, 0);
         if (socket == nullptr) {
           error = "the WebSocket upgrade failed (error " + std::to_string(::GetLastError()) + ")";
@@ -577,7 +596,8 @@ namespace platform::http
   }
 
   std::expected<WebSocket::Received, std::string> WebSocket::Receive(
-    std::string& message
+    std::string& message,
+    bool* const binary
   )
   {
     message.clear();
@@ -609,6 +629,9 @@ namespace platform::http
       if (
         type == WINHTTP_WEB_SOCKET_UTF8_MESSAGE_BUFFER_TYPE || type == WINHTTP_WEB_SOCKET_BINARY_MESSAGE_BUFFER_TYPE
       ) {
+        if (binary) {
+          *binary = type == WINHTTP_WEB_SOCKET_BINARY_MESSAGE_BUFFER_TYPE;
+        }
         return Received::Message;
       }
       // A fragment: the rest of the message follows.
