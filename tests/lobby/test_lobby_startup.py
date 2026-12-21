@@ -70,7 +70,7 @@ class LobbyStartupTests(unittest.TestCase):
                 if path:find('gamecards.lua', 1, true) then
                     return {WhyNotJoinable = function(g) if g.full then return 'Full' end end}
                 end
-                return {Message = function() end}
+                return {Message = function() end, Low = function() return false end}
             end
             function FafOnline_Status() return {match='running', matchGame='1', lobby='signedin'} end
             function FafOnline_Games() return {{uid='2', password=true}} end
@@ -82,7 +82,7 @@ class LobbyStartupTests(unittest.TestCase):
             -- Stub only the window construction and painting. Use the launcher's real selection and join handlers.
             Build = function(menu)
                 assert(menu.hosted and menu.root)
-                menu.online = {}
+                menu.low, menu.online = false, {}
                 menu.ShowPage = function(self, page) self.page = page; self:Refresh() end
             end
             RefreshOnline = function(menu) assert(menu.hosted) end
@@ -142,7 +142,7 @@ class LobbyStartupTests(unittest.TestCase):
             end
             function import()
                 return setmetatable({
-                    Colors = {}, GetFromCurrentProfile = function() return classic end,
+                    Colors = {}, Low = function() return false end, GetFromCurrentProfile = function() return classic end,
                     Button = function(_, label, click)
                         if label == 'Main menu' then mainMenu = click end
                         return GetFrame()
@@ -182,7 +182,7 @@ class LobbyStartupTests(unittest.TestCase):
     def test_deferred_ping_labels_follow_their_own_group(self):
         hook = (SCFA / "lua/ui/lobby/lobby.lua").read_text(encoding="utf-8")
         start = hook.index("local function StartClassicPingReadings()")
-        end = hook.index("\nfunction CreateUI(", start)
+        end = hook.index("local originalCreateUI = CreateUI", start)
         LuaRuntime().execute(hook[start:end] + """
             GUI = {slots = {}}
             function ForkThread() end
@@ -193,7 +193,9 @@ class LobbyStartupTests(unittest.TestCase):
                     Depth = {Set = function(_, read) group.read = read end}}
             end}
             for i = 1, 16 do
-                GUI.slots[i] = {pingGroup = {Depth = function() return i end}, pingStatus = {}}
+                -- Each status bar is one level above its group. Its label belongs two levels above it.
+                GUI.slots[i] = {pingGroup = {Depth = function() return i end},
+                    pingStatus = {Depth = function() return i + 1 end}}
             end
             StartClassicPingReadings()
             for i, slot in ipairs(GUI.slots) do
