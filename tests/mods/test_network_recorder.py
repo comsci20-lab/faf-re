@@ -38,7 +38,7 @@ class RecorderTests(unittest.TestCase):
         g.fafTimeline = faf_timeline
         self.lua.execute('''
             created = 0; logs = {}; killed = 0; timelines = 0
-            function CreateUI(replay) created=created+1; receivedReplay=replay; return 42 end
+            function CreateUI(replay) created=created+1; receivedReplay=replay end
             function GetPreference(key, default) return enabled end
             function SessionGetScenarioInfo() return {Options={}} end
             function SessionIsMultiplayer() return true end
@@ -48,7 +48,14 @@ class RecorderTests(unittest.TestCase):
             function import(path)
                 if string.find(path, '/launcher/battle.lua', 1, true) then return {OnOtherGameUI=function() end} end
                 if string.find(path, 'replay_timeline') then return {Create=function() timelines=timelines+1 end} end
-                return core
+                if path == '/scfa/modules/lua/ui/uiscale.lua' then return {BeginScreen=function() end} end
+                if path == '/scfa/modules/lua/ui/game/savevote.lua' or path == '/scfa/modules/lua/ui/game/netgraph.lua' then
+                    return {Start=function() end}
+                end
+                if path == '/scfa/modules/lua/ui/lobby/simspeed.lua' then return {NoteGame=function() end} end
+                if path == '/scfa/modules/lua/ui/game/rawsizes.lua' then return {Install=function() end} end
+                if path == '/scfa/lua/diagnostics/networkrecorder.lua' then return core end
+                error('Unexpected import: ' .. path)
             end
             function LOG(text) table.insert(logs,text) end
             function WARN(text) error(text) end
@@ -58,7 +65,9 @@ class RecorderTests(unittest.TestCase):
             function WaitSeconds(seconds) waited=seconds; coroutine.yield() end
         ''')
         self.lua.execute((ROOT/'data/scfa/lua/ui/game/gamemain.lua').read_text(encoding='utf-8-sig'))
-        self.assertEqual(g.CreateUI(replay), 42)
+        # The outer game hooks have no return value. Verify the original UI receives the right mode once.
+        g.CreateUI(replay)
+        self.assertEqual(g.receivedReplay, replay)
         self.assertEqual(g.created, 1)
         return g
 
