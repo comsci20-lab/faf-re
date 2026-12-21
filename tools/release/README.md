@@ -10,7 +10,7 @@ The [Nightly release workflow](../../.github/workflows/nightly-release.yml) publ
 | `build-linux` | Builds the native Linux engine (`scfa_client`) in an `ubuntu:22.04` container with the pinned toolchain ([tools/linux/toolchain.sh](../linux/toolchain.sh)) and packs it with [linux/package.sh](linux/package.sh): `ForgedAlliance`, the DXC libraries, `scfa/`, `scfa-lua.nx2`, [scfa-launch](linux/scfa-launch) and `INSTALL.txt` ([Linux](INSTALL_linux-x64.txt)). The package needs glibc 2.34; the step fails when anything in it needs a newer one (issue #394) |
 | `build-android` | Builds the Android client (`libscfa_client.so`, arm64, the pinned NDK) as [Android client](../../.github/workflows/android-client.yml) does and packs it into the app with Gradle (`android/`), as `scfa-engine-<tag>-android-arm64.apk`. The APK is signed with the project's release key, so each release installs over the one before; the job checks that its certificate is that key's. The key is three repository secrets: `SCFA_ANDROID_KEYSTORE_BASE64` (the PKCS12 keystore as base64, written to a file for the build), `SCFA_ANDROID_KEYSTORE_PASSWORD` and `SCFA_ANDROID_KEY_PASSWORD`; the key's alias, `scfa`, is set in the workflow, as a secret would mask every "scfa" in the log ([build.gradle.kts](../../android/app/build.gradle.kts)). Without them the release goes out without the APK, with a warning |
 | `check-linux` | Loads that package in the plain container images of Ubuntu 22.04 and 24.04, Debian 12, AlmaLinux 9, Fedora, Arch and openSUSE Tumbleweed ([linux/check-package.sh](linux/check-package.sh)); the release waits for it |
-| `release` | Checks that every package's program reports the tag as its version, so a `-dirty` build is never signed or published ([check_version.py](check_version.py); the builds check it too, with `SCFA_EXPECT_VERSION`). Checks that each Windows exe carries the commit's `data/scfa` and the interface textures, and that its package has no loose `scfa\` or `scfa-ui.nx2`, which only a development build would use ([check_embedded_data.py](check_embedded_data.py)). Writes the notes ([nightly_notes.py](nightly_notes.py)): the parity counts, every commit since the previous release or nightly, and the checksums; and `player-notes.md`, the notes for players (below). Publishes them with the zips and the two exes on their own as a full release marked as the latest, so the repository's release link and `/releases/latest` point at it |
+| `release` | Checks that every package's program reports the tag as its version, so a `-dirty` build is never signed or published ([check_version.py](check_version.py); the builds check it too, with `SCFA_EXPECT_VERSION`). Checks that each Windows exe carries the commit's `data/scfa` and the interface textures, and that its package has no loose `scfa\` or `scfa-ui.nx2`, which only a development build would use ([check_embedded_data.py](check_embedded_data.py)). Writes the notes ([nightly_notes.py](nightly_notes.py)): the parity counts, every commit since the previous release or nightly, and the checksums; and `player-notes.md`, the notes for players (below); for FAF Develop also `faf-notes.json` and `faf-notes.md` ([Notes for FAF](#notes-for-faf)). Publishes them with the zips and the two exes on their own as a full release marked as the latest, so the repository's release link and `/releases/latest` point at it |
 
 ## release.json and its signature
 
@@ -40,6 +40,21 @@ Players without the DirectX End-User Runtime of June 2010 ...
 
 Player-Note: Direct3D 12 and Vulkan work without installing the DirectX runtime.
 ```
+
+## Notes for FAF
+
+FAF's changelog takes the engine's notes from the releases of FAF's mirror (FAForever/scfa-re), through FAF's changelog generator (issue #712). A release marked for FAF Develop (`faf_develop`) therefore carries its notes for FAF as `faf-notes.json` and `faf-notes.md`, which the mirror's release puts in its text and attaches. They hold two parts:
+
+- **Summary:** a few lines for FAF's players, under the categories of FAF's changelog (Bug Fixes, Balance, Features, Graphics, AI, Performance, Other Changes). FAF's changelog shows these.
+- **All changes:** every note since the previous release sent to FAF, under our headings. FAF's changelog links to it.
+
+Both leave out what FAF's players don't get: FAF ships the Windows exe alone, started by its own client with the lobby from FAF's own Lua. So notes whose commit scope is our launcher, lobby, servers or another system, or whose text names one of them, stay out, and so do commits that change only our copy of FAF's Lua fixes (`data/fa-lua`), which FAF's build doesn't carry ([faf_notes.py](faf_notes.py), `NOT_ON_FAF_SCOPES`, `NOT_ON_FAF_TEXT` and `NOT_ON_FAF_PATHS`).
+
+1. **Draft:** `python tools/release/faf_notes.py draft` writes `tools/release/faf/<next tag>.md` from the `Player-Note:` lines since the previous release that has such a file. Its summary starts as every note under FAF's categories.
+2. **Cut** the summary down to the few lines FAF's players should read, and check that the full list holds nothing FAF doesn't get. Commit it with the release's changelog.
+3. **Start** the release with `faf_develop` ticked as well. The `plan` job stops when the file is missing, unless `auto_changelog` is ticked, in which case the uncut draft goes out.
+
+`faf_notes.py json` checks the file (a summary heading must be one of FAF's categories) and writes both files; the release job runs it.
 
 ## Retries
 

@@ -26,11 +26,19 @@
 
 namespace scfa::remote
 {
-  /** The client's channel to the server, as the relay connector sees it. Not owned. */
+  class CServerRelayConnector;
+
+  /**
+   * The client's channel to the server, as the relay connector sees it. Not owned: the session may end before the
+   * lobby that holds the connector, so a channel that goes tells it (`CServerRelayConnector::ChannelGone`).
+   */
   class IRelayChannel
   {
   public:
-    virtual ~IRelayChannel() = default;
+    IRelayChannel() = default;
+    IRelayChannel(const IRelayChannel&) = delete;
+    IRelayChannel& operator=(const IRelayChannel&) = delete;
+    virtual ~IRelayChannel();
     /** Sends one whole `Lobby` frame (kind, varint uid it is for, message), reliably and in order. */
     virtual void SendLobbyFrame(std::span<const std::uint8_t> frame) = 0;
     /** The next `Lobby` frame from the server (kind, varint uid it is from, message), if any. */
@@ -41,6 +49,10 @@ namespace scfa::remote
     virtual void TakeGone(std::vector<std::int32_t>& uids) = 0;
     /** The connector on this channel is gone (its lobby was destroyed): a lobby started again may have a new one. */
     virtual void ConnectorGone() {}
+
+  private:
+    friend class CServerRelayConnector;
+    CServerRelayConnector* mConnector = nullptr; // the connector on this channel, while both live
   };
 
   /**
@@ -91,6 +103,12 @@ namespace scfa::remote
      * other. */
     [[nodiscard]] static std::int32_t UidForAddress(u_long address, u_short port) noexcept;
 
+    /**
+     * Its channel is freed (the server session ended while the lobby lives): from here on nothing is read or sent, and
+     * every connection is lost, as on a channel that went down.
+     */
+    void ChannelGone() noexcept;
+
     /** Frames that came with no use: malformed, or from a uid this side has rejected. */
     [[nodiscard]] std::uint64_t DroppedFrames() const noexcept
     {
@@ -104,7 +122,7 @@ namespace scfa::remote
     void Send(std::int32_t uid, const std::uint8_t* data, std::size_t size);
     void PullPass();
 
-    IRelayChannel& mChannel;
+    IRelayChannel* mChannel; // null once the channel is gone
     std::map<std::int32_t, std::unique_ptr<CRelayConnection>> mConnections;
     // Lost connections replaced before the lobby scheduled their destroy (Connect); freed once it did.
     std::vector<std::unique_ptr<CRelayConnection>> mRetired;

@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/render/UiBackdrop.h"
 
+#include <atomic>
 #include <memory>
 #include <mutex>
 #include <utility>
@@ -10,8 +11,11 @@
 #include "scfa/gal/Device.hpp"
 #include "moho/console/CConCommand.h"
 #include "moho/math/IVector2.h"
+#include "moho/misc/ID3DDeviceResources.h"
 #include "moho/render/CRenFrame.h"
 #include "moho/render/ID3DRenderTarget.h"
+#include "moho/render/ID3DVertexSheet.h"
+#include "moho/render/ID3DVertexStream.h"
 #include "moho/render/d3d/CD3DDevice.h"
 
 namespace moho
@@ -36,8 +40,35 @@ namespace moho
     &ui_GlassDirect
   );
 
+  bool ui_GlassOneDraw = true;
+
+  TConVar<bool> gTConVar_ui_GlassOneDraw(
+    "ui_GlassOneDraw",
+    "Remastered UI look: 1 (default) draws the blur into every glass rectangle in one call; 0 draws it once per "
+    "rectangle, through a viewport of its own.",
+    &ui_GlassOneDraw
+  );
+
   namespace
   {
+    // The frame passes' pretransformed vertex: position, 1/w and two texture coordinates.
+    constexpr int kFrameVertexFormat = 8;
+    struct FrameVertex
+    {
+      float x;
+      float y;
+      float z;
+      float rhw;
+      float u0;
+      float v0;
+      float u1;
+      float v1;
+    };
+    static_assert(sizeof(FrameVertex) == 0x20, "a frame vertex is eight floats");
+    // Vertices of two triangles per glass rectangle.
+    constexpr int kRectVertices = 6;
+    constexpr int kMinRectSheetVertices = 64 * kRectVertices;
+
     // The bloom targets' format (CBloomRenderer::Init).
     constexpr int kTargetFormat = 2;
     // Horizontal and vertical passes of frame.fx's 7-tap blur on the quarter-size copy: about the design's blur.
@@ -56,6 +87,9 @@ namespace moho
       std::shared_ptr<ID3DRenderTarget> full;
       CRenFrame blurFrame;
       CRenFrame copyFrame;
+      // Every glass rectangle's two triangles, refilled each frame.
+      ID3DVertexSheet* rectSheet = nullptr;
+      int rectSheetVertices = 0;
     };
 
     std::mutex gAreasLock;
@@ -94,6 +128,11 @@ namespace moho
       state.copyFrame.ResetTransientResources();
       state.blurFrame.SetTexture(0U, nullptr);
       state.copyFrame.SetTexture(0U, nullptr);
+      if (state.rectSheet != nullptr) {
+        state.rectSheet->Destroy();
+        state.rectSheet = nullptr;
+      }
+      state.rectSheetVertices = 0;
       state.width = 0;
       state.height = 0;
     }
@@ -140,7 +179,87 @@ namespace moho
       state.height = height;
       return true;
     }
+
+    // Writes the rectangles as one triangle list; each corner reads the blur at its own place on the screen.
+    bool FillRectSheet(
+      Backdrop& state,
+      const std::vector<UiBackdropRect>& rects,
+      const int width,
+      const int height
+    )
+    {
+      const int vertexCount = static_cast<int>(rects.size()) * kRectVertices;
+      if (vertexCount > state.rectSheetVertices) {
+        if (state.rectSheet != nullptr) {
+          state.rectSheet->Destroy();
+          state.rectSheet = nullptr;
+        }
+        state.rectSheetVertices = 0;
+        int capacity = kMinRectSheetVertices;
+        while (capacity < vertexCount) {
+          capacity *= 2;
+        }
+        ID3DDeviceResources* const resources = D3D_GetDevice()->GetResources();
+        CD3DVertexFormat* const vertexFormat = resources->GetVertexFormat(kFrameVertexFormat);
+        if (vertexFormat == nullptr) {
+          return false;
+        }
+        state.rectSheet = resources->NewVertexSheet(1U, capacity, vertexFormat);
+        if (state.rectSheet == nullptr) {
+          return false;
+        }
+        state.rectSheetVertices = capacity;
+      }
+      ID3DVertexStream* const stream = state.rectSheet->GetVertStream(0U);
+      auto* out = static_cast<FrameVertex*>(stream->Lock(0, vertexCount, false, true));
+      if (out == nullptr) {
+        return false;
+      }
+      const float screenWidth = static_cast<float>(width);
+      const float screenHeight = static_cast<float>(height);
+      for (const UiBackdropRect& rect : rects) {
+        const float left = static_cast<float>(rect.left);
+        const float top = static_cast<float>(rect.top);
+        const float right = static_cast<float>(rect.right);
+        const float bottom = static_cast<float>(rect.bottom);
+        const auto corner = [&](const float x, const float y) {
+          const float u = x / screenWidth;
+          const float v = y / screenHeight;
+          return FrameVertex{x - 0.5f, y - 0.5f, 1.0f, 1.0f, u, v, u, v};
+        };
+        const FrameVertex topLeft = corner(left, top);
+        const FrameVertex topRight = corner(right, top);
+        const FrameVertex bottomLeft = corner(left, bottom);
+        const FrameVertex bottomRight = corner(right, bottom);
+        *out++ = topLeft;
+        *out++ = topRight;
+        *out++ = bottomLeft;
+        *out++ = topRight;
+        *out++ = bottomRight;
+        *out++ = bottomLeft;
+      }
+      stream->Unlock();
+      return true;
+    }
   } // namespace
+
+  namespace
+  {
+    // Written by the render frame, read by the interface's Lua.
+    std::atomic<bool> gWorldDrawn{true};
+  } // namespace
+
+  void UI_NoteWorldDrawn(
+    const bool drawn
+  )
+  {
+    gWorldDrawn.store(drawn, std::memory_order_relaxed);
+  }
+
+  bool UI_WorldDrawn()
+  {
+    return gWorldDrawn.load(std::memory_order_relaxed);
+  }
 
   void UI_SetBackdropAreas(
     std::vector<UiBackdropArea> areas
@@ -222,10 +341,18 @@ namespace moho
       device->SetViewRect(state.quarter[0].get(), state.full.get(), nullptr, nullptr);
     }
 
-    // Into the glass shapes on the back buffer: each rectangle is a viewport the blur is drawn through.
+    // Into the glass shapes on the back buffer: all rectangles in one draw over the whole screen, or each one as a
+    // viewport the blur is drawn through.
     device->SetRenderTarget2(head, false, 0, 1.0f, 0);
     state.copyFrame.mName = "TFrame";
     state.copyFrame.SetTexture(0U, direct ? state.quarter[0] : state.full);
+    if (ui_GlassOneDraw && FillRectSheet(state, rects, width, height)) {
+      moho::math::Vector2i screenSize{width, height};
+      device->SetViewport(&origin, &screenSize, 0.0f, 1.0f);
+      state.copyFrame.RenderList(width, height, state.rectSheet, static_cast<int>(rects.size()) * kRectVertices);
+      device->SetViewport(&savedPos, &savedSize, savedMinZ, savedMaxZ);
+      return;
+    }
     for (const UiBackdropRect& rect : rects) {
       moho::math::Vector2i pos{rect.left, rect.top};
       moho::math::Vector2i size{rect.right - rect.left, rect.bottom - rect.top};

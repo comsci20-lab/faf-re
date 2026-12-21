@@ -17,6 +17,7 @@
 
 #include <gtest/gtest.h>
 
+#include "moho/sim/IdPool.h"
 #include "moho/command/SSTICommandConstantData.h"
 #include "moho/command/SSTICommandIssueData.h"
 #include "moho/command/SSTICommandVariableData.h"
@@ -32,6 +33,9 @@
 #include "moho/unit/core/Unit.h"
 #include "remote/CommandRecords.h"
 #include "remote/client/CommandLaneApplier.h"
+#include "remote/client/RemoteClientManager.h"
+#include "remote/wire/Roster.h"
+#include "scfa/core/streams/MemBufferStream.h"
 #include "remote/wire/CommandLane.h"
 
 namespace
@@ -580,4 +584,62 @@ TEST(
   ASSERT_TRUE(applier.Apply(bytes, third));
   EXPECT_TRUE(third.mPublishedCommandPackets.empty());
   EXPECT_EQ(applier.Counts().droppedUpdates, 1u);
+}
+
+// A game that started over hands out ids from 0. Each of its own commands the sim publishes (the whole lane after it
+// comes back carries them all) reserves the id in the game's pool (`ReservePublishedCommandId`): the next new id goes
+// past it, and an id the pool held as free is free no more.
+TEST(
+  CommandIdPool,
+  ReservedIdsAreNeitherFreeNorNext
+)
+{
+  moho::IdPool pool;
+  pool.Reserve(5u);
+  pool.Reserve(2u);
+  EXPECT_EQ(pool.mNextLowId, 6);
+  (void)pool.mReleasedLows.Add(9u);
+  (void)pool.mReleasedLows.Add(1u);
+  pool.Reserve(9u);
+  EXPECT_FALSE(pool.mReleasedLows.Contains(9u));
+  EXPECT_EQ(pool.mNextLowId, 10);
+  pool.Reserve(1u); // below the cursor: only taken out of the free ids
+  EXPECT_FALSE(pool.mReleasedLows.Contains(1u));
+  EXPECT_EQ(pool.mNextLowId, 10);
+}
+
+// Issue #797: a chat line for a client out of the game (a seat nobody took, a player who left) isn't sent to the
+// server, which would drop it; one for a client in the game is. FAF's casting mouse sent a line to each empty seat
+// every beat.
+TEST(
+  RemoteRoster,
+  ChatForClientsOutOfTheGameIsNotSent
+)
+{
+  scfa::remote::client::CRemoteClientManager manager([](moho::CMessage&) {}, nullptr);
+  scfa::remote::wire::SRoster roster{};
+  roster.localIndex = 0;
+  scfa::remote::wire::SRosterEntry self{};
+  self.index = 0;
+  self.name = "Self";
+  scfa::remote::wire::SRosterEntry other = self;
+  other.index = 1;
+  other.name = "Other";
+  scfa::remote::wire::SRosterEntry empty = self;
+  empty.index = 2;
+  empty.name = "Player 3";
+  empty.connected = false;
+  roster.entries = {self, other, empty};
+  std::vector<int> relayed;
+  manager.ApplyRoster(roster, [&relayed](const int index, const scfa::MemBuffer<const char>) {
+    relayed.push_back(index);
+  });
+  const char line[] = "hello";
+  for (int index = 1; index <= 2; ++index) {
+    moho::IClient* const client = manager.GetClient(index);
+    ASSERT_NE(client, nullptr);
+    client->ReceiveChat(scfa::CopyMemBuffer(line, sizeof(line)));
+  }
+  EXPECT_EQ(relayed, std::vector<int>{1});
+  EXPECT_EQ(manager.ChatToGone(), 1u);
 }

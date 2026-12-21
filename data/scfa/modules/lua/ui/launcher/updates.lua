@@ -23,6 +23,7 @@ local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local Group = import('/lua/maui/group.lua').Group
 local Prefs = import('/lua/user/prefs.lua')
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
+local T = import('/scfa/modules/lua/ui/launcher/lang.lua').T
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local Battle = import('/scfa/modules/lua/ui/launcher/battle.lua')
 local C = Theme.Colors
@@ -94,18 +95,17 @@ function VersionNote(info, faf)
     local tested = {}
     for _, version in info.TestedGameVersions do
         if version == faf then
-            return 'Replay tests for this build cover your game version.', 'FAF ' .. faf .. ' compatibility OK'
+            return T('Replay tests for this build cover your game version.'), T('FAF %s compatibility OK', tostring(faf))
         end
         table.insert(tested, tostring(version))
     end
     local latest = info.LatestGameVersion or 0
     if faf > latest then
-        return 'FAF plays game version ' .. faf .. ', newer than this build knows (up to ' .. latest .. '). ' ..
-            'Hosting, joining and matchmaking stay off until an update for it is out; replays of ' .. faf ..
-            ' may not match.'
+        return T('FAF plays game version %s, newer than this build knows (up to %s). Hosting, joining and ' ..
+            'matchmaking stay off until an update for it is out; replays of %s may not match.', faf, latest, faf)
     end
-    return 'FAF plays game version ' .. faf .. '. This build carries its engine changes, but its replay checks ' ..
-        'covered ' .. (tested[1] and table.concat(tested, ', ') or 'no version') .. ' only.'
+    return T('FAF plays game version %s. This build carries its engine changes, but its replay checks covered %s ' ..
+        'only.', faf, tested[1] and table.concat(tested, ', ') or T('no version'))
 end
 
 --- A version's numbers {year, month, number} and whether it's a nightly; nil for a build without a release number.
@@ -207,14 +207,14 @@ function ReleaseFit(state, faf)
         end
     end
     if (state.latestGameVersion or 0) > 0 and faf > state.latestGameVersion then
-        return ' It doesn\'t carry the engine changes of game version ' .. faf .. ', which FAF plays, either.'
+        return ' ' .. T("It doesn't carry the engine changes of game version %s, which FAF plays, either.", faf)
     end
     local tested = {}
     for _, version in state.testedGameVersions or {} do
         table.insert(tested, tostring(version))
     end
-    return ' Its parity run tested game version ' .. (tested[1] and table.concat(tested, ', ') or 'none') ..
-        '; FAF plays ' .. faf .. '.'
+    return ' ' .. T('Its parity run tested game version %s; FAF plays %s.',
+        tested[1] and table.concat(tested, ', ') or T('none'), faf)
 end
 
 --- The newest release: downloaded and installed by itself when it can be, else the notice with the download page.
@@ -223,15 +223,15 @@ function Updates:Offer(newest)
     local system = rawget(_G, 'ScfaUpdate_System') and ScfaUpdate_System()
     self.app = system and system.app
     if self.app then
-        self.autoWhy = 'The phone installs it from the browser\'s download.'
+        self.autoWhy = T("The phone installs it from the browser's download.")
     elseif not AutoUpdate() then
-        self.autoWhy = 'Automatic updates are off (Options).'
+        self.autoWhy = T('Automatic updates are off (Options).')
     elseif not system then
-        self.autoWhy = 'This build can\'t update itself.'
+        self.autoWhy = T("This build can't update itself.")
     elseif not system.canInstall then
-        self.autoWhy = 'This build can\'t update itself: ' .. tostring(system.why) .. '.'
+        self.autoWhy = T("This build can't update itself: %s.", tostring(system.why))
     elseif not (HasAsset(newest, 'release.json') and HasAsset(newest, 'release.json.sig')) then
-        self.autoWhy = newest.tag_name .. ' came out before automatic updates.'
+        self.autoWhy = T('%s came out before automatic updates.', newest.tag_name)
     else
         self.autoWhy = nil
     end
@@ -239,8 +239,8 @@ function Updates:Offer(newest)
         LOG('LAUNCHER: updates: ' .. newest.tag_name .. ' by hand: ' .. self.autoWhy)
         if self.offered ~= newest.tag_name then
             self.offered = newest.tag_name
-            self:Notify('Update available: ' .. newest.tag_name,
-                'You run ' .. running .. '. ' .. Theme.Clicks('Click to see what\'s new and where to download it.'),
+            self:Notify(T('Update available: %s', newest.tag_name),
+                T('You run %s.', running) .. ' ' .. Theme.Clicks("Click to see what's new and where to download it."),
                 function() self:Open() end)
         end
         return
@@ -258,8 +258,8 @@ function Updates:Offer(newest)
         self.armed = nil
         self.stageFailure = nil
         LOG('LAUNCHER: updates: downloading ' .. newest.tag_name)
-        self:Notify('Downloading ' .. newest.tag_name, 'You run ' .. running .. '. ' ..
-            Theme.Clicks('It installs when you close the game. Click to see what\'s new.'),
+        self:Notify(T('Downloading %s', newest.tag_name), T('You run %s.', running) .. ' ' ..
+            Theme.Clicks("It installs when you close the game. Click to see what's new."),
             function() self:Open() end)
     elseif state.state == 'ready' then
         self.staging = state.key -- setup waits to install this one; the newer one comes after it
@@ -290,7 +290,7 @@ function Updates:PollStaging()
             self.fit = ReleaseFit(state, FafGameVersion())
             LOG('LAUNCHER: updates: ' .. self.staging .. ' against FAF\'s game version:' ..
                 (self.fit ~= '' and self.fit or ' tested on it'))
-            self:Notify(self.staging .. ' is ready',
+            self:Notify(T('%s is ready', self.staging),
                 Theme.Clicks('It installs when you close the game. Click to restart now.') .. self.fit,
                 function() self:RestartNow() end)
             -- /scfa_update_restart_test: Restart now, as a click on the notice.
@@ -300,14 +300,15 @@ function Updates:PollStaging()
         else
             self.stageFailure = why
             WARN('LAUNCHER: updates: setup didn\'t start: ' .. tostring(why))
-            self:Notify('Update not installed', tostring(why) .. Theme.Clicks(' Click for the download page.'),
+            self:Notify(T('Update not installed'), tostring(why) .. ' ' .. Theme.Clicks('Click for the download page.'),
                 function() self:Open() end)
         end
     elseif state.state == 'failed' and self.failNoted ~= self.staging then
         self.failNoted = self.staging
         self.stageFailure = state.message
         WARN('LAUNCHER: updates: ' .. self.staging .. ' didn\'t download: ' .. tostring(state.message))
-        self:Notify('Update not downloaded', tostring(state.message) .. Theme.Clicks('. Click for the download page.'),
+        self:Notify(T('Update not downloaded'), tostring(state.message) .. '. ' ..
+            Theme.Clicks('Click for the download page.'),
             function() self:Open() end)
     end
 end
@@ -320,7 +321,7 @@ function Updates:RestartNow()
     end
     local ok, why = ScfaUpdate_Install(true)
     if not ok then
-        self:Notify('Can\'t restart', tostring(why), nil)
+        self:Notify(T("Can't restart"), tostring(why), nil)
         return
     end
     LOG('LAUNCHER: updates: restarting to install ' .. tostring(self.staging))
@@ -470,8 +471,8 @@ function Updates:ApplyGameFiles(after)
         if not passing and not self.applyRefusedShown then
             self.applyRefusedShown = true
             WARN('LAUNCHER: game files: FAF game version ' .. tostring(version) .. ' not in place yet: ' .. tostring(why))
-            self:Notify('FAF game version ' .. tostring(version) .. ' not installed yet',
-                'A game file is in use (another game or FAF\'s client). It installs once that closes.', nil)
+            self:Notify(T('FAF game version %s not installed yet', tostring(version)),
+                T("A game file is in use (another game or FAF's client). It installs once that closes."), nil)
         end
         return false, why
     end
@@ -500,7 +501,7 @@ function Updates:RunAfter(after, delay)
         local ok, why = launcher[after.method](launcher, unpack(after.args or {}))
         if ok == false and why then
             WARN('LAUNCHER: ' .. after.method .. ' after the game files check: ' .. tostring(why))
-            updates:Notify('Game not started', tostring(why), nil)
+            updates:Notify(T('Game not started'), tostring(why), nil)
         end
     end)
 end
@@ -515,11 +516,11 @@ function Updates:VersionBlock()
     if latest <= 0 or not faf or faf <= latest then
         return nil
     end
-    local why = 'FAF plays game version ' .. faf .. ', and this build supports game versions up to ' .. latest ..
-        '. A game with players on ' .. faf .. ' would go out of sync, so hosting, joining and matchmaking wait for ' ..
-        'an update of this game that supports it.'
+    local why = T('FAF plays game version %s, and this build supports game versions up to %s. A game with players ' ..
+        'on %s would go out of sync, so hosting, joining and matchmaking wait for an update of this game that ' ..
+        'supports it.', faf, latest, faf)
     if self.armed == 'exit' and self.staging then
-        why = why .. ' ' .. tostring(self.staging) .. ' is downloaded: restart the game to install it.'
+        why = why .. ' ' .. T('%s is downloaded: restart the game to install it.', tostring(self.staging))
     end
     return why
 end
@@ -547,7 +548,7 @@ function Updates:CheckBeforeMatch(after)
         self.gameFilesChecking = true
     end
     if not self.matchWaiting then
-        self:Notify('Checking FAF\'s game files', 'The game goes on once they are current.', nil)
+        self:Notify(T("Checking FAF's game files"), T('The game goes on once they are current.'), nil)
     end
     self.matchWaiting = { after = after }
     LOG('LAUNCHER: game files: checking against FAF\'s latest before ' .. tostring(after and after.method or 'the game'))
@@ -565,16 +566,16 @@ function Updates:ResumeMatch(failure)
     self.matchWaiting = nil
     if failure then
         WARN('LAUNCHER: game files: the check before the game failed: ' .. failure)
-        self:Notify('Game not started', 'FAF\'s game files could not be checked (' .. failure .. '). Try again in ' ..
-            'a moment.', nil)
+        self:Notify(T('Game not started'), T("FAF's game files could not be checked (%s). Try again in a moment.",
+            failure), nil)
         return
     end
     if self.stagedGameVersion then
         local applied, why = self:ApplyGameFiles(waiting.after)
         if not applied then
-            self:Notify('Game not started', 'FAF game version ' .. tostring(self.stagedGameVersion) ..
-                " is downloaded but can't be installed yet (" .. tostring(why) .. "): close the other game or " ..
-                "FAF's client, then try again.", nil)
+            self:Notify(T('Game not started'), T("FAF game version %s is downloaded but can't be installed yet " ..
+                "(%s): close the other game or FAF's client, then try again.", tostring(self.stagedGameVersion),
+                tostring(why)), nil)
         end
         return
     end
@@ -591,8 +592,8 @@ function Updates:BeforeMatch(after)
     if staged then
         local applied, why = self:ApplyGameFiles(after)
         if not applied then
-            return nil, 'FAF game version ' .. tostring(staged) .. " is downloaded but can't be installed yet (" ..
-                tostring(why) .. "): close the other game or FAF's client, then try again."
+            return nil, T("FAF game version %s is downloaded but can't be installed yet (%s): close the other " ..
+                "game or FAF's client, then try again.", tostring(staged), tostring(why))
         end
         if why ~= 'nothing staged' or after then
             return 'later' -- with `after`, ApplyGameFiles runs it already
@@ -617,7 +618,7 @@ function Updates:AfterApplied()
     end
     SetFrontEndData(kAppliedKey, false)
     LOG('LAUNCHER: game files: FAF game version ' .. tostring(applied.version) .. ' installed without a restart')
-    self:Notify('FAF game version ' .. tostring(applied.version) .. ' installed', 'No restart was needed.', nil)
+    self:Notify(T('FAF game version %s installed', tostring(applied.version)), T('No restart was needed.'), nil)
     self:RunAfter(applied.after, 0.2)
 end
 
@@ -637,7 +638,7 @@ function Updates:Poll()
     self.job = nil
     self.nextCheck = GetSystemTimeSeconds() + kRecheckSeconds
     if not state or state.state ~= 'done' then
-        self.failure = state and state.message or 'GitHub didn\'t answer'
+        self.failure = state and state.message or T("GitHub didn't answer")
         LOG('LAUNCHER: updates: the release list didn\'t load: ' .. tostring(self.failure))
         return
     end
@@ -655,7 +656,7 @@ function Updates:Poll()
     if mine and mine.exact and seen and Compare(mine, seen) > 0 then
         for _, release in self.releases do
             if release.tag_name == running then
-                self:Open({ release }, 'What\'s new in ' .. running)
+                self:Open({ release }, T("What's new in %s", running))
                 break
             end
         end
@@ -690,10 +691,10 @@ function Updates:Open(list, heading)
     local panel = cover.panel
     local running = self:Running()
     local newest = list[1]
-    local title = Theme.Title(panel, heading or 'What\'s new', 18, C.text)
+    local title = Theme.Title(panel, heading or T("What's new"), 18, C.text)
     LayoutHelpers.AtLeftTopIn(title, panel, 26, 22)
-    local note = Theme.Text(panel, newest and heading == nil and ('You run ' .. running .. '; ' .. newest.tag_name ..
-        ' is out.') or ('You run ' .. running .. '.'), 13, C.muted)
+    local note = Theme.Text(panel, newest and heading == nil and T('You run %s; %s is out.', running, newest.tag_name) or
+        T('You run %s.', running), 13, C.muted)
     note.Left:Set(title.Left)
     note.Top:Set(function() return title.Bottom() + Scale(8) end)
     local close = Theme.Button(panel, '', function() self:Close() end, 'ghost', { icon = 'close', width = 40 })
@@ -702,7 +703,7 @@ function Updates:Open(list, heading)
     if newest then
         address, file = self:DownloadAddress(newest)
     end
-    local download = Theme.Button(panel, file and 'Download' or 'Download page', function()
+    local download = Theme.Button(panel, file and T('Download') or T('Download page'), function()
         if address then
             LOG('LAUNCHER: updates: opening ' .. address)
             OpenURL(address)
@@ -711,23 +712,24 @@ function Updates:Open(list, heading)
     LayoutHelpers.AtRightIn(download, panel, 26)
     LayoutHelpers.AtBottomIn(download, panel, 20)
     Theme.SetVisible(download, address ~= nil and heading == nil)
-    local later = Theme.Button(panel, heading and 'Close' or 'Later', function() self:Close() end, 'secondary',
+    local later = Theme.Button(panel, heading and T('Close') or T('Later'), function() self:Close() end, 'secondary',
         { width = 120 })
     later.Right:Set(function() return (download:IsHidden() and panel.Right() - Scale(26)) or (download.Left() - Scale(10)) end)
     LayoutHelpers.AtBottomIn(later, panel, 20)
-    local hintText = 'Install it the way you installed this build; your settings stay.'
+    local hintText = T('Install it the way you installed this build; your settings stay.')
     if self.armed == 'exit' then
-        hintText = tostring(self.staging) .. ' is downloaded: it installs when you close the game.' .. (self.fit or '')
+        hintText = T('%s is downloaded: it installs when you close the game.', tostring(self.staging)) .. (self.fit or '')
     elseif self.staging and self.stageState and self.stageState.state == 'working' then
         local total = self.stageState.total or 0
-        hintText = 'Downloading ' .. tostring(self.staging) .. (total > 0 and string.format(' (%d %%)',
-            math.floor(100 * (self.stageState.received or 0) / total)) or '') .. '; it installs when you close the game.'
+        hintText = total > 0 and T('Downloading %s (%d %%); it installs when you close the game.', tostring(self.staging),
+            math.floor(100 * (self.stageState.received or 0) / total)) or
+            T('Downloading %s; it installs when you close the game.', tostring(self.staging))
     elseif self.stageFailure then
-        hintText = 'The update failed (' .. tostring(self.stageFailure) .. '); install it the way you installed this build.'
+        hintText = T('The update failed (%s); install it the way you installed this build.', tostring(self.stageFailure))
     elseif self.app then
-        hintText = 'Open the browser\'s download to install it over this one; your settings stay.'
+        hintText = T("Open the browser's download to install it over this one; your settings stay.")
     elseif self.autoWhy then
-        hintText = self.autoWhy .. ' Install it the way you installed this build; your settings stay.'
+        hintText = self.autoWhy .. ' ' .. T('Install it the way you installed this build; your settings stay.')
     end
     local hint = Theme.Text(panel, hintText, 12, C.subtle)
     hint.Left:Set(title.Left)
@@ -751,7 +753,7 @@ function Updates:Open(list, heading)
         table.insert(blocks, { style = 'gap', text = '' })
     end
     if not list[1] then
-        blocks = { { style = 'text', text = 'You run the newest release.' } }
+        blocks = { { style = 'text', text = T('You run the newest release.') } }
     end
     document:SetBlocks(blocks)
     self.shownBlocks = table.getn(blocks)
@@ -776,8 +778,8 @@ function Updates:StartChecks()
     if rawget(_G, 'ScfaUpdate_LastResult') then
         local result = ScfaUpdate_LastResult()
         if result and not result.ok then
-            self:Notify('The update to ' .. tostring(result.tag) .. ' failed',
-                tostring(result.message) .. '. The game you run is as it was.', function() self:Open() end)
+            self:Notify(T('The update to %s failed', tostring(result.tag)),
+                tostring(result.message) .. '. ' .. T('The game you run is as it was.'), function() self:Open() end)
         end
     end
     -- On a replay's own game files the version is the replay's, on purpose.
@@ -788,7 +790,7 @@ function Updates:StartChecks()
     local faf = FafGameVersion()
     local note, testedTitle = VersionNote(ok and info, faf)
     if note then
-        local title = testedTitle or ('Game version ' .. tostring(faf) .. ' not tested')
+        local title = testedTitle or T('Game version %s not tested', tostring(faf))
         LOG('LAUNCHER: updates: ' .. title .. ' - ' .. note)
         -- As a notice once per FAF game version and build: the same one each start would only be noise.
         local key = tostring(faf) .. ' ' .. tostring(info.Version) .. (testedTitle and ' tested' or '')

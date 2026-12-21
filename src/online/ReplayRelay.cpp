@@ -310,13 +310,23 @@ namespace scfa::online
     }
     // A delayed or unavailable replay must not leave the launcher for a blocking read in the engine.
     std::string bytes;
+    enum class Got
+    {
+      Data,
+      Text,
+      Ended
+    };
     const auto receive = [&] {
       bool binary = false;
       const auto got = mSocket.Receive(bytes, &binary);
-      return got && *got == platform::http::WebSocket::Received::Message && binary;
+      if (!got || *got != platform::http::WebSocket::Received::Message) {
+        return Got::Ended;
+      }
+      return binary ? Got::Data : Got::Text;
     };
+    // Before any replay data a text message is the service's refusal; once streaming, one is skipped.
     while (!mStop && bytes.empty()) {
-      if (!receive()) {
+      if (receive() != Got::Data) {
         return fail("FAF has no live replay available for this game yet.");
       }
     }
@@ -386,7 +396,11 @@ namespace scfa::online
           return;
         }
       }
-      if (mStop || !receive()) {
+      Got got = receive();
+      while (!mStop && got == Got::Text) {
+        got = receive();
+      }
+      if (mStop || got != Got::Data) {
         break;
       }
     }

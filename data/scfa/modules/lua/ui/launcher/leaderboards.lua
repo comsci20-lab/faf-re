@@ -7,6 +7,10 @@
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local Group = import('/lua/maui/group.lua').Group
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
+local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
+local T = Lang.T
+local N = Lang.N
+local Mark = Lang.Mark
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local Kit = import('/scfa/modules/lua/ui/launcher/kit.lua')
 local C = Theme.Colors
@@ -18,8 +22,8 @@ local kBoards = {
     { 'ladder_1v1', '1v1' },
     { 'tmm_2v2', '2v2' },
     { 'tmm_4v4_share_until_death', '4v4' },
-    { 'tmm_4v4_full_share', '4v4 full share' },
-    { 'global', 'Global' },
+    { 'tmm_4v4_full_share', Mark('4v4 full share') },
+    { 'global', Mark('Global') },
 }
 
 -- FAF's API answers (JSON:API): resources by type and id, relationships followed through `included`.
@@ -76,15 +80,15 @@ function Build(launcher, page)
 
     local tabEntries = {}
     for _, board in kBoards do
-        table.insert(tabEntries, { board[1], board[2] })
+        table.insert(tabEntries, { board[1], T(board[2]) })
     end
     view.tabs = Widgets.Tabs(page, tabEntries, function(key)
         view:Choose(key)
     end)
-    local top = Widgets.Heading(page, 'Leaderboards', view.tabs, launcher.rankStrip)
+    local top = Widgets.Heading(page, T('Leaderboards'), view.tabs, launcher.rankStrip)
     local low = Theme.Low()
 
-    view.search = Theme.TextField(page, low and 190 or 340, 'Find a player by name', 'search', 60)
+    view.search = Theme.TextField(page, low and 190 or 340, T('Find a player by name'), 'search', 60)
     LayoutHelpers.AtLeftIn(view.search, page, 0)
     view.search.Top:Set(top)
     view.search.edit.OnEnterPressed = function()
@@ -92,7 +96,8 @@ function Build(launcher, page)
         view:Load()
         return true
     end
-    view.activeBox = Theme.Checkbox(page, (low and 'Last ' or 'Played in the last ') .. kActiveDays .. ' days', function(box)
+    view.activeBox = Theme.Checkbox(page, low and N(kActiveDays, 'Last %d day', 'Last %d days') or
+        N(kActiveDays, 'Played in the last %d day', 'Played in the last %d days'), function(box)
         view.active = box.on
         view.pageNumber = 1
         view.mine = {}
@@ -119,12 +124,12 @@ function Build(launcher, page)
     LayoutHelpers.AtVerticalCenterIn(view.pageText, view.search)
 
     view.list = Widgets.VirtualList(area, {
-        { 'Rank', 0.1, function(item) return item.rank and ('#' .. item.rank) or '' end, C.subtle },
-        { 'Player', 0.4, function(item) return { login = item.login, country = item.country, clan = item.clan } end,
+        { Mark('Rank'), 0.1, function(item) return item.rank and ('#' .. item.rank) or '' end, C.subtle },
+        { Mark('Player'), 0.4, function(item) return { login = item.login, country = item.country, clan = item.clan } end,
             kind = 'player' },
-        { 'Rating', 0.16, function(item) return tostring(item.rating) end, C.gold },
-        { 'Games', 0.16, function(item) return tostring(item.games) end, C.muted },
-        { 'Win rate', 0.18, function(item) return item.winRate end, C.muted },
+        { Mark('Rating'), 0.16, function(item) return tostring(item.rating) end, C.gold },
+        { Mark('Games'), 0.16, function(item) return tostring(item.games) end, C.muted },
+        { Mark('Win rate'), 0.18, function(item) return item.winRate end, C.muted },
     }, function(item, double)
         view.chosen = item
         if double then
@@ -147,13 +152,13 @@ function Build(launcher, page)
     local function Gap(units)
         return Scale(low and math.floor(units * 0.45) or units)
     end
-    local youCaption = Theme.Caption(detail, 'Your standing', C.accent)
+    local youCaption = Theme.Caption(detail, T('Your standing'), C.accent)
     youCaption.Left:Set(function() return detail.Left() + Scale(x) end)
     youCaption.Top:Set(function() return detail.Top() + Gap(22) end)
     view.youRank = Theme.Title(detail, '', low and 20 or 30, C.text)
     view.youRank.Left:Set(youCaption.Left)
     view.youRank.Top:Set(function() return youCaption.Bottom() + Gap(10) end)
-    view.findMe = Theme.Button(detail, 'Show me', function() view:FindMe() end, 'secondary',
+    view.findMe = Theme.Button(detail, T('Show me'), function() view:FindMe() end, 'secondary',
         { icon = 'user', width = low and 110 or 130 })
     LayoutHelpers.AtRightIn(view.findMe, detail, x)
     LayoutHelpers.AtVerticalCenterIn(view.findMe, view.youRank)
@@ -169,13 +174,13 @@ function Build(launcher, page)
 
     -- The chosen player: name (a click opens the profile) with Profile beside it, the last rated game, and the
     -- numbers in a grid of three columns.
-    local chosenCaption = Theme.Caption(detail, 'Player', C.accent)
+    local chosenCaption = Theme.Caption(detail, T('Player'), C.accent)
     chosenCaption.Left:Set(youCaption.Left)
     chosenCaption.Top:Set(function() return split.Bottom() + Gap(20) end)
     view.who = Widgets.PlayerTag(detail, 18, function(login) launcher:ShowProfile(login) end)
     view.who.Left:Set(youCaption.Left)
     view.who.Top:Set(function() return chosenCaption.Bottom() + Gap(10) end)
-    view.profileButton = Theme.Button(detail, 'Profile', function()
+    view.profileButton = Theme.Button(detail, T('Profile'), function()
         if view.chosen then
             launcher:ShowProfile(view.chosen.login)
         end
@@ -187,7 +192,7 @@ function Build(launcher, page)
     view.lastGame.Top:Set(function() return view.who.Bottom() + Gap(6) end)
     -- The numbers as the kit's stat boxes, three to a row; then the rating's history as a sparkline.
     view.stats = {}
-    local labels = { 'Rank', 'Rating', 'Win rate', 'Games', 'Won', 'Mean +/- dev.' }
+    local labels = { T('Rank'), T('Rating'), T('Win rate'), T('Games'), T('Won'), T('Mean +/- dev.') }
     local statArea = Group(detail)
     statArea:DisableHitTest()
     statArea.Left:Set(function() return detail.Left() + Scale(x) end)
@@ -208,7 +213,7 @@ function Build(launcher, page)
     end
     Kit.Row(statArea, firstRow, 0, 8)
     Kit.Row(statArea, secondRow, 68, 8)
-    local historyCaption = Kit.Heading(detail, 'Rating history')
+    local historyCaption = Kit.Heading(detail, T('Rating history'))
     historyCaption.Left:Set(statArea.Left)
     historyCaption.Top:Set(function() return statArea.Bottom() + Scale(Short() and 10 or 14) end)
     view.historyNote = historyCaption.note
@@ -224,7 +229,7 @@ function Build(launcher, page)
 
     local function Ask(key, query, done, path)
         if not rawget(_G, 'FafLibrary_Api') then
-            view.failure = 'This build has no FAF API access.'
+            view.failure = T('This build has no FAF API access.')
             return
         end
         local id, why = FafLibrary_Api(path or '/data/leaderboardRating', query)
@@ -358,7 +363,7 @@ function Build(launcher, page)
                         WARN('LAUNCHER: leaderboards: reading ' .. key .. ' failed: ' .. tostring(err))
                     end
                 elseif key == 'page' then
-                    self.failure = (state and state.message ~= '' and state.message) or 'FAF\'s API didn\'t answer.'
+                    self.failure = (state and state.message ~= '' and state.message) or T("FAF's API didn't answer.")
                 end
                 break -- a finished job may start another; the next refresh takes the rest
             end
@@ -372,11 +377,11 @@ function Build(launcher, page)
         Theme.SetVisible(self.loader, self.rows == nil and not self.failure)
         local note = ''
         if self.failure then
-            note = 'The ranking didn\'t load: ' .. self.failure
+            note = T("The ranking didn't load: %s", self.failure)
         elseif self.rows and table.getn(self.rows) == 0 then
-            note = self.searching and 'No player with that name on this ladder.' or
-                (self.active and 'No one played on this ladder in the last ' .. kActiveDays .. ' days.' or
-                'No one is rated on this ladder yet.')
+            note = self.searching and T('No player with that name on this ladder.') or
+                (self.active and N(kActiveDays, 'No one played on this ladder in the last %d day.',
+                'No one played on this ladder in the last %d days.') or T('No one is rated on this ladder yet.'))
         end
         self.note:SetText(note, self.failure and C.bad or C.subtle)
         local rows = self.rows or {}
@@ -393,7 +398,7 @@ function Build(launcher, page)
         end
         self.list:Paint()
         Theme.SetText(self.pageText, self.pages and self.pages > 0 and
-            ((low and '' or 'Page ') .. self.pageNumber .. (low and ' / ' or ' of ') .. self.pages) or '')
+            (low and (self.pageNumber .. ' / ' .. self.pages) or T('Page %d of %d', self.pageNumber, self.pages)) or '')
         self.prev:SetEnabled(self.pageNumber > 1)
         self.next:SetEnabled(self.pages ~= nil and self.pageNumber < self.pages)
 
@@ -404,19 +409,20 @@ function Build(launcher, page)
         local row = mine and mine.row
         if not signedIn then
             Theme.SetText(self.youRank, '-')
-            Theme.SetText(self.youFacts, 'Connect to FAF to see your place.')
+            Theme.SetText(self.youFacts, T('Connect to FAF to see your place.'))
         elseif not mine or mine.state == 'asking' or mine.state == 'counting' then
             Theme.SetText(self.youRank, '...')
-            Theme.SetText(self.youFacts, 'Asking FAF where ' .. status.login .. ' stands...')
+            Theme.SetText(self.youFacts, T('Asking FAF where %s stands...', status.login))
         elseif mine.state == 'none' then
             Theme.SetText(self.youRank, '-')
-            Theme.SetText(self.youFacts, self.active and ('No rated game here in the last ' .. kActiveDays .. ' days.')
-                or 'No rated game on this ladder yet.')
+            Theme.SetText(self.youFacts, self.active and N(kActiveDays, 'No rated game here in the last %d day.',
+                'No rated game here in the last %d days.') or T('No rated game on this ladder yet.'))
         else
             local known = self.total and self.total > 0 and not self.searching
-            Theme.SetText(self.youRank, '#' .. tostring(row.rank) .. (known and ('  of ' .. self.total) or ''))
-            Theme.SetText(self.youFacts, 'Rating ' .. row.rating .. '  -  ' .. row.games .. ' games  -  ' .. row.winRate ..
-                ' won' .. (known and string.format('  -  top %.1f%%', math.max(0.1, row.rank * 100 / self.total)) or ''))
+            Theme.SetText(self.youRank, known and T('#%s  of %s', tostring(row.rank), self.total) or ('#' .. tostring(row.rank)))
+            Theme.SetText(self.youFacts, T('Rating %s', row.rating) .. '  -  ' .. N(row.games, '%d game', '%d games') ..
+                '  -  ' .. T('%s won', row.winRate) ..
+                (known and ('  -  ' .. T('top %.1f%%', math.max(0.1, row.rank * 100 / self.total))) or ''))
         end
         self.findMe:SetEnabled(row ~= nil and row.rank ~= nil)
 
@@ -459,12 +465,12 @@ function Build(launcher, page)
         self.spark:Draw((low or not short) and values or {}, C.gold)
         local count = values and table.getn(values) or 0
         local change = count >= 2 and math.floor(values[count] - values[1] + 0.5) or nil
-        Theme.SetText(self.historyNote, not chosen and '' or (values == false and 'asking FAF...') or
-            (count < 2 and 'too few games to draw') or
-            (count .. ' games, ' .. (change >= 0 and '+' or '') .. change .. ' since the first'))
+        Theme.SetText(self.historyNote, not chosen and '' or (values == false and T('asking FAF...')) or
+            (count < 2 and T('too few games to draw')) or
+            N(count, '%d game, %s since the first', '%d games, %s since the first', (change >= 0 and '+' or '') .. change))
         Theme.SetColor(self.historyNote, change and (change >= 0 and C.good or C.bad) or C.subtle)
         local last = chosen and chosen.updated and rawget(_G, 'FafLibrary_LocalTime') and FafLibrary_LocalTime(chosen.updated)
-        Theme.SetText(self.lastGame, last and last ~= '' and ('Last rated game ' .. last) or '')
+        Theme.SetText(self.lastGame, last and last ~= '' and T('Last rated game %s', last) or '')
         self.profileButton:SetEnabled(chosen ~= nil)
     end
 

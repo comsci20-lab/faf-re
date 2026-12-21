@@ -535,6 +535,18 @@ namespace moho
     }
   }
 
+  void ReservePublishedCommandId(
+    CommandManager& commandManager,
+    const CmdId commandId
+  ) noexcept
+  {
+    const auto rawCommandId = static_cast<std::uint32_t>(commandId);
+    if ((rawCommandId >> 24u) != commandManager.mSourceId) {
+      return;
+    }
+    commandManager.mIdPool.Reserve(rawCommandId & 0x00FFFFFFu);
+  }
+
   /** Advances every command-issue helper to the current beat and then ticks the manager id-pool recycle history. */
   void AdvanceCommandIssueHelpersToBeat(
     CommandManager& commandManager,

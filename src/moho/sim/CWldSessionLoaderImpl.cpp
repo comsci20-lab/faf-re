@@ -213,12 +213,14 @@ namespace moho
     }
 
     /**
-     * The scenario load worker - everything a skirmish needs before a session can be built. On the loader's worker
-     * thread it builds the game rules from the scenario's mod list.
+     * The scenario load worker. On the loader's worker thread it builds the game rules from the scenario's mod list.
+     * Added in our engine implementation (issue #779): a `background` load (CWldSessionLoaderImpl::mBackground) skips
+     * SessionInit.lua and leaves the early sim inputs and the prepared sim Lua state to the game's loads.
      */
-    void WorldSessionUserLoad(
+    void LoadScenario(
       SWldScenarioInfo* const scenario,
-      CBackgroundTaskControl* const loadControl
+      CBackgroundTaskControl* const loadControl,
+      const bool background
     )
     {
       if (scenario == nullptr) {
@@ -228,7 +230,9 @@ namespace moho
       // Loader threads run with the same reduced x87 precision the sim uses, so
       // map geometry loaded here rounds identically to the way it is simulated.
       platform::SetX87PrecisionControl(_PC_24);
-      gEarlySimScenario.store(nullptr, std::memory_order_release); // a scenario at a freed one's address is not ready
+      if (!background) {
+        gEarlySimScenario.store(nullptr, std::memory_order_release); // a scenario at a freed one's address isn't ready
+      }
 
       // Added in our engine implementation: the load compiles each script and blueprint, which the
       // script cache answers when the source is unchanged. Its archives stay open through the load
@@ -277,7 +281,7 @@ namespace moho
       // hand, the map is the scenario's now and the sim's copy of the rules goes first, so a
       // session can start its sim (WLD_GetEarlySimInputs) while the session's copy and
       // SessionInit.lua run here.
-      const bool startSimEarly = wld_StartSimEarly && loadedEarly != nullptr;
+      const bool startSimEarly = !background && wld_StartSimEarly && loadedEarly != nullptr;
       if (startSimEarly) {
         AcceptMap(scenario, loadedEarly);
         RULE_DeferScriptBlueprintRelease(scenario->mGameRules); // freed once the session and the sim both copied it
@@ -293,7 +297,7 @@ namespace moho
       // Added in our engine implementation: with the session's copy done (or skipped), the sim's
       // own copy of the rules starts on a helper thread, alongside SessionInit.lua and the map load
       // below.
-      if (!startSimEarly) {
+      if (!startSimEarly && !background) {
         SIM_PrepareLuaState(scenario->mGameRules);
       }
       AdvanceLoadingProgress(loadControl);
@@ -307,12 +311,13 @@ namespace moho
       // UserSync.lua, whose imports call GetFrame(0). Without the UI frames it stops there, and the
       // session has no OnSync and no world view. A load begun before the frames waits for them here, and
       // the map goes on loading.
-      while (gSessionScriptsHeld.load(std::memory_order_acquire)) {
-        AdvanceLoadingProgress(loadControl); // the abort point, for a game that quits while it waits
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      if (!background) {
+        while (gSessionScriptsHeld.load(std::memory_order_acquire)) {
+          AdvanceLoadingProgress(loadControl); // the abort point, for a game that quits while it waits
+          std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        (void)SCR_LuaDoScript(scenario->mState, "/lua/SessionInit.lua", nullptr);
       }
-
-      (void)SCR_LuaDoScript(scenario->mState, "/lua/SessionInit.lua", nullptr);
       AdvanceLoadingProgress(loadControl);
 
       {
@@ -336,6 +341,26 @@ namespace moho
         const std::string marker(" World Session Load 7", 21u);
         (void)marker;
       }
+    }
+
+    /**
+     * The scenario load worker - everything a skirmish needs before a session can be built.
+     */
+    void WorldSessionUserLoad(
+      SWldScenarioInfo* const scenario,
+      CBackgroundTaskControl* const loadControl
+    )
+    {
+      LoadScenario(scenario, loadControl, false);
+    }
+
+    /** Added in our engine implementation (issue #779): the load of a background loader (`mBackground`). */
+    void LoadScenarioInBackground(
+      SWldScenarioInfo* const scenario,
+      CBackgroundTaskControl* const loadControl
+    )
+    {
+      LoadScenario(scenario, loadControl, true);
     }
 
   } // namespace
@@ -641,8 +666,9 @@ namespace moho
         if (!IsInterlockedLoadingEnabled()) {
           if (!scenario->mLoadTask) {
             const fa::string workerName = scfa::STR_Printf("Map reader %s", scenario->mMapName.c_str());
-            SWldScenarioLoadTask* const createdTask =
-              SWldScenarioLoadTask::Create(workerName.c_str(), scenario, &WorldSessionUserLoad);
+            SWldScenarioLoadTask* const createdTask = SWldScenarioLoadTask::Create(
+              workerName.c_str(), scenario, mBackground ? &LoadScenarioInBackground : &WorldSessionUserLoad
+            );
             SWldScenarioLoadTask::AssignWithRelease(scenario->mLoadTask, createdTask);
           }
 
@@ -671,7 +697,7 @@ namespace moho
         } else {
           // No load control on this path, so nothing is watching progress.
           CBackgroundTaskControl loadControl{nullptr};
-          WorldSessionUserLoad(scenario, &loadControl);
+          LoadScenario(scenario, &loadControl, mBackground);
           scenario->mLoaded = true;
         }
       }

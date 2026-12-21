@@ -102,6 +102,15 @@ namespace fa
 #endif
   }
 
+  bool mutex::try_lock()
+  {
+#if SCFA_PLATFORM_WINDOWS
+    return ::TryEnterCriticalSection(static_cast<CRITICAL_SECTION*>(mCriticalSection)) != FALSE;
+#else
+    return pthread_mutex_trylock(&mMutex) == 0;
+#endif
+  }
+
   void mutex::begin_wait(
     cv_state&
   )

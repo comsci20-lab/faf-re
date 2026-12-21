@@ -838,7 +838,7 @@ namespace moho
       device->SetColorWriteState(true, true);
 
       const scfa::gal::RenderProfileScope profileBeams("EffBeams"); // FAF instrumentation
-      (void)DrawBeamParticle(mBeams, frameAlpha, suppressTLight != 0);
+      (void)DrawBeamParticle(mBeams, frameAlpha, suppressTLight != 0, camera);
 
       device->SetColorWriteState(true, false);
     }

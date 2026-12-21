@@ -8,6 +8,7 @@ local Group = import('/lua/maui/group.lua').Group
 local LazyVar = import('/lua/lazyvar.lua')
 local Prefs = import('/lua/user/prefs.lua')
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
+local T = import('/scfa/modules/lua/ui/launcher/lang.lua').T
 local Anim = import('/scfa/modules/lua/ui/launcher/anim.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
@@ -416,6 +417,72 @@ function MapPicture(frame)
     return picture
 end
 
+--- A row of short choices, one of them chosen (a filter's "Any, 2, 4, 6, 8+"): {key, label} each; onPick(key).
+--- :Set(key) marks one. Its width is its chips'; the caller places its left and top.
+function Chips(parent, entries, onPick, height)
+    local chips = Group(parent)
+    chips:DisableHitTest()
+    LayoutHelpers.SetHeight(chips, height or 24)
+    chips.items = {}
+    for i, entry in entries do
+        local chip = Theme.Panel(chips, C.field, C.line)
+        chip.key = entry[1]
+        chip.label = Theme.Text(chip, entry[2], 12, C.muted, true)
+        LayoutHelpers.AtCenterIn(chip.label, chip)
+        chip.Top:Set(chips.Top)
+        chip.Bottom:Set(chips.Bottom)
+        chip.Height:Set(function() return chip.Bottom() - chip.Top() end)
+        chip.Width:Set(function() return chip.label.Width() + Scale(20) end)
+        if i == 1 then
+            chip.Left:Set(chips.Left)
+        else
+            local before = chips.items[i - 1]
+            chip.Left:Set(function() return before.Right() + Scale(6) end)
+        end
+        Theme.HitArea(chip, function(self, event)
+            if event.Type == 'MouseEnter' then
+                chip.over = true
+                chips:Paint()
+            elseif event.Type == 'MouseExit' then
+                chip.over = false
+                chips:Paint()
+            elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
+                if chips.chosen ~= chip.key then
+                    Theme.ClickSound()
+                    chips:Set(chip.key)
+                    onPick(chip.key)
+                end
+                return true
+            end
+            return false
+        end)
+        chips.items[i] = chip
+    end
+    local last = chips.items[table.getn(chips.items)]
+    chips.Width:Set(function() return last.Right() - chips.Left() end)
+    chips.Paint = function(self)
+        for _, chip in self.items do
+            local chosen = chip.key == self.chosen
+            chip:SetColors(chosen and C.selected or (chip.over and C.raised or C.field), chosen and C.accent or
+                (chip.over and C.lineStrong or C.line))
+            Theme.SetColor(chip.label, chosen and C.accent or (chip.over and C.text or C.muted))
+        end
+    end
+    chips.Set = function(self, key)
+        self.chosen = key
+        self:Paint()
+    end
+    --- As a click on the chip of `key`.
+    chips.Pick = function(self, key)
+        if self.chosen ~= key then
+            self:Set(key)
+            onPick(key)
+        end
+    end
+    chips:Paint()
+    return chips
+end
+
 --- Tabs along a page's heading: {key, label} each; onPick(key). :Set(chosen, counts) marks one and writes counts.
 function Tabs(parent, entries, onPick)
     local tabs = Group(parent)
@@ -425,7 +492,7 @@ function Tabs(parent, entries, onPick)
     for i, entry in entries do
         local key = entry[1]
         local tab = Group(tabs)
-        tab.label = Theme.Text(tab, string.upper(entry[2]), 13, C.muted, true)
+        tab.label = Theme.Text(tab, Theme.Upper(entry[2]), 13, C.muted, true)
         tab.count = Theme.Text(tab, '', 11, C.subtle, true)
         LayoutHelpers.AtLeftIn(tab.label, tab, 0)
         LayoutHelpers.AtVerticalCenterIn(tab.label, tab)
@@ -639,6 +706,7 @@ function TextView(parent)
             if spec.gapBefore then
                 table.insert(lines, { style = 'gap', text = '', height = Scale(spec.gapBefore) })
             end
+            local firstOfBlock = table.getn(lines) + 1
             if block.style == 'gap' then
                 table.insert(lines, { style = 'gap', text = '', height = Scale(spec.size) })
             elseif block.style == 'unitHead' then
@@ -677,6 +745,9 @@ function TextView(parent)
                 if spec.gapAfter then
                     table.insert(lines, { style = 'gap', text = '', height = Scale(spec.gapAfter) })
                 end
+            end
+            if lines[firstOfBlock] then
+                lines[firstOfBlock].block = block
             end
         end
         self.lines = lines
@@ -720,6 +791,19 @@ function TextView(parent)
         self.scrollY = 0
         offsetAnchor:SetShift(0)
         docScroller:Sync(0)
+    end
+    --- Scrolls so `block` (one of the blocks set) is the first line shown.
+    function view:ShowBlock(block)
+        if self.wrappedFor ~= self.Right() - self.Left() - Scale(14) then
+            self:Wrap()
+        end
+        for _, line in self.lines do
+            if line.block == block then
+                docScroller:SetMax(MaxScroll(), true)
+                docScroller:Jump(math.min(line.y or 0, MaxScroll()))
+                return
+            end
+        end
     end
     function view:SetBlocks(blocks)
         self.blocks = blocks or {}
@@ -801,10 +885,27 @@ function TextView(parent)
         row.arrow = Theme.Text(parent, '>', 13, C.subtle)
         row.new = Theme.Text(parent, '', 13, C.text, true)
         row.change = Theme.Tag(parent, '', C.accent)
-        for _, control in { row.label, row.old, row.arrow, row.new, row.change } do
+        row.note = Theme.Cell(parent, 12, C.subtle)
+        for _, control in { row.label, row.old, row.arrow, row.new, row.change, row.note } do
             control.Depth:Set(function() return parent.Depth() + 4 end)
         end
         return row
+    end
+    --- The colour of a change: up green, down red, unchanged grey, mixed amber; with view.colourMode 'better', better
+    --- green and worse red by the stat's polarity (grey for neither).
+    local function ChangeColor(stat)
+        local dir = stat.dir
+        if dir and view.colourMode == 'better' then
+            dir = dir * (stat.polarity or 1)
+        end
+        if dir == 1 then
+            return C.good
+        elseif dir == -1 then
+            return C.bad
+        elseif dir == 0 then
+            return C.subtle
+        end
+        return C.warn
     end
     --- Puts a stat in its row: columns from `left()`, its line at `top()`.
     local function PlaceStat(row, stat, left, top)
@@ -818,26 +919,63 @@ function TextView(parent)
         row.arrow.Top:Set(y)
         row.new.Left:Set(function() return left() + Scale(306) end)
         row.new.Top:Set(y)
-        row.change.Left:Set(function() return left() + Scale(376) end)
+        row.change.Left:Set(function() return left() + Scale(392) end)
         row.change.Top:Set(y)
+        row.note.Left:Set(function() return left() + Scale(470) end)
+        row.note.Right:Set(function() return view.Right() - Scale(28) end)
+        row.note.Top:Set(y)
         Theme.SetText(row.label, stat.label)
-        Theme.SetText(row.old, stat.oldText or tostring(stat.old))
-        Theme.SetText(row.new, (stat.newText or tostring(stat.new)) .. (stat.unit or ''))
-        local tag = ''
-        if stat.old ~= 0 then
-            local share = math.floor((stat.new - stat.old) * 1000 / math.abs(stat.old) + 0.5) / 10
-            tag = (share > 0 and '+' or '') .. share .. '%'
-        else
-            tag = stat.new > 0 and 'new' or ''
+        if stat.isGroup then
+            -- A group line of a card ("Main gun"): the changes under it are its.
+            Theme.SetColor(row.label, C.accent)
+            Theme.SetVisible(row.label, true)
+            for _, control in { row.old, row.arrow, row.new, row.change, row.note } do
+                Theme.SetVisible(control, false)
+            end
+            return
         end
-        row.change:SetTag(tag, stat.new > stat.old and C.accent or C.warn)
+        Theme.SetColor(row.label, C.muted)
+        local newText = stat.newText or tostring(stat.new)
+        Theme.SetText(row.note, stat.note or '')
+        Theme.SetVisible(row.note, (stat.note or '') ~= '')
+        if stat.only then
+            -- A value the notes state without changing it.
+            Theme.SetText(row.new, newText)
+            Theme.SetColor(row.new, C.text)
+            for _, control in { row.label, row.new } do
+                Theme.SetVisible(control, true)
+            end
+            for _, control in { row.old, row.arrow, row.change } do
+                Theme.SetVisible(control, false)
+            end
+            return
+        end
+        Theme.SetText(row.old, stat.oldText or tostring(stat.old))
+        Theme.SetText(row.new, newText .. (stat.unit or ''))
+        local color = ChangeColor(stat)
+        Theme.SetColor(row.new, color)
+        local tag = stat.pct or ''
+        if tag == '' and stat.old and stat.new then
+            if stat.old ~= 0 then
+                -- One decimal at most: the engine's numbers are single floats (4.3 is 4.3000001907349).
+                local share = math.floor((stat.new - stat.old) * 1000 / math.abs(stat.old) + 0.5) / 10
+                local digits = share == math.floor(share) and '%d' or '%.1f'
+                tag = share ~= 0 and ((share > 0 and '+' or '') .. string.format(digits, share) .. '%') or ''
+            elseif stat.new > 0 then
+                tag = 'new'
+            end
+        end
+        if tag == '' then
+            tag = (stat.dir == 1 and 'up') or (stat.dir == -1 and 'down') or (stat.dir == nil and 'mixed') or ''
+        end
+        row.change:SetTag(tag, color)
         for _, control in { row.label, row.old, row.arrow, row.new } do
             Theme.SetVisible(control, true)
         end
         Theme.SetVisible(row.change, tag ~= '')
     end
     local function HideStatPieces(row)
-        for _, control in { row.label, row.old, row.arrow, row.new, row.change } do
+        for _, control in { row.label, row.old, row.arrow, row.new, row.change, row.note } do
             Theme.SetVisible(control, false)
         end
     end
@@ -866,7 +1004,7 @@ function TextView(parent)
             head.kind = Theme.Cell(head.back, 12, C.muted)
             head.kind.Left:Set(head.name.Left)
             head.kind.Top:Set(function() return head.back.Top() + Scale(38) end)
-            head.button = Theme.Button(head.back, 'Preview in game', function()
+            head.button = Theme.Button(head.back, T('Preview in game'), function()
                 if head.line and view.onAction then
                     view.onAction('preview', head.line.head)
                 end
@@ -896,6 +1034,8 @@ function TextView(parent)
             head.shownIcon = data.icon
             head.icon:SetTexture(data.icon)
         end
+        Theme.SetVisible(head.frame, data.icon ~= nil)
+        head.name.Left:Set(function() return (data.icon and head.frame.Right() or head.back.Left()) + Scale(14) end)
         Theme.SetText(head.name, data.name or '')
         Theme.SetText(head.kind, data.kind or '')
         head.accent:SetSolidColor(data.color or C.accent)
@@ -1388,19 +1528,15 @@ function Movable(panel, opts)
 end
 
 function Message(root, title, text)
-    local cover = Modal(root, 520, 190)
-    local panel = cover.panel
-    local head = Theme.Title(panel, title, 16, C.text)
-    LayoutHelpers.AtLeftTopIn(head, panel, 24, 20)
-    local body = Theme.Paragraph(panel, 13, C.muted)
-    body.Left:Set(function() return panel.Left() + Scale(24) end)
-    body.Right:Set(function() return panel.Right() - Scale(24) end)
-    body.Top:Set(function() return panel.Top() + Scale(60) end)
-    body.maxLines = 4 -- down to the button
-    body:SetText(text)
-    local ok = Theme.Button(panel, 'OK', function() cover:Destroy() end, 'primary', { width = 120 })
-    LayoutHelpers.AtRightIn(ok, panel, 24)
-    LayoutHelpers.AtBottomIn(ok, panel, 20)
+    -- ui.lua builds on this file, so it is looked up when a message opens
+    local UI = import('/scfa/modules/lua/ui/core/ui.lua')
+    local cover = UI.Dialog(root, { width = 520, height = 190, children = {
+        { 'title', text = title, size = 16, color = C.text, at = { left = 24, top = 20 } },
+        -- down to the button
+        { 'paragraph', text = text, size = 13, color = C.muted, maxLines = 4, at = { left = 24, right = 24, top = 60 } },
+        { 'button', label = T('OK'), kind = 'primary', width = 120, at = { right = 24, bottom = 20 },
+            onClick = function(dialog) dialog:Close() end },
+    } })
     return cover
 end
 
@@ -1689,7 +1825,7 @@ function SortTitle(header, label, title, left, right, sort, onChange)
     for _, name in { 'chevronUp', 'chevronDown' } do
         local arrow = Theme.Icon(header, name, 10, C.accent, 2.4)
         arrow.Left:Set(function()
-            return math.min(left() + label:GetStringAdvance(string.upper(title)) + Scale(4), right() - arrow.Width())
+            return math.min(left() + label:GetStringAdvance(Theme.Upper(T(title))) + Scale(4), right() - arrow.Width())
         end)
         LayoutHelpers.AtVerticalCenterIn(arrow, header)
         Theme.SetVisible(arrow, false)
@@ -1738,7 +1874,8 @@ function SortTitle(header, label, title, left, right, sort, onChange)
 end
 
 --- A list that has controls only for the rows on screen. columns: { {title, share, text(item), color}, ... };
---- onPick(item, double). A column with kind = 'player' draws a PlayerTag (flag, [clan], name) from text(item), which
+--- onPick(item, double). A title is in English (Mark) and shows in the player's language (lang.lua); sorting goes by
+--- the English. A column with kind = 'player' draws a PlayerTag (flag, [clan], name) from text(item), which
 --- then gives { login, country, clan, color } (or nil); the launcher's lists show players that way everywhere. A column
 --- with kind = 'badge' draws a Theme.Tag from text(item), which gives { text, color } (or nil for none).
 --- One text column can supply mapThumbnail(item), a map folder to preview beside the text of visible rows only.
@@ -1806,7 +1943,7 @@ function VirtualList(parent, columns, onPick, opts)
         local count = table.getn(columns)
         local least = {}
         for i = 1, count do
-            local advance = titles[i] and titles[i]:GetStringAdvance(string.upper(columns[i][1])) or 0
+            local advance = titles[i] and titles[i]:GetStringAdvance(Theme.Upper(T(columns[i][1]))) or 0
             least[i] = math.max(advance + Scale(i == mapColumn and 56 or 18), Scale(columns[i].least or 0))
         end
         local shown = count
@@ -1872,7 +2009,7 @@ function VirtualList(parent, columns, onPick, opts)
     for index, column in columns do
         local title = titles[index]
         LayoutHelpers.AtVerticalCenterIn(title, header)
-        title:SetText(string.upper(column[1]))
+        title:SetText(Theme.Upper(T(column[1])))
         if sortable and column.sort ~= false then
             table.insert(sortPaints, SortTitle(header, title, column[1], leftEdges[index],
                 rightEdges[index], list.sort, function()
@@ -1921,12 +2058,12 @@ function VirtualList(parent, columns, onPick, opts)
     local function MakeRow(index)
         local row = Theme.Rect(content, C.clear)
         row.rowColor = C.clear
+        local function CellDepth() return row.Depth() + 1 end
         row.Left:Set(content.Left)
         row.Right:Set(content.Right)
         row.Top:Set(function() return content.Top() + (index - 1) * Scale(rowHeight) end)
         LayoutHelpers.SetHeight(row, rowHeight)
         row.Width:Set(function() return row.Right() - row.Left() end)
-        local function CellDepth() return row.Depth() + 1 end
         row.cells = {}
         for c, column in columns do
             local cell

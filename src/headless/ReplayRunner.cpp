@@ -74,6 +74,7 @@
 #include "headless/ReplayFpuReport.h"
 #include "headless/ReplayEffectOps.h"
 #include "headless/ReplayKeyframes.h"
+#include "headless/ReplayMoments.h"
 #if SCFA_SERVER_MODE
 // The wire format and the remote client (src/remote), built only with SCFA_SERVER_MODE:
 // --wire-stats, --loopback and --command-check (docs/SWITCHES.md, "headless").
@@ -238,6 +239,8 @@ namespace scfa::headless
             record.collections,
             record.firstCollection
           );
+          break;
+        case moho::SSimLoadRecord::EKind::Take: // the game's display only (`/simspeedtrace`)
           break;
         }
       }
@@ -590,7 +593,7 @@ namespace scfa::headless
     );
 
     moho::SWldGameData gameData{};
-    if (auto loaded = LoadSessionScenario(*sessionInfo, gameData); !loaded) {
+    if (auto loaded = LoadSessionScenario(*sessionInfo, gameData, options.loader, options.stop); !loaded) {
       result.error = loaded.error();
       moho::ReleaseWldGameDataHandles(&gameData);
       return result;
@@ -1105,7 +1108,7 @@ namespace scfa::headless
     if (!options.tickTimesPath.empty()) {
       moho::SIM_BeatTimesStart();
     }
-    if (!options.loadTracePath.empty()) {
+    if (!options.loadTracePath.empty() || options.loadTraceOut != nullptr) {
       moho::SIM_LoadTraceStart();
     }
 
@@ -1119,6 +1122,16 @@ namespace scfa::headless
         options.label,
         options.keyframeIndex
       );
+    }
+
+    // The replay viewer's hidden process: the replay's key moments for the timeline, beside its keyframes.
+    std::unique_ptr<CReplayMoments> moments;
+    if (keyframes && options.keyframePrepare) {
+      moments = std::make_unique<CReplayMoments>();
+      if (!moments->Open(options.keyframeDir + "/moments.txt")) {
+        std::println("[{}] moments: cannot write {}/moments.txt", label, options.keyframeDir);
+        moments.reset();
+      }
     }
 
     if (keyframes) {
@@ -1190,6 +1203,10 @@ namespace scfa::headless
       const double elapsed = SecondsSince(playStart);
       if (elapsed > timeLimit) {
         result.timedOut = true;
+        break;
+      }
+      if (options.stop != nullptr && options.stop->load(std::memory_order_relaxed)) {
+        result.stopped = true;
         break;
       }
       if (simDriver->DiagDriverState() == moho::EDriverState::Failed) {
@@ -1353,6 +1370,9 @@ namespace scfa::headless
             }
           }
         }
+        if (moments) {
+          moments->OnPacket(*packet, syncState);
+        }
         const bool syncSaysEnded = InspectSync(*packet, syncState, options.syncKeysPath.empty() ? nullptr : &syncKeys);
         if (!result.gameEnded && syncSaysEnded) {
           result.gameEnded = true;
@@ -1462,6 +1482,9 @@ namespace scfa::headless
     moho::Sim::SetSyncObserver(nullptr);
 #endif
     result.playSeconds = SecondsSince(playStart);
+    if (moments) {
+      moments->Finish();
+    }
     if (liveLockstep) {
       LIVE_Finish();
     }
@@ -1527,7 +1550,9 @@ namespace scfa::headless
     if (!options.tickTimesPath.empty()) {
       WriteTickTimes(options.tickTimesPath, label, moho::SIM_BeatTimesTake());
     }
-    if (!options.loadTracePath.empty()) {
+    if (options.loadTraceOut != nullptr) {
+      *options.loadTraceOut = moho::SIM_LoadTraceTake();
+    } else if (!options.loadTracePath.empty()) {
       WriteLoadTrace(options.loadTracePath, label, moho::SIM_LoadTraceTake());
     }
     if (digestFile != nullptr) {

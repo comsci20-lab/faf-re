@@ -369,18 +369,6 @@ namespace scfa::gal
       effects::ShaderStage::Domain
     };
 
-    /** A path's last part in small letters: FAF's archives and the game's write an effect's name differently. */
-    [[nodiscard]] std::string LowerFileName(
-      const std::string_view path
-    )
-    {
-      std::string name(path.substr(path.find_last_of("/\\") + 1U));
-      std::transform(name.begin(), name.end(), name.begin(), [](const unsigned char letter) {
-        return static_cast<char>(std::tolower(letter));
-      });
-      return name;
-    }
-
     [[nodiscard]] VkImageAspectFlags AspectOf(
       const VkFormat format
     ) noexcept
@@ -478,7 +466,7 @@ namespace scfa::gal
     float lastViewport[4]{-1.0f, -1.0f, -1.0f, -1.0f};
     std::int32_t shadowCascadeParameter = -1; // scfa_ShadowCascades (ren_ShadowCascades)
     std::uint64_t shadowCascadeVersion = 0;
-    std::int32_t rayShadowParameter = -1; // scfa_RayShadows (ren_RayTracedShadows)
+    std::int32_t rayShadowParameter = -1; // scfa_RayShadows (ren_RayTracing)
     std::uint64_t rayShadowVersion = 0;
 
     std::uint64_t constantsVersion = 0;
@@ -851,7 +839,7 @@ namespace scfa::gal
     const bool before13 = mProperties.apiVersion < VK_API_VERSION_1_3;
     VkPhysicalDeviceVulkan13Features available13{};
     available13.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
-    // Added in our engine implementation (ren_RayTracedShadows): inline ray queries need these two, and
+    // Added in our engine implementation (ren_RayTracing): inline ray queries need these two, and
     // buffer device addresses.
     VkPhysicalDeviceRayQueryFeaturesKHR availableRayQuery{};
     availableRayQuery.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR;
@@ -919,7 +907,7 @@ namespace scfa::gal
       );
     }
     // A software rasterizer (llvmpipe, as in a virtual machine without 3D, issue #256) gets no ray
-    // queries below: ray-traced shadows would trace on the CPU that already rasterizes every pixel.
+    // queries below: the rays would be traced on the CPU that already rasterizes every pixel.
     const bool softwareDevice = mProperties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU;
     // A rasterizer state's depth bias clamp needs the feature; without it a pipeline's clamp must be 0
     // (CreatePipeline). Desktop GPUs have it, a phone's need not.
@@ -978,9 +966,9 @@ namespace scfa::gal
     mRayTracingHardware = !softwareDevice && hasExtension(VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME) &&
       hasExtension(VK_KHR_RAY_QUERY_EXTENSION_NAME) && availableAcceleration.accelerationStructure == VK_TRUE &&
       availableRayQuery.rayQuery == VK_TRUE;
-    mRayQuery = effects::RayTracedShadowsWanted() && mRayTracingHardware &&
+    mRayQuery = effects::RayTracingWanted() && mRayTracingHardware &&
       hasExtension(VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME) && available12.bufferDeviceAddress == VK_TRUE &&
-      // ren_RayAlphaShadows: the lookups index the alpha textures per hit (NonUniformResourceIndex).
+      // ren_RayAlphaMeshes: the ray code indexes the alpha textures per hit (NonUniformResourceIndex).
       available12.shaderSampledImageArrayNonUniformIndexing == VK_TRUE;
     if (mRayQuery) {
       extensions.push_back(VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME);
@@ -1028,9 +1016,9 @@ namespace scfa::gal
     }
     effects::gRayQueryShaders = mRayQuery;
     scfa::Logf(
-      mRayQuery                              ? "Vulkan: inline ray queries available"
-        : !effects::RayTracedShadowsWanted() ? "Vulkan: ray tracing off (ren_RayTracedShadows -1 at device creation)"
-                                             : "Vulkan: no inline ray queries; ray-traced shadows off"
+      mRayQuery                        ? "Vulkan: inline ray queries available"
+        : !effects::RayTracingWanted() ? "Vulkan: ray tracing off (ren_RayTracing -1 at device creation)"
+                                       : "Vulkan: no inline ray queries; ray tracing off"
     );
     Vk().vkGetDeviceQueue(mDevice, mQueueFamily, 0U, &mQueue);
 
@@ -1111,10 +1099,10 @@ namespace scfa::gal
       "DeviceVulkan.cpp", __LINE__, Vk().vkCreateDescriptorSetLayout(mDevice, &layout, nullptr, &mConstantLayout)
     );
 
-    // Added in our engine implementation (ren_RayTracedShadows): the ray-traced scene is set 2
+    // Added in our engine implementation (ren_RayTracing): the ray-traced scene is set 2
     // (RayTracingVulkan.cpp).
     if (mRayQuery) {
-      // Added in our engine implementation (ren_RayAlphaShadows): the alpha-tested pieces' resources
+      // Added in our engine implementation (ren_RayAlphaMeshes): the alpha-tested pieces' resources
       // (RayTracingVulkan.cpp WriteRaySet).
       VkSamplerCreateInfo sampler{};
       sampler.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
@@ -1785,7 +1773,7 @@ namespace scfa::gal
     DeviceContext* const context
   )
   {
-    // Added in our engine implementation (ren_RayTracedShadows): no ray queries on this device yet; a
+    // Added in our engine implementation (ren_RayTracing): no ray queries on this device yet; a
     // Direct3D 12 device made earlier in the session may have set it.
     effects::gRayQueryShaders = false;
     mCurThreadId = static_cast<int>(::GetCurrentThreadId());
@@ -2906,7 +2894,7 @@ namespace scfa::gal
         scfa::Warnf("Vulkan: the last run ended while the driver built the pipeline %s", line.c_str());
       }
     }
-    mListPrograms[LowerFileName(sourceName)] = program;
+    mListPrograms[ListedEffectName(sourceName)] = program;
     if (
       const char* const precompile = std::getenv(SCFA_ENV("SHADER_PRECOMPILE"));
       precompile != nullptr && precompile[0] == '1'
@@ -5032,7 +5020,7 @@ namespace scfa::gal
   {
     const VkFormat backBufferFormat = mSwapChains.empty() ? VK_FORMAT_UNDEFINED : mSwapChains.front().format;
     ListedPipeline listed;
-    listed.effect = LowerFileName(pass.program->Name());
+    listed.effect = ListedEffectName(pass.program->Name());
     const effects::CompiledEntry* const shaders[4] = {
       pass.vertexShader, pass.pixelShader, pass.hullShader, pass.domainShader
     };

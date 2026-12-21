@@ -7,8 +7,9 @@
 // HLSL for `ren_DynamicLights` (DynamicLights.cpp). `LightsCS` runs at half resolution: each sample rebuilds its
 // world position from the bound depth (`SceneDepth`, as AmbientOcclusionShader.h does) and its normal from the
 // neighbouring depths, sums the lights that reach it (a smooth falloff to the light's radius, softened by the angle
-// to the surface) and writes {light, camera distance}. `LightsCompositePS` blurs those samples with a depth-aware
-// 4x4 filter and outputs the light, which the composite's blend (GpuBlend::Brighten) turns into colour * (1 + light).
+// to the surface) and writes {light, camera distance}. `LightsOverPS` blurs those samples with a depth-aware 4x4 filter
+// and puts the light over a copy of the frame within the room left up to white; without a copy `LightsCompositePS`
+// outputs the light, which the composite's blend (GpuBlend::Brighten) turns into colour * (1 + light).
 
 namespace moho
 {
@@ -21,12 +22,13 @@ cbuffer LightConstants : register(b0)
     float4 ViewRect;   // origin and size of the view, in target pixels
     float4 BufferSize; // samples across and down, then their reciprocals
     float4 Eye;        // camera position, then the number of lights
-    float4 Params;     // the brightest a pixel gets (1 + this), a test light's radius at the view's centre (0: none), unused, unused
+    float4 Params;     // the brightest a pixel gets (1 + this), a test light's radius at the view's centre (0: none), the share of the room up to white a light may fill, white (LightsOverPS)
     float4 Lights[192]; // per light: position and radius; colour times intensity, unused
 };
 
 RWStructuredBuffer<float4> LightTerms : register(u0);
 StructuredBuffer<float4> LightInput : register(t0);
+Texture2D<float4> Frame : register(t4); // LightsOverPS: a copy of the frame so far
 #ifdef __spirv__
 [[vk::binding(10, 0)]]
 #endif
@@ -121,7 +123,7 @@ float4 LightsCompositeVS(uint vertexId : SV_VertexID) : SV_Position
     return float4(corner * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0);
 }
 
-float4 LightsCompositePS(float4 position : SV_Position) : SV_Target
+float3 CompositeLight(float4 position)
 {
     const int2 size = int2(BufferSize.xy);
     const float2 local = floor(position.xy) - ViewRect.xy;
@@ -144,10 +146,26 @@ float4 LightsCompositePS(float4 position : SV_Position) : SV_Target
             weight += w;
         }
     }
-    // The blend makes it colour * light + colour; the target clamps the output to 0..1, so the brightest
-    // a pixel gets is twice its colour.
-    const float3 light = min(total / weight, Params.x);
-    return float4(light, 1.0);
+    return min(total / weight, Params.x);
+}
+
+// The blend makes it colour * light + colour; the target clamps the output to 0..1, so the brightest a pixel gets is
+// twice its colour.
+float4 LightsCompositePS(float4 position : SV_Position) : SV_Target
+{
+    return float4(CompositeLight(position), 1.0);
+}
+
+// With a copy of the frame: the light on the pixel's own colour, filling the room between it and white smoothly and
+// never more than Params.z of it, so bright ground does not turn white under a flash and the effect stays visible.
+float4 LightsOverPS(float4 position : SV_Position) : SV_Target
+{
+    const float3 lit = Frame.Load(int3(position.xy, 0)).rgb;
+    const float3 added = lit * CompositeLight(position);
+    const float top = max(added.x, max(added.y, added.z));
+    const float room = Params.z * max(Params.w - max(lit.x, max(lit.y, lit.z)), 0.0);
+    const float fill = room * (1.0 - exp(-top / max(room, 0.001)));
+    return float4(lit + added * (fill / max(top, 0.0001)), 1.0);
 }
 )hlsl";
 } // namespace moho

@@ -47,6 +47,7 @@ namespace scfa::remote
       wire::SRosterEntry left = a.entries[i];
       left.ping = b.entries[i].ping;
       left.quiet = b.entries[i].quiet;
+      left.behind = b.entries[i].behind;
       if (!(left == b.entries[i])) {
         return false;
       }

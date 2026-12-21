@@ -573,6 +573,8 @@ void moho::SERVERROOM_End()
     return;
   }
   delete sLobbyTask; // unlinks itself from its task thread (CTask::~CTask)
+  // Issue #773: a lobby still open would keep pulling from the channel EndServerSession frees.
+  moho::LOBBY_EndServerSessionLobby();
   sForLauncher.clear();
   if (LuaPlus::LuaState* const state = USER_GetLuaState()) {
     state->GetGlobals().SetNil("ServerLobbySession");

@@ -19,8 +19,13 @@
 // Being behind alone says little (a far link's delay doesn't shrink when the game slows); falling further behind does:
 // a link more than kBehindSeconds behind that fell more than kGrowSeconds further behind over the window gets a limit
 // one step under the game's speed (one step a window at most). After kCalmWindows windows in a row in which it didn't
-// fall behind and was under kBehindSeconds, the limit rises a step, and goes once it reaches the requested speed. The
-// server runs at the lowest of the requested speed, each seat's machine limit (step 0) and these.
+// fall behind and was under kBehindSeconds, the limit rises halfway to the requested speed (a step at least), and goes
+// once it reaches it: a game held at -9 is back at full speed in five calm windows, not 27. The server runs at the
+// lowest of the requested speed, each seat's machine limit (step 0) and these.
+//
+// Issue #797 follow-up: a link that fell behind by the whole window confirmed nothing in it. It isn't slow but stalled
+// (a datagram it can't get through, a line that stopped), and slowing the game doesn't move it, so it takes no step
+// down and is said as stalled until it moves again. A link that confirms anything at all falls behind by less.
 
 namespace scfa::server
 {
@@ -32,12 +37,17 @@ namespace scfa::server
     double silentSeconds = 0.0; // since the server last heard the player's channel
   };
 
-  /** A seat's link limit that changed: the new one, or nothing when it went; how far behind the link was. */
+  /**
+   * A seat's link limit that changed: the new one, or nothing when it went; how far behind the link was. Or, with
+   * `stallChanged`, the link stalled (`stalled`) or moved again, its limit as it was.
+   */
   struct SLinkNews
   {
     std::int32_t uid = 0;
     std::optional<int> limit;
     double behindSeconds = 0.0;
+    bool stallChanged = false;
+    bool stalled = false;
   };
 
   class CLinkSpeedGovernor
@@ -46,7 +56,7 @@ namespace scfa::server
     static constexpr double kBehindSeconds = 2.0;
     static constexpr double kGrowSeconds = 0.5;
     static constexpr double kWindowSeconds = 10.0;
-    static constexpr int kCalmWindows = 3;
+    static constexpr int kCalmWindows = 2;
     static constexpr int kMinSpeed = -10;
     /**
      * A link heard from less recently than this isn't slow but silent (a crashed or cut-off client): a slow link still
@@ -90,9 +100,17 @@ namespace scfa::server
           continue;
         }
         const double grew = behind - link.windowBehind;
+        const double windowLength = now - link.windowAt;
         link.windowAt = now;
         link.windowBehind = behind;
-        if (behind > kBehindSeconds && grew > kGrowSeconds) {
+        const bool stalled = behind > kBehindSeconds && grew >= windowLength - kGrowSeconds;
+        if (stalled != link.stalled) {
+          link.stalled = stalled;
+          news.push_back(SLinkNews{seat.uid, link.limit, behind, true, stalled});
+        }
+        if (stalled) {
+          link.calmWindows = 0; // nothing to learn of its speed: it holds the game where it was
+        } else if (behind > kBehindSeconds && grew > kGrowSeconds) {
           link.calmWindows = 0;
           const int lowered = std::max(kMinSpeed, (link.limit ? std::min(*link.limit, speed) : speed) - 1);
           if (link.limit != lowered) {
@@ -102,10 +120,11 @@ namespace scfa::server
         } else if (grew <= kGrowSeconds / 2.0 && behind <= kBehindSeconds) {
           if (++link.calmWindows >= kCalmWindows && link.limit) {
             link.calmWindows = 0;
-            if (*link.limit + 1 >= asked) {
+            const int raised = *link.limit + std::max(1, (asked - *link.limit) / 2);
+            if (raised >= asked) {
               link.limit.reset();
             } else {
-              link.limit = *link.limit + 1;
+              link.limit = raised;
             }
             news.push_back(SLinkNews{seat.uid, link.limit, behind});
           }
@@ -128,6 +147,15 @@ namespace scfa::server
       return slowest;
     }
 
+    /** Whether the seat's link is stalled now (it confirmed nothing over its last window). */
+    [[nodiscard]] bool Stalled(
+      const std::int32_t uid
+    ) const
+    {
+      const auto found = mLinks.find(uid);
+      return found != mLinks.end() && found->second.stalled;
+    }
+
   private:
     struct SLink
     {
@@ -135,6 +163,7 @@ namespace scfa::server
       double windowAt = -1.0;
       double windowBehind = 0.0;
       int calmWindows = 0;
+      bool stalled = false;
     };
     std::map<std::int32_t, SLink> mLinks;
   };

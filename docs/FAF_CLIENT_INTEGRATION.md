@@ -53,5 +53,4 @@ Until FAF takes these, our own build of the client (which has the handoff) remai
 ## What stays the same at every stage
 
 - Only official signed releases are started from outside the game; test builds only on the rigs.
-- The refused launcher stays refused.
 - The original exe, and every featured mod a stage doesn't name, run as they do today.

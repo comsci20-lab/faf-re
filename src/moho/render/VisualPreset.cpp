@@ -11,39 +11,45 @@ namespace moho::render
 {
   namespace
   {
-    // The features the presets set, with the state key of Original and of Balanced. Enhanced leaves each at the
-    // default it registers for the running API. Balanced stays as close to the shipped look as it can and keeps only
-    // what makes that look cleaner without changing it (anti-aliasing, sharpening, 4x texture filtering, the half-size
-    // water reflection, shadows that stop at hills); it turns off what changes the look or costs the most: the colour
-    // grade, ambient occlusion, the wave simulation, the water's screen-space reflections, caustics and detail, the
-    // near shadow cascades, soft particles and the opt-in effects.
+    // The features the presets set, with the state key of Original, of Balanced and of High. Enhanced leaves each at
+    // the default it registers for the running API. High turns every addition on at its best look, short of the two
+    // costliest levels (the 4096 shadow map, every light of Ultra dynamic lights). Balanced stays as close to the
+    // shipped look as it can and keeps only what makes that look cleaner without changing it (anti-aliasing,
+    // sharpening, 4x texture filtering, the half-size water reflection, shadows that stop at hills); it turns off what
+    // changes the look or costs the most: the colour grade, ambient occlusion, the wave simulation, the water's
+    // screen-space reflections, caustics and detail, the near shadow cascades, soft particles and the opt-in effects.
     struct PresetChoice
     {
       std::string_view key;
       const char* original;
       const char* balanced;
+      const char* high;
     };
 
     constexpr PresetChoice kChoices[] = {
-      {"ambient_occlusion", "0", "0"},
-      {"water_sim", "0", "0"},
-      {"water_quality", "0", "1"},
-      {"water_reflections", "0", "0"},
-      {"water_caustics", "0", "0"},
-      {"water_detail", "0", "0"},
-      {"shadow_cascades", "0", "0"},
-      {"shadow_filtering", "off", "low"},
-      {"fxaa_on", "0", "1"},
-      {"sharpen_level", "0", "1"},
-      {"grade_on", "0", "0"},
-      {"texture_anisotropy", "0", "1"},
-      {"soft_particles", "off", "off"},
-      {"taa", "0", "0"},
-      {"atmosphere", "0", "0"},
-      {"bloom_wide_level", "0", "0"},
-      {"dynlights_quality", "off", "off"},
-      {"ray_water_optin", "0", "0"},
-      {"ray_bounce_optin", "0", "0"},
+      {"ambient_occlusion", "0", "0", "high"},
+      {"water_sim", "0", "0", "1"},
+      // Dormant when water_sim is off. Turning it on alone still gives the full effect on an older profile.
+      {"water_sim_foam", "1", "1", "1"},
+      {"water_sim_wakes", "1", "1", "1"},
+      {"water_quality", "0", "1", "3"},
+      {"water_reflections", "0", "0", "1"},
+      {"water_caustics", "0", "0", "3"},
+      {"water_detail", "0", "0", "1"},
+      {"modern_lighting", "0", "0", "1"},
+      {"shadow_cascades", "0", "0", "3"},
+      {"shadow_filtering", "off", "low", "high"},
+      {"fxaa_on", "0", "1", "0"},
+      {"sharpen_level", "0", "1", "2"},
+      {"grade_on", "0", "0", "1"},
+      {"texture_anisotropy", "0", "1", "3"},
+      {"soft_particles", "off", "off", "high"},
+      {"taa", "0", "0", "1"},
+      {"atmosphere", "0", "0", "1"},
+      {"bloom_wide_level", "0", "0", "1"},
+      {"dynlights_quality", "off", "off", "high"},
+      {"ray_water_optin", "0", "0", "1"},
+      {"ray_bounce_optin", "0", "0", "1"},
     };
 
     const PresetChoice* FindChoice(
@@ -70,6 +76,8 @@ namespace moho::render
       return "balanced";
     case VisualPreset::Enhanced:
       return "enhanced";
+    case VisualPreset::High:
+      return "high";
     default:
       return "custom";
     }
@@ -127,6 +135,8 @@ namespace moho::render
       return choice->original;
     case VisualPreset::Balanced:
       return choice->balanced;
+    case VisualPreset::High:
+      return choice->high;
     default:
       return nullptr;
     }
@@ -156,13 +166,16 @@ namespace moho::render
     const std::size_t count
   )
   {
-    constexpr VisualPreset kOrder[] = {VisualPreset::Enhanced, VisualPreset::Balanced, VisualPreset::Original};
+    constexpr VisualPreset kOrder[] = {
+      VisualPreset::Enhanced, VisualPreset::High, VisualPreset::Balanced, VisualPreset::Original
+    };
     for (const VisualPreset preset : kOrder) {
       bool all = true;
       for (std::size_t i = 0; i < count && all; ++i) {
         const PresetMatchEntry& entry = entries[i];
         const std::string& want = preset == VisualPreset::Original ? entry.original
           : preset == VisualPreset::Balanced                       ? entry.balanced
+          : preset == VisualPreset::High                           ? entry.high
                                                                    : entry.enhanced;
         all = entry.held == want;
       }

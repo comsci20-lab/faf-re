@@ -102,6 +102,15 @@ namespace scfa::remote::client
     }
     /** The roster's clients, those it dropped (disconnected) included. */
     [[nodiscard]] std::size_t RosterCount() const noexcept;
+    /** Issue #797: chat lines for a client out of the game, not sent. */
+    void NoteChatToGone() noexcept
+    {
+      ++mChatToGone;
+    }
+    [[nodiscard]] std::uint64_t ChatToGone() const noexcept
+    {
+      return mChatToGone;
+    }
     /** The sim rate the server's frames carry (WP11.5): from now on `GetSimRate` answers it. */
     void SetServerSimRate(
       int rate
@@ -176,6 +185,7 @@ namespace scfa::remote::client
     int mServerSimRate = 0;
     int mLocalIndex = -1;
     float mServerQuietMs = 0.0f;                         // on the game's thread, as the roster
+    std::uint64_t mChatToGone = 0;
     std::vector<std::unique_ptr<CRosterClient>> mRoster; // by client index; null where none
   };
 

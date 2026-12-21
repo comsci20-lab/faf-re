@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
+#include <atomic>
 #include <expected>
 #include <initializer_list>
 #include <string>
@@ -12,6 +13,7 @@
 namespace moho
 {
   class CWldMap;
+  class CWldSessionLoaderImpl;
   class RRuleGameRules;
   class STIMap;
   struct SSyncData;
@@ -27,10 +29,16 @@ namespace scfa::headless
 {
   /**
    * `WLD_DoPreload`, `WLD_DoLoading`: the session loader builds rules, session Lua state and map on
-   * its worker thread. The error if the map doesn't load.
+   * its worker thread. The error if the map doesn't load. `loader`: one of the caller's own instead of the game's (the
+   * game's sim-speed probe, which runs while the lobby uses the game's); `stop`: when it reads true, the wait ends with
+   * an error.
    */
-  [[nodiscard]] std::expected<void, std::string>
-  LoadSessionScenario(moho::SWldSessionInfo& sessionInfo, moho::SWldGameData& gameData);
+  [[nodiscard]] std::expected<void, std::string> LoadSessionScenario(
+    moho::SWldSessionInfo& sessionInfo,
+    moho::SWldGameData& gameData,
+    moho::CWldSessionLoaderImpl* loader = nullptr,
+    const std::atomic<bool>* stop = nullptr
+  );
 
   /**
    * The launch info, completed as `WLD_DoLoading` completes it from the world session. Returns the

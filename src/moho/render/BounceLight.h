@@ -6,7 +6,7 @@
 //
 // Added in our engine implementation (`ren_RayBounce`): one bounce of diffuse light by ray (BounceLightShader.h).
 // Grass, sunlit cliffs and buildings light what stands next to them in their own colour. Needs the ray-traced scene
-// (ren_RayTracedShadows) on Direct3D 12 or Vulkan with ray queries; off by default.
+// (ren_RayTracing) on Direct3D 12 or Vulkan with ray queries; off by default.
 
 #include <cstdint>
 
@@ -33,7 +33,7 @@ namespace moho
 
     /**
      * `ren_RayBounce` is on, the device traces rays, the programs built, and the ray-traced scene was published this
-     * frame (ren_RayTracedShadows).
+     * frame (ren_RayTracing).
      */
     [[nodiscard]] bool IsActive();
 

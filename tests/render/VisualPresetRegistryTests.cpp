@@ -34,7 +34,7 @@ namespace
       const std::string key(VisualPresetFeatureKey(i));
       const moho::render::Feature* const feature = FindFeature(key);
       ASSERT_NE(feature, nullptr) << key;
-      for (const VisualPreset preset : {VisualPreset::Original, VisualPreset::Balanced}) {
+      for (const VisualPreset preset : {VisualPreset::Original, VisualPreset::Balanced, VisualPreset::High}) {
         const char* const want = PresetStateKey(key, preset);
         ASSERT_NE(want, nullptr) << key;
         bool found = false;
@@ -106,6 +106,39 @@ namespace
           found = found || state.key == low;
         }
         EXPECT_TRUE(found) << key << " has no state " << low;
+      }
+    }
+  }
+
+  TEST(
+    VisualPresetRegistry,
+    FoamAndWakesFollowWaterSimulationAndKeepTheOldLook
+  )
+  {
+    const auto* const sim = FindFeature("water_sim");
+    ASSERT_NE(sim, nullptr);
+    const auto* const foam = FindFeature("water_sim_foam");
+    const auto* const wakes = FindFeature("water_sim_wakes");
+    ASSERT_NE(foam, nullptr);
+    ASSERT_NE(wakes, nullptr);
+    EXPECT_EQ(foam->after, sim->key);
+    EXPECT_EQ(wakes->after, foam->key);
+    EXPECT_EQ(foam->console, "ren_WaterSimShowFoam");
+    EXPECT_EQ(wakes->console, "ren_WaterSimHullWaves");
+    for (const auto* feature : {foam, wakes}) {
+      ASSERT_TRUE(feature->numericKeys);
+      ASSERT_EQ(feature->states.size(), 2U);
+      EXPECT_EQ(feature->states[0].key, "1");
+      EXPECT_EQ(feature->states[0].value, "1");
+      EXPECT_EQ(feature->states[1].key, "0");
+      EXPECT_EQ(feature->states[1].value, "0");
+      for (const auto api : {Api::D3D9, Api::D3D10, Api::D3D11, Api::D3D12, Api::Vulkan}) {
+        EXPECT_EQ(Supported(*feature, api), Supported(*sim, api));
+        if (Supported(*sim, api)) {
+          for (const auto preset : {VisualPreset::Original, VisualPreset::Balanced, VisualPreset::Enhanced}) {
+            EXPECT_EQ(FeaturePresetLevel(*feature, api, preset), 0) << feature->key;
+          }
+        }
       }
     }
   }

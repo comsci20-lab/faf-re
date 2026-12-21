@@ -7,7 +7,7 @@
 
 #include <SDL3/SDL_power.h>
 
-#if SCFA_PLATFORM_ANDROID // its game modes
+#if SCFA_PLATFORM_ANDROID // game modes and thermal status
 #include <chrono>
 
 #include "platform/posix/AndroidActivity.h"
@@ -51,6 +51,17 @@ namespace platform::power
       }
     }
     return mode == kBatterySaver;
+  }
+
+  int ThermalStatus() noexcept
+  {
+    jint status = -1;
+    const bool read = android::CallActivity(
+      "thermalStatus", "()I", [&status](JNIEnv* const env, const jobject activity, const jmethodID method) {
+      status = env->CallIntMethod(activity, method);
+    }
+    );
+    return read ? status : -1;
   }
 #endif
 } // namespace platform::power

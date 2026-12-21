@@ -2850,8 +2850,10 @@ namespace scfa::gal
 
   std::uint32_t DeviceD3D11::GetGpuDrivenFeatures() const
   {
-    // CopyVertexBufferRegion is CopySubresourceRegion, on every feature level.
-    return (mGpuDriven != nullptr ? mGpuDriven->Features() : 0U) | kGpuFeatureBufferCopy;
+    // CopyVertexBufferRegion is CopySubresourceRegion, on every feature level. GetTexture2D decodes on a private
+    // WARP device under its own lock.
+    return (mGpuDriven != nullptr ? mGpuDriven->Features() : 0U) | kGpuFeatureBufferCopy |
+      kGpuFeatureThreadedImageDecode;
   }
 
   std::uint32_t DeviceD3D11::GetGpuDrivenVerified() const

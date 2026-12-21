@@ -185,7 +185,8 @@ namespace moho
   inline void DrawBeamParticle(
     int,
     float,
-    bool
+    bool,
+    const GeomCamera3*
   )
   {}
   inline float efx_ParticleWaterSurface = 0;

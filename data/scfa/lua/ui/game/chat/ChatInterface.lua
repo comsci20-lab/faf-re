@@ -88,10 +88,33 @@ do
             win.Right:Set(left + width)
             win.Bottom:Set(top + height)
         else
-            win.Left:Set(LayoutHelpers.ScaleNumber(kRect.Left))
-            win.Top:Set(LayoutHelpers.ScaleNumber(kRect.Top))
-            win.Right:Set(LayoutHelpers.ScaleNumber(kRect.Right))
-            win.Bottom:Set(LayoutHelpers.ScaleNumber(kRect.Bottom))
+            -- the design's place at any UI scale: its bottom 6 design pixels over the unit view's top (the panel stands
+            -- on the screen's bottom edge, so a fixed place from the top runs into it at larger scales), its height kept
+            -- while there is room, its top under the minimap where the minimap is shown over its column. Numbers, so the
+            -- frame drawn for the window's size fits it; Wanted is asked again each frame it shows (AutoPlace below).
+            local unitView = import('/lua/ui/game/unitview.lua').controls
+            local minimap = import('/lua/ui/game/minimap.lua').controls
+            local height = LayoutHelpers.ScaleNumber(kRect.Bottom - kRect.Top)
+            local left, right = LayoutHelpers.ScaleNumber(kRect.Left), LayoutHelpers.ScaleNumber(kRect.Right)
+            win._scfaWanted = function()
+                local below = unitView and unitView.bg
+                if not below or IsDestroyed(below) then
+                    return LayoutHelpers.ScaleNumber(kRect.Top), LayoutHelpers.ScaleNumber(kRect.Bottom)
+                end
+                local bottom = below.Top() - math.floor(6 * px())
+                local top = math.max(parent.Top() + LayoutHelpers.ScaleNumber(100), bottom - height)
+                local map = minimap and minimap.displayGroup
+                if map and not IsDestroyed(map) and not map:IsHidden() and map.Left() < right and map.Right() > left and
+                    map.Bottom() < bottom then
+                    top = math.max(top, map.Bottom() + math.floor(6 * px()))
+                end
+                return top, bottom
+            end
+            local top, bottom = win._scfaWanted()
+            win.Left:Set(left)
+            win.Right:Set(right)
+            win.Top:Set(top)
+            win.Bottom:Set(bottom)
         end
 
         for _, key in { 'tl', 'tr', 'tm', 'ml', 'm', 'mr', 'bl', 'bm', 'br' } do
@@ -285,8 +308,49 @@ do
         lines:OnResizeFinished()
         local fafResizeSet = win.OnResizeSet
         win.OnResizeSet = function(self)
+            self._scfaWanted = nil -- the player's own size and place from now on
             fafResizeSet(self)
             Build()
+        end
+        local fafMoveSet = win.OnMoveSet
+        win.OnMoveSet = function(self)
+            self._scfaWanted = nil
+            fafMoveSet(self)
+        end
+        -- The design's place again when it changed (the UI scale, the minimap shown or hidden), drawn for the new size.
+        local function AutoPlace()
+            if not win._scfaWanted then
+                return
+            end
+            local top, bottom = win._scfaWanted()
+            if top ~= win.Top() or bottom ~= win.Bottom() then
+                local resized = bottom - top ~= win.Bottom() - win.Top()
+                win.Top:Set(top)
+                win.Bottom:Set(bottom)
+                -- the parts are pinned to the window's corner: a move needs nothing more, a new height new drawings
+                if resized then
+                    Build()
+                    lines:OnResizeFinished()
+                end
+            end
+        end
+        -- asked every frame, also while the window is closed: the lines shown then (the feed) stand in its place, and the
+        -- window is often made before the unit view has its place
+        if win._scfaWanted then
+            local ticker = import('/lua/maui/group.lua').Group(GetFrame(0))
+            ticker:DisableHitTest()
+            ticker.Left:Set(0)
+            ticker.Top:Set(0)
+            ticker.Width:Set(0)
+            ticker.Height:Set(0)
+            ticker:SetNeedsFrameUpdate(true)
+            ticker.OnFrame = function(self)
+                if IsDestroyed(win) or not win._scfaWanted then
+                    self:Destroy()
+                    return
+                end
+                AutoPlace()
+            end
         end
 
         -- As the game always did: the window closes the fade time after it opened or the last line was sent or typed,

@@ -7,33 +7,36 @@
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local Group = import('/lua/maui/group.lua').Group
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
+local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
+local T = Lang.T
+local Mark = Lang.Mark
 local Kit = import('/scfa/modules/lua/ui/launcher/kit.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
 
-local kSections = { { 'play', 'Play and talk' }, { 'watch', 'Watch' } }
+local kSections = { { 'play', Mark('Play and talk') }, { 'watch', Mark('Watch') } }
 
 -- { id, icon, name, what it is for, address, section }
 local kLinks = {
-    { 'website', 'globe', 'FAForever', 'The first address to give a new player: what FAF is and how to start.',
+    { 'website', 'globe', 'FAForever', Mark('The first address to give a new player: what FAF is and how to start.'),
         'https://www.faforever.com/', 'play' },
-    { 'discord', 'chat', 'Discord', 'FAF\'s Discord server: talk, find games, ask for help.',
+    { 'discord', 'chat', 'Discord', Mark('FAF\'s Discord server: talk, find games, ask for help.'),
         'https://discord.gg/fQxrjwru6E', 'play' },
-    { 'wiki', 'book', 'Wiki', 'Guides, the game\'s mechanics and FAF\'s own pages.', 'https://wiki.faforever.com/',
+    { 'wiki', 'book', 'Wiki', Mark('Guides, the game\'s mechanics and FAF\'s own pages.'), 'https://wiki.faforever.com/',
         'play' },
-    { 'forum', 'news', 'Forum', 'Announcements, balance talk, bug reports and the rest.', 'https://forum.faforever.com/',
+    { 'forum', 'news', 'Forum', Mark('Announcements, balance talk, bug reports and the rest.'), 'https://forum.faforever.com/',
         'play' },
-    { 'tournaments', 'trophy', 'Tournaments', 'FAF\'s tournament site: brackets, sign-ups and results.',
+    { 'tournaments', 'trophy', Mark('Tournaments'), Mark('FAF\'s tournament site: brackets, sign-ups and results.'),
         'https://tournaments.faforever.com/', 'play' },
-    { 'daily', 'calendar', 'FAF Daily', 'A short daily digest of what happened on FAF.', 'https://daily.faforever.com/',
+    { 'daily', 'calendar', 'FAF Daily', Mark('A short daily digest of what happened on FAF.'), 'https://daily.faforever.com/',
         'play' },
-    { 'rules', 'shield', 'Rules', 'FAF\'s rules of conduct, and what happens when they are broken.',
+    { 'rules', 'shield', Mark('Rules'), Mark('FAF\'s rules of conduct, and what happens when they are broken.'),
         'https://www.faforever.com/rules', 'play' },
-    { 'support', 'star', 'Support FAF', 'FAF runs on donations: servers, the vault and the rest.',
+    { 'support', 'star', Mark('Support FAF'), Mark('FAF runs on donations: servers, the vault and the rest.'),
         'https://www.patreon.com/faf', 'play' },
-    { 'twitch', 'tv', 'Twitch', 'FAF\'s own channel: casts of tournaments and big games.', 'https://www.twitch.tv/faflive',
+    { 'twitch', 'tv', 'Twitch', Mark('FAF\'s own channel: casts of tournaments and big games.'), 'https://www.twitch.tv/faflive',
         'watch' },
-    { 'youtube', 'play', 'YouTube', 'FAF\'s channel: casts, guides and trailers.',
+    { 'youtube', 'play', 'YouTube', Mark('FAF\'s channel: casts, guides and trailers.'),
         'https://www.youtube.com/c/ForgedAllianceForever', 'watch' },
 }
 
@@ -77,7 +80,7 @@ local function Card(view, parent, link)
     card.name.Left:Set(function() return plate.Right() + Scale(low and 10 or 16) end)
     card.name.Right:Set(function() return card.Right() - Scale(low and 8 or 16) end)
     LayoutHelpers.AtTopIn(card.name, card, 10)
-    card.name:SetText(link[3])
+    card.name:SetText(T(link[3]))
     card.host = Theme.Cell(card, 11, C.subtle)
     card.host.Left:Set(card.name.Left)
     card.host:SetText(Host(link[5]))
@@ -91,10 +94,10 @@ local function Card(view, parent, link)
         card.hint.Left:Set(card.name.Left)
         card.hint.Right:Set(function() return card.Right() - Scale(16) end)
         card.hint.Top:Set(function() return card.name.Bottom() + Scale(4) end)
-        card.hint:SetText(link[4])
+        card.hint:SetText(T(link[4]))
         card.host.Right:Set(function() return card.open.Left() - Scale(8) end)
         card.host.Top:Set(function() return card.hint.Bottom() + Scale(4) end)
-        card.tag = Theme.Tag(card, 'Official', C.accent)
+        card.tag = Theme.Tag(card, T('Official'), C.accent)
         -- On the address's line, right: the name and its line above keep the card's width.
         card.tag.Right:Set(function() return card.Right() - Scale(16) end)
         LayoutHelpers.AtVerticalCenterIn(card.tag, card.host)
@@ -130,11 +133,11 @@ function Build(launcher, page)
     divider.Left:Set(page.Left)
     divider.Right:Set(page.Right)
     if low then
-        divider.Top:Set(page.Top) -- the strip over the page has its line and says "Links"
+        divider.Top:Set(page.Top) -- the strip over the page has its line and says T("Links")
     else
-        local title = Theme.Title(page, 'Links', 24)
+        local title = Theme.Title(page, T('Links'), 24)
         LayoutHelpers.AtLeftTopIn(title, page, 0, 6)
-        local intro = Theme.Text(page, 'Sites FAF runs. Each opens in your browser; the address under it says where.', 13,
+        local intro = Theme.Text(page, T('Sites FAF runs. Each opens in your browser; the address under it says where.'), 13,
             C.muted)
         intro.Left:Set(function() return title.Right() + Scale(40) end)
         LayoutHelpers.AtVerticalCenterIn(intro, title)
@@ -168,7 +171,7 @@ function Build(launcher, page)
     local above = divider
     for _, section in kSections do
         local key = section[1]
-        local heading = Kit.Heading(page, section[2])
+        local heading = Kit.Heading(page, T(section[2]))
         heading.Left:Set(page.Left)
         local headingAbove = above
         heading.Top:Set(function() return headingAbove.Bottom() + Scale(over) end)
@@ -214,7 +217,7 @@ function Build(launcher, page)
     function view:Open(link)
         LOG('LAUNCHER: links: opening ' .. link[5])
         OpenURL(link[5])
-        Theme.SetText(self.status, 'Opened ' .. Host(link[5]) .. ' in your browser.')
+        Theme.SetText(self.status, T('Opened %s in your browser.', Host(link[5])))
     end
 
     function view:Refresh()

@@ -7,6 +7,7 @@ on:
     branches: [master]
     paths: &paths
       - "tools/simspeed/**"
+      - "data/scfa/maps/scfa_probe/**"
       - "tools/replay-parity/replayfile.py"
       - ".github/workflows/simspeed.yml"
   pull_request:

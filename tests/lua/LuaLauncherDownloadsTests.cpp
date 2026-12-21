@@ -21,12 +21,14 @@ namespace
       std::ifstream in(path, std::ios::binary);
       ASSERT_TRUE(in.good()) << path;
       const std::string source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+      LoadLauncherLang();
       Run(
         R"(
         function LOG() end
         function import(path)
+          if path == '/scfa/modules/lua/ui/launcher/lang.lua' then return launcherLang end
           if path == '/scfa/modules/lua/ui/launcher/theme.lua' then
-            return { Colors = {}, Scale = function(n) return n end }
+            return { Colors = {}, Scale = function(n) return n end, Upper = launcherLang.Upper }
           end
           return {}
         end

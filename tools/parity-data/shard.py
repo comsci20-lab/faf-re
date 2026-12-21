@@ -69,6 +69,7 @@ PREFS_MOUNT_RE = re.compile(r"^MountDirectory\(SHGetFolderPath\('LOCAL_APPDATA'\
 GAME_PREFS = "PreGameData = {\n    CurrentMapDir = '/maps/%s',\n    IconReplacements = { }\n}\n"
 MATCHMAKER_PREFS = "PreGameData = {\n    IconReplacements = { }\n}\n"
 PROGRESS_S = 30  # seconds between progress blocks in the job log
+PROBE_RUNS = 3  # --load-trace: sim-speed probe runs before the replays (tools/simspeed/README.md)
 # headless --oracle-check's summary (src/headless/ReplayOracleCheck.cpp, Summary)
 ORACLE_RE = re.compile(r"\] oracle check: focus -?\d+, (\d+) beats, (\d+) entity-beats differ"
                        r"(?:; spatial oracle: (\d+) army-beats, (\d+) differ)?")
@@ -538,7 +539,54 @@ class Shard:
                 return self.queue.pop(n)
         return None
 
+    def probe(self):
+        """--load-trace: the sim-speed probe (tools/simspeed/mkprobe.py) played PROBE_RUNS times before the replays,
+        alone, so each job's CPU has a probe curve next to its replays' series (issue #779). Writes
+        <out>/probe/<n>.lt and .log and <out>/probe/cpu.txt."""
+        # The CI pack has no stock map files: FAF serves Hanna Oasis as a vault map, the same .scmap and save. The probe's
+        # scenario loads them from /maps/scmp_028, so a downloaded copy goes into the probe's vault under that name.
+        in_pack = find_folder(self.retail_maps, "SCMP_028")
+        stock = in_pack or self.map_folder("scmp_028")
+        out = os.path.abspath(os.path.join(self.args.out, "probe"))  # headless runs in `work`
+        work = os.path.join(self.args.work, "probe")
+        os.makedirs(out, exist_ok=True)
+        os.makedirs(os.path.join(work, "prefs"), exist_ok=True)
+        mkprobe = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "simspeed", "mkprobe.py")
+        scfa = os.path.join(work, "probe.scfareplay")
+        subprocess.run([sys.executable, mkprobe, scfa, "--vault", os.path.join(work, "vault"), "--stock", stock],
+                       check=True, stdout=subprocess.DEVNULL)
+        if not in_pack:
+            link_tree(stock, os.path.join(work, "vault", "maps", "scmp_028"))
+        with open(os.path.join(work, "prefs", "Game.prefs"), "w", encoding="utf-8", newline="\n") as f:
+            f.write(GAME_PREFS % "simprobe")
+        init = os.path.join(self.args.pack, "bin", "init_probe.lua")
+        text = VAULT_LINE_RE.sub(lambda m: "custom_vault_path = '%s'" % os.path.join(work, "vault").replace("\\", "/"),
+                                 self.init_text, count=1)
+        text = PREFS_MOUNT_RE.sub(lambda m: "MountDirectory('%s', '/preferences')"
+                                  % os.path.join(work, "prefs").replace("\\", "/"), text, count=1)
+        with open(init, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+        with open(os.path.join(out, "cpu.txt"), "w", encoding="utf-8") as f:
+            f.write("%s\n" % cpu_model())
+        env = dict(os.environ, SCFA_LUAGC_TIMING="1")
+        for n in range(1, PROBE_RUNS + 1):
+            base = os.path.join(out, str(n))
+            cmd = [self.args.headless, "--replay", scfa, "/init", init, "/nobugreport", "/nosound", "/log", base + ".log",
+                   "--label", "probe%d" % n, "--timeout", "10", "/simworkers", str(self.args.simworkers),
+                   "--load-trace", base + ".lt"]
+            t0 = time.time()
+            with open(base + ".out", "wb") as f:
+                rc = subprocess.run(cmd, cwd=work, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                    env=env).returncode
+            print("probe %d: exit %d in %.0f s" % (n, rc, time.time() - t0), flush=True)
+        os.remove(init)
+
     def run(self):
+        if self.args.perf and self.args.load_trace:
+            try:
+                self.probe()
+            except Exception as exc:  # the probe is extra: a failure never costs the replays
+                print("probe: %s: %s" % (type(exc).__name__, exc), flush=True)
         while self.queue or self.running:
             while len(self.running) < self.args.slots and self.queue:
                 item = self.next_fitting()

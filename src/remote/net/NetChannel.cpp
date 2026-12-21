@@ -681,6 +681,60 @@ namespace scfa::remote::net
     mStats.rttLatestUs = adjustedUs;
     ++mStats.rttSamples;
     mStats.rtoUs = Rto();
+    if (mConfig.congestionControl && mConfig.congestionDelayTargetUs != 0) {
+      mBasePeriodMinUs = mBasePeriodMinUs == 0 ? adjustedUs : std::min(mBasePeriodMinUs, adjustedUs);
+      mDrainMinUs = mDrainMinUs == 0 ? adjustedUs : std::min(mDrainMinUs, adjustedUs);
+      mStats.rttBaseUs = mStats.rttBaseUs == 0 ? adjustedUs : std::min(mStats.rttBaseUs, adjustedUs);
+    }
+  }
+
+  std::uint64_t NetChannel::QueueTargetUs() const noexcept
+  {
+    return std::max(mConfig.congestionDelayTargetUs, mStats.rttBaseUs / 2);
+  }
+
+  bool NetChannel::QueueFull() const noexcept
+  {
+    return mConfig.congestionControl && mConfig.congestionDelayTargetUs != 0 && mStats.rttBaseUs != 0 &&
+      mStats.rttSmoothedUs >= mStats.rttBaseUs + QueueTargetUs();
+  }
+
+  void NetChannel::UpdateRttBase(
+    const std::uint64_t nowUs
+  )
+  {
+    constexpr std::uint64_t kBasePeriodUs = 10'000'000;
+    constexpr std::uint64_t kDrainLeastUs = 200'000;
+    if (mDrainUntilUs != 0) {
+      if (nowUs < mDrainUntilUs) {
+        return;
+      }
+      // The drain's least sample is the base now: the path's own round trip, also after it changed.
+      mDrainUntilUs = 0;
+      if (mDrainMinUs != 0) {
+        mStats.rttBaseUs = mDrainMinUs;
+      }
+      mBasePeriodStartUs = nowUs;
+      mBasePeriodMinUs = 0;
+      return;
+    }
+    if (mBasePeriodStartUs == 0) {
+      mBasePeriodStartUs = nowUs;
+      return;
+    }
+    if (nowUs - mBasePeriodStartUs < kBasePeriodUs || mStats.rttBaseUs == 0) {
+      return;
+    }
+    if (mBasePeriodMinUs != 0 && mBasePeriodMinUs <= mStats.rttBaseUs + QueueTargetUs()) {
+      // A round trip near the base this period: the queue drained by itself; the base follows that period's least.
+      mStats.rttBaseUs = mBasePeriodMinUs;
+      mBasePeriodStartUs = nowUs;
+      mBasePeriodMinUs = 0;
+      return;
+    }
+    mDrainUntilUs = nowUs + std::max(kDrainLeastUs, 2 * mStats.rttSmoothedUs);
+    mDrainMinUs = 0;
+    ++mStats.congestionDrains;
   }
 
   std::uint64_t NetChannel::Rto() const noexcept
@@ -754,6 +808,9 @@ namespace scfa::remote::net
 
     DetectLoss(nowUs);
     mSender.SetNow(nowUs);
+    if (mConfig.congestionControl && mConfig.congestionDelayTargetUs != 0) {
+      UpdateRttBase(nowUs);
+    }
     if (mConfig.reliableRepeats > 0 && mConfig.reliableRepeatHoldUs != 0) {
       // Repeats while losing: on for the hold after the start and after each loss, off on a clean link.
       if (mRepeatsUntilUs == 0 || mStats.datagramsLost != mLostSeen) {
@@ -762,7 +819,7 @@ namespace scfa::remote::net
       }
       UpdateRepeatLossLimit(nowUs);
       const bool active = nowUs < mRepeatsUntilUs && mStats.lossRecent >= mConfig.reliableRepeatMinLoss &&
-        nowUs >= mRepeatsStoppedUntilUs;
+        nowUs >= mRepeatsStoppedUntilUs && !QueueFull();
       if (active != mStats.reliableRepeatsActive) {
         mSender.SetRepeatsActive(active);
         if (active) {
@@ -783,15 +840,21 @@ namespace scfa::remote::net
         // Plan WP10.7: new reliable bytes only while what is in flight (sent, neither acked nor counted lost) is under
         // the window. Bytes acked past a hole are out of flight even though the acked prefix hasn't moved, so one loss
         // doesn't stall the stream until its resend arrives. Set before HasPending is asked.
-        const auto window = static_cast<std::uint64_t>(mCongestionBytes);
-        mSender.SetWindow(mSender.InFlight() + (window > mOutstanding ? window - mOutstanding : 0u));
+        const auto window = mDrainUntilUs != 0
+          ? static_cast<std::uint64_t>(mConfig.minWindowDatagrams) * mConfig.maxDatagramSize
+          : static_cast<std::uint64_t>(mCongestionBytes);
+        const std::uint64_t room = window > mOutstanding ? window - mOutstanding : 0u;
+        mSender.SetWindow(mSender.InFlight() + room);
+        if (mConfig.congestionDelayTargetUs != 0) {
+          mSender.SetRoom(room); // resends count against the window too, so a burst of losses isn't sent at once
+        }
       }
       const bool laneNew = std::any_of(mLaneOut.begin(), mLaneOut.end(), [](const LaneMessage& m) {
         return !m.sent;
       });
       const bool fresh = laneNew || !mUnreliableOut.empty() || mSender.HasPending();
       const bool repeatDue = (HasLaneRepeats() && nowUs - mLastLaneRepeatUs >= mConfig.redundantRepeatUs) ||
-        mSender.RepeatDue(nowUs) || (mConfig.timeoutCopyUs != 0 && mSender.CopyDue(nowUs));
+        mSender.RepeatDue(nowUs) || (mConfig.timeoutCopyUs != 0 && !QueueFull() && mSender.CopyDue(nowUs));
       if (!fresh && !(repeatDue && produced == 0)) {
         break;
       }
@@ -836,7 +899,7 @@ namespace scfa::remote::net
         }
       }
       // Issue #529: timeout copies due now ride in the room left too.
-      if (mConfig.timeoutCopyUs != 0 && budget > writer.Size()) {
+      if (mConfig.timeoutCopyUs != 0 && !QueueFull() && budget > writer.Size()) {
         mSender.WriteCopies(writer, budget - writer.Size(), reliable, nowUs);
       }
       if (payload.size() == dataStart) {
@@ -954,14 +1017,35 @@ namespace scfa::remote::net
       const double datagram = static_cast<double>(mConfig.maxDatagramSize);
       const double floor = static_cast<double>(mConfig.minWindowDatagrams) * datagram;
       const double ceiling = static_cast<double>(mConfig.maxReliableInFlight);
+      // congestionDelayTargetUs: the queue on the path decides growth and how much a loss costs.
+      const bool delayBound = mConfig.congestionDelayTargetUs != 0 && mStats.rttBaseUs != 0;
+      const std::uint64_t queueUs =
+        delayBound && mStats.rttSmoothedUs > mStats.rttBaseUs ? mStats.rttSmoothedUs - mStats.rttBaseUs : 0;
+      const std::uint64_t targetUs = delayBound ? QueueTargetUs() : 0;
       if (acked) {
         double bytes = 0.0;
         for (const StreamRange& range : sent.reliable) {
           bytes += static_cast<double>(range.end - range.begin);
         }
-        mCongestionBytes += mCongestionBytes < mSlowStartEnd ? bytes : datagram * bytes / mCongestionBytes;
+        // With the delay bound the window grows only while it was filled, so an idle stream doesn't save up a burst.
+        const bool filled = static_cast<double>(mOutstanding) + bytes >= mCongestionBytes / 2.0;
+        if (!delayBound) {
+          mCongestionBytes += mCongestionBytes < mSlowStartEnd ? bytes : datagram * bytes / mCongestionBytes;
+        } else if (queueUs < targetUs) {
+          mCongestionBytes += filled ? bytes : 0.0;
+        } else if (queueUs < 2 * targetUs) {
+          mCongestionBytes += filled ? datagram * bytes / mCongestionBytes : 0.0;
+        } else if (queueUs > 3 * targetUs && sent.sentUs > mLastCutUs) {
+          // To the share of the round trip that would leave twice the target: (base + 2 target) / smoothed.
+          const double share = static_cast<double>(mStats.rttBaseUs + 2 * targetUs) /
+            static_cast<double>(std::max<std::uint64_t>(mStats.rttSmoothedUs, 1));
+          mCongestionBytes *= std::clamp(share, 0.5, 0.95);
+          mLastCutUs = mLastElicitingSentUs;
+          ++mStats.congestionDelayCuts;
+        }
       } else if (sent.sentUs > mLastCutUs) {
-        mSlowStartEnd = std::max(mCongestionBytes / 2.0, floor);
+        const double keep = delayBound && queueUs < 2 * targetUs ? 0.85 : 0.5;
+        mSlowStartEnd = std::max(mCongestionBytes * keep, floor);
         mCongestionBytes = mSlowStartEnd;
         mLastCutUs = mLastElicitingSentUs;
         ++mStats.congestionCuts;

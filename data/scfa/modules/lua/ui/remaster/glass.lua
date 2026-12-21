@@ -48,6 +48,19 @@ function Argb(rgb, alpha)
     return string.format('%02x', math.floor(math.max(0, math.min(1, alpha or 1)) * 255 + 0.5)) .. rgb
 end
 
+--- Unhooks a text made in the skin's font (UIUtil.bodyFont and the others are lazy values) before it is destroyed:
+--- its font stops listening, so the next skin change doesn't reach a destroyed text (and stop there).
+function Detach(control)
+    local font = control._font
+    if type(font) == 'table' then
+        for _, var in { font._family, font._pointsize } do
+            if type(var) == 'table' then
+                var.OnDirty = nil
+            end
+        end
+    end
+end
+
 --- The parts for `panel` in faction `skin`'s light. `opts.wheel(event)` takes a mouse wheel turn that no area used.
 -- Every place that takes the mouse, newest last, kept weakly (tests read where a window's buttons are; Areas()).
 local areas = setmetatable({}, { __mode = 'v' })
@@ -134,6 +147,11 @@ function Canvas(panel, skin, opts)
     -- 'title': the game's own title face, which the design gives the title, the tabs and the buttons.
     local function Text(list, x, y, text, size, color, face, align, d)
         local font = face == 'title' and TitleFont or (face and UIUtil.titleFont or UIUtil.bodyFont)
+        -- the font's value, not the skin's lazy font: the canvas is drawn again on a look switch, and a linked text
+        -- that is gone would stop the next skin change half way
+        if type(font) ~= 'string' then
+            font = font()
+        end
         local t = UIUtil.CreateText(panel, text, size * kUnits, font)
         t:SetColor(color)
         t:DisableHitTest()
@@ -200,6 +218,7 @@ function Canvas(panel, skin, opts)
 
     local function Clear(list)
         for i = table.getn(list), 1, -1 do
+            Detach(list[i])
             list[i]:Destroy()
             table.remove(list, i)
         end

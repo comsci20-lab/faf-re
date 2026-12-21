@@ -46,8 +46,9 @@ namespace
           end,
         }
         ours = true
+        room = {}
         lobbyImports['/scfa/modules/lua/ui/room/roomview.lua'] = {
-          Wanted = function() return ours end, Create = function() end,
+          Wanted = function() return ours end, Create = function() end, Current = function() return room end,
         }
         GUI.chatEdit = { OnEscPressed = function(self, text) pressed = pressed .. 'leave? ' return true end }
         function Esc() return GUI.chatEdit:OnEscPressed('') end
@@ -74,6 +75,24 @@ namespace
   {
     Run("CreateUI(8) Open('shown') Open('hidden').shown = false Open('gone').destroyed = true Esc() Esc()");
     EXPECT_EQ(Str("return pressed"), "shown leave? ");
+  }
+
+  // The main menu over the room: Esc returns to the room after the dialogs on top, never through FAF's leaving.
+  TEST_F(
+    LuaLobbyEsc,
+    TheMainMenuOverTheRoomGoesBeforeLeaving
+  )
+  {
+    Run(R"(
+      CreateUI(8)
+      room.browser = { Escape = function() pressed = pressed .. 'menu ' room.browser = nil return true end }
+      dialogs = 1
+      Open('question')
+    )");
+    for (int press = 0; press < 4; ++press) {
+      EXPECT_TRUE(Bool("return Esc()"));
+    }
+    EXPECT_EQ(Str("return pressed"), "ours question menu leave? ");
   }
 
   TEST_F(

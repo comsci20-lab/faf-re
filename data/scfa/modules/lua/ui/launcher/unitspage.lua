@@ -10,6 +10,10 @@ local Group = import('/lua/maui/group.lua').Group
 local Bitmap = import('/lua/maui/bitmap.lua').Bitmap
 local UIUtil = import('/lua/ui/uiutil.lua')
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
+local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
+local T = Lang.T
+local Mark = Lang.Mark
+local Characters = Lang.Characters
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
@@ -21,14 +25,25 @@ local kFactions = {
     { 'UEF', 'UEF' }, { 'AEON', 'Aeon' }, { 'CYBRAN', 'Cybran' }, { 'SERAPHIM', 'Seraphim' }, { 'NOMADS', 'Nomads' },
 }
 local kTechs = {
-    { 'all', 'All' }, { 'T1', 'Tech 1' }, { 'T2', 'Tech 2' }, { 'T3', 'Tech 3' }, { 'T4', 'Experimental' },
-    { 'command', 'Command' },
+    { 'all', Mark('All') }, { 'T1', Mark('Tech 1') }, { 'T2', Mark('Tech 2') }, { 'T3', Mark('Tech 3') },
+    { 'T4', Mark('Experimental') }, { 'command', Mark('Command') },
 }
-local kTypes = { { 'all', 'All' }, { 'LAND', 'Land' }, { 'AIR', 'Air' }, { 'NAVAL', 'Naval' }, { 'BASE', 'Structures' } }
+local kTypes = { { 'all', Mark('All') }, { 'LAND', Mark('Land') }, { 'AIR', Mark('Air') }, { 'NAVAL', Mark('Naval') },
+    { 'BASE', Mark('Structures') } }
 local kTechOrder = { command = 0, T1 = 1, T2 = 2, T3 = 3, T4 = 4 }
 local kTypeOrder = { LAND = 1, AIR = 2, NAVAL = 3, BASE = 4 }
-local kTechNames = { T1 = 'Tech 1', T2 = 'Tech 2', T3 = 'Tech 3', T4 = 'Experimental', command = 'Command' }
-local kTypeNames = { LAND = 'Land', AIR = 'Air', NAVAL = 'Naval', BASE = 'Structure' }
+local kTechNames = { T1 = Mark('Tech 1'), T2 = Mark('Tech 2'), T3 = Mark('Tech 3'), T4 = Mark('Experimental'),
+    command = Mark('Command') }
+local kTypeNames = { LAND = Mark('Land'), AIR = Mark('Air'), NAVAL = Mark('Naval'), BASE = Mark('Structure') }
+
+-- Entries { key, English label } with the label in the player's language.
+local function Shown(entries)
+    local shown = {}
+    for i, entry in entries do
+        shown[i] = { entry[1], T(entry[2]) }
+    end
+    return shown
+end
 
 local function Number(value)
     if not value then
@@ -94,10 +109,10 @@ function Build(launcher, page)
         view.chosen = nil
         view:Filter()
     end)
-    local top = Widgets.Heading(page, 'Units', view.tabs)
+    local top = Widgets.Heading(page, T('Units'), view.tabs)
     local low = Theme.Low()
 
-    view.search = Theme.TextField(page, low and 160 or 260, low and 'Find a unit' or 'Find a unit by name or id', 'search', 40)
+    view.search = Theme.TextField(page, low and 160 or 260, low and T('Find a unit') or T('Find a unit by name or id'), 'search', 40)
     LayoutHelpers.AtLeftIn(view.search, page, 0)
     view.search.Top:Set(top)
     view.search:OnChange(function()
@@ -115,7 +130,7 @@ function Build(launcher, page)
         for _, entry in entries do
             local key = entry[1]
             -- About 8 units a letter at 13 px, and room around it.
-            local choice = Theme.Choice(page, entry[2], math.max(56, string.len(entry[2]) * 8 + 28), function()
+            local choice = Theme.Choice(page, entry[2], math.max(56, table.getn(Characters(entry[2])) * 8 + 28), function()
                 view[field] = key
                 if view.ResetScroll then
                     view:ResetScroll()
@@ -155,12 +170,12 @@ function Build(launcher, page)
     end
     view.techChoices, view.kindChoices, view.pickers = {}, {}, {}
     if low then
-        view.pickers[1] = ChoiceButton(kTechs, 'tech', 'All techs', view.search)
-        view.pickers[2] = ChoiceButton(kTypes, 'kind', 'All kinds', view.pickers[1])
+        view.pickers[1] = ChoiceButton(Shown(kTechs), 'tech', T('All techs'), view.search)
+        view.pickers[2] = ChoiceButton(Shown(kTypes), 'kind', T('All kinds'), view.pickers[1])
     else
-        view.techChoices = ChoiceRow(kTechs, 'tech', function() return view.search.Right() + Scale(20) end,
+        view.techChoices = ChoiceRow(Shown(kTechs), 'tech', function() return view.search.Right() + Scale(20) end,
             function() return view.search.Top() end)
-        view.kindChoices = ChoiceRow(kTypes, 'kind', function() return view.search.Right() + Scale(20) end,
+        view.kindChoices = ChoiceRow(Shown(kTypes), 'kind', function() return view.search.Right() + Scale(20) end,
             function() return view.techChoices[1].Bottom() + Scale(8) end)
     end
 
@@ -203,7 +218,7 @@ function Build(launcher, page)
         view.name.Right:Set(view.role.Right)
     end
     -- Over the background battle: the unit in 3D, live in the battle with the camera on it (launcher:WatchUnit).
-    view.view3d = Theme.Button(detail, low and '3D' or 'View in 3D', function()
+    view.view3d = Theme.Button(detail, low and '3D' or T('View in 3D'), function()
         local unit = view.chosen
         if unit and not launcher:WatchUnit(unit.id, unit.name) then
             LOG('LAUNCHER: units: no battle to show ' .. unit.id .. ' in')
@@ -217,12 +232,13 @@ function Build(launcher, page)
     end
 
     view.stats = {}
-    local labels = { 'Health', 'Shield', 'Vision', 'Speed', 'Mass', 'Energy', 'Build time', 'Damage / s' }
+    local labels = { T('Health'), T('Shield'), T('Vision'), T('Speed'), T('Mass'), T('Energy'), T('Build time'),
+        T('Damage / s') }
     local colors = { C.good, C.accent, C.text, C.text, C.gold, C.warn, C.text, C.bad }
     for i, label in labels do
         local column = math.mod(i - 1, 4)
         local line = math.floor((i - 1) / 4)
-        local key = Theme.Text(detail, string.upper(label), 10, C.subtle, true)
+        local key = Theme.Text(detail, Theme.Upper(label), 10, C.subtle, true)
         key.Left:Set(function()
             return detail.Left() + Scale(x) + math.floor((detail.Width() - Scale(2 * x)) * column / 4)
         end)
@@ -242,26 +258,26 @@ function Build(launcher, page)
     if low then
         view.abilities.maxLines = 1
     else
-        over = Theme.Caption(detail, 'Weapons', C.accent)
+        over = Theme.Caption(detail, T('Weapons'), C.accent)
         over.Left:Set(view.abilities.Left)
         over.Top:Set(function() return view.abilities.Bottom() + Scale(14) end)
     end
     view.weapons = Widgets.VirtualList(detail, {
-        { 'Weapon', 0.46, function(item) return item.name end },
-        { 'Damage', 0.18, function(item) return item.damage end, C.muted },
-        { 'Per s', 0.18, function(item) return item.dps end, C.bad },
-        { 'Range', 0.18, function(item) return item.range end, C.muted },
+        { Mark('Weapon'), 0.46, function(item) return item.name end },
+        { Mark('Damage'), 0.18, function(item) return item.damage end, C.muted },
+        { Mark('Per s'), 0.18, function(item) return item.dps end, C.bad },
+        { Mark('Range'), 0.18, function(item) return item.range end, C.muted },
     }, function(item) end, low and { sort = false, rowHeight = 24 } or nil)
     view.weapons.Left:Set(view.abilities.Left)
     view.weapons.Right:Set(view.abilities.Right)
     view.weapons.Top:Set(function() return over.Bottom() + Scale(low and 2 or 8) end)
     view.weapons.Bottom:Set(function() return detail.Bottom() - Scale(low and 22 or 40) end)
-    view.footnote = Theme.Text(detail, "* not in damage per second: an upgrade's weapon, overcharge or a defence",
+    view.footnote = Theme.Text(detail, T("* not in damage per second: an upgrade's weapon, overcharge or a defence"),
         low and 10 or 11, C.subtle)
     view.footnote.Left:Set(view.abilities.Left)
     view.footnote.Bottom:Set(function() return detail.Bottom() - Scale(low and 6 or 16) end)
     Theme.SizeFromEdges(view.weapons)
-    view.noWeapons = Theme.Text(detail, 'No weapons.', 12, C.subtle)
+    view.noWeapons = Theme.Text(detail, T('No weapons.'), 12, C.subtle)
     view.noWeapons.Left:Set(view.abilities.Left)
     view.noWeapons.Top:Set(function() return over.Bottom() + Scale(36) end)
 
@@ -475,11 +491,11 @@ function Build(launcher, page)
         Theme.SetVisible(self.loader, self.units == nil and not self.failure)
         local note = ''
         if self.failure then
-            note = 'The units didn\'t load: ' .. self.failure
+            note = T("The units didn't load: %s", self.failure)
         elseif not self.units then
-            note = 'Reading the units\' blueprints...  ' .. math.floor((self.progress or 0) * 100) .. '%'
+            note = T("Reading the units' blueprints...  %d%%", math.floor((self.progress or 0) * 100))
         elseif self.shown and table.getn(self.shown) == 0 then
-            note = 'No unit matches.'
+            note = T('No unit matches.')
         end
         self.note:SetText(note, self.failure and C.bad or C.subtle)
 
@@ -532,8 +548,8 @@ function Build(launcher, page)
         end
         Theme.SetText(self.name, unit and unit.name or '')
         Theme.SetText(self.role, unit and unit.role or '')
-        Theme.SetText(self.what, unit and ((kTechNames[unit.tech] or unit.tech) .. '  -  ' .. (kTypeNames[unit.kind] or
-            unit.kind) .. '  -  ' .. string.upper(unit.id)) or '')
+        Theme.SetText(self.what, unit and ((kTechNames[unit.tech] and T(kTechNames[unit.tech]) or unit.tech) .. '  -  ' ..
+            (kTypeNames[unit.kind] and T(kTypeNames[unit.kind]) or unit.kind) .. '  -  ' .. string.upper(unit.id)) or '')
         local facts = unit and self:Facts(unit)
         for i, value in self.stats do
             Theme.SetText(value, facts and facts.values[i] or '')

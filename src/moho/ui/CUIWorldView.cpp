@@ -281,7 +281,7 @@ namespace moho
       }
 
       const RUnitBlueprint* const unitBlueprint = iunit->GetBlueprint();
-      if (unitBlueprint->IsMobile()) {
+      if (unitBlueprint == nullptr || unitBlueprint->IsMobile()) { // null: a server game's unit the client can't name
         continue;
       }
 
@@ -374,7 +374,8 @@ namespace moho
       }
 
       IUnit* const iunit = GetIUnitBridge(unit);
-      if (iunit->IsDead() || iunit->DestroyQueued() || iunit->GetBlueprint()->IsMobile()) {
+      const RUnitBlueprint* const unitBlueprint = iunit->GetBlueprint(); // null as in DrawBuildDragAdjacencyHighlights
+      if (iunit->IsDead() || iunit->DestroyQueued() || unitBlueprint == nullptr || unitBlueprint->IsMobile()) {
         continue;
       }
 

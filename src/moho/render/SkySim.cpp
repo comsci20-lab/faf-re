@@ -33,7 +33,7 @@ namespace moho
   float ren_CloudsDensity = 12.0f;
   int ren_CloudsSteps = 48;
   int ren_CloudsHalf = 1;
-  float ren_CloudShadows = 0.45f;
+  float ren_CloudShadows = 0.0f;
 
   namespace
   {
@@ -81,7 +81,8 @@ namespace moho
     );
     TConVar<float> gTConVar_ren_CloudShadows(
       "ren_CloudShadows",
-      "ren_Clouds: how dark the clouds' shadows on the ground are, 0 (none) to 1 (0.45 the default).",
+      "ren_Clouds: how dark the clouds' shadows on the ground are, 0 (none, the default) to 1; Options > Video > Cloud "
+      "shadows sets 0.25 (Light) or 0.45 (Full).",
       &ren_CloudShadows
     );
     TConVar<float> gTConVar_ren_CloudsCoverage(

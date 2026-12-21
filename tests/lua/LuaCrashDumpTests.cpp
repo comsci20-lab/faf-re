@@ -85,6 +85,7 @@ TEST_F(
   EXPECT_NE(gDump.find("crash-dump-frames"), std::string::npos) << gDump;
   EXPECT_NE(gDump.find(" frame(s)"), std::string::npos) << gDump;
   EXPECT_NE(gDump.find(":3 (lineDefined=1"), std::string::npos) << gDump; // inner, at the dump() call
+  EXPECT_NE(gDump.find(" frame 0: [C] "), std::string::npos) << gDump;    // dump() itself, a C function
 }
 
 TEST(

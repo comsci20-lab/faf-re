@@ -3,9 +3,12 @@
 #include "moho/render/lights/LightEffectPatch.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstddef>
 #include <cstring>
+#include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace moho::lights
@@ -665,6 +668,57 @@ float3 DynLightTerrainFew(float3 worldPos, float3 normal)
     }
     return total;
 }
+
+float4 dynGround = float4(2.0, 0.7, 1.0, 0.0);   // x: a light's brightness on the ground's colour; y: the share of the room up to white it may fill; z: white (above 1 when the HDR pass maps the frame)
+
+// The lit ground with the lights over it: the light shines on the ground's own colour whatever the map's sun, and fills
+// the room between the lit colour and white smoothly, never more than dynGround.y of it, so bright ground does not turn
+// white under a flash and the effect's own particle stays visible over it.
+float3 DynLightsOver(float3 lit, float3 albedo, float3 light)
+{
+    float3 added = albedo * light * dynGround.x;
+    float top = max(added.x, max(added.y, added.z));
+    float room = dynGround.y * max(dynGround.z - max(lit.x, max(lit.y, lit.z)), 0.0);
+    float fill = room * (1.0 - exp(-top / max(room, 0.001)));
+    return lit + added * (fill / max(top, 0.0001));
+}
+
+// The map's light on the ground without the shadow: a composite that lights itself is divided by it to find the colour a
+// light shines on.
+float3 DynLightsGroundSun(float3 normal)
+{
+    float3 light = SunColor * saturate(dot(SunDirection, normal)) + SunAmbience;
+    return max(LightingMultiplier * light + ShadowFillColor * (1 - light), 0.05);
+}
+)HLSL";
+
+    // The light pass of a single-pass composite: the composite's own shader again where a light reaches, with the light
+    // over its result. NAME and CALL are filled in per composite shader.
+    constexpr const char* kTerrainOverCode = R"HLSL(
+float4 NAME( VS_OUTPUT inV ) : COLOR
+{
+    float3 normal = normalize(SampleScreen(NormalSampler, inV.mTexSS).xyz * 2 - 1);
+    float3 total = DynLightTerrain(inV.mTexWT.xzy, normal);
+    clip(max(total.x, max(total.y, total.z)) - 0.002);
+    float4 lit = CALL;
+    return float4(DynLightsOver(lit.rgb, lit.rgb / DynLightsGroundSun(normal), total), 0);
+}
+)HLSL";
+
+    constexpr const char* kTerrainOverPass = R"HLSL(
+    pass PDynLight
+    {
+        // FAF dynamic lights: the composite again with the light over it, colour only (the alpha channel carries the
+        // specular/glow mask)
+        AlphaBlendEnable = false;
+        ColorWriteEnable = 0x07;
+        ZEnable = true;
+        ZFunc = LessEqual;
+        ZWriteEnable = false;
+
+        VertexShader = compile vs_1_1 TerrainVS(true);
+        PixelShader = compile ps_3_0 NAME();
+    }
 )HLSL";
 
     constexpr const char* kTerrainPassCode = R"HLSL(
@@ -1367,24 +1421,23 @@ float4 TerrainLightsPS( VS_OUTPUT inV ) : COLOR
       return result;
     }
 
-    // CalculateLighting: the decal and splat shaders light through it, so the lights go into its sun term
+    // CalculateLighting: the decal and splat shaders and the classic composites light through it, so the lights go over
+    // its lit colour (after the modern colour, when that patch ran first), before the water's tint
     const string anchor = "// calculate the lit pixels\nfloat4 CalculateLighting(";
     if (CountOccurrences(s, anchor) != 1) {
       result.error = "terrain.fx: CalculateLighting not found";
       return result;
     }
-    const string sunTerm =
-      "    float3 light = SunColor * saturate( SunDotNormal) * shadow + SunAmbience * ambientOcclusion + specular;\n";
-    if (CountOccurrences(s, sunTerm) != 1) {
-      result.error = "terrain.fx: the sun term of CalculateLighting changed";
+    const string waterTint = "    color.rgb = ApplyWaterColor(-viewDirection, worldTerrain.z, waterDepth, color);\n";
+    if (CountOccurrences(s, waterTint) != 1 || s.find(waterTint) < s.find(anchor)) {
+      result.error = "terrain.fx: the water tint of CalculateLighting changed";
       return result;
     }
-    {
-      const size_t p = s.find(sunTerm);
-      s.insert(
-        p + sunTerm.size(), "    light += DynLightTerrainFew(worldTerrain.xzy, inNormal);   // FAF dynamic lights\n"
-      );
-    }
+    s.insert(
+      s.find(waterTint),
+      "    color.rgb = DynLightsOver(color.rgb, inAlbedo, DynLightTerrainFew(worldTerrain.xzy, inNormal));   // FAF "
+      "dynamic lights\n"
+    );
     {
       const size_t p = s.find(anchor);
       s.insert(p, string(kCommonDecl) + kFieldDecl + kTerrainLightFunction + "\n");
@@ -1410,11 +1463,89 @@ float4 TerrainLightsPS( VS_OUTPUT inV ) : COLOR
       s.insert(p, code);
     }
 
-    // the light pass at the end of every composite technique
+    // whether the shader function `name` lights through CalculateLighting (which already carries the lights)
+    const auto lightsItself = [&s](const string& name) {
+      size_t at = s.find("float4 " + name + "(");
+      if (at == npos) {
+        at = s.find("float4 " + name + " (");
+      }
+      const size_t open = at == npos ? npos : s.find('{', at);
+      if (open == npos) {
+        return false;
+      }
+      int depth = 0;
+      for (size_t i = open; i < s.size(); ++i) {
+        if (s[i] == '{') {
+          ++depth;
+        } else if (s[i] == '}' && --depth == 0) {
+          return s.substr(open, i - open).find("CalculateLighting(") != npos;
+        }
+      }
+      return false;
+    };
+    // the pixel shader function and its arguments of a composite technique's single pass; false for several passes
+    const auto singlePassShader = [](const string& body, string& function, string& arguments) {
+      size_t passes = 0;
+      for (size_t at = body.find("pass"); at != npos; at = body.find("pass", at + 4)) {
+        const bool startsWord =
+          at == 0 || !(std::isalnum(static_cast<unsigned char>(body[at - 1])) || body[at - 1] == '_');
+        const bool endsWord = at + 4 < body.size() && std::isspace(static_cast<unsigned char>(body[at + 4]));
+        passes += (startsWord && endsWord) ? 1u : 0u;
+      }
+      if (passes != 1) {
+        return false;
+      }
+      const size_t ps = body.find("PixelShader");
+      const size_t compile = ps == npos ? npos : body.find("compile", ps);
+      if (compile == npos) {
+        return false;
+      }
+      size_t i = compile + 7;
+      const auto skipSpace = [&]() {
+        while (i < body.size() && std::isspace(static_cast<unsigned char>(body[i]))) {
+          ++i;
+        }
+      };
+      const auto word = [&]() {
+        const size_t from = i;
+        while (i < body.size() && (std::isalnum(static_cast<unsigned char>(body[i])) || body[i] == '_')) {
+          ++i;
+        }
+        return body.substr(from, i - from);
+      };
+      skipSpace();
+      (void)word(); // the profile
+      skipSpace();
+      function = word();
+      skipSpace();
+      const size_t close = i < body.size() && body[i] == '(' ? body.find(')', i) : npos;
+      if (function.empty() || close == npos) {
+        return false;
+      }
+      arguments = body.substr(i + 1, close - i - 1);
+      while (!arguments.empty() && std::isspace(static_cast<unsigned char>(arguments.back()))) {
+        arguments.pop_back();
+      }
+      while (!arguments.empty() && std::isspace(static_cast<unsigned char>(arguments.front()))) {
+        arguments.erase(arguments.begin());
+      }
+      return true;
+    };
+    const auto replaceAll = [](string text, const string& from, const string& to) {
+      for (size_t at = text.find(from); at != npos; at = text.find(from, at + to.size())) {
+        text.replace(at, from.size(), to);
+      }
+      return text;
+    };
+
+    // the light pass at the end of every composite technique: none where the composite lights through
+    // CalculateLighting, the composite drawn again with the light over it where it is a single opaque pass, else the
+    // pass that multiplies the lit terrain by (1 + light)
     std::vector<TechniqueSpan> spans = FindTechniques(s);
     string out;
-    out.reserve(s.size() + 8 * 1024);
+    out.reserve(s.size() + 16 * 1024);
     size_t pos = 0;
+    std::vector<std::pair<string, string>> overShaders; // call -> the name of its light pass shader
     for (const TechniqueSpan& span : spans) {
       string block = s.substr(span.begin, span.end - span.begin);
       const size_t header = block.find('>');
@@ -1446,14 +1577,49 @@ float4 TerrainLightsPS( VS_OUTPUT inV ) : COLOR
       if (k == npos) {
         continue;
       }
-      string patched = block.substr(0, k) + kTerrainPass + block.substr(k);
+      const string body = block.substr(header, k - header);
+      string function;
+      string arguments;
+      const bool single = singlePassShader(body, function, arguments);
+      if (single && lightsItself(function)) {
+        ++result.litInside;
+        continue;
+      }
+      // the light pass draws the composite again: only an opaque pass with the vertex shader the light pass uses, and
+      // only with sampler room (sunReads: a composite of 15 samplers plus the light's does not compile on 16)
+      const size_t vs = body.find("VertexShader");
+      const bool redraw = single && flood == 0 && sunReads && body.find("AlphaBlend_Disable") != npos && vs != npos &&
+        (body.find("TerrainVS(true)", vs) != npos || body.find("TerrainVS( true )", vs) != npos);
+      string overCode;
+      string pass = kTerrainPass;
+      if (redraw) {
+        const string call = function + "(inV" + (arguments.empty() ? string() : ", " + arguments) + ")";
+        string name;
+        for (const auto& known : overShaders) {
+          if (known.first == call) {
+            name = known.second;
+          }
+        }
+        if (name.empty()) {
+          name = "DynLightsOver" + std::to_string(overShaders.size()) + "PS";
+          overShaders.emplace_back(call, name);
+          overCode = replaceAll(replaceAll(kTerrainOverCode, "NAME", name), "CALL", call);
+        }
+        pass = replaceAll(kTerrainOverPass, "NAME", name);
+      }
+      string patched = block.substr(0, k) + pass + block.substr(k);
       if (!AddAnnotation(patched, "int dynLightPasses = 1;")) {
+        if (!overCode.empty()) {
+          overShaders.pop_back(); // never written: a later technique must not call it
+        }
         continue;
       }
       out.append(s, pos, span.begin - pos);
+      out += overCode; // right ahead of the first technique that uses it, so after the composite shader it calls
       out += patched;
       pos = span.end;
       ++result.techniques;
+      result.litOver += redraw ? 1 : 0;
     }
     if (result.techniques < 5) {
       result.error = "terrain.fx: only " + std::to_string(result.techniques) + " composite techniques found";

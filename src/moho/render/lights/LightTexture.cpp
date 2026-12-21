@@ -17,6 +17,7 @@ namespace moho::lights
     constexpr std::uint32_t kPfFourcc = 0x4;
     constexpr std::uint32_t kPfRgb = 0x40;
     constexpr std::uint32_t kPfAlphaPixels = 0x1;
+    constexpr std::uint32_t kCaps2AllFaces = 0xFC00; // the six DDSCAPS2_CUBEMAP_POSITIVEX..NEGATIVEZ bits
     constexpr std::uint32_t kCaps2Cubemap = 0x200;
     constexpr std::uint32_t kCaps2Volume = 0x200000;
 
@@ -193,6 +194,102 @@ namespace moho::lights
     }
   } // namespace
 
+  namespace
+  {
+    // DecodeDds and DecodeDdsCubeFace: `face` -1 refuses cube maps, 0..5 takes that face of one.
+    bool DecodeDdsLevel(
+      const std::uint8_t* const data,
+      const std::size_t size,
+      const std::uint32_t maxDim,
+      const int face,
+      Rgba8Image& out
+    )
+    {
+      out = Rgba8Image{};
+      if (data == nullptr || size < 128 || Rd32(data) != kDdsMagic || Rd32(data + 4) != 124) {
+        return false;
+      }
+      const std::uint32_t height = Rd32(data + 12);
+      const std::uint32_t width = Rd32(data + 16);
+      const std::uint32_t mips = std::max<std::uint32_t>(1, Rd32(data + 28));
+      const std::uint32_t pfFlags = Rd32(data + 80);
+      const std::uint32_t fourcc = Rd32(data + 84);
+      const std::uint32_t bpp = Rd32(data + 88);
+      const std::uint32_t caps2 = Rd32(data + 112);
+      if (width == 0 || height == 0 || width > 16384 || height > 16384 || (caps2 & kCaps2Volume) != 0) {
+        return false;
+      }
+      const bool cube = (caps2 & kCaps2Cubemap) != 0;
+      if (cube != (face >= 0) || face > 5 || (cube && (caps2 & kCaps2AllFaces) != kCaps2AllFaces)) {
+        return false;
+      }
+
+      const bool compressed =
+        (pfFlags & kPfFourcc) != 0 && (fourcc == kFourccDxt1 || fourcc == kFourccDxt3 || fourcc == kFourccDxt5);
+      const bool uncompressed = (pfFlags & kPfRgb) != 0 && (bpp == 16 || bpp == 24 || bpp == 32);
+      if (!compressed && !uncompressed) {
+        return false;
+      }
+
+      const auto levelBytes = [&](const std::uint32_t lw, const std::uint32_t lh) {
+        return compressed ? DxtLevelBytes(fourcc, lw, lh) : static_cast<std::size_t>(lw) * lh * (bpp / 8);
+      };
+      // a cube map stores each face's whole mip chain in turn
+      std::size_t offset = 128;
+      if (face > 0) {
+        std::size_t chain = 0;
+        std::uint32_t cw = width;
+        std::uint32_t ch = height;
+        for (std::uint32_t m = 0; m < mips; ++m) {
+          chain += levelBytes(cw, ch);
+          cw = std::max<std::uint32_t>(1, cw / 2);
+          ch = std::max<std::uint32_t>(1, ch / 2);
+        }
+        offset += chain * static_cast<std::size_t>(face);
+      }
+      // walk the mip chain to the first level that fits
+      std::uint32_t w = width;
+      std::uint32_t h = height;
+      std::uint32_t level = 0;
+      for (;; ++level) {
+        const std::size_t bytes = levelBytes(w, h);
+        const bool fits = std::max(w, h) <= maxDim || level + 1 >= mips;
+        if (offset + bytes > size) {
+          return false; // truncated
+        }
+        if (fits) {
+          const std::uint8_t* src = data + offset;
+          if (compressed) {
+            DecodeDxt(src, fourcc, w, h, out);
+            return true;
+          }
+          const Channel r = MakeChannel(Rd32(data + 92));
+          const Channel g = MakeChannel(Rd32(data + 96));
+          const Channel b = MakeChannel(Rd32(data + 100));
+          const Channel a = MakeChannel((pfFlags & kPfAlphaPixels) != 0 ? Rd32(data + 104) : 0u);
+          out.width = w;
+          out.height = h;
+          out.rgba.assign(static_cast<std::size_t>(w) * h * 4, 0);
+          const std::uint32_t bytesPerPixel = bpp / 8;
+          for (std::size_t i = 0; i < static_cast<std::size_t>(w) * h; ++i) {
+            std::uint32_t px = 0;
+            for (std::uint32_t k = 0; k < bytesPerPixel; ++k) {
+              px |= static_cast<std::uint32_t>(src[i * bytesPerPixel + k]) << (8 * k);
+            }
+            out.rgba[i * 4 + 0] = Extract(px, r, 0);
+            out.rgba[i * 4 + 1] = Extract(px, g, 0);
+            out.rgba[i * 4 + 2] = Extract(px, b, 0);
+            out.rgba[i * 4 + 3] = Extract(px, a, 255);
+          }
+          return true;
+        }
+        offset += bytes;
+        w = std::max<std::uint32_t>(1, w / 2);
+        h = std::max<std::uint32_t>(1, h / 2);
+      }
+    }
+  } // namespace
+
   bool DecodeDds(
     const std::uint8_t* const data,
     const std::size_t size,
@@ -200,69 +297,22 @@ namespace moho::lights
     Rgba8Image& out
   )
   {
-    out = Rgba8Image{};
-    if (data == nullptr || size < 128 || Rd32(data) != kDdsMagic || Rd32(data + 4) != 124) {
-      return false;
-    }
-    const std::uint32_t height = Rd32(data + 12);
-    const std::uint32_t width = Rd32(data + 16);
-    const std::uint32_t mips = std::max<std::uint32_t>(1, Rd32(data + 28));
-    const std::uint32_t pfFlags = Rd32(data + 80);
-    const std::uint32_t fourcc = Rd32(data + 84);
-    const std::uint32_t bpp = Rd32(data + 88);
-    const std::uint32_t caps2 = Rd32(data + 112);
-    if (width == 0 || height == 0 || width > 16384 || height > 16384 || (caps2 & (kCaps2Cubemap | kCaps2Volume)) != 0) {
-      return false;
-    }
+    return DecodeDdsLevel(data, size, maxDim, -1, out);
+  }
 
-    const bool compressed =
-      (pfFlags & kPfFourcc) != 0 && (fourcc == kFourccDxt1 || fourcc == kFourccDxt3 || fourcc == kFourccDxt5);
-    const bool uncompressed = (pfFlags & kPfRgb) != 0 && (bpp == 16 || bpp == 24 || bpp == 32);
-    if (!compressed && !uncompressed) {
+  bool DecodeDdsCubeFace(
+    const std::uint8_t* const data,
+    const std::size_t size,
+    const std::uint32_t maxDim,
+    const int face,
+    Rgba8Image& out
+  )
+  {
+    if (face < 0 || face > 5) {
+      out = Rgba8Image{};
       return false;
     }
-
-    // walk the mip chain to the first level that fits
-    std::size_t offset = 128;
-    std::uint32_t w = width;
-    std::uint32_t h = height;
-    std::uint32_t level = 0;
-    for (;; ++level) {
-      const std::size_t bytes = compressed ? DxtLevelBytes(fourcc, w, h) : static_cast<std::size_t>(w) * h * (bpp / 8);
-      const bool fits = std::max(w, h) <= maxDim || level + 1 >= mips;
-      if (offset + bytes > size) {
-        return false; // truncated
-      }
-      if (fits) {
-        const std::uint8_t* src = data + offset;
-        if (compressed) {
-          DecodeDxt(src, fourcc, w, h, out);
-          return true;
-        }
-        const Channel r = MakeChannel(Rd32(data + 92));
-        const Channel g = MakeChannel(Rd32(data + 96));
-        const Channel b = MakeChannel(Rd32(data + 100));
-        const Channel a = MakeChannel((pfFlags & kPfAlphaPixels) != 0 ? Rd32(data + 104) : 0u);
-        out.width = w;
-        out.height = h;
-        out.rgba.assign(static_cast<std::size_t>(w) * h * 4, 0);
-        const std::uint32_t bytesPerPixel = bpp / 8;
-        for (std::size_t i = 0; i < static_cast<std::size_t>(w) * h; ++i) {
-          std::uint32_t px = 0;
-          for (std::uint32_t k = 0; k < bytesPerPixel; ++k) {
-            px |= static_cast<std::uint32_t>(src[i * bytesPerPixel + k]) << (8 * k);
-          }
-          out.rgba[i * 4 + 0] = Extract(px, r, 0);
-          out.rgba[i * 4 + 1] = Extract(px, g, 0);
-          out.rgba[i * 4 + 2] = Extract(px, b, 0);
-          out.rgba[i * 4 + 3] = Extract(px, a, 255);
-        }
-        return true;
-      }
-      offset += bytes;
-      w = std::max<std::uint32_t>(1, w / 2);
-      h = std::max<std::uint32_t>(1, h / 2);
-    }
+    return DecodeDdsLevel(data, size, maxDim, face, out);
   }
 
   TextureColour Summarise(

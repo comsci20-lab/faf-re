@@ -1165,7 +1165,28 @@ namespace moho
     // lock the two threads interleave inside one 5000-entry `SCR_Copy` loop
     // over a single `lua_State`, which corrupts it and faults in `luaV_index`.
     fa::mutex::scoped_lock rulesLock(mLock);
+    UpdateLuaStateLocked(luaState);
+  }
 
+  bool RRuleGameRulesImpl::TryUpdateLuaState(
+    LuaPlus::LuaState* luaState
+  )
+  {
+    if (!luaState) {
+      return true;
+    }
+    fa::mutex::scoped_lock rulesLock(mLock, std::try_to_lock);
+    if (!rulesLock.owns_lock()) {
+      return false;
+    }
+    UpdateLuaStateLocked(luaState);
+    return true;
+  }
+
+  void RRuleGameRulesImpl::UpdateLuaStateLocked(
+    LuaPlus::LuaState* luaState
+  )
+  {
     // Drain pending file-watcher notifications. Each new path that isn't
     // already enqueued for reload becomes a fresh `LuaReloadRequestNode`
     // through the typed ctor binding.

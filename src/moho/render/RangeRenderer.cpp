@@ -887,13 +887,16 @@ namespace
     }
     const auto edgeFirstPayload = static_cast<std::uint32_t>(fillPayloads.size());
 
+    // Every frame pass below draws this quad. The view cull can leave edges with no fill, and then "RangeBurn"
+    // runs before any "RangeMask", so the quad is built here and not by the first mask pass.
+    rangeRenderer.mFrame.InitTransformedVerts(static_cast<float>(head.mWidth), static_cast<float>(head.mHeight));
+
     const auto runFramePass = [&](const std::string_view technique) {
       rangeRenderer.mFrame.mName.assign_owned(technique);
       rangeRenderer.mFrame.Render(static_cast<int>(head.mWidth), static_cast<int>(head.mHeight));
     };
 
     const auto runRangeMaskPass = [&] {
-      rangeRenderer.mFrame.InitTransformedVerts(static_cast<float>(head.mWidth), static_cast<float>(head.mHeight));
       runFramePass("RangeMask");
     };
 

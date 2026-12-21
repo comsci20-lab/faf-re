@@ -52,6 +52,10 @@ TEST(
   EXPECT_EQ(Count(text, kDampedRelief), 1U);
   const std::size_t declared = text.find("float2 scfaExcessSlope = scfaBend * (0.8 / max(N.y, 0.0001));");
   ASSERT_NE(declared, std::string::npos);
+  // Relief and reflection must start from the same limited bend, including on the steep face of a wake.
+  const std::size_t bend = text.find("float2 scfaBend = ScfaWaterBend(simRipple);");
+  ASSERT_LT(bend, declared);
+  EXPECT_LT(text.find("float4 simRipple = ScfaWaterRipple(worldPos.xz);"), bend);
   // Taken from the normal before the bend: declared ahead of the line that bends it, and ahead of its one use.
   EXPECT_LT(declared, text.find("N = normalize(N + float3(scfaBend.x, 0.0, scfaBend.y));"));
   EXPECT_LT(declared, text.find(kDampedRelief));
@@ -67,6 +71,25 @@ TEST(
   const moho::water::SimPatchResult ocean = moho::water::PatchWaterDetailOcean(text);
   EXPECT_TRUE(ocean.patched) << ocean.error;
   EXPECT_EQ(Count(text, kDampedRelief), 1U);
+}
+
+TEST(
+  WaterDetailPatch,
+  FoamSwitchCoversBothTheLocalFoamAndOceanWhitecaps
+)
+{
+  std::string text = ReadWaterHd();
+  ASSERT_TRUE(moho::water::PatchWaterDetail(text).patched);
+  ASSERT_TRUE(moho::water::PatchWaterDetailOcean(text).patched);
+  const auto gate = text.find("if (waterSimParams2.z > 0.0)");
+  ASSERT_NE(gate, std::string::npos);
+  const auto end = text.find('}', gate);
+  ASSERT_NE(end, std::string::npos);
+  const auto layer = text.substr(gate, end - gate);
+  EXPECT_EQ(Count(layer, "ScfaWaterFoam(worldPos.xz)"), 1U);
+  EXPECT_EQ(Count(layer, "scfaOcean.z * waterOceanParams.w"), 1U);
+  EXPECT_EQ(Count(layer, "water = lerp(water, scfaFoamColor"), 1U);
+  EXPECT_LT(text.find("float4 simRipple = ScfaWaterRipple("), gate);
 }
 
 TEST(

@@ -276,11 +276,6 @@ namespace scfa::gal::effects
       FindParameter(kShadowCascadeParameter) < 0
     ) {
       translatedSource.insert(0U, ShadowCascadeDeclaration());
-      // Added in our engine implementation (ren_RayTracedShadows): the ray constants ahead of the cascades, whose
-      // lookups read them.
-      if (gRayQueryShaders && FindParameter(kRayShadowParameter) < 0) {
-        translatedSource.insert(0U, RayShadowDeclaration());
-      }
       mDescription = ParseEffect(translatedSource);
     }
     // Added in our engine implementation (ren_RayWaterReflections): the water effect (it samples the sky cube and

@@ -54,6 +54,14 @@ expf scfa::remote::client::COwnUnitPredictor::Display(unsigned int, scfa::remote
 # The same prediction measuring when the server's data first shows a unit acting on an order (its heading's change).
 atan2f scfa::remote::client::COwnUnitPredictor::FirstChangedStep(scfa::remote::client::COwnUnitPredictor::SUnit const&, int) const
 atan2f scfa::remote::client::COwnUnitPredictor::ReactedSince(scfa::remote::client::COwnUnitPredictor::SUnit const&, int) const
+# The same prediction turning a unit's drawn facing to its drawn step (issue #795), and the heading of a quaternion it
+# reads for that (no longer inlined once it had more callers): the picture only.
+atan2f scfa::remote::client::COwnUnitPredictor::FaceDrawnStep(scfa::remote::client::COwnUnitPredictor::SUnit&, int, scfa::remote::client::SSynthTransform const&, scfa::remote::client::SSynthTransform&) const
+cosf scfa::remote::client::COwnUnitPredictor::FaceDrawnStep(scfa::remote::client::COwnUnitPredictor::SUnit&, int, scfa::remote::client::SSynthTransform const&, scfa::remote::client::SSynthTransform&) const
+sinf scfa::remote::client::COwnUnitPredictor::FaceDrawnStep(scfa::remote::client::COwnUnitPredictor::SUnit&, int, scfa::remote::client::SSynthTransform const&, scfa::remote::client::SSynthTransform&) const
+atan2f scfa::remote::client::(anonymous namespace)::YawOf(scfa::remote::client::(anonymous namespace)::SQuat const&)
+# The client's trace of one own unit's prediction (net_ClientPredictTrace): the facings it logs.
+atan2f scfa::remote::client::CNetworkSimDriver::PredictOwnUnits(moho::SSyncData&, scfa::remote::client::SBeatStamp const&)
 # The client's beat clock: the beat rate the server's sim rate implies, for pacing and skew stats.
 pow scfa::remote::client::CBeatClock::ExpectedBeatsPerSecond() const
 # The client's display model (DisplayModel.h): `WLD_GetSimRate`'s skew factor, for tests and the probe's report.

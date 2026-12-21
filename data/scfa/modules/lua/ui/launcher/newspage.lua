@@ -7,13 +7,16 @@ local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local Group = import('/lua/maui/group.lua').Group
 local Bitmap = import('/lua/maui/bitmap.lua').Bitmap
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
+local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
+local T = Lang.T
+local Mark = Lang.Mark
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
 
 local kRowHeight = 112
-local kTabs = { { 'all', 'All' }, { 'tournament', 'Tournaments' }, { 'updates', 'Game updates' },
-    { 'community', 'Community' } }
+local kTabs = { { 'all', Mark('All') }, { 'tournament', Mark('Tournaments') }, { 'updates', Mark('Game updates') },
+    { 'community', Mark('Community') } }
 -- FAF's post categories (lower case) by tab: the website's own (Game Development, Community Content, ...), and the
 -- older names the FAF client still lists. A tab loads its posts from the website by these categories, so the posts of
 -- a tab show however far back they are among all posts (FAF's last game update post is years behind its tournaments).
@@ -201,10 +204,14 @@ function Build(launcher, page)
         end
         self:Paint()
     end
-    view.tabs = Widgets.Tabs(page, kTabs, function(key)
+    local tabEntries = {}
+    for i, tab in kTabs do
+        tabEntries[i] = { tab[1], T(tab[2]) }
+    end
+    view.tabs = Widgets.Tabs(page, tabEntries, function(key)
         view:PickTab(key)
     end)
-    local top = Widgets.Heading(page, 'News', view.tabs, launcher.newsStrip, 18)
+    local top = Widgets.Heading(page, T('News'), view.tabs, launcher.newsStrip, 18)
     local low = Theme.Low()
     local pitch = low and 74 or kRowHeight -- from one post's card to the next
 
@@ -215,12 +222,12 @@ function Build(launcher, page)
     column.Top:Set(top)
     column.Bottom:Set(page.Bottom)
     Theme.SizeFromEdges(column)
-    local linksCaption = not low and Theme.Caption(column, 'FAF links', C.accent)
+    local linksCaption = not low and Theme.Caption(column, T('FAF links'), C.accent)
     view.links = {}
     local before = nil
     for i, link in low and {} or kLinks do
         local url = link[3]
-        local button = Theme.Button(column, link[1], function()
+        local button = Theme.Button(column, T(link[1]), function()
             LOG('LAUNCHER: news: opening ' .. url)
             OpenURL(url)
         end, 'ghost', { icon = link[2], height = 30 })
@@ -258,7 +265,7 @@ function Build(launcher, page)
     view.loader = Theme.Loader(area)
     LayoutHelpers.AtCenterIn(view.loader, area)
     local cards = Widgets.CardList(area, view)
-    view.moreButton = Theme.Button(area, 'Load more', function() view:Load() end, 'secondary',
+    view.moreButton = Theme.Button(area, T('Load more'), function() view:Load() end, 'secondary',
         { icon = 'chevronDown', width = 180, height = low and 36 or 32 })
     LayoutHelpers.AtHorizontalCenterIn(view.moreButton, area)
 
@@ -303,7 +310,7 @@ function Build(launcher, page)
     view.postMeta.Left:Set(view.postTitle.Left)
     view.postMeta.Right:Set(function() return low and view.open.Left() - Scale(10) or detail.Right() - Scale(x) end)
     view.postMeta.Top:Set(function() return view.postTitle.Bottom() + Scale(low and 2 or 6) end)
-    view.open = Theme.Button(detail, low and '' or 'Open on FAF\'s website', function()
+    view.open = Theme.Button(detail, low and '' or T("Open on FAF's website"), function()
         local post = view.chosen
         if post and (post.external or post.link) then
             OpenURL(post.external or post.link)
@@ -435,7 +442,7 @@ function Build(launcher, page)
     --- The tab's next page: every post for All, the tab's categories for the others.
     function view:Load()
         if not rawget(_G, 'FafLibrary_News') then
-            self.failure = 'This build has no access to FAF\'s news.'
+            self.failure = T("This build has no access to FAF's news.")
             return
         end
         local feed = self:Feed()
@@ -486,7 +493,7 @@ function Build(launcher, page)
         -- A post with no text on the website (its words are elsewhere, behind its link) says so.
         local blocks = Blocks(post.html)
         if table.getn(blocks) == 0 then
-            blocks = Blocks('<p>This post has no text of its own. Open it on the website to see it.</p>')
+            blocks = Blocks('<p>' .. T('This post has no text of its own. Open it on the website to see it.') .. '</p>')
         end
         self.document:SetBlocks(blocks)
         self:Paint()
@@ -522,7 +529,7 @@ function Build(launcher, page)
             elseif job.failed then
                 job.failed()
             else
-                self.failure = (state and state.message ~= '' and state.message) or 'FAF\'s website didn\'t answer.'
+                self.failure = (state and state.message ~= '' and state.message) or T("FAF's website didn't answer.")
             end
         end
         for job in self.thumbJobs do
@@ -552,9 +559,9 @@ function Build(launcher, page)
         local shown = self:Shown()
         local note = ''
         if self.failure and not feed.posts then
-            note = 'The news didn\'t load: ' .. self.failure
+            note = T("The news didn't load: %s", self.failure)
         elseif feed.posts and table.getn(shown) == 0 then
-            note = 'FAF\'s website has no posts of this kind.'
+            note = T("FAF's website has no posts of this kind.")
         end
         self.note:SetText(note, self.failure and C.bad or C.subtle)
         self.noteText = note

@@ -2,7 +2,7 @@
 
 A water body of a map ([WATER_BODIES.md](../WATER_BODIES.md)) can be a river: its surface follows a centreline downhill, it has a flow direction, and its falls stop everything that moves on the ground or the water.
 
-Off by default: `sim_FixRivers` (with `sim_FixWaterBodies`). With it off a `River` body is a flat lake at its `Elevation`, or is left out without one. The switch changes the simulation, so every player of a game needs the same setting, and so does every replay of that game: a replay does not record it.
+Off by default: `sim_FixRivers` (with `sim_FixWaterBodies`). With it off a `River` body is a flat lake at its `Elevation`, or is left out without one. The switch changes the simulation, so every player of a game needs the same setting. A game that records its sim fixes (`Options.ScfaSimFixes`, [PEER_FEATURES.md](../PEER_FEATURES.md) `SimFixRecord`) carries the setting into its replay; an older replay doesn't, and needs the same setting to play.
 
 ## Map format
 

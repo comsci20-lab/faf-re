@@ -20,6 +20,7 @@
 namespace moho
 {
   struct SBeamBucketContainer;
+  struct GeomCamera3;
   class ID3DTextureSheet;
   class CD3DVertexFormat;
   class CD3DVertexSheet;
@@ -182,11 +183,37 @@ namespace moho
    */
   void EmitInterpolatedBeamQuadVertices(const SWorldBeam& beam, float frameAlpha, BeamVertexArray& outVertices);
 
+  /** The beam's two world endpoints in this frame. Added in our engine implementation. */
+  void InterpolateBeamEnds(
+    const SWorldBeam& beam,
+    float frameAlpha,
+    moho::math::Vector3<float>& outStart,
+    moho::math::Vector3<float>& outEnd
+  );
+
+  /** The beam's quad (four vertices) between two world endpoints. Added in our engine implementation. */
+  void EmitBeamQuadVertices(
+    const SWorldBeam& beam,
+    const moho::math::Vector3<float>& startWorldPosition,
+    const moho::math::Vector3<float>& endWorldPosition,
+    BeamVertexArray& outVertices
+  );
+
+  /** CEfxBeam's depth test, and its view test on both ends and the whole segment (efx_BeamCullAtDraw). Added in our
+   * engine implementation. */
+  [[nodiscard]] bool BeamOnScreen(
+    const moho::math::Vector3<float>& start,
+    const moho::math::Vector3<float>& end,
+    float maxDepth,
+    const GeomCamera3& camera
+  );
+
   /**
    * Renders the active beam buckets into the shared vertex/index sheets using
-   * beam-technique selection and 1000-vertex batching.
+   * beam-technique selection and 1000-vertex batching. With efx_BeamCullAtDraw, a beam outside `camera` is skipped.
    */
-  [[nodiscard]] bool DrawBeamParticle(SBeamBucketContainer& beams, float frameAlpha, bool disable);
+  [[nodiscard]] bool
+  DrawBeamParticle(SBeamBucketContainer& beams, float frameAlpha, bool disable, const GeomCamera3* camera);
 
   /**
    * Strict-weak ordering comparator for world-particle bucket keys.

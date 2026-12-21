@@ -2,12 +2,24 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/ui/UiPrivate.h"
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 
+#include "moho/ui/UiShape.h"
 #include "platform/Window.h"
 
 namespace
 {
+  /**
+   * Added in our engine implementation: the default font's 14 points at the interface's scale, so an edit box that
+   * never sets a font (FAF's input dialog) grows with the UI scale like the text around it.
+   */
+  [[nodiscard]] int DefaultEditFontPoints()
+  {
+    return std::max(1, static_cast<int>(std::lround(14.0f * moho::UiShapeGlobalScale())));
+  }
+
   constexpr const char* kCMauiEditSetNewFontHelpText = "Edit:SetNewFont(family, pointsize)";
   constexpr const char* kCMauiEditSetNewForegroundColorHelpText = "Edit:SetNewForegroundColor(color)";
   constexpr const char* kCMauiEditGetForegroundColorHelpText = "color Edit:GetForegroundColor()";
@@ -153,7 +165,7 @@ namespace
 
     const char* const text = edit->mText.c_str();
     const float advanceToOffset = font->GetAdvance(text, position);
-    const float width = CScriptLazyVar_float::GetValue(&edit->mWidthLV);
+    const float width = edit->Layout(moho::CMauiControl::kLayoutWidth);
     if (advanceToOffset <= width) {
       edit->mClipLength = scfa::STR_Utf8Len(text);
       return;
@@ -172,7 +184,7 @@ namespace
       wchar_t decoded = 0;
       const char* const next = scfa::STR_DecodeUtf8Char(cursor, decoded);
       clippedAdvance += font->GetCharAdvance(decoded);
-      const float dynamicWidth = CScriptLazyVar_float::GetValue(&edit->mWidthLV);
+      const float dynamicWidth = edit->Layout(moho::CMauiControl::kLayoutWidth);
       cursor = next;
       if (clippedAdvance > dynamicWidth || cursor == nullptr) {
         break;
@@ -205,7 +217,7 @@ namespace
 
     const char* const text = edit->mText.c_str();
     const float advanceToRight = edit->mFont->GetAdvance(text, charsAfterCaret);
-    const float width = CScriptLazyVar_float::GetValue(&edit->mWidthLV);
+    const float width = edit->Layout(moho::CMauiControl::kLayoutWidth);
     if (advanceToRight <= width) {
       edit->mClipLength = scfa::STR_Utf8Len(text);
       return;
@@ -230,7 +242,7 @@ namespace
         wchar_t decoded = 0;
         const char* const next = scfa::STR_DecodeUtf8Char(previous, decoded);
         clippedAdvance += edit->mFont->GetCharAdvance(decoded);
-        const float dynamicWidth = CScriptLazyVar_float::GetValue(&edit->mWidthLV);
+        const float dynamicWidth = edit->Layout(moho::CMauiControl::kLayoutWidth);
         if (clippedAdvance > dynamicWidth) {
           threshold = next;
           break;
@@ -286,7 +298,7 @@ namespace
     if (requestedFont.tex != nullptr) {
       AssignIntrusiveFont(edit->mFont, requestedFont.tex);
     } else {
-      moho::CountedPtr<CD3DFont> defaultFont = CD3DFont::Create(14, "Courier New");
+      moho::CountedPtr<CD3DFont> defaultFont = CD3DFont::Create(DefaultEditFontPoints(), "Courier New");
       AssignIntrusiveFont(edit->mFont, defaultFont.tex);
     }
 
@@ -1887,10 +1899,10 @@ moho::CMauiEdit::CMauiEdit(
   mTextChangeCallbackInProgress = false;
   mMaxChars = 1024;
 
-  // Create the default "Courier New" 14pt font and apply it. Mirrors the sibling
+  // Create the default "Courier New" 14pt font (at the interface's scale) and apply it. Mirrors the sibling
   // `cfunc_CMauiEditSetNewFontL` idiom: CD3DFont::Create ->
   // ApplyEditFontAndRefreshClip -> release().
-  moho::CountedPtr<CD3DFont> defaultFont = CD3DFont::Create(14, "Courier New");
+  moho::CountedPtr<CD3DFont> defaultFont = CD3DFont::Create(DefaultEditFontPoints(), "Courier New");
   ApplyEditFontAndRefreshClip(this, defaultFont);
 
   mNeedsFrameUpdate = true;
@@ -1959,13 +1971,13 @@ void moho::CMauiEdit::PlaceTextInput(
   // with it while the box's pixels don't.
   static std::array<int, 5> sLastArea{};
   platform::window::Handle const window = sMainWindow->GetPlatformWindow();
-  const float left = CScriptLazyVar_float::GetValue(&mLeftLV);
-  const float top = CScriptLazyVar_float::GetValue(&mTopLV);
+  const float left = Layout(kLayoutLeft);
+  const float top = Layout(kLayoutTop);
   const std::array<int, 5> area{
     static_cast<int>(left),
     static_cast<int>(top),
-    static_cast<int>(CScriptLazyVar_float::GetValue(&mRightLV) - left),
-    static_cast<int>(CScriptLazyVar_float::GetValue(&mBottomLV) - top),
+    static_cast<int>(Layout(kLayoutRight) - left),
+    static_cast<int>(Layout(kLayoutBottom) - top),
     static_cast<int>(platform::window::DisplayScale(window) * 1000.0f)
   };
   if (always || area != sLastArea) {
@@ -2006,10 +2018,10 @@ void moho::CMauiEdit::DoRender(
     return;
   }
 
-  const float left = CScriptLazyVar_float::GetValue(&mLeftLV);
-  const float right = CScriptLazyVar_float::GetValue(&mRightLV);
-  const float top = CScriptLazyVar_float::GetValue(&mTopLV);
-  const float bottom = CScriptLazyVar_float::GetValue(&mBottomLV);
+  const float left = Layout(kLayoutLeft);
+  const float right = Layout(kLayoutRight);
+  const float top = Layout(kLayoutTop);
+  const float bottom = Layout(kLayoutBottom);
 
   if (mBackgroundVisible) {
     DrawSolidColorQuad(primBatcher, mBackgroundColor, left, top, right, bottom, mVertexAlpha);
@@ -2474,7 +2486,7 @@ void moho::CMauiEdit::HandleClickEvent(
     }
   }
 
-  const float localMouseX = eventData->mMousePos.x - CScriptLazyVar_float::GetValue(&mLeftLV);
+  const float localMouseX = eventData->mMousePos.x - Layout(kLayoutLeft);
   fa::string clippedText = scfa::STR_Utf8SubString(mText.c_str(), mClipOffset, mClipLength);
   const int nearestCharacterIndex = mFont->GetNearestCharacterIndex(clippedText.c_str(), localMouseX);
 
@@ -2502,7 +2514,7 @@ void moho::CMauiEdit::DragMove(
   const SMauiEventData* const eventData
 )
 {
-  const float localMouseX = eventData->mMousePos.x - CScriptLazyVar_float::GetValue(&mLeftLV);
+  const float localMouseX = eventData->mMousePos.x - Layout(kLayoutLeft);
   fa::string clippedText = scfa::STR_Utf8SubString(mText.c_str(), mClipOffset, mClipLength);
   const int caretIndex = mFont->GetNearestCharacterIndex(clippedText.c_str(), localMouseX) + mClipOffset;
 
@@ -2746,7 +2758,7 @@ void moho::CMauiEdit::DragRelease(
   const SMauiEventData* const eventData
 )
 {
-  const float left = CScriptLazyVar_float::GetValue(&mLeftLV);
+  const float left = Layout(kLayoutLeft);
   const float releaseX = eventData->mMousePos.x - left;
 
   fa::string clippedText = scfa::STR_Utf8SubString(mText.c_str(), mClipOffset, mClipLength);

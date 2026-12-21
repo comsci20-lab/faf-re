@@ -65,7 +65,7 @@ on:
         description: With perf, an earlier perf run's id to compare with (the replays both timed)
         default: ""
       load_trace:
-        description: With perf, also headless --load-trace and each replay's series for the sim-speed model (issue 779, tools/simspeed); the ref must have --load-trace
+        description: With perf, also headless --load-trace, each replay's series and three runs of the sim-speed probe per job, for the sim-speed model (issue 779, tools/simspeed); the ref must have --load-trace
         type: boolean
         default: false
 

@@ -636,7 +636,7 @@ namespace scfa::gal
       VkAccelerationStructureKHR structure = VK_NULL_HANDLE;
       VkDeviceAddress address = 0U;
       RayRange range;
-      // Added in our engine implementation (ren_RayAlphaShadows): where an alpha-tested piece's indices and texture
+      // Added in our engine implementation (ren_RayAlphaMeshes): where an alpha-tested piece's indices and texture
       // coordinates sit in mRayAttributes; ~0 for an opaque piece.
       VkDeviceSize indexOffset = ~0ULL;
       VkDeviceSize uvOffset = ~0ULL;
@@ -677,7 +677,7 @@ namespace scfa::gal
     std::vector<VkDescriptorSetLayoutBinding> mRaySceneBindings;
     VkDescriptorPool mRayPool = VK_NULL_HANDLE;
     VkDescriptorSet mRaySet = VK_NULL_HANDLE;
-    // Added in our engine implementation (ren_RayAlphaShadows): set 2's bindings 1-4 (RayTracingVulkan.cpp
+    // Added in our engine implementation (ren_RayAlphaMeshes): set 2's bindings 1-4 (RayTracingVulkan.cpp
     // WriteRaySet): the alpha-tested pieces' indices and texture coordinates (host-visible storage buffer), one record
     // per scene instance (index offset, uv offset, texture slot, 1 when alpha-tested), their textures, a linear
     // wrapping sampler.

@@ -31,6 +31,9 @@ namespace moho
    */
   [[nodiscard]] std::shared_ptr<const SMsdfFontAtlas> MSDF_FindAtlas(const char* faceName);
 
+  /** Whether a face name (any case) belongs to a font of the interface's own pack, under /scfa/fonts. */
+  [[nodiscard]] bool MSDF_IsInterfaceFace(const char* faceName);
+
   /** Lets the background thread finish its current font and stop. Safe to call more than once. */
   void MSDF_ShutdownFontRegistry();
 } // namespace moho

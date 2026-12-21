@@ -8,6 +8,11 @@
 
 #include "moho/sim/FafGameVersionNumber.h"
 
+namespace LuaPlus
+{
+  class LuaObject;
+}
+
 namespace moho
 {
   struct SWldSessionInfo;
@@ -58,6 +63,19 @@ namespace moho
   /// `SScfaSimFixInfo::mFirstGameVersion` of a fix no FAF release carries yet: on only by its switch.
   inline constexpr int kFafGameVersionUnreleased = 0x7FFFFFFF;
 
+  /**
+   * Added in our engine implementation (#712): `SScfaSimFixInfo::mFirstGameVersion` of a fix that is on in every new
+   * game that records its fixes (`kScfaSimFixesOption`), whatever its game version, and off in one that doesn't.
+   */
+  inline constexpr int kFafGameVersionRecordedGames = 0x7FFFFFFE;
+
+  /**
+   * Added in our engine implementation (#712): the key in a launch's `ScenarioInfo.Options` that names the sim fixes
+   * the game plays with, comma-separated (`SCFA_SimFixNames`). A launch with it plays with exactly those; one without
+   * it (older replays, games with a player on FAF's own exe) takes them from its game version.
+   */
+  inline constexpr const char* kScfaSimFixesOption = "ScfaSimFixes";
+
   /// Fixes active in the current session, one bit per `EScfaSimFix`; set by `SCFA_BeginSession`.
   extern std::uint32_t gScfaSessionSimFixes;
 
@@ -80,6 +98,18 @@ namespace moho
    * plays with it. Called by `VCR_SetupReplaySession` after reading the header.
    */
   void SCFA_SetReplayGameVersion(int gameVersion) noexcept;
+
+  /// Added in our engine implementation (issue #779): what a session's begin and a replay's setup set, for a sim run
+  /// beside the game's (the sim-speed probe) to put back after it.
+  struct SScfaSessionState
+  {
+    int sessionGameVersion;
+    int replayGameVersion;
+    std::uint32_t simFixes;
+  };
+
+  [[nodiscard]] SScfaSessionState SCFA_SaveSessionState() noexcept;
+  void SCFA_RestoreSessionState(const SScfaSessionState& state) noexcept;
 
   /**
    * Fixes the game version and the active simulation fixes for a session that is about to create its sim: the recorded
@@ -131,6 +161,24 @@ namespace moho
    * case), as a lobby option's value key is. Reads the text without a Lua state when the key isn't in it.
    */
   [[nodiscard]] bool SCFA_LaunchOptionOn(std::string_view scenarioInfoText, const char* key) noexcept;
+
+  /// Added in our engine implementation (#712): the fixes' names, comma-separated, in `EScfaSimFix` order.
+  [[nodiscard]] std::string SCFA_SimFixNames(std::uint32_t fixes);
+
+  /**
+   * Added in our engine implementation (#712): the fixes a `SCFA_SimFixNames` text names. Names this build doesn't
+   * know go to `unknown`, comma-separated; an empty text is no fixes.
+   */
+  [[nodiscard]] std::uint32_t SCFA_ParseSimFixNames(std::string_view text, std::string& unknown);
+
+  /**
+   * Added in our engine implementation (#712): the fixes a new game this client starts with `options` (the launch's
+   * `ScenarioInfo.Options`) plays with: the game data's version, the launch's own options and the `sim_Fix*` switches.
+   */
+  [[nodiscard]] std::uint32_t SCFA_NewGameSimFixes(const LuaPlus::LuaObject& options);
+
+  /// Added in our engine implementation (#712): writes `SCFA_NewGameSimFixes` into `options[kScfaSimFixesOption]`.
+  void SCFA_RecordSimFixes(LuaPlus::LuaObject& options);
 
   /// The serialized `ScenarioInfo` of a session's launch, for `SCFA_BeginSession`; empty when it has none.
   [[nodiscard]] std::string_view SCFA_SessionScenarioText(const SWldSessionInfo& sessionInfo) noexcept;

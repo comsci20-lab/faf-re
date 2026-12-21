@@ -20,6 +20,8 @@
 // Selected with /d3d12; any failure in `Setup` throws a gal Error and
 // CScApp::CreateDevice falls back to Direct3D 9.
 
+#include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <future>
 #include <map>
@@ -43,6 +45,7 @@
 #include "scfa/gal/Device.hpp"
 #include "scfa/gal/DeviceContext.hpp"
 #include "scfa/gal/OutputContext.hpp"
+#include "scfa/gal/PipelineList.h"
 #include "scfa/gal/backends/common/PipelineMemo.h"
 #include "scfa/gal/backends/common/UsedTextureTable.h"
 #include "scfa/gal/backends/common/WindowsCursor.h"
@@ -470,6 +473,25 @@ namespace scfa::gal
       D3D12_PRIMITIVE_TOPOLOGY_TYPE topologyType;
     };
     PipelineMemo<PipelineInputs, ID3D12PipelineState*> mPipelineMemo;
+    /** A pipeline's description with copies of everything it points at, so that a worker can build it later. */
+    struct PipelineJob;
+    using PipelineFuture = std::future<Microsoft::WRL::ComPtr<ID3D12PipelineState>>;
+    [[nodiscard]] static std::string PipelineKey(const PipelineInputs& inputs);
+    [[nodiscard]] std::shared_ptr<PipelineJob>
+    MakePipelineJob(const PipelineInputs& inputs, const BoundPass& pass) const;
+    [[nodiscard]] PipelineFuture BuildInBackground(std::shared_ptr<PipelineJob> job);
+    [[nodiscard]] Microsoft::WRL::ComPtr<ID3D12PipelineState> BuildPipeline(const PipelineJob& job);
+    // Added in our engine implementation (ren_PipelineList, scfa/gal/PipelineList.h): the listed pipelines are built
+    // ahead of the draws that need them.
+    [[nodiscard]] static ListedPipeline DescribePipeline(const PipelineInputs& inputs, const BoundPass& pass);
+    void BuildListedPipelines();
+    PipelineList mPipelineList;
+    std::int32_t mListFidelity = -1; // what mPipelineList was sorted for
+    std::unordered_map<std::string, PipelineFuture> mListedPipelines;
+    std::unordered_map<std::string, std::weak_ptr<effects::EffectProgram>> mListPrograms; // by the effect's file name
+    std::chrono::steady_clock::time_point mListStarted{};
+    std::uint32_t mListedBuilds = 0;               // since mListStarted
+    std::atomic<std::uint32_t> mSlowestBuildMs{0}; // of all pipelines since the device was made
     d3d12::PipelineCache
       mPipelineCache; // Added in our engine implementation: mPipelines' entries kept on disk across sessions
     std::map<std::string, D3D12_GPU_DESCRIPTOR_HANDLE> mSamplerTables; // by content
@@ -530,7 +552,7 @@ namespace scfa::gal
     {
       RayRange range;
       std::uint32_t triangles = 0U;
-      // Added in our engine implementation (ren_RayAlphaShadows): where its triangle indices and texture
+      // Added in our engine implementation (ren_RayAlphaMeshes): where its triangle indices and texture
       // coordinates sit in mRayAttributes (indices first, three per triangle, then two floats per vertex); ~0
       // for an opaque piece.
       std::uint64_t indexOffset = ~0ULL;
@@ -555,7 +577,7 @@ namespace scfa::gal
     std::uint64_t mTlasBytes = 0U;
     D3D12_GPU_VIRTUAL_ADDRESS mTlasAddress = 0U;
     std::uint32_t mRayInstanceCount = 0U;
-    // Added in our engine implementation (ren_RayAlphaShadows): alpha-tested pieces. Their indices and
+    // Added in our engine implementation (ren_RayAlphaMeshes): alpha-tested pieces. Their indices and
     // texture coordinates (t1, space1, ByteAddressBuffer), one record per scene instance (t2, space1: index
     // offset, uv offset, texture slot, 1 when alpha-tested) and a table of their textures (t0..63, space2),
     // rebuilt in the frame's heap whenever the frame or the heap changes.

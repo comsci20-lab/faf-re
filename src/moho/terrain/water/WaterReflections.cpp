@@ -306,12 +306,10 @@ namespace moho::water
     BindSheen(s, true);
     // The sun shadow map of the units (the terrain pass binds the same one, an atlas of cascade tiles when
     // ren_ShadowCascades is on; the water reads it by the whole-view coordinate and the effect layer picks the tile).
-    // Off where the shadow pass did not run this frame and while the frame's shadows are traced: the map then holds
-    // only alpha meshes and the water would read units as unshadowed.
+    // Off where the shadow pass did not run this frame.
     if (s.vars.shadowParams.Exists()) {
       std::shared_ptr<CD3DRenderTarget> shadowTexture;
-      const bool traced = scfa::gal::effects::gRayShadows.vectors[4][0] > 0.0f;
-      if (shadow != nullptr && shadow->mShadowCameraValid && ren_WaterUnitShadows > 0 && !traced) {
+      if (shadow != nullptr && shadow->mShadowCameraValid && ren_WaterUnitShadows > 0) {
         shadowTexture = shadow->GetShadowTexture();
       }
       if (shadowTexture != nullptr && s.vars.shadowMatrix.Exists() && s.vars.shadowTexture.Exists()) {

@@ -304,10 +304,10 @@ void moho::CMauiBorder::DoRender(
     return;
   }
 
-  const float left = CScriptLazyVar_float::GetValue(&mLeftLV);
-  const float top = CScriptLazyVar_float::GetValue(&mTopLV);
-  const float right = CScriptLazyVar_float::GetValue(&mRightLV);
-  const float bottom = CScriptLazyVar_float::GetValue(&mBottomLV);
+  const float left = Layout(kLayoutLeft);
+  const float top = Layout(kLayoutTop);
+  const float right = Layout(kLayoutRight);
+  const float bottom = Layout(kLayoutBottom);
   const float borderWidth = static_cast<float>(FloorFrndintAdjustDown(CScriptLazyVar_float::GetValue(&mBorderWidthLV)));
   const float borderHeight =
     static_cast<float>(FloorFrndintAdjustDown(CScriptLazyVar_float::GetValue(&mBorderHeightLV)));

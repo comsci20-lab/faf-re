@@ -155,6 +155,19 @@ namespace scfa::remote::net
     bool congestionControl = false;
     std::uint32_t initialWindowDatagrams = 16;
     std::uint32_t minWindowDatagrams = 4;
+    /**
+     * With congestionControl: the queue the window lets build on the path, in us, measured as the smoothed round trip
+     * over its base (the least of the last 10 s, rttBaseUs); the target is this or half the base, whichever is more.
+     * The window grows only while it was filled: by what was acked (doubling a round trip) under the target, by about
+     * a datagram a round trip up to twice it, not past that; past three times the target it shrinks once a round trip
+     * to what would bring the queue back to twice the target (at most by half), and a loss under twice the target
+     * (radio, not a full queue) costs 15 % instead of half. When no round trip of 10 s came near the base, the window
+     * holds at its least for 200 ms or two round trips so the queue drains and the base is measured again. A slow line
+     * keeps a short queue for everything else on it, and random loss doesn't starve the stream as Reno's halving
+     * does. While the queue is at or past the target the reliable repeats and timeout copies wait: the line is full,
+     * and their bytes would take its room from the stream. 0: Reno.
+     */
+    std::uint64_t congestionDelayTargetUs = 0;
   };
 
   enum class ChannelState
@@ -250,6 +263,8 @@ namespace scfa::remote::net
     std::uint64_t rttSmoothedUs = 0;
     std::uint64_t rttVarUs = 0;
     std::uint64_t rttMinUs = 0;
+    /** The least round trip of the last 10 s or of the last drain (congestionDelayTargetUs); 0 before a sample. */
+    std::uint64_t rttBaseUs = 0;
     std::uint64_t rttSamples = 0;
     std::uint64_t rtoUs = 0;
     /** Resend timeouts in a row now (each doubles the timeout, up to 6), and timeouts in all. */
@@ -258,6 +273,9 @@ namespace scfa::remote::net
     /** Plan WP10.7: the congestion window now (bytes; 0 without congestion control) and its cuts. */
     std::uint64_t congestionWindow = 0;
     std::uint64_t congestionCuts = 0;
+    /** congestionDelayTargetUs: cuts for a queue past twice the target, and drains to measure the base again. */
+    std::uint64_t congestionDelayCuts = 0;
+    std::uint64_t congestionDrains = 0;
   };
 
   class NetChannel
@@ -384,6 +402,9 @@ namespace scfa::remote::net
     void DetectLoss(std::uint64_t nowUs);
     void UpdateRepeatLossLimit(std::uint64_t nowUs);
     void SampleRtt(std::uint64_t latestUs, std::uint64_t adjustedUs);
+    void UpdateRttBase(std::uint64_t nowUs);
+    [[nodiscard]] std::uint64_t QueueTargetUs() const noexcept;
+    [[nodiscard]] bool QueueFull() const noexcept;
     [[nodiscard]] std::uint64_t Rto() const noexcept;
     void Emit(
       std::uint8_t flags,
@@ -413,6 +434,12 @@ namespace scfa::remote::net
     std::uint64_t mOutstanding = 0; // reliable bytes in datagrams neither acked nor counted lost (the window's measure)
     double mSlowStartEnd = 1.0e18;
     std::uint64_t mLastCutUs = 0;
+    // congestionDelayTargetUs: the current 10 s period of round trips (its start and least sample), and the drain
+    // that holds the window at its least until mDrainUntilUs (its least sample).
+    std::uint64_t mBasePeriodStartUs = 0;
+    std::uint64_t mBasePeriodMinUs = 0;
+    std::uint64_t mDrainUntilUs = 0;
+    std::uint64_t mDrainMinUs = 0;
     std::uint64_t mLastElicitingSentUs = 0;
     bool mSentAny = false;
     ReliableSender mSender;

@@ -349,7 +349,7 @@ pub struct Channel {
 pub struct Server {
     pub view: f64,
     pub spread: f64,
-    /// The server's congestion window (--congestion-control). Read for the record: the model has no window, since a
+    /// The server's congestion window (on unless --no-congestion-control). Read for the record: the model has no window, since a
     /// view of up to 30 KB fits the window's 16 datagrams a round trip at the start and it only shrinks on losses
     /// that the resend timing already covers.
     #[allow(dead_code)]

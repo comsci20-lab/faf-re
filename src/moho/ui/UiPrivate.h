@@ -973,12 +973,12 @@ static IMauiDragger* func_GetCurrentDragger2()
     }
   }
 
-  const float top = moho::CScriptLazyVar_float::GetValue(&control->mTopLV);
-  const float height = moho::CScriptLazyVar_float::GetValue(&control->mHeightLV);
+  const float top = control->Layout(moho::CMauiControl::kLayoutTop);
+  const float height = control->Layout(moho::CMauiControl::kLayoutHeight);
   const LONG scrubY = static_cast<LONG>(top + static_cast<float>(viewportRect.top) + (height * 0.5f));
 
-  const float left = moho::CScriptLazyVar_float::GetValue(&control->mLeftLV);
-  const float width = moho::CScriptLazyVar_float::GetValue(&control->mWidthLV);
+  const float left = control->Layout(moho::CMauiControl::kLayoutLeft);
+  const float width = control->Layout(moho::CMauiControl::kLayoutWidth);
   sMouseScrubAnchor.x = static_cast<LONG>(left + static_cast<float>(viewportRect.left) + (width * 0.5f));
   sMouseScrubAnchor.y = scrubY;
   ::SetCursorPos(sMouseScrubAnchor.x, sMouseScrubAnchor.y);

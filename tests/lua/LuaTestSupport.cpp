@@ -2,6 +2,9 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "LuaTestSupport.h"
 
+#include <fstream>
+#include <iterator>
+
 namespace scfa_lua_tests
 {
   namespace
@@ -104,5 +107,18 @@ namespace scfa_lua_tests
     }
     lua_settop(lua, top);
     return message;
+  }
+
+  void LuaFixture::LoadLauncherLang()
+  {
+    std::ifstream in(std::string(SCFA_LAUNCHER_LUA_DIR) + "/lang.lua", std::ios::binary);
+    ASSERT_TRUE(in.good()) << SCFA_LAUNCHER_LUA_DIR << "/lang.lua";
+    const std::string source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    state.GetGlobals().SetString("launcherLangSource", source.c_str());
+    Run(
+      "launcherLang = setmetatable({}, { __index = _G }) "
+      "local chunk = assert(loadstring(launcherLangSource, 'lang.lua')) "
+      "setfenv(chunk, launcherLang) chunk()"
+    );
   }
 } // namespace scfa_lua_tests

@@ -71,6 +71,23 @@ namespace scfa::remote::client
     std::uint64_t catchUps = 0;
   };
 
+  /** Added in our engine implementation: the own-unit predictor's counts (OwnUnitPredictor.h SPredictStats). */
+  struct SServerPredictSnapshot
+  {
+    bool on = false;
+    std::uint64_t commands = 0;
+    std::uint64_t moveCommands = 0;
+    std::uint64_t answered = 0;
+    std::uint64_t refused = 0;
+    std::uint64_t corrections = 0;
+    std::uint64_t snaps = 0;
+    double correctionSum = 0.0;
+    double correctionMost = 0.0;
+    std::uint64_t displayed = 0;
+    std::uint64_t ledDisplayed = 0;
+    std::uint64_t predictedDisplayed = 0;
+  };
+
   struct SServerLaneSnapshot
   {
     bool active = false; // a server-mode game has taken a view
@@ -83,6 +100,7 @@ namespace scfa::remote::client
     std::uint64_t effectsApplied = 0; // ops applied since the game started
     std::uint64_t effectsSkipped = 0; // and ops skipped
     SServerInterpSnapshot interp;     // plan WP10.9
+    SServerPredictSnapshot predict;
   };
 
   class CServerLaneMeter
@@ -112,6 +130,7 @@ namespace scfa::remote::client
       mEffectsApplied = 0;
       mEffectsSkipped = 0;
       mInterp = {};
+      mPredict = {};
     }
 
     /** Plan WP10.9: the view buffer's state, after each view and each beat the session takes. */
@@ -121,6 +140,15 @@ namespace scfa::remote::client
     {
       const std::lock_guard lock(mMutex);
       mInterp = interp;
+    }
+
+    /** The own-unit predictor's counts, after each view and each beat the session takes. */
+    void RecordPredict(
+      const SServerPredictSnapshot& predict
+    )
+    {
+      const std::lock_guard lock(mMutex);
+      mPredict = predict;
     }
 
     /** Plan WP9.3: the effects the client holds after a view, and its effect ops applied and skipped so far. */
@@ -170,6 +198,7 @@ namespace scfa::remote::client
       out.effectsApplied = mEffectsApplied;
       out.effectsSkipped = mEffectsSkipped;
       out.interp = mInterp;
+      out.predict = mPredict;
       if (!mActive) {
         return out;
       }
@@ -222,5 +251,6 @@ namespace scfa::remote::client
     std::uint64_t mEffectsApplied = 0;
     std::uint64_t mEffectsSkipped = 0;
     SServerInterpSnapshot mInterp;
+    SServerPredictSnapshot mPredict;
   };
 } // namespace scfa::remote::client

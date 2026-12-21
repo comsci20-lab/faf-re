@@ -28,6 +28,10 @@ namespace moho::lights
   // Binds (or, when `frame` is not valid, switches off) the irradiance field the shaders sample: docs/LIGHTING_V2.md.
   void BindField(const FieldFrame& frame);
 
+  // How the lights sit on the ground of the view about to draw (ren_DynLightsGround, ren_DynLightsRoom); `hdrCurve`:
+  // the HDR pass maps this view's frame with its own curve, so bright ground may go past 1 before it turns white.
+  void BindGround(bool hdrCurve);
+
   // The inverse of the sun's shadow matrix (the shadow camera's inverse view projection): the shaders rebuild the world
   // position of a pixel from its shadow coordinates with it, to ask the field how much sun reaches that position.
   void SetSunShadowCamera(const scfa::gal::Matrix& inverseViewProjection, bool valid);

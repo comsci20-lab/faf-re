@@ -2,10 +2,12 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/ui/UiPrivate.h"
 #include "moho/ui/UiTransition.h"
+#include "moho/ui/UiShownList.h"
 
 #include <algorithm>
 #include <array>
 #include <unordered_map>
+#include <vector>
 
 #include "moho/render/d3d/CD3DPrimBatcher.h"
 #include "scfa/gal/RenderProfiler.h"
@@ -432,13 +434,37 @@ void moho::CMauiFrame::RenderChildControls(
   bool lastParentClipped = false;
   scfa::Rect2f lastParentClip{};
 
+  // Added in our engine implementation: the shown controls kept between frames (UiShownList.h) in place of the whole
+  // list, unless a hide transition draws a hidden subtree. Copied into a reused buffer, as drawing may hide a control.
+  thread_local std::vector<CMauiControl*> shownCopy;
+  thread_local bool shownCopyInUse = false;
+  bool useShown = false;
+  if (!transitions && !shownCopyInUse) {
+    if (const std::vector<CMauiControl*>* const shown = UI_ShownList(this); shown != nullptr) {
+      shownCopy.assign(shown->begin(), shown->end());
+      useShown = true;
+      shownCopyInUse = true;
+    }
+  }
+  struct ShownCopyRelease
+  {
+    bool held;
+    ~ShownCopyRelease()
+    {
+      if (held) {
+        shownCopyInUse = false;
+      }
+    }
+  } const shownCopyRelease{useShown};
+
   for (std::uint32_t childIndex = 0;; ++childIndex) {
-    CMauiControl* const* const renderedBegin = mRenderedChildren.begin();
+    CMauiControl* const* const renderedBegin = useShown ? shownCopy.data() : mRenderedChildren.begin();
     if (renderedBegin == nullptr) {
       break;
     }
 
-    const std::int32_t renderedCount = static_cast<std::int32_t>(mRenderedChildren.end() - renderedBegin);
+    const std::int32_t renderedCount = useShown ? static_cast<std::int32_t>(shownCopy.size())
+                                                : static_cast<std::int32_t>(mRenderedChildren.end() - renderedBegin);
     if (childIndex >= static_cast<std::uint32_t>(renderedCount)) {
       break;
     }
@@ -591,7 +617,7 @@ float moho::CMauiFrame::GetTopmostDepth()
   float topmostDepth = scfa::nInf;
   for (CMauiControl* controlCursor = DepthFirstSuccessor(this); controlCursor != nullptr;
        controlCursor = controlCursor->DepthFirstSuccessor(this)) {
-    const float controlDepth = CScriptLazyVar_float::GetValue(&controlCursor->mDepthLV);
+    const float controlDepth = controlCursor->Layout(moho::CMauiControl::kLayoutDepth);
     if (topmostDepth <= controlDepth) {
       topmostDepth = controlDepth;
     }

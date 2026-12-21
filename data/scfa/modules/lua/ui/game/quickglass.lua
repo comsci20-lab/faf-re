@@ -19,7 +19,9 @@ function Dress(popup, frames, labels)
     local content = popup.content
     local px = Glass.Px()
     local W, H = content.Width() / px, content.Height() / px
-    local plate = Group(popup)
+    -- inside FAF's group: its dialog takes the input (MakeInputModal), and the mouse then reaches only that group's
+    -- controls, so glass buttons beside it would never be clicked
+    local plate = Group(content)
     plate.Left:Set(function() return content.Left() end)
     plate.Top:Set(function() return content.Top() end)
     plate.Width:Set(math.floor(W * px))

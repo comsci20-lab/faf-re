@@ -191,7 +191,7 @@ namespace moho
   };
 
   class MeshInstance;
-  /** ren_RayTracedShadows: `meshInstance`'s world transform per bone under `batch` (HardwareMeshBatch.cpp). */
+  /** ren_RayTracing: `meshInstance`'s world transform per bone under `batch` (HardwareMeshBatch.cpp). */
   bool MeshInstanceRayTransforms(
     const MeshBatch& batch,
     MeshInstance& meshInstance,

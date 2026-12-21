@@ -142,7 +142,8 @@ namespace
     "[--view-threads <n>] [--per-player-views] [--team-views] [--away-pause-seconds <n>] [--defeated-view "
     "observe|disconnect] [--lobby-seconds <n> [--start-when-ready <seconds>]] [--lobby-away-seconds <n>] "
     "[--stats-every <beats>] [--pose-budget-kbps <n>] [--no-effect-ops | --effect-ops-all] [--no-command-records] "
-    "[--view-audit] [--congestion-control] [--link-stats <s>] [--reorder-persist <n>] [--timeout-copy-ms <ms>] "
+    "[--view-audit] [--no-congestion-control | --congestion-delay-ms <ms>] [--link-stats <s>] [--reorder-persist <n>] "
+    "[--timeout-copy-ms <ms>] "
     "[--view-repeats <n> [--view-repeat-max-kb <kb>] [--view-repeat-hold-ms <ms>] [--view-repeat-min-loss <percent>] "
     "[--view-repeat-max-loss-rise <percent>] [--view-repeat-stop-ms <ms>] [--view-repeat-stop-max-ms <ms>]] "
     "[--view-compression <level>] "
@@ -1399,8 +1400,10 @@ namespace
     if (reconnectGiven) {
       netConfig.reconnectSeconds = std::atof(text.c_str());
     }
-    netConfig.congestionControl =
-      moho::CFG_GetArgOption("--congestion-control", 0, nullptr); // plan WP10.7, off by default
+    netConfig.congestionControl = !moho::CFG_GetArgOption("--no-congestion-control", 0, nullptr); // plan WP10.7
+    if (ReadOption("--congestion-delay-ms", text)) {
+      netConfig.congestionDelayMs = std::atof(text.c_str());
+    }
     if (ReadOption("--reorder-persist", text)) {
       netConfig.reorderPersist = static_cast<std::uint32_t>(std::atoi(text.c_str())); // issue #529
     }
@@ -1700,6 +1703,12 @@ namespace
     }
 
     moho::CLaunchRoster roster(kServerUid, kServerName, {});
+    // Added in our engine implementation (#712): the match names the sim fixes its sim plays with, so its replay plays
+    // with them whatever its game version; a later build of the launch from `config` keeps them.
+    {
+      LuaPlus::LuaObject options = config["GameOptions"];
+      moho::SCFA_RecordSimFixes(options);
+    }
     // As a lockstep game's host launches it: each player may pause as often as the match's `Timeouts` says
     // (`Sim::Pause` spends them), and an observer never. The server's own source pauses for the operator, unlimited.
     moho::SLaunchBuild build = moho::BuildLaunchInfo(config, roster, seed, true, state);
@@ -2637,6 +2646,10 @@ namespace
     };
 
     Say("Loading the map");
+    // Added in our engine implementation (issue #779): a sim-speed probe gives up its sim before this game's loads.
+    if (moho::gStopBackgroundSim != nullptr) {
+      moho::gStopBackgroundSim();
+    }
     const Clock::time_point loadStart = Clock::now();
     moho::SWldGameData gameData{};
     if (auto loaded = scfa::headless::LoadSessionScenario(*sessionInfo, gameData); !loaded) {
@@ -3278,7 +3291,44 @@ namespace
           );
         }
         for (const scfa::server::SLinkNews& change : linkSpeeds.Update(elapsed, pacedNow, asked, samples)) {
-          if (change.limit) {
+          if (change.stallChanged) {
+            // The link's own numbers with each line: whether its datagrams still go, come back acked, are counted
+            // lost, and whether anything comes from the player at all.
+            std::string link;
+            for (const scfa::server::CServerNet::SSeatState& seat : seatStates) {
+              if (seat.uid == change.uid) {
+                char text[200];
+                std::snprintf(
+                  text,
+                  sizeof(text),
+                  "ping %u ms, %llu KB unconfirmed; datagrams to them %llu sent, %llu acked, %llu lost; %llu from them",
+                  static_cast<unsigned>(seat.pingMs),
+                  static_cast<unsigned long long>(seat.backlogBytes / 1024u),
+                  static_cast<unsigned long long>(seat.datagramsSent),
+                  static_cast<unsigned long long>(seat.datagramsAcked),
+                  static_cast<unsigned long long>(seat.datagramsLost),
+                  static_cast<unsigned long long>(seat.datagramsReceived)
+                );
+                link = text;
+              }
+            }
+            if (change.stalled) {
+              Say(
+                "%s's link is stalled: it confirmed nothing for a window and is %.1f s behind; the game doesn't slow "
+                "for it (%s)",
+                nameOf(change.uid).c_str(),
+                change.behindSeconds,
+                link.c_str()
+              );
+            } else {
+              Say(
+                "%s's link moves again, %.1f s behind (%s)",
+                nameOf(change.uid).c_str(),
+                change.behindSeconds,
+                link.c_str()
+              );
+            }
+          } else if (change.limit) {
             Say(
               "%s's link is %.1f s behind: it holds the game at %+d at most",
               nameOf(change.uid).c_str(),

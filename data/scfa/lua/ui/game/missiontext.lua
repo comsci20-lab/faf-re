@@ -68,3 +68,43 @@ do
         LayoutHelpers.AtTopIn(words, brackets, DOWN)
     end
 end
+
+-- Remastered UI look (Options > Interface): a mission's speaker is one glass panel under the minimap
+-- (/scfa/modules/lua/ui/game/transmission.lua) instead of FAF's brackets, film and subtitle box. It takes FAF's place in
+-- controls.movieBrackets while it shows, so IsHeadPlaying and the pause reach it, and ends as FAF's does: the line goes
+-- into the transmission log and the sim hears OnMovieFinished.
+do
+    local Remaster = import('/scfa/modules/lua/ui/remaster/remaster.lua')
+    local function Transmission()
+        return import('/scfa/modules/lua/ui/game/transmission.lua')
+    end
+    local fafPlay = PlayMFDMovie
+    function PlayMFDMovie(movie, text)
+        if not Remaster.Enabled() then
+            return fafPlay(movie, text)
+        end
+        if controls.movieBrackets then
+            return
+        end
+        controls.movieBrackets = Transmission().Play(movie, text, function()
+            controls.movieBrackets = false
+            import('/lua/ui/game/transmissionlog.lua').AddEntry({
+                movie = movie[1],
+                text = text,
+                soundbank = movie[2],
+                soundcue = movie[3],
+                faction = movie[4],
+            })
+            SimCallback({ Func = 'OnMovieFinished', Args = movie[1] })
+        end)
+    end
+
+    local lowSetLayout = SetLayout
+    function SetLayout()
+        local brackets = controls.movieBrackets
+        if brackets and brackets.scfaGlass then
+            return Transmission().Relayout(brackets)
+        end
+        return lowSetLayout()
+    end
+end

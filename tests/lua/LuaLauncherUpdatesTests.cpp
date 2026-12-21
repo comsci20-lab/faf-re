@@ -22,6 +22,7 @@ namespace
       ASSERT_TRUE(in.good()) << SCFA_LAUNCHER_UPDATES_LUA;
       const std::string source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
       // What the file imports and calls, and the engine's side of updates as a test sets it.
+      LoadLauncherLang();
       Run(R"(
         option = true
         function LOG() end
@@ -40,6 +41,8 @@ namespace
             return battle
           elseif path == '/scfa/modules/lua/ui/launcher/theme.lua' then
             return { Clicks = function(text) return text end }
+          elseif path == '/scfa/modules/lua/ui/launcher/lang.lua' then
+            return launcherLang
           end
           return {}
         end
@@ -950,12 +953,14 @@ namespace
     MenuSettingsReuseProfileOptionsWithoutChangingClassicSections
   )
   {
+    LoadLauncherLang();
     Run(R"(
       function GetDisplayScale() return 1 end
       function FafOnline_DesktopNotice() end
       function menuChanged() end
       function WARN(text) warned = text end
       function import(path)
+        if path == '/scfa/modules/lua/ui/launcher/lang.lua' then return launcherLang end
         return path == '/scfa/modules/lua/ui/uiscale.lua' and { Steps = { 1, 2, 2.5 }, OnMenuChosen = menuChanged } or {}
       end
       options = { ui = { items = { { key = 'ui_scale', custom = { states = { { key = 2 } } } } } } }
@@ -1045,6 +1050,58 @@ namespace
       EXPECT_EQ(Bool("return Has('scfa_auto_update')"), !phone);
       EXPECT_TRUE(Bool("return Has('scfa_menu_battle') and Has('scfa_steam_status')"));
     }
+  }
+
+  // Options > Gameplay > Queue Over Reclaim: shown only when the engine has ui_QueueOverReclaim, right after Planned
+  // Factory Pre-orders, and anything but 1 sets the switch off.
+  TEST_F(
+    LuaLauncherFiles,
+    QueueOverReclaimFollowsFactoryPreordersOnlyWhenTheEngineHasTheSwitch
+  )
+  {
+    std::ifstream in(std::string(SCFA_LAUNCHER_LUA_DIR) + "/../../../../lua/options/options.lua", std::ios::binary);
+    ASSERT_TRUE(in.good());
+    const std::string source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    Run(R"(
+      function GetDisplayScale() return 1 end
+      function WARN() end
+      function import() return { Steps = { 1, 2 } } end
+      commands = {}
+      function ConExecute(command) table.insert(commands, command) end
+      function Find(key)
+        for index, item in options.gameplay.items do
+          if item.key == key then return index, item end
+        end
+      end
+    )");
+    for (const bool supported : {false, true}) {
+      Run(
+        "options = { ui = { items = { { key = 'ui_scale', custom = { states = { { key = 2 } } } } } },"
+        " gameplay = { items = { { key = 'factory_preorders' }, { key = 'other' } } } }"
+      );
+      Run(std::string("function ConTextMatches(text) return ") + (supported ? "{ text }" : "{}") + " end");
+      Run(source);
+      EXPECT_EQ(Bool("return Find('queue_over_reclaim') ~= nil"), supported);
+    }
+    EXPECT_EQ(Num("return (Find('queue_over_reclaim'))"), 2.0);
+    Run(R"(
+      local _, item = Find('queue_over_reclaim')
+      item.set('queue_over_reclaim', 1)
+      item.set('queue_over_reclaim', 'broken')
+      item.set('queue_over_reclaim', nil)
+    )");
+    EXPECT_EQ(
+      Str("return table.concat(commands, ';')"), "ui_QueueOverReclaim 1;ui_QueueOverReclaim 0;ui_QueueOverReclaim 0"
+    );
+    // Loading the file again keeps one entry.
+    Run(source);
+    EXPECT_EQ(
+      Num(
+        "local n = 0 for _, item in options.gameplay.items do if item.key == 'queue_over_reclaim' then n = n + 1 end "
+        "end return n"
+      ),
+      1.0
+    );
   }
 
   // Added in our engine implementation (issue #712): an option left at Auto is off in a run FAF's client started, and

@@ -183,12 +183,14 @@ namespace
       bool refuse = false,
       Reply reply = {},
       std::string raw = {},
-      bool binaryReplies = false
+      bool binaryReplies = false,
+      std::size_t textReplyAt = static_cast<std::size_t>(-1)
     )
       : rawAfterUpgrade(std::move(raw))
       , mRefuse(refuse)
       , mReply(std::move(reply))
       , mBinaryReplies(binaryReplies)
+      , mTextReplyAt(textReplyAt)
     {
       (void)net::SocketsInit();
       mListener = net::ListenTcp("127.0.0.1", 0);
@@ -287,8 +289,9 @@ namespace
             std::lock_guard<std::mutex> guard(mLock);
             mReceived.push_back(payload);
           }
-          for (const std::string& out : mReply(payload)) {
-            SendFrame(client, 0x2, out);
+          const auto outs = mReply(payload);
+          for (std::size_t index = 0; index < outs.size(); ++index) {
+            SendFrame(client, index == mTextReplyAt ? 0x1 : 0x2, outs[index]);
           }
           continue;
         }
@@ -352,6 +355,7 @@ namespace
     bool mRefuse = false;
     Reply mReply;
     bool mBinaryReplies = false; ///< binary messages answered by `reply` with binary frames (FAF's chat)
+    std::size_t mTextReplyAt = static_cast<std::size_t>(-1); ///< with mBinaryReplies, this reply goes as text
     std::mutex mLock;
     std::vector<std::string> mReceived;
     std::string mReceivedBinary;
@@ -3113,7 +3117,45 @@ TEST(
     const auto result = viewer.Poll();
     return !result || !result->empty();
   }));
-  EXPECT_FALSE(viewer.Poll());
+  const auto result = viewer.Poll();
+  ASSERT_FALSE(result);
+  // The upgrade worked and the text frame was read: not a connect failure.
+  EXPECT_EQ(result.error(), "FAF has no live replay available for this game yet.");
+}
+
+// Added in our engine implementation: a text message after the replay started is skipped, not the end of it.
+TEST(
+  OnlineReplayRelay,
+  LiveViewerSkipsATextFrameInTheMiddleOfTheStream
+)
+{
+  const std::string opening = std::string("G/51/Viewer.scfareplay") + '\0';
+  const std::string header("version\0header\0", 15);
+  const std::string data(4000, static_cast<char>(0xE7));
+  EchoServer server(false, [&](const std::string&) {
+    return std::vector<std::string>{header, "Viewer count: 3", data};
+  }, {}, true, 1);
+  scfa::online::ReplayRelaySettings settings;
+  settings.webSocketUrl = server.Url();
+  scfa::online::LiveReplayViewer viewer(settings);
+  viewer.Start({}, "51", "Viewer");
+  ASSERT_TRUE(WaitUntil([&] {
+    const auto result = viewer.Poll();
+    return !result || !result->empty();
+  }));
+  const auto uri = viewer.Poll();
+  ASSERT_TRUE(uri) << uri.error();
+  constexpr std::string_view prefix = "gpgnet://127.0.0.1:";
+  ASSERT_TRUE(uri->starts_with(prefix));
+  const auto port = static_cast<std::uint16_t>(std::stoi(uri->substr(prefix.size())));
+  auto game = ConnectLocal(port, 3000);
+  ASSERT_NE(game, net::kInvalidSocket);
+  EXPECT_TRUE(net::SendAll(game, opening.data(), opening.size()));
+  std::string received(header.size() + data.size(), '\0');
+  EXPECT_TRUE(ReadExactly(game, received.data(), static_cast<int>(received.size())));
+  EXPECT_EQ(received, header + data);
+  net::CloseSocket(game);
+  viewer.Stop();
 }
 
 TEST(

@@ -8,6 +8,8 @@
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local Group = import('/lua/maui/group.lua').Group
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
+local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
+local T, Mark = Lang.T, Lang.Mark
 local C = Theme.Colors
 local Scale = Theme.Scale
 
@@ -18,11 +20,11 @@ local kUpdateSeconds = 0.25
 function Bytes(n)
     n = n or 0
     if n >= 1024 * 1024 * 1024 then
-        return string.format('%.2f GB', n / (1024 * 1024 * 1024))
+        return T('%.2f GB', n / (1024 * 1024 * 1024))
     elseif n >= 1024 * 1024 then
-        return string.format('%.1f MB', n / (1024 * 1024))
+        return T('%.1f MB', n / (1024 * 1024))
     end
-    return string.format('%d KB', math.floor(n / 1024))
+    return T('%d KB', math.floor(n / 1024))
 end
 
 --- How far a download is, 0 to 100 (100 only once all of it came), or nil while its size isn't known.
@@ -46,7 +48,7 @@ local function FromTask(state, group)
         received = state.received or 0, total = state.total or 0, waiting = state.waiting, retryIn = state.retryIn }
 end
 
-local kLibraryGroups = { map = 'Map', mod = 'Mod', replay = 'Replay' }
+local kLibraryGroups = { map = Mark('Map'), mod = Mark('Mod'), replay = Mark('Replay') }
 
 --- Every download under way, from the states the engine gives (`sources`: latest, files, update, library); the
 --- first is the one the bar shows: FAF's game files, then the update, a replay's game files, the vault's.
@@ -57,14 +59,14 @@ function Entries(sources)
             table.insert(list, entry)
         end
     end
-    Add(FromTask(sources.latest, 'FAF game files'))
-    Add(FromTask(sources.update, 'Update ' .. tostring(sources.update and sources.update.key or '')))
+    Add(FromTask(sources.latest, T('FAF game files')))
+    Add(FromTask(sources.update, T('Update %s', tostring(sources.update and sources.update.key or ''))))
     if sources.files then
         local _, _, version = string.find(tostring(sources.files.key or ''), '%-(%d+)$')
-        Add(FromTask(sources.files, 'Game files ' .. (version or '') .. ' for a replay'))
+        Add(FromTask(sources.files, T('Game files %s for a replay', version or '')))
     end
     for _, job in sources.library or {} do
-        Add({ group = kLibraryGroups[job.kind] or 'Download', name = job.name or '', index = 0, count = 0,
+        Add({ group = T(kLibraryGroups[job.kind] or Mark('Download')), name = job.name or '', index = 0, count = 0,
             received = job.received or 0, total = job.total or 0, waiting = job.waiting, retryIn = job.retryIn })
     end
     return list
@@ -88,17 +90,17 @@ end
 function Describe(entry)
     local text = entry.group .. ': ' .. entry.name
     if entry.count > 1 then
-        text = text .. ' (file ' .. entry.index .. ' of ' .. entry.count .. ')'
+        text = text .. ' ' .. T('(file %d of %d)', entry.index, entry.count)
     end
     local percent = Percent(entry.received, entry.total)
     if percent then
-        text = text .. ', ' .. Bytes(entry.received) .. ' of ' .. Bytes(entry.total) .. ' (' .. percent .. ' %)'
+        text = text .. ', ' .. T('%s of %s (%s %%)', Bytes(entry.received), Bytes(entry.total), percent)
     else
         text = text .. ', ' .. Bytes(entry.received)
     end
     if entry.waiting then
-        local retry = (entry.retryIn or 0) > 0 and ('trying again in ' .. entry.retryIn .. ' s') or 'trying again now'
-        text = text .. '. No connection (' .. entry.waiting .. '): ' .. retry .. '; what came is kept.'
+        local retry = (entry.retryIn or 0) > 0 and T('trying again in %d s', entry.retryIn) or T('trying again now')
+        text = text .. '. ' .. T('No connection (%s): %s; what came is kept.', entry.waiting, retry)
     end
     return text
 end
@@ -114,10 +116,10 @@ function Summary(list)
     local heading
     if first.waiting then
         -- While a try is under way (the wait is over): that it tries, not "in 0 s".
-        heading = (first.retryIn or 0) > 0 and ('NO CONNECTION - RETRY IN ' .. first.retryIn .. ' S') or
-            'NO CONNECTION - TRYING AGAIN'
+        heading = Theme.Upper((first.retryIn or 0) > 0 and T('No connection - retry in %d s', first.retryIn) or
+            T('No connection - trying again'))
     else
-        heading = string.upper(first.group)
+        heading = Theme.Upper(first.group)
         if first.count > 1 then
             heading = heading .. '  ' .. first.index .. '/' .. first.count
         end

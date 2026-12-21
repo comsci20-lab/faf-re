@@ -1,0 +1,32 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+#pragma once
+
+// Added in our engine implementation: the shown controls of a root's depth-sorted draw list, kept between frames, so
+// the frame's per-frame walks (the depth refresh and the three draw passes) visit what is on screen instead of every
+// control (the launcher keeps some 10,000, most on hidden pages). Any shown/hidden change and any rebuild of a draw
+// list make every kept list stale; a root changed since its list was sorted (invalidated) has none.
+
+#include <vector>
+
+namespace moho
+{
+  class CMauiControl;
+
+  /** `ui_ShownList`: 1 (the default) walks the kept list of shown controls, 0 every control. */
+  extern int ui_ShownList;
+
+  /** A control's hidden flag changed, or a draw list was rebuilt: kept lists are stale. */
+  void UI_ShownListStale() noexcept;
+
+  /** A control was made under `root`: it is on no list yet, so the root's next depth refresh walks every control,
+   *  which finds it as the walk always did (its depth changes, and the draw list is rebuilt). */
+  void UI_ShownListControlAdded(const CMauiControl* root) noexcept;
+
+  /** True once after UI_ShownListControlAdded(`root`): this depth refresh must walk every control. */
+  [[nodiscard]] bool UI_ShownListTakeWalk(const CMauiControl* root) noexcept;
+
+  /** The shown controls of `root`'s draw list in draw order, built again when stale; nullptr when the switch is off
+   *  or the list can't stand for the tree now (root invalidated, or no draw list yet). */
+  [[nodiscard]] const std::vector<CMauiControl*>* UI_ShownList(CMauiControl* root);
+} // namespace moho

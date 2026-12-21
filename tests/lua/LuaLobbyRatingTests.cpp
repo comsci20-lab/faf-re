@@ -1,7 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
 // The classic lobby's row order (data/scfa/lua/ui/lobby/lobby.lua): humans by rating, then AI, then open seats, then
-// hidden rows. Only the rows move on screen; nobody's seat changes.
+// hidden rows. Hosts may also move occupied seats after roster or rating changes.
 
 #include <gtest/gtest.h>
 

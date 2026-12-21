@@ -3,6 +3,7 @@
 #include "moho/render/DynamicLights.h"
 
 #include "moho/render/Atmosphere.h"
+#include "moho/render/HdrRenderer.h"
 #include "moho/render/camera/EyeRelative.h"
 
 #include <algorithm>
@@ -42,6 +43,7 @@ namespace moho
   float ren_DynamicLightIntensity = 1.0f;
   float ren_DynamicLightRadius = 1.0f;
   float ren_DynamicLightTest = 0.0f;
+  float ren_DynamicLightRoom = 0.7f;
 
   namespace
   {
@@ -61,6 +63,12 @@ namespace moho
       "ren_DynamicLightTest",
       "ren_DynamicLights diagnostics: a white light this many units wide on the view's centre; 0 none.",
       &ren_DynamicLightTest
+    );
+    TConVar<float> gTConVar_ren_DynamicLightRoom(
+      "ren_DynamicLightRoom",
+      "ren_DynamicLights: the share of the room between a pixel and white that a light may fill, 0 to 1 (0.7 by "
+      "default). Below 1 bright ground never turns white under a light, so the effect stays visible over it.",
+      &ren_DynamicLightRoom
     );
     TConVar<float> gTConVar_ren_DynamicLightRadius(
       "ren_DynamicLightRadius",
@@ -242,8 +250,8 @@ namespace moho
       mLights.back().intensity *= ramp->strength;
     }
     for (const SWorldBeam& beam : batch.mBeams) {
-      if (beam.mBlendMode != SWorldBeam::BlendMode::Mode3) {
-        continue;
+      if (beam.mBlendMode != SWorldBeam::BlendMode::Mode3 || beam.mOutsideSimCameras) {
+        continue; // efx_BeamCullAtDraw queues beams out of view too; they give no light, as before
       }
       // A beam is sent again every beat while it lasts, so each light lives one beat. Its colour is the beam's own
       // (build lasers: UEF blue, Cybran red), at full brightness: the beam colours are dim (0.6 for a Cybran
@@ -328,6 +336,7 @@ namespace moho
       mSupported = false;
       mCompute.reset();
       mComposite.reset();
+      mOver.reset();
       mTerms.reset();
       mTermCapacity = 0U;
       constexpr std::uint32_t kNeeded = scfa::gal::kGpuFeatureVertexPulling | scfa::gal::kGpuFeatureCompute;
@@ -346,11 +355,16 @@ namespace moho
         composite.vertexEntry = "LightsCompositeVS";
         composite.pixelEntry = "LightsCompositePS";
         composite.blend = scfa::gal::GpuBlend::Brighten; // colour * (1 + light): lit ground keeps its hue
-        composite.colorWriteMask = 0x07U;               // alpha is the glow amount and the water mask
+        composite.colorWriteMask = 0x07U;                // alpha is the glow amount and the water mask
         composite.depthTest = false;
         composite.depthWrite = false;
         composite.cullBackFaces = false;
         mComposite = device->CreateGpuProgram(composite);
+
+        composite.name = "DynamicLightsOver";
+        composite.pixelEntry = "LightsOverPS";
+        composite.blend = scfa::gal::GpuBlend::Opaque; // the copy's colour with the light over it
+        mOver = device->CreateGpuProgram(composite);
       }
       mSupported = mCompute != nullptr && mComposite != nullptr;
       if (mSupported) {
@@ -449,7 +463,8 @@ namespace moho
     const int x,
     const int y,
     const int width,
-    const int height
+    const int height,
+    scfa::gal::RenderTarget* const frameCopy
   )
   {
     if (!mSupported || width < 8 || height < 8 || (mLights.empty() && ren_DynamicLightTest <= 0.0f)) {
@@ -492,8 +507,14 @@ namespace moho
     constants.eye[1] = eye[1];
     constants.eye[2] = eye[2];
     constants.eye[3] = static_cast<float>(lit.size());
-    constants.params[0] = 1.0f; // the most light a pixel takes (the output's 0..1 clamp: twice its own colour)
+    const bool over = frameCopy != nullptr && mOver != nullptr;
+    // the most light a pixel takes: over the copy the room up to white limits it; with the blend the output's 0..1
+    // clamp does (twice its own colour)
+    constants.params[0] = over ? 4.0f : 1.0f;
     constants.params[1] = std::max(ren_DynamicLightTest, 0.0f);
+    constants.params[2] = std::clamp(ren_DynamicLightRoom, 0.0f, 1.0f);
+    constants.params[3] =
+      HdrRenderer::Get().InView() && ren_HdrCurve != 0 ? 1.6f : 1.0f; // white: above 1 under the HDR curve
     for (std::size_t index = 0U; index < lit.size(); ++index) {
       float* const position = constants.lights[index * 2U];
       float* const color = constants.lights[index * 2U + 1U];
@@ -517,10 +538,11 @@ namespace moho
     mDevice->DispatchGpuProgram(dispatch);
 
     scfa::gal::GpuDrawCall draw{};
-    draw.program = mComposite.get();
+    draw.program = over ? mOver.get() : mComposite.get();
     draw.bindings.constants = &constants;
     draw.bindings.constantBytes = sizeof(constants);
     draw.bindings.readBuffers[0] = mTerms.get();
+    draw.bindings.targets[0] = over ? frameCopy : nullptr;
     draw.vertexCountPerInstance = 3U;
     draw.instanceCount = 1U;
     mDevice->DrawGpuProgram(draw);

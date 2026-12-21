@@ -71,6 +71,7 @@ namespace scfa::remote::client
     std::span<const std::uint8_t> decals;   // the ninth (wire/DecalSoundLanes.h); empty: no change
     std::span<const std::uint8_t> sounds;   // the tenth; empty: no sound
     std::int32_t pausedBy = -1;             // the eleventh: who paused the game (`SSyncData::mPausedBy`), or -1
+    std::span<const std::uint8_t> paths;    // #795, the twelfth: own units' paths (wire/PathLane.h); empty: no change
     std::uint32_t lanesSkipped = 0;         // lanes after those this build knows, skipped
   };
 

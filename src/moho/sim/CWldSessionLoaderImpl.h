@@ -116,6 +116,10 @@ namespace moho
     TDatListItem<SWldScenarioInfo, void> mScenarioHead;
     SWldScenarioInfo* mGameData;
     SWldScenarioInfo* mActiveLoadScenario;
+    // Added in our engine implementation (issue #779): a loader for a sim beside the game's, the sim-speed probe's. Its
+    // loads skip SessionInit.lua, which calls into the game's UI, and leave the process-wide early sim inputs and
+    // prepared sim Lua state, which are the game's next session's.
+    bool mBackground = false;
   };
 
   CWldSessionLoaderImpl* GetWldSessionLoader();

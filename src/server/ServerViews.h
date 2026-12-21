@@ -18,6 +18,7 @@
 
 #include "remote/ViewLanes.h"
 #include "remote/wire/DecalSoundLanes.h"
+#include "remote/wire/PathLane.h"
 #include "server/EffectOpEncoder.h"
 #include "server/EffectOpRouter.h"
 
@@ -164,6 +165,8 @@ namespace scfa::server
   private:
     /** The beat's decals and sounds lanes for each player (wire/DecalSoundLanes.h), on the sim thread. */
     void GatherDecalsAndSounds(moho::Sim& sim);
+    /** #795: each player's own land units with a planned path (wire/PathLane.h), on the sim thread. */
+    void GatherOwnPaths(moho::Sim& sim);
 
     std::shared_ptr<const CPauseBook> mPauseBook;
     std::int32_t mPausedSeen = -1;            // on the sim thread: the source the game was paused by last beat
@@ -241,6 +244,12 @@ namespace scfa::server
     std::uint64_t mSplatsAdded = 0;
     std::uint64_t mSplatsMade = 0;   // by the sim, once each
     std::int32_t mBeatPausedBy = -1; // the beat's `Sim::mPausedByCommandSource`, as the decals
+    // #795, the path lane: the paths are gathered on the sim thread in `OnViewFrames`, as the decals; each player's
+    // sender (what its client holds) is its own job's.
+    std::array<std::vector<remote::wire::SUnitPath>, remote::wire::CDecalRoutes::kArmies> mOwnPaths;
+    std::array<remote::wire::CPathLaneSender, remote::wire::CDecalRoutes::kArmies> mPathSenders;
+    std::vector<remote::wire::SPathPoint> mPathRoute; // on the sim thread: scratch for one unit's cells
+    std::atomic<std::uint64_t> mPathBytes{0};         // summed over the views
     std::uint64_t mOneShots = 0;
     std::uint64_t mLoopStarts = 0;
     bool mInstalled = false;

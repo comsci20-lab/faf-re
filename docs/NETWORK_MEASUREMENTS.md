@@ -254,7 +254,7 @@ Each setting below was moved alone from the setup's default, 3 seeds of 60 s on 
 | 1 (default) | 232 / 243; 0 / 0 | 225 / 233; 17 / 65 | 398 / 453; 134 / 122 | 808 / 826; 526 / 214 |
 | 0 | 155 / 165; 335 / 396 | 147 / 175; 770 / 982 | 318 / 351; 1,956 / 2,199 | 656 / 666; 4,780 / 4,588 |
 
-**Client-server, the channels' settings** (`cc`: the server's congestion window, `--congestion-control`; `ackdelay`, `minrto`: both channels' acknowledgement delay and least resend timeout in ms; `view`: a view's bytes; `clientcc`: a congestion window on the player's own channel too, which the game client has on since 8 December, `net_ServerLinkCongestion`; `tcopy`: the server's timeout copies, `--timeout-copy-ms`, 20 ms by default, 0 off; delay after a click, median ms; frozen ms a minute)
+**Client-server, the channels' settings** (`cc`: the server's congestion window, then `--congestion-control` and Reno's; on by default with a queue target since 21 December, docs/SWITCHES.md; `ackdelay`, `minrto`: both channels' acknowledgement delay and least resend timeout in ms; `view`: a view's bytes; `clientcc`: a congestion window on the player's own channel too, which the game client has on since 8 December, `net_ServerLinkCongestion`; `tcopy`: the server's timeout copies, `--timeout-copy-ms`, 20 ms by default, 0 off; delay after a click, median ms; frozen ms a minute)
 
 | Setting | typical | wifi | bad | worst |
 |---|---|---|---|---|

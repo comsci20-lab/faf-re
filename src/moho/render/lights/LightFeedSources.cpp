@@ -643,8 +643,8 @@ namespace moho::lights
 
     // ---- beams: one capsule per beam, followed over the ticks, moved every frame between the refreshes
     for (const SWorldBeam& beam : batch.mBeams) {
-      if (!(beam.mWidth > 0.0f) || !std::isfinite(beam.mWidth)) {
-        continue;
+      if (!(beam.mWidth > 0.0f) || !std::isfinite(beam.mWidth) || beam.mOutsideSimCameras) {
+        continue; // efx_BeamCullAtDraw queues beams out of view too; they give no light, as before
       }
       const std::string texturePath = PathOf(beam.mTexture1);
       const int beamBlend = static_cast<int>(beam.mBlendMode);

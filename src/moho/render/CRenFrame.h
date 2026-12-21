@@ -40,7 +40,16 @@ namespace moho
      */
     void Render(int width, int height);
 
+    /**
+     * Added in our engine implementation: draws the first vertexCount vertices of a caller's sheet in this pass,
+     * as a triangle list of pretransformed frame vertices.
+     */
+    void RenderList(int width, int height, ID3DVertexSheet* sheet, int vertexCount);
+
     void ResetTransientResources() noexcept;
+
+  private:
+    void BindPass(int width, int height);
 
   public:
     fa::string mName;

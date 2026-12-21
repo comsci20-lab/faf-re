@@ -1,21 +1,17 @@
-# Ray tracing (ray-traced shadows, ambient light, bounce light, water reflections)
+# Ray tracing (ambient light, bounce light, water reflections)
 
-Direct3D 12 and Vulkan on GPUs with inline ray queries (DXR 1.1 / `VK_KHR_ray_query`). Direct3D 11 cannot trace and the rows are not listed there. Everything is off until the player turns it on
-(`ren_RayTracedShadows 0`), and **stays off by default**: measured against the cascade shadows it is not clearly better, and it costs much more than it was documented to (below).
-A phone or tablet (the Lowest and the Low class, `ren_DeviceClass`) doesn't set ray tracing up, even where its graphics card can trace, and doesn't list the rows: the ray code below is in every shadow lookup with the options off too, and
-Samsung's driver for the Xclipse 920 (Galaxy S22 Ultra) took 12 to 84 s for each of six mesh shaders with it. `/deviceclass medium` sets it up there for a test.
-Switches: [SWITCHES.md](SWITCHES.md) (`ren_RayTracedShadows`, `ren_RayShadow*`, `ren_RaySunAngle`, `ren_RaySoftRays`, `ren_RayAlphaShadows`, `ren_RayAo*`, `ren_RayBounce*`, `ren_RayWaterReflections`).
-Filter and AO background: [SHADOW_FILTERING.md](SHADOW_FILTERING.md), [AMBIENT_OCCLUSION.md](AMBIENT_OCCLUSION.md).
+Direct3D 12 and Vulkan on GPUs with inline ray queries (DXR 1.1 / `VK_KHR_ray_query`). Direct3D 11 cannot trace and the rows are not listed there. Every ray-traced option is off until the player turns it on.
+A phone or tablet (the Lowest and the Low class, `ren_DeviceClass`) doesn't set ray tracing up (`ren_RayTracing -1`), even where its graphics card can trace, and doesn't list the rows.
+Switches: [SWITCHES.md](SWITCHES.md) (`ren_RayTracing`, `ren_RayAlphaMeshes`, `ren_RayTerrainStep`, `ren_RayBuildBudget`, `ren_RayAo*`, `ren_RayBounce*`, `ren_RayWaterReflections`).
+AO background: [AMBIENT_OCCLUSION.md](AMBIENT_OCCLUSION.md).
+
+**Sun shadows always come from the shadow map.** Ray-traced sun shadows (`ren_RayTracedShadows`, the soft variant `ren_RaySunAngle`) were removed on 2026-12-21: they traced from every lit pixel of ground and units, cost 1 to 5 ms a frame hard and 5 to 21 ms soft on a Radeon RX 7900 XTX (the measurements below), and were not clearly better than the cascaded shadow map. The rays' coarse scene (the traced ground is sampled more sparsely than the drawn one far away) also made dark patches the shadow map doesn't have. The sections below are kept as the record of why.
 
 ## How it works
 
-Each frame `RayScene::Submit` (`src/moho/render/RayScene.cpp`, called from the shadow pass) builds one top-level structure: the ground as height-field tiles of 64 x 64 cells (mask 1, rehashed 64 a
-frame after the heights change), and one bottom-level piece per skin bone of every mesh in the shadow pass's whole-view batch (mask 2; trees by alpha texture, at most 64 textures). The effect
-layer (`src/scfa/gal/effects/ModernHlsl.cpp`, `kRayShadowHelpers`) rewrites each shadow lookup of `mesh.fx` / `terrain.fx` to rebuild the point in world space and trace towards the sun, so the stock effects are unchanged. The
-backends build the pieces (`backends/d3d12/RayTracingD3D12.cpp`, `backends/vulkan/RayTracingVulkan.cpp`) and bind the structure to every effect draw. Ray AO (`AmbientOcclusionShader.h`), bounce light
-(`BounceLightShader.h`) and water reflections (`kRayWaterHelpers`) trace the same scene.
+While one of the features that trace is on (`RayScene::Active`), `RayScene::Submit` (`src/moho/render/RayScene.cpp`, called from the shadow pass) builds one top-level structure each frame: the ground as height-field tiles of 64 x 64 cells (mask 1, rehashed 64 a frame after the heights change), and one bottom-level piece per skin bone of every mesh in the shadow pass's whole-view batch (mask 2; trees by alpha texture, at most 64 textures). The backends build the pieces (`backends/d3d12/RayTracingD3D12.cpp`, `backends/vulkan/RayTracingVulkan.cpp`). Ray AO (`AmbientOcclusionShader.h`), bounce light (`BounceLightShader.h`) and water reflections (`kRayWaterHelpers` in `src/scfa/gal/effects/ModernHlsl.cpp`) trace it. The shadow map draws the ground and every mesh, whatever traces.
 
-## What was measured here (2026-11-12)
+## What was measured here (2026-11-12, the removed ray-traced shadows)
 
 Machine: Radeon RX 7900 XTX, windowed 1600 x 900, `adaptive_acid_lakes`, the staged scene of `tests/featab` (`AB_SCENE rays`: the census structures of four factions, eight idle units, a wall, four gunships and 14
 trees, 814 ray instances), game paused so frames compare, GPU times from the render profile (`SCFA_GPU_PROFILE`, the minimum over the blocks of a step; other sessions used the GPU, so the absolute numbers are noisy and the order of magnitude is the point).
@@ -81,7 +77,7 @@ The cost items of that paragraph are examined below ("Cost items, 2026-11-12").
 
 ## Water reflections: ray-traced and screen-space
 
-`ren_RayWaterReflections` needs `ren_RayTracedShadows` (its scene), and while it traces, `WaterReflections.cpp` sets the march's steps to 0 (`tracedReflections`: `gRayShadows.vectors[8][0] > 0`), so SSR steps aside as intended and is back when the scene is not published (rays off, or the device
+`ren_RayWaterReflections` builds the ray scene, and while it traces, `WaterReflections.cpp` sets the march's steps to 0 (`tracedReflections`: `gRayShadows.vectors[8][0] > 0`), so SSR steps aside as intended and is back when the scene is not published (rays off, or the device
 could not build it: the constants are zeroed, so the check follows the frame, not the cvar). Staged views (a lake on `adaptive_acid_lakes`, the sea of Ozone Seas; heading looking along and across the shore, a top view; `none` / `ren_WaterSSR 1` / ray water with SSR on):
 
 | View | SSR against none (mean level) | ray water against none |
@@ -118,7 +114,7 @@ SSR costs +0.23 ms over neither, the traced reflection +0.10 to +0.12 ms (one ra
 
 Crops (n4, the grazing view): the traced version mirrors the far hills, the shore and the units as soft darker shapes in the water, the marched one reflects less of the hills; both darken the wave crests' sun glint. The differences are small in all views because both water bodies are dark and opaque: the reflection is weighted by a Fresnel term of 0.03 to 0.08, so a view that is not grazing barely shows it. The acid lake (2.5 units deep, green) shows almost nothing in any arm.
 
-**Recommendation.** With ray-traced shadows on, ray water is the better reflection: it finds its hit exactly (ground, units and trees, nothing the 32 steps skip), costs about half of SSR in the water pass, and now checks the hit against the scene depth. Without ray-traced shadows (the default) SSR is the only choice, and stays on. Both only reflect what is on the screen. The row "Ray-traced water reflections" stays Off by default: it needs the ray scene, which costs 1 to 5 ms, and the picture differs from SSR by 2 to 4 levels at the most, not clearly better.
+**Recommendation.** Ray water is the better reflection: it finds its hit exactly (ground, units and trees, nothing the 32 steps skip), costs about half of SSR in the water pass, and now checks the hit against the scene depth. At the time it needed ray-traced shadows; since 2026-12-21 it traces on its own (the scene is built from the shadow pass's batch, or from the view's when there is no shadow map). Both only reflect what is on the screen. The row "Ray-traced water reflections" stays Off by default: it needs the ray scene, which costs 1 to 5 ms, and the picture differs from SSR by 2 to 4 levels at the most, not clearly better.
 
 **The depth defect.** The traced hit's colour came from the refraction copy at the hit's screen position with no depth test. `scfa_ray_water` now also returns the hit's distance along the view axis; where water2.fx has the water reflection patch's scene depth (`ScfaWaterSceneZ`), the call site fades the hit out where the depth at that pixel differs from it by more than 0.75 units plus 2 percent of the distance (the sky stays), controlled by `waterSsrParams2.w` (1 while the depth copy is bound; `ren_RayWaterDepthTest 0` clears it). The depth copy is now also made when only the traced reflections need it. In the staged views the arms with and without the check differ by 0.00 to 0.07 levels, i.e. no hit was occluded in them: the fix is guarded and free (0.00 to 0.02 ms), but not shown to change a picture here. A hit the check rejects falls back to the sky; falling back to a marched hit was not done (SSR is off while the scene traces).
 
@@ -136,7 +132,7 @@ Crops (n4, the grazing view): the traced version mirrors the far hills, the shor
 
 Reading: it is neither a sampling bias nor an origin artefact. On open ground the traced kernel darkens by 0.00 (the rays start above the surface, `TracedUnderGround`), 6 and 16 rays give the same mean (0.01 to 0.1 level apart), and the darkening sits on occluded surfaces only (the building's own recesses, the ground in its shade). It is kernel strength: a hit adds `0.35 + 0.65 * (1 - t / radius)` and the sum is scaled by `1.5 * ren_AoIntensity`, so a hit counts 0.5 to 1.5 where a visibility fraction would count 1 at most; that makes it 15 to 25 percent darker than GTAO High and about 3 times the Standard kernel, which is the weakest. That gain is a look decision and was left alone. Cost, quiet-machine repeat: the AmbientOcclusion pass 0.25 ms (6 rays), 0.57 ms (16 rays), against 0.23 ms for GTAO High, 0.09 ms Standard, 0.07 ms Medium.
 
-**Coexistence.** One kernel runs at a time, and the traced one wins while the frame's shadows are traced: with `ren_RayAo 1` and GTAO High selected the frame is identical to ray AO alone (0.00 levels), and with `ren_RayAo 0` the GTAO frame stands (it differs from ray AO by 1.3 to 1.5 levels).
+**Coexistence.** One kernel runs at a time, and the traced one wins while the frame has a ray scene (then: while its shadows were traced; now: while `ren_RayAo` is on): with `ren_RayAo 1` and GTAO High selected the frame is identical to ray AO alone (0.00 levels), and with `ren_RayAo 0` the GTAO frame stands (it differs from ray AO by 1.3 to 1.5 levels).
 
 ## Ray bounce light (2026-11-12)
 
@@ -162,5 +158,7 @@ The effect is very subtle on this dark map: a faint warm halo in the shade next 
 A `soak` staged scene (kept in the scratchpad, not committed): the census structures, a wall, 14 trees, a moving battle (16 to 40 units a side, all four factions, T1 to T4) and a nuke every 25 s, with all ray features on (shadows, ambient light, bounce, water reflections) and toggled during the run (soft and hard, alpha on and off, shadows off and on, AO rays 6 and 16, water and bounce off and on), the camera between the base, the lake and the ground. D3D12: 17 steps, 283 profile windows (about 34000 frames), 12 nukes, 6.5 minutes. Vulkan: 232 windows (about 28000 frames), 12 nukes, about 4 minutes. No device removal, validation message or crash on either, with `ren_RayBuildBudget` at its default and the kept-structure path (idle stretches included). The paused staged runs of the water tests (D3D12 and Vulkan) exercised the kept-structure path with changing options. Battle frame time 8 to 18 ms wall, GPU 5 to 12 ms.
 
 ## Options > Video rows (verified 2026-11-12)
+
+Since 2026-12-21 the two ray-traced shadow rows are gone, and the ambient light, water reflection and bounce rows act on their own. The record below is from before that.
 
 `GetOptionsData()` from the running game: D3D12 and Vulkan list, in this order after the shadow rows: Ray-traced shadows (`ray_traced_shadows_optin`, default Off), Ray-traced ambient light (`ray_traced_ao_optin`, default Off since 2026-11-13, like every ray option; it acts only while ray-traced shadows trace; the key was `ray_traced_ao` with default On), Soft ray-traced shadows (`ray_soft_shadows_optin`, Off), Ray-traced water reflections (`ray_water_optin`, Off), Ray-traced bounce light (`ray_bounce_optin`, Off); 44 video rows. D3D11 lists none of them (36 rows, `rayTracing=false`), and its frames with `ren_RayTracedShadows 1`, `ren_RayBounce 1`, `ren_RayWaterReflections 1` equal the frames with them off (0.01 levels, the noise of two identical frames). The registry move of the bounce and water rows kept their keys and defaults. Tips: the ray-traced shadows tip already says "within the range the shadow map covers" (the wrong text was replaced in 7dc5b77f0); the other four tips match what the rows do, and the soft row states its cost.

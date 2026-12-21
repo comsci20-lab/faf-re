@@ -235,9 +235,9 @@ namespace moho
         // p -> (p - centre) * scale + centre + offset, after what the inner transitions did
         auto* const lv = const_cast<CMauiControl*>(c);
         const float cx =
-          (CScriptLazyVar_float::GetValue(&lv->mLeftLV) + CScriptLazyVar_float::GetValue(&lv->mRightLV)) * 0.5f;
+          (lv->Layout(moho::CMauiControl::kLayoutLeft) + lv->Layout(moho::CMauiControl::kLayoutRight)) * 0.5f;
         const float cy =
-          (CScriptLazyVar_float::GetValue(&lv->mTopLV) + CScriptLazyVar_float::GetValue(&lv->mBottomLV)) * 0.5f;
+          (lv->Layout(moho::CMauiControl::kLayoutTop) + lv->Layout(moho::CMauiControl::kLayoutBottom)) * 0.5f;
         effect.mX = (effect.mX - cx) * s->mScale + cx + s->mX;
         effect.mY = (effect.mY - cy) * s->mScale + cy + s->mY;
         effect.mScale *= s->mScale;

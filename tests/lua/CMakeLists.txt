@@ -23,33 +23,39 @@ add_executable(scfa_lua_tests EXCLUDE_FROM_ALL
   LuaSerializeTests.cpp
   LuaGcTests.cpp
   LuaLauncherIconsTests.cpp
+  LuaLauncherLangTests.cpp
   ScrDebugHooksTests.cpp
   LuaCrashDumpTests.cpp
   LuaLauncherUpdatesTests.cpp
   LuaLauncherWidgetsTests.cpp
-  LuaLauncherReplaysTests.cpp
-  LuaLauncherDownloadsTests.cpp
-  LuaLauncherGameSortTests.cpp
-  LuaLauncherNotifyTests.cpp
   LuaLauncherGeneratedMapTests.cpp
+  LuaLauncherDownloadsTests.cpp
+  LuaLauncherReplaysTests.cpp
   LuaLauncherPreloadTests.cpp
-  RoomViewTests.cpp
+  LuaLauncherNotifyTests.cpp
+  LuaLauncherHostedMenuTests.cpp
+  LuaLauncherGameSortTests.cpp
+  LuaLauncherObserveTests.cpp
   LuaUiScaleTests.cpp
+  LuaServerFocusNoticeTests.cpp
   LuaMassFabsTests.cpp
   LuaWindowedMenuTests.cpp
   LuaLauncherModsTests.cpp
   LuaLobbyRoomTests.cpp
+  LuaLobbyEntryTests.cpp
   LuaLobbySeatTests.cpp
   LuaOptionsAdvancedTests.cpp
   LuaOptionsDeviceClassTests.cpp
   LuaPrefsMoveTests.cpp
+  LuaRoomLinkReconnectTests.cpp
   LuaLobbyOrderCheckTests.cpp
+  LuaVisualPresetHookTests.cpp
   LuaLobbyWindowedTests.cpp
   LuaBuildModeHookTests.cpp
-  LuaVisualPresetHookTests.cpp
   LuaGriffHudTests.cpp
   LuaGriffCameraTests.cpp
   LuaGriffKeysTests.cpp
+  LuaReplayEventsTests.cpp
   LuaLobbyPingTests.cpp
   LuaLobbyEscTests.cpp
   LuaLobbyIceDebugTests.cpp
@@ -72,6 +78,7 @@ target_compile_definitions(scfa_lua_tests PRIVATE
   "SCFA_LAUNCHER_UPDATES_LUA=\"${PROJECT_SOURCE_DIR}/data/scfa/modules/lua/ui/launcher/updates.lua\""
   "SCFA_LAUNCHER_LUA_DIR=\"${PROJECT_SOURCE_DIR}/data/scfa/modules/lua/ui/launcher\""
   "SCFA_GRIFF_LUA_DIR=\"${PROJECT_SOURCE_DIR}/data/scfa/modules/lua/ui/griff\""
+  "SCFA_GAME_UI_LUA_DIR=\"${PROJECT_SOURCE_DIR}/data/scfa/modules/lua/ui/game\""
   "SCFA_USER_INIT_LUA=\"${PROJECT_SOURCE_DIR}/data/scfa/lua/userInit.lua\""
   "SCFA_HOOK_LUA_DIR=\"${PROJECT_SOURCE_DIR}/data/scfa/lua\"")
 set_target_properties(scfa_lua_tests PROPERTIES FOLDER "Tests/Lua")

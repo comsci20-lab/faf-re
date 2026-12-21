@@ -172,6 +172,10 @@ namespace moho
    */
   void UI_NoteServerGameQuiet(bool quiet);
 
+  /// Added in our engine implementation (issue #796): `/lua/ui/uimain.lua:OnServerFocusRefused(asked, kept)`, armies
+  /// numbered from 1: the game server kept the player on `kept` when they asked to watch `asked`.
+  void UI_NoteServerFocusRefused(int askedArmy, int keptArmy);
+
   /// Added in our engine implementation (issue #275): the screen of a client started with /rejoin,
   /// before it has a session.
   [[nodiscard]] bool UI_StartRejoinScreen();

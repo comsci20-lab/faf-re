@@ -2,6 +2,8 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/ui/UiPrivate.h"
 
+#include "moho/render/textures/UiTexturePrefetch.h"
+
 namespace
 {
   constexpr const char* kCLuaWldUIProviderDestroyHelpText = "WldUIProvider:Destroy() - destroy the wldUIProvider";
@@ -78,6 +80,7 @@ moho::CLuaWldUIProvider::CLuaWldUIProvider(
  */
 void moho::CLuaWldUIProvider::StartLoadingDialog()
 {
+  ui_texture_prefetch::OnLoadingStarted(); // Added in our engine implementation (ui_TexturePrefetch)
   (void)static_cast<CScriptObject*>(this)->RunScript("StartLoadingDialog");
 }
 
@@ -143,6 +146,7 @@ void moho::CLuaWldUIProvider::OnStart()
  */
 void moho::CLuaWldUIProvider::DestroyGameInterface()
 {
+  ui_texture_prefetch::OnInterfaceDestroyed(); // Added in our engine implementation (ui_TexturePrefetch)
   (void)static_cast<CScriptObject*>(this)->RunScript("DestroyGameInterface");
 }
 /**
@@ -219,6 +223,7 @@ void moho::CLuaWldUIProvider::CreateGameInterface(
   bool createGameInterface
 )
 {
+  ui_texture_prefetch::OnInterfaceCreating(); // Added in our engine implementation (ui_TexturePrefetch)
   const LuaPlus::LuaObject prefetchTextures = RunScript("GetPrefetchTextures");
   if (!prefetchTextures.IsNil()) {
     if (!prefetchTextures.IsTable()) {

@@ -6,9 +6,13 @@ namespace scfa::netlink
 {
   namespace
   {
-    constexpr unsigned char kPacketData = 4;  // PT_Data
-    constexpr unsigned char kPacketTypes = 9; // PT_Connect .. PT_NATTraversal
+    constexpr unsigned char kPacketConnect = 0;      // PT_Connect
+    constexpr unsigned char kPacketAnswer = 1;       // PT_Answer
+    constexpr unsigned char kPacketData = 4;         // PT_Data
+    constexpr unsigned char kPacketNatTraversal = 8; // PT_NATTraversal: a raw message, no serial
+    constexpr unsigned char kPacketTypes = 9;        // PT_Connect .. PT_NATTraversal
     constexpr std::size_t kHeaderSize = 15;   // kNetPacketHeaderSize
+    constexpr std::int32_t kRestartGap = 1024; // serials behind the newest sent that mean a new connection
 
     std::uint16_t U16(
       const unsigned char* p
@@ -32,12 +36,30 @@ namespace scfa::netlink
   )
   {
     ++sent;
-    if (n < kHeaderSize || d[0] != kPacketData) {
+    if (n < kHeaderSize || d[0] >= kPacketNatTraversal) {
+      return;
+    }
+    // Every new send takes the next serial; only a DATA copy reuses an older one,
+    // net_DuplicateGapMs later. A handshake packet behind the newest, or any packet
+    // far behind it, is a new connection to this peer numbering from 1 again.
+    const std::uint16_t serial = U16(d + 5);
+    const std::int32_t ahead = mHaveSentSerial ? Diff16(serial, mTopSentSerial) : 1;
+    const bool handshake = d[0] == kPacketConnect || d[0] == kPacketAnswer;
+    const bool restart = ahead < -kRestartGap || (handshake && ahead <= 0);
+    if (restart) {
+      mHaveSeq = false;
+    }
+    const bool newSerial = ahead > 0 || restart;
+    if (newSerial) {
+      mHaveSentSerial = true;
+      mTopSentSerial = serial;
+    }
+    if (d[0] != kPacketData) {
       return;
     }
     const std::uint16_t seq = U16(d + 9);
     if (mHaveSeq && Diff16(seq, mTopSeq) <= 0) {
-      ++dataResends;
+      ++(newSerial ? dataResends : dataCopies);
       return;
     }
     mHaveSeq = true;

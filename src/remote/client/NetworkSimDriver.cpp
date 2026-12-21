@@ -8,6 +8,7 @@
 #include "remote/SpeedLimit.h"
 #include "remote/client/ServerLaneMeter.h"
 
+#include <cstdarg>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -18,6 +19,7 @@
 #include <unordered_set>
 #include <utility>
 
+#include "scfa/core/diagnostics/BuildInfo.h"
 #include "scfa/core/streams/MemBufferStream.h"
 #include "scfa/core/utils/Logging.h"
 #include "lua/LuaObject.h"
@@ -29,6 +31,7 @@
 #include "moho/misc/LaunchInfoBase.h"
 #include "moho/resource/CSimResources.h"
 #include "moho/resource/blueprints/RUnitBlueprint.h"
+#include "moho/containers/SCoordsVec2.h"
 #include "moho/net/CMessage.h"
 #include "moho/net/CMessageStream.h"
 #include "moho/net/MatchLobbyMsg.h"
@@ -55,6 +58,7 @@
 #include "remote/net/GameLinks.h"
 #include "remote/wire/BitStream.h"
 #include "remote/wire/LuaSyncLane.h"
+#include "remote/wire/PathLane.h"
 
 // Added in our engine implementation, server mode: see NetworkSimDriver.h.
 
@@ -62,6 +66,22 @@ namespace scfa::remote::client
 {
   namespace
   {
+    /** One line of the network stats panel (ren_ShowNetworkStats in a server game), formatted, in `color` (ARGB). */
+    [[gnu::format(printf, 3, 4)]] void AddStatsLine(
+      std::vector<moho::SNetworkStatsLine>& lines,
+      const std::uint32_t color,
+      const char* const format,
+      ...
+    )
+    {
+      char text[256];
+      va_list args;
+      va_start(args, format);
+      std::vsnprintf(text, sizeof(text), format, args);
+      va_end(args);
+      lines.push_back(moho::SNetworkStatsLine{text, color});
+    }
+
     constexpr std::uint32_t kSummaryEveryViews = 600; // one minute of game time
 
     // Plan WP10.9, WPR.14: the view buffer's switches (docs/SWITCHES.md, server mode), read live. They change only
@@ -286,6 +306,10 @@ namespace scfa::remote::client
 
   struct CNetworkSimDriver::SOwnDelivered
   {
+    // Issue #793: the unit ids the session holds, from the beats handed to it. The predictor knows ids from the
+    // newest view, beats ahead of the session, and the sim reuses a dead unit's id: an update made up for an id the
+    // session doesn't hold (yet, or any more) crashed `DoBeat`.
+    std::unordered_set<std::uint32_t> sessionUnits;
     std::unordered_map<std::uint32_t, moho::SSTIEntityVariableData> units;
     // Own units' unit data as the views last gave it, and the pose each led unit was last shown with (its world
     // transform where the predictor put it): the next tick blends from there.
@@ -337,6 +361,16 @@ namespace scfa::remote::client
     mPredict.SetHeights([this](const float x, const float z) {
       const moho::CHeightField* const field = mCarried && mCarried->terrain ? mCarried->terrain.get() : mSeedHeights;
       return field != nullptr ? field->GetElevation(x, z) : 0.0f;
+    });
+    mPredict.SetRoutePlanner([this](
+                               const std::uint32_t id,
+                               const float fromX,
+                               const float fromZ,
+                               const float toX,
+                               const float toZ,
+                               std::vector<std::array<float, 2>>& corners
+                             ) {
+      GuessRoute(id, fromX, fromZ, toX, toZ, corners);
     });
     mEmptySync = EmptyTableBytes(*mEmptySyncLua);
     mResources.reset(new moho::CSimResources());
@@ -416,7 +450,8 @@ namespace scfa::remote::client
       "%llu without their LuaSync; session tables: %llu records (%llu bad, %llu resets), "
       "%zu deposits, %llu terrain edits, %llu unknown ids; clock: server rate %+d, %.1f beats/s on its clock, %.1f "
       "arriving, "
-      "backlog %lld, skew %.2f; roster: %llu (%llu bad), %zu clients; chat: %llu sent, %llu received, %llu bad; "
+      "backlog %lld, skew %.2f (display depth %.1f of %d); roster: %llu (%llu bad), %zu clients; chat: %llu sent, "
+      "%llu not sent to clients out of the game, %llu received, %llu bad; "
       "KB by lane: entities %.0f, armies %.0f, grids %.0f, Lua %.0f, poses %.0f, effects %.0f",
       when,
       static_cast<unsigned long long>(mViewsTaken),
@@ -443,11 +478,15 @@ namespace scfa::remote::client
       mClock.ServerBeatsPerSecond(),
       mClock.ArrivalBeatsPerSecond(),
       static_cast<long long>(mClock.Backlog()),
-      mClock.Skew(),
+      // Issue #797: the skew the display clock follows (`GetSimSpeed`), not the beat clock's own.
+      mInterp.HasViews() ? mInterp.Skew(NowSeconds()) : 0.0,
+      mInterp.HasViews() ? mInterp.Depth(NowSeconds()) : 0.0,
+      static_cast<int>(mInterp.TargetDepth()),
       static_cast<unsigned long long>(mRosters),
       static_cast<unsigned long long>(mRostersBad),
       mClientManager.RosterCount(),
       static_cast<unsigned long long>(mChatSent),
+      static_cast<unsigned long long>(mClientManager.ChatToGone()),
       static_cast<unsigned long long>(mChatReceived),
       static_cast<unsigned long long>(mChatBad),
       static_cast<double>(mLaneBytes[0]) / 1024.0,
@@ -617,7 +656,8 @@ namespace scfa::remote::client
   }
 
   void CNetworkSimDriver::FeedPredictor(
-    const moho::SSyncData& packet
+    const moho::SSyncData& packet,
+    const std::span<const std::uint8_t> paths
   )
   {
     const std::int32_t army = packet.mFocusArmy;
@@ -653,6 +693,24 @@ namespace scfa::remote::client
         PredictMotionOf(found ? held.blueprint : nullptr, found && held.isUnit, entry.mVariableData);
       mPredict.OnServerTransform(packet.mCurBeat, id, ToSynth(entry.mVariableData.mCurTransform), motion);
     }
+    if (!paths.empty()) {
+      wire::SPathLane lane;
+      if (!wire::ReadPathLane(paths, lane)) {
+        ++mPathLanesBad;
+      } else {
+        if (lane.whole) {
+          mPredict.ForgetPaths();
+        }
+        std::vector<std::array<float, 2>> corners;
+        for (const wire::SUnitPath& path : lane.paths) {
+          corners.clear();
+          for (const wire::SPathPoint& point : path.points) {
+            corners.push_back({wire::PathPointWorld(point[0]), wire::PathPointWorld(point[1])});
+          }
+          mPredict.OnServerPath(packet.mCurBeat, path.id, corners);
+        }
+      }
+    }
     mPredict.EndServerBeat(packet.mCurBeat);
     // Units the view no longer holds (dead, given away, out of the game).
     std::vector<std::uint32_t> gone;
@@ -670,6 +728,27 @@ namespace scfa::remote::client
       mOwnDelivered->walk.erase(id);
       mOwnDelivered->dataPlace.erase(id);
     }
+  }
+
+  void CNetworkSimDriver::GuessRoute(
+    const std::uint32_t id,
+    const float fromX,
+    const float fromZ,
+    const float toX,
+    const float toZ,
+    std::vector<std::array<float, 2>>& corners
+  )
+  {
+    corners.clear();
+    moho::CWldSession* const session = moho::WLD_GetActiveSession();
+    if (!mViews || session == nullptr || session->mWldMap == nullptr || session->mWldMap->mTerrainRes == nullptr) {
+      return;
+    }
+    const moho::STIMap* const map = session->mWldMap->mTerrainRes->mMap;
+    if (map == nullptr) {
+      return;
+    }
+    (void)mGuesser.Guess(*map, mViews->Rebuilder(), mViewsTaken, id, fromX, fromZ, toX, toZ, corners);
   }
 
   void CNetworkSimDriver::PredictOwnUnits(
@@ -735,7 +814,7 @@ namespace scfa::remote::client
     }
     // Led units this packet doesn't update still move on the screen: an update from the data the session holds.
     mPredict.ForEachUnit([&](const std::uint32_t id) {
-      if (inPacket.contains(id)) {
+      if (inPacket.contains(id) || !mOwnDelivered->sessionUnits.contains(id)) {
         return;
       }
       const auto held = delivered.find(id);
@@ -768,10 +847,16 @@ namespace scfa::remote::client
       float gx = 0.0f;
       float gz = 0.0f;
       const bool hasGoal = mPredict.NewestGoal(id, gx, gz);
+      // Issue #795: the yaws too (radians about the vertical, 0 along +z), to see whether the drawn facing follows the
+      // path.
+      const auto yawOf = [](const float w, const float x, const float y, const float z) {
+        return std::atan2(2.0f * (x * z + w * y), 1.0f - 2.0f * (x * x + y * y));
+      };
       if (hasData || shown != led.end()) {
+        const moho::math::Quaternionf q = shown != led.end() ? shown->second.second.orient_ : moho::math::Quaternionf{};
         scfa::Logf(
           "PREDLOG %.4f display %d led %d newest %d adv %d data %.3f %.3f raw %.3f %.3f shown %.3f %.3f goal %.3f %.3f "
-          "react %d",
+          "react %d yaw data %.3f shown %.3f",
           std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(),
           displayBeat,
           mPredict.LedBeat(),
@@ -785,7 +870,9 @@ namespace scfa::remote::client
           shown != led.end() ? shown->second.second.pos_.z : 0.0f,
           hasGoal ? gx : 0.0f,
           hasGoal ? gz : 0.0f,
-          mPredict.ReactionBeats()
+          mPredict.ReactionBeats(),
+          hasData ? yawOf(data.qw, data.qx, data.qy, data.qz) : 0.0f,
+          shown != led.end() ? yawOf(q.w, q.x, q.y, q.z) : 0.0f
         );
       }
     }
@@ -800,7 +887,10 @@ namespace scfa::remote::client
         "%llu places ahead (%llu past the newest view), %llu corrections (mean %.3f, most %.3f), %llu snapped, "
         "%llu answers unpaired; %llu poses placed with them (%llu with a view's bones ahead of the display), %llu "
         "with their walk led (%llu while the data still stood); %llu own shots started at a led unit; %llu led poses "
-        "a step on, %llu of them with the bones unchanged",
+        "a step on, %llu of them with the bones unchanged; %llu routes from the server (%llu for units not held, %llu "
+        "lanes bad); routes guessed: %llu straight, %llu round something, %llu to the nearest reachable, %llu boxed "
+        "in, "
+        "%llu cut short (%.1f ms)",
         static_cast<unsigned long long>(stats.moveCommands),
         static_cast<unsigned long long>(stats.commands),
         static_cast<unsigned long long>(stats.refused),
@@ -821,7 +911,16 @@ namespace scfa::remote::client
         static_cast<unsigned long long>(mWalksStarted),
         static_cast<unsigned long long>(mShotsLed),
         static_cast<unsigned long long>(mLedMoved),
-        static_cast<unsigned long long>(mLedBonesStill)
+        static_cast<unsigned long long>(mLedBonesStill),
+        static_cast<unsigned long long>(stats.paths),
+        static_cast<unsigned long long>(stats.pathsUnknown),
+        static_cast<unsigned long long>(mPathLanesBad),
+        static_cast<unsigned long long>(mGuesser.Counts()[0]),
+        static_cast<unsigned long long>(mGuesser.Counts()[1]),
+        static_cast<unsigned long long>(mGuesser.Counts()[2]),
+        static_cast<unsigned long long>(mGuesser.Counts()[3]),
+        static_cast<unsigned long long>(mGuesser.Counts()[4]),
+        mGuesser.Milliseconds()
       );
     }
   }
@@ -914,7 +1013,10 @@ namespace scfa::remote::client
       moho::SSTIUnitVariableData* target = nullptr;
       if (const auto own = inPacket.find(id); own != inPacket.end()) {
         target = &packet.mUnitUpdates[own->second].mVariableData;
-      } else if (const auto data = mOwnDelivered->unitData.find(id); data != mOwnDelivered->unitData.end()) {
+      } else if (
+        const auto data = mOwnDelivered->unitData.find(id);
+        data != mOwnDelivered->unitData.end() && mOwnDelivered->sessionUnits.contains(id)
+      ) {
         moho::SUnitVariableUpdateEntry& entry = packet.mUnitUpdates.emplace_back();
         entry.mEntityId = static_cast<moho::EntId>(id);
         entry.mVariableData = data->second;
@@ -1119,6 +1221,22 @@ namespace scfa::remote::client
     snapshot.stallSeconds = stats.stallSeconds;
     snapshot.catchUps = stats.catchUps;
     CServerLaneMeter::Get().RecordInterp(snapshot);
+
+    const SPredictStats& predicted = mPredict.Stats();
+    SServerPredictSnapshot predict;
+    predict.on = mPredict.Config().enabled;
+    predict.commands = predicted.commands;
+    predict.moveCommands = predicted.moveCommands;
+    predict.answered = predicted.answered;
+    predict.refused = predicted.refused;
+    predict.corrections = predicted.corrections;
+    predict.snaps = predicted.snaps;
+    predict.correctionSum = predicted.correctionSum;
+    predict.correctionMost = predicted.correctionMost;
+    predict.displayed = predicted.displayed;
+    predict.ledDisplayed = predicted.ledDisplayed;
+    predict.predictedDisplayed = predicted.predictedDisplayed;
+    CServerLaneMeter::Get().RecordPredict(predict);
   }
 
   void CNetworkSimDriver::StampView(
@@ -1548,6 +1666,13 @@ namespace scfa::remote::client
       if (const std::optional<int> granted = DecodeFocusArmy(message); granted) {
         mFocusGranted.store(*granted, std::memory_order_relaxed);
         scfa::Logf("server driver: the server grants focus on army %d", *granted);
+        // Issue #796: kept on another army than asked. FAF's spawn menu asks when an army is picked in it and spawns
+        // for that army whatever the answer, so the player is told the units they spawn there aren't theirs.
+        if (
+          const int asked = std::exchange(mFocusAsked, kNoFocusGranted); asked != kNoFocusGranted && asked != *granted
+        ) {
+          moho::UI_NoteServerFocusRefused(asked, *granted);
+        }
       }
       return;
     }
@@ -1695,7 +1820,7 @@ namespace scfa::remote::client
     auto* const stream = new scfa::MemBufferStream(static_cast<unsigned int>(sync.size() + 16u));
     stream->Write(sync.data(), sync.size());
     packet->mStream = stream;
-    FeedPredictor(*packet);   // before the buffer eases its transforms: the server's own
+    FeedPredictor(*packet, view.paths); // before the buffer eases its transforms: the server's own
     StampView(view, *packet); // plan WP10.9: its display tick, with its stamp queued beside it
     mLastBeat = packet->mCurBeat;
     mPackets.push_back(std::move(packet));
@@ -1842,6 +1967,10 @@ namespace scfa::remote::client
     if (!mPackets.empty()) {
       outSyncData = mPackets.front().release();
       mPackets.pop_front();
+      // The beat's units exist for its updates; its erases and deletes come after them (`CWldSession::DoBeat`).
+      for (const moho::SCreateUnitParams& created : outSyncData->mNewUnits) {
+        mOwnDelivered->sessionUnits.insert(static_cast<std::uint32_t>(created.mEntityId));
+      }
       if (!mStamps.empty()) {
         const SBeatStamp stamp = mStamps.front();
         mStamps.pop_front();
@@ -1851,10 +1980,35 @@ namespace scfa::remote::client
         mRealTaken += stamp.kind != EBeatKind::Synthesized ? 1u : 0u;
         RecordBuffer(now);
       }
+      ForgetSessionUnits(*outSyncData);
       mClock.OnShown(static_cast<std::uint32_t>(outSyncData->mCurBeat));
     }
     if (mPackets.empty()) {
       (void)::ResetEvent(mAvailable);
+    }
+  }
+
+  void CNetworkSimDriver::ForgetSessionUnits(
+    const moho::SSyncData& packet
+  )
+  {
+    // Gone from the session: what was kept of the unit goes too, so a unit given its id later starts afresh.
+    const auto forget = [this](const moho::EntId entityId) {
+      const auto id = static_cast<std::uint32_t>(entityId);
+      if (mOwnDelivered->sessionUnits.erase(id) == 0u) {
+        return;
+      }
+      mOwnDelivered->units.erase(id);
+      mOwnDelivered->unitData.erase(id);
+      mOwnDelivered->shownPose.erase(id);
+      mOwnDelivered->walk.erase(id);
+      mOwnDelivered->dataPlace.erase(id);
+    };
+    for (const moho::EntId id : packet.mEraseIds) {
+      forget(id);
+    }
+    for (const moho::EntId id : packet.mDeleteIds) {
+      forget(id);
     }
   }
 
@@ -1883,6 +2037,9 @@ namespace scfa::remote::client
     scfa::Logf(
       "server driver: focus on army %d asked of the server%s", army, sent ? "" : " (not sent: no server link)"
     );
+    if (sent) {
+      mFocusAsked = army;
+    }
   }
 
   void CNetworkSimDriver::SetGeomCams(
@@ -2149,13 +2306,123 @@ namespace scfa::remote::client
   }
 
   void CNetworkSimDriver::DrawNetworkStats(
-    moho::CD3DPrimBatcher*,
-    float,
-    float,
-    float,
-    float
+    moho::CD3DPrimBatcher* const batcher,
+    const float anchorX,
+    const float anchorY,
+    const float scaleX,
+    const float scaleY
   )
-  {}
+  {
+    // Issue #797 follow-up: ren_ShowNetworkStats in a game on our servers. The lockstep panel's columns (peers' beats
+    // and acks) mean nothing here; this one tells how the views from the server come, whether the display keeps up
+    // with them, and each player's link as the server measures it, so a stalled link shows on every screen.
+    if (moho::sNetworkStatsLinesDraw == nullptr) {
+      return;
+    }
+    constexpr std::uint32_t kPlain = 0xFFFFFFFFu;
+    constexpr std::uint32_t kWarn = 0xFFFFD040u;
+    constexpr std::uint32_t kBad = 0xFFFF5050u;
+    constexpr double kWarnSeconds = 2.0; // the server's own line between a far link and a lagging one
+    constexpr double kBadSeconds = 5.0;
+    const auto severity = [](const double seconds) {
+      return seconds >= kBadSeconds ? kBad : (seconds >= kWarnSeconds ? kWarn : kPlain);
+    };
+    std::vector<moho::SNetworkStatsLine> lines;
+
+    lines.push_back(moho::SNetworkStatsLine{std::string(scfa::diag::BuildLabel()), kPlain});
+    const double now = NowSeconds();
+    if (const std::optional<SServerLinkView> link = ServerSessionLinkView()) {
+      AddStatsLine(
+        lines,
+        link->queueing ? kWarn : kPlain,
+        "server: ping %.0f ms (lowest %.0f), loss %.1f %%, %u reconnects%s",
+        link->rttMs,
+        link->rttMinMs,
+        link->lossPercent,
+        static_cast<unsigned>(link->reconnects),
+        link->queueing ? ", a queue on the line" : ""
+      );
+    } else {
+      AddStatsLine(lines, kBad, "server: no link");
+    }
+    if (mClock.HasFrames()) {
+      // A paused game sends no views: their gap is no stall then.
+      const bool paused = mPausedByLogged >= 0;
+      const double sinceView = now - mClock.LastFrameSeconds();
+      AddStatsLine(
+        lines,
+        paused ? kPlain : severity(sinceView),
+        "views: beat %d, last %.1f s ago%s",
+        static_cast<int>(mLastBeat),
+        sinceView,
+        paused ? ", the game is paused" : (sinceView >= kBadSeconds ? ": the link to the server is stalled" : "")
+      );
+      const double depth = mInterp.HasViews() ? mInterp.Depth(now) : 0.0;
+      const double depthSeconds = depth / std::max(mClock.ExpectedBeatsPerSecond(), 1.0);
+      AddStatsLine(
+        lines,
+        severity(depthSeconds),
+        "display: %.1f beats behind the newest view (target %d), skew %.2f, server speed %+d",
+        depth,
+        static_cast<int>(mInterp.TargetDepth()),
+        mInterp.HasViews() ? mInterp.Skew(now) : 0.0,
+        static_cast<int>(mClock.ServerSimRate())
+      );
+      const SInterpStats& interp = mInterp.Stats();
+      AddStatsLine(
+        lines,
+        kPlain,
+        "views late: 95%% %.0f ms, median %.0f ms; %llu stalls (%.1f s), %llu outages",
+        interp.lateness95Ms,
+        interp.latenessMedianMs,
+        static_cast<unsigned long long>(interp.stalls),
+        interp.stallSeconds,
+        static_cast<unsigned long long>(interp.outages)
+      );
+    } else {
+      AddStatsLine(lines, kWarn, "views: none yet");
+    }
+    AddStatsLine(
+      lines,
+      mAnswers[1] + mAnswers[2] != 0u ? kWarn : kPlain,
+      "orders: %llu sent, %llu applied, %llu refused, %llu dropped; issue lead %d beats",
+      static_cast<unsigned long long>(mCommandsSent),
+      static_cast<unsigned long long>(mAnswers[0]),
+      static_cast<unsigned long long>(mAnswers[1]),
+      static_cast<unsigned long long>(mAnswers[2]),
+      static_cast<int>(mIssueLead)
+    );
+
+    // The players as the server's roster has them: its ping, how long since it heard them, and how long the oldest
+    // view it sent them has waited for their confirmation (a stalled link grows it by a second a second).
+    lines.push_back(moho::SNetworkStatsLine{"     player                ping   quiet  behind", kPlain});
+    const int localIndex =
+      mClientManager.GetLocalClient() != nullptr ? mClientManager.GetLocalClient()->GetIndex() : -1;
+    for (std::size_t i = 0; i < mClientManager.NumberOfClients(); ++i) {
+      const CRosterClient* const client = mClientManager.RosterClient(static_cast<int>(i));
+      if (client == nullptr) {
+        continue;
+      }
+      const wire::SRosterEntry& entry = client->Entry();
+      if (!entry.connected) {
+        continue; // out of the game: a seat nobody took, a player who left
+      }
+      const double behind = entry.behind;
+      AddStatsLine(
+        lines,
+        severity(behind),
+        "%2d%s %-20.20s %5.0f %6.1f s %5.1f s%s",
+        static_cast<int>(entry.index),
+        static_cast<int>(entry.index) == localIndex ? "*" : " ",
+        entry.name.c_str(),
+        static_cast<double>(entry.ping),
+        static_cast<double>(entry.quiet) / 1000.0,
+        behind,
+        behind >= kBadSeconds ? " stalled?" : ""
+      );
+    }
+    moho::sNetworkStatsLinesDraw(batcher, anchorX, anchorY, scaleX, scaleY, lines);
+  }
 
   namespace
   {

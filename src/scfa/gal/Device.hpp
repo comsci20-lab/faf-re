@@ -425,7 +425,7 @@ namespace scfa::gal
     virtual void CopyWrittenOnly(VertexBuffer& buffer);
 
     /**
-     * Added in our engine implementation (ren_RayTracedShadows, RayTracing.h; GpuDrivenFeature::kGpuFeatureRayQuery):
+     * Added in our engine implementation (ren_RayTracing, RayTracing.h; GpuDrivenFeature::kGpuFeatureRayQuery):
      * builds the ray-tracing structure of one piece of geometry and returns its handle, or 0 (here, and when it fails).
      */
     virtual RayGeometryId CreateRayGeometry(const RayGeometryDesc& desc);

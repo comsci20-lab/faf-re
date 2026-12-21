@@ -46,6 +46,12 @@ class Throughput(unittest.TestCase):
         # Taking beats only at 60 Hz frame starts changes little.
         self.assertAlmostEqual(m.throughput(beats, 0, frame_ms=1000.0 / 60), 7000.0 / 7070.0, places=2)
 
+    def test_delivery_shows_only_below_the_lag(self):
+        # 5 ms beats whose commands arrive 20 ms after they are sent: at net_Lag 0 each beat is issued 100 ms after the
+        # display took the one before, so a beat takes 100 + 20 + 5 ms; at 500 the beats in flight hide the delay.
+        self.assertAlmostEqual(m.throughput([5.0] * 2000, 0, lag_ms=0.0, deliver_ms=20.0), 100.0 / 125.0, places=3)
+        self.assertAlmostEqual(m.throughput([5.0] * 2000, 0, lag_ms=500.0, deliver_ms=20.0), 1.0, places=3)
+
     def test_slow_beats_set_the_rate(self):
         self.assertAlmostEqual(m.throughput([150.0] * 2000, 0), 100.0 / 150.0, places=3)
 

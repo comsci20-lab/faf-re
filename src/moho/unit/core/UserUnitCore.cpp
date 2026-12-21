@@ -3,6 +3,9 @@
 #include "moho/unit/core/UserUnitPrivate.h"
 #include "moho/command/SSTICommandIssueData.h"
 #include "moho/resource/CSimResources.h"
+#include "moho/net/CClientManagerImpl.h"
+#include "moho/net/PeerFeatures.h"
+#include "moho/sim/ISTIDriver.h"
 #include "moho/sim/PlannedFactoryProxy.h"
 
 #include <algorithm>
@@ -14,6 +17,10 @@
 /// Added in our engine implementation (`ui_TransportPreOrders`): orders for units inside a transport, sent
 /// when they leave it.
 bool moho::ui_TransportPreOrders = false;
+
+/// Added in our engine implementation (`ui_QueueOverReclaim`): a structure that one of this client's queued reclaim
+/// orders targets doesn't block building placement, so a replacement can be queued behind the reclaim.
+bool moho::ui_QueueOverReclaim = false;
 
 namespace
 {
@@ -2287,9 +2294,79 @@ bool UserUnit::CanAttackTarget(
   return false;
 }
 
+namespace
+{
+  /**
+   * Added in our engine implementation (`ui_QueueOverReclaim`): whether one of this client's queued reclaim orders
+   * targets `entity`. The target is the order's latest local SetTarget edit if it has one, else the target it was
+   * issued with.
+   */
+  [[nodiscard]] bool HasQueuedReclaimOn(
+    moho::CWldSession& session,
+    const moho::UserEntity* const entity
+  ) noexcept
+  {
+    const auto* const commandManager = session.mCommandManager;
+    if (commandManager == nullptr || entity == nullptr) {
+      return false;
+    }
+
+    for (const auto& [issueCommandId, helper] : commandManager->mCommands) {
+      (void)issueCommandId;
+      if (helper == nullptr || ResolveHelperCommandType(*helper) != moho::EUnitCommandType::UNITCOMMAND_Reclaim) {
+        continue;
+      }
+
+      if (
+        const moho::UserCommandIssueLocalEvent* const event =
+          FindLatestIssueEvent(*helper, moho::ECommandIssueEvent::SetTarget);
+        event != nullptr
+      ) {
+        if (
+          event->mTarget.targetType == moho::UserTargetType::Entity &&
+          event->mTarget.targetEntity.GetObjectPtr() == entity
+        ) {
+          return true;
+        }
+        continue;
+      }
+
+      const moho::SSTITarget& target = helper->mVariableData.mTarget1;
+      if (
+        target.mType == moho::EAiTargetType::AITARGET_Entity &&
+        FindSessionEntityById(&session, static_cast<std::int32_t>(target.mEntityId)) == entity
+      ) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  /**
+   * Added in our engine implementation (`ui_QueueOverReclaim`): the switch is on and every player still in this
+   * lockstep game announced `EPeerFeature::QueueOverReclaim`. A game alone always has; a player on another engine, or
+   * any server game (its roster carries no announcements), keeps the placement check as everyone else has it.
+   */
+  [[nodiscard]] bool QueueOverReclaimActive()
+  {
+    if (!moho::ui_QueueOverReclaim) {
+      return false;
+    }
+    moho::ISTIDriver* const driver = moho::WLD_GetDriver();
+    moho::CClientManagerImpl* const manager = driver != nullptr ? driver->GetClientManager() : nullptr;
+    if (manager == nullptr || manager->mPeerFeatures == nullptr) {
+      return false;
+    }
+    std::scoped_lock lock(manager->mLock);
+    return manager->mPeerFeatures->EveryPlayerSupports(*manager, moho::EPeerFeature::QueueOverReclaim);
+  }
+} // namespace
+
 /**
  * Runs world-space placement validation, then rejects placements that overlap visible static or still-being-built unit
- * skirts or queued mobile-build command skirts.
+ * skirts or queued mobile-build command skirts. With `ui_QueueOverReclaim` on in a game whose players all announce
+ * `EPeerFeature::QueueOverReclaim`, a unit that one of this client's queued reclaim orders targets doesn't block.
  */
 bool moho::USERUNIT_CanBeBuiltAt(
   CWldSession& session,
@@ -2356,6 +2433,11 @@ bool moho::USERUNIT_CanBeBuiltAt(
     if (!nearbyBlueprint->IsMobile() || nearbyUnit->IsBeingBuilt()) {
       scfa::Rect2f nearbySkirt{};
       if (nearbyUnit->GetSkirt(&nearbySkirt)->Overlaps(candidateSkirt)) {
+        // Added in our engine implementation (`ui_QueueOverReclaim`): a structure being reclaimed on our orders will
+        // be gone before the queued build reaches it.
+        if (ui_QueueOverReclaim && HasQueuedReclaimOn(session, nearbyEntity) && QueueOverReclaimActive()) {
+          continue;
+        }
         return false;
       }
     }

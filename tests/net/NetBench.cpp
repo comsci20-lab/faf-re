@@ -31,10 +31,14 @@
 //   downlink, shared by what every peer sends it) downqueue=0 (ms of that link's
 //   queue; a datagram that would wait longer is dropped, as a full router queue drops it; 0 = never)
 //   partition=<start s>:<length s> (may repeat)
+//   downbandat=<s>:<kbps> (carrier=server: the player's downlink changes to this rate that many seconds in, as a
+//   mobile line does when it moves to another tower)
 //   apm=120 burstat=-1 burstbytes=0
 //   view=1000 viewspread=0.5 (carrier=server: a view's bytes on the wire on average, as the server's zstd stream
 //   carries them, and the spread of their log-normal sizes)
-//   cc=0 ackdelay=10 minrto=50 (carrier=server: the server's congestion window (--congestion-control), the channels'
+//   ccdelay=0 (carrier=server: with cc=1, the queue in ms the server's window lets build, congestionDelayTargetUs)
+//   cc=0 ackdelay=10 minrto=50 (carrier=server: the server's congestion window (on unless --no-congestion-control; the
+//   server's queue target is ccdelay=50), the channels'
 //   ack delay and least resend timeout in ms) clientcc=0 (carrier=server: the same window on the player's channel)
 //   tcopy=20 (carrier=server: the server's timeout copies in ms, --timeout-copy-ms, its default; 0 none)
 //   clientrto=0 serverrto=0 (carrier=server: the player's / the server's channel runs each resend timeout from the last
@@ -133,6 +137,8 @@ namespace
     double bandwidthKbps = 0;
     double downBandwidthKbps = 0; // carrier=server: the player's downlink (the server's view stream)
     double downQueueMs = 0;       // its queue's length in ms; past it, drop-tail
+    double downChangeAtS = -1;    // downbandat=<s>:<kbps>: the server carrier's downlink changes rate then
+    double downChangeKbps = 0;
     bool reorder = false;
     // `table=<file>`: netem's delay table (iproute2's tc/*.dist, values in eighths of a thousand of a standard
     // deviation): jitter is drawn as netem draws it, latency + jitter * t never below 0, and datagrams may pass each
@@ -146,6 +152,7 @@ namespace
     double viewBytes = 1000;
     double viewSpread = 0.5;
     bool congestionControl = false;
+    double congestionDelayMs = 0; // ccdelay=: the server window's queue target (ChannelConfig::congestionDelayTargetUs)
     bool clientCongestionControl = false;
     bool clientTimeoutFromProgress = false; // clientrto=1: the player's channel restarts its resend timeout on progress
     bool serverTimeoutFromProgress = false; // serverrto=1: the same on the server's channel
@@ -182,6 +189,30 @@ namespace
   constexpr unsigned kChecksumType = 104;
   constexpr double kBeatMs = 100.0;
   constexpr int kIpUdpBytes = 28;
+
+  double Mean(
+    const std::vector<double>& values
+  )
+  {
+    double sum = 0.0;
+    for (const double v : values) {
+      sum += v;
+    }
+    return values.empty() ? 0.0 : sum / static_cast<double>(values.size());
+  }
+
+  double Percentile(
+    std::vector<double> values,
+    const double share
+  )
+  {
+    if (values.empty()) {
+      return 0.0;
+    }
+    const auto index = static_cast<std::size_t>(share * static_cast<double>(values.size() - 1));
+    std::nth_element(values.begin(), values.begin() + static_cast<std::ptrdiff_t>(index), values.end());
+    return values[index];
+  }
 
   std::uint32_t AddrOf(
     const int player
@@ -220,6 +251,9 @@ namespace
     double ownKbps = 0;
     double ownQueueMs = 0;
     std::atomic<std::uint64_t> queueDropped{0};
+    // Added in our engine implementation: how long each datagram that got into this direction's own queue waited
+    // there, in ms, the wait any other traffic on that line sees too (guarded by mMutex).
+    std::vector<double> queueWaits;
     // Issue #529: a downlink several wires share after their own uplinks (lockstep: player 0's, from every peer);
     // null when none. A datagram that would wait in its queue longer than queueMs is dropped (drop-tail).
     struct SDownlink
@@ -273,12 +307,21 @@ namespace
       }
       // Uplink: one datagram at a time at the given rate (a queue that never overflows: the game sends little).
       double departure = now;
-      const double rateKbps = limited ? mOpt.bandwidthKbps : ownKbps;
+      double rateKbps = limited ? mOpt.bandwidthKbps : ownKbps;
+      if (
+        !limited && mOpt.downChangeAtS >= 0 && workloadStartMs > 0 &&
+        now - workloadStartMs >= mOpt.downChangeAtS * 1000.0
+      ) {
+        rateKbps = mOpt.downChangeKbps;
+      }
       bool queueFull = false;
       if (rateKbps > 0) {
         if (ownQueueMs > 0 && mUplinkFreeAt - now > ownQueueMs) {
           queueFull = true;
         } else {
+          if (!limited && workloadStartMs > 0 && now >= workloadStartMs) {
+            queueWaits.push_back(std::max(0.0, mUplinkFreeAt - now));
+          }
           departure = std::max(now, mUplinkFreeAt) + static_cast<double>(wireSize) * 8.0 / rateKbps;
           mUplinkFreeAt = departure;
         }
@@ -682,7 +725,10 @@ namespace
         o.downBandwidthKbps = std::stod(v);
       else if (k == "downqueue")
         o.downQueueMs = std::stod(v);
-      else if (k == "table") {
+      else if (k == "downbandat" && v.find(':') != std::string::npos) {
+        o.downChangeAtS = std::stod(v.substr(0, v.find(':')));
+        o.downChangeKbps = std::stod(v.substr(v.find(':') + 1));
+      } else if (k == "table") {
         std::ifstream f(v);
         if (!f) {
           std::fprintf(stderr, "cannot read %s\n", v.c_str());
@@ -717,6 +763,8 @@ namespace
         o.viewSpread = std::stod(v);
       else if (k == "cc")
         o.congestionControl = v != "0";
+      else if (k == "ccdelay")
+        o.congestionDelayMs = std::stod(v);
       else if (k == "clientcc")
         o.clientCongestionControl = v != "0";
       else if (k == "clientrto")
@@ -849,8 +897,9 @@ namespace
     rn::ChannelConfig config; // CClientLink's: the defaults
     config.ackDelayUs = static_cast<std::uint64_t>(o.ackDelayMs * 1000.0);
     config.minRtoUs = static_cast<std::uint64_t>(o.minRtoMs * 1000.0);
-    rn::ChannelConfig serverConfig = config; // CServerNet's: the defaults and --congestion-control
+    rn::ChannelConfig serverConfig = config; // CServerNet's: the defaults and its congestion window (cc=, ccdelay=)
     serverConfig.congestionControl = o.congestionControl;
+    serverConfig.congestionDelayTargetUs = static_cast<std::uint64_t>(std::max(0.0, o.congestionDelayMs) * 1000.0);
     serverConfig.timeoutCopyUs = static_cast<std::uint64_t>(o.timeoutCopyMs * 1000.0);
     config.congestionControl = o.clientCongestionControl;
     config.timeoutFromProgress = o.clientTimeoutFromProgress;
@@ -1136,9 +1185,10 @@ namespace
        << ",\"latency\":" << o.latencyMs << ",\"jitter\":" << o.jitterMs << ",\"loss\":" << o.loss
        << ",\"burst\":" << o.burst << ",\"bandwidth\":" << o.bandwidthKbps
        << ",\"downbandwidth\":" << o.downBandwidthKbps << ",\"downqueue\":" << o.downQueueMs << ",\"apm\":" << o.apm
+       << ",\"downbandat\":" << o.downChangeAtS << ",\"downbandto\":" << o.downChangeKbps
        << ",\"burstat\":" << o.burstAtS << ",\"burstbytes\":" << o.burstBytes << ",\"view\":" << o.viewBytes
        << ",\"viewspread\":" << o.viewSpread << ",\"cc\":" << (o.congestionControl ? 1 : 0)
-       << ",\"clientcc\":" << (o.clientCongestionControl ? 1 : 0)
+       << ",\"ccdelay\":" << o.congestionDelayMs << ",\"clientcc\":" << (o.clientCongestionControl ? 1 : 0)
        << ",\"clientrto\":" << (o.clientTimeoutFromProgress ? 1 : 0)
        << ",\"serverrto\":" << (o.serverTimeoutFromProgress ? 1 : 0) << ",\"srepeats\":" << o.serverRepeats
        << ",\"srepeatmax\":" << o.serverRepeatMaxKb << ",\"srepeathold\":" << o.serverRepeatHoldMs
@@ -1156,7 +1206,8 @@ namespace
        << ",\"up\":{\"datagrams\":" << up.datagrams.load() << ",\"bytes\":" << up.bytes.load()
        << ",\"dropped\":" << up.dropped.load() << "},\"down\":{\"datagrams\":" << down.datagrams.load()
        << ",\"bytes\":" << down.bytes.load() << ",\"dropped\":" << down.dropped.load()
-       << ",\"queuedropped\":" << down.queueDropped.load() << "}"
+       << ",\"queuedropped\":" << down.queueDropped.load() << ",\"queueMeanMs\":" << Mean(down.queueWaits)
+       << ",\"queue95Ms\":" << Percentile(down.queueWaits, 0.95) << "}"
        << ",\"display\":{\"stallSeconds\":" << run.stallSeconds << ",\"stallEvents\":" << run.stallEvents
        << ",\"longestStall\":" << run.longestStall << ",\"synthesized\":" << run.synthesized
        << ",\"catchUps\":" << run.catchUps << ",\"jumpBeats\":" << run.jumpBeats
@@ -1177,7 +1228,9 @@ namespace
       js << ",\"" << name << "\":{\"datagramsSent\":" << st.datagramsSent << ",\"datagramsAcked\":" << st.datagramsAcked
          << ",\"datagramsLost\":" << st.datagramsLost << ",\"spuriousLosses\":" << st.spuriousLosses
          << ",\"reorderThreshold\":" << st.reorderThreshold << ",\"reorderTimeEighths\":" << st.reorderTimeEighths
-         << ",\"reliableBytesResent\":" << st.reliableBytesResent
+         << ",\"reliableBytesResent\":" << st.reliableBytesResent << ",\"congestionCuts\":" << st.congestionCuts
+         << ",\"congestionDelayCuts\":" << st.congestionDelayCuts << ",\"congestionDrains\":" << st.congestionDrains
+         << ",\"rttBaseUs\":" << st.rttBaseUs << ",\"rttSmoothedUs\":" << st.rttSmoothedUs
          << ",\"reliableBytesCopied\":" << st.reliableBytesCopied
          << ",\"reliableBytesRepeated\":" << st.reliableBytesRepeated
          << ",\"repeatLossStops\":" << st.reliableRepeatLossStops

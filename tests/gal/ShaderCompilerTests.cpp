@@ -185,20 +185,11 @@ technique10 Lit
   }
 }
 
-// Added in our engine implementation (ren_RayTracedShadows): with a device that traces rays, the shadow lookups
-// take the whole shadow coordinate (mesh.fx's five-tap form included) and the effect compiles with inline ray
-// queries for both targets (shader model 6.5, SPIR-V for Vulkan 1.2).
-TEST(
-  GalShaderCompiler,
-  RayTracedShadowLookupsCompileForBothTargets
-)
+// Added in our engine implementation: sun shadows always come from the shadow map, so on a device that traces rays the
+// shadow lookups stay plain reads of the cascade atlas (no ray code), and the effect compiles for both targets.
+namespace
 {
-  if (Compiler() == nullptr) {
-    GTEST_SKIP() << Unavailable();
-  }
-  const ShaderCompiler& compiler = *Compiler();
-  gRayQueryShaders = true;
-  const std::string source = std::string(RayShadowDeclaration()) + std::string(ShadowCascadeDeclaration()) + R"fx(
+  const char* const kShadowLookupSource = R"fx(
 float4x4 ShadowMatrix;
 float shadowBias;
 texture ShadowTexture;
@@ -244,33 +235,31 @@ technique10 Lit
     }
 }
 )fx";
-  const Generated generated = Generate(source);
+} // namespace
+
+TEST(
+  GalShaderCompiler,
+  ShadowLookupsStayPlainOnARayTracingDevice
+)
+{
+  if (Compiler() == nullptr) {
+    GTEST_SKIP() << Unavailable();
+  }
+  const ShaderCompiler& compiler = *Compiler();
+  gRayQueryShaders = true;
+  const Generated generated = Generate(std::string(ShadowCascadeDeclaration()) + kShadowLookupSource);
   gRayQueryShaders = false;
   const std::string& hlsl = generated.modern.hlsl;
-  EXPECT_NE(hlsl.find("RayQuery<"), std::string::npos);
-  EXPECT_NE(hlsl.find("scfa_shadow_full_g(i.shadow)"), std::string::npos) << hlsl;
-  EXPECT_NE(hlsl.find("float2( -texel, 0.0f ) , scfa_shadow_full_r(shadowCoords)"), std::string::npos) << hlsl;
-  // terrain.fx's ComputeShadow passes its whole coordinate; a swizzle other than .xy reads the map alone.
-  EXPECT_NE(hlsl.find("vShadowCoord , scfa_shadow_full_g(vShadowCoord)"), std::string::npos) << hlsl;
-  EXPECT_EQ(hlsl.find("scfa_shadow_full(i.shadow.zw)"), std::string::npos) << hlsl;
-  // The effect layer's token stream spaces the members (`inV . mShadow . xy`).
-  EXPECT_NE(hlsl.find("i . shadow . xy , scfa_shadow_full_g(i.shadow)"), std::string::npos) << hlsl;
-  // A call site that reads the whole texel traces for both readings.
-  EXPECT_NE(hlsl.find("i.shadow.xy , scfa_shadow_full(i.shadow)"), std::string::npos) << hlsl;
+  EXPECT_EQ(hlsl.find("RayQuery<"), std::string::npos) << hlsl;
+  EXPECT_EQ(hlsl.find("RaytracingAccelerationStructure"), std::string::npos) << hlsl;
+  EXPECT_EQ(hlsl.find("scfa_shadow_full"), std::string::npos) << hlsl;
+  EXPECT_NE(hlsl.find("scfa_shadow_read"), std::string::npos) << hlsl;
   ASSERT_EQ(generated.modern.entries.size(), 2U);
   for (const ShaderEntry& entry : generated.modern.entries) {
     const CompiledShader dxil = compiler.Compile(hlsl, entry, ShaderTarget::Dxil);
     EXPECT_TRUE(dxil.succeeded) << entry.name << ":\n" << dxil.messages;
     const CompiledShader spirv = compiler.Compile(hlsl, entry, ShaderTarget::Spirv);
     EXPECT_TRUE(spirv.succeeded) << entry.name << ":\n" << spirv.messages;
-  }
-
-  // Without ray queries the same effect keeps the plain lookups (the coordinate is passed and ignored).
-  const Generated plain = Generate(source);
-  EXPECT_EQ(plain.modern.hlsl.find("RayQuery<"), std::string::npos);
-  for (const ShaderEntry& entry : plain.modern.entries) {
-    const CompiledShader dxil = compiler.Compile(plain.modern.hlsl, entry, ShaderTarget::Dxil);
-    EXPECT_TRUE(dxil.succeeded) << entry.name << ":\n" << dxil.messages;
   }
 }
 
@@ -371,6 +360,49 @@ TEST(
   // Without ray queries the sky lookup stays as it is.
   const Generated plain = Generate(source);
   EXPECT_EQ(plain.modern.hlsl.find("scfa_ray_water"), std::string::npos);
+}
+
+// Added in our engine implementation: water2.fx with the shadow map of the units on the water (the water reflection
+// patch's ShadowTexture lookup) still gets its traced reflections, beside plain shadow lookups.
+TEST(
+  GalShaderCompiler,
+  RayTracedWaterReflectionsBesideShadowLookups
+)
+{
+  if (Compiler() == nullptr) {
+    GTEST_SKIP() << Unavailable();
+  }
+  const ShaderCompiler& compiler = *Compiler();
+  std::string source = std::string(ShadowCascadeDeclaration()) + RayWaterSource(false);
+  const std::string declarations = R"fx(
+float4x4 ShadowMatrix;
+texture ShadowTexture;
+sampler2D ShadowSampler = sampler_state { Texture = (ShadowTexture); };
+)fx";
+  source.insert(source.find("float3 ViewPosition;"), declarations);
+  const std::string lookup = "return lerp( refracted, skyReflection, 0.3 );";
+  const std::size_t at = source.find(lookup);
+  ASSERT_NE(at, std::string::npos);
+  source.replace(
+    at,
+    lookup.size(),
+    "float shade = tex2D( ShadowSampler, mul( float4( water.mViewVec, 1 ), ShadowMatrix ).xy ).g;\n"
+    "    return lerp( refracted, skyReflection, 0.3 ) * shade;"
+  );
+  gRayQueryShaders = true;
+  const Generated generated = Generate(source);
+  gRayQueryShaders = false;
+  const std::string& hlsl = generated.modern.hlsl;
+  EXPECT_NE(hlsl.find("scfa_ray_water(ViewPosition - water.mViewVec, R"), std::string::npos) << hlsl;
+  EXPECT_NE(hlsl.find("scfa_shadow_read"), std::string::npos) << hlsl;
+  EXPECT_EQ(hlsl.find("scfa_shadow_full"), std::string::npos) << hlsl;
+  ASSERT_EQ(generated.modern.entries.size(), 2U);
+  for (const ShaderEntry& entry : generated.modern.entries) {
+    const CompiledShader dxil = compiler.Compile(hlsl, entry, ShaderTarget::Dxil);
+    EXPECT_TRUE(dxil.succeeded) << entry.name << ":\n" << dxil.messages;
+    const CompiledShader spirv = compiler.Compile(hlsl, entry, ShaderTarget::Spirv);
+    EXPECT_TRUE(spirv.succeeded) << entry.name << ":\n" << spirv.messages;
+  }
 }
 
 // With the water reflection patch's scene depth in the effect, the traced hit is checked against it before the

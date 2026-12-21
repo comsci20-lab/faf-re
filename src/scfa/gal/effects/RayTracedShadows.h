@@ -2,23 +2,10 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Added in our engine implementation.
-//
-// Added in our engine implementation (`ren_RayTracedShadows`): sun shadows by ray, on Direct3D 12 and Vulkan
-// devices with inline ray queries (gal/RayTracing.h holds the scene).
-//
-// FAF's mesh.fx and terrain.fx read the shadow map through the lookups ShadowCascades.h routes. Each call
-// site passes `<coords>.xy`, where `<coords>` is the point's whole shadow coordinate (u, v, light depth z), so
-// the effect layer adds `<coords>` as a third argument. From it the lookup gets the point in world space
-// (the inverse of the shadow camera's matrix, published here) and casts one ray towards the sun:
-//  - mesh.fx compares z with the texel's red channel, so a blocked ray returns a red far below any depth;
-//  - terrain.fx multiplies by the green channel ("1 where sun is"), so a blocked ray returns green 0.
-// terrain.fx moves its z 0.01 towards the light before the lookup and mesh.fx doesn't, so the point is rebuilt
-// for the channel the call site reads (the effect layer looks past the call): a red reading from z, a green one
-// from z + 0.01 (kRayShadowHelpers in ModernHlsl.cpp). Meshes and the ground are traced apart: the drawn ground
-// is coarser than the traced height field far from the camera, so a ground point's ray counts the traced ground
-// only past a distance that grows with camera distance. In this mode the shadow map keeps only what the scene
-// lacks (alpha-tested meshes such as trees), so the texel still adds those.
+// Added in our engine implementation: the constants of the frame's ray-traced scene (moho/render/RayScene.h) on
+// Direct3D 12 and Vulkan devices with inline ray queries (gal/RayTracing.h holds the scene). The water's traced
+// reflections read them in the shader; ray-traced ambient occlusion and bounce light read them on the processor
+// before their own passes. Sun shadows always come from the shadow map.
 
 #include <cstdint>
 #include <string_view>
@@ -27,17 +14,13 @@ namespace scfa::gal::effects
 {
   /**
    * float4s in `scfa_RayShadows`:
-   * [0..3] rows of the inverse of the shadow camera's view-projection (clip (x, y, z, 1) times it is world);
-   * [4] (1 when rays are on, else 0; mesh bias; ground bias; the ground's bias against the traced ground per
-   *     unit of camera distance);
-   * [5] (camera position x, y, z; longest ray);
-   * [6] (direction towards the sun x, y, z, unit length; ren_RayShadowDebug);
-   * [7] (the ground's bias against the traced ground along a shadow ray, world units; how far straight down
-   *     the traced ground's spacing and terrain tessellation's sinking can put a drawn point under it, which
-   *     ren_RayAo reads; tangent of the sun's angular radius, 0 for hard shadows (ren_RaySunAngle); rays per
-   *     ground point over the sun's disc (ren_RaySoftRays)).
+   * [0..3] unused (zero);
+   * [4] (1 when the frame has a ray-traced scene, else 0; unused; unused; unused);
+   * [5], [6] unused (zero);
+   * [7] (unused; how far straight down the traced ground's spacing and terrain tessellation's sinking can put a
+   *     drawn point under it, which ren_RayAo and the bounce light read; unused; unused);
+   * [8] ren_RayWaterReflections - 1 when the water traces its reflections, their reach in world units.
    */
-  // [8]: ren_RayWaterReflections - 1 when the water traces its reflections, their reach in world units.
   inline constexpr std::uint32_t kRayShadowVectors = 9U;
   inline constexpr std::string_view kRayShadowParameter = "scfa_RayShadows";
 
@@ -52,21 +35,21 @@ namespace scfa::gal::effects
 
   /**
    * Set by a Direct3D 12 or Vulkan device that has inline ray queries, when it is created (false for every
-   * other device): the effect layer then gives the shadow lookups their ray code.
+   * other device): the effect layer then gives the water effect its ray code.
    */
   extern bool gRayQueryShaders;
 
   /**
-   * ren_RayTracedShadows: 1 on where the device can, 0 off (live), -1 the devices don't look (at creation; a phone or
-   * tablet starts with it, moho::render::DecideRayTracing).
+   * ren_RayTracing: -1 the device doesn't set ray tracing up (read when it is created; a phone or tablet starts
+   * with it, moho::render::DecideRayTracing), 0 decide from the device's class, 1 set it up where the device can.
    */
-  extern int gRayTracedShadows;
+  extern int gRayTracing;
 
-  [[nodiscard]] inline bool RayTracedShadowsWanted() noexcept
+  [[nodiscard]] inline bool RayTracingWanted() noexcept
   {
-    return gRayTracedShadows >= 0;
+    return gRayTracing >= 0;
   }
 
-  /** The declaration the effect layer adds, with the cascade one, when the device traces rays. */
+  /** The declaration the effect layer adds to the water effect when the device traces rays. */
   [[nodiscard]] std::string_view RayShadowDeclaration() noexcept;
 } // namespace scfa::gal::effects

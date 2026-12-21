@@ -6,6 +6,8 @@
 #include "platform/EnvNames.h"
 
 #include <algorithm>
+#include <atomic>
+#include <bit>
 #include <cctype>
 #include <chrono>
 #include <cstdarg>
@@ -15,6 +17,7 @@
 #include <set>
 #include <string>
 #include <thread>
+#include <type_traits>
 #include <vector>
 
 #include <d3dcompiler.h>
@@ -338,6 +341,64 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     }
 
     /**
+     * Calls `visit` with each number a pipeline is made from besides its shaders. The lines of ren_PipelineList hold
+     * them in this order.
+     */
+    template <class Inputs, class Visit>
+    void VisitPipelineNumbers(
+      Inputs& inputs,
+      const Visit& visit
+    )
+    {
+      visit(inputs.format);
+      visit(inputs.topologyType);
+      visit(inputs.renderFormat);
+      visit(inputs.depthFormat);
+      visit(inputs.sampleMask);
+      auto& blend = inputs.blend;
+      visit(blend.alphaToCoverage);
+      visit(blend.enable);
+      visit(blend.srcBlend);
+      visit(blend.destBlend);
+      visit(blend.blendOp);
+      visit(blend.srcBlendAlpha);
+      visit(blend.destBlendAlpha);
+      visit(blend.blendOpAlpha);
+      visit(blend.writeMask);
+      auto& depth = inputs.depth;
+      visit(depth.depthEnable);
+      visit(depth.depthWrite);
+      visit(depth.depthFunc);
+      visit(depth.stencilEnable);
+      visit(depth.stencilReadMask);
+      visit(depth.stencilWriteMask);
+      for (auto* const face : {&depth.front, &depth.back}) {
+        visit(face->failOp);
+        visit(face->depthFailOp);
+        visit(face->passOp);
+        visit(face->func);
+      }
+      auto& rasterizer = inputs.rasterizer;
+      visit(rasterizer.fillMode);
+      visit(rasterizer.cullMode);
+      visit(rasterizer.frontCounterClockwise);
+      visit(rasterizer.depthBias);
+      visit(rasterizer.depthBiasClamp);
+      visit(rasterizer.slopeScaledDepthBias);
+      visit(rasterizer.depthClipEnable);
+      visit(rasterizer.multisampleEnable);
+      visit(rasterizer.antialiasedLineEnable);
+    }
+
+    /** The stages of a listed pipeline's entry points. */
+    constexpr effects::ShaderStage kListStages[4] = {
+      effects::ShaderStage::Vertex,
+      effects::ShaderStage::Pixel,
+      effects::ShaderStage::Hull,
+      effects::ShaderStage::Domain
+    };
+
+    /**
      * The state every technique begins with: the D3D10 pack (`CreateState2`), except that it culls nothing, as Direct3D
      * 9's begin state does (see backend::Direct3D10TechniqueCull).
      */
@@ -423,7 +484,7 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     float lastViewport[4]{-1.0f, -1.0f, -1.0f, -1.0f};
     std::int32_t shadowCascadeParameter = -1; // scfa_ShadowCascades (ren_ShadowCascades)
     std::uint64_t shadowCascadeVersion = 0;
-    std::int32_t rayShadowParameter = -1; // scfa_RayShadows (ren_RayTracedShadows)
+    std::int32_t rayShadowParameter = -1; // scfa_RayShadows (ren_RayTracing)
     std::uint64_t rayShadowVersion = 0;
 
     std::uint64_t constantsVersion = 0;
@@ -683,7 +744,7 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     D3D12_STATIC_SAMPLER_DESC& sampler
   )
   {
-    // Added in our engine implementation (ren_RayAlphaShadows): the alpha-tested pieces' textures (t0..,
+    // Added in our engine implementation (ren_RayAlphaMeshes): the alpha-tested pieces' textures (t0..,
     // space2), their indices and texture coordinates (t1, space1) and the scene's per-instance records (t2,
     // space1), with a linear wrapping sampler (s0, space1) for the alpha (RayTracingD3D12.cpp).
     textures.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
@@ -739,7 +800,7 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     parameters[2].DescriptorTable.pDescriptorRanges = &samplers;
     parameters[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
 
-    // Added in our engine implementation (ren_RayTracedShadows): the ray-traced scene at t0, space1
+    // Added in our engine implementation (ren_RayTracing): the ray-traced scene at t0, space1
     // (RayTracingD3D12.cpp).
     parameters[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_SRV;
     parameters[3].Descriptor.ShaderRegister = 0U;
@@ -2154,6 +2215,12 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
         std::string("failed to create the effect: ") + sourceName + " reason: " + error.what();
       ThrowError("DeviceD3D12.cpp", __LINE__, message.c_str());
     }
+    // Added in our engine implementation (ren_PipelineList): the list is read with the first effect.
+    if (mListPrograms.empty()) {
+      const std::string& directory = effects::ShaderCacheDirectory();
+      mPipelineList.Open(gGamePipelineListD3D12, directory.empty() ? std::string() : directory + "pipelines-d3d12.txt");
+    }
+    mListPrograms[ListedEffectName(sourceName)] = program;
     if (
       const char* const precompile = std::getenv(SCFA_ENV("SHADER_PRECOMPILE"));
       precompile != nullptr && precompile[0] == '1'
@@ -3209,6 +3276,8 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     mFrames[mFrameIndex].views.Reset();
     BeginRecording();
     EndPipelineSettleFrame();
+    BuildListedPipelines();
+    gPipelineListBuilding = gPipelineList && (mPipelineList.Next() != nullptr || !mListedPipelines.empty());
     if (mSkippedDraws != 0U) {
       static int logged = 0;
       if (logged++ < 10) {
@@ -3852,31 +3921,20 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
       }
     }
 
-    KeyWriter key;
-    key.Add(pass.vertexShader->key);
-    key.Add((pass.pixelShader != nullptr) ? pass.pixelShader->key : 0ULL);
-    key.Add(mBoundFormat);
-    AddBlend(key, pass.state.blend);
-    key.Add(pass.state.sampleMask);
-    AddDepth(key, pass.state.depthStencil);
-    AddRasterizer(key, pass.state.rasterizer);
-    key.Add(renderFormat);
-    key.Add(depthFormat);
-    key.Add(topologyType);
-    if (pass.hullShader != nullptr) {
-      // Only tessellated passes extend the key, so every other pipeline keeps its cached one.
-      key.Add(pass.hullShader->key);
-      key.Add(pass.domainShader->key);
-    }
-    auto found = mPipelines.find(key.Key());
+    std::string key = PipelineKey(inputs);
+    auto found = mPipelines.find(key);
     if (found != mPipelines.end()) {
       mPipelineMemo.Store(inputs, found->second.Get());
       return found->second.Get();
     }
     // Added in our engine implementation (ren_AsyncPipelines): one a worker is building is taken once it is done;
-    // until then the draw is skipped.
+    // until then the draw is skipped. A listed one (ren_PipelineList) as well.
     const bool defer = PipelinesMayDefer();
-    if (const auto pending = mPendingPipelines.find(key.Key()); pending != mPendingPipelines.end()) {
+    for (auto* const builds : {&mPendingPipelines, &mListedPipelines}) {
+      const auto pending = builds->find(key);
+      if (pending == builds->end()) {
+        continue;
+      }
       // A draw that can't wait (a thumbnail, a bake) waits for the worker instead of being skipped.
       if (defer && pending->second.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
         mPipelineDeferred = true;
@@ -3884,8 +3942,8 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
       }
       const PipelineSettleTimer settleTimer; // ren_PipelineSettle: a wait for the worker counts
       ComPtr<ID3D12PipelineState> built = TakeBuiltPipeline(pending->second);
-      mPendingPipelines.erase(pending);
-      return mPipelines.emplace(std::move(key.Key()), built).first->second.Get();
+      builds->erase(pending);
+      return mPipelines.emplace(std::move(key), built).first->second.Get();
     }
     if (defer && mPendingPipelines.size() >= MaxPendingPipelines()) {
       CollectFinishedPipelines(mPendingPipelines, mPipelines); // finished builds free their slots
@@ -3895,12 +3953,69 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
       return nullptr; // the workers are busy: asked again next frame
     }
 
+    std::shared_ptr<PipelineJob> job = MakePipelineJob(inputs, pass);
+    if (gPipelineList) {
+      mPipelineList.Add(DescribePipeline(inputs, pass));
+    }
+    if (defer) {
+      mPendingPipelines.emplace(std::move(key), BuildInBackground(std::move(job)));
+      mPipelineDeferred = true;
+      return nullptr;
+    }
+    const PipelineSettleTimer settleTimer; // ren_PipelineSettle: an in-place build counts
+    // A failure is cached too, so a broken pass costs one attempt.
+    return mPipelines.emplace(std::move(key), BuildPipeline(*job)).first->second.Get();
+  }
+
+  struct DeviceD3D12::PipelineJob
+  {
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
+    std::vector<std::uint8_t> code[4];
+    std::deque<std::string> names;
+    std::vector<D3D12_INPUT_ELEMENT_DESC> elements;
+    std::uint64_t cacheKey = 0U;
+    std::string effect;        // for the log
+    std::uint32_t format = 0U; // the vertex format, for the log
+  };
+
+  std::string DeviceD3D12::PipelineKey(
+    const PipelineInputs& inputs
+  )
+  {
+    KeyWriter key;
+    key.Add(inputs.vertexKey);
+    key.Add(inputs.pixelKey);
+    key.Add(inputs.format);
+    AddBlend(key, inputs.blend);
+    key.Add(inputs.sampleMask);
+    AddDepth(key, inputs.depth);
+    AddRasterizer(key, inputs.rasterizer);
+    key.Add(inputs.renderFormat);
+    key.Add(inputs.depthFormat);
+    key.Add(inputs.topologyType);
+    if (inputs.hullKey != 0U) {
+      // Only tessellated passes extend the key, so every other pipeline keeps its cached one.
+      key.Add(inputs.hullKey);
+      key.Add(inputs.domainKey);
+    }
+    return std::move(key.Key());
+  }
+
+  std::shared_ptr<DeviceD3D12::PipelineJob> DeviceD3D12::MakePipelineJob(
+    const PipelineInputs& inputs,
+    const BoundPass& pass
+  ) const
+  {
+    auto job = std::make_shared<PipelineJob>();
+    job->effect = pass.program->Name();
+    job->format = inputs.format;
+
     // The input layout: the vertex format's elements, plus one element on an
     // unbound slot (which reads zero) for every input the shader takes that
     // the format lacks - D3D9 fed those as zero too (see DeviceD3D11).
-    std::vector<D3D12_INPUT_ELEMENT_DESC> elements;
-    const std::span<const D3D11_INPUT_ELEMENT_DESC> formatElements = (mBoundFormat < d3d11::kVertexFormatCount)
-      ? d3d11::VertexLayoutElements(mBoundFormat)
+    std::vector<D3D12_INPUT_ELEMENT_DESC>& elements = job->elements;
+    const std::span<const D3D11_INPUT_ELEMENT_DESC> formatElements = (inputs.format < d3d11::kVertexFormatCount)
+      ? d3d11::VertexLayoutElements(inputs.format)
       : std::span<const D3D11_INPUT_ELEMENT_DESC>{};
     for (const D3D11_INPUT_ELEMENT_DESC& element : formatElements) {
       elements.push_back(
@@ -3940,22 +4055,30 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
         }
       );
     }
-
-    const effects::BlendDesc& blend = pass.state.blend;
-    const effects::DepthStencilDesc& depth = pass.state.depthStencil;
-    const effects::RasterizerDesc& rasterizer = pass.state.rasterizer;
-    D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
-    desc.pRootSignature = mRootSignature.Get();
-    desc.VS = {pass.vertexShader->code.data(), pass.vertexShader->code.size()};
-    if (pass.pixelShader != nullptr) {
-      desc.PS = {pass.pixelShader->code.data(), pass.pixelShader->code.size()};
+    // The job owns copies of the input layout's names and the shaders: they can go away before a worker builds it.
+    for (D3D12_INPUT_ELEMENT_DESC& element : elements) {
+      job->names.emplace_back(element.SemanticName != nullptr ? element.SemanticName : "");
+      element.SemanticName = job->names.back().c_str();
     }
+    const auto code = [&](const int stage, const std::uint8_t* const bytes, const std::size_t size) {
+      job->code[stage].assign(bytes, bytes + size);
+      return D3D12_SHADER_BYTECODE{job->code[stage].data(), job->code[stage].size()};
+    };
+
+    const effects::BlendDesc& blend = inputs.blend;
+    const effects::DepthStencilDesc& depth = inputs.depth;
+    const effects::RasterizerDesc& rasterizer = inputs.rasterizer;
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC& desc = job->desc;
+    desc.pRootSignature = mRootSignature.Get();
+    desc.VS = code(0, pass.vertexShader->code.data(), pass.vertexShader->code.size());
     if (!mSolidPixelShader.empty()) {
-      desc.PS = {mSolidPixelShader.data(), mSolidPixelShader.size()};
+      desc.PS = code(1, mSolidPixelShader.data(), mSolidPixelShader.size());
+    } else if (pass.pixelShader != nullptr) {
+      desc.PS = code(1, pass.pixelShader->code.data(), pass.pixelShader->code.size());
     }
     if (pass.hullShader != nullptr) {
-      desc.HS = {pass.hullShader->code.data(), pass.hullShader->code.size()};
-      desc.DS = {pass.domainShader->code.data(), pass.domainShader->code.size()};
+      desc.HS = code(2, pass.hullShader->code.data(), pass.hullShader->code.size());
+      desc.DS = code(3, pass.domainShader->code.data(), pass.domainShader->code.size());
     }
     desc.BlendState.AlphaToCoverageEnable = blend.alphaToCoverage ? TRUE : FALSE;
     D3D12_RENDER_TARGET_BLEND_DESC& target = desc.BlendState.RenderTarget[0];
@@ -3968,7 +4091,7 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     target.BlendOpAlpha = static_cast<D3D12_BLEND_OP>(blend.blendOpAlpha);
     target.LogicOp = D3D12_LOGIC_OP_NOOP;
     target.RenderTargetWriteMask = blend.writeMask;
-    desc.SampleMask = pass.state.sampleMask;
+    desc.SampleMask = inputs.sampleMask;
     desc.RasterizerState.FillMode = static_cast<D3D12_FILL_MODE>(rasterizer.fillMode);
     desc.RasterizerState.CullMode = static_cast<D3D12_CULL_MODE>(rasterizer.cullMode);
     desc.RasterizerState.FrontCounterClockwise = rasterizer.frontCounterClockwise ? TRUE : FALSE;
@@ -3984,7 +4107,7 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     desc.RasterizerState.DepthClipEnable = (!packDepthClip || rasterizer.depthClipEnable) ? TRUE : FALSE;
     desc.RasterizerState.MultisampleEnable = rasterizer.multisampleEnable ? TRUE : FALSE;
     desc.RasterizerState.AntialiasedLineEnable = rasterizer.antialiasedLineEnable ? TRUE : FALSE;
-    if (depthFormat != DXGI_FORMAT_UNKNOWN) {
+    if (inputs.depthFormat != DXGI_FORMAT_UNKNOWN) {
       desc.DepthStencilState.DepthEnable = depth.depthEnable ? TRUE : FALSE;
       desc.DepthStencilState.DepthWriteMask =
         depth.depthWrite ? D3D12_DEPTH_WRITE_MASK_ALL : D3D12_DEPTH_WRITE_MASK_ZERO;
@@ -4005,108 +4128,204 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     }
     desc.InputLayout = {elements.data(), static_cast<UINT>(elements.size())};
     desc.IBStripCutValue = D3D12_INDEX_BUFFER_STRIP_CUT_VALUE_DISABLED;
-    desc.PrimitiveTopologyType = topologyType;
-    desc.NumRenderTargets = (renderFormat != DXGI_FORMAT_UNKNOWN) ? 1U : 0U;
-    desc.RTVFormats[0] = renderFormat;
-    desc.DSVFormat = depthFormat;
+    desc.PrimitiveTopologyType = inputs.topologyType;
+    desc.NumRenderTargets = (inputs.renderFormat != DXGI_FORMAT_UNKNOWN) ? 1U : 0U;
+    desc.RTVFormats[0] = inputs.renderFormat;
+    desc.DSVFormat = inputs.depthFormat;
     desc.SampleDesc.Count = 1U;
 
     // Added in our engine implementation (gPipelineDiskCache): a pipeline an earlier session
     // created comes from the pipeline library on disk instead of a driver compile in this frame.
+    const std::string key = PipelineKey(inputs);
     effects::Fnv1a64 cacheKey;
-    cacheKey.Add(key.Key().data(), key.Key().size());
-    // Added in our engine implementation (ren_RayTracedShadows): with ray queries the root signature has the
+    cacheKey.Add(key.data(), key.size());
+    // Added in our engine implementation (ren_RayTracing): with ray queries the root signature has the
     // scene's parameter, and a stored pipeline only loads with the root signature it was made with. 2: the ray
-    // root signature with the alpha-test parameters (ren_RayAlphaShadows); bump on any layout change.
+    // root signature with the alpha-test parameters (ren_RayAlphaMeshes); bump on any layout change.
     const std::uint8_t rootSignature = mRayQuery ? 2U : 0U;
     cacheKey.Add(&rootSignature, sizeof(rootSignature));
-    if (defer) {
-      // The job owns copies of everything the description points at: the shaders and the input layout's names can
-      // go away before it runs.
-      struct Job
-      {
-        D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
-        std::vector<std::uint8_t> code[4];
-        std::deque<std::string> names;
-        std::vector<D3D12_INPUT_ELEMENT_DESC> elements;
-        std::uint64_t cacheKey = 0U;
-      };
-      auto job = std::make_shared<Job>();
-      job->desc = desc;
-      job->cacheKey = cacheKey.Value();
-      D3D12_SHADER_BYTECODE* const stages[4] = {&job->desc.VS, &job->desc.PS, &job->desc.HS, &job->desc.DS};
-      for (int stage = 0; stage < 4; ++stage) {
-        const auto* const bytes = static_cast<const std::uint8_t*>(stages[stage]->pShaderBytecode);
-        if (bytes != nullptr && stages[stage]->BytecodeLength != 0U) {
-          job->code[stage].assign(bytes, bytes + stages[stage]->BytecodeLength);
-          stages[stage]->pShaderBytecode = job->code[stage].data();
-        }
-      }
-      job->elements = elements;
-      for (D3D12_INPUT_ELEMENT_DESC& element : job->elements) {
-        job->names.emplace_back(element.SemanticName != nullptr ? element.SemanticName : "");
-        element.SemanticName = job->names.back().c_str();
-      }
-      job->desc.InputLayout = {job->elements.data(), static_cast<UINT>(job->elements.size())};
-      ID3D12Device* const device = mDevice.Get();
-      d3d12::PipelineCache* const cache = &mPipelineCache;
-      std::string name = pass.program->Name();
-      const std::uint32_t format = mBoundFormat;
-      mPendingPipelines.emplace(
-        std::move(key.Key()), std::async(std::launch::async, [job, device, cache, name, format] {
-        ComPtr<ID3D12PipelineState> built = cache->Load(job->cacheKey, job->desc);
-        if (built == nullptr) {
-          const HRESULT made = device->CreateGraphicsPipelineState(&job->desc, IID_PPV_ARGS(&built));
-          if (SUCCEEDED(made)) {
-            cache->Store(job->cacheKey, built.Get());
-          } else {
-            scfa::Warnf(
-              "D3D12: pipeline for %s (vertex format %u) failed: HRESULT 0x%08lX",
-              name.c_str(),
-              format,
-              static_cast<unsigned long>(made)
-            );
-            built = nullptr;
-          }
-        }
-        return built; // null on failure: cached as a failure when taken, as below
-      })
+    job->cacheKey = cacheKey.Value();
+    return job;
+  }
+
+  ComPtr<ID3D12PipelineState> DeviceD3D12::BuildPipeline(
+    const PipelineJob& job
+  )
+  {
+    ComPtr<ID3D12PipelineState> built = mPipelineCache.Load(job.cacheKey, job.desc);
+    if (built != nullptr) {
+      return built;
+    }
+    const auto started = std::chrono::steady_clock::now();
+    const HRESULT made = mDevice->CreateGraphicsPipelineState(&job.desc, IID_PPV_ARGS(&built));
+    if (SUCCEEDED(made)) {
+      mPipelineCache.Store(job.cacheKey, built.Get());
+      const auto took = static_cast<std::uint32_t>(
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count()
       );
-      mPipelineDeferred = true;
-      return nullptr;
+      std::uint32_t slowest = mSlowestBuildMs.load(std::memory_order_relaxed);
+      while (took > slowest && !mSlowestBuildMs.compare_exchange_weak(slowest, took, std::memory_order_relaxed)) {}
+      return built;
     }
-    const PipelineSettleTimer settleTimer; // ren_PipelineSettle: an in-place build counts
-    ComPtr<ID3D12PipelineState> pipeline = mPipelineCache.Load(cacheKey.Value(), desc);
-    if (pipeline != nullptr) {
-      return mPipelines.emplace(std::move(key.Key()), pipeline).first->second.Get();
+    static std::atomic<int> logged{0};
+    if (logged.fetch_add(1, std::memory_order_relaxed) < 16) {
+      scfa::Warnf(
+        "D3D12: pipeline for %s (vertex format %u) failed: HRESULT 0x%08lX",
+        job.effect.c_str(),
+        job.format,
+        static_cast<unsigned long>(made)
+      );
     }
-    const HRESULT result = mDevice->CreateGraphicsPipelineState(&desc, IID_PPV_ARGS(&pipeline));
-    if (SUCCEEDED(result)) {
-      mPipelineCache.Store(cacheKey.Value(), pipeline.Get());
-    }
-    if (FAILED(result)) {
-      static int logged = 0;
-      if (logged++ < 16) {
-        scfa::Warnf(
-          "D3D12: pipeline for %s (vertex format %u) failed: HRESULT 0x%08lX",
-          pass.program->Name().c_str(),
-          mBoundFormat,
-          static_cast<unsigned long>(result)
-        );
+    return nullptr; // cached as a failure when taken
+  }
+
+  DeviceD3D12::PipelineFuture DeviceD3D12::BuildInBackground(
+    std::shared_ptr<PipelineJob> job
+  )
+  {
+    return std::async(std::launch::async, [this, job = std::move(job)] {
+      return BuildPipeline(*job);
+    });
+  }
+
+  ListedPipeline DeviceD3D12::DescribePipeline(
+    const PipelineInputs& inputs,
+    const BoundPass& pass
+  )
+  {
+    ListedPipeline listed;
+    listed.effect = ListedEffectName(pass.program->Name());
+    const effects::CompiledEntry* const shaders[4] = {
+      pass.vertexShader, pass.pixelShader, pass.hullShader, pass.domainShader
+    };
+    for (std::size_t stage = 0U; stage < std::size(shaders); ++stage) {
+      if (shaders[stage] != nullptr) {
+        listed.shaders[stage] = pass.program->EntryCall(shaders[stage]->entryName);
       }
     }
-    // A failure is cached too, so a broken pass costs one attempt.
-    return mPipelines.emplace(std::move(key.Key()), pipeline).first->second.Get();
+    VisitPipelineNumbers(inputs, [&]<class Number>(const Number& number) {
+      if constexpr (std::is_same_v<Number, float>) {
+        listed.state.push_back(std::bit_cast<std::uint32_t>(number));
+      } else {
+        listed.state.push_back(static_cast<std::uint32_t>(number));
+      }
+    });
+    return listed;
+  }
+
+  void DeviceD3D12::BuildListedPipelines()
+  {
+    if (
+      const std::int32_t fidelity = (gPipelineListFidelity != nullptr) ? *gPipelineListFidelity : -1;
+      fidelity != mListFidelity
+    ) {
+      mListFidelity = fidelity;
+      mPipelineList.TakeBack();
+    }
+    if (!gPipelineList || (mPipelineList.Next() == nullptr && mListedPipelines.empty())) {
+      return;
+    }
+    CollectFinishedPipelines(mListedPipelines, mPipelines);
+    // The game keeps a processor for itself and one for its sound and the system.
+    static const std::size_t atOnce = std::clamp(std::thread::hardware_concurrency(), 4U, 10U) - 2U;
+    constexpr int kLooksPerFrame = 16; // past the ones whose shaders aren't there yet, or of another fidelity
+    for (int look = 0; look < kLooksPerFrame && mListedPipelines.size() < atOnce; ++look) {
+      const ListedPipeline* const listed = mPipelineList.Next();
+      if (listed == nullptr) {
+        break;
+      }
+      const auto named = mListPrograms.find(listed->effect);
+      const std::shared_ptr<effects::EffectProgram> program =
+        (named != mListPrograms.end()) ? named->second.lock() : nullptr;
+      if (program == nullptr) {
+        mPipelineList.Drop(); // an effect this game doesn't have
+        continue;
+      }
+      BoundPass pass;
+      pass.program = program.get();
+      const effects::CompiledEntry** const shaders[4] = {
+        &pass.vertexShader, &pass.pixelShader, &pass.hullShader, &pass.domainShader
+      };
+      if (
+        mListFidelity >= 0 && listed->shaders[2].empty() && !listed->shaders[1].empty() &&
+        !program->DrawsAtFidelity(
+          program->FindEntry(effects::ShaderStage::Vertex, listed->shaders[0]),
+          program->FindEntry(effects::ShaderStage::Pixel, listed->shaders[1]),
+          mListFidelity
+        )
+      ) {
+        mPipelineList.SetAside();
+        continue;
+      }
+      bool possible = !listed->shaders[0].empty() && listed->shaders[2].empty() == listed->shaders[3].empty();
+      bool prepared = true;
+      for (std::size_t stage = 0U; stage < std::size(shaders) && possible; ++stage) {
+        if (listed->shaders[stage].empty()) {
+          continue;
+        }
+        const std::int32_t entry = program->FindEntry(kListStages[stage], listed->shaders[stage]);
+        *shaders[stage] = (entry >= 0) ? program->PreparedShader(static_cast<std::uint32_t>(entry)) : nullptr;
+        possible = entry >= 0 && (*shaders[stage] == nullptr || (*shaders[stage])->succeeded);
+        prepared = prepared && *shaders[stage] != nullptr;
+        if (possible && *shaders[stage] == nullptr && effects::gBackgroundShaders) {
+          effects::EffectProgram::PrepareSoon(program, static_cast<std::uint32_t>(entry));
+        }
+      }
+      if (possible && !prepared) {
+        mPipelineList.Postpone();
+        continue;
+      }
+      PipelineInputs inputs;
+      std::memset(static_cast<void*>(&inputs), 0, sizeof(inputs));
+      std::size_t numbers = 0U;
+      VisitPipelineNumbers(inputs, [&]<class Number>(Number& number) {
+        const std::uint32_t value = (numbers < listed->state.size()) ? listed->state[numbers] : 0U;
+        ++numbers;
+        if constexpr (std::is_same_v<Number, float>) {
+          number = std::bit_cast<float>(value);
+        } else {
+          number = static_cast<Number>(value);
+        }
+      });
+      possible = possible && numbers == listed->state.size();
+      mPipelineList.Drop();
+      if (!possible) {
+        continue;
+      }
+      inputs.vertexKey = pass.vertexShader->key;
+      inputs.pixelKey = (pass.pixelShader != nullptr) ? pass.pixelShader->key : 0ULL;
+      inputs.hullKey = (pass.hullShader != nullptr) ? pass.hullShader->key : 0ULL;
+      inputs.domainKey = (pass.domainShader != nullptr) ? pass.domainShader->key : 0ULL;
+      std::string key = PipelineKey(inputs);
+      if (mPipelines.contains(key) || mPendingPipelines.contains(key) || mListedPipelines.contains(key)) {
+        continue;
+      }
+      if (mListedBuilds++ == 0U) {
+        mListStarted = std::chrono::steady_clock::now();
+      }
+      mListedPipelines.emplace(std::move(key), BuildInBackground(MakePipelineJob(inputs, pass)));
+    }
+    if (mPipelineList.Next() == nullptr && mListedPipelines.empty() && mListedBuilds != 0U) {
+      scfa::Logf(
+        "D3D12: %u listed pipelines built in the background in %.1f s, the slowest in %u ms",
+        mListedBuilds,
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - mListStarted).count(),
+        mSlowestBuildMs.load(std::memory_order_relaxed)
+      );
+      mListedBuilds = 0U;
+    }
   }
 
   void DeviceD3D12::WaitForPendingPipelines() noexcept
   {
-    for (auto& [key, pending] : mPendingPipelines) {
-      if (pending.valid()) {
-        pending.wait();
+    for (auto* const builds : {&mPendingPipelines, &mListedPipelines}) {
+      for (auto& [key, pending] : *builds) {
+        if (pending.valid()) {
+          pending.wait();
+        }
       }
+      builds->clear();
     }
-    mPendingPipelines.clear();
   }
 
   bool DeviceD3D12::PrepareDraw(

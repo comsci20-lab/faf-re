@@ -78,6 +78,7 @@ namespace scfa::remote::client
     out.decals = {};
     out.sounds = {};
     out.pausedBy = -1;
+    out.paths = {};
     out.lanesSkipped = 0;
     for (std::size_t lane = 0; !reader.AtEnd(); ++lane) {
       const std::uint64_t size = reader.Varint();
@@ -107,6 +108,8 @@ namespace scfa::remote::client
           }
           out.pausedBy = static_cast<std::int32_t>(pausedBy) - 1;
         }
+      } else if (lane == 6u) {
+        out.paths = span;
       } else {
         ++out.lanesSkipped;
       }

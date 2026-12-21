@@ -31,6 +31,8 @@ on:
       - "data/scfa/lua/ui/lobby/**" # and the lobby hook's
       - "data/scfa/modules/lua/ui/language.lua" # and the language switch in Options
       - "data/scfa/lua/ui/dialogs/options.lua" # with the hook on FAF's options dialog
+      - "data/scfa/lua/ui/uimain.lua" # and the uimain hook's server-game notices
+      - "data/scfa/modules/lua/ui/game/replay_events.lua" # and the replay bar's key moments
       - "CMakeLists.txt"
       - "CMakePresets.json"
       - ".github/workflows/linux-client.yml"

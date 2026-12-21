@@ -13,6 +13,7 @@
 #include <iterator>
 #include <string>
 
+#include "moho/render/WeatherSnow.h"
 #include "moho/render/lights/LightEffectPatch.h"
 #include "moho/terrain/water/WaterEffectPatch.h"
 
@@ -141,21 +142,55 @@ namespace
       std::printf("skipped: no terrain.fx in SCFA_STOCK_FX_DIR\n");
       return;
     }
+    // The snow pass is appended only to a terrain.fx that has every name it reads (WeatherSnow.h).
+    PCHECK(moho::WeatherSnowFits(original));
+    std::string withoutShadow = original;
+    for (std::size_t at = withoutShadow.find("ComputeShadow"); at != std::string::npos;
+         at = withoutShadow.find("ComputeShadow")) {
+      withoutShadow.replace(at, 13, "ComputeShade_");
+    }
+    PCHECK(!moho::WeatherSnowFits(withoutShadow));
+
     std::string text = original;
     const EffectPatchResult r = PatchTerrainEffect(text);
     if (!r.patched) {
       std::printf("terrain.fx: %s\n", r.error.c_str());
     }
     PCHECK(r.patched);
-    PCHECK(r.techniques == 33);
+    std::printf(
+      "terrain.fx: %d techniques with the light pass (%d draw the composite again), %d light through "
+      "CalculateLighting\n",
+      r.techniques,
+      r.litOver,
+      r.litInside
+    );
+    // the 33 composites of this FAF version: the classic ones (TTerrain, its glow) light through CalculateLighting,
+    // which carries the lights, so they take no pass (a pass there lit the ground twice)
+    PCHECK(r.techniques + r.litInside == 33);
+    PCHECK(r.litInside >= 2);
+    PCHECK(r.litOver > 0 && r.litOver <= r.techniques);
     PCHECK(Braces(text) == Braces(original));
     PCHECK(Count(text, "pass PDynLight") == static_cast<std::size_t>(r.techniques));
     PCHECK(Count(text, "int dynLightPasses = 1;") == static_cast<std::size_t>(r.techniques));
-    PCHECK(Count(text, "light += DynLightTerrainFew(worldTerrain.xzy, inNormal);") == 1);
+    PCHECK(
+      Count(text, "color.rgb = DynLightsOver(color.rgb, inAlbedo, DynLightTerrainFew(worldTerrain.xzy, inNormal));") ==
+      1
+    );
+    PCHECK(Count(text, "light += DynLightTerrainFew(") == 0);
     PCHECK(Count(text, "float3 DynLightTerrain(") == 1);
-    // the declarations come before their first use
-    PCHECK(text.find("float3 DynLightTerrain(") < text.find("light += DynLightTerrain("));
+    // the declarations come before their first use; each redraw shader once, before the first technique calling it
+    PCHECK(text.find("float3 DynLightsOver(") < text.find("color.rgb = DynLightsOver("));
     PCHECK(text.find("float4 TerrainLightsPS(") < text.find("technique TTerrainDepth"));
+    PCHECK(Count(text, "float4 DynLightsOver0PS(") == 1);
+    PCHECK(text.find("float4 DynLightsOver0PS(") < text.find("compile ps_3_0 DynLightsOver0PS()"));
+    // TTerrain keeps its one pass
+    const std::size_t classic = text.find("technique TTerrain <");
+    PCHECK(classic != std::string::npos && text.find("pass PDynLight", classic) > text.find("technique", classic + 10));
+    // without sampler room (Direct3D 11) nothing is drawn again: the other composites keep the (1 + light) pass
+    std::string narrow = original;
+    const EffectPatchResult n = PatchTerrainEffect(narrow, 0, false);
+    PCHECK(n.patched && n.litOver == 0 && n.litInside == r.litInside && n.techniques == r.techniques);
+    PCHECK(Count(narrow, "DynLightsOver0PS") == 0);
     // the terrain reads the sun shadow through the switchable DynFieldSunTerrain (ren_DynLightsTerrainSunShadow, off
     // by default), never DynFieldSun directly; the field declaration comes first
     PCHECK(r.sunShadowSites > 0);

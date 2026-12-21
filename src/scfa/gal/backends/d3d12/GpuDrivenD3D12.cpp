@@ -247,7 +247,7 @@ namespace scfa::gal
     writes.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_UAV;
     writes.NumDescriptors = kGpuMaxWriteBuffers;
     D3D12_ROOT_PARAMETER parameters[7]{};
-    // Added in our engine implementation (ren_RayTracedShadows): the ray-traced scene at t0, space1,
+    // Added in our engine implementation (ren_RayTracing): the ray-traced scene at t0, space1,
     // as for the effects.
     parameters[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_SRV;
     parameters[3].Descriptor.ShaderRegister = 0U;
@@ -394,7 +394,7 @@ namespace scfa::gal
 
   std::uint32_t DeviceD3D12::GetGpuDrivenFeatures() const
   {
-    return mGpuFeatures;
+    return mGpuFeatures | kGpuFeatureThreadedImageDecode; // GetTexture2D only uses the image codec
   }
 
   std::uint32_t DeviceD3D12::GetGpuDrivenVerified() const

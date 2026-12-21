@@ -35,6 +35,7 @@ namespace moho
       Load,       // every 10th beat, after it: units, entities, Lua heap
       Collection, // the beat ran the sim's 70-tick Lua collection
       Dispatch,   // the driver's time for one dispatched beat: commands, the beat and the sync
+      Take,       // the game's display took a beat (`/simspeedtrace`): `beat` is the tick it shows, `simRate` the rate
     };
 
     EKind kind = EKind::Load;
@@ -47,6 +48,8 @@ namespace moho
     std::uint64_t dispatchNanoseconds = 0;
     std::uint32_t collections = 0;     // Dispatch: full Lua collections the sim thread ran during it (any trigger)
     std::uint64_t firstCollection = 0; // Dispatch: the sim thread's collections before it, since the process started
+    std::uint64_t atNanoseconds = 0;   // Dispatch: when it ended; Take: when the display took it (SIM_LoadTraceNow)
+    float simRate = 0.0f;              // Take: the game's sim rate then, 1.0 at speed 0
   };
 
   /// Every how many beats a `Load` record is taken.
@@ -57,6 +60,12 @@ namespace moho
 
   /** Stops recording and returns the records since the start, in the order they were made. */
   [[nodiscard]] std::vector<SSimLoadRecord> SIM_LoadTraceTake();
+
+  /** The records since the start or the last drain, in order; recording goes on (`/simspeedtrace` writes them). */
+  [[nodiscard]] std::vector<SSimLoadRecord> SIM_LoadTraceDrain();
+
+  /** The clock of `atNanoseconds`: steady time in nanoseconds. */
+  [[nodiscard]] std::uint64_t SIM_LoadTraceNow() noexcept;
 
   /** Whether load records are being taken: one relaxed atomic load. */
   [[nodiscard]] bool SIM_LoadTraceOn() noexcept;

@@ -6,6 +6,8 @@
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local Group = import('/lua/maui/group.lua').Group
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
+local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
+local T, N = Lang.T, Lang.N
 local Bytes = import('/scfa/modules/lua/ui/launcher/downloads.lua').Bytes
 local C = Theme.Colors
 local Scale = Theme.Scale
@@ -24,6 +26,19 @@ local kDark = 'ff000000'
 --- Whether this build shares: not the Android app, which is the share's other side.
 function Available()
     return rawget(_G, 'ScfaPhoneShare_Start') ~= nil
+end
+
+--- Why the share stopped by itself (PhoneShare.cpp, in English), in the player's language.
+local function StopReason(text)
+    local _, _, minutes = string.find(text, '^No phone asked for (%d+) minutes$')
+    if minutes then
+        return T('No phone asked for %d minutes', tonumber(minutes))
+    end
+    local _, _, pins = string.find(text, '^Stopped after (%d+) wrong PINs$')
+    if pins then
+        return T('Stopped after %d wrong PINs', tonumber(pins))
+    end
+    return text
 end
 
 function Build(launcher, parent, options)
@@ -64,20 +79,20 @@ function Build(launcher, parent, options)
     view.qrHint.Top:Set(function() return qr.Top() + Scale(at.code / 2 - 20) end)
 
     -- Under the code: the address and the PIN for the app's From computer.
-    local addressCaption = Theme.Caption(root, 'Address')
+    local addressCaption = Theme.Caption(root, T('Address'))
     addressCaption.Left:Set(qrFrame.Left)
     addressCaption.Top:Set(function() return qrFrame.Bottom() + Scale(at.address) end)
     view.addressText = Theme.Text(root, '', 18, C.text, true)
     view.addressText.Left:Set(qrFrame.Left)
     view.addressText.Top:Set(function() return addressCaption.Bottom() + Scale(4) end)
-    local pinCaption = Theme.Caption(root, 'PIN')
+    local pinCaption = Theme.Caption(root, T('PIN'))
     pinCaption.Left:Set(qrFrame.Left)
     pinCaption.Top:Set(function() return view.addressText.Bottom() + Scale(at.pinCaption) end)
     view.pinText = Theme.Text(root, '', at.pin, C.gold, true)
     view.pinText.Left:Set(qrFrame.Left)
     view.pinText.Top:Set(function() return pinCaption.Bottom() + Scale(2) end)
     -- A computer on several networks (a VPN, a virtual switch): the player picks the phone's.
-    view.otherButton = Theme.Button(root, 'Other address', function()
+    view.otherButton = Theme.Button(root, T('Other address'), function()
         view.address = view.address + 1
         view:Update()
     end, 'ghost', { icon = 'refresh', width = 170 })
@@ -95,7 +110,7 @@ function Build(launcher, parent, options)
     column:DisableHitTest()
     local over = column.Top
     if not low then
-        local title = Theme.Text(column, 'Set up the Android app from this computer', 20, C.text, true)
+        local title = Theme.Text(column, T('Set up the Android app from this computer'), 20, C.text, true)
         LayoutHelpers.AtLeftTopIn(title, column, 0, 6)
         over = title.Bottom
     end
@@ -104,7 +119,7 @@ function Build(launcher, parent, options)
     about.Right:Set(column.Right)
     about.Top:Set(function() return over() + Scale(at.about) end)
 
-    view.button = Theme.Button(column, 'Start sharing', function() view:Toggle() end, 'primary',
+    view.button = Theme.Button(column, T('Start sharing'), function() view:Toggle() end, 'primary',
         { icon = 'upload', width = 220 })
     view.button.Left:Set(column.Left)
     view.button.Top:Set(function() return about.Bottom() + Scale(at.button) end)
@@ -114,7 +129,7 @@ function Build(launcher, parent, options)
     view.status.Right:Set(column.Right)
     view.status.Top:Set(function() return view.button.Bottom() + Scale(at.status) end)
 
-    local stepsCaption = Theme.Caption(column, 'On the phone')
+    local stepsCaption = Theme.Caption(column, T('On the phone'))
     stepsCaption.Left:Set(column.Left)
     stepsCaption.Top:Set(function() return view.status.Bottom() + Scale(at.stepsCaption) end)
     local below = stepsCaption
@@ -136,16 +151,16 @@ function Build(launcher, parent, options)
 
     -- Wrapped to the column's width each time the tab shows, which follows the window.
     view.texts = {
-        { about, "The scfa-re app takes Forged Alliance's files and FAF's game files from this computer over the " ..
-            "network, so it needs no cable and no download from FAF. FAF's files go only when they are FAF's " ..
-            'newest; the app downloads the rest. The phone has to be on the same network as this computer.' },
-        { steps[1], "1. Scan the code with the phone's camera and open the link, or open the app, choose From " ..
-            'computer and pick this computer.' },
-        { steps[2], "2. If the app doesn't list it, enter the address and the PIN shown here." },
-        { steps[3], '3. Keep the game open until the app says Ready.' },
-        { note, 'If Windows asks whether the game may use the network, allow it on private networks, or the phone ' ..
-            "can't reach this computer. Sharing stops after five wrong PINs, and after 15 minutes in which no " ..
-            'phone asks for anything.' },
+        { about, T("The scfa-re app takes Forged Alliance's files and FAF's game files from this computer over " ..
+            "the network, so it needs no cable and no download from FAF. FAF's files go only when they are FAF's " ..
+            'newest; the app downloads the rest. The phone has to be on the same network as this computer.') },
+        { steps[1], T("1. Scan the code with the phone's camera and open the link, or open the app, choose From " ..
+            'computer and pick this computer.') },
+        { steps[2], T("2. If the app doesn't list it, enter the address and the PIN shown here.") },
+        { steps[3], T('3. Keep the game open until the app says Ready.') },
+        { note, T('If Windows asks whether the game may use the network, allow it on private networks, or the ' ..
+            "phone can't reach this computer. Sharing stops after five wrong PINs, and after 15 minutes in which " ..
+            'no phone asks for anything.') },
     }
 
     root.elapsed = kPollSeconds
@@ -222,7 +237,7 @@ function Build(launcher, parent, options)
     function view:Update()
         local state = ScfaPhoneShare_State() or {}
         self.running = state.running and true or false
-        self.button:SetLabel(self.running and 'Stop sharing' or 'Start sharing')
+        self.button:SetLabel(self.running and T('Stop sharing') or T('Start sharing'))
         self.button:SetIconName(self.running and 'power' or 'upload')
         local addresses = state.addresses or {}
         local count = table.getn(addresses)
@@ -242,31 +257,31 @@ function Build(launcher, parent, options)
             self.qrHint:SetText('')
         else
             self:DrawQr(nil)
-            self.qrHint:SetText(self.running and 'This computer is on no network' or
-                'The code shows here while sharing')
+            self.qrHint:SetText(self.running and T('This computer is on no network') or
+                T('The code shows here while sharing'))
         end
         if not self.running then
             if self.problem then
                 self:Say(self.problem, C.bad)
             elseif state.stopped and state.stopped ~= '' then
-                self:Say(state.stopped .. '. Start sharing again for the phone.', C.warn)
+                self:Say(T('%s. Start sharing again for the phone.', StopReason(state.stopped)), C.warn)
             else
-                self:Say('Not sharing.')
+                self:Say(T('Not sharing.'))
             end
             return
         end
-        local files = string.format('%d files, %s', state.files or 0, Bytes(state.total))
+        local files = N(state.files or 0, '%d file, %s', '%d files, %s', Bytes(state.total))
         local text
         if (state.sent or 0) > 0 then
-            text = string.format('Sending to %s: %s, %d of %d files whole.', state.phone or 'the phone',
+            text = T('Sending to %s: %s, %d of %d files whole.', state.phone or T('the phone'),
                 Bytes(state.sent), state.filesSent or 0, state.files or 0)
         elseif state.phone and state.phone ~= '' then
-            text = 'The phone at ' .. state.phone .. ' asked. Sharing ' .. files .. '.'
+            text = T('The phone at %s asked. Sharing %s.', state.phone, files)
         else
-            text = 'Sharing ' .. files .. '. Waiting for the phone.'
+            text = T('Sharing %s. Waiting for the phone.', files)
         end
         if not state.announcing then
-            text = text .. ' The app may not list this computer: enter the address and the PIN by hand.'
+            text = text .. ' ' .. T('The app may not list this computer: enter the address and the PIN by hand.')
         end
         self:Say(text, C.good)
     end

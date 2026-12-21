@@ -213,6 +213,7 @@ namespace moho
             const nl::GameCounters& c = e.counters->counts;
             info.sent = c.sent;
             info.resends = c.dataResends;
+            info.copies = c.dataCopies;
             info.received = c.received;
             info.lost = c.lost;
             info.lossPercent = c.LossPercent();

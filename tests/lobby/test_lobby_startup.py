@@ -23,7 +23,12 @@ class LobbyStartupTests(unittest.TestCase):
             local ui = setmetatable({
                 Group=control, Rect=control, Colors={}, Cell=control, FrameUnits=function() return 1280,720 end,
                 Button=function(_, label, click) buttons[label]=click; return control() end,
-                Modal=function() return {panel={},Destroy=noop} end,
+                Dialog=function(_, spec)
+                    for _, item in ipairs(spec.children) do
+                        if item[1] == 'button' then buttons[item.label]=item.onClick end
+                    end
+                    return control()
+                end,
                 PushEscapeHandler=function() escapes=escapes+1 end,
                 PopEscapeHandler=function() escapes=escapes-1 end,
                 OpenHostedMenu=function(_, back, confirm) switch=confirm end,
@@ -32,6 +37,9 @@ class LobbyStartupTests(unittest.TestCase):
             }, {__index=function() return noop end})
             function import() return ui end
             function FafOnline_Status() return {lobby='signedin',match='running',matchGame='1'} end
+            function IsDestroyed() return false end
+            function HasCommandLineArg() return false end
+            function GetSystemTimeSeconds() return 12 end
             function SetFrontEndData(_, target) pending=target end
             local players = {{Human=true,PlayerName='Host'}, {Human=true,PlayerName='Guest'}, {Human=false}}
             local info = {PlayerOptions={pairs=function() return ipairs(players) end},
@@ -54,7 +62,7 @@ class LobbyStartupTests(unittest.TestCase):
             Open(view)
             switch({uid='2',source='faf',title='Next',host='Other'})
             buttons['Leave and join']()
-            assert(exits == 1 and escapes == 0 and pending.uid == '2')
+            assert(exits == 1 and escapes == 0 and pending.uid == '2' and pending.at == 12)
             host, escapes, pending, buttons = true, 1, nil, {}
             Open(view)
             assert(buttons['Close lobby'] and not buttons['Leave lobby'])
@@ -67,6 +75,10 @@ class LobbyStartupTests(unittest.TestCase):
         lua = LuaRuntime()
         lua.execute("""
             function import(path)
+                if path:find('/lang.lua', 1, true) then
+                    local function identity(text) return text end
+                    return {T=identity, Mark=identity}
+                end
                 if path:find('gamecards.lua', 1, true) then
                     return {WhyNotJoinable = function(g) if g.full then return 'Full' end end}
                 end
@@ -111,6 +123,13 @@ class LobbyStartupTests(unittest.TestCase):
             function FafOnline_JoinServer() return true end
             loads = 0
             function import(path)
+                if path:find('/lang.lua', 1, true) then
+                    local function identity(text) return text end
+                    return {T=identity, Mark=identity}
+                end
+                if path:find('/joinobserve.lua', 1, true) then
+                    return {Uid=function() end, Pending=function() return false end, Clear=function() end}
+                end
                 if path == '/scfa/modules/lua/ui/room/roomview.lua' then
                     loads = loads + 1
                 end

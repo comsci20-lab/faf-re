@@ -27,6 +27,7 @@
 #include "moho/render/UiBackdrop.h"
 #include "moho/render/font/MsdfTextGpuRenderer.h"
 #include "moho/render/textures/BatchTextureStats.h"
+#include "moho/ui/UiPrivate.h"
 #include "moho/ui/UiShape.h"
 #include "moho/ui/UiArt.h"
 #include "moho/ui/UiVecLuaPictures.h"
@@ -34,6 +35,8 @@
 #include "moho/ui/UiVecSvg.h"
 #include "scfa/gal/RenderProfiler.h"
 #include "scfa/gal/backends/common/ImageCodec.h"
+
+extern "C" const LuaPlus::TObject* luaH_getnum(Table* t, int key);
 
 namespace
 {
@@ -578,8 +581,8 @@ namespace
     });
   }
 
-  /** ScfaUi_Backdrop(areas): the glass panels whose world is blurred, each { left, top, right, bottom, cutTopLeft,
-   *  cutTopRight, cutBottomRight, cutBottomLeft } in screen pixels; nil or an empty table for none. */
+  /** world = ScfaUi_Backdrop(areas): the glass panels whose world is blurred, each { left, top, right, bottom,
+   *  cutTopLeft, cutTopRight, cutBottomRight, cutBottomLeft } in screen pixels; nil or an empty table for none. */
   int BackdropBody(
     lua_State* const L
   )
@@ -611,7 +614,131 @@ namespace
       }
     }
     moho::UI_SetBackdropAreas(std::move(areas));
-    return 0;
+    // Added in our engine implementation: whether the last frame drew a world behind the interface; without one the
+    // caller can stop reporting its glass until a world comes back.
+    lua_pushboolean(L, moho::UI_WorldDrawn() ? 1 : 0);
+    return 1;
+  }
+
+  /**
+   * One layout value as Lua's `control.Left()` reads it: the number the lazy var holds, else the lazy var called,
+   * which works it out and keeps it as Lua does. False when that fails; nothing is stored then.
+   */
+  bool ReadLayoutValue(
+    LuaPlus::LuaState* const state,
+    const moho::CScriptLazyVar_float& value,
+    lua_Number& out
+  )
+  {
+    const LuaPlus::LuaObject& object = value;
+    if (object.m_state == nullptr) {
+      return false;
+    }
+    if (object.m_object.tt == LUA_TTABLE) {
+      const LuaPlus::TObject* const slot = luaH_getnum(static_cast<Table*>(object.m_object.value.p), 1);
+      if (slot->tt == LUA_TNUMBER) {
+        out = slot->value.n;
+        return true;
+      }
+    }
+    lua_State* const L = state->m_state;
+    const int top = lua_gettop(L);
+    object.PushStack(state);
+    const bool ok = LuaCallProtected(L, 0, 1) == 0 && lua_isnumber(L, -1);
+    if (ok) {
+      out = lua_tonumber(L, -1);
+    }
+    lua_settop(L, top);
+    return ok;
+  }
+
+  /**
+   * changed, shown, gone = ScfaUi_Edges(controls, out[, ownerKey, owner]): for each control of the list that shows
+   * (alpha over 0.01, no hidden control above it) and whose layout reads, seven entries in `out` from the start:
+   * control, left, top, right, bottom, depth, alpha. `changed` says whether any differ from what `out` held; `gone`
+   * counts controls destroyed or (with ownerKey) whose field ownerKey is no longer `owner`. Added in our engine
+   * implementation: what Lua read control by control each frame, in one call.
+   */
+  int EdgesBody(
+    lua_State* const L
+  )
+  {
+    if (!lua_istable(L, 1) || !lua_istable(L, 2)) {
+      luaL_error(L, "ScfaUi_Edges(controls, out[, ownerKey, owner]) takes two tables");
+    }
+    const bool owned = lua_gettop(L) >= 4 && lua_isstring(L, 3);
+    LuaPlus::LuaState* const state = moho::SCR_ResolveBindingState(L);
+    const int count = lua_getn(L, 1);
+    int shown = 0;
+    int gone = 0;
+    bool changed = false;
+    // writes out[at] and notes whether it held something else
+    const auto Put = [&](const int at, const auto push) {
+      lua_rawgeti(L, 2, at);
+      push();
+      if (!lua_rawequal(L, -1, -2)) {
+        changed = true;
+        lua_rawseti(L, 2, at);
+        lua_pop(L, 1);
+      } else {
+        lua_pop(L, 2);
+      }
+    };
+    for (int i = 1; i <= count; ++i) {
+      lua_rawgeti(L, 1, i);
+      const int item = lua_gettop(L);
+      if (!lua_istable(L, item)) {
+        lua_pop(L, 1);
+        continue;
+      }
+      LuaPlus::LuaObject object(LuaPlus::LuaStackObject(state, item));
+      moho::CScriptObject** const slot = moho::SCR_ScriptObjectSlot(object);
+      bool alive = slot != nullptr && *slot != nullptr;
+      if (alive && owned) {
+        lua_pushvalue(L, 3);
+        lua_rawget(L, item);
+        alive = lua_rawequal(L, -1, 4) != 0;
+        lua_pop(L, 1);
+      }
+      if (!alive) {
+        ++gone;
+        lua_pop(L, 1);
+        continue;
+      }
+      moho::CMauiControl* const control = moho::SCR_FromLua_CMauiControl(object, state);
+      bool hidden = false;
+      for (moho::CMauiControl* at = control; at != nullptr; at = at->GetParent()) {
+        if (at->IsHidden()) {
+          hidden = true;
+          break;
+        }
+      }
+      lua_Number edges[5] = {};
+      const bool laid = !hidden && ReadLayoutValue(state, control->mLeftLV, edges[0]) &&
+        ReadLayoutValue(state, control->mTopLV, edges[1]) && ReadLayoutValue(state, control->mRightLV, edges[2]) &&
+        ReadLayoutValue(state, control->mBottomLV, edges[3]) && ReadLayoutValue(state, control->mDepthLV, edges[4]);
+      const lua_Number alpha = laid ? static_cast<lua_Number>(control->GetAlpha()) : 0;
+      if (alpha > static_cast<lua_Number>(0.01)) {
+        const int at = shown * 7;
+        ++shown;
+        Put(at + 1, [&] {
+          lua_pushvalue(L, item);
+        });
+        for (int k = 0; k < 5; ++k) {
+          Put(at + 2 + k, [&] {
+            lua_pushnumber(L, edges[k]);
+          });
+        }
+        Put(at + 7, [&] {
+          lua_pushnumber(L, alpha);
+        });
+      }
+      lua_pop(L, 1);
+    }
+    lua_pushboolean(L, changed ? 1 : 0);
+    lua_pushnumber(L, static_cast<lua_Number>(shown));
+    lua_pushnumber(L, static_cast<lua_Number>(gone));
+    return 3;
   }
 
   /** bool = ScfaUi_ShapesActive(): Bitmap:SetShapes layers are drawn by the GPU on this renderer. */
@@ -683,6 +810,16 @@ namespace
       "string ScfaUi_Box(widthPixels, heightPixels, radiusPixels, fill, [border], [borderWidth]) - a rounded box, as a "
       "texture path."
     );
+    static CScrLuaBinder edges(
+      moho::SCR_UserLuaInitSet(),
+      "ScfaUi_Edges",
+      &Binding<&EdgesBody>,
+      nullptr,
+      "<global>",
+      "changed, shown, gone = ScfaUi_Edges(controls, out[, ownerKey, owner]) - for each shown control whose layout "
+      "reads, seven entries in out (control, left, top, right, bottom, depth, alpha); changed when out held other "
+      "values; gone counts destroyed controls and, with ownerKey, those whose field ownerKey is no longer owner."
+    );
     static CScrLuaBinder shapesActive(
       moho::SCR_UserLuaInitSet(),
       "ScfaUi_ShapesActive",
@@ -708,7 +845,9 @@ namespace
       nullptr,
       "<global>",
       "ScfaUi_Backdrop(areas) - the glass panels whose world is drawn blurred, each { left, top, right, bottom, "
-      "cutTopLeft, cutTopRight, cutBottomRight, cutBottomLeft } in screen pixels."
+      "cutTopLeft, cutTopRight, cutBottomRight, cutBottomLeft } in screen pixels; returns whether the last frame drew "
+      "a "
+      "world behind the interface."
     );
   }
 

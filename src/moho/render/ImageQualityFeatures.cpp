@@ -172,11 +172,10 @@ namespace moho::render
         Feature feature;
         feature.key = "ray_water_optin";
         feature.title = "Ray-traced water reflections";
-        feature.tip =
-          "With ray-traced shadows on: lakes and the sea reflect the hills, ground and units around them, not "
-          "only the sky.";
+        feature.tip = "Lakes and the sea reflect the hills, ground and units around them by ray, not "
+                      "only the sky.";
         feature.console = "ren_RayWaterReflections";
-        feature.after = "ray_soft_shadows_optin";
+        feature.after = "ray_traced_ao_optin";
         feature.numericKeys = true;
         feature.needsRayTracing = true;
         feature.states = {{"<LOC _On>", "1", "1"}, {"<LOC _Off>", "0", "0"}};
@@ -188,7 +187,7 @@ namespace moho::render
         Feature feature;
         feature.key = "ray_bounce_optin";
         feature.title = "Ray-traced bounce light";
-        feature.tip = "With ray-traced shadows on: light bounces once off the ground, cliffs and buildings onto what "
+        feature.tip = "Light bounces once off the ground, cliffs and buildings onto what "
                       "stands next to them, in their own colour.";
         feature.console = "ren_RayBounce";
         feature.after = "ray_water_optin";

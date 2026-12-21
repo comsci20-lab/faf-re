@@ -599,7 +599,7 @@ final class GameFiles {
         }
     }
 
-    private static void copyAssets(AssetManager assets, String path, File to) throws IOException {
+    static void copyAssets(AssetManager assets, String path, File to) throws IOException {
         String[] names = assets.list(path);
         if (names == null || names.length == 0) {
             try (InputStream in = assets.open(path); OutputStream out = new FileOutputStream(to)) {

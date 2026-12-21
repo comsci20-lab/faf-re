@@ -9,6 +9,7 @@
 #include <stdexcept>
 #include <string>
 #include <typeinfo>
+#include <utility>
 
 #include "scfa/core/containers/String.h"
 #include "scfa/core/reflection/Reflection.h"
@@ -716,13 +717,19 @@ namespace moho
     }
 
     // Added in our engine implementation (ren_PipelineList): the device takes the list with the first effect.
-    fa::string pipelineList{};
-    waitHandleSet->mHandle->FindFile(&pipelineList, "/scfa/effects/pipelines-vulkan.txt", nullptr);
-    if (!pipelineList.empty()) {
-      const scfa::MemBuffer<const char> text = DISK_MemoryMapFile(pipelineList.c_str());
-      if (text.GetPtr(0U, 0U) != nullptr) {
-        scfa::gal::gGamePipelineList.assign(text.GetPtr(0U, 0U), text.Size());
-        scfa::gal::gPipelineListFidelity = &graphics_Fidelity;
+    const std::pair<const char*, std::string*> pipelineLists[] = {
+      {"/scfa/effects/pipelines-vulkan.txt", &scfa::gal::gGamePipelineList},
+      {"/scfa/effects/pipelines-d3d12.txt", &scfa::gal::gGamePipelineListD3D12},
+    };
+    for (const auto& [listPath, listText] : pipelineLists) {
+      fa::string pipelineList{};
+      waitHandleSet->mHandle->FindFile(&pipelineList, listPath, nullptr);
+      if (!pipelineList.empty()) {
+        const scfa::MemBuffer<const char> text = DISK_MemoryMapFile(pipelineList.c_str());
+        if (text.GetPtr(0U, 0U) != nullptr) {
+          listText->assign(text.GetPtr(0U, 0U), text.Size());
+          scfa::gal::gPipelineListFidelity = &graphics_Fidelity;
+        }
       }
     }
 

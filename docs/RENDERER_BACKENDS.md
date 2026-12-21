@@ -203,7 +203,7 @@ Rule: a visual feature the engine adds on top of the shipped renderer works on e
 - The engine asks `render::FeatureLevel(key, api)` for the level the player chose (the profile option, else the API's default) and calls `render::ApplyStartupSettings()` once after the device is created: a feature's `apply` callback receives the level.
 - Changing the Graphics API takes a restart; the list is built for the new API after it.
 
-The registry lives next to the Lua blocks of `data/scfa/lua/options/options.lua` (shadow cascades, ray-traced shadows, ambient occlusion, Water Quality, ...), which show their entry whenever their console command exists. The two do not clash: a feature whose key is already an option of the tab is left out by `optionslogic.lua`, so each option shows once and a profile that stores the key keeps working. A new engine feature that is hardware dependent goes through the registry; the existing Lua blocks stay as they are.
+The registry lives next to the Lua blocks of `data/scfa/lua/options/options.lua` (shadow cascades, ray-traced ambient light, ambient occlusion, Water Quality, ...), which show their entry whenever their console command exists. The two do not clash: a feature whose key is already an option of the tab is left out by `optionslogic.lua`, so each option shows once and a profile that stores the key keeps working. A new engine feature that is hardware dependent goes through the registry; the existing Lua blocks stay as they are.
 
 Registered features:
 

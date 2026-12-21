@@ -29,8 +29,16 @@ namespace
     BothViewsShowTheSortedOrderAndTheMenuKeepsTheDirectionOfTheSameColumn
   )
   {
+    LoadLauncherLang();
+    state.GetGlobals().SetString("ruSource", ReadLuaFile(std::string(SCFA_LAUNCHER_LUA_DIR) + "/lang/ru.lua").c_str());
     Run(R"LUA(
+      ruModule = setmetatable({}, { __index = _G })
+      local chunk = assert(loadstring(ruSource, 'ru.lua'))
+      setfenv(chunk, ruModule)
+      chunk()
       function import(path)
+          if path == '/scfa/modules/lua/ui/launcher/lang.lua' then return launcherLang end
+          if string.find(path, '/lang/ru.lua', 1, true) then return ruModule end
           return { Sorted = function(items, key, down)
               local out = {}
               for i, item in ipairs(items) do out[i] = item end
@@ -62,6 +70,9 @@ namespace
 
       assert(SortLabel({}) == 'Sort by')
       assert(SortLabel({ column = 'Avg. rating' }) == 'Sort by Avg. rating')
+      __language = 'ru'
+      assert(SortLabel({}) == 'Сортировка')
+      assert(SortLabel({ column = 'Avg. rating' }) == 'Сортировка: Ср. рейтинг', SortLabel({ column = 'Avg. rating' }))
     )LUA");
   }
 
@@ -70,8 +81,10 @@ namespace
     ToolbarUsesTheSpaceBesideTheDetailsAndWrapsBeforeTheFiltersOverlap
   )
   {
+    LoadLauncherLang();
     Run(R"LUA(
       function import(path)
+          if path == '/scfa/modules/lua/ui/launcher/lang.lua' then return launcherLang end
           return { Scale = function(units) return units end }
       end
       function LOG() end

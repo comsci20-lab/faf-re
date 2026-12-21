@@ -158,15 +158,35 @@ namespace scfa::remote
     bool mGone = false;
   };
 
+  IRelayChannel::~IRelayChannel()
+  {
+    if (mConnector != nullptr) {
+      mConnector->ChannelGone();
+    }
+  }
+
   CServerRelayConnector::CServerRelayConnector(
     IRelayChannel& channel
   )
-    : mChannel(channel)
-  {}
+    : mChannel(&channel)
+  {
+    channel.mConnector = this;
+  }
 
   CServerRelayConnector::~CServerRelayConnector()
   {
-    mChannel.ConnectorGone();
+    if (mChannel != nullptr) {
+      if (mChannel->mConnector == this) {
+        mChannel->mConnector = nullptr;
+      }
+      mChannel->ConnectorGone();
+    }
+  }
+
+  void CServerRelayConnector::ChannelGone() noexcept
+  {
+    mChannel = nullptr;
+    mLost = true;
   }
 
   void CServerRelayConnector::Destroy()
@@ -285,7 +305,7 @@ namespace scfa::remote
 
   void CServerRelayConnector::PullPass()
   {
-    while (mChannel.TakeLobbyFrame(mFrame)) {
+    while (mChannel != nullptr && mChannel->TakeLobbyFrame(mFrame)) {
       if (mFrame.size() < 2u || mFrame[0] != static_cast<std::uint8_t>(net::ESeatMessage::Lobby)) {
         ++mDropped;
         continue;
@@ -308,9 +328,11 @@ namespace scfa::remote
         mPending[uid].push_back(std::move(message));
       }
     }
-    mLost = mLost || !mChannel.Up();
+    mLost = mLost || mChannel == nullptr || !mChannel->Up();
     mGone.clear();
-    mChannel.TakeGone(mGone);
+    if (mChannel != nullptr) {
+      mChannel->TakeGone(mGone);
+    }
     for (const std::int32_t uid : mGone) {
       if (std::find(mGoneUids.begin(), mGoneUids.end(), uid) == mGoneUids.end()) {
         mGoneUids.push_back(uid);
@@ -408,6 +430,8 @@ namespace scfa::remote
     writer.Byte(static_cast<std::uint8_t>(net::ESeatMessage::Lobby));
     writer.Varint(static_cast<std::uint64_t>(uid));
     writer.Bytes(data, size);
-    mChannel.SendLobbyFrame(frame);
+    if (mChannel != nullptr) {
+      mChannel->SendLobbyFrame(frame);
+    }
   }
 } // namespace scfa::remote

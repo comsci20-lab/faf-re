@@ -144,6 +144,7 @@ end
 
 -- The plates in the group's own list, reused frame after frame, and how many there are this frame. The shown
 -- pieces' edges and alpha are kept from the last frame: while none has changed, last frame's merged plates stand.
+local kNoMembers = {}
 local function Plates(group, members)
     local plates = group.plates
     if not plates then
@@ -156,6 +157,19 @@ local function Plates(group, members)
         group.seen = seen
     end
     local shown, changed = 0, false
+    -- The engine reads every piece in one call (ScfaUi_Edges, added in our engine implementation); a piece gone or
+    -- moved to another group makes the list again first. Without it, piece by piece below.
+    local native = rawget(_G, 'ScfaUi_Edges')
+    if native then
+        local gone
+        changed, shown, gone = native(members, seen, '_scfaChrome', group)
+        if gone > 0 then
+            members = Members(group)
+            changed, shown = native(members, seen, '_scfaChrome', group)
+            changed = true
+        end
+        members = kNoMembers -- the loop below is the version without the engine's call
+    end
     for _, control in members do
         -- a piece whose layout can't be read yet (its panel is still being laid out) waits for a later frame
         local ok, l, t, r, b, depth = pcall(Edges, control)
@@ -172,7 +186,7 @@ local function Plates(group, members)
         end
     end
     if not changed and shown == group.seenCount and group.plateCount then
-        return plates, group.plateCount
+        return plates, group.plateCount, false
     end
     for k = shown * 7 + 1, (group.seenCount or 0) * 7 do
         seen[k] = nil -- no hold on a piece that has gone
@@ -222,8 +236,12 @@ local function Plates(group, members)
         plates[k].anchor = nil -- no hold on a piece that has gone
     end
     group.plateCount = n
-    return plates, n
+    return plates, n, true
 end
+
+-- Set when a cell needs placing again although no plate moved (its shapes failed): every group places its cells on
+-- the next frame.
+local cellAsked = false
 
 -- One picture over a plate and its padding, drawn again when its size, scale or faction has changed and held for
 -- a moment (a dragged or animated panel isn't drawn every frame).
@@ -240,6 +258,7 @@ local function Cell(anchor)
     cell.OnShapesUnavailable = function(self)
         entry.noShapes = true
         entry.drawn = nil
+        cellAsked = true
     end
     return entry
 end
@@ -318,11 +337,11 @@ local function Place(group, cell, plate, delta, skin)
     if cell.drawn and cell.since < 0.12 then
         if key ~= cell.pending then
             cell.pending, cell.still = key, 0
-            return
+            return true
         end
         cell.still = cell.still + (delta or 0)
         if cell.still < 0.12 then
-            return
+            return true
         end
     end
     local path = Vector.Draw(group.kind, skin, width, height, px)
@@ -335,8 +354,21 @@ end
 
 -- One group's pictures follow its plates; a picture belongs to its plate's first piece.
 local frameStamp = 0 -- counts frames: a cell not marked with this frame's has lost its plate
-local function UpdateGroup(group, delta, skin)
-    local plates, count = Plates(group, Members(group))
+local function UpdateGroup(group, delta, skin, force)
+    -- with ScfaUi_Edges the engine tells when a piece has gone; without it the list is checked here each frame
+    local plates, count, fresh = Plates(group, rawget(_G, 'ScfaUi_Edges') and group.members or Members(group))
+    -- Nothing the pictures follow has changed (no plate moved, faded or went, the same scale, faction, look and
+    -- renderer, no picture waiting for its size to rest): they stay as placed. The time passes on to the next placing.
+    local px, on, shapes = Px(), Remaster.Enabled(), Vector.HasShapes(group.kind)
+    if not fresh and not force and not group.waiting and group.placedPx == px and group.placedSkin == skin and
+        group.placedOn == on and group.placedShapes == shapes then
+        group.idle = (group.idle or 0) + (delta or 0)
+        return
+    end
+    delta = (delta or 0) + (group.idle or 0)
+    group.idle = 0
+    group.placedPx = nil -- set again once every picture is placed
+    local waiting = false
     for i = 1, count do
         local plate = plates[i]
         if Holder(plate) then
@@ -348,9 +380,13 @@ local function UpdateGroup(group, delta, skin)
                 Backdrop.AddFrame(cell.bitmap, group.kind, l, t, r, b)
             end
             cell.used = frameStamp
-            Place(group, cell, plate, delta, skin)
+            if Place(group, cell, plate, delta, skin) then
+                waiting = true
+            end
         end
     end
+    group.waiting = waiting
+    group.placedPx, group.placedSkin, group.placedOn, group.placedShapes = px, skin, on, shapes
     for anchor, cell in group.cells do
         if cell.used ~= frameStamp then
             if not IsDestroyed(cell.bitmap) then
@@ -366,8 +402,10 @@ local function Update(delta)
     frameStamp = frameStamp + 1
     UIUtil = UIUtil or import('/lua/ui/uiutil.lua')
     local skin = UIUtil.GetCurrentSkinName()
+    local force = cellAsked
+    cellAsked = false
     for kind, group in groups do
-        local ok, why = pcall(UpdateGroup, group, delta, skin)
+        local ok, why = pcall(UpdateGroup, group, delta, skin, force)
         if not ok and not warned[kind] then
             warned[kind] = true
             WARN('scfa-re panel frame ' .. kind .. ': ' .. tostring(why))

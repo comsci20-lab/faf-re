@@ -51,6 +51,7 @@ class Node:
         self.lua = LuaRuntime(unpack_returned_tuples=True)
         g = self.lua.globals()
         g.now, g.uid, g.peerNames = network.now, uid, self.lua.table_from(network.names)
+        g.hasTest = lambda peer: int(peer) in network.nodes
         g.transport = lambda receiver, data: network.send(uid, int(receiver), data)
         self.lua.execute("""
             buttons = {}
@@ -86,7 +87,10 @@ class Node:
                 GetPeers=function()
                     local peers={}
                     for id,name in pairs(peerNames) do
-                        if id ~= uid then table.insert(peers,{id=tostring(id),name=name,status='Established'}) end
+                        if id ~= uid then
+                            table.insert(peers, {id=tostring(id), name=name, status='Established',
+                                features=hasTest(id) and {LobbyConnectionTest=true} or nil})
+                        end
                     end
                     return peers
                 end,
@@ -130,7 +134,7 @@ class Node:
         network.nodes[uid] = self
 
     def start(self):
-        self.lua.execute("buttons[3].OnClick()")
+        self.lua.execute("buttons[2].OnClick()")
 
     @property
     def text(self):
@@ -155,7 +159,11 @@ class ConnectionTests(unittest.TestCase):
                 function CreateUI() end
                 Prefs = {GetFromCurrentProfile=function() end}
                 function import(path)
-                    if path == '/scfa/modules/lua/ui/lobby/restore.lua' then
+                    if path == '/scfa/modules/lua/ui/windowedmenu.lua' then
+                        return {ApplyIfInMenu = function() end}
+                    end
+                    if path == '/scfa/modules/lua/ui/lobby/restore.lua' or
+                       path == '/scfa/modules/lua/ui/lobby/simspeed.lua' then
                         return {Available = function() return false end}
                     end
                     return {CreateLobbyComm=function() end, CreateButtonStd=function() end,
@@ -169,24 +177,18 @@ class ConnectionTests(unittest.TestCase):
             self.assertTrue(lua.globals().created)
             self.assertEqual(lua.globals().commands[1], None if workers is None else "sim_Workers " + str(workers))
 
-    def test_checksum_toggle_is_local_persistent_and_applied_before_game(self):
+    def test_lag_test_popup_leaves_order_checks_to_lobby_settings(self):
+        # The checkbox and its persistence are exercised by LuaLobbyOrderCheckTests.
         net = Network({1: "Alice", 2: "Bob"})
         alice, bob = Node(net, 1), Node(net, 2)
         alice.lua.execute("""
-            assert(commands[1] == 'net_CheckOrderStreams 1')
-            assert(commands[2] == 'net_MaxSendRate 8192')
-            buttons[2].OnClick()
-            assert(preferences.microchip_extra_checksums == false)
-            assert(commands[3] == 'net_CheckOrderStreams 0')
-            assert(buttons[2].label.text == 'Checksums: Off')
-            Show(control())
-            assert(commands[4] == 'net_CheckOrderStreams 0')
-            buttons[6].OnClick()
-            assert(preferences.microchip_extra_checksums == true)
-            assert(commands[5] == 'net_CheckOrderStreams 1')
-            assert(commands[6] == 'net_MaxSendRate 8192')
+            preferences.scfa_lobby_check_order_streams = false
+            buttons[3].OnClick()
+            buttons[1].OnClick()
+            assert(preferences.scfa_lobby_check_order_streams == false)
+            assert(next(commands) == nil)
         """)
-        self.assertEqual(bob.lua.globals().commands[1], 'net_CheckOrderStreams 1')
+        bob.lua.execute("assert(next(preferences) == nil and next(commands) == nil)")
         self.assertEqual(net.serial, 0)
 
     def test_join_callback_preserves_player_name_and_host_id(self):
@@ -247,7 +249,7 @@ class ConnectionTests(unittest.TestCase):
         bob.start()
         self.assertIn("Only the host", bob.text)
         alice.start()
-        self.assertIn("Unmodified has not advertised", alice.text)
+        self.assertIn("Unmodified runs a game without this test.", alice.text)
         self.assertNotIn("100.0%", alice.text)
 
     def test_local_pause_does_not_accuse_a_connection(self):

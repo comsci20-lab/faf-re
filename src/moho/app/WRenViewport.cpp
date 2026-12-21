@@ -19,6 +19,7 @@
 #include "moho/render/UiBackdrop.h"
 #include "moho/render/WideBloomRenderer.h"
 #include "moho/particles/ParticleLowRes.h"
+#include "moho/render/lighting/ModernLighting.h"
 #include "moho/render/lights/LightBinding.h"
 #include "moho/render/lights/LightDebugView.h"
 #include "moho/render/lights/LightFeeds.h"
@@ -46,6 +47,10 @@ namespace
    *
    * Callers call `mTerrain.reset(IRenTerrain::Create())`.
    */
+
+  // Added in our engine implementation: whether a world view drew on the head this frame; without one (the menus)
+  // the glass panels have nothing behind them to blur.
+  bool gWorldDrawnThisFrame = false;
 } // namespace
 
 bool moho::gViewportLeaveKeepsFocus = false;
@@ -96,8 +101,7 @@ namespace moho
   extern bool ren_Fx;
   extern bool ren_Terrain;
   // Added in our engine implementation (the map editor's mesh terrain): false skips only the height field's
-  // surface. ren_Terrain off skips the whole terrain block, the shadow map with it, so ground drawn as models
-  // would have no shadows.
+  // surface; the shadow pass then leaves its depth out too.
   bool ren_TerrainSurface = true;
   extern bool ren_ShowSkeletons;
   extern bool ren_Water;
@@ -1285,7 +1289,9 @@ void moho::WRenViewport::D3DWindowOnDeviceRender()
   (void)moho::particlelowres::ApplyLive();
   const bool lightsRebuilt = moho::lights::ApplyLiveLevel();
   (void)moho::lights::ApplyPropsGgxLive(); // mesh.fx with or without the props material patch (#512)
-  const bool terrainEffectRebuilt = moho::water::ApplyTerrainWaterLevelsLive();
+  // mesh.fx and terrain.fx with or without the modern lighting (ren_ModernLighting)
+  const bool modernRebuilt = moho::lighting::ApplyModernLightingLive();
+  const bool terrainEffectRebuilt = moho::water::ApplyTerrainWaterLevelsLive() || modernRebuilt;
   const bool simEffectRebuilt = moho::water::ApplySimPatchLive();
   const bool waterEffectRebuilt = moho::water::ApplyOceanLive() || simEffectRebuilt;
   if (terrainEffectRebuilt || waterEffectRebuilt || lightsRebuilt) {
@@ -1700,6 +1706,7 @@ void moho::WRenViewport::RenderWorldView(
   if (mCam == nullptr) {
     return;
   }
+  gWorldDrawnThisFrame = true;
   // Added in our engine implementation (ren_Taa): the world passes of the first view draw with the camera
   // moved by this frame's sub-pixel offset; the view's overlay below draws with the unmoved one.
   moho::GeomCamera3* const unjitteredCamera = mCam;
@@ -1765,9 +1772,16 @@ void moho::WRenViewport::RenderWorldView(
     RenderSkyDome();
   }
 
+  // Modern lighting: this frame's strengths, and whether the HDR pass applies the curve (docs/MODERN_LIGHTING.md).
+  moho::lighting::BindModernLightingFrame();
+  // Dynamic lights on the ground: their strength and the white their room ends at (docs/DYNAMIC_LIGHTS.md).
+  moho::lights::BindGround(moho::HdrRenderer::Get().InView() && moho::ren_HdrCurve != 0);
+
   moho::TerrainCommon* const terrain = worldView->mTerrain.get();
 
-  if (moho::ren_Terrain && terrain != nullptr) {
+  // ren_Terrain off (map scripts that draw their ground as meshes) still runs this block: the terrain's draws skip
+  // themselves, while the render context keeps the camera the water passes below read, and the meshes keep shadows.
+  if (terrain != nullptr) {
     // Per-frame render-context update (TerrainCommon slot 5). The viewport block is the 3 contiguous Vector2i fields
     // (mScreenPos/mScreenSize/mFullScreen). minimapPass is always false from this call site; forceRegenerate
     // is the `ren_RegenShore` latch taken on entry. Passing 1 here rebuilt the whole shoreline every frame.
@@ -1881,6 +1895,13 @@ void moho::WRenViewport::RenderWorldView(
     const scfa::gal::RenderProfileScope profileMeshes("Meshes");
     RenderMeshes(0x14, false);
   }
+  // Added in our engine implementation (ren_Weather): the snow on the ground, before ambient occlusion, the lights and
+  // the clouds' shadows fall on it.
+  moho::Weather& weather = moho::Weather::Get();
+  const bool weatherActive = terrain != nullptr && weather.IsActive();
+  if (weatherActive) {
+    weather.RenderGroundSnow(*mCam, *terrain);
+  }
   // Added in our engine implementation (ren_Ao): ambient occlusion from the depth of terrain and
   // the opaque meshes, before effects and water draw over it.
   if (moho::AmbientOcclusionRenderer& occlusion = moho::AmbientOcclusionRenderer::Get(); occlusion.IsActive()) {
@@ -1903,12 +1924,23 @@ void moho::WRenViewport::RenderWorldView(
   // ground and the opaque meshes, from the same depth, before effects and water draw over it.
   if (moho::DynamicLights& lights = moho::DynamicLights::Get(); lights.IsActive()) {
     const scfa::gal::RenderProfileScope profileLights("DynamicLights");
-    lights.Render(*mCam, mScreenPos.x, mScreenPos.y, mScreenSize.x, mScreenSize.y);
+    // the frame so far, so the light fills only the room left up to white above each pixel
+    moho::ID3DRenderTarget::SurfaceHandle frameCopy{};
+    if (mPrimaryTargetLocks[mHead]) {
+      moho::CD3DDevice* const lightsDevice = moho::D3D_GetDevice();
+      std::shared_ptr<moho::ID3DRenderTarget> headTarget{};
+      lightsDevice->GetWriterLock1(headTarget, mHead);
+      lightsDevice->SetViewRect(headTarget.get(), mPrimaryTargetLocks[mHead].get(), nullptr, nullptr);
+      (void)mPrimaryTargetLocks[mHead]->GetSurface(frameCopy);
+      lightsDevice->SetRenderTarget2(mHead, false, 0, 1.0f, 0);
+      SetViewportToLocalScreen();
+    }
+    lights.Render(*mCam, mScreenPos.x, mScreenPos.y, mScreenSize.x, mScreenSize.y, frameCopy ? &*frameCopy : nullptr);
   }
   // Added in our engine implementation (ren_RayBounce): one bounce of diffuse light by ray, from the lit frame so
   // far (copied into the refraction copy, which the water copies again later), before effects and water draw over
-  // it. Only when the terrain pass ran (it publishes this frame's ray scene through the shadow renderer) and at
-  // high fidelity (where the water copies the frame into the refraction copy again before it draws).
+  // it. Only with the ground drawn (ren_Terrain; the terrain pass publishes this frame's ray scene through the shadow
+  // renderer) and at high fidelity (where the water copies the frame into the refraction copy again before it draws).
   if (
     moho::BounceLight& bounce = moho::BounceLight::Get(); moho::ren_Terrain && terrain != nullptr &&
     moho::graphics_Fidelity >= 2 && bounce.IsActive() && mPrimaryTargetLocks[mHead]
@@ -1936,8 +1968,6 @@ void moho::WRenViewport::RenderWorldView(
   }
   // Added in our engine implementation (ren_Weather): wet ground, puddles and snow on the opaque scene, before
   // effects and water.
-  moho::Weather& weather = moho::Weather::Get();
-  const bool weatherActive = terrain != nullptr && weather.IsActive();
   if (weatherActive) {
     weather.RenderSurface(*mCam, mScreenPos.x, mScreenPos.y, mScreenSize.x, mScreenSize.y, *terrain);
   }
@@ -2253,6 +2283,7 @@ void moho::WRenViewport::Render(
     scaledWorld.Finish(nullptr);
   }
 
+  gWorldDrawnThisFrame = false;
   for (SWorldViewInfo* worldView = begin; worldView != end; ++worldView) {
     RenderWorldView(worldView, head, begin, regenerateShoreline);
   }
@@ -2261,6 +2292,7 @@ void moho::WRenViewport::Render(
     const scfa::gal::RenderProfileScope profileRenderScale("RenderScale");
     scaledWorld.Finish(galDevice);
   }
+  moho::UI_NoteWorldDrawn(gWorldDrawnThisFrame);
 
   // Every world view has consumed this frame's decal set, so drop the decal
   // manager's pending-changes flag. Without it HasPendingChanges stays set and
@@ -2297,8 +2329,11 @@ void moho::WRenViewport::Render(
     if (moho::IUIManager* const uiManager = moho::UI_GetManager(); uiManager != nullptr) {
       SCFA_PROFILE_ZONE_NAMED("UI");
       const scfa::gal::RenderProfileScope profileDrawUi("DrawUi");
-      // Added in our engine implementation (Remastered UI look): the world behind the glass panels, blurred.
-      moho::REN_RenderUiBackdrop(mHead);
+      // Added in our engine implementation (Remastered UI look): the world behind the glass panels, blurred; with no
+      // world drawn (the menus) the back buffer holds only its clear, and blurring it would change nothing.
+      if (gWorldDrawnThisFrame) {
+        moho::REN_RenderUiBackdrop(mHead);
+      }
       uiManager->DrawUI(mHead, mPrimBatcher.get());
     }
   }
@@ -2306,7 +2341,9 @@ void moho::WRenViewport::Render(
   // Bloom post-process pass. Binary gates it on
   // `!ren_Oblivion && ren_Bloom && !ren_ShowNormals` and runs it on the active
   // head's bloom renderer. It becomes the glow-copy bias inside DoBloom.
-  if (!moho::ren_Oblivion && moho::ren_Bloom && !moho::ren_ShowNormals) {
+  // Changed in our engine implementation: only after a world was drawn. The bloom brightens the world's glowing parts;
+  // in the menus there is none, and its full-screen passes cost a weak graphics chip a large part of each frame.
+  if (!moho::ren_Oblivion && moho::ren_Bloom && !moho::ren_ShowNormals && gWorldDrawnThisFrame) {
     moho::IWldTerrainRes* const bloomTerrainRes = moho::REN_GetTerrainRes();
     const float bloomAmount = bloomTerrainRes != nullptr ? bloomTerrainRes->GetBloom() : 0.0f;
     {

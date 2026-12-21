@@ -25,6 +25,10 @@ namespace moho::lights
   // file this reader does not handle (cube maps, volumes, other formats, a truncated file); `out` is then empty.
   bool DecodeDds(const std::uint8_t* data, std::size_t size, std::uint32_t maxDim, Rgba8Image& out);
 
+  // Added in our engine implementation: the same for face `face` (0..5: +X, -X, +Y, -Y, +Z, -Z) of a cube map DDS
+  // (each face a whole mip chain, in that order). False for a file that is not a cube map with all six faces.
+  bool DecodeDdsCubeFace(const std::uint8_t* data, std::size_t size, std::uint32_t maxDim, int face, Rgba8Image& out);
+
   struct TextureColour
   {
     bool valid = false;

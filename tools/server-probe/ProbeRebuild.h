@@ -14,6 +14,16 @@
 #include "remote/ContentCheck.h"
 #include "remote/client/OwnUnitPredictor.h"
 
+namespace moho
+{
+  struct STIMap;
+}
+
+namespace scfa::remote::client
+{
+  class CSyncRebuilder;
+}
+
 // Plan WP11 step 1 (research/WP11-network-client-map.md): the probe as a client that keeps no sim. With
 // `--rebuild <match.lua>` it starts the engine as the server does, loads the match's rules, and rebuilds each beat's
 // game data from the server's view frames alone (`CSyncRebuilder` on a fresh `SSyncData` per view), as a remote client
@@ -79,6 +89,11 @@ namespace scfa::probe
       const std::function<
         void(std::uint32_t, const remote::client::SSynthTransform&, const remote::client::SPredictMotion&)>& visit
     ) const;
+
+    /** Issue #795 (`--predict-guess`): the map and the views as rebuilt, for the route the client guesses
+     * (GuessRoute.h). */
+    [[nodiscard]] const moho::STIMap* Map() const noexcept;
+    [[nodiscard]] const remote::client::CSyncRebuilder* Rebuilder() const noexcept;
 
     /** The rebuild's counts, one line each. */
     void Report(int uid) const;

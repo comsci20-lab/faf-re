@@ -9,23 +9,37 @@
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local Group = import('/lua/maui/group.lua').Group
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
+local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
+local T = Lang.T
+local N = Lang.N
+local Mark = Lang.Mark
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local Kit = import('/scfa/modules/lua/ui/launcher/kit.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
 
-local kViews = { { 'upcoming', 'Coming up' }, { 'week', 'Week' }, { 'month', 'Month' } }
-local kWeekdays = { 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun' }
-local kMonths = { 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October',
-    'November', 'December' }
+local kViews = { { 'upcoming', Mark('Coming up') }, { 'week', Mark('Week') }, { 'month', Mark('Month') } }
+local kWeekdays = { Mark('Mon'), Mark('Tue'), Mark('Wed'), Mark('Thu'), Mark('Fri'), Mark('Sat'), Mark('Sun') }
+-- The month view's title, month and year: a key of its own, as a month named alone takes another form than in a
+-- date in some languages (Russian: "Май 2026", but "5 мая").
+local kMonthYears = { Mark('January %d'), Mark('February %d'), Mark('March %d'), Mark('April %d'), Mark('May %d'),
+    Mark('June %d'), Mark('July %d'), Mark('August %d'), Mark('September %d'), Mark('October %d'), Mark('November %d'),
+    Mark('December %d') }
+-- The month's short form in a date (Sat 5 Dec 2026), as kit.lua's dates.
+local kShortMonths = { Mark('Jan'), Mark('Feb'), Mark('Mar'), Mark('Apr'), Mark('May'), Mark('Jun'), Mark('Jul'),
+    Mark('Aug'), Mark('Sep'), Mark('Oct'), Mark('Nov'), Mark('Dec') }
+-- A day of a month in a date (Sat 5 December 2026), where a language puts the month in another form.
+local kDayMonths = { Mark('%d January'), Mark('%d February'), Mark('%d March'), Mark('%d April'), Mark('%d May'),
+    Mark('%d June'), Mark('%d July'), Mark('%d August'), Mark('%d September'), Mark('%d October'), Mark('%d November'),
+    Mark('%d December') }
 -- Categories as the catalogue spells them, with the name and colour players see.
 local kCategories = {
-    tournament = { 'Tournament', C.gold },
-    patch = { 'Game update', C.accent },
-    cgn = { 'Casted game night', 'ffc792ea' },
-    meetup = { 'Meetup', C.good },
-    ladderPool = { 'Ladder pool', 'ff7fb4ff' },
-    other = { 'Other', C.muted },
+    tournament = { Mark('Tournament'), C.gold },
+    patch = { Mark('Game update'), C.accent },
+    cgn = { Mark('Casted game night'), 'ffc792ea' },
+    meetup = { Mark('Meetup'), C.good },
+    ladderPool = { Mark('Ladder pool'), 'ff7fb4ff' },
+    other = { Mark('Other'), C.muted },
 }
 local kUpcomingDays = 60
 local kChipsPerCell = 3
@@ -74,12 +88,12 @@ end
 --- "Sat 5 Dec 2026": the list's short form; `bare` leaves the year out.
 local function ShortDay(day, bare)
     local y, m, d = CivilFromDays(day)
-    return kWeekdays[Weekday(day)] .. ' ' .. d .. ' ' .. string.sub(kMonths[m], 1, 3) .. (bare and '' or (' ' .. y))
+    return T(kWeekdays[Weekday(day)]) .. ' ' .. d .. ' ' .. T(kShortMonths[m]) .. (bare and '' or (' ' .. y))
 end
 
 local function LongDay(day)
     local y, m, d = CivilFromDays(day)
-    return kWeekdays[Weekday(day)] .. ' ' .. d .. ' ' .. kMonths[m] .. ' ' .. y
+    return T(kWeekdays[Weekday(day)]) .. ' ' .. T(kDayMonths[m], d) .. ' ' .. y
 end
 
 --- A catalogue time: { day = UTC day number, minute = minutes into that day } for a moment ("2026-09-12T18:00:00Z",
@@ -186,7 +200,7 @@ local function FromCatalogue(doc)
             for _, link in (type(raw.links) == 'table' and raw.links) or {} do
                 if type(link) == 'table' and type(link.url) == 'string' and string.find(link.url, '^https://%S+$') then
                     table.insert(entry.links, { label = type(link.label) == 'string' and link.label ~= '' and link.label or
-                        'Open', url = link.url })
+                        Mark('Open'), url = link.url })
                 end
             end
             table.insert(list, entry)
@@ -286,11 +300,11 @@ end
 function Entry(draft)
     local title = string.gsub(draft.title or '', '^%s*(.-)%s*$', '%1')
     if title == '' then
-        return 'Give the event a title.'
+        return T('Give the event a title.')
     end
     local date = ParseTime(draft.day or '')
     if not date or not date.day or not string.find(draft.day, '^%d%d%d%d%-%d%d%-%d%d$') then
-        return 'Give its date as year-month-day, 2026-12-05.'
+        return T('Give its date as year-month-day, 2026-12-05.')
     end
     local function Clock(text)
         local _, _, hh, mi = string.find(text or '', '^(%d%d?):(%d%d)$')
@@ -301,14 +315,14 @@ function Entry(draft)
     end
     local start = draft.time ~= '' and Clock(draft.time) or nil
     if draft.time ~= '' and not start then
-        return 'Give the time as hours:minutes, 19:30.'
+        return T('Give the time as hours:minutes, 19:30.')
     end
     local finish = draft.endTime ~= '' and Clock(draft.endTime) or nil
     if draft.endTime ~= '' and (not start or not finish or finish <= start) then
-        return 'The end comes after the start, on the same day.'
+        return T('The end comes after the start, on the same day.')
     end
     if draft.url ~= '' and not string.find(draft.url, '^https://%S+$') then
-        return 'A link starts with https://.'
+        return T('A link starts with https://.')
     end
     local offset = Offset(date.day)
     local function Utc(seconds)
@@ -389,7 +403,7 @@ local function Chip(parent, view)
             local color = kCategories[occurrence.entry.category][2]
             self.bar:SetSolidColor(color)
             if view.twoLines then
-                self.label:SetText(occurrence.clock or 'All day')
+                self.label:SetText(occurrence.clock or T('All day'))
                 self.name:SetText(occurrence.entry.title)
             else
                 self.label:SetText((occurrence.clock and (occurrence.clock .. '  ') or '') .. occurrence.entry.title)
@@ -426,16 +440,20 @@ function Build(launcher, page)
     view.day = today
     view.anchor = today
 
-    view.tabs = Widgets.Tabs(page, kViews, function(key)
+    local views = {}
+    for i, entry in kViews do
+        views[i] = { entry[1], T(entry[2]) }
+    end
+    view.tabs = Widgets.Tabs(page, views, function(key)
         view.mode = key
         view.anchor = view.day
         view:Paint()
     end)
-    local top = Widgets.Heading(page, 'Events', view.tabs, launcher.newsStrip, 18)
+    local top = Widgets.Heading(page, T('Events'), view.tabs, launcher.newsStrip, 18)
     local low = Theme.Low()
     local detailWidth = 300 -- a low window's
     -- What the calendar shows and how to go on in it: on the tabs' line, in a low window over the calendar.
-    view.suggest = Theme.Button(page, low and 'Suggest' or 'Suggest an event', function() view:Suggest() end, 'secondary',
+    view.suggest = Theme.Button(page, low and T('Suggest') or T('Suggest an event'), function() view:Suggest() end, 'secondary',
         { icon = 'plus', width = low and 112 or 190 })
     if low then
         view.suggest.Right:Set(function() return page.Right() - Scale(detailWidth + 12) end)
@@ -448,7 +466,7 @@ function Build(launcher, page)
     view.next = Theme.Button(page, '', function() view:Move(1) end, 'ghost', { icon = 'chevronRight', width = 40 })
     view.next.Right:Set(function() return view.suggest.Left() - Scale(low and 6 or 18) end)
     view.next.Top:Set(view.suggest.Top)
-    view.todayButton = Theme.Button(page, 'Today', function()
+    view.todayButton = Theme.Button(page, T('Today'), function()
         view.day = view.today
         view.anchor = view.today
         view.chosen = nil
@@ -486,7 +504,7 @@ function Build(launcher, page)
     view.detailTag = Theme.Tag(detail, '', C.accent)
     view.detailTag.Left:Set(view.detailTitle.Left)
     view.detailTag.Top:Set(function() return view.detailTitle.Bottom() + Scale(low and 4 or 10) end)
-    view.detailOrigin = Theme.Tag(detail, 'Official', C.accent)
+    view.detailOrigin = Theme.Tag(detail, T('Official'), C.accent)
     view.detailOrigin.Left:Set(function() return view.detailTag.Right() + Scale(8) end)
     view.detailOrigin.Top:Set(view.detailTag.Top)
     view.detail = Widgets.TextView(detail)
@@ -496,7 +514,7 @@ function Build(launcher, page)
     view.detail.Bottom:Set(function() return detail.Bottom() - Scale(low and 54 or 70) end)
     view.detail.Width:Set(function() return view.detail.Right() - view.detail.Left() end)
     view.detail.Height:Set(function() return view.detail.Bottom() - view.detail.Top() end)
-    view.open = Theme.Button(detail, 'Open', function() view:OpenChosen() end, 'primary', { icon = 'external', width = 200 })
+    view.open = Theme.Button(detail, T('Open'), function() view:OpenChosen() end, 'primary', { icon = 'external', width = 200 })
     view.open.Left:Set(view.detailTitle.Left)
     LayoutHelpers.AtBottomIn(view.open, detail, low and x or 20)
 
@@ -515,15 +533,15 @@ function Build(launcher, page)
 
     -- Coming up: a list of the next weeks' occurrences.
     local columns = {
-        { 'When', low and 0.26 or 0.23, function(item)
+        { Mark('When'), low and 0.26 or 0.23, function(item)
             return ShortDay(item.day, low) .. (item.clock and ('  ' .. item.clock) or '')
         end, C.muted, sort = function(item) return 'day ' .. item.day .. ' ' .. (item.clock or '') end },
-        { 'Event', low and 0.44 or 0.39, function(item) return item.entry.title end },
-        { 'Kind', low and 0.30 or 0.18, function(item)
+        { Mark('Event'), low and 0.44 or 0.39, function(item) return item.entry.title end },
+        { Mark('Kind'), low and 0.30 or 0.18, function(item)
             local category = kCategories[item.entry.category]
-            return { category[1], category[2] }
+            return { T(category[1]), category[2] }
         end, kind = 'badge' },
-        { 'Host', 0.20, function(item) return item.entry.host end, C.subtle },
+        { Mark('Host'), 0.20, function(item) return item.entry.host end, C.subtle },
     }
     if low then
         table.remove(columns, 4) -- the details name it
@@ -548,7 +566,7 @@ function Build(launcher, page)
     view.grid:DisableHitTest()
     local heads = {}
     for i = 1, 7 do
-        local head = Theme.Text(view.grid, string.upper(kWeekdays[i]), 10, C.subtle, true)
+        local head = Theme.Text(view.grid, Theme.Upper(T(kWeekdays[i])), 10, C.subtle, true)
         local column = i - 1
         head.Left:Set(function() return view.grid.Left() + math.floor(column * view.grid.Width() / 7) + Scale(8) end)
         head.Top:Set(view.grid.Top)
@@ -670,11 +688,12 @@ function Build(launcher, page)
                         if start and type(t.name) == 'string' then
                             local entry = { id = 'tourney:' .. tostring(t.id), title = t.name, summary =
                                 tostring(t.tournament_type or '') .. (t.participants_count and ('  -  ' ..
-                                t.participants_count .. ' players') or ''), category = 'tournament', origin = 'official',
-                                host = 'FAF tournaments', start = start, links = {}, source = 'tourney' }
+                                N(t.participants_count, '%d player', '%d players')) or ''), category = 'tournament',
+                                origin = 'official', host = T('FAF tournaments'), start = start, links = {},
+                                source = 'tourney' }
                             local url = t.open_signup and t.sign_up_url or t.full_challonge_url
                             if type(url) == 'string' and string.find(url, '^https://') then
-                                table.insert(entry.links, { label = t.open_signup and 'Sign up' or 'Bracket', url = url })
+                                table.insert(entry.links, { label = t.open_signup and T('Sign up') or T('Bracket'), url = url })
                             end
                             table.insert(list, entry)
                         end
@@ -689,9 +708,9 @@ function Build(launcher, page)
         for _, patch in (ok and overview and overview.Overview and overview.Overview.Changelogs) or {} do
             local start = ParseTime(type(patch.Date) == 'string' and string.sub(patch.Date, 1, 10) or nil)
             if start then
-                table.insert(list, { id = 'patch:' .. tostring(patch.Version), title = 'Game update ' ..
-                    tostring(patch.Version) .. (patch.Name and patch.Name ~= '' and (': ' .. patch.Name) or ''),
-                    summary = 'FAF\'s game patch ' .. tostring(patch.Version) .. '. Its notes are on the Changelog page.',
+                table.insert(list, { id = 'patch:' .. tostring(patch.Version), title = T('Game update %s',
+                    tostring(patch.Version)) .. (patch.Name and patch.Name ~= '' and (': ' .. patch.Name) or ''),
+                    summary = T("FAF's game patch %s. Its notes are on the Changelog page.", tostring(patch.Version)),
                     category = 'patch', origin = 'official', host = 'FAForever', start = start, links = {},
                     source = 'patch', version = patch.Version })
             end
@@ -771,7 +790,7 @@ function Build(launcher, page)
                         WARN('LAUNCHER: events: ' .. tostring(err))
                     end
                 elseif key == 'catalogue' then
-                    self.failure = 'The events catalogue didn\'t load: ' .. tostring(state and state.message or '?')
+                    self.failure = T("The events catalogue didn't load: %s", tostring(state and state.message or '?'))
                 end
                 changed = true
             end
@@ -801,12 +820,12 @@ function Build(launcher, page)
         Theme.SetVisible(self.list, listMode)
         Theme.SetVisible(self.grid, not listMode)
         if listMode then
-            Theme.SetText(self.range, 'From ' .. (low and ShortDay(from) or LongDay(from)))
+            Theme.SetText(self.range, T('From %s', low and ShortDay(from) or LongDay(from)))
             self.list.selectedKey = self.chosen and self.chosen.key or false
             self.list:SetItems(shown)
         else
             local y, m = CivilFromDays(self.anchor)
-            Theme.SetText(self.range, self.mode == 'month' and (kMonths[m] .. ' ' .. y) or
+            Theme.SetText(self.range, self.mode == 'month' and T(kMonthYears[m], y) or
                 (low and (ShortDay(from, true) .. '  -  ' .. ShortDay(to)) or (LongDay(from) .. '  -  ' .. LongDay(to))))
             self:PlaceCells()
             local byDay = {}
@@ -841,14 +860,15 @@ function Build(launcher, page)
                         cell.chips[slot]:Set(nil)
                     end
                     local extra = total - room
-                    Theme.SetText(cell.more, extra > 0 and not self.marks and ('+' .. extra .. ' more') or '')
+                    Theme.SetText(cell.more, extra > 0 and not self.marks and T('+%d more', extra) or '')
                 end
             end
         end
         self:PaintDetail()
         local loading = next(self.jobs) ~= nil
-        Theme.SetText(self.note, self.failure or ((loading and 'Reading the calendar...  ' or '') .. table.getn(shown) ..
-            ' events shown  -  times in your time zone'))
+        Theme.SetText(self.note, self.failure or ((loading and (T('Reading the calendar...') .. '  ') or '') ..
+            N(table.getn(shown), '%d event shown  -  times in your time zone',
+            '%d events shown  -  times in your time zone')))
         Theme.SetColor(self.note, self.failure and C.bad or C.subtle)
     end
 
@@ -859,30 +879,30 @@ function Build(launcher, page)
             local entry = chosen.entry
             local category = kCategories[entry.category]
             self.detailTitle:SetText(entry.title, C.text)
-            self.detailTag:SetTag(category[1], category[2])
+            self.detailTag:SetTag(T(category[1]), category[2])
             Theme.SetVisible(self.detailTag, true)
             Theme.SetVisible(self.detailOrigin, entry.origin == 'official')
-            local when = LongDay(chosen.day) .. (chosen.clock and ('  at ' .. chosen.clock) or '  (all day)')
+            local when = LongDay(chosen.day) .. '  ' .. (chosen.clock and T('at %s', chosen.clock) or T('(all day)'))
             if entry.finish and entry.finish.minute then
                 local _, endClock = Local(entry.finish)
-                when = when .. ' to ' .. endClock
+                when = when .. ' ' .. T('to %s', endClock)
             end
             table.insert(blocks, { style = 'h3', text = when })
             if entry.recurrence == 'weekly' then
-                table.insert(blocks, { style = 'text', text = entry.interval == 1 and 'Every week' or
-                    ('Every ' .. entry.interval .. ' weeks') })
+                table.insert(blocks, { style = 'text', text = entry.interval == 1 and T('Every week') or
+                    T('Every %d weeks', entry.interval) })
             elseif entry.recurrence == 'monthly' then
-                table.insert(blocks, { style = 'text', text = 'Every month' })
+                table.insert(blocks, { style = 'text', text = T('Every month') })
             end
             if entry.host ~= '' then
-                table.insert(blocks, { style = 'text', text = 'Run by ' .. entry.host })
+                table.insert(blocks, { style = 'text', text = T('Run by %s', entry.host) })
             end
             if entry.summary ~= '' then
                 table.insert(blocks, { style = 'gap', text = '' })
                 table.insert(blocks, { style = 'text', text = entry.summary })
             end
             local link = entry.links[1]
-            self.open:SetLabel(link and link.label or (entry.source == 'patch' and 'Read the notes' or 'Open'))
+            self.open:SetLabel(link and T(link.label) or (entry.source == 'patch' and T('Read the notes') or T('Open')))
             Theme.SetVisible(self.open, link ~= nil or entry.source == 'patch')
         else
             self.detailTitle:SetText(LongDay(self.day), C.text)
@@ -892,15 +912,15 @@ function Build(launcher, page)
             for _, occurrence in self.shown or {} do
                 if occurrence.day == self.day then
                     any = true
-                    table.insert(blocks, { style = 'h3', text = (occurrence.clock or 'All day') .. '   ' ..
+                    table.insert(blocks, { style = 'h3', text = (occurrence.clock or T('All day')) .. '   ' ..
                         occurrence.entry.title })
-                    table.insert(blocks, { style = 'text', text = kCategories[occurrence.entry.category][1] ..
+                    table.insert(blocks, { style = 'text', text = T(kCategories[occurrence.entry.category][1]) ..
                         (occurrence.entry.host ~= '' and ('  -  ' .. occurrence.entry.host) or '') })
                 end
             end
             if not any then
-                table.insert(blocks, { style = 'text', text = 'Nothing on this day. Pick an event, or a day with ' ..
-                    'events, to read about it.' })
+                table.insert(blocks, { style = 'text', text = T('Nothing on this day. Pick an event, or a day with ' ..
+                    'events, to read about it.') })
             end
             Theme.SetVisible(self.open, false)
         end
@@ -944,7 +964,7 @@ function Suggest(launcher, view)
     currentSuggest = form
     cover.Close = function() form:Close() end
     local x = 26
-    local title = Theme.Title(panel, 'Suggest an event', 18, C.text)
+    local title = Theme.Title(panel, T('Suggest an event'), 18, C.text)
     LayoutHelpers.AtLeftTopIn(title, panel, x, 22)
     local close = Theme.Button(panel, '', function() form:Close() end, 'ghost', { icon = 'close', width = 40 })
     LayoutHelpers.AtRightTopIn(close, panel, 16, 16)
@@ -952,12 +972,12 @@ function Suggest(launcher, view)
     intro.Left:Set(title.Left)
     intro.Right:Set(function() return panel.Right() - Scale(x) end)
     intro.Top:Set(function() return title.Bottom() + Scale(10) end)
-    intro:SetText('The calendar is a public list people add to through GitHub. Fill this in and the launcher opens a ' ..
-        'ready issue in your browser; you send it from there, and a reviewer adds it.', C.muted)
+    intro:SetText(T('The calendar is a public list people add to through GitHub. Fill this in and the launcher ' ..
+        'opens a ready issue in your browser; you send it from there, and a reviewer adds it.'), C.muted)
 
     local gap = low and 11 or 14 -- between two rows
     local function Field(caption, widthUnits, hint, maxChars, above, left)
-        local label = Theme.Text(panel, string.upper(caption), 10, C.accent, true)
+        local label = Theme.Text(panel, Theme.Upper(caption), 10, C.accent, true)
         local field = Theme.TextField(panel, widthUnits, hint, nil, maxChars)
         if left then
             label.Left:Set(function() return left.Right() + Scale(14) end)
@@ -973,23 +993,25 @@ function Suggest(launcher, view)
     local across = width - 2 * x
     local half, quarter = math.floor((across - 14) / 2), math.floor((across - 24) / 4)
     local owner = math.floor((across - 110 - 180 - 124 - 4 * 14) / 2)
-    form.title = Field('Title', low and half or 708, 'What is it called?', 120, intro)
-    form.day = Field('Date', low and 110 or 200, '2026-12-05', 10, form.title)
-    form.time = Field('Starts (your time)', low and 180 or 200, '19:30, or empty for all day', 5, form.title, form.day)
-    form.endTime = Field('Ends', low and 124 or 200, '22:00 (optional)', 5, form.title, form.time)
-    form.host = Field('Who runs it', low and owner or 346, 'You, a clan, a caster...', 80,
+    form.title = Field(T('Title'), low and half or 708, T('What is it called?'), 120, intro)
+    form.day = Field(T('Date'), low and 110 or 200, '2026-12-05', 10, form.title)
+    form.time = Field(T('Starts (your time)'), low and 180 or 200, T('19:30, or empty for all day'), 5, form.title,
+        form.day)
+    form.endTime = Field(T('Ends'), low and 124 or 200, T('22:00 (optional)'), 5, form.title, form.time)
+    form.host = Field(T('Who runs it'), low and owner or 346, T('You, a clan, a caster...'), 80,
         low and form.title or form.day, low and form.endTime or nil)
-    form.url = Field('Link', low and owner or 348, 'https://... (optional)', 300, low and form.title or form.day, form.host)
-    form.summary = Field('In a sentence or two', low and half or 708, 'What happens, who it is for', 280,
+    form.url = Field(T('Link'), low and owner or 348, T('https://... (optional)'), 300, low and form.title or form.day,
+        form.host)
+    form.summary = Field(T('In a sentence or two'), low and half or 708, T('What happens, who it is for'), 280,
         low and intro or form.host, low and form.title or nil)
-    local kindLabel = Theme.Text(panel, 'KIND', 10, C.accent, true)
+    local kindLabel = Theme.Text(panel, Theme.Upper(T('Kind')), 10, C.accent, true)
     kindLabel.Left:Set(title.Left)
     kindLabel.Top:Set(function() return (low and form.day or form.summary).Bottom() + Scale(gap) end)
     form.kinds = {}
     local before = nil
     for _, key in { 'meetup', 'cgn', 'tournament', 'other' } do
         local value = key
-        local choice = Theme.Choice(panel, kCategories[key][1], low and quarter or 166, function()
+        local choice = Theme.Choice(panel, T(kCategories[key][1]), low and quarter or 166, function()
             form.category = value
             form:Paint()
         end)
@@ -1000,13 +1022,13 @@ function Suggest(launcher, view)
         table.insert(form.kinds, choice)
         before = choice
     end
-    local repeatLabel = Theme.Text(panel, 'REPEATS', 10, C.accent, true)
+    local repeatLabel = Theme.Text(panel, Theme.Upper(T('Repeats')), 10, C.accent, true)
     repeatLabel.Left:Set(title.Left)
     repeatLabel.Top:Set(function() return form.kinds[1].Bottom() + Scale(gap) end)
     form.repeatChoices = {}
     before = nil
-    for _, entry in { { 'none', 'Once' }, { 'weekly', 'Every week' }, { 'fortnightly', 'Every two weeks' },
-        { 'monthly', 'Every month' } } do
+    for _, entry in { { 'none', T('Once') }, { 'weekly', T('Every week') }, { 'fortnightly', T('Every two weeks') },
+        { 'monthly', T('Every month') } } do
         local value = entry[1]
         local choice = Theme.Choice(panel, entry[2], low and quarter or 166, function()
             form.repeats = value
@@ -1023,11 +1045,11 @@ function Suggest(launcher, view)
     form.status.Left:Set(title.Left)
     form.status.Right:Set(function() return panel.Right() - Scale(330) end)
     form.status.Bottom:Set(function() return panel.Bottom() - Scale(28) end)
-    form.send = Theme.Button(panel, 'Open on GitHub', function() form:Send() end, 'primary',
+    form.send = Theme.Button(panel, T('Open on GitHub'), function() form:Send() end, 'primary',
         { icon = 'external', width = 190 })
     LayoutHelpers.AtRightIn(form.send, panel, x)
     LayoutHelpers.AtBottomIn(form.send, panel, 20)
-    form.cancel = Theme.Button(panel, 'Cancel', function() form:Close() end, 'secondary', { width = 110 })
+    form.cancel = Theme.Button(panel, T('Cancel'), function() form:Close() end, 'secondary', { width = 110 })
     form.cancel.Right:Set(function() return form.send.Left() - Scale(10) end)
     form.cancel.Bottom:Set(form.send.Bottom)
     form.day.edit:SetText(DayText(view.day))
@@ -1052,7 +1074,7 @@ function Suggest(launcher, view)
         end
         local why = Entry(self:Draft())
         self.send:SetEnabled(why == nil)
-        Theme.SetText(self.status, self.statusText or why or 'Ready: the issue opens in your browser.')
+        Theme.SetText(self.status, self.statusText or why or T('Ready: the issue opens in your browser.'))
         Theme.SetColor(self.status, (not self.statusText and why) and C.bad or C.subtle)
     end
 
@@ -1066,7 +1088,7 @@ function Suggest(launcher, view)
         end
         local url = IssueUrl(view.submitUrl or 'https://github.com/FAForeverRustClient/events/issues/new/choose', draft, entry)
         if not url then
-            self.statusText = 'The calendar has no place to send suggestions to right now.'
+            self.statusText = T('The calendar has no place to send suggestions to right now.')
         else
             self.issueUrl = url
             self.json = Json(entry)
@@ -1074,7 +1096,7 @@ function Suggest(launcher, view)
             if not form.dryRun then
                 OpenURL(url)
             end
-            self.statusText = 'Opened in your browser: send the issue there.'
+            self.statusText = T('Opened in your browser: send the issue there.')
         end
         self:Paint()
     end

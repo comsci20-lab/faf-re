@@ -6,25 +6,33 @@
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local Group = import('/lua/maui/group.lua').Group
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
+local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
+local T = Lang.T
+local N = Lang.N
+local Mark = Lang.Mark
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
 
-local kTabs = { { 'friends', 'Friends' }, { 'foes', 'Foes' }, { 'players', 'Find players' } }
+local kTabs = { { 'friends', Mark('Friends') }, { 'foes', Mark('Foes') }, { 'players', Mark('Find players') } }
 
 function Build(launcher, page)
     local view = { tab = 'friends', names = {}, asked = {}, jobs = {} }
     launcher.contactsView = view
 
-    view.tabs = Widgets.Tabs(page, kTabs, function(key)
+    local tabEntries = {}
+    for i, tab in kTabs do
+        tabEntries[i] = { tab[1], T(tab[2]) }
+    end
+    view.tabs = Widgets.Tabs(page, tabEntries, function(key)
         view.tab = key
         view.list:ResetScroll()
         view:Paint()
     end)
-    local top = Widgets.Heading(page, 'Contacts', view.tabs, launcher.chatStrip)
+    local top = Widgets.Heading(page, T('Contacts'), view.tabs, launcher.chatStrip)
     local low = Theme.Low()
 
-    view.search = Theme.TextField(page, low and 260 or 340, 'Find a player by name', 'search', 40)
+    view.search = Theme.TextField(page, low and 260 or 340, T('Find a player by name'), 'search', 40)
     LayoutHelpers.AtLeftIn(view.search, page, 0)
     view.search.Top:Set(top)
     view.search:OnChange(function()
@@ -37,12 +45,12 @@ function Build(launcher, page)
 
     local area, detail = Widgets.ListAndDetails(page, top, view.search, low and 340 or 420)
     view.list = Widgets.VirtualList(area, {
-        { 'Player', 0.56, function(item)
-            return { login = item.login or view.names[item.id] or ('player ' .. tostring(item.id)),
+        { Mark('Player'), 0.56, function(item)
+            return { login = item.login or view.names[item.id] or T('player %s', tostring(item.id)),
                 country = item.country or '', clan = item.clan or '' }
         end, kind = 'player' },
-        { 'Status', 0.24, function(item) return item.online and 'Online' or 'Offline' end, C.muted },
-        { 'Rating', 0.2, function(item) return item.rating and tostring(item.rating) or '' end, C.gold },
+        { Mark('Status'), 0.24, function(item) return item.online and T('Online') or T('Offline') end, C.muted },
+        { Mark('Rating'), 0.2, function(item) return item.rating and tostring(item.rating) or '' end, C.gold },
     }, function(item, double)
         view.chosen = item
         if double then
@@ -70,29 +78,29 @@ function Build(launcher, page)
     view.relation = Theme.Text(detail, '', 13, C.accent)
     view.relation.Left:Set(view.who.Left)
     view.relation.Top:Set(function() return view.facts.Bottom() + Scale(6) end)
-    view.profileButton = Theme.Button(detail, 'View profile', function() view:Profile() end, 'primary',
+    view.profileButton = Theme.Button(detail, T('View profile'), function() view:Profile() end, 'primary',
         { icon = 'user', width = wide })
     view.profileButton.Left:Set(view.who.Left)
     view.profileButton.Top:Set(function() return view.relation.Bottom() + Scale(low and 14 or 24) end)
-    view.friendButton = Theme.Button(detail, 'Add friend', function() view:Toggle('friend') end, 'secondary',
+    view.friendButton = Theme.Button(detail, T('Add friend'), function() view:Toggle('friend') end, 'secondary',
         { icon = 'userCheck', width = half })
     view.friendButton.Left:Set(view.who.Left)
     view.friendButton.Top:Set(function() return view.profileButton.Bottom() + Scale(10) end)
-    view.foeButton = Theme.Button(detail, 'Add foe', function() view:Toggle('foe') end, 'secondary',
+    view.foeButton = Theme.Button(detail, T('Add foe'), function() view:Toggle('foe') end, 'secondary',
         { icon = 'userX', width = half })
     view.foeButton.Left:Set(function() return view.friendButton.Right() + Scale(10) end)
     view.foeButton.Top:Set(view.friendButton.Top)
-    view.messageButton = Theme.Button(detail, 'Message', function() view:Message() end, 'secondary',
+    view.messageButton = Theme.Button(detail, T('Message'), function() view:Message() end, 'secondary',
         { icon = 'chat', width = half })
     view.messageButton.Left:Set(view.who.Left)
     view.messageButton.Top:Set(function() return view.friendButton.Bottom() + Scale(10) end)
     -- A report to FAF's moderators (report.lua).
-    view.reportButton = Theme.Button(detail, 'Report', function() view:Report() end, 'secondary',
+    view.reportButton = Theme.Button(detail, T('Report'), function() view:Report() end, 'secondary',
         { icon = 'flag', width = half })
     view.reportButton.Left:Set(function() return view.messageButton.Right() + Scale(10) end)
     view.reportButton.Top:Set(view.messageButton.Top)
     -- Queue together: an invite into this player's matchmaker party.
-    view.partyButton = Theme.Button(detail, 'Invite to party', function() view:InviteToParty() end, 'secondary',
+    view.partyButton = Theme.Button(detail, T('Invite to party'), function() view:InviteToParty() end, 'secondary',
         { icon = 'users', width = wide })
     local last = view.partyButton
     if low then
@@ -125,8 +133,8 @@ function Build(launcher, page)
         local item = self.chosen
         if item and item.id and rawget(_G, 'FafOnline_PartyInvite') then
             local ok, why = FafOnline_PartyInvite(item.id)
-            self.statusText = ok and ('Invited ' .. (Login(item) or 'them') .. ' to your party; Matchmaking shows it.') or
-                ('Not invited: ' .. tostring(why))
+            self.statusText = ok and (Login(item) and T('Invited %s to your party; Matchmaking shows it.', Login(item)) or
+                T('Invited them to your party; Matchmaking shows it.')) or T('Not invited: %s', tostring(why))
             self:Paint()
         end
     end
@@ -161,9 +169,14 @@ function Build(launcher, page)
             return
         end
         local ok, why = set(item.id, on)
-        local name = Login(item) or ('player ' .. item.id)
-        self.statusText = ok and (name .. (on and (' is now a ' .. kind .. '.') or (' is no longer a ' .. kind .. '.'))) or
-            ('FAF\'s lobby didn\'t take it: ' .. tostring(why))
+        local name = Login(item) or T('player %s', item.id)
+        local said
+        if kind == 'friend' then
+            said = on and T('%s is now a friend.', name) or T('%s is no longer a friend.', name)
+        else
+            said = on and T('%s is now a foe.', name) or T('%s is no longer a foe.', name)
+        end
+        self.statusText = ok and said or T("FAF's lobby didn't take it: %s", tostring(why))
         LOG('LAUNCHER: contacts: ' .. kind .. ' ' .. tostring(item.id) .. ' ' .. tostring(on) .. ': ' .. tostring(ok))
         self:Paint()
     end
@@ -282,34 +295,35 @@ function Build(launcher, page)
         self.list:SetItems(items)
         local note = ''
         if not signedIn then
-            note = 'Connect to FAF on Custom games: FAF\'s lobby keeps your friends and foes.'
+            note = T("Connect to FAF on Custom games: FAF's lobby keeps your friends and foes.")
         elseif table.getn(items) == 0 then
-            note = (self.tab == 'friends' and 'No friends yet: find players and add them.') or
-                (self.tab == 'foes' and 'No foes.') or 'No player online with that name.'
+            note = (self.tab == 'friends' and T('No friends yet: find players and add them.')) or
+                (self.tab == 'foes' and T('No foes.')) or T('No player online with that name.')
         end
         self.note:SetText(note, C.subtle)
         if self.tab == 'friends' then
-            Theme.SetText(self.count, Online(contacts.friends) .. ' of ' .. total .. ' online')
+            Theme.SetText(self.count, T('%s of %s online', Online(contacts.friends), total))
         elseif self.tab == 'players' then
-            Theme.SetText(self.count, total .. ' players online' .. (total > table.getn(items) and
-                ('  (' .. table.getn(items) .. ' shown)') or ''))
+            Theme.SetText(self.count, N(total, '%d player online', '%d players online') .. (total > table.getn(items) and
+                ('  (' .. T('%d shown', table.getn(items)) .. ')') or ''))
         else
             Theme.SetText(self.count, '')
         end
 
         local item = self.chosen
         local login = Login(item)
-        self.who:Set({ login = login or (item and ('player ' .. item.id)) or '', country = item and item.country or nil,
+        self.who:Set({ login = login or (item and T('player %s', item.id)) or '', country = item and item.country or nil,
             clan = item and item.clan or nil })
-        Theme.SetText(self.facts, item and ((item.online and 'Online' or 'Offline') .. (item.rating and
-            ('  -  ' .. item.rating .. ' global') or '') .. (item.games and ('  -  ' .. item.games .. ' games') or '')) or
-            'Choose a player.')
-        Theme.SetText(self.relation, item and ((item.friend and 'Your friend') or (item.foe and 'Your foe') or '') or '')
+        Theme.SetText(self.facts, item and ((item.online and T('Online') or T('Offline')) .. (item.rating and
+            ('  -  ' .. T('%s global', item.rating)) or '') .. (item.games and ('  -  ' .. N(item.games, '%d game',
+            '%d games')) or '')) or T('Choose a player.'))
+        Theme.SetText(self.relation, item and ((item.friend and T('Your friend')) or (item.foe and T('Your foe')) or '') or
+            '')
         self.profileButton:SetEnabled(login ~= nil)
         local chat = rawget(_G, 'FafChat_Status') and FafChat_Status() or {}
         self.messageButton:SetEnabled(login ~= nil and chat.state == 'joined' and item ~= nil and item.online == true)
-        self.friendButton:SetLabel(item and item.friend and 'Remove friend' or 'Add friend')
-        self.foeButton:SetLabel(item and item.foe and 'Remove foe' or 'Add foe')
+        self.friendButton:SetLabel(item and item.friend and T('Remove friend') or T('Add friend'))
+        self.foeButton:SetLabel(item and item.foe and T('Remove foe') or T('Add foe'))
         self.friendButton:SetEnabled(item ~= nil and signedIn)
         self.foeButton:SetEnabled(item ~= nil and signedIn)
         local mine = import('/scfa/modules/lua/ui/launcher/report.lua').MyId(launcher)

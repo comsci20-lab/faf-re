@@ -1230,6 +1230,36 @@ namespace moho
     bool mLeaving = false;
     /// Added in our engine implementation: clips descendant rendering and hit testing to this control's bounds.
     bool mClipChildren = false;
+
+    /// Added in our engine implementation: the layout values in the order Layout() takes them.
+    enum LayoutField : int
+    {
+      kLayoutLeft = 0,
+      kLayoutTop,
+      kLayoutRight,
+      kLayoutBottom,
+      kLayoutWidth,
+      kLayoutHeight,
+      kLayoutDepth,
+      kLayoutFields
+    };
+    /// Added in our engine implementation: a layout value as its lazy var holds it, from this control's copy while
+    /// Lua has dirtied none of the seven since it was read (ui_LayoutCache).
+    [[nodiscard]] float Layout(LayoutField field);
+    /// Added in our engine implementation: the copy of the seven layout values, the observer that marks it stale
+    /// (a lazy var reading all seven, whose OnDirty clears mLayoutValid), and whether the copy can be used.
+    float mLayout[kLayoutFields] = {};
+    LuaPlus::LuaObject mLayoutObserver;
+    bool mLayoutValid = false;
+    bool mLayoutObserverFailed = false;
+    /// Reads left before the observer is tried again after it failed, and the wait after the next failure (doubling
+    /// to kLayoutRetryMax): a value Lua cannot work out stays so until Lua sets one, and each try raises a Lua error.
+    std::uint16_t mLayoutRetryIn = 0;
+    std::uint16_t mLayoutRetryWait = 1;
+
+  private:
+    [[nodiscard]] CScriptLazyVar_float& LayoutVar(LayoutField field);
+    [[nodiscard]] bool WatchLayout();
   };
 
   /**
@@ -1555,6 +1585,8 @@ namespace moho
 
   struct UiShapeLayer; // moho/ui/UiShape.h
   struct UiPlot;       // moho/ui/UiShape.h
+  struct MsdfRetained; // moho/render/font/MsdfTextGpuRenderer.h
+  struct MsdfRetainedText; // moho/render/font/MsdfTextGpuRenderer.h
 
   class CMauiBitmap : public CMauiControl
   {
@@ -1647,6 +1679,8 @@ namespace moho
 
     /** Added in our engine implementation: queues `mShapeLayers` on the instanced pass; false when it can't. */
     bool DrawShapeLayers(CD3DPrimBatcher* primBatcher);
+    /** Added in our engine implementation: the layers and the plot queued over this rectangle. */
+    bool QueueShapeLayers(CD3DPrimBatcher& batcher, float left, float top, float right, float bottom, float scale);
     /** Added in our engine implementation: queues `mVecPicture` on the instanced pass; false when it can't. */
     bool DrawPicture(CD3DPrimBatcher* primBatcher);
 
@@ -1702,6 +1736,11 @@ namespace moho
     std::int32_t mVecPicture = -1;
     std::uint32_t mVecColor = 0xffffffffu;
     float mVecStroke = 1.0f; // the picture's stroke widths times this
+    /// Added in our engine implementation: what the vector layers or picture queued last time, queued again while
+    /// the inputs that made it are the same; the serial moves on with every change of the layers or the plot.
+    std::shared_ptr<MsdfRetained> mRetained;
+    std::uint32_t mRetainedInputs[12] = {};
+    std::uint32_t mShapeSerial = 0u;
   };
 
   class CMauiGroup : public CMauiControl
@@ -2269,6 +2308,10 @@ namespace moho
     CScriptLazyVar_float mFontAscentLV{};
     CScriptLazyVar_float mFontDescentLV{};
     CScriptLazyVar_float mFontExternalLeadingLV{};
+    /// Added in our engine implementation: the drop shadow's and the text's glyph quads as last drawn
+    /// (CD3DFont::RenderRetained).
+    std::shared_ptr<MsdfRetainedText> mRetainedShadow;
+    std::shared_ptr<MsdfRetainedText> mRetainedText;
   };
 
   class CMauiBorder : public CMauiControl
@@ -4967,6 +5010,9 @@ namespace moho
   int cfunc_CMauiTextGetTextScale(lua_State* luaContext);
   int cfunc_CMauiTextGetTextScaleL(LuaPlus::LuaState* state);
   CScrLuaInitForm* func_CMauiTextGetTextScale_LuaFuncDef();
+  int cfunc_CMauiTextSetEllipsis(lua_State* luaContext);
+  int cfunc_CMauiTextSetEllipsisL(LuaPlus::LuaState* state);
+  CScrLuaInitForm* func_CMauiTextSetEllipsis_LuaFuncDef();
   int cfunc_LoadFont(lua_State* luaContext);
   int cfunc_LoadFontL(LuaPlus::LuaState* state);
   CScrLuaInitForm* func_LoadFont_LuaFuncDef();

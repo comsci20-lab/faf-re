@@ -951,9 +951,6 @@ namespace moho
    *
    * The depth-technique string is `MeshMaterial::mDepthTechnique`.
    */
-  bool gMeshDepthSkipsTraced = false;
-  bool gMeshDepthSkipsAlpha = false;
-
   bool MeshMaterialTraced(
     MeshMaterial& material
   )
@@ -1071,21 +1068,6 @@ namespace moho
         const fa::string depthTechnique =
           meshEffect->GetStringAnnotation(material.mShaderAnnotation, fa::string("depthTechnique"), fa::string(""));
         material.mDepthTechnique.assign_owned(depthTechnique.view());
-      }
-
-      // Added in our engine implementation (ren_RayTracedShadows): with rays on, opaque materials shadow by
-      // ray (RayScene.cpp) and the map keeps only what the scene lacks.
-      if (
-        gMeshDepthSkipsTraced && std::string_view(material.mDepthTechnique.c_str()) == "Depth" &&
-        !MeshMaterialUnderConstruction(material)
-      ) {
-        continue;
-      }
-      if (gMeshDepthSkipsAlpha) {
-        const std::string_view technique(material.mDepthTechnique.c_str());
-        if (technique == "DepthClip" || technique == "UndulatingDepthClip") {
-          continue;
-        }
       }
 
       // Only draw when a depth technique is defined for the material.

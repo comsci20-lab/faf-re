@@ -77,6 +77,24 @@ android {
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("scfaAssets"))
     // SDLActivity checks at its start that its Java half is the native half's release.
     sourceSets["main"].java.srcDir(repoRoot.resolve("dependencies/SDL3/android-project/app/src/main/java"))
+    // The map generator starts the JVM launcher installed by Android, from nativeLibraryDir.
+    packaging.jniLibs.useLegacyPackaging = true
+}
+
+// Keep the runtime out of engine/ so only a player who needs a generated map unpacks it.
+val mapJava = layout.buildDirectory.dir("mapJava/$scfaAbi")
+val ndk = androidComponents.sdkComponents.ndkDirectory
+val prepareMapJava by tasks.registering(Exec::class) {
+    val script = rootDir.resolve("map_java.py")
+    inputs.file(script)
+    inputs.property("abi", scfaAbi)
+    inputs.property("ndk", androidPin("SCFA_ANDROID_PINNED_NDK_REVISION"))
+    outputs.dir(mapJava)
+    commandLine(if (File.separator == "\\") "python" else "python3", script, scfaAbi, mapJava.get().asFile)
+}
+
+dependencies {
+    testImplementation("junit:junit:4.13.2")
 }
 
 val scfaNativeFiles = listOf("libscfa_client.so", "libdxcompiler.so", "libscfa_import.so")
@@ -99,6 +117,14 @@ val stageScfaNative by tasks.registering(Sync::class) {
     description = "Copies the engine's Android libraries into the app's native libraries."
     into(layout.buildDirectory.dir("scfaNative/$scfaAbi"))
     from(scfaNativeFiles.map { scfaBuildDir.resolve(it) })
+    dependsOn(prepareMapJava)
+    from(mapJava.map { it.file("libscfa_java.so") })
+    val triple = if (scfaAbi == "arm64-v8a") "aarch64-linux-android" else "x86_64-linux-android"
+    from(ndk.map { it.dir("toolchains/llvm/prebuilt") }) {
+        include("*/sysroot/usr/lib/$triple/libc++_shared.so")
+        eachFile { path = name }
+        includeEmptyDirs = false
+    }
     doFirst { requireBuilt(scfaNativeFiles) }
 }
 
@@ -110,6 +136,13 @@ val stageScfaAssets by tasks.registering(Sync::class) {
     doFirst { requireBuilt(scfaEngineFiles) }
 }
 
+val stageMapJava by tasks.registering(Sync::class) {
+    dependsOn(prepareMapJava)
+    from(mapJava.map { it.dir("runtime") })
+    from(ndk.map { it.file("NOTICE") }) { into("legal/android-ndk") }
+    into(layout.buildDirectory.dir("scfaAssets/map-java"))
+}
+
 tasks.named("preBuild") {
-    dependsOn(stageScfaNative, stageScfaAssets)
+    dependsOn(stageScfaNative, stageScfaAssets, stageMapJava)
 }

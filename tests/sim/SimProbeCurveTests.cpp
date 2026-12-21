@@ -1,0 +1,138 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+//
+// The probe curve's text (headless/SimProbe.h, issue #779), which the lobby stores and sends to the other players: it
+// reads back as it was written, a CPU name can't split it, a damaged or other-version text is refused, and a curve is
+// measured again on another build, CPU or CPU count, or after 30 days.
+
+#include <gtest/gtest.h>
+
+#include <thread>
+
+#include "headless/SimProbe.h"
+
+namespace
+{
+  scfa::headless::SProbeCurve Sample()
+  {
+    scfa::headless::SProbeCurve curve;
+    curve.build = scfa::headless::PROBE_Build();
+    curve.cpu = scfa::headless::PROBE_CpuModel();
+    curve.logicalCpus = static_cast<int>(std::thread::hardware_concurrency());
+    curve.unixTime = 1'800'000'000;
+    curve.seconds = 21.5;
+    curve.gcBaseMs = 3.25;
+    curve.gcMsPerByte = 1.5e-7;
+    curve.steps = {
+      {12, 0.80, 0.78, 1.1},
+      {500, 6.38, 6.2, 8.0},
+      {1500, 10.63, 10.5, 13.0},
+      {3000, 20.92, 20.7, 25.0},
+      {5000, 44.88, 44.0, 51.0},
+      {8000, 58.24, 57.9, 66.0},
+    };
+    return curve;
+  }
+} // namespace
+
+TEST(
+  SimProbeCurve,
+  ReadsBackAsWritten
+)
+{
+  const scfa::headless::SProbeCurve curve = Sample();
+  scfa::headless::SProbeCurve back;
+  ASSERT_TRUE(scfa::headless::PROBE_ParseCurve(scfa::headless::PROBE_FormatCurve(curve), back));
+  EXPECT_EQ(back.build, curve.build);
+  EXPECT_EQ(back.cpu, curve.cpu);
+  EXPECT_EQ(back.logicalCpus, curve.logicalCpus);
+  EXPECT_EQ(back.unixTime, curve.unixTime);
+  EXPECT_NEAR(back.seconds, curve.seconds, 1e-9);
+  EXPECT_NEAR(back.gcBaseMs, curve.gcBaseMs, 1e-9);
+  EXPECT_NEAR(back.gcMsPerByte, curve.gcMsPerByte, 1e-12);
+  ASSERT_EQ(back.steps.size(), curve.steps.size());
+  for (std::size_t i = 0; i < curve.steps.size(); ++i) {
+    EXPECT_EQ(back.steps[i].units, curve.steps[i].units);
+    EXPECT_NEAR(back.steps[i].meanMs, curve.steps[i].meanMs, 1e-4);
+    EXPECT_NEAR(back.steps[i].medianMs, curve.steps[i].medianMs, 1e-4);
+    EXPECT_NEAR(back.steps[i].p99Ms, curve.steps[i].p99Ms, 1e-4);
+  }
+}
+
+TEST(
+  SimProbeCurve,
+  CpuNameCannotSplitIt
+)
+{
+  scfa::headless::SProbeCurve curve = Sample();
+  curve.cpu = "Odd|CPU;name:x";
+  scfa::headless::SProbeCurve back;
+  ASSERT_TRUE(scfa::headless::PROBE_ParseCurve(scfa::headless::PROBE_FormatCurve(curve), back));
+  EXPECT_EQ(back.cpu, "Odd CPU name x");
+  EXPECT_EQ(back.steps.size(), curve.steps.size());
+}
+
+TEST(
+  SimProbeCurve,
+  RefusesDamagedText
+)
+{
+  const std::string text = scfa::headless::PROBE_FormatCurve(Sample());
+  scfa::headless::SProbeCurve back;
+  EXPECT_FALSE(scfa::headless::PROBE_ParseCurve("", back));
+  EXPECT_FALSE(scfa::headless::PROBE_ParseCurve("2" + text.substr(1), back)); // another version
+  EXPECT_FALSE(scfa::headless::PROBE_ParseCurve(text.substr(0, text.size() / 2), back));
+  EXPECT_FALSE(scfa::headless::PROBE_ParseCurve(text + ";7", back));
+  EXPECT_FALSE(scfa::headless::PROBE_ParseCurve(text + "x", back));
+  // One step is no curve.
+  scfa::headless::SProbeCurve single = Sample();
+  single.steps.resize(1);
+  EXPECT_FALSE(scfa::headless::PROBE_ParseCurve(scfa::headless::PROBE_FormatCurve(single), back));
+}
+
+TEST(
+  SimProbeCurve,
+  RefusesCurvesAnotherPlayerCouldSend
+)
+{
+  const std::string head = "1|b|c|8|1800000000|20.00|3.0|1.0e-07|";
+  scfa::headless::SProbeCurve back;
+  ASSERT_TRUE(scfa::headless::PROBE_ParseCurve(head + "2:0.5:0.5:1;500:7:7:9", back));
+  EXPECT_FALSE(scfa::headless::PROBE_ParseCurve(head + "2:0.5:0.5:1;500:nan:7:9", back));
+  EXPECT_FALSE(scfa::headless::PROBE_ParseCurve(head + "2:0.5:0.5:1;500:inf:7:9", back));
+  EXPECT_FALSE(scfa::headless::PROBE_ParseCurve(head + "2:0.5:0.5:1;1e300:7:7:9", back));
+  EXPECT_FALSE(scfa::headless::PROBE_ParseCurve(head + "2:0.5:0.5:1;500:-7:7:9", back));
+  EXPECT_FALSE(
+    scfa::headless::PROBE_ParseCurve("1|b|c|1e300|1800000000|20.00|3.0|1.0e-07|2:0.5:0.5:1;500:7:7:9", back)
+  );
+  // The steps' units must rise: the predictor interpolates between them.
+  EXPECT_FALSE(scfa::headless::PROBE_ParseCurve(head + "2:0.5:0.5:1;500:7:7:9;500:8:8:9", back));
+  EXPECT_FALSE(scfa::headless::PROBE_ParseCurve(head + "2:0.5:0.5:1;500:7:7:9;300:8:8:9", back));
+  std::string many = head + "0:0.5:0.5:1";
+  for (int i = 1; i <= 40; ++i) {
+    many += ";" + std::to_string(i * 100) + ":7:7:9";
+  }
+  EXPECT_FALSE(scfa::headless::PROBE_ParseCurve(many, back));
+  EXPECT_FALSE(scfa::headless::PROBE_ParseCurve(head + std::string(5000, '1'), back));
+}
+
+TEST(
+  SimProbeCurve,
+  StaleOnAnotherBuildCpuOrAge
+)
+{
+  const scfa::headless::SProbeCurve curve = Sample();
+  const std::int64_t day = 24 * 3600;
+  EXPECT_FALSE(scfa::headless::PROBE_CurveStale(curve, curve.unixTime + 29 * day));
+  EXPECT_TRUE(scfa::headless::PROBE_CurveStale(curve, curve.unixTime + 31 * day));
+  EXPECT_TRUE(scfa::headless::PROBE_CurveStale(curve, curve.unixTime - day)); // the clock went back
+  scfa::headless::SProbeCurve other = curve;
+  other.build = "0000000 x64";
+  EXPECT_TRUE(scfa::headless::PROBE_CurveStale(other, curve.unixTime));
+  other = curve;
+  other.cpu = "Another CPU";
+  EXPECT_TRUE(scfa::headless::PROBE_CurveStale(other, curve.unixTime));
+  other = curve;
+  other.logicalCpus = curve.logicalCpus + 2;
+  EXPECT_TRUE(scfa::headless::PROBE_CurveStale(other, curve.unixTime));
+}

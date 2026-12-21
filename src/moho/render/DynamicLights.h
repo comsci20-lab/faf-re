@@ -34,6 +34,7 @@ namespace scfa::gal
   class Device;
   class GpuBuffer;
   class GpuProgram;
+  class RenderTarget;
 } // namespace scfa::gal
 
 namespace moho
@@ -57,8 +58,17 @@ namespace moho
     /**
      * Lights the bound colour target over the view at (`x`, `y`), `width` by `height`, from the bound depth. Call it
      * with the world view's viewport set, after the opaque meshes (and ambient occlusion), before effects and water.
+     * With `frameCopy` (a copy of the frame so far, the size of the head) the light fills only the room left up to
+     * white above each pixel; without it the target's colour is multiplied by (1 + light).
      */
-    void Render(const GeomCamera3& camera, int x, int y, int width, int height);
+    void Render(
+      const GeomCamera3& camera,
+      int x,
+      int y,
+      int width,
+      int height,
+      scfa::gal::RenderTarget* frameCopy = nullptr
+    );
 
     /** One of this frame's lights: aged, moved and faded, colour times strength. */
     struct LitLight
@@ -115,6 +125,7 @@ namespace moho
     bool mSupported = false;
     std::shared_ptr<scfa::gal::GpuProgram> mCompute;
     std::shared_ptr<scfa::gal::GpuProgram> mComposite;
+    std::shared_ptr<scfa::gal::GpuProgram> mOver; // over a copy of the frame
     std::shared_ptr<scfa::gal::GpuBuffer> mTerms;
     std::uint32_t mTermCapacity = 0U;
     std::vector<Light> mLights;

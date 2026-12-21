@@ -1,0 +1,98 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Added in our engine implementation: the list of interface images ui_TexturePrefetch keeps between games
+// (moho/render/textures/UiTexturePrefetch.h).
+
+#include <gtest/gtest.h>
+
+#include <cstddef>
+#include <string>
+#include <vector>
+
+#include "moho/render/textures/UiTexturePrefetch.h"
+
+namespace
+{
+  namespace prefetch = moho::ui_texture_prefetch;
+
+  TEST(
+    UiTexturePrefetch,
+    ReadsItsOwnLinesInOrderAndSkipsOthers
+  )
+  {
+    const prefetch::ImageList list = prefetch::ParseList(
+      "2 /textures/ui/b.dds\r\n"
+      "0 /textures/ui/a.dds\n"
+      "x /textures/ui/c.dds\n"          // not a count
+      "1 textures/ui/d.dds\n"           // not a mounted path
+      " /textures/ui/e.dds\n"           // no count
+      "12345 /textures/ui/f.dds\n"      // a count no list writes
+      "4 /textures/ui/g.dds\n"          // as old as kKeepGames
+      "1 /textures/ui/with space.dds\n" // spaces after the first belong to the path
+      "1 /textures/ui/a.dds\n"          // a path already read
+      "3 /textures/ui/h.dds"            // no line end at the end of the file
+    );
+    const prefetch::ImageList expected = {
+      {"/textures/ui/b.dds", 2},
+      {"/textures/ui/a.dds", 0},
+      {"/textures/ui/with space.dds", 1},
+      {"/textures/ui/h.dds", 3},
+    };
+    EXPECT_EQ(list, expected);
+  }
+
+  TEST(
+    UiTexturePrefetch,
+    PutsThisGamesImagesFirstInTheOrderItLoadedThem
+  )
+  {
+    const prefetch::ImageList previous = prefetch::ParseList("0 /a.dds\n0 /b.dds\n1 /c.dds\n");
+    EXPECT_EQ(
+      prefetch::NextList(previous, {"/z.dds", "/b.dds"}, prefetch::kListLimit),
+      "0 /z.dds\n0 /b.dds\n1 /a.dds\n2 /c.dds\n"
+    );
+  }
+
+  TEST(
+    UiTexturePrefetch,
+    KeepsAnImageForKeepGamesWithoutIt
+  )
+  {
+    std::string text = prefetch::NextList({}, {"/a.dds", "/b.dds"}, prefetch::kListLimit);
+    EXPECT_EQ(text, "0 /a.dds\n0 /b.dds\n");
+    // Each game without /b.dds makes it a game older, until kKeepGames games have passed.
+    for (int game = 1; game < prefetch::kKeepGames; ++game) {
+      text = prefetch::NextList(prefetch::ParseList(text), {"/a.dds"}, prefetch::kListLimit);
+      EXPECT_EQ(text, "0 /a.dds\n" + std::to_string(game) + " /b.dds\n") << "game " << game;
+    }
+    text = prefetch::NextList(prefetch::ParseList(text), {"/a.dds"}, prefetch::kListLimit);
+    EXPECT_EQ(text, "0 /a.dds\n");
+    // Loaded again, it is new again.
+    text = prefetch::NextList(prefetch::ParseList("2 /b.dds\n"), {"/b.dds"}, prefetch::kListLimit);
+    EXPECT_EQ(text, "0 /b.dds\n");
+  }
+
+  TEST(
+    UiTexturePrefetch,
+    ReadsAtMostTheLimit
+  )
+  {
+    std::string text;
+    for (std::size_t index = 0U; index < prefetch::kListLimit + 5U; ++index) {
+      text += "0 /" + std::to_string(index) + ".dds\n";
+    }
+    const prefetch::ImageList list = prefetch::ParseList(text);
+    ASSERT_EQ(list.size(), prefetch::kListLimit);
+    EXPECT_EQ(list.back().first, "/" + std::to_string(prefetch::kListLimit - 1U) + ".dds");
+  }
+
+  TEST(
+    UiTexturePrefetch,
+    DropsTheOldestPastTheLimit
+  )
+  {
+    const prefetch::ImageList previous = prefetch::ParseList("2 /b.dds\n0 /a.dds\n1 /c.dds\n");
+    // /d.dds new at 0, then /a.dds 1, /c.dds 2, /b.dds 3 (youngest first): a limit of 3 drops /b.dds.
+    EXPECT_EQ(prefetch::NextList(previous, {"/d.dds"}, 3U), "0 /d.dds\n1 /a.dds\n2 /c.dds\n");
+  }
+} // namespace

@@ -6,6 +6,10 @@ local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local Bitmap = import('/lua/maui/bitmap.lua').Bitmap
 local Group = import('/lua/maui/group.lua').Group
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
+local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
+local T = Lang.T
+local N = Lang.N
+local Mark = Lang.Mark
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
@@ -22,7 +26,7 @@ FeaturedMods = {
 }
 
 -- Featured mods with their own page, not picked in Create game.
-local kOtherMods = { coop = 'Co-op', tutorials = 'Tutorials' }
+local kOtherMods = { coop = Mark('Co-op'), tutorials = Mark('Tutorials') }
 
 -- Reuse only the server snapshot. The list's order, selection, joinability and non-FAF
 -- lobbies are local to each refresh. Older engines always return a fresh list.
@@ -51,7 +55,7 @@ function ModName(id)
             return mod.name
         end
     end
-    return kOtherMods[id] or id or ''
+    return kOtherMods[id] and T(kOtherMods[id]) or id or ''
 end
 
 -- Whether the game can play on a featured mod: the one loaded, or one whose game files are on this computer (the game
@@ -62,7 +66,7 @@ function ModFiles(id, status)
         return true
     end
     if not rawget(_G, 'FafOnline_FeaturedModFiles') then
-        return false, 'this build can\'t switch featured mod'
+        return false, T("this build can't switch featured mod")
     end
     local cached = modFilesCache[id]
     if not cached or GetSystemTimeSeconds() - cached.at > 10 then
@@ -79,7 +83,7 @@ function ModShort(id)
             return mod.short
         end
     end
-    return kOtherMods[id] or id or ''
+    return kOtherMods[id] and T(kOtherMods[id]) or id or ''
 end
 
 function RatingText(game)
@@ -110,12 +114,12 @@ end
 function TeamName(team)
     local number = tonumber(team) or 0
     if number < 0 then
-        return 'Observers'
+        return T('Observers')
     end
     if number <= 1 then
-        return 'No team'
+        return T('No team')
     end
-    return 'Team ' .. (number - 1)
+    return T('Team %d', number - 1)
 end
 
 --- Each team's players with ratings, their sums and the game's average (nil without ratings). Observers come last and
@@ -199,35 +203,39 @@ function OpenFor(game)
     if not seconds then
         return ''
     elseif seconds < 60 then
-        return math.floor(seconds) .. ' s'
+        return T('%d s', math.floor(seconds))
     elseif seconds < 3600 then
-        return math.floor(seconds / 60) .. ' min'
+        return T('%d min', math.floor(seconds / 60))
     end
-    return string.format('%d h %02d', math.floor(seconds / 3600), math.mod(math.floor(seconds / 60), 60))
+    return T('%d h %02d', math.floor(seconds / 3600), math.mod(math.floor(seconds / 60), 60))
 end
 
---- Why this build can't play a game right now, or nil.
-function WhyNotJoinable(game, status)
+--- Why this build can't play a game right now, or nil. `asObserver`: a full game takes an observer still (FAF's
+--- lobby seats a joiner as one when no slot is free); a game on our servers has no FAF lobby room to observe from.
+function WhyNotJoinable(game, status, asObserver)
+    if asObserver and game.source == 'server' then
+        return T('Joining as an observer is for FAF lobby games.')
+    end
     if game.source == 'server' then
         if game.joinable then
             return nil
         end
-        return game.why ~= '' and game.why or 'This game can\'t be joined from here.'
+        return game.why ~= '' and game.why or T("This game can't be joined from here.")
     end
     if game.state ~= 'open' then
-        return 'The game has started.'
+        return T('The game has started.')
     end
     if status.loadedMod == '' then
-        return 'This game was not started on FAF\'s game files (/init init_faf.lua).'
+        return T("This game was not started on FAF's game files (/init init_faf.lua).")
     end
     if game.featuredMod ~= '' and game.featuredMod ~= status.loadedMod then
         local ready, why = ModFiles(game.featuredMod, status)
         if not ready then
-            return 'It runs ' .. ModName(game.featuredMod) .. ': ' .. tostring(why) .. '.'
+            return T('It runs %s: %s.', ModName(game.featuredMod), tostring(why))
         end
     end
-    if Seats(game) >= game.maxPlayers and game.maxPlayers > 0 then
-        return 'The game is full.'
+    if not asObserver and Seats(game) >= game.maxPlayers and game.maxPlayers > 0 then
+        return T('The game is full.')
     end
     return nil
 end
@@ -303,9 +311,9 @@ end
 --- How a game runs: on our server (client-server) or between the players (P2P, every FAF game).
 function NetworkKind(game)
     if game.source == 'server' then
-        return 'SERVER', 'server', C.accent, 'Server game'
+        return 'SERVER', 'server', C.accent, T('Server game')
     end
-    return 'P2P', 'p2p', C.subtle, 'P2P game'
+    return 'P2P', 'p2p', C.subtle, T('P2P game')
 end
 
 function GameTags(game, status)
@@ -314,20 +322,20 @@ function GameTags(game, status)
         table.insert(tags, { ModShort(game.featuredMod), C.violet })
     end
     if game.state ~= 'open' then
-        table.insert(tags, { 'Started', C.subtle })
+        table.insert(tags, { T('Started'), C.subtle })
     end
     local range = RatingText(game)
     if range then
         table.insert(tags, { range, game.enforceRating and C.warn or C.muted })
     end
     if game.simMods and game.simMods > 0 then
-        table.insert(tags, { game.simMods == 1 and '1 sim mod' or (game.simMods .. ' sim mods'), C.warn })
+        table.insert(tags, { N(game.simMods, '%d sim mod', '%d sim mods'), C.warn })
     end
     if game.password then
-        table.insert(tags, { 'Password', C.bad })
+        table.insert(tags, { T('Password'), C.bad })
     end
     if game.visibility == 'friends' then
-        table.insert(tags, { 'Friends', C.good })
+        table.insert(tags, { T('Friends'), C.good })
     end
     return tags
 end
@@ -346,7 +354,7 @@ function DetailsPanel(parent, launcher, opts)
     local panel = Theme.Panel(parent, C.panel, C.line)
     Theme.Brackets(panel, C.accent)
     if not low then
-        local caption = Theme.Caption(panel, 'Game details', C.accent)
+        local caption = Theme.Caption(panel, T('Game details'), C.accent)
         LayoutHelpers.AtLeftTopIn(caption, panel, 18, 16)
     end
     local sourceTag = Theme.Tag(panel, 'FAF', C.subtle)
@@ -388,7 +396,7 @@ function DetailsPanel(parent, launcher, opts)
     mapLine.Top:Set(low and function() return frame.Top() + Scale(3) end or function() return frame.Bottom() + Scale(6) end)
 
     -- The share of the rating each team brings, as one bar.
-    local balanceCaption = Theme.Caption(content, 'Share of team rating')
+    local balanceCaption = Theme.Caption(content, T('Share of team rating'))
     balanceCaption.Left:Set(content.Left)
     balanceCaption.Top:Set(function() return mapLine.Bottom() + Scale(14) end)
     local teamCount = Theme.Text(content, '', 11, C.subtle)
@@ -469,10 +477,10 @@ function DetailsPanel(parent, launcher, opts)
         roster:ScrollWheel(event)
     end)
 
-    local empty = Theme.Text(panel, opts.hint or 'Pick a game to see its players.', 13, C.subtle)
+    local empty = Theme.Text(panel, opts.hint or T('Pick a game to see its players.'), 13, C.subtle)
     LayoutHelpers.AtCenterIn(empty, panel)
 
-    local join = Theme.Button(panel, 'Join game', function()
+    local join = Theme.Button(panel, T('Join game'), function()
         if opts.onJoin then
             opts.onJoin()
         else
@@ -480,9 +488,21 @@ function DetailsPanel(parent, launcher, opts)
         end
     end, 'primary', { height = low and 36 or 44 })
     join.Left:Set(function() return panel.Left() + Scale(edge) end)
-    join.Right:Set(function() return panel.Right() - Scale(edge) end)
     join.Width:Set(function() return join.Right() - join.Left() end)
     LayoutHelpers.AtBottomIn(join, panel, low and 26 or 40)
+    -- Issue #753: into the lobby as an observer, a full one too (custom games only; co-op passes its own onJoin).
+    local observe = nil
+    if not opts.onJoin then
+        observe = Theme.Button(panel, T('Observe'), function()
+            launcher:JoinSelected(true)
+        end, 'secondary', { height = low and 36 or 44, width = low and 104 or 124, icon = not low and 'eye' or nil })
+        observe.Right:Set(function() return panel.Right() - Scale(edge) end)
+        LayoutHelpers.AtBottomIn(observe, panel, low and 26 or 40)
+        join.Right:Set(function() return observe.Left() - Scale(8) end)
+    else
+        join.Right:Set(function() return panel.Right() - Scale(edge) end)
+    end
+    panel.observe = observe
     local note = Theme.Cell(panel, 12, C.subtle)
     note.Left:Set(join.Left)
     note.Right:Set(join.Right)
@@ -525,8 +545,11 @@ function DetailsPanel(parent, launcher, opts)
         Theme.SetVisible(empty, not hasGame)
         if not hasGame then
             join:SetEnabled(false)
+            if observe then
+                observe:SetEnabled(false)
+            end
             -- `gone`: why the game that was chosen isn't there any more.
-            Theme.SetText(empty, gone or opts.hint or 'Pick a game to see its players.')
+            Theme.SetText(empty, gone or opts.hint or T('Pick a game to see its players.'))
             Theme.SetText(note, Theme.Clicks('Double-click a game to join it directly.'))
             Theme.SetColor(note, C.subtle)
             return
@@ -536,11 +559,12 @@ function DetailsPanel(parent, launcher, opts)
         Theme.SetText(title, game.title)
         local metaText
         if game.source == 'server' then
-            metaText = (game.state == 'open' and 'Waiting for players' or 'In game') .. ' on ' .. (game.host or '')
+            metaText = game.state == 'open' and T('Waiting for players on %s', game.host or '') or
+                T('In game on %s', game.host or '')
         else
-            metaText = ModName(game.featuredMod) .. ' - hosted by ' .. (game.host or '')
+            metaText = T('%s - hosted by %s', ModName(game.featuredMod), game.host or '')
             if RatingText(game) then
-                metaText = metaText .. ' - rating ' .. RatingText(game)
+                metaText = T('%s - rating %s', metaText, RatingText(game))
             end
         end
         Theme.SetText(meta, metaText)
@@ -548,10 +572,10 @@ function DetailsPanel(parent, launcher, opts)
         local scenario = LocalScenario(game.map)
         local mapText = MapName(game.map)
         if scenario and scenario.size then
-            mapText = mapText .. string.format('  -  %d x %d km', math.floor(scenario.size[1] / 51.2 + 0.5),
+            mapText = mapText .. T('  -  %d x %d km', math.floor(scenario.size[1] / 51.2 + 0.5),
                 math.floor(scenario.size[2] / 51.2 + 0.5))
         elseif not scenario then
-            mapText = mapText .. '  -  not on this computer'
+            mapText = mapText .. '  -  ' .. T('not on this computer')
         end
         Theme.SetText(mapLine, mapText)
 
@@ -573,7 +597,7 @@ function DetailsPanel(parent, launcher, opts)
         Theme.SetVisible(teamCount, showBar and not low)
         Theme.SetVisible(bar, showBar)
         if showBar then
-            Theme.SetText(teamCount, table.getn(rated) .. ' teams')
+            Theme.SetText(teamCount, N(table.getn(rated), '%d team', '%d teams'))
             local x = 0
             local width = bar.Width()
             for i, loopSegment in segments do
@@ -600,21 +624,21 @@ function DetailsPanel(parent, launcher, opts)
         -- Rows: a header per team, then its players; open seats at the end.
         local lines = {}
         if game.source == 'server' then
-            table.insert(lines, { 'Seats taken', string.format('%d of %d', game.players, game.maxPlayers), C.text })
+            table.insert(lines, { T('Seats taken'), T('%d of %d', game.players, game.maxPlayers), C.text })
             -- The download each player needs (the server's MatchRules.MinConnectionKBps), so a player can tell
             -- before joining whether their connection will keep up.
             if (game.minConnectionKBps or 0) > 0 then
-                table.insert(lines, { 'Connection needed',
-                    string.format('%.1f Mbit/s down', game.minConnectionKBps * 8 / 1000), C.text })
+                table.insert(lines, { T('Connection needed'),
+                    T('%.1f Mbit/s down', game.minConnectionKBps * 8 / 1000), C.text })
             end
-            table.insert(lines, { 'Server', game.host or '', C.muted })
+            table.insert(lines, { T('Server'), game.host or '', C.muted })
         else
             for _, team in teams do
                 local number = tonumber(team.team) or 0
                 local color = number > 1 and Theme.TeamColors[math.mod(number - 2, 8) + 1] or C.muted
                 local average = team.rated > 0 and math.floor(team.total / team.rated + 0.5) or nil
-                table.insert(lines, { string.upper(TeamName(team.team)),
-                    average and ('avg ' .. average .. '  total ' .. math.floor(team.total + 0.5)) or '', color, true })
+                table.insert(lines, { Theme.Upper(TeamName(team.team)),
+                    average and T('avg %d  total %d', average, math.floor(team.total + 0.5)) or '', color, true })
                 for _, player in team.players do
                     table.insert(lines, { player.login .. (player.clan and player.clan ~= '' and (' [' .. player.clan .. ']') or ''),
                         player.rating and tostring(math.floor(player.rating + 0.5)) or '', C.text,
@@ -623,13 +647,14 @@ function DetailsPanel(parent, launcher, opts)
             end
             local open = math.max(0, game.maxPlayers - Seats(game))
             if open > 0 then
-                table.insert(lines, { open == 1 and '1 open slot' or (open .. ' open slots'), '', C.subtle })
+                table.insert(lines, { N(open, '%d open slot', '%d open slots'), '', C.subtle })
             end
             local mods = SimMods(game)
             if table.getn(mods) > 0 then
-                table.insert(lines, { 'SIM MODS', tostring(table.getn(mods)), C.warn, true })
+                table.insert(lines, { Theme.Upper(T('Sim mods')), tostring(table.getn(mods)), C.warn, true })
                 for _, mod in mods do
-                    table.insert(lines, { mod.name, mod.missing and 'not installed' or '', mod.missing and C.warn or C.text, icon = mod.icon })
+                    table.insert(lines, { mod.name, mod.missing and T('not installed') or '', mod.missing and C.warn or C.text,
+                        icon = mod.icon })
                 end
             end
         end
@@ -644,9 +669,15 @@ function DetailsPanel(parent, launcher, opts)
         local why = WhyNotJoinable(game, status)
         local busy = status.match == 'preparing' or (status.match == 'running' and not launcher.hosted)
         join:SetEnabled(why == nil and not busy)
-        Theme.SetText(note, why or (busy and 'A game is starting.' or Theme.Clicks(opts.joinHint or
-            'Or double-click its card.')))
-        Theme.SetColor(note, why and C.warn or C.subtle)
+        local whyNotObserve = observe and WhyNotJoinable(game, status, true)
+        if observe then
+            observe:SetEnabled(whyNotObserve == nil and not busy)
+        end
+        -- A full game still takes an observer: the note says so in place of "full".
+        local hint = observe and why and not whyNotObserve and T('Full: Observe joins its observers.')
+        Theme.SetText(note, hint or why or (busy and T('A game is starting.') or
+            (opts.joinHint and Theme.Clicks(opts.joinHint) or Theme.Clicks('Or double-click its card.'))))
+        Theme.SetColor(note, (why and not hint) and C.warn or C.subtle)
     end
 
     function roster:Paint(fromScroller)
@@ -826,16 +857,16 @@ function HoverCard(parent, launcher)
         At(facts, 0, Scale(22))
         facts.Right:Set(function() return content.Left() + inner end)
         local lobbyAge = OpenFor(game)
-        facts:SetText(MapName(game.map) .. '  -  hosted by ' .. (game.host or '') ..
-            ((game.state == 'open' and lobbyAge ~= '') and ('  -  open for ' .. lobbyAge) or ''))
+        facts:SetText(MapName(game.map) .. '  -  ' .. T('hosted by %s', game.host or '') ..
+            ((game.state == 'open' and lobbyAge ~= '') and ('  -  ' .. T('open for %s', lobbyAge)) or ''))
         y = Scale(46)
         if game.password or game.visibility == 'friends' then
             local tags = {}
             if game.password then
-                table.insert(tags, { 'Password', C.bad })
+                table.insert(tags, { T('Password'), C.bad })
             end
             if game.visibility == 'friends' then
-                table.insert(tags, { 'Friends', C.good })
+                table.insert(tags, { T('Friends'), C.good })
             end
             local row = TagRow(content, 2)
             At(row, 0, y)
@@ -880,7 +911,7 @@ function HoverCard(parent, launcher)
             At(head, x, top)
             local figures = Theme.Text(content, '', 11, C.subtle)
             if team.rated > 0 then
-                figures:SetText(string.format('Avg %d  -  Total %d', math.floor(team.total / team.rated + 0.5),
+                figures:SetText(T('Avg %d  -  Total %d', math.floor(team.total / team.rated + 0.5),
                     math.floor(team.total + 0.5)))
             end
             figures.Right:Set(function() return content.Left() + x + columnWidth end)
@@ -923,7 +954,7 @@ function HoverCard(parent, launcher)
             if right then
                 bottom = math.max(bottom, TeamColumn(right, columnWidth + gap, y))
                 if table.getn(teams) == 2 and not IsObservers(right.team) then
-                    local versus = Theme.Text(content, 'VS', 13, C.subtle, true)
+                    local versus = Theme.Text(content, T('VS'), 13, C.subtle, true)
                     versus.Left:Set(function()
                         return content.Left() + columnWidth + math.floor((gap - versus.Width()) / 2)
                     end)
@@ -937,7 +968,7 @@ function HoverCard(parent, launcher)
 
         local open = math.max(0, (game.maxPlayers or 0) - Seats(game))
         if open > 0 then
-            local note = Theme.Text(content, open == 1 and '1 open slot' or (open .. ' open slots'), 12, C.subtle)
+            local note = Theme.Text(content, N(open, '%d open slot', '%d open slots'), 12, C.subtle)
             At(note, 0, y)
             y = y + Scale(20)
         end
@@ -951,11 +982,10 @@ function HoverCard(parent, launcher)
                     missing = missing + 1
                 end
             end
-            local head = Theme.Caption(content, table.getn(mods) == 1 and '1 sim mod' or
-                (table.getn(mods) .. ' sim mods'), C.warn)
+            local head = Theme.Caption(content, N(table.getn(mods), '%d sim mod', '%d sim mods'), C.warn)
             At(head, 0, y)
             if missing > 0 then
-                local note = Theme.Text(content, missing .. ' not on this computer', 11, C.warn)
+                local note = Theme.Text(content, T('%d not on this computer', missing), 11, C.warn)
                 note.Right:Set(function() return content.Left() + inner end)
                 note.Top:Set(head.Top)
             end
@@ -983,7 +1013,7 @@ function HoverCard(parent, launcher)
                 end
             end
             if table.getn(mods) > named then
-                local more = Theme.Text(content, '+ ' .. (table.getn(mods) - named) .. ' more', 12, C.subtle)
+                local more = Theme.Text(content, T('+ %d more', table.getn(mods) - named), 12, C.subtle)
                 At(more, 0, y)
                 y = y + Scale(20)
             end

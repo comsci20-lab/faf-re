@@ -2099,6 +2099,85 @@ namespace
     EXPECT_FALSE(SCFA_LaunchOptionOn(std::string("garbage ") + key + " On garbage", key));
   }
 
+  // Added in our engine implementation (#712): a launch names the sim fixes its game plays with
+  // (Options.ScfaSimFixes); a session with that record plays with exactly those, whatever its game version.
+  void TestSimFixRecord()
+  {
+    const auto bit = [](const EScfaSimFix fix) {
+      return 1u << static_cast<std::uint32_t>(fix);
+    };
+    EXPECT_EQ(SCFA_SimFixNames(0u), "");
+    EXPECT_EQ(
+      SCFA_SimFixNames(bit(EScfaSimFix::AimLeadOncePerTick) | bit(EScfaSimFix::InstantAssist)),
+      "AimLeadOncePerTick,InstantAssist"
+    );
+    std::string unknown;
+    EXPECT_EQ(
+      SCFA_ParseSimFixNames(" AimLeadOncePerTick , InstantAssist", unknown),
+      bit(EScfaSimFix::AimLeadOncePerTick) | bit(EScfaSimFix::InstantAssist)
+    );
+    EXPECT_EQ(unknown, "");
+    EXPECT_EQ(SCFA_ParseSimFixNames("ShieldRepair,FutureFix,,Bogus", unknown), bit(EScfaSimFix::ShieldRepair));
+    EXPECT_EQ(unknown, "FutureFix,Bogus");
+
+    const SScfaSessionState saved = SCFA_SaveSessionState();
+    LuaPlus::LuaState& state = TestLuaState();
+    const auto scenarioText = [&state](const auto& set) {
+      LuaPlus::LuaObject scenario;
+      scenario.AssignNewTable(&state, 0, 0);
+      LuaPlus::LuaObject options;
+      options.AssignNewTable(&state, 0, 0);
+      options.SetString("Victory", "demoralization");
+      set(options);
+      scenario.SetObject("Options", options);
+      const fa::string text = SCR_ToString(scenario);
+      return std::string(text.c_str(), text.size());
+    };
+
+    // A replay without the record takes its fixes from its recorded version; with it, from the record alone.
+    SCFA_SetReplayGameVersion(3836);
+    SCFA_BeginSession(true, scenarioText([](auto&) {}));
+    EXPECT_EQ(
+      gScfaSessionSimFixes, bit(EScfaSimFix::AimLeadOncePerTick) | bit(EScfaSimFix::TargetPointCollisionCentre)
+    );
+    SCFA_BeginSession(true, scenarioText([](auto& o) {
+      o.SetString(kScfaSimFixesOption, "ShieldRepair");
+    }));
+    EXPECT_EQ(gScfaSessionSimFixes, bit(EScfaSimFix::ShieldRepair));
+    SCFA_SetReplayGameVersion(3841);
+    SCFA_BeginSession(true, scenarioText([](auto& o) {
+      o.SetString(kScfaSimFixesOption, "");
+    }));
+    EXPECT_EQ(gScfaSessionSimFixes, 0u);
+
+    // A new game records what it plays with: its version's fixes and its options' own; a session that loads that
+    // launch again (a save, a rejoin) plays with the record, whatever this client's version is by then.
+    CON_Execute("sim_FafGameVersion 3840");
+    std::string recorded;
+    const std::string launch = scenarioText([&recorded](auto& o) {
+      o.SetString(kScfaInstantAssistOption, "On");
+      SCFA_RecordSimFixes(o);
+      recorded = o[kScfaSimFixesOption].GetString();
+    });
+    CON_Execute("sim_FafGameVersion 0");
+    EXPECT_EQ(
+      recorded,
+      "AimLeadOncePerTick,TargetPointCollisionCentre,ProjectileImpactBelowZero,RefuelUndockAboveMaxHealth,ShieldRepair,"
+      "InstantAssist"
+    );
+    SCFA_BeginSession(false, launch);
+    EXPECT_EQ(SCFA_SimFixNames(gScfaSessionSimFixes), recorded);
+
+    // A switch still forces its fix over the record, as it does over the version.
+    CON_Execute("sim_FixShieldRepair 0");
+    SCFA_BeginSession(false, launch);
+    CON_Execute("sim_FixShieldRepair -1");
+    EXPECT_EQ(gScfaSessionSimFixes & bit(EScfaSimFix::ShieldRepair), 0u);
+    EXPECT_NE(gScfaSessionSimFixes & bit(EScfaSimFix::InstantAssist), 0u);
+
+    SCFA_RestoreSessionState(saved);
+  }
+
   void TestLuaCompiledChunksRefused()
   {
     LuaPlus::LuaState& state = TestLuaState();
@@ -2333,6 +2412,13 @@ TEST(
 )
 {
   TestInstantAssistLaunchOption();
+}
+TEST(
+  Existing_NetRobustness,
+  SimFixRecord
+)
+{
+  TestSimFixRecord();
 }
 TEST(
   Existing_NetRobustness,

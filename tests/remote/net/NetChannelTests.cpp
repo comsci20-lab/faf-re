@@ -606,6 +606,72 @@ namespace
     EXPECT_EQ(plain.a.Stats().congestionWindow, 0u);
   }
 
+  // The congestion window with a queue target: on a slow line with a deep queue and radio loss the stream keeps the
+  // line busy while the queue stays short, and the base round trip is measured again after the path's grew.
+  void TestCongestionDelayTarget()
+  {
+    LinkConfig slow;
+    slow.latencyUs = 30'000;
+    slow.loss = 0.01;
+    slow.uplinkBytesPerMs = 150.0;
+    slow.uplinkQueueUs = 1'000'000;
+    const Bytes big(4'000'000, 0x3C);
+    const std::uint64_t lineMs = static_cast<std::uint64_t>(static_cast<double>(big.size()) / slow.uplinkBytesPerMs);
+    struct Result
+    {
+      bool arrived = false;
+      std::uint64_t ms = 0;
+      double meanQueueMs = 0.0;
+      ChannelStats stats;
+    };
+    const auto run = [&](const ChannelConfig& config, const std::uint64_t raiseLatencyAtMs) {
+      Pair pair(config, slow, 95);
+      Result r;
+      EXPECT_TRUE(pair.a.SendReliable(big.data(), big.size()));
+      Bytes got;
+      double queueSum = 0.0;
+      while (r.ms < 120'000 && !r.arrived) {
+        if (raiseLatencyAtMs != 0 && r.ms == raiseLatencyAtMs) {
+          pair.link.latencyUs = 100'000;
+        }
+        pair.Step();
+        queueSum += pair.uplinkFreeAt > pair.now ? static_cast<double>(pair.uplinkFreeAt - pair.now) / 1000.0 : 0.0;
+        ++r.ms;
+        r.arrived = pair.b.TakeReliable(got);
+      }
+      r.arrived = r.arrived && got == big;
+      r.meanQueueMs = queueSum / static_cast<double>(r.ms);
+      r.stats = pair.a.Stats();
+      return r;
+    };
+    ChannelConfig bounded;
+    bounded.congestionControl = true;
+    bounded.congestionDelayTargetUs = 50'000;
+    const Result open = run(ChannelConfig{}, 0);
+    const Result target = run(bounded, 0);
+    std::printf(
+      "  no window: %llu ms, queue %.0f ms; queue target: %llu ms, queue %.0f ms, base %.1f ms, %llu drains\n",
+      static_cast<unsigned long long>(open.ms),
+      open.meanQueueMs,
+      static_cast<unsigned long long>(target.ms),
+      target.meanQueueMs,
+      static_cast<double>(target.stats.rttBaseUs) / 1000.0,
+      static_cast<unsigned long long>(target.stats.congestionDrains)
+    );
+    EXPECT_TRUE(open.arrived && target.arrived);
+    // Without a window the queue stays near full; with the target it stays short and the line still carries it all.
+    EXPECT_TRUE(open.meanQueueMs > 500.0) << open.meanQueueMs;
+    EXPECT_TRUE(target.meanQueueMs < 200.0) << target.meanQueueMs;
+    EXPECT_TRUE(target.ms < lineMs * 3 / 2) << target.ms << " ms against " << lineMs;
+    EXPECT_TRUE(target.stats.rttBaseUs >= 60'000 && target.stats.rttBaseUs < 90'000) << target.stats.rttBaseUs;
+    // The path's round trip grows from 60 to 200 ms: a drain finds the new base, so the target doesn't keep cutting.
+    const Result moved = run(bounded, 3'000);
+    EXPECT_TRUE(moved.arrived);
+    EXPECT_TRUE(moved.stats.congestionDrains > 0u);
+    EXPECT_TRUE(moved.stats.rttBaseUs >= 200'000 && moved.stats.rttBaseUs < 260'000) << moved.stats.rttBaseUs;
+    EXPECT_TRUE(moved.ms < lineMs * 2) << moved.ms << " ms against " << lineMs;
+  }
+
   // The sender never has more than maxReliableInFlight bytes past the acked prefix.
   void TestInFlightLimit()
   {
@@ -1609,6 +1675,13 @@ TEST(
 )
 {
   TestCongestionWindow();
+}
+TEST(
+  NetChannel,
+  CongestionDelayTarget
+)
+{
+  TestCongestionDelayTarget();
 }
 TEST(
   NetChannel,

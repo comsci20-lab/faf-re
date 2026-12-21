@@ -5,6 +5,8 @@
 #include "moho/app/MapGenerator.h"
 
 #include <cctype>
+#include <chrono>
+#include <utility>
 
 #include "online/Json.h"
 
@@ -98,6 +100,117 @@ std::string moho::mapgen::GeneratorUrl(
 {
   return "https://github.com/FAForever/Neroxis-Map-Generator/releases/download/" + std::string(version) +
     "/NeroxisGen_" + std::string(version) + ".jar";
+}
+
+std::string_view moho::mapgen::AndroidGeneratorSha256(
+  const std::string_view version
+)
+{
+  // FAForever/Neroxis-Map-Generator release assets (NeroxisGen_<version>.jar). A replay only selects a version.
+  static constexpr std::pair<std::string_view, std::string_view> releases[] = {
+    {"1.23.0", "7dd7861a4b12a806bfedd5b13fe0a57ed1be41a0f3e9d2ed47df033a76df24fc"},
+    {"1.22.2", "5bd4033d8e8bad7de7c7d4de950227f79cc29946a7d2d1b349ddfe8e424b8933"},
+    {"1.22.1", "51d4924d1a1dcbb8ce3d755a3c5291d8878c37d9ebe09412da7537f0d44f355e"},
+    {"1.22.0", "0c04da763da072360c2ccf2232d1c9160194cb60110ee0794d3dcca8a6f30ad7"},
+    {"1.21.2", "5b8870f36667ba7676f398dfcda29fcf9f532add6f77f8783a73bb67ca68ac03"},
+    {"1.21.1", "334aa943cb656ad0c41fb34e2ca0b7901f41c448d232918c4283c67d6535d3bd"},
+    {"1.21.0", "8623715f94a900a0686f1e11d474ce32ca675c55f03948515a502e205528fd84"},
+    {"1.20.1", "25b2d735f288febe984aa136d235d4f131c715e405e3f35d7c081491f93b206a"},
+    {"1.20.0", "40258cdad9c74ea2589c6483268ee52706fa92fcf990b8ffb7d7982fa399c937"},
+    {"1.19.0", "8c1a554323c245fd69086e883cc7288a3d261098ed1699e49f600b636ca0a399"},
+    {"1.18.2", "588bf07d5e8e3419f13609fad768bf997271d2db26b095022c902c066e6480e2"},
+    {"1.18.1", "21aaa9035e8f9dcc8c980e88d101351cc190ca24653fbaca79b8360f96f8e59c"},
+    {"1.18.0", "bf26719def128e2effacd7182a06a5c20b7b31903ff5038238d9fd87909ea490"},
+    {"1.17.0", "19a8ed9fe66bfd4d5a40f7b80ea6c9a7bc483225b202ce0834e7b8aecf40f78f"},
+    {"1.16.2", "fe5c14641078780dce45b0008e3e0d85883a73e469ab061182a866ba40725d13"},
+    {"1.16.1", "2191dba8c78fd7bd755809e2c81ec77336b9b1cdb7ba5324e4ff36c4995067dc"},
+    {"1.16.0", "bb19a82e30872e2f29465e4f050cf998c914670eefc0f0e3a700b021c706c4eb"},
+  };
+  for (const auto& [number, digest] : releases) {
+    if (number == version) {
+      return digest;
+    }
+  }
+  return {};
+}
+
+bool moho::mapgen::HasGeneratedMap(
+  const std::filesystem::path& maps,
+  const std::string& name
+)
+{
+  for (const char* suffix : kMapFiles) {
+    const auto file = maps / FromUtf8(name) / FromUtf8(name + suffix);
+    std::error_code error;
+    if (!std::filesystem::is_regular_file(file, error) || std::filesystem::file_size(file, error) == 0 || error) {
+      return false;
+    }
+  }
+  return true;
+}
+
+std::expected<void, std::string> moho::mapgen::InstallGeneratedMap(
+  const std::filesystem::path& maps,
+  const std::string& name,
+  const std::function<std::expected<void, std::string>(const std::filesystem::path&)>& generate
+)
+{
+  namespace fs = std::filesystem;
+  if (!ParseGeneratedMapName(name)) {
+    return std::unexpected("invalid generated map name");
+  }
+  // Use the same volume for the rename. An app killed by Android can leave its working folder behind, and the
+  // launcher calls one generation at a time, so any such folder is an earlier run's: DiskFindFiles would list it.
+  constexpr std::string_view kWorkPrefix = ".scfa-map-";
+  std::error_code error;
+  for (fs::directory_iterator entry(maps, error), end; !error && entry != end; entry.increment(error)) {
+    if (entry->path().filename().string().starts_with(kWorkPrefix)) {
+      std::error_code ignored;
+      fs::remove_all(entry->path(), ignored);
+    }
+  }
+  const auto tag = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+  const auto work = maps / (std::string(kWorkPrefix) + tag);
+  error.clear();
+  if (!fs::create_directory(work, error)) {
+    return std::unexpected("can't prepare the map folder: " + error.message());
+  }
+  struct Cleanup
+  {
+    fs::path path;
+    ~Cleanup()
+    {
+      std::error_code ignored;
+      fs::remove_all(path, ignored);
+    }
+  } cleanup{work};
+  if (const auto made = generate(work); !made) {
+    return made;
+  }
+  if (!HasGeneratedMap(work, name)) {
+    return std::unexpected("FAF's map generator made no complete map " + name);
+  }
+  const auto folder = maps / FromUtf8(name);
+  const auto backup = maps / FromUtf8(name + ".incomplete-" + tag);
+  const bool replacing = fs::exists(folder, error);
+  if (replacing) {
+    fs::rename(folder, backup, error);
+    if (error) {
+      return std::unexpected("can't move aside the incomplete map " + name);
+    }
+  }
+  fs::rename(work / FromUtf8(name), folder, error);
+  if (error) {
+    const auto why = error.message();
+    if (replacing) {
+      fs::rename(backup, folder, error);
+    }
+    return std::unexpected("can't put the generated map in place: " + why);
+  }
+  if (replacing) {
+    fs::remove_all(backup, error); // its scenario would show in the map list beside the complete map
+  }
+  return {};
 }
 
 std::vector<std::filesystem::path> moho::mapgen::JavaCandidates(

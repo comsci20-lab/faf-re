@@ -148,13 +148,15 @@ namespace scfa::remote::net
       return 1 + VarintSize(offset) + VarintSize(budget);
     };
 
-    while (!mLost.Empty()) {
+    std::uint64_t room = mRoom;
+    while (!mLost.Empty() && room != 0) {
       const StreamRange range = mLost.First();
       const std::size_t header = headerSize(range.begin);
       if (budget <= header) {
         return;
       }
-      const std::uint64_t size = std::min<std::uint64_t>(range.end - range.begin, budget - header);
+      const std::uint64_t size =
+        std::min<std::uint64_t>({range.end - range.begin, static_cast<std::uint64_t>(budget - header), room});
       WriteChunk(
         out, range.begin, &mBuffer[static_cast<std::size_t>(range.begin - mBase)], static_cast<std::size_t>(size)
       );
@@ -175,10 +177,14 @@ namespace scfa::remote::net
         }
       }
       budget -= header + static_cast<std::size_t>(size);
+      room -= size;
     }
 
-    const std::uint64_t limit =
+    std::uint64_t limit =
       std::min<std::uint64_t>(mEnd, mAcked.PrefixEnd() + std::min<std::uint64_t>(mMaxInFlight, mCongestionWindow));
+    if (room != ~std::uint64_t{0}) {
+      limit = std::min(limit, mNextNew + room); // the resends above took their share of the window
+    }
     while (mNextNew < limit) {
       const std::size_t header = headerSize(mNextNew);
       if (budget <= header) {
@@ -305,6 +311,9 @@ namespace scfa::remote::net
 
   bool ReliableSender::HasPending() const noexcept
   {
+    if (mRoom == 0) {
+      return false; // SetRoom: the window is full
+    }
     return !mLost.Empty() ||
       mNextNew <
       std::min<std::uint64_t>(mEnd, mAcked.PrefixEnd() + std::min<std::uint64_t>(mMaxInFlight, mCongestionWindow));

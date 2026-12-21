@@ -54,7 +54,7 @@ final class Logs {
     }
 
     /** Before the engine starts: the last run's log becomes the previous one, which a start after a crash still has. */
-    static void keepPrevious(Context context) {
+    static synchronized void keepPrevious(Context context) {
         File current = current(context);
         File folder = current.getParentFile();
         if (current.isFile() && !current.renameTo(previous(context))) {
@@ -98,6 +98,35 @@ final class Logs {
         }, "share logs").start();
     }
 
+    /** Keep client grants separate from Share log. Crash dumps and exit reports stay in the manual share. */
+    static File clientFolder(Context context) {
+        return new File(context.getFilesDir(), "client-logs");
+    }
+
+    static File forClient(Context context) throws IOException {
+        File folder = clientFolder(context);
+        File[] earlier = folder.listFiles();
+        if (earlier != null) {
+            for (File file : earlier) {
+                context.revokeUriPermission(LogProvider.uri(context, file), Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                file.delete();
+            }
+        }
+        GameFiles.makeFolder(folder);
+        File zip = File.createTempFile("engine-", ".zip", folder);
+        try {
+            if (writeLogs(zip, List.of(current(context), previous(context),
+                new File(GameFiles.program(context).getParentFile(), "scfa_diag.log")), null)) {
+                return zip;
+            }
+        } catch (IOException e) {
+            zip.delete();
+            throw e;
+        }
+        zip.delete();
+        return null;
+    }
+
     /** A zip of the logs and the ends there are, in place of the earlier ones; null when there are none. */
     private static File zipLogs(Context context) throws IOException {
         File folder = shared(context);
@@ -117,6 +146,14 @@ final class Logs {
         files.addAll(lastDesync(current(context).getParentFile()));
         String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(new Date());
         File zip = new File(folder, "scfa-re-logs-" + stamp + ".zip");
+        if (writeLogs(zip, files, context)) {
+            return zip;
+        }
+        zip.delete();
+        return null;
+    }
+
+    private static boolean writeLogs(File zip, List<File> files, Context exits) throws IOException {
         int added = 0;
         byte[] buffer = new byte[64 * 1024];
         try (ZipOutputStream out = new ZipOutputStream(new FileOutputStream(zip))) {
@@ -136,13 +173,11 @@ final class Logs {
                 out.closeEntry();
                 ++added;
             }
-            added += Exits.addTo(out, context);
+            if (exits != null) {
+                added += Exits.addTo(out, exits);
+            }
         }
-        if (added == 0) {
-            zip.delete();
-            return null;
-        }
-        return zip;
+        return added > 0;
     }
 
     /**

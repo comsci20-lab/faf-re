@@ -61,6 +61,7 @@ namespace scfa::remote::wire
     return index == other.index && name == other.name && ownerId == other.ownerId && sources == other.sources &&
       simRate == other.simRate && std::bit_cast<std::uint32_t>(ping) == std::bit_cast<std::uint32_t>(other.ping) &&
       std::bit_cast<std::uint32_t>(quiet) == std::bit_cast<std::uint32_t>(other.quiet) &&
+      std::bit_cast<std::uint32_t>(behind) == std::bit_cast<std::uint32_t>(other.behind) &&
       connected == other.connected && ejectedBy == other.ejectedBy;
   }
 
@@ -90,6 +91,11 @@ namespace scfa::remote::wire
       writer.WriteFloatExact(entry.quiet);
       writer.WriteBool(entry.connected);
       WriteSmallList(writer, entry.ejectedBy);
+    }
+    // Issue #797 follow-up: each entry's link lag, after them all. A decoder from before it stops at the entries.
+    writer.WriteVarUint(static_cast<std::uint32_t>(entries.size()));
+    for (const SRosterEntry& entry : entries) {
+      writer.WriteFloatExact(entry.behind);
     }
   }
 
@@ -130,6 +136,20 @@ namespace scfa::remote::wire
     }
     if (!reader.Ok()) {
       return std::nullopt;
+    }
+    // The link lags, when the server sent them (a server from before them ends here, inside the last byte); one entry's
+    // missing is a cut message.
+    if (reader.BitsLeft() >= 8u) {
+      const std::uint32_t lags = reader.ReadVarUint();
+      if (!reader.Ok() || lags != roster.entries.size() || static_cast<std::uint64_t>(lags) * 32u > reader.BitsLeft()) {
+        return std::nullopt;
+      }
+      for (SRosterEntry& entry : roster.entries) {
+        entry.behind = reader.ReadFloatExact();
+      }
+      if (!reader.Ok()) {
+        return std::nullopt;
+      }
     }
     return roster;
   }

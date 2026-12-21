@@ -6,22 +6,8 @@
 namespace moho
 {
   inline constexpr char kWeatherGroundSource[] = R"FX(
-// Wetness, snow, lightning and overcast dimming. Draw on the same geometry as the terrain.
-float4 WeatherGround;
-
-// Smooth lattice noise as in WeatherShader.h, hashing the four corners together without integers.
-float WeatherNoise(float2 p)
-{
-    float2 cell = floor(p);
-    float2 f = frac(p);
-    float2 w = f * f * (3.0 - 2.0 * f);
-    float4 h = frac(dot(cell, float2(0.1031, 0.11369)) + float4(0, 0.1031, 0.11369, 0.21679));
-    h *= h + 33.33;
-    h = frac(2.0 * h * h);
-    float2 rows = lerp(h.xz, h.yw, w.x);
-    return lerp(rows.x, rows.y, w.y);
-}
-
+// Wetness, lightning and overcast dimming over the ground (the snow is TWeatherSnow, WeatherSnow.h, appended
+// before this). Draw on the same geometry as the terrain.
 float4 WeatherGroundPS(VS_OUTPUT input) : COLOR
 {
     float3 p = input.mTexWT.xzy;
@@ -32,12 +18,6 @@ float4 WeatherGroundPS(VS_OUTPUT input) : COLOR
     float2 noise = 0.5 * (tex2D(LowerNormalSampler, p.xz * 0.043).rg
         + tex2D(LowerNormalSampler, p.zx * float2(-0.079, 0.079)).gr);
     float wet = WeatherGround.x * dry;
-    float drift = 0.0;
-    if (WeatherGround.y > 0.0) {
-        drift = 0.45 * WeatherNoise(p.xz / 9.0) + 0.35 * WeatherNoise(p.xz / 2.7 + 31.0)
-            + 0.2 * WeatherNoise(p.xz / 0.8 + 7.0);
-    }
-    float cover = WeatherGround.y * saturate((n.y - 0.35) / 0.55) * saturate(1.6 * drift - 0.15) * dry;
     float3 view = normalize(-input.mViewDirection);
     float grazing = 1.0 - saturate(dot(n, view));
     float pool = flat * wet * saturate((noise.y + 0.35 * wet - 0.85) * 6.0);
@@ -45,10 +25,8 @@ float4 WeatherGroundPS(VS_OUTPUT input) : COLOR
     float specular = pow(saturate(dot(n, h)), 48.0) * saturate(1.0 - distance(p, CameraPosition) / 120.0);
     float3 film = pool * (0.11 + 0.55 * grazing * grazing)
         + wet * specular * 0.7 * SunColor;
-    float3 snow = saturate(0.62 + 0.25 * SunAmbience + 0.35 * SunColor * saturate(dot(n, SunDirection)));
     float alpha = wet * saturate(0.38 * n.y + 0.28 * pool);
-    float3 tint = lerp(film * alpha, snow, cover * 0.75);
-    alpha = lerp(alpha, 1.0, cover * 0.75);
+    float3 tint = film * alpha;
     tint = lerp(tint * (1.0 - WeatherGround.w), 1.0, WeatherGround.z * 0.35);
     alpha = 1.0 - (1.0 - alpha) * (1.0 - WeatherGround.w) * (1.0 - WeatherGround.z * 0.35);
     return float4(tint / max(alpha, 1e-4), alpha);
@@ -93,10 +71,10 @@ VS_OUTPUT WeatherFallVS(float3 seed : POSITION, float2 uv : TEXCOORD0)
     float2 d = b - a;
     float len2 = dot(d, d);
     float2 along = len2 > 1e-4 ? d * rsqrt(max(len2, 1e-4)) : float2(0, 1);
-    float width = (snow ? 0.09 : 0.02) * pixels.y * WeatherPixels.z / max(head.w, 0.05);
-    float minWidth = snow ? 2.0 : 1.25;
+    float width = (snow ? 0.035 * (0.6 + 0.8 * frac(seed.y * 7.31)) : 0.02) * pixels.y * WeatherPixels.z / max(head.w, 0.05);
+    float minWidth = snow ? 1.2 : 1.25;
     float2 offset = (uv.x - 0.5) * float2(-along.y, along.x) + (uv.y - 0.5) * along;
-    float2 point = lerp(a, b, uv.y) + offset * clamp(width, minWidth, snow ? 11.0 : 3.0);
+    float2 point = lerp(a, b, uv.y) + offset * clamp(width, minWidth, snow ? 6.0 : 3.0);
     float2 zw = lerp(head.zw, tail.zw, uv.y);
     VS_OUTPUT o;
     o.Pos = min(head.w, tail.w) > 0.05 ? float4(point / pixels * zw.y, zw) : float4(0, 0, -1, 1);

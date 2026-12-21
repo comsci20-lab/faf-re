@@ -211,10 +211,10 @@ void moho::CMauiMovie::DoRender(
     return;
   }
 
-  const float left = CScriptLazyVar_float::GetValue(&mLeftLV);
-  const float top = CScriptLazyVar_float::GetValue(&mTopLV);
-  const float right = CScriptLazyVar_float::GetValue(&mRightLV);
-  const float bottom = CScriptLazyVar_float::GetValue(&mBottomLV);
+  const float left = Layout(kLayoutLeft);
+  const float top = Layout(kLayoutTop);
+  const float right = Layout(kLayoutRight);
+  const float bottom = Layout(kLayoutBottom);
 
   // Slot 14 hands back a retained (px, pi) pair - not the CD3DBatchTexture
   // overload.

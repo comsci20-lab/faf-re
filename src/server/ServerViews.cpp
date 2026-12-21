@@ -14,12 +14,17 @@
 #include <vector>
 
 #include "scfa/core/utils/Logging.h"
+#include "moho/ai/CAiNavigatorLand.h"
+#include "moho/ai/CAiPathNavigator.h"
 #include "moho/audio/HSound.h"
 #include "moho/audio/SAudioRequest.h"
 #include "moho/render/CDecalBuffer.h"
 #include "moho/render/CDecalHandle.h"
 #include "moho/sim/Sim.h"
 #include "moho/sim/SimDriver.h"
+#include "moho/entity/EntityDb.h"
+#include "moho/sim/CArmyImpl.h"
+#include "moho/unit/core/Unit.h"
 #include "remote/FrameBuilder.h"
 #include "remote/net/Datagram.h"
 #include "remote/net/GameLinks.h"
@@ -331,8 +336,9 @@ namespace scfa::server
       // The lanes after the effects: the eighth, the command records of the units its army has (plan WP5.14,
       // remote/wire/CommandLane.h); the ninth and tenth, the decals and the sounds its army may see and hear
       // (remote/wire/DecalSoundLanes.h); the eleventh, the beat's state: who paused the game (`SSyncData::mPausedBy`,
-      // the command source + 1 as a varint), only while it is paused. A lane absent before one that goes is written
-      // empty (no change), the effects lane too, so the client finds each where it looks.
+      // the command source + 1 as a varint), only while it is paused; the twelfth, #795, the planned paths of its
+      // army's land units (remote/wire/PathLane.h), as changes. A lane absent before one that goes is written empty (no
+      // change), the effects lane too, so the client finds each where it looks.
       const std::vector<std::uint8_t>* const decals = army < mDecalLanes.size() ? &mDecalLanes[army] : nullptr;
       const std::vector<std::uint8_t>* const sounds = army < mSoundLanes.size() ? &mSoundLanes[army] : nullptr;
       std::vector<std::uint8_t> state;
@@ -343,8 +349,17 @@ namespace scfa::server
       const auto span = [](const std::vector<std::uint8_t>* const bytes) {
         return bytes != nullptr ? std::span<const std::uint8_t>(*bytes) : std::span<const std::uint8_t>();
       };
-      const std::span<const std::uint8_t> later[] = {span(lanes.commands), span(decals), span(sounds), state};
-      const bool present[] = {lanes.commands != nullptr, !later[1].empty(), !later[2].empty(), !state.empty()};
+      std::vector<std::uint8_t> paths;
+      if (army < mPathSenders.size()) {
+        remote::wire::SPathLane pathLane;
+        mPathSenders[army].Beat(mOwnPaths[army], lanes.fresh, pathLane);
+        remote::wire::WritePathLane(pathLane, paths);
+        mPathBytes.fetch_add(paths.size(), std::memory_order_relaxed);
+      }
+      const std::span<const std::uint8_t> later[] = {span(lanes.commands), span(decals), span(sounds), state, paths};
+      const bool present[] = {
+        lanes.commands != nullptr, !later[1].empty(), !later[2].empty(), !state.empty(), !paths.empty()
+      };
       std::size_t lanesAfter = 0;
       for (std::size_t lane = 0; lane < std::size(present); ++lane) {
         lanesAfter = present[lane] ? lane + 1u : lanesAfter;
@@ -427,6 +442,7 @@ namespace scfa::server
       }
     }
     GatherDecalsAndSounds(sim);                 // interns names and sounds: before the session tables go
+    GatherOwnPaths(sim);
     mBeatPausedBy = sim.mPausedByCommandSource; // for the beat's state lane
     // The builders are done with the beat (they interned what the frames name); its views go out after this.
     if (mSessionTables.HasPending()) {
@@ -446,6 +462,72 @@ namespace scfa::server
       }
     }
     CViewLanes::OnViewFrames(sim);
+  }
+
+  void CServerViews::GatherOwnPaths(
+    moho::Sim& sim
+  )
+  {
+    std::uint32_t armies = 0u;
+    for (const auto& [army, uid] : mPlayers) {
+      if (army < mOwnPaths.size()) {
+        armies |= std::uint32_t{1} << army;
+        mOwnPaths[army].clear();
+      }
+    }
+    if (armies == 0u || sim.mEntityDB == nullptr) {
+      return;
+    }
+    // Read from the navigator's fields only: its accessors (`GetTargetPos`) fold what they return into the checksum.
+    for (const auto& [id, entity] : sim.mEntityDB->mAllUnits) {
+      if (entity == nullptr || entity->mOnDestroyDispatched != 0u || entity->ArmyRef == nullptr) {
+        continue;
+      }
+      const std::int32_t army = entity->ArmyRef->mConstDat.mArmyIndex;
+      if (army < 0 || army >= 32 || ((armies >> army) & 1u) == 0u) {
+        continue;
+      }
+      const moho::Unit* const unit = entity->IsUnit();
+      if (unit == nullptr || unit->IsDead() || unit->AiNavigator == nullptr) {
+        continue;
+      }
+      const auto* const land = dynamic_cast<const moho::CAiNavigatorLand*>(unit->AiNavigator);
+      if (land == nullptr || land->mPathNavigator == nullptr) {
+        continue;
+      }
+      const moho::CAiPathNavigator& navigator = *land->mPathNavigator;
+      remote::wire::SUnitPath path;
+      path.id = static_cast<std::uint32_t>(id);
+      // A unit keeping its place in a formation steers at that place, which moves with the formation every few beats:
+      // it gets no route (its client follows the data's motion), or every member's would go again each time.
+      const moho::math::Vector3f& leader = navigator.mLeaderTargetPos;
+      const bool inFormation =
+        navigator.mHasLeaderTargetPos != 0u && (leader.x != 0.0f || leader.y != 0.0f || leader.z != 0.0f);
+      if (!inFormation && navigator.mState == moho::AIPATHNAVSTATE_HasPath) {
+        const moho::SFootprint& footprint = unit->GetFootprint();
+        const float halfX = static_cast<float>(footprint.mSizeX) * 0.5f;
+        const float halfZ = static_cast<float>(footprint.mSizeZ) * 0.5f;
+        const auto world = [halfX, halfZ](const moho::SOCellPos& cell) {
+          return remote::wire::QuantizePathPoint(
+            static_cast<float>(cell.x) + halfX, static_cast<float>(cell.z) + halfZ
+          );
+        };
+        // The cell it steers at, then the rest of the route.
+        mPathRoute.clear();
+        mPathRoute.push_back(world(navigator.mTargetPos));
+        const moho::SNavPath& route = navigator.mPath;
+        for (const moho::SOCellPos* cell = route.start; cell != nullptr && cell != route.finish; ++cell) {
+          const remote::wire::SPathPoint point = world(*cell);
+          if (point != mPathRoute.back()) {
+            mPathRoute.push_back(point);
+          }
+        }
+        remote::wire::PathCorners(mPathRoute, path.points);
+      }
+      if (!path.points.empty()) {
+        mOwnPaths[static_cast<std::size_t>(army)].push_back(std::move(path));
+      }
+    }
   }
 
   void CServerViews::GatherDecalsAndSounds(
@@ -736,7 +818,8 @@ namespace scfa::server
       std::to_string(mDecalsAdded) + " sent, " + std::to_string(mDecalCache.size()) +
       " live; splats: " + std::to_string(mSplatsMade) + " made, " + std::to_string(mSplatsAdded) + " sent), sounds " +
       std::to_string(mSoundBytes.load(std::memory_order_relaxed) / 1024u) + " KB (" + std::to_string(mOneShots) +
-      " one-shots, " + std::to_string(mLoopStarts) + " loops)" + ", session tables " +
+      " one-shots, " + std::to_string(mLoopStarts) + " loops), paths " +
+      std::to_string(mPathBytes.load(std::memory_order_relaxed) / 1024u) + " KB, session tables " +
       std::to_string(mTableRecords.load(std::memory_order_relaxed)) + " records of " +
       std::to_string(mTableBytes.load(std::memory_order_relaxed) / 1024u) + " KB to each player";
   }

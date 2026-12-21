@@ -69,6 +69,38 @@ namespace moho
   };
   static_assert(sizeof(MsdfUiQuad) == 96, "MsdfUiQuad must match QuadInstance");
 
+  /// `ui_RetainedDraw`: a control's vector pieces read from the raster cache are queued again as they were while
+  /// nothing they are made from changed, instead of being worked out and looked up each frame.
+  extern bool ui_RetainedDraw;
+
+  /**
+   * Added in our engine implementation: the quads one control queued when every piece came from the raster cache,
+   * with the cache tickets they read, to queue again unchanged (MsdfTextGpuRenderer::Replay).
+   */
+  struct MsdfRetained
+  {
+    std::vector<MsdfUiQuad> quads;
+    std::vector<UiRasterCache::Ticket> tickets;
+    scfa::Rect2f clip{};
+    bool clipped = false;
+    bool valid = false;
+  };
+
+  /**
+   * Added in our engine implementation: one string's glyph quads (MsdfRetained) and everything they were made from,
+   * so the same string drawn the same way is queued again (CD3DFont::RenderRetained).
+   */
+  struct MsdfRetainedText
+  {
+    MsdfRetained quads;
+    std::string text;
+    std::uint32_t inputs[16] = {};
+    const void* font = nullptr;
+    const void* pageTexture = nullptr;
+    std::shared_ptr<CD3DDynamicTextureSheet> page;
+    float cursor[3] = {};
+  };
+
   class MsdfTextGpuRenderer
   {
   public:
@@ -126,6 +158,26 @@ namespace moho
       std::uint32_t luaSerial = 0u,
       const float* uv = nullptr
     );
+
+    /**
+     * Added in our engine implementation: the next QueueShape and QueuePicture calls are recorded into `into` until
+     * EndRetain, which keeps the record only when they were `drawn` and every piece came from the raster cache.
+     */
+    void BeginRetain(MsdfRetained& into, const CD3DPrimBatcher& batcher, bool fromCache = true);
+    void EndRetain(bool drawn);
+
+    /**
+     * Added in our engine implementation: queues `retained` again when every piece is still in the raster cache and
+     * the batcher clips and transforms as it did; false, having queued nothing, when the caller must queue anew.
+     */
+    [[nodiscard]] bool Replay(CD3DPrimBatcher& batcher, MsdfRetained& retained);
+
+    /**
+     * Added in our engine implementation: queues a string's recorded glyph quads again from atlas page `page`, when
+     * the batcher clips as it did; false, having queued nothing, when the string must be drawn anew.
+     */
+    [[nodiscard]] bool
+    ReplayText(CD3DPrimBatcher& batcher, const std::shared_ptr<CD3DDynamicTextureSheet>& page, MsdfRetained& retained);
 
     /** Draws the pending quads. */
     void Flush();
@@ -209,7 +261,9 @@ namespace moho
     UiRasterCache mCache;
     std::vector<CacheJob> mCacheJobs;
     std::string mCacheKey;
-    bool mCacheFailed = false; // its texture could not be made: everything is drawn directly
+    bool mCacheFailed = false;          // its texture could not be made: everything is drawn directly
+    MsdfRetained* mRetaining = nullptr; // BeginRetain's record, and whether all it got came from the cache
+    bool mRetainCached = false;
     bool mInitialized = false;
     bool mSupported = false;
   };

@@ -48,13 +48,13 @@ namespace scfa::server
     /** Views wait for a player who hasn't joined yet; off when nobody's expected, as they'd pile up. */
     bool holdViewsForJoin = true;
     /**
-     * Plan WP10.7: each player's channel keeps a congestion window (`ChannelConfig::congestionControl`). Off by
-     * default. On a 30 KB/s line with a 200 ms buffer the player got about the same either way (22.2 KB/s with it, 23.2
-     * without), and it cut what the server sent by about nine tenths (about 60 KB/s instead of about 500; the line
-     * dropped 10 % of datagrams instead of 80 %), but the link held the game two steps lower (+1 instead of +3, two
-     * runs each), and the game's speed is what players feel.
+     * Plan WP10.7: each player's channel keeps a congestion window (`ChannelConfig::congestionControl`), on by default
+     * (`--no-congestion-control`), with a queue target of congestionDelayMs (`ChannelConfig::congestionDelayTargetUs`,
+     * `--congestion-delay-ms`; 0: Reno's halving on every loss). Without a window the server fills a slow line to the
+     * brim and the player's whole connection waits behind its queue; docs/SWITCHES.md has the bench's numbers.
      */
-    bool congestionControl = false;
+    bool congestionControl = true;
+    double congestionDelayMs = 50.0;
     /**
      * Plan WP10.13: the zstd level each player's reliable stream is compressed at, on the network thread, for a client
      * that offers it (remote/net/StreamCompression.h); 0 sends everything as it is. `srv_ViewCompression`.
@@ -265,6 +265,12 @@ namespace scfa::server
       std::uint32_t behindBeats = 0;
       double behindSeconds = 0.0; // how long the oldest view it hasn't acked whole has waited
       double silentSeconds = 0.0; // since its channel was last heard (0 before it joined, when lost or gone)
+      // Its link's datagram counts so far (remote/net/NetChannel.h `ChannelStats`): the log says them when the link
+      // stalls and moves again, so the two lines tell what got through in between.
+      std::uint64_t datagramsSent = 0;
+      std::uint64_t datagramsAcked = 0;
+      std::uint64_t datagramsLost = 0;
+      std::uint64_t datagramsReceived = 0;
     };
     [[nodiscard]] std::vector<SSeatState> Seats();
     /** Plan WP17.2: each verdict made since the last call, as the seat stood then (uid, name and the verdict fields).

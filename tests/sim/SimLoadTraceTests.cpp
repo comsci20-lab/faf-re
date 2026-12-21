@@ -2,7 +2,8 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 //
 // The load records headless --load-trace writes (moho/sim/SimBeatTimes.h, issue #779): nothing is kept while off,
-// records keep their order, the beat index counts ended beats from the start, and taking them stops the recording.
+// records keep their order, the beat index counts ended beats from the start, and taking them stops the recording;
+// a drain (the game's /simspeedtrace) hands them over and recording goes on.
 
 #include <gtest/gtest.h>
 
@@ -62,6 +63,32 @@ TEST(
   EXPECT_EQ(records[2].kind, moho::SSimLoadRecord::EKind::Dispatch);
   EXPECT_EQ(records[2].index, 2u);
   EXPECT_EQ(records[2].dispatchNanoseconds, 2'500'000u);
+}
+
+// Added in our engine implementation (/simspeedtrace): a drain hands over what was recorded and recording goes on.
+TEST(
+  SimLoadTrace,
+  DrainKeepsRecording
+)
+{
+  moho::SIM_LoadTraceStart();
+  moho::SIM_LoadTraceNote(Record(moho::SSimLoadRecord::EKind::Load, 7));
+  moho::SSimLoadRecord take = Record(moho::SSimLoadRecord::EKind::Take, 8);
+  take.atNanoseconds = moho::SIM_LoadTraceNow();
+  take.simRate = 2.5f;
+  moho::SIM_LoadTraceNote(take);
+  const std::vector<moho::SSimLoadRecord> first = moho::SIM_LoadTraceDrain();
+  ASSERT_EQ(first.size(), 2u);
+  EXPECT_EQ(first[1].kind, moho::SSimLoadRecord::EKind::Take);
+  EXPECT_GT(first[1].atNanoseconds, 0u);
+  EXPECT_FLOAT_EQ(first[1].simRate, 2.5f);
+  EXPECT_TRUE(moho::SIM_LoadTraceOn());
+  EXPECT_TRUE(moho::SIM_LoadTraceDrain().empty());
+  moho::SIM_LoadTraceNote(Record(moho::SSimLoadRecord::EKind::Load, 9));
+  const std::vector<moho::SSimLoadRecord> rest = moho::SIM_LoadTraceTake();
+  ASSERT_EQ(rest.size(), 1u);
+  EXPECT_EQ(rest[0].beat, 9u);
+  EXPECT_FALSE(moho::SIM_LoadTraceOn());
 }
 
 TEST(

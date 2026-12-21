@@ -36,6 +36,7 @@
 #include "../../src/moho/terrain/water/WaterImpact.h"
 #include "../../src/moho/terrain/water/WaterSimParams.h"
 #include "../../src/moho/terrain/water/WaterSourceGate.h"
+#include "../../src/moho/terrain/water/WaterSourceMask.h"
 
 using Microsoft::WRL::ComPtr;
 
@@ -51,6 +52,7 @@ namespace
   struct Constants
   {
     float a[4], b[4], c[4], d[4], e[4], f[4], g[4]; // g: the domain table (zero: no domains)
+    moho::water::WaterSourceMask mask;
   };
 
   std::string ReadFile(
@@ -919,10 +921,10 @@ void LookCS(uint3 id : SV_DispatchThreadID)
           },
             bins
           );
+          const float wash = moho::water::WakeWashFoam(foot, 1.0f, 1.0f);
           const float push = (args.bodyPush >= 0.0f ? args.bodyPush : moho::water::kBodyPush);
           tracker.Update(&foot, bins, [&](const float x, const float z, const float delta) {
-            const float foam =
-              (delta > 0.0f ? moho::water::kBodyBowFoam * delta : -moho::water::kBodyWashFoam * delta) * args.bodyFoam;
+            const float foam = moho::water::BodyFoam(delta, wash) * args.bodyFoam;
             hullSources.push_back(Emitted{x, z, moho::water::kBodyRadius, push * delta, foam, 0.0f});
           });
           tracker.EndFrame();

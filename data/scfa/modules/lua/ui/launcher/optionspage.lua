@@ -8,6 +8,8 @@ local UIUtil = import('/lua/ui/uiutil.lua')
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local Group = import('/lua/maui/group.lua').Group
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
+local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
+local T, N = Lang.T, Lang.N
 local Anim = import('/scfa/modules/lua/ui/launcher/anim.lua')
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local C = Theme.Colors
@@ -122,21 +124,21 @@ end
 function LauncherSections(data)
     if not data.ui then return data end
     local groups = {
-        { 'Menu and lobby size', 'menu_scale', 'menu_text_scale' },
-        { 'Network diagnostics', 'scfa_menu_ice_debug', 'scfa_menu_ice_scale' },
-        { 'Hosting', 'scfa_lobby_rotate_invitations' },
-        { 'Notifications', 'scfa_menu_toasts', 'scfa_menu_desktop', 'scfa_menu_match_sound',
+        { T('Menu and lobby size'), 'menu_scale', 'menu_text_scale' },
+        { T('Network diagnostics'), 'scfa_menu_ice_debug', 'scfa_menu_ice_scale' },
+        { T('Hosting'), 'scfa_lobby_rotate_invitations' },
+        { T('Notifications'), 'scfa_menu_toasts', 'scfa_menu_desktop', 'scfa_menu_match_sound',
             'scfa_menu_message_notices', 'scfa_menu_party_notices', 'scfa_menu_friend_notices' },
-        { 'Appearance and sound', 'scfa_reduce_motion', 'scfa_menu_battle', 'scfa_menu_battle_sound' },
+        { T('Appearance and sound'), 'scfa_reduce_motion', 'scfa_menu_battle', 'scfa_menu_battle_sound' },
         { 'Discord', 'scfa_discord_status', 'scfa_discord_join' },
         { 'Steam', 'scfa_steam_status', 'scfa_steam_overlay' },
-        { 'Updates', 'scfa_auto_update' },
+        { T('Updates'), 'scfa_auto_update' },
     }
     local byKey = {}
     for _, item in data.ui.items do
         if item.key then byKey[item.key] = item end
     end
-    local menu = { title = 'Menu Settings', items = {} }
+    local menu = { title = T('Menu Settings'), items = {} }
     local moved = {}
     for _, group in groups do
         local heading = group[1]
@@ -214,16 +216,24 @@ function Model(view)
     function view:Apply()
         local logic = Logic()
         logic.SetSummonRestartDialogCallback(function(proceed, cancel)
+            if view.launcher and view.launcher.hosted then
+                -- Browsing from a lobby: a restart would end the room without its own Leave, so the change goes back.
+                UIUtil.QuickDialog(GetFrame(0), T('Leave the lobby before changing options that need a restart.'),
+                    T('OK'),
+                    cancel, nil, nil, nil, nil, true, { worldCover = true, enterButton = 1, escapeButton = 1 })
+                return
+            end
             -- Added in our engine implementation (issue #729): outside a match the game starts again by itself.
             local label, button = import('/scfa/modules/lua/ui/restart.lua').Button(proceed)
-            UIUtil.QuickDialog(GetFrame(0), 'Some of these changes take effect only after the game starts again.',
-                label, button, 'Keep playing', cancel, nil, nil, true,
+            UIUtil.QuickDialog(GetFrame(0), T('Some of these changes take effect only after the game starts again.'),
+                T(label), button, T('Keep playing'), cancel, nil, nil, true,
                 { worldCover = true, enterButton = 1, escapeButton = 2 })
         end)
         logic.SetSummonVerifyDialogCallback(function(undo)
             local answered = false
-            local dialog = UIUtil.QuickDialog(GetFrame(0), 'Keep these display settings? They go back in 15 seconds.',
-                'Keep', function() answered = true end, 'Go back', function()
+            local dialog = UIUtil.QuickDialog(GetFrame(0),
+                T('Keep these display settings? They go back in 15 seconds.'),
+                T('Keep'), function() answered = true end, T('Go back'), function()
                     answered = true
                     undo()
                     view:Load()
@@ -279,7 +289,8 @@ end
 local lastTab
 
 function Build(launcher, page)
-    local view = { tab = nil, rows = {}, top = 1, entries = {}, lines = {} }
+    -- view.launcher: the game's options window has none, and a restart there is never refused.
+    local view = { tab = nil, rows = {}, top = 1, entries = {}, lines = {}, launcher = launcher }
     launcher.optionsView = view
     local low = Theme.Low()
     local size = low and kLow or kRoomy
@@ -299,13 +310,13 @@ function Build(launcher, page)
             end
         end
     end
-    table.insert(tabs, { 'keys', 'Key bindings' })
+    table.insert(tabs, { 'keys', T('Key bindings') })
     local PhonePage = import('/scfa/modules/lua/ui/launcher/phonepage.lua')
     local sharing = PhonePage.Available()
     if sharing then
-        table.insert(tabs, { 'phone', 'Share to phone' })
+        table.insert(tabs, { 'phone', T('Share to phone') })
     end
-    table.insert(tabs, { 'profile', 'Profile' })
+    table.insert(tabs, { 'profile', T('Profile') })
     -- The tab last shown, while it still exists (Menu Settings is there only when its options are).
     local known = lastTab == 'keys' or lastTab == 'profile' or (lastTab == 'phone' and sharing) or
         (lastTab and view.data[lastTab] ~= nil)
@@ -318,7 +329,7 @@ function Build(launcher, page)
         view.search.edit:SetText('')
         view:Refresh()
     end)
-    local top, title = Widgets.Heading(page, 'Options', view.tabs)
+    local top, title = Widgets.Heading(page, T('Options'), view.tabs)
     -- A host with its own title over the page (the in-game dialog with Remastered UI look) drops the page's heading.
     if launcher.ownTitle and title then
         title:Destroy()
@@ -349,7 +360,7 @@ function Build(launcher, page)
         end
     end
 
-    view.search = Theme.TextField(page, low and 200 or 320, 'Search all options', 'search', 60)
+    view.search = Theme.TextField(page, low and 200 or 320, T('Search all options'), 'search', 60)
     LayoutHelpers.AtLeftIn(view.search, page, 0)
     view.search.Top:Set(top)
     view.search:OnChange(function()
@@ -359,13 +370,15 @@ function Build(launcher, page)
     end)
 
     -- Apply, Revert and Defaults at the top right; what changed beside them.
-    view.apply = Theme.Button(page, 'Apply', function() view:Apply() end, 'primary', { width = 140, icon = 'check' })
+    view.apply = Theme.Button(page, T('Apply'), function() view:Apply() end, 'primary', { width = 140, icon = 'check' })
     view.apply.Right:Set(page.Right)
     view.apply.Top:Set(view.search.Top)
-    view.revert = Theme.Button(page, 'Revert', function() view:Revert() end, 'secondary', { width = low and 90 or 120 })
+    view.revert = Theme.Button(page, T('Revert'), function() view:Revert() end, 'secondary',
+        { width = low and 90 or 120 })
     view.revert.Right:Set(function() return view.apply.Left() - Scale(10) end)
     view.revert.Top:Set(view.search.Top)
-    view.defaults = Theme.Button(page, 'Defaults', function() view:Defaults() end, 'ghost', { width = low and 90 or 120 })
+    view.defaults = Theme.Button(page, T('Defaults'), function() view:Defaults() end, 'ghost',
+        { width = low and 90 or 120 })
     view.defaults.Right:Set(function() return view.revert.Left() - Scale(10) end)
     view.defaults.Top:Set(view.search.Top)
     view.changes = Theme.Text(page, '', 12, C.accent)
@@ -558,12 +571,12 @@ function Build(launcher, page)
         if self.tab == 'profile' and filter == '' then
             local profiles = GetPreference('profile.profiles') or {}
             local current = GetPreference('profile.current')
-            table.insert(entries, { kind = 'header', title = 'Profiles: each has its own options' })
+            table.insert(entries, { kind = 'header', title = T('Profiles: each has its own options') })
             for index, profile in profiles do
                 table.insert(entries, { kind = 'profile', index = index, title = tostring(profile.Name),
                     current = index == current })
             end
-            table.insert(entries, { kind = 'manage', title = 'Create, rename or delete profiles' })
+            table.insert(entries, { kind = 'manage', title = T('Create, rename or delete profiles') })
             return entries
         end
         if filter ~= '' then
@@ -626,7 +639,7 @@ function Build(launcher, page)
         row.heading.Top:Set(function() return top() + Scale(size.heading) end)
         -- A toggle: a dropdown of its states.
         -- Made with a label: a button made without one has no text to change later.
-        row.choice = Theme.Button(area, 'Off', function()
+        row.choice = Theme.Button(area, T('Off'), function()
             local item = row.entry and row.entry.item
             if not item then
                 return
@@ -780,7 +793,7 @@ function Build(launcher, page)
             end
         end
         -- A profile: Use; the manager: FAF's profile dialog.
-        row.use = Theme.Button(area, 'Use', function()
+        row.use = Theme.Button(area, T('Use'), function()
             local entry = row.entry
             if entry and entry.kind == 'profile' then
                 SetPreference('profile.current', entry.index)
@@ -860,13 +873,13 @@ function Build(launcher, page)
             Theme.SetVisible(row.sliderArea, isSlider)
             Theme.SetVisible(row.use, kind == 'profile' or kind == 'manage')
             if kind == 'header' then
-                Theme.SetText(row.heading, string.upper(entry.title))
+                Theme.SetText(row.heading, Theme.Upper(entry.title))
             elseif kind == 'item' then
                 local value = self.pending[item.key]
                 local changed = value ~= self.current[item.key]
                 Theme.SetText(row.title, Text(item.title))
                 local help = Help(item)
-                Theme.SetText(row.about, FitLine(row.about, help ~= '' and help or 'No description yet.'))
+                Theme.SetText(row.about, FitLine(row.about, help ~= '' and help or T('No description yet.')))
                 Theme.SetColor(row.title, changed and C.accent or C.text)
                 row.back:SetSolidColor(changed and Theme.WithAlpha(C.accent, 0.06) or C.clear)
                 if isToggle then
@@ -882,16 +895,16 @@ function Build(launcher, page)
                     Theme.SetText(row.value, SliderText(item, value))
                 end
             elseif kind == 'profile' then
-                Theme.SetText(row.title, entry.title .. (entry.current and '   (in use)' or ''))
+                Theme.SetText(row.title, entry.current and T('%s   (in use)', entry.title) or entry.title)
                 Theme.SetColor(row.title, entry.current and C.accent or C.text)
                 row.back:SetSolidColor(C.clear)
-                row.use:SetLabel('Use')
+                row.use:SetLabel(T('Use'))
                 row.use:SetEnabled(not launcher.hosted and not entry.current)
             elseif kind == 'manage' then
                 Theme.SetText(row.title, entry.title)
                 Theme.SetColor(row.title, C.muted)
                 row.back:SetSolidColor(C.clear)
-                row.use:SetLabel('Manage profiles')
+                row.use:SetLabel(T('Manage profiles'))
                 row.use:SetEnabled(not launcher.hosted)
             end
         end
@@ -904,8 +917,8 @@ function Build(launcher, page)
             end
         end
         local changed = self:Changed()
-        Theme.SetText(self.changes, changed > 0 and (changed .. (changed == 1 and ' change' or ' changes') ..
-            ' not applied') or '')
+        Theme.SetText(self.changes, changed > 0 and N(changed, '%d change not applied', '%d changes not applied')
+            or '')
         self.apply:SetEnabled(changed > 0)
         self.revert:SetEnabled(changed > 0)
         self.defaults:SetEnabled(self.data[self.tab] ~= nil)

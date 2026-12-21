@@ -99,6 +99,8 @@ function OnChosen(value, startup)
             if not ok then
                 WARN('scfa-re diplomacy switch: ' .. tostring(why))
             end
+            -- and the engine's busy box under the Diplomacy tab
+            pcall(function() import('/lua/ui/game/tabs.lua').ScfaBusyAnchor() end)
         end
     end)
 end

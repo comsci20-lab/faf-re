@@ -34,6 +34,8 @@
 #include "moho/render/lights/LightFeeds.h"
 #include "moho/render/shadow/ShadowEffectPatch.h"
 #include "moho/render/shadow/ShadowFilter.h"
+#include "moho/render/lighting/ModernLighting.h"
+#include "moho/render/lighting/ModernLightingPatch.h"
 #include "moho/render/lights/PropsMaterialPatch.h"
 #include "moho/misc/FileWaitHandleSet.h"
 #include "moho/misc/StartupHelpers.h"
@@ -41,7 +43,9 @@
 #include "moho/particles/ParticleLowRes.h"
 #include "moho/render/d3d/CD3DDevice.h"
 #include "moho/render/ID3DTextureSheet.h"
+#include "moho/render/Weather.h"
 #include "moho/render/WeatherD3D9.h"
+#include "moho/render/WeatherSnow.h"
 #include "moho/terrain/water/RiverFlow.h"
 #include "moho/terrain/water/RiverFlowBind.h"
 #include "moho/terrain/water/WaterBanks.h"
@@ -1344,6 +1348,36 @@ technique EditorMeshFill
           }
         }
       }
+      // Added in our engine implementation (ren_ModernLighting, docs/MODERN_LIGHTING.md): mesh.fx and terrain.fx light
+      // in linear light. After the props and water level patches, before the shadow filter and the light patch, which
+      // find all their anchors in its text; a tag of its own.
+      if (std::strcmp(effectBaseName.c_str(), "mesh") == 0 || std::strcmp(effectBaseName.c_str(), "terrain") == 0) {
+        const bool terrainEffect = std::strcmp(effectBaseName.c_str(), "terrain") == 0;
+        const bool modernWanted = deviceContext != nullptr &&
+          scfa::gal::UsesD3D10EffectDialect(deviceContext->mDeviceType) && effectByteCount > 0U &&
+          lighting::ModernLightingWanted();
+        lighting::SetModernLightingBuilt(effectBaseName.c_str(), lighting::ModernLightingWanted());
+        if (modernWanted) {
+          std::string text(effectSourceBuffer.GetPtr(0U, 0U), effectByteCount);
+          const lighting::PatchResult patch =
+            terrainEffect ? lighting::PatchTerrainLighting(text) : lighting::PatchMeshLighting(text);
+          if (patch.patched) {
+            effectSourceBuffer = scfa::CopyMemBuffer(text.data(), text.size());
+            effectByteCount = text.size();
+            mergedBuffer = scfa::AllocMemBuffer(compatByteCount + effectByteCount);
+            if (compatByteCount > 0U) {
+              std::copy_n(compatStateBuffer.GetPtr(0U, 0U), compatByteCount, mergedBuffer.GetPtr(0U, 0U));
+            }
+            std::copy_n(text.data(), text.size(), mergedBuffer.GetPtr(compatByteCount, 0U));
+            terrainLevelVariant += ".modern2";
+            scfa::Logf(
+              "Modern lighting: %s patched, %d functions light in linear light", effectBaseName.c_str(), patch.sites
+            );
+          } else {
+            scfa::Warnf("Modern lighting: %s not patched: %s", effectBaseName.c_str(), patch.error.c_str());
+          }
+        }
+      }
       // Added in our engine implementation (Shadow Filtering, docs/SHADOW_FILTERING.md): mesh.fx and terrain.fx get
       // the filtered shadow-map lookup on the Direct3D 10 dialect backends (Direct3D 11, 12, Vulkan) while the Shadow
       // Filtering option is not Off. It is the first patch of the chain: the light patch below continues from its text
@@ -1424,9 +1458,13 @@ technique EditorMeshFill
           return;
         }
         scfa::Logf(
-          "DynLights: %s patched, %d techniques have the light pass, terrain sun shadow: %d reads",
+          "DynLights: %s patched, %d techniques have the light pass (%d draw the ground again under the light, %d "
+          "light "
+          "it in CalculateLighting), terrain sun shadow: %d reads",
           effectBaseName.c_str(),
           patch.techniques,
+          patch.litOver,
+          patch.litInside,
           patch.sunShadowSites
         );
         mergedBuffer = scfa::AllocMemBuffer(compatByteCount + text.size());
@@ -1434,7 +1472,7 @@ technique EditorMeshFill
           std::copy_n(compatStateBuffer.GetPtr(0U, 0U), compatByteCount, mergedBuffer.GetPtr(0U, 0U));
         }
         std::copy_n(text.data(), text.size(), mergedBuffer.GetPtr(compatByteCount, 0U));
-        lightVariant = ".dynlights4";
+        lightVariant = ".dynlights5";
       };
       assembleLit();
 
@@ -1486,13 +1524,27 @@ technique EditorMeshFill
       std::string waterDetailText; // water_hd.fx as appended (patched with the wave simulation when water2.fx is)
       scfa::MemBuffer<char> waterMerged{};
       std::string waterVariant; // the patches water2.fx got (see below), part of its cache name
-      const auto createEffectOnce = [&](
-                                      const bool boneTexture,
-                                      const bool msdfText = false,
-                                      const bool withTerrainTess = false,
-                                      const bool editorOutline = false,
-                                      const bool withWaterDetail = false
-                                    ) {
+      // Added in our engine implementation (ren_Weather, WeatherSnow.h): the ground's snow pass goes on the end of
+      // terrain.fx on the Direct3D 10 dialect backends (on Direct3D 9 it comes with the weather passes below). A build
+      // that fails with it is tried again without it; when that fails too, the failure is not the snow's.
+      bool snowAppend = deviceContext != nullptr && scfa::gal::UsesD3D10EffectDialect(deviceContext->mDeviceType) &&
+        effectByteCount > 0U && std::strcmp(mName.c_str(), "terrain") == 0 &&
+        !water::TerrainWaterLevelsAdditionsDisabled() &&
+        WeatherSnowFits(std::string_view(effectSourceBuffer.GetPtr(0U, 0U), effectByteCount));
+      if (
+        !snowAppend && std::strcmp(mName.c_str(), "terrain") == 0 && deviceContext != nullptr &&
+        scfa::gal::UsesD3D10EffectDialect(deviceContext->mDeviceType) && effectByteCount > 0U &&
+        !water::TerrainWaterLevelsAdditionsDisabled()
+      ) {
+        scfa::Warnf("Weather: %s lacks what the snow pass reads; snow stays on the screen-space pass", effectFilePath);
+      }
+      const auto createEffectBuild = [&](
+                                       const bool boneTexture,
+                                       const bool msdfText = false,
+                                       const bool withTerrainTess = false,
+                                       const bool editorOutline = false,
+                                       const bool withWaterDetail = false
+                                     ) {
         const auto fnv1a = [](const std::string_view text) {
           std::uint32_t hash = 2166136261u;
           for (const char c : text) {
@@ -1523,9 +1575,33 @@ technique EditorMeshFill
         if (!weatherSource.empty()) {
           (void)std::snprintf(weatherVariant, sizeof(weatherVariant), ".weather9%08x", fnv1a(weatherSource));
         }
+        scfa::MemBuffer<char> source = msdfText
+          ? AppendSource(mergedBuffer, kMsdfTechniqueSource, sizeof(kMsdfTechniqueSource) - 1u)
+          : withTerrainTess ? AppendSource(mergedBuffer, terrainTess.GetPtr(0U, 0U), terrainTess.Size())
+          : editorOutline   ? AppendSource(mergedBuffer, kEditorOutlineSource, sizeof(kEditorOutlineSource) - 1u)
+          : withWaterDetail ? waterMerged
+                            : mergedBuffer;
+        if (snowAppend) {
+          if (WeatherSnowFits(std::string_view(source.data(), source.Size()))) {
+            source = AppendSource(source, kWeatherSnowSource, sizeof(kWeatherSnowSource) - 1u);
+          } else {
+            snowAppend = false; // a patch took a name the pass reads; the compute pass snows the ground
+            scfa::Warnf("Weather: the patched %s lacks what the snow pass reads; no ground snow pass", effectFilePath);
+          }
+        }
+        // the snow pass's text is ours, not a file whose date the cache checks: its hash names its cache
+        char snowVariant[24]{};
+        if (snowAppend) {
+          (void)std::snprintf(
+            snowVariant,
+            sizeof(snowVariant),
+            ".snow%08x",
+            fnv1a(std::string_view(kWeatherSnowSource, sizeof(kWeatherSnowSource) - 1u))
+          );
+        }
         const fa::string cachePath = cacheDirectory + "/" + mName + terrainLevelVariant.c_str() +
           shadowVariant.c_str() + lightVariant.c_str() + (patchedParticles ? ".lowres" : "") + waterVariant.c_str() +
-          weatherVariant + variant + engineVersion;
+          weatherVariant + snowVariant + variant + engineVersion;
         SDiskFileInfo cacheInfo{};
         bool useCachePayload = false;
         if (waitHandleSet->GetFileInfo(cachePath.c_str(), &cacheInfo, false)) {
@@ -1538,18 +1614,39 @@ technique EditorMeshFill
         } else if (withWaterDetail && d3d9Water) {
           effectMacros.push_back(scfa::gal::EffectMacro("SCFA_D3D9_WATER", "1"));
         }
-        const scfa::gal::EffectContext context(
-          useCachePayload,
-          mFile.c_str(),
-          cachePath.c_str(),
-          msdfText            ? AppendSource(mergedBuffer, kMsdfTechniqueSource, sizeof(kMsdfTechniqueSource) - 1u)
-            : withTerrainTess ? AppendSource(mergedBuffer, terrainTess.GetPtr(0U, 0U), terrainTess.Size())
-            : editorOutline   ? AppendSource(mergedBuffer, kEditorOutlineSource, sizeof(kEditorOutlineSource) - 1u)
-            : withWaterDetail ? waterMerged
-                              : mergedBuffer,
-          effectMacros
-        );
+        const scfa::gal::EffectContext context(useCachePayload, mFile.c_str(), cachePath.c_str(), source, effectMacros);
         mEffect = scfa::gal::Effect::Create(context);
+        if (std::strcmp(mName.c_str(), "terrain") == 0) {
+          SetSnowGroundBuilt(
+            snowAppend || std::string_view(weatherSource).find("TWeatherSnow") != std::string_view::npos
+          );
+        }
+      };
+      const auto createEffectOnce = [&](
+                                      const bool boneTexture,
+                                      const bool msdfText = false,
+                                      const bool withTerrainTess = false,
+                                      const bool editorOutline = false,
+                                      const bool withWaterDetail = false
+                                    ) {
+        if (!snowAppend) {
+          createEffectBuild(boneTexture, msdfText, withTerrainTess, editorOutline, withWaterDetail);
+          return;
+        }
+        try {
+          createEffectBuild(boneTexture, msdfText, withTerrainTess, editorOutline, withWaterDetail);
+          return;
+        } catch (const std::exception& exception) {
+          mEffect.reset();
+          scfa::Warnf("%s: %s; building it without the snow pass", effectFilePath, exception.what());
+        }
+        snowAppend = false;
+        try {
+          createEffectBuild(boneTexture, msdfText, withTerrainTess, editorOutline, withWaterDetail);
+        } catch (...) {
+          snowAppend = true;
+          throw;
+        }
       };
 
       // Added in our engine implementation (Dynamic Lights): a lit effect the backend compiler rejects is built again
@@ -1663,7 +1760,12 @@ technique EditorMeshFill
         const bool batch = std::strcmp(mName.c_str(), "primbatcher") == 0;
         if (batch || std::strcmp(mName.c_str(), "terrain") == 0) {
           const auto original = mergedBuffer;
-          weatherSource = batch ? kWeatherQuadsSource : kWeatherGroundSource;
+          // the ground's snow pass comes first when the file has what it reads (WeatherSnowFits)
+          static const std::string groundWeather = std::string(kWeatherSnowSource) + kWeatherGroundSource;
+          static const std::string groundWeatherNoSnow = std::string("float4 WeatherGround;\n") + kWeatherGroundSource;
+          const bool snowFits = WeatherSnowFits(std::string_view(original.GetPtr(0U, 0U), original.Size()));
+          weatherSource = batch ? std::string_view(kWeatherQuadsSource)
+                                : std::string_view(snowFits ? groundWeather : groundWeatherNoSnow);
           try {
             mergedBuffer = AppendSource(original, weatherSource.data(), weatherSource.size());
             createEffect(false, batch);
@@ -1674,7 +1776,10 @@ technique EditorMeshFill
                 return std::strcmp(entry.c_str(), name) == 0;
               });
             };
-            if (batch ? (!available("TWeatherFall") || !available("TWeatherWater")) : !available("TWeatherGround")) {
+            if (
+              batch ? (!available("TWeatherFall") || !available("TWeatherWater"))
+                    : (!available("TWeatherGround") || (snowFits && !available("TWeatherSnow")))
+            ) {
               throw std::runtime_error("weather pass unavailable on this device");
             }
           } catch (const std::exception& exception) {

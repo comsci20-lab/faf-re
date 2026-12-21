@@ -2036,7 +2036,9 @@ TEST(
   connector->Pull();
   EXPECT_EQ(lobby.Count(kWelcome, second), 1u);
 
-  // The channel gone: a connection asked for after that waits quietly too.
+  // The channel gone: a connection asked for after that waits quietly too. The first connection is freed by now,
+  // and the new one may get its address, so its recorded loss must not count for the new one.
+  lobby.received.clear();
   channel.up = false;
   connector->Pull();
   moho::INetConnection* const third = connector->Accept(AddressOf(1003), PortOf(1003));
@@ -2082,6 +2084,40 @@ TEST(
   connector->Pull();
   EXPECT_EQ(lobby.lost, 1);
   EXPECT_EQ(channel.connectorsGone, 1);
+}
+
+// Issue #773: the session's channel is freed while the lobby holding the connector lives on (the launcher took over
+// after a lost link): the connector reads and sends nothing more, ends each connection once, and can still go.
+TEST(
+  RelayConnector,
+  TheChannelMayGoBeforeTheLobby
+)
+{
+  SRecorder lobby;
+  auto channel = std::make_unique<SLoopChannel>();
+  auto* const connector = new CServerRelayConnector(*channel);
+  moho::INetConnection* const toHost = connector->Connect(AddressOf(1001), PortOf(1001));
+  toHost->PushReceiver(100, 120, &lobby);
+  toHost->PushReceiver(200, 210, &lobby);
+  connector->Pull();
+  ASSERT_EQ(lobby.Count(kConnMade, toHost), 1u);
+
+  channel.reset();
+  connector->Pull();
+  connector->Pull();
+  EXPECT_EQ(lobby.Count(kConnLostEof, toHost), 1u);
+  WriteMessage(*toHost, {kJoin, 3u, 0u}); // goes nowhere
+  moho::INetConnection* const later = connector->Connect(AddressOf(1002), PortOf(1002));
+  later->PushReceiver(200, 210, &lobby);
+  connector->Pull();
+  EXPECT_EQ(lobby.Count(kConnLostEof, later), 0u); // made after the channel went: waits quietly
+  connector->Destroy();
+
+  // The other order still tells the channel its connector went.
+  SLoopChannel kept;
+  auto* const second = new CServerRelayConnector(kept);
+  second->Destroy();
+  EXPECT_EQ(kept.connectorsGone, 1);
 }
 
 // Plan WP2.14: the host's launch against the match (server/RoomSignaller.h).
@@ -2296,8 +2332,9 @@ TEST(
   EXPECT_FALSE(scfa::remote::DecodeCameras(cut, back));
 }
 
-// Plan WP10.7 step 2: a link that falls further behind holds the game a step at a time; one that catches up lets go a
-// step at a time; one that is far but steady (its delay, not its throughput) never holds it.
+// Plan WP10.7 step 2: a link that falls further behind holds the game a step at a time; one that catches up lets go
+// halfway to the requested speed every two calm windows; one that is far but steady (its delay, not its throughput)
+// never holds it.
 TEST(
   LinkSpeed,
   FallingBehindHoldsTheGameSteadyDelayDoesNot
@@ -2320,16 +2357,34 @@ TEST(
   ASSERT_EQ(news.size(), 1u);
   EXPECT_EQ(news[0].limit, std::optional<int>(8));
   EXPECT_TRUE(at(30.0, 8, 1.6).empty()); // caught up: calm window 1
-  EXPECT_TRUE(at(40.0, 8, 0.3).empty()); // 2
-  news = at(50.0, 8, 0.1);               // 3: a step up
+  news = at(40.0, 8, 0.3);               // 2: halfway to +10, a step at least
   ASSERT_EQ(news.size(), 1u);
   EXPECT_EQ(news[0].limit, std::optional<int>(9));
-  EXPECT_TRUE(at(60.0, 9, 0.1).empty());
-  EXPECT_TRUE(at(70.0, 9, 0.1).empty());
-  news = at(80.0, 9, 0.1); // the next step reaches the requested +10: the limit goes
+  EXPECT_TRUE(at(50.0, 9, 0.1).empty());
+  news = at(60.0, 9, 0.1); // the next step reaches the requested +10: the limit goes
   ASSERT_EQ(news.size(), 1u);
   EXPECT_FALSE(news[0].limit.has_value());
   EXPECT_FALSE(governor.Slowest().has_value());
+  // Held deep (-9 of a requested +0), the game comes back in five rises: -5, -3, -2, -1, then free.
+  CLinkSpeedGovernor deep;
+  const auto deepAt = [&deep](const double now, const int speed, const double behindSeconds) {
+    const SLinkSample seat{1005, behindSeconds, false};
+    return deep.Update(now, speed, 0, std::span<const SLinkSample>(&seat, 1u));
+  };
+  (void)deepAt(0.0, 0, 3.0);
+  for (int window = 1; window <= 9; ++window) {
+    news = deepAt(10.0 * window, 1 - window, 3.0 + window);
+    ASSERT_EQ(news.size(), 1u) << window;
+    EXPECT_EQ(news[0].limit, std::optional<int>(-window)) << window;
+  }
+  std::vector<std::optional<int>> rises;
+  for (int window = 10; window < 40 && deep.Slowest(); ++window) {
+    const int speed = deep.Slowest()->first;
+    for (const scfa::server::SLinkNews& change : deepAt(10.0 * window, speed, 0.2)) {
+      rises.push_back(change.limit);
+    }
+  }
+  EXPECT_EQ(rises, (std::vector<std::optional<int>>{-5, -3, -2, -1, std::nullopt}));
   // A far link: 3 s behind every window, never further: no limit.
   CLinkSpeedGovernor steady;
   for (int window = 0; window < 10; ++window) {
@@ -2359,4 +2414,34 @@ TEST(
   dead.silentSeconds = 15.0;
   EXPECT_TRUE(silent.Update(20.0, 10, 10, std::span<const SLinkSample>(&dead, 1u)).empty());
   EXPECT_FALSE(silent.Slowest().has_value());
+  // A stalled link (still heard, but confirming nothing: as far behind again as the window is long) takes no step down,
+  // as slowing the game doesn't move it; it is said as stalled, and as moving again once it does.
+  CLinkSpeedGovernor stall;
+  SLinkSample stuck{1006, 3.0, false, 0.2};
+  (void)stall.Update(0.0, 0, 0, std::span<const SLinkSample>(&stuck, 1u));
+  stuck.behindSeconds = 13.0;
+  news = stall.Update(10.0, 0, 0, std::span<const SLinkSample>(&stuck, 1u));
+  ASSERT_EQ(news.size(), 1u);
+  EXPECT_TRUE(news[0].stallChanged);
+  EXPECT_TRUE(news[0].stalled);
+  EXPECT_FALSE(news[0].limit.has_value());
+  EXPECT_TRUE(stall.Stalled(1006));
+  stuck.behindSeconds = 23.0;
+  EXPECT_TRUE(stall.Update(20.0, 0, 0, std::span<const SLinkSample>(&stuck, 1u)).empty()); // still stalled: no news
+  EXPECT_FALSE(stall.Slowest().has_value());
+  stuck.behindSeconds = 0.4; // it moved and caught up
+  news = stall.Update(30.0, 0, 0, std::span<const SLinkSample>(&stuck, 1u));
+  ASSERT_EQ(news.size(), 1u);
+  EXPECT_TRUE(news[0].stallChanged);
+  EXPECT_FALSE(news[0].stalled);
+  EXPECT_FALSE(stall.Stalled(1006));
+  // A slow link that confirms a little each window (it fell 8 s behind in 10) is slow, not stalled: held a step.
+  CLinkSpeedGovernor slow;
+  SLinkSample crawling{1007, 3.0, false, 0.2};
+  (void)slow.Update(0.0, 0, 0, std::span<const SLinkSample>(&crawling, 1u));
+  crawling.behindSeconds = 11.0;
+  news = slow.Update(10.0, 0, 0, std::span<const SLinkSample>(&crawling, 1u));
+  ASSERT_EQ(news.size(), 1u);
+  EXPECT_FALSE(news[0].stallChanged);
+  EXPECT_EQ(news[0].limit, std::optional<int>(-1));
 }

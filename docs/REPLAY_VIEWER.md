@@ -53,6 +53,16 @@ A hidden copy of the game's exe (no window, below normal priority) writes a repl
 
 While the hidden process hasn't reached a time yet, there is no keyframe to load there, and a forward click plays through. New lines appear on the bar as keyframes get written.
 
+## Key moments and the wave
+
+The marks on the bar are the match's key moments: commanders lost, experimentals finished and lost, game enders (experimental structures such as the Paragon or Yolona Oss), nuke launches, and each player's first Tech 2 and Tech 3 factory. Behind them, a wave shows how much mass all players lost in each stretch of the game, so the fights stand out. Moments still to come, and the wave past the current time, show only with the eye open.
+
+The hidden process finds them as it plays ahead. Each beat it reads only what the game hands out: the unit records (a unit's blueprint when it is made, and when it stops being built), and the Lua data synced to a viewer, decoded into a Lua state of its own: FAF's score (`Sync.Score`) and nuke launches (`Sync.NukeLaunchData`). It never touches the game itself, so the keyframes it saves stay exact. It writes them to `moments.txt` in its folder (the format is in `src/headless/ReplayMoments.h`), and the viewer reads new lines once a second (`GetReplayMomentLines` in UI Lua, `data/scfa/modules/lua/ui/game/replay_events.lua`).
+
+A unit counts only when it was seen being built: units an army is given (full share, a gift), captures, and units a map or script places whole make no moment. The Quantum Gateway is not a Tech 3 factory here, and the Novax's satellite is not an experimental of its own. Nukes are what FAF itself announces as a nuclear launch, the UEF commander's Billy and the Yolona Oss among them.
+
+With Replay background preparation off, the bar falls back to the score the viewer itself receives: only commanders and experimentals, and only once the replay has played past them. When the hidden process stops before the replay's end (the option turned off midway, or a failure), the score takes over past the last moment it wrote.
+
 ## Options
 
 Under Options > Gameplay:

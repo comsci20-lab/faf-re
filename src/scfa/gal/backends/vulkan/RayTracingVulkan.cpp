@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Added in our engine implementation.
 //
-// Added in our engine implementation (ren_RayTracedShadows, RayTracing.h): the Vulkan side of the
+// Added in our engine implementation (ren_RayTracing, RayTracing.h): the Vulkan side of the
 // ray-traced scene. Needs VK_KHR_acceleration_structure, VK_KHR_ray_query (with
 // VK_KHR_deferred_host_operations, which the first requires) and buffer device addresses. Bottom-level
 // structures live in a few large device buffers; their build inputs and the top-level instance list come
@@ -430,7 +430,7 @@ namespace scfa::gal
     VkAccelerationStructureGeometryKHR geometry{};
     geometry.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR;
     geometry.geometryType = VK_GEOMETRY_TYPE_TRIANGLES_KHR;
-    // Added in our engine implementation (ren_RayAlphaShadows): a piece with texture coordinates is cut out by
+    // Added in our engine implementation (ren_RayAlphaMeshes): a piece with texture coordinates is cut out by
     // its texture's alpha.
     const bool alphaTested = desc.uvs != nullptr && desc.uvStride >= 8U;
     geometry.flags = alphaTested ? 0U : VK_GEOMETRY_OPAQUE_BIT_KHR;

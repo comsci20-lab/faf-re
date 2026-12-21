@@ -102,6 +102,16 @@ namespace scfa::probe
     });
   }
 
+  const moho::STIMap* CProbeRebuild::Map() const noexcept
+  {
+    return mState && mState->map && mState->map->mTerrainRes != nullptr ? mState->map->mTerrainRes->mMap : nullptr;
+  }
+
+  const remote::client::CSyncRebuilder* CProbeRebuild::Rebuilder() const noexcept
+  {
+    return mState && mState->client ? &mState->client->Rebuilder() : nullptr;
+  }
+
   CProbeRebuild::CProbeRebuild() = default;
   CProbeRebuild::~CProbeRebuild() = default;
 

@@ -18,11 +18,9 @@
 //
 // - an official release: release.json and release.json.sig lie next to the exe (scfa-re-setup and the updater put
 //   them there), the signature checks against the release key compiled in (ReleaseSigning.h), and release.json lists
-//   a game file with the SHA-256 this exe has (by content: a launcher may name it otherwise);
-// - a launcher this engine doesn't refuse (UpdateRules.h, IsRefusedLauncher), which is refused whatever it asks, the
-//   legacy launch too.
+//   a game file with the SHA-256 this exe has (by content: a launcher may name it otherwise).
 //
-// Test builds for the multiplayer test rigs (build.ps1 -Name, SCFA_EXTERNAL_LAUNCH_LINK) skip the first.
+// Test builds for the multiplayer test rigs (build.ps1 -Name, SCFA_EXTERNAL_LAUNCH_LINK) skip this.
 
 #include <optional>
 #include <string>

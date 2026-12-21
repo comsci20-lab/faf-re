@@ -11,15 +11,19 @@ import android.provider.OpenableColumns;
 
 import java.io.File;
 import java.io.FileNotFoundException;
+import java.util.List;
 
 /**
  * Serves the zips Share log makes (Logs.shared), read-only, to the app the share sheet hands one to: the provider isn't
- * exported, so only the grant of that share opens a zip.
+ * exported, so a share or the signed client needs a grant for the exact URI.
  */
 public final class LogProvider extends ContentProvider {
     static Uri uri(Context context, File zip) {
-        return new Uri.Builder().scheme("content").authority(context.getPackageName() + ".logs")
-            .appendPath(zip.getName()).build();
+        Uri.Builder uri = new Uri.Builder().scheme("content").authority(context.getPackageName() + ".logs");
+        if (Logs.clientFolder(context).equals(zip.getParentFile())) {
+            uri.appendPath("game_logs");
+        }
+        return uri.appendPath(zip.getName()).build();
     }
 
     @Override
@@ -30,8 +34,10 @@ public final class LogProvider extends ContentProvider {
     /** The zip `uri` names, only directly in the zips' folder. */
     private File file(Uri uri) throws FileNotFoundException {
         String name = uri.getLastPathSegment();
-        File folder = Logs.shared(getContext());
-        File file = name != null && uri.getPathSegments().size() == 1 ? new File(folder, name) : null;
+        List<String> path = uri.getPathSegments();
+        boolean client = path.size() == 2 && "game_logs".equals(path.get(0));
+        File folder = client ? Logs.clientFolder(getContext()) : Logs.shared(getContext());
+        File file = name != null && (client || path.size() == 1) ? new File(folder, name) : null;
         if (file == null || !folder.equals(file.getParentFile()) || !file.isFile()) {
             throw new FileNotFoundException(String.valueOf(uri));
         }

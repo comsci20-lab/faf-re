@@ -46,10 +46,22 @@ public class SetupActivity extends Activity {
 
     private final AtomicBoolean cancelled = new AtomicBoolean();
     private boolean busy;
+    private static int pages;
+
+    static boolean open() {
+        return pages != 0;
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        pages++;
+        if (ReplayActivity.preparing() || GameActivity.runs()) {
+            // A replay the FAF client started runs in the client's task, so the icon can't bring it back.
+            Toast.makeText(this, R.string.game_runs, Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
         GameFiles.finishImports(this);
         boolean again = ready();
         if (again && !asksForPage(getIntent())) {
@@ -400,6 +412,7 @@ public class SetupActivity extends Activity {
     @Override
     protected void onDestroy() {
         stopImport();
+        pages--;
         super.onDestroy();
     }
 

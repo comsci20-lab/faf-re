@@ -6,7 +6,11 @@ local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local Group = import('/lua/maui/group.lua').Group
 local Prefs = import('/lua/user/prefs.lua')
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
+local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
+local JoinObserve = import('/scfa/modules/lua/ui/launcher/joinobserve.lua')
+local T = Lang.T
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
+local UI = import('/scfa/modules/lua/ui/core/ui.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
 
@@ -20,7 +24,7 @@ end
 
 --- A field's caption over it.
 local function Labelled(parent, text, field, gap)
-    local label = Theme.Text(parent, string.upper(text), 10, C.muted, true)
+    local label = Theme.Text(parent, Theme.Upper(text), 10, C.muted, true)
     label.Left:Set(field.Left)
     label.Bottom:Set(function() return field.Top() - Scale(gap or 6) end)
     return label
@@ -42,29 +46,19 @@ end
 --- A dialog over the launcher: title, its fields (built by fill(panel, dialog)), a line for what went wrong, and the
 --- action and Cancel along its bottom.
 local function Dialog(launcher, title, height, actionText, actionIcon, fill, onAction)
-    local cover = Widgets.Modal(launcher.root, 480, height)
-    local panel = cover.panel
-    local dialog = { cover = cover, panel = panel }
-    local head = Theme.Title(panel, title, 16, C.text)
-    LayoutHelpers.AtLeftTopIn(head, panel, 26, 22)
-    fill(panel, dialog)
-    dialog.problem = Theme.Paragraph(panel, 13, C.warn)
-    dialog.problem.Left:Set(function() return panel.Left() + Scale(26) end)
-    dialog.problem.Right:Set(function() return panel.Right() - Scale(26) end)
-    dialog.problem.Top:Set(function() return panel.Bottom() - Scale(108) end)
+    local _, dialog = UI.Dialog(launcher.root, { width = 480, height = height, children = {
+        { 'title', text = title, style = 'title', at = { left = 26, top = 22 } },
+        { 'custom', make = fill },
+        { 'paragraph', id = 'problem', style = 'warn', at = { left = 26, right = 26, topFromBottom = 108 } },
+        { 'button', id = 'action', label = actionText, kind = 'primary', icon = actionIcon, width = 200,
+            at = { right = 26, bottom = 22 }, onClick = onAction },
+        { 'button', label = T('Cancel'), kind = 'secondary', width = 120, at = { leftOf = 'action', gap = 12, bottom = 22 },
+            onClick = function(d) d:Close() end },
+    } })
+    dialog.problem = dialog.nodes.problem
     dialog.Say = function(self, text)
         self.problem:SetText(text or '', C.warn)
     end
-    dialog.Close = function(self)
-        self.cover:Destroy()
-    end
-    local action = Theme.Button(panel, actionText, function() onAction(dialog) end, 'primary',
-        { icon = actionIcon, width = 200 })
-    LayoutHelpers.AtRightIn(action, panel, 26)
-    LayoutHelpers.AtBottomIn(action, panel, 22)
-    local cancel = Theme.Button(panel, 'Cancel', function() dialog:Close() end, 'secondary', { width = 120 })
-    cancel.Right:Set(function() return action.Left() - Scale(12) end)
-    LayoutHelpers.AtBottomIn(cancel, panel, 22)
     return dialog
 end
 
@@ -74,9 +68,9 @@ function Build(launcher, page)
 
     local top = page.Top
     if not Theme.Low() then
-        local title = Theme.Title(page, 'LAN', 24)
+        local title = Theme.Title(page, T('LAN'), 24)
         LayoutHelpers.AtLeftTopIn(title, page, 0, 6)
-        local subtitle = Theme.Text(page, 'Games on this network, or one at an address you know', 13, C.subtle)
+        local subtitle = Theme.Text(page, T('Games on this network, or one at an address you know'), 13, C.subtle)
         subtitle.Left:Set(function() return title.Right() + Scale(24) end)
         subtitle.Bottom:Set(function() return title.Bottom() - Scale(3) end)
         local divider = Theme.Rect(page, C.line)
@@ -90,14 +84,14 @@ function Build(launcher, page)
     end
 
     -- The toolbar: the player's name, Host game, Connect by address.
-    view.hostButton = Theme.Button(page, 'Host game', function() view:OpenHost() end, 'primary', { icon = 'plus' })
+    view.hostButton = Theme.Button(page, T('Host game'), function() view:OpenHost() end, 'primary', { icon = 'plus' })
     LayoutHelpers.AtLeftIn(view.hostButton, page, 0)
     view.hostButton.Top:Set(top)
-    view.connectButton = Theme.Button(page, 'Connect by address', function() view:OpenConnect() end, 'secondary',
+    view.connectButton = Theme.Button(page, T('Connect by address'), function() view:OpenConnect() end, 'secondary',
         { icon = 'globe' })
     view.connectButton.Left:Set(function() return view.hostButton.Right() + Scale(12) end)
     view.connectButton.Top:Set(view.hostButton.Top)
-    view.name = Theme.TextField(page, 220, 'Your name in the game', 'user', 30)
+    view.name = Theme.TextField(page, 220, T('Your name in the game'), 'user', 30)
     view.name.Left:Set(function() return math.max(view.connectButton.Right() + Scale(24), page.Right() - view.name.Width()) end)
     view.name.Top:Set(view.hostButton.Top)
     view.name.edit:SetText(Prefs.GetFromCurrentProfile('NetName') or Prefs.GetFromCurrentProfile('Name') or '')
@@ -116,7 +110,7 @@ function Build(launcher, page)
     list.Bottom:Set(page.Bottom)
     Theme.SizeFromEdges(list)
     view.list = list
-    local heading = Theme.Text(list, 'GAMES ON THIS NETWORK', 12, C.accent, true)
+    local heading = Theme.Text(list, Theme.Upper(T('Games on this network')), 12, C.accent, true)
     LayoutHelpers.AtLeftTopIn(heading, list, 0, 0)
     view.count = Theme.Text(list, '', 12, C.subtle)
     view.count.Left:Set(function() return heading.Right() + Scale(12) end)
@@ -152,10 +146,10 @@ function Build(launcher, page)
         LayoutHelpers.AtLeftIn(row.frame, row, 10)
         LayoutHelpers.AtVerticalCenterIn(row.frame, row)
         Widgets.MapPicture(row.frame)
-        row.watch = Theme.Button(row, 'Watch', function() view:Join(row.game, true) end, 'secondary', { width = 90 })
+        row.watch = Theme.Button(row, T('Watch'), function() view:Join(row.game, true) end, 'secondary', { width = 90 })
         LayoutHelpers.AtRightIn(row.watch, row, 12)
         LayoutHelpers.AtVerticalCenterIn(row.watch, row)
-        row.join = Theme.Button(row, 'Join', function() view:Join(row.game, false) end, 'primary', { width = 96 })
+        row.join = Theme.Button(row, T('Join'), function() view:Join(row.game, false) end, 'primary', { width = 96 })
         LayoutHelpers.AtVerticalCenterIn(row.join, row)
         -- Left of Watch, or where Watch is when nobody may watch (Paint).
         row.join.Right:Set(function() return (row.canWatch and row.watch.Left() or row.Right()) - Scale(12) end)
@@ -181,8 +175,8 @@ function Build(launcher, page)
     view.empty.Left:Set(list.Left)
     view.empty.Right:Set(function() return list.Left() + math.min(list.Width(), Scale(640)) end)
     view.empty.Top:Set(function() return area.Top() + Scale(8) end)
-    view.empty:SetText('Looking for games on this network. A game hosted on another computer here (or on this one) ' ..
-        'shows up by itself; one elsewhere joins through Connect by address.', C.subtle)
+    view.empty:SetText(T('Looking for games on this network. A game hosted on another computer here (or on this ' ..
+        'one) shows up by itself; one elsewhere joins through Connect by address.'), C.subtle)
     -- More games than rows: the wheel, a finger and the bar move through them.
     local function ExactRoom()
         return math.max(1, (view.list.Height() - Scale(30)) / Scale(kRowHeight + 8))
@@ -217,7 +211,7 @@ function Build(launcher, page)
         end
         local ok, service = pcall(function() return import('/lua/ui/lobby/lobbycomm.lua').CreateDiscoveryService() end)
         if not ok or not service then
-            self:Say('This game can\'t look for LAN games: ' .. tostring(service))
+            self:Say(T("This game can't look for LAN games: %s", tostring(service)))
             return
         end
         self.discovery = service
@@ -255,7 +249,7 @@ function Build(launcher, page)
     function view:PlayerName(dialog)
         local name = self.name.edit:GetText()
         if not NameOk(name) then
-            local why = 'Type the name you want to play under first (at the top right).'
+            local why = T('Type the name you want to play under first (at the top right).')
             if dialog then
                 dialog:Say(why)
             else
@@ -284,6 +278,13 @@ function Build(launcher, page)
         end
         LOG('LAUNCHER: joining the LAN game ' .. tostring(game.GameName) .. ' at ' .. tostring(game.Address) ..
             (observe and ' to watch' or ''))
+        -- FAF's lobby.JoinGame takes `observe` but seats everyone as a player: the room view moves this one
+        -- (issue #753, joinobserve.lua).
+        if observe then
+            JoinObserve.Request(game.Address)
+        else
+            JoinObserve.Clear()
+        end
         self:OpenLobby('LAN game', function(lobby, host, back)
             lobby.CreateLobby(game.Protocol or 'UDP', 0, name, nil, nil, host, back)
             lobby.JoinGame(game.Address, observe)
@@ -295,19 +296,19 @@ function Build(launcher, page)
         if self.dialog then
             self.dialog:Close()
         end
-        self.dialog = Dialog(launcher, 'Host a LAN game', 330, 'Host game', 'plus', function(panel, dialog)
-            dialog.gameName = Theme.TextField(panel, 428, 'A name others see in their list', nil, 40)
+        self.dialog = Dialog(launcher, T('Host a LAN game'), 330, T('Host game'), 'plus', function(panel, dialog)
+            dialog.gameName = Theme.TextField(panel, 428, T('A name others see in their list'), nil, 40)
             LayoutHelpers.AtLeftTopIn(dialog.gameName, panel, 26, 92)
-            Labelled(panel, 'Game name', dialog.gameName)
+            Labelled(panel, T('Game name'), dialog.gameName)
             dialog.gameName.edit:SetText(Prefs.GetFromCurrentProfile('last_game_name') or '')
             dialog.gameName:Refresh()
             dialog.port = Theme.TextField(panel, 120, tostring(kDefaultPort), nil, 5)
             LayoutHelpers.AtLeftTopIn(dialog.port, panel, 26, 166)
-            Labelled(panel, 'Port', dialog.port)
+            Labelled(panel, T('Port'), dialog.port)
             local lastPort = Prefs.GetFromCurrentProfile('LastPort')
             dialog.port.edit:SetText(lastPort and tostring(lastPort) or '')
             dialog.port:Refresh()
-            dialog.anyPort = Theme.Checkbox(panel, 'Any free port', function(self)
+            dialog.anyPort = Theme.Checkbox(panel, T('Any free port'), function(self)
                 Prefs.SetToCurrentProfile('scfa_lan_any_port', self.on)
             end)
             dialog.anyPort.Left:Set(function() return dialog.port.Right() + Scale(18) end)
@@ -325,13 +326,13 @@ function Build(launcher, page)
         end
         local gameName = dialog.gameName.edit:GetText()
         if not NameOk(gameName) then
-            gameName = name .. '\'s game'
+            gameName = T("%s's game", name)
         end
         local port = 0 -- the engine picks a free one
         if not dialog.anyPort.on then
             port = PortOf(dialog.port)
             if not port then
-                dialog:Say('The port is a number from 1 to 65535.')
+                dialog:Say(T('The port is a number from 1 to 65535.'))
                 return
             end
             Prefs.SetToCurrentProfile('LastPort', port)
@@ -352,10 +353,10 @@ function Build(launcher, page)
         if self.dialog then
             self.dialog:Close()
         end
-        self.dialog = Dialog(launcher, 'Connect by address', 260, 'Connect', 'arrowRight', function(panel, dialog)
-            dialog.address = Theme.TextField(panel, 296, 'IP address or host name', 'globe', 60)
+        self.dialog = Dialog(launcher, T('Connect by address'), 260, T('Connect'), 'arrowRight', function(panel, dialog)
+            dialog.address = Theme.TextField(panel, 296, T('IP address or host name'), 'globe', 60)
             LayoutHelpers.AtLeftTopIn(dialog.address, panel, 26, 92)
-            Labelled(panel, 'Address', dialog.address)
+            Labelled(panel, T('Address'), dialog.address)
             dialog.address.edit:SetText(Prefs.GetFromCurrentProfile('last_dc_ipaddress') or '')
             dialog.address:Refresh()
             dialog.address.edit.OnEnterPressed = function()
@@ -365,7 +366,7 @@ function Build(launcher, page)
             dialog.port = Theme.TextField(panel, 120, tostring(kDefaultPort), nil, 5)
             dialog.port.Left:Set(function() return dialog.address.Right() + Scale(12) end)
             dialog.port.Top:Set(dialog.address.Top)
-            Labelled(panel, 'Port', dialog.port)
+            Labelled(panel, T('Port'), dialog.port)
             dialog.port.edit:SetText(Prefs.GetFromCurrentProfile('last_dc_port') or '')
             dialog.port:Refresh()
         end, function(dialog) view:Connect(dialog) end)
@@ -381,18 +382,19 @@ function Build(launcher, page)
         local address = dialog.address.edit:GetText()
         local port = PortOf(dialog.port)
         if not port then
-            dialog:Say('The port is a number from 1 to 65535.')
+            dialog:Say(T('The port is a number from 1 to 65535.'))
             return
         end
         local valid = address ~= '' and ValidateIPAddress(address .. ':' .. port)
         if not valid then
-            dialog:Say('This game can\'t find ' .. (address ~= '' and address or 'an empty address') ..
-                '. Check the address, or the host\'s name on your network.')
+            dialog:Say(T("This game can't find %s. Check the address, or the host's name on your network.",
+                address ~= '' and address or T('an empty address')))
             return
         end
         Prefs.SetToCurrentProfile('last_dc_ipaddress', address)
         Prefs.SetToCurrentProfile('last_dc_port', tostring(port))
         LOG('LAUNCHER: connecting to ' .. tostring(valid))
+        JoinObserve.Clear()
         dialog:Close()
         self.dialog = false
         self:OpenLobby('LAN game', function(lobby, host, back)
@@ -417,7 +419,7 @@ function Build(launcher, page)
     function view:Paint(fromScroller)
         local shown = self:Shown()
         local count = table.getn(shown)
-        Theme.SetText(self.count, count == 0 and '' or (count == 1 and '1 game' or (count .. ' games')))
+        Theme.SetText(self.count, count == 0 and '' or Lang.N(count, '%d game', '%d games'))
         Theme.SetVisible(self.searching, self.discovery and true or false)
         Theme.SetVisible(self.empty, count == 0)
         Theme.SetText(self.status, self.statusText or '')
@@ -440,11 +442,11 @@ function Build(launcher, page)
                 if scenario and scenario.Configurations and scenario.Configurations.standard then
                     most = table.getsize(scenario.Configurations.standard.teams[1].armies)
                 end
-                Theme.SetText(row.name, tostring(game.GameName or 'A LAN game'))
+                Theme.SetText(row.name, tostring(game.GameName or T('A LAN game')))
                 Theme.SetText(row.map, scenario and LOC(scenario.name) or
-                    (folder ~= '' and folder or 'A map not on this computer'))
-                Theme.SetText(row.where, 'Hosted by ' .. tostring(game.Hostname or '?') .. ' at ' ..
-                    tostring(game.Address or '?'))
+                    (folder ~= '' and folder or T('A map not on this computer')))
+                Theme.SetText(row.where, T('Hosted by %s at %s', tostring(game.Hostname or '?'),
+                    tostring(game.Address or '?')))
                 Theme.SetText(row.players, most > 0 and string.format('%d / %d', game.PlayerCount or 0, most) or
                     tostring(game.PlayerCount or 0))
                 local watch = options.AllowObservers and true or false

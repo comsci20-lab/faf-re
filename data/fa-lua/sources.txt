@@ -12,3 +12,4 @@
 patch:ui-orders-keep # orders panel keeps its common order buttons across selection changes (#462)
 patch:ui-reclaim-labels # reclaim labels move from one frame update, in whole pixels (#463)
 patch:ui-construction-memo # a build button sets its unit textures, tooltip and sizes only when it shows another unit (#462)
+patch:ui-unitview-option-read # unit view reads its two per-update options at most once a second, not the whole options table every frame

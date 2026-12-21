@@ -167,4 +167,90 @@ namespace
     }
     EXPECT_EQ(cache.Size(), 0u);
   }
+
+  // A piece read from the texture, and its ticket.
+  UiRasterCache::Ticket Ready(
+    UiRasterCache& cache,
+    const std::string& key
+  )
+  {
+    for (int frame = 0; frame < 3; ++frame) {
+      (void)Frame(cache, {key}, 100, 40);
+    }
+    UiRasterCache::Slot slot;
+    bool queue = false;
+    UiRasterCache::Ticket ticket;
+    EXPECT_TRUE(cache.Find(key, 100, 40, slot, queue, &ticket));
+    EXPECT_NE(ticket.entry, nullptr);
+    return ticket;
+  }
+
+  TEST(
+    UiRasterCache,
+    ATouchedTicketKeepsItsPieceAsAFindWould
+  )
+  {
+    UiRasterCache cache;
+    const UiRasterCache::Ticket ticket = Ready(cache, "plate");
+    // touched only, for longer than an unseen piece is kept
+    for (int frame = 0; frame < static_cast<int>(UiRasterCache::kForget) + 100; ++frame) {
+      ASSERT_TRUE(cache.Touch(ticket)) << frame;
+      (void)Frame(cache, {}, 0, 0);
+    }
+    EXPECT_TRUE(Frame(cache, {"plate"}, 100, 40)[0]);
+  }
+
+  TEST(
+    UiRasterCache,
+    ATicketEndsWhenItsPieceIsForgottenMovedOrCleared
+  )
+  {
+    {
+      UiRasterCache cache;
+      const UiRasterCache::Ticket ticket = Ready(cache, "plate");
+      for (int frame = 0; frame < static_cast<int>(UiRasterCache::kForget) + 100; ++frame) {
+        (void)Frame(cache, {"other"}, 100, 40);
+      }
+      EXPECT_FALSE(cache.Touch(ticket)); // forgotten
+    }
+    {
+      UiRasterCache cache;
+      const UiRasterCache::Ticket ticket = Ready(cache, "plate");
+      cache.Clear();
+      EXPECT_FALSE(cache.Touch(ticket));
+    }
+    {
+      // 300 x 300 pieces until the texture starts over: the first piece's ticket ends with it
+      UiRasterCache cache;
+      (void)Frame(cache, {"piece 0"}, 300, 300);
+      (void)Frame(cache, {"piece 0"}, 300, 300);
+      UiRasterCache::Slot slot;
+      bool queue = false;
+      UiRasterCache::Ticket ticket;
+      ASSERT_TRUE(cache.Find("piece 0", 300, 300, slot, queue, &ticket));
+      bool over = false;
+      for (int placed = 1; !over && placed < 100; ++placed) {
+        const std::string key = "piece " + std::to_string(placed);
+        (void)Frame(cache, {key}, 300, 300);
+        (void)Frame(cache, {key}, 300, 300, &over);
+      }
+      ASSERT_TRUE(over);
+      EXPECT_FALSE(cache.Touch(ticket));
+    }
+  }
+
+  TEST(
+    UiRasterCache,
+    ATicketNeverWorksInACacheMadeLater
+  )
+  {
+    UiRasterCache::Ticket ticket;
+    {
+      UiRasterCache first;
+      ticket = Ready(first, "plate");
+    }
+    UiRasterCache second; // a new device makes the cache anew
+    (void)Ready(second, "plate");
+    EXPECT_FALSE(second.Touch(ticket));
+  }
 } // namespace

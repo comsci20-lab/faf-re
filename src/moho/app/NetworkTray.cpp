@@ -196,12 +196,13 @@ namespace moho
         std::snprintf(
           counts,
           sizeof(counts),
-          "sent %llu, received %llu, lost %llu (%.2f %%), resends %llu",
+          "sent %llu, received %llu, lost %llu (%.2f %%), resends %llu, copies %llu",
           static_cast<unsigned long long>(p.sent),
           static_cast<unsigned long long>(p.received),
           static_cast<unsigned long long>(p.lost),
           p.lossPercent,
-          static_cast<unsigned long long>(p.resends)
+          static_cast<unsigned long long>(p.resends),
+          static_cast<unsigned long long>(p.copies)
         );
         out += "peer " + PeerName(p) + ": " + p.state + ", attempts " + std::to_string(p.attempts) + ", " +
           NETPANEL_PathText(p) + " (picked: " + scfa::netlink::PathChoiceText(p.choice) + "), round trip " +

@@ -37,6 +37,8 @@ namespace moho
   // Debug console flag defined in EffectLuaStartupRegistrations.cpp; when set,
   // OnTick draws the beam cap segments.
   extern bool dbg_EfxBeams;
+
+  bool efx_BeamCullAtDraw = true; // the console variable is registered with the beam renderer (BeamRenderHelpers.cpp)
 } // namespace moho
 
 namespace
@@ -386,6 +388,17 @@ namespace moho
     const GeomCamera3* const camera
   )
   {
+    if (!PassesCameraTests(camera)) {
+      mLastUpdate = 0u;
+      return false;
+    }
+    return FocusArmySees();
+  }
+
+  bool CEfxBeam::PassesCameraTests(
+    const GeomCamera3* const camera
+  ) const
+  {
     const float maxDepth = mParams.start_[20];
 
     if (!mNewAttachment) {
@@ -396,43 +409,35 @@ namespace moho
           projectedDepth = startDepth;
         }
         if (projectedDepth > maxDepth) {
-          mLastUpdate = 0u;
           return false;
         }
       }
 
-      if (
-        !camera->solid2.Intersects(MakeSphere(mBeam.mStart, 15.0f)) &&
-        !camera->solid2.Intersects(MakeSphere(mBeam.mEnd, 15.0f))
-      ) {
-        mLastUpdate = 0u;
+      return camera->solid2.Intersects(MakeSphere(mBeam.mStart, 15.0f)) ||
+        camera->solid2.Intersects(MakeSphere(mBeam.mEnd, 15.0f));
+    }
+
+    if (maxDepth > 0.0f) {
+      float projectedDepth = ProjectViewportDepthRow1(camera->viewport, mBeam.mCurEnd.pos_);
+      const float startDepth = ProjectViewportDepthRow1(camera->viewport, mBeam.mCurStart.pos_);
+      if (projectedDepth > startDepth) {
+        projectedDepth = startDepth;
+      }
+      if (projectedDepth > maxDepth) {
         return false;
-      }
-    } else {
-      if (maxDepth > 0.0f) {
-        float projectedDepth = ProjectViewportDepthRow1(camera->viewport, mBeam.mCurEnd.pos_);
-        const float startDepth = ProjectViewportDepthRow1(camera->viewport, mBeam.mCurStart.pos_);
-        if (projectedDepth > startDepth) {
-          projectedDepth = startDepth;
-        }
-        if (projectedDepth > maxDepth) {
-          mLastUpdate = 0u;
-          return false;
-        }
-      }
-
-      const moho::math::Sphere3f currentBeamSphere =
-        BuildSegmentMidpointSphere(mBeam.mCurStart.pos_, mBeam.mCurEnd.pos_);
-      if (!camera->solid2.Intersects(currentBeamSphere)) {
-        const moho::math::Sphere3f lastBeamSphere =
-          BuildSegmentMidpointSphere(mBeam.mLastStart.pos_, mBeam.mLastEnd.pos_);
-        if (!camera->solid2.Intersects(lastBeamSphere)) {
-          mLastUpdate = 0u;
-          return false;
-        }
       }
     }
 
+    const moho::math::Sphere3f currentBeamSphere = BuildSegmentMidpointSphere(mBeam.mCurStart.pos_, mBeam.mCurEnd.pos_);
+    if (camera->solid2.Intersects(currentBeamSphere)) {
+      return true;
+    }
+    const moho::math::Sphere3f lastBeamSphere = BuildSegmentMidpointSphere(mBeam.mLastStart.pos_, mBeam.mLastEnd.pos_);
+    return camera->solid2.Intersects(lastBeamSphere);
+  }
+
+  bool CEfxBeam::FocusArmySees()
+  {
     // The sim's focus army, or a hosted beam's host's (EffectHost.h). No sim or host, or no focus army: seen.
     CEffectWorld world(*mManager);
     if (!world || !world.HasFocusArmy()) {
@@ -621,10 +626,27 @@ namespace moho
     const CEffectWorld world(*mManager);
     const fa::vector<GeomCamera3>& cameras = world.Cameras();
     const std::size_t cameraCount = EFFECT_DrawnAt(mFidelities) ? cameras.size() : 0u;
-    for (std::size_t cameraIndex = 0; cameraIndex < cameraCount; ++cameraIndex) {
-      if (CanSeeCam(&cameras[cameraIndex])) {
+    if (efx_BeamCullAtDraw && cameraCount != 0u) {
+      // Added in our engine implementation (efx_BeamCullAtDraw): what the screen shows is tested when it is drawn.
+      bool inSimView = false;
+      for (std::size_t cameraIndex = 0; cameraIndex < cameraCount && !inSimView; ++cameraIndex) {
+        inSimView = PassesCameraTests(&cameras[cameraIndex]);
+      }
+      if (FocusArmySees()) {
+        mBeam.mTestOnScreen = true;
+        mBeam.mMaxDepth = mParams.start_[20];
+        mBeam.mOutsideSimCameras = !inSimView;
         world.ParticleBuffer()->mBeams.push_back(mBeam);
-        break;
+      }
+    } else {
+      mBeam.mTestOnScreen = false;
+      mBeam.mMaxDepth = 0.0f;
+      mBeam.mOutsideSimCameras = false;
+      for (std::size_t cameraIndex = 0; cameraIndex < cameraCount; ++cameraIndex) {
+        if (CanSeeCam(&cameras[cameraIndex])) {
+          world.ParticleBuffer()->mBeams.push_back(mBeam);
+          break;
+        }
       }
     }
 

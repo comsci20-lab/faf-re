@@ -264,7 +264,7 @@ namespace scfa::gal::effects
     case ShaderStage::Pixel:
       break;
     }
-    // Added in our engine implementation (ren_RayTracedShadows): an effect with inline ray queries needs shader
+    // Added in our engine implementation (ren_RayTracing): an effect with inline ray queries needs shader
     // model 6.5 (DXR 1.1) and, for SPIR-V, Vulkan 1.2's ray query extension. Every stage of it, since they share
     // the declarations.
     const bool rayQueries = hlsl.contains("RayQuery<");

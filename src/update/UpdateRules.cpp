@@ -109,18 +109,6 @@ namespace moho
     }
   } // namespace
 
-  bool IsRefusedLauncher(
-    const std::string_view program,
-    const std::string_view product
-  )
-  {
-    std::string name = Lower(program.substr(program.find_last_of("/\\") + 1));
-    if (name.ends_with(".exe")) {
-      name.resize(name.size() - 4);
-    }
-    return name == "faforever-rust-client" || Lower(product) == "faforever client";
-  }
-
   std::expected<std::string, std::string> ReleaseListsFile(
     const std::string& manifestText,
     const std::string_view sha256
@@ -146,10 +134,6 @@ namespace moho
     const OutsideLaunchFacts& facts
   )
   {
-    if (!facts.refusedLauncher.empty()) {
-      return "The game can't be started from this launcher (" + facts.refusedLauncher +
-        ").\n\nStart it from the official FAF client, or from the game's own shortcut.";
-    }
     if (facts.gpgnet) {
       if (facts.handoff) {
         return std::string(

@@ -167,13 +167,17 @@ target_include_directories(scfa_ui_art_tests PRIVATE "${PROJECT_SOURCE_DIR}/src"
 target_compile_options(scfa_ui_art_tests PRIVATE "SHELL:-include platform/PlatformDefines.h")
 target_link_libraries(scfa_ui_art_tests PRIVATE scfa_lunasvg zlib123 gtest_main)
 add_test(NAME ui_art COMMAND scfa_ui_art_tests)
-# The interface's vector shapes (moho/ui/UiShape.h): their arithmetic alone, as the GPU repeats it.
+# The interface's vector shapes (moho/ui/UiShape.h): their arithmetic alone, as the GPU repeats it; when the busy
+# spinner shows (moho/ui/UiBusy.h); and the list of interface images prefetched while a game loads
+# (moho/render/textures/UiTexturePrefetch.h).
 add_executable(scfa_ui_shape_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/ui/UiShapeTests.cpp"
   "${PROJECT_SOURCE_DIR}/src/moho/ui/UiShape.cpp" "${PROJECT_SOURCE_DIR}/tests/ui/UiVecPackTests.cpp"
   "${PROJECT_SOURCE_DIR}/src/moho/ui/UiVecPack.cpp" "${PROJECT_SOURCE_DIR}/tests/ui/UiRasterCacheTests.cpp"
   "${PROJECT_SOURCE_DIR}/src/moho/ui/UiVecSvg.cpp" "${PROJECT_SOURCE_DIR}/tests/ui/UiVecSvgTests.cpp"
   "${PROJECT_SOURCE_DIR}/src/moho/ui/UiVecLuaPictures.cpp" "${PROJECT_SOURCE_DIR}/src/moho/ui/UiVecRaster.cpp"
-  "${PROJECT_SOURCE_DIR}/src/moho/ui/UiRasterCache.cpp")
+  "${PROJECT_SOURCE_DIR}/src/moho/ui/UiRasterCache.cpp" "${PROJECT_SOURCE_DIR}/tests/ui/UiBusyTests.cpp"
+  "${PROJECT_SOURCE_DIR}/src/moho/ui/UiBusy.cpp" "${PROJECT_SOURCE_DIR}/tests/ui/UiTexturePrefetchTests.cpp"
+  "${PROJECT_SOURCE_DIR}/src/moho/render/textures/UiTexturePrefetchList.cpp")
 target_include_directories(scfa_ui_shape_tests PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_compile_options(scfa_ui_shape_tests PRIVATE "SHELL:-include platform/PlatformDefines.h")
 target_link_libraries(scfa_ui_shape_tests PRIVATE gtest_main)
@@ -478,6 +482,16 @@ target_link_libraries(scfa_script_sound_reap_tests PRIVATE
 set_target_properties(scfa_script_sound_reap_tests PROPERTIES FOLDER "Tests/Audio")
 add_test(NAME script_sound_reap COMMAND scfa_script_sound_reap_tests)
 set_tests_properties(script_sound_reap PROPERTIES LABELS "Audio")
+# The Options > Video feature registry as the client registers it (tests/render, as Windows runs it), so CI's Linux job
+# checks every feature's states, defaults and presets.
+add_executable(scfa_visual_preset_registry_tests EXCLUDE_FROM_ALL
+  "${PROJECT_SOURCE_DIR}/tests/render/VisualPresetRegistryTests.cpp")
+target_include_directories(scfa_visual_preset_registry_tests PRIVATE "${PROJECT_SOURCE_DIR}/src")
+target_link_libraries(scfa_visual_preset_registry_tests PRIVATE
+  scfa_sim scfa_client_objs scfa_client_dxc scfa_client_imaging scfa_directxtex_linux gtest_main)
+set_target_properties(scfa_visual_preset_registry_tests PROPERTIES FOLDER "Tests/Render")
+add_test(NAME visual_preset_registry COMMAND scfa_visual_preset_registry_tests)
+set_tests_properties(visual_preset_registry PROPERTIES LABELS "Render")
 # The wave simulation's patch of the detailed water on the shipped water_hd.fx (tests/water, as Windows runs it):
 # the client's water objects, so CI's Linux job runs it.
 add_executable(scfa_water_detail_patch_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/water/WaterDetailPatchTests.cpp")
@@ -489,6 +503,15 @@ target_link_libraries(scfa_water_detail_patch_tests PRIVATE
 set_target_properties(scfa_water_detail_patch_tests PROPERTIES FOLDER "Tests/Render")
 add_test(NAME water_detail_patch COMMAND scfa_water_detail_patch_tests)
 set_tests_properties(water_detail_patch PROPERTIES LABELS "Render")
+# The body tracker and the hull wake weighting of the wave simulation (src/moho/terrain/water/HullDisplacement.h):
+# pure C++, so CI's Linux job runs it as Windows does.
+add_executable(scfa_water_body_tracker_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/water/WaterBodyTrackerTests.cpp")
+target_include_directories(scfa_water_body_tracker_tests PRIVATE "${PROJECT_SOURCE_DIR}/src")
+target_compile_features(scfa_water_body_tracker_tests PRIVATE cxx_std_20)
+target_link_libraries(scfa_water_body_tracker_tests PRIVATE gtest_main)
+set_target_properties(scfa_water_body_tracker_tests PROPERTIES FOLDER "Tests/Render")
+add_test(NAME water_body_tracker COMMAND scfa_water_body_tracker_tests)
+set_tests_properties(water_body_tracker PROPERTIES LABELS "Render")
 # The engine's own Lua hooks and effects, which the engine mounts from the `scfa` folder next to
 # the executable at /scfa, replaced on every build as the Windows build does (src/CMakeLists.txt).
 add_custom_command(TARGET scfa_client POST_BUILD

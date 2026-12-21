@@ -4,7 +4,7 @@
 
 // Added in our engine implementation.
 //
-// Added in our engine implementation (`ren_RayTracedShadows`): a ray-traced copy of the world's opaque
+// Added in our engine implementation (`ren_RayTracing`): a ray-traced copy of the world's opaque
 // geometry on Direct3D 12 (DXR 1.1 inline ray queries) and Vulkan (VK_KHR_ray_query). The renderer hands the
 // backend each piece of geometry once (a terrain tile, the triangles of one mesh bone) and, every frame, the
 // list of placed pieces; the backend keeps one bottom-level structure per piece and rebuilds the top-level
@@ -36,7 +36,7 @@ namespace scfa::gal
     const std::uint32_t* indices = nullptr; ///< three per triangle
     std::uint32_t indexCount = 0U;
     /**
-     * Added in our engine implementation (ren_RayAlphaShadows): texture coordinates, u and v per vertex `uvStride`
+     * Added in our engine implementation (ren_RayAlphaMeshes): texture coordinates, u and v per vertex `uvStride`
      * bytes apart, for a piece whose surface is cut out by its texture's alpha (mesh.fx's DepthClip: alpha under 0.5
      * is a hole). Such a piece is not opaque: a ray that meets it asks its instance's texture whether the point is
      * solid.
@@ -46,7 +46,7 @@ namespace scfa::gal
   };
 
   /**
-   * Added in our engine implementation (ren_RayAlphaShadows): the most textures one frame's alpha-tested
+   * Added in our engine implementation (ren_RayAlphaMeshes): the most textures one frame's alpha-tested
    * instances can use.
    */
   inline constexpr std::uint32_t kRayTextureSlots = 64U;
@@ -58,8 +58,8 @@ namespace scfa::gal
   inline std::atomic<std::uint64_t> gRaySceneEpoch{0U};
 
   /**
-   * Instance mask bits: what a ray can ask to see. The shadow lookups (ModernHlsl.cpp's kRayShadowHelpers) use
-   * the values 1 and 2 as literals.
+   * Instance mask bits: what a ray can ask to see. The shaders that trace (ModernHlsl.cpp's water helpers, the
+   * occlusion and bounce passes) also write the values as literals.
    */
   enum RayMask : std::uint8_t
   {

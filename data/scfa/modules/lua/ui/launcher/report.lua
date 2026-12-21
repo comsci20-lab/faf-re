@@ -7,6 +7,10 @@
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local Group = import('/lua/maui/group.lua').Group
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
+local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
+local T = Lang.T
+local N = Lang.N
+local Mark = Lang.Mark
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
@@ -16,10 +20,10 @@ local current = false
 
 -- FAF's report states (the API's reportStatus) as players read them, with a colour.
 local kStatus = {
-    AWAITING = { 'Waiting', C.gold },
-    PROCESSING = { 'Being looked at', C.accent },
-    COMPLETED = { 'Done', C.good },
-    DISCARDED = { 'Closed', C.subtle },
+    AWAITING = { Mark('Waiting'), C.gold },
+    PROCESSING = { Mark('Being looked at'), C.accent },
+    COMPLETED = { Mark('Done'), C.good },
+    DISCARDED = { Mark('Closed'), C.subtle },
 }
 
 local function Store(doc)
@@ -88,13 +92,13 @@ end
 function Check(text, game, time)
     local length = string.len(Trim(text))
     if length < 10 then
-        return 'Describe what happened in 10 characters at least.'
+        return T('Describe what happened in 10 characters at least.')
     elseif length > kMaxText then
-        return 'The description can be 4000 characters at most.'
+        return T('The description can be 4000 characters at most.')
     elseif game ~= '' and not string.find(game, '^%d+$') then
-        return 'A replay id is a whole number (the number in the replay\'s name).'
+        return T("A replay id is a whole number (the number in the replay's name).")
     elseif game ~= '' and time == '' then
-        return 'Give the time in the game it happened at, as near as you know it.'
+        return T('Give the time in the game it happened at, as near as you know it.')
     end
     return nil
 end
@@ -111,11 +115,11 @@ function Open(launcher, subject)
     cover.Close = function() view:Close() end
 
     local x = 26
-    local title = Theme.Title(panel, 'Report ' .. tostring(subject.login or subject.id), 18, C.text)
+    local title = Theme.Title(panel, T('Report %s', tostring(subject.login or subject.id)), 18, C.text)
     LayoutHelpers.AtLeftTopIn(title, panel, x, 22)
     local close = Theme.Button(panel, '', function() view:Close() end, 'ghost', { icon = 'close', width = 40 })
     LayoutHelpers.AtRightTopIn(close, panel, 16, 16)
-    view.tabs = Widgets.Tabs(panel, { { 'new', 'New report' }, { 'history', 'Your reports' } }, function(key)
+    view.tabs = Widgets.Tabs(panel, { { 'new', T('New report') }, { 'history', T('Your reports') } }, function(key)
         view.tab = key
         if key == 'history' and not view.history and not view.jobs.history then
             view:LoadHistory()
@@ -139,15 +143,15 @@ function Open(launcher, subject)
     intro.Left:Set(form.Left)
     intro.Right:Set(form.Right)
     intro.Top:Set(form.Top)
-    intro:SetText('Reports go to FAF\'s moderators. Say what happened as plainly as you can, with the replay when it ' ..
-        'was in a game, and send one report per incident.', C.muted)
-    local what = Theme.Text(form, 'WHAT HAPPENED', 10, C.accent, true)
+    intro:SetText(T("Reports go to FAF's moderators. Say what happened as plainly as you can, with the replay when " ..
+        'it was in a game, and send one report per incident.'), C.muted)
+    local what = Theme.Text(form, Theme.Upper(T('What happened')), 10, C.accent, true)
     what.Left:Set(form.Left)
     what.Top:Set(function() return intro.Bottom() + Scale(18) end)
     view.count = Theme.Text(form, '', 11, C.subtle)
     view.count.Right:Set(form.Right)
     LayoutHelpers.AtVerticalCenterIn(view.count, what)
-    view.text = Theme.TextField(form, 808, 'What the player did, and when', 'edit', kMaxText)
+    view.text = Theme.TextField(form, 808, T('What the player did, and when'), 'edit', kMaxText)
     view.text.Left:Set(form.Left)
     view.text.Top:Set(function() return what.Bottom() + Scale(8) end)
     -- The whole text, wrapped, under the one-line field: what the moderators will read.
@@ -155,15 +159,15 @@ function Open(launcher, subject)
     view.preview.Left:Set(function() return form.Left() + Scale(2) end)
     view.preview.Right:Set(form.Right)
     view.preview.Top:Set(function() return view.text.Bottom() + Scale(8) end)
-    local gameCaption = Theme.Text(form, 'IN A GAME?  (OPTIONAL)', 10, C.accent, true)
+    local gameCaption = Theme.Text(form, Theme.Upper(T('In a game?  (optional)')), 10, C.accent, true)
     gameCaption.Left:Set(form.Left)
-    view.game = Theme.TextField(form, 240, 'Replay id', 'replays', 12)
+    view.game = Theme.TextField(form, 240, T('Replay id'), 'replays', 12)
     view.game.Left:Set(form.Left)
-    view.time = Theme.TextField(form, 240, 'Time in the game (12:30)', 'clock', 40)
+    view.time = Theme.TextField(form, 240, T('Time in the game (12:30)'), 'clock', 40)
     view.time.Left:Set(function() return view.game.Right() + Scale(12) end)
     view.time.Top:Set(view.game.Top)
     local gameHint = Theme.Cell(form, 11, C.subtle)
-    gameHint:SetText("The number in the replay's name.")
+    gameHint:SetText(T("The number in the replay's name."))
     gameHint.Right:Set(form.Right)
     gameHint.Left:Set(function() return view.time.Right() + Scale(14) end)
     LayoutHelpers.AtVerticalCenterIn(gameHint, view.game)
@@ -171,10 +175,10 @@ function Open(launcher, subject)
     view.status.Left:Set(form.Left)
     view.status.Right:Set(function() return form.Right() - Scale(330) end)
     view.status.Bottom:Set(form.Bottom)
-    view.send = Theme.Button(form, 'Send report', function() view:Send() end, 'danger', { icon = 'flag', width = 170 })
+    view.send = Theme.Button(form, T('Send report'), function() view:Send() end, 'danger', { icon = 'flag', width = 170 })
     view.send.Right:Set(form.Right)
     view.send.Bottom:Set(form.Bottom)
-    view.cancel = Theme.Button(form, 'Cancel', function() view:Close() end, 'secondary', { width = 120 })
+    view.cancel = Theme.Button(form, T('Cancel'), function() view:Close() end, 'secondary', { width = 120 })
     view.cancel.Right:Set(function() return view.send.Left() - Scale(10) end)
     view.cancel.Bottom:Set(form.Bottom)
     -- Placed by their tops: a text field keeps its own height (Theme.TextField).
@@ -215,11 +219,11 @@ function Open(launcher, subject)
         local me = MyId(launcher)
         local why = Check(text, game, time)
         if not me then
-            why = 'Connect to FAF to send a report.'
+            why = T('Connect to FAF to send a report.')
         elseif tostring(me) == tostring(subject.id) then
-            why = 'You can\'t report yourself.'
+            why = T("You can't report yourself.")
         elseif not rawget(_G, 'FafLibrary_Report') then
-            why = 'This build can\'t send reports.'
+            why = T("This build can't send reports.")
         end
         if why then
             self.statusText, self.statusBad = why, true
@@ -229,14 +233,14 @@ function Open(launcher, subject)
         local id, refused = FafLibrary_Report({ reporter = tostring(me), player = tostring(subject.id),
             text = Trim(text), game = game, time = time })
         if not id then
-            self.statusText, self.statusBad = 'Not sent: ' .. tostring(refused), true
+            self.statusText, self.statusBad = T('Not sent: %s', tostring(refused)), true
         else
             LOG('LAUNCHER: report: sending a report on ' .. tostring(subject.login or subject.id))
-            self.statusText, self.statusBad = 'Sending your report...', false
+            self.statusText, self.statusBad = T('Sending your report...'), false
             self.jobs.send = { id = id, done = function()
                 view.sent = true
-                view.statusText, view.statusBad = 'Report sent. The moderators will look at it; you needn\'t report ' ..
-                    'this incident again.', false
+                view.statusText, view.statusBad = T("Report sent. The moderators will look at it; you needn't report " ..
+                    'this incident again.'), false
                 view.history = nil
                 LOG('LAUNCHER: report: sent')
             end }
@@ -247,7 +251,7 @@ function Open(launcher, subject)
     function view:LoadHistory()
         local me = MyId(launcher)
         if not me or not rawget(_G, 'FafLibrary_Api') then
-            self.historyFailure = 'Connect to FAF to see your reports.'
+            self.historyFailure = T('Connect to FAF to see your reports.')
             return
         end
         local id, why = FafLibrary_Api('/data/moderationReport', { filter = 'reporter.id==' .. me, sort = '-createTime',
@@ -281,20 +285,20 @@ function Open(launcher, subject)
     function view:ShowHistory()
         local blocks = {}
         for _, report in (self.history or {}) do
-            local status = kStatus[report.status] or { report.status ~= '' and report.status or 'Sent', C.muted }
+            local status = kStatus[report.status] or { report.status ~= '' and report.status or Mark('Sent'), C.muted }
             local when = rawget(_G, 'FafLibrary_LocalTime') and FafLibrary_LocalTime(report.when) or report.when
-            table.insert(blocks, { style = 'h3', text = report.who .. '   -   ' .. status[1] .. '   -   ' ..
+            table.insert(blocks, { style = 'h3', text = report.who .. '   -   ' .. T(status[1]) .. '   -   ' ..
                 string.sub(tostring(when), 1, 16) })
             if report.game then
-                table.insert(blocks, { style = 'text', text = 'Replay ' .. report.game ..
-                    (report.time ~= '' and (' at ' .. report.time) or '') })
+                table.insert(blocks, { style = 'text', text = report.time ~= '' and
+                    T('Replay %s at %s', report.game, report.time) or T('Replay %s', report.game) })
             end
             if report.text ~= '' then
                 table.insert(blocks, { style = 'text', text = report.text })
             end
             if report.notice ~= '' then
-                table.insert(blocks, { style = 'text', text = 'Moderator' .. (report.moderator ~= '' and
-                    (' ' .. report.moderator) or '') .. ': ' .. report.notice })
+                table.insert(blocks, { style = 'text', text = (report.moderator ~= '' and
+                    T('Moderator %s', report.moderator) or T('Moderator')) .. ': ' .. report.notice })
             end
             table.insert(blocks, { style = 'gap', text = '' })
         end
@@ -313,13 +317,13 @@ function Open(launcher, subject)
                         WARN('LAUNCHER: report: ' .. tostring(err))
                     end
                 else
-                    local message = (state and state.message ~= '' and state.message) or 'FAF\'s API didn\'t answer.'
+                    local message = (state and state.message ~= '' and state.message) or T("FAF's API didn't answer.")
                     if key == 'me' then
                         -- Who is signed in stays unknown: Send says so.
                     elseif key == 'history' then
                         self.historyFailure = message
                     else
-                        self.statusText, self.statusBad = 'Not sent: ' .. message, true
+                        self.statusText, self.statusBad = T('Not sent: %s', message), true
                         LOG('LAUNCHER: report: not sent: ' .. message)
                     end
                 end
@@ -348,19 +352,19 @@ function Open(launcher, subject)
         local signedIn = (launcher.lastStatus or {}).signIn == 'signedin'
         local busy = self.jobs.send ~= nil
         self.send:SetEnabled(signedIn and not busy and not self.sent and Check(text, game, time) == nil)
-        self.cancel:SetLabel(self.sent and 'Close' or 'Cancel')
+        self.cancel:SetLabel(self.sent and T('Close') or T('Cancel'))
         local status = self.statusText
         if not status then
-            status = not signedIn and 'Connect to FAF to send a report.' or (length > 0 and Check(text, game, time)) or ''
+            status = not signedIn and T('Connect to FAF to send a report.') or (length > 0 and Check(text, game, time)) or ''
         end
         Theme.SetText(self.status, status)
         Theme.SetColor(self.status, (self.statusBad or (not self.statusText and length > 0)) and C.bad or
             (self.sent and C.good or C.subtle))
         local count = self.history and table.getn(self.history) or 0
-        Theme.SetText(self.historyNote, self.historyFailure and ('Your reports didn\'t load: ' .. self.historyFailure) or
-            (not self.history and 'Asking FAF for your reports...') or
-            (count == 0 and 'You haven\'t sent any reports.') or
-            (count .. ' report' .. (count == 1 and '' or 's') .. ', newest first.'))
+        Theme.SetText(self.historyNote, self.historyFailure and T("Your reports didn't load: %s", self.historyFailure) or
+            (not self.history and T('Asking FAF for your reports...')) or
+            (count == 0 and T("You haven't sent any reports.")) or
+            N(count, '%d report, newest first.', '%d reports, newest first.'))
         Theme.SetColor(self.historyNote, self.historyFailure and C.bad or C.muted)
     end
 

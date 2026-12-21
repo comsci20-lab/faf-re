@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -9,6 +10,12 @@
 #include <vector>
 
 #include "headless/LiveLockstep.h"
+#include "moho/sim/SimBeatTimes.h"
+
+namespace moho
+{
+  class CWldSessionLoaderImpl;
+}
 
 // Added in our engine implementation, server mode (docs/SWITCHES.md, "headless"): the
 // headless replay runner. It plays one `.scfareplay` through the same sim, driver and
@@ -116,6 +123,10 @@ namespace scfa::headless
     int replayLead = -1;      // when >= 0: `sim_ReplayLead` for this run
     int paceMs = 0;           // when > 0: one beat per this many ms, as a live game plays (0 = as fast as it can)
     int timeoutMinutes = 180; // wall-clock limit for the whole run
+    // Added in our engine implementation (the game's sim-speed probe, issue #779, headless/SimProbe.h):
+    moho::CWldSessionLoaderImpl* loader = nullptr;             // when set: loads the map with it, not the game's loader
+    const std::atomic<bool>* stop = nullptr;                   // when set: the run ends at the first beat it reads true
+    std::vector<moho::SSimLoadRecord>* loadTraceOut = nullptr; // when set: the load records, as `loadTracePath` writes
   };
 
   struct SReplayResult
@@ -124,6 +135,7 @@ namespace scfa::headless
     bool gameOver = false;  // a packet carried `mGameOver` (victory or end of the replay)
     bool gameEnded = false; // the sim's Lua `Sync` table carried `GameEnded`
     bool timedOut = false;
+    bool stopped = false; // `stop` ended it
     bool crashed = false;
     int beats = 0; // packets taken off the queue
     int lastBeat = -1;

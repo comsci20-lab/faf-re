@@ -23,7 +23,7 @@ namespace
       function GetOptionsData() return data end
       optionItemMap = {}
       function GetRenderFeatures()
-        return {api = 'vulkan', rayTracing = true, features = {
+        return {api = 'vulkan', rayTracing = true, device = {options = {}}, features = {
           {key = 'preset', after = '', default = 'enhanced', states = {}, visualPreset = true},
           {key = 'water', after = 'preset', default = '1', states = {},
            presets = {enhanced = '1', original = '0'}}

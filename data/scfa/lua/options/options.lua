@@ -311,6 +311,65 @@ do
     end
 end
 
+-- Queue over reclaim (ui_QueueOverReclaim): client-only placement check, off unless the player turns it on.
+do
+    local command = 'ui_QueueOverReclaim'
+    local function Supported()
+        local kind = type(ConTextMatches)
+        if kind ~= 'function' and kind ~= 'cfunction' then
+            return false
+        end
+        local ok, matches = pcall(ConTextMatches, command)
+        if not ok or type(matches) ~= 'table' then
+            return false
+        end
+        for _, name in ipairs(matches) do
+            if name == command then
+                return true
+            end
+        end
+        return false
+    end
+
+    local gameplay = options and options.gameplay
+    if Supported() and gameplay and gameplay.items and not HasOptionKey(gameplay.items, 'queue_over_reclaim') then
+        local entry = {
+            title = "Queue Over Reclaim",
+            key = 'queue_over_reclaim',
+            type = 'toggle',
+            default = 0,
+            tip = "Allow placing a building over a structure that one of your queued reclaim orders targets, "
+                .. "to replace a misplaced factory, a power generator or an extractor."
+                .. " Only in games where every player runs this engine.",
+            set = function(key, value, startup)
+                -- A missing or malformed preference takes the default (off).
+                if value ~= 1 then
+                    value = 0
+                end
+                ConExecute("ui_QueueOverReclaim " .. tostring(value))
+            end,
+            custom = {
+                states = {
+                    { text = "<LOC _On>", key = 1 },
+                    { text = "<LOC _Off>", key = 0 },
+                },
+            },
+        }
+
+        local position = table.getn(gameplay.items) + 1
+        for index, item in ipairs(gameplay.items) do
+            if item.key == 'factory_preorders' or item.key == 'transport_preorders'
+                or item.key == 'assist_to_upgrade' then
+                position = index + 1
+                if item.key == 'factory_preorders' then
+                    break
+                end
+            end
+        end
+        table.insert(gameplay.items, position, entry)
+    end
+end
+
 -- Queue editing from the game view (ui_QueueReorder, ui_QueueTakeFirstKeepsRest): client-only,
 -- sent as ordinary orders. Older executables have neither command, so neither option is shown.
 -- Queue editing is off unless the player turns it on, so the game plays like the original by default.
@@ -463,11 +522,25 @@ do
     end
 end
 
--- Ray-traced shadows (ren_RayTracedShadows) and ray-traced ambient occlusion (ren_RayAo), on Direct3D 12 and Vulkan
--- devices that can trace rays. Shown only by an engine that has the commands, as the others.
--- Ray-traced shadows, the ray-traced ambient light and the explosion and weapon lights are off until the player turns
--- them on. Their keys changed when the default went from on to off: the options screen saves every value, defaults
--- too, so the old keys hold 1 for everyone who ran a build that had them on.
+-- The High visual preset (scfa_visual_preset) also puts FAF's own quality rows at their top: units take the shaders
+-- modern lighting reaches only at High fidelity. The other presets leave these rows as the player set them.
+do
+    local video = options and options.video
+    local high = { fidelity = 2, shadow_quality = 3, texture_level = 0, level_of_detail = 2 }
+    if video and video.items then
+        for _, item in video.items do
+            if high[item.key] ~= nil and not item.presetKeys then
+                item.presetKeys = { high = high[item.key] }
+            end
+        end
+    end
+end
+
+-- Ray-traced ambient occlusion (ren_RayAo), on Direct3D 12 and Vulkan devices that can trace rays, and the explosion
+-- and weapon lights (ren_DynamicLights). Shown only by an engine that has the commands, as the others. Both are off
+-- until the player turns them on. Their keys changed when the default went from on to off: the options screen saves
+-- every value, defaults too, so the old keys hold 1 for everyone who ran a build that had them on. Sun shadows always
+-- come from the shadow map: the ray-traced shadows' rows (ray_traced_shadows_optin, ray_soft_shadows_optin) are gone.
 do
     local function Supported(command)
         -- The engine's Lua reports C functions as 'cfunction'.
@@ -488,44 +561,26 @@ do
     end
 
     local video = options and options.video
-    if video and video.items and Supported('ren_RayTracedShadows') then
+    if video and video.items then
         local position = table.getn(video.items) + 1
         for index, item in ipairs(video.items) do
             if item.key == 'shadow_cascades' or item.key == 'shadow_resolution' then
                 position = index + 1
             end
         end
-        table.insert(video.items, position, {
-            title = 'Ray-traced shadows',
-            key = 'ray_traced_shadows_optin',
-            advanced = true,
-            requiresRayTracing = true,
-            type = 'toggle',
-            default = 0,
-            tip = 'Experimental. Sun shadows of the ground, units and buildings traced by ray instead of read from the shadow map: '
-                .. 'no map resolution, and hills shade the ground, within the range the shadow map covers. Needs a graphics card '
-                .. 'that can trace rays, on Direct3D 12 or Vulkan; elsewhere the shadow map stays. It replaces Shadow Filtering and '
-                .. 'the contact shadows while it is on, and can show dark patches on slopes at low sun.',
-            set = function(key, value, startup)
-                ConExecute('ren_RayTracedShadows ' .. tostring(value))
-            end,
-            custom = {
-                states = {
-                    { text = '<LOC _On>', key = 1 },
-                    { text = '<LOC _Off>', key = 0 },
-                },
-            },
-        })
         if Supported('ren_RayAo') then
-            table.insert(video.items, position + 1, {
+            table.insert(video.items, position, {
                 title = 'Ray-traced ambient light',
                 key = 'ray_traced_ao_optin',
                 advanced = true,
                 requiresRayTracing = true,
                 type = 'toggle',
                 default = 0,
-                tip = 'With ray-traced shadows on: the shading of nooks, the ground around buildings and units '
-                    .. 'under each other, traced by ray instead of read from the screen.',
+                -- the Visual preset's keys for this row (optionslogic.lua ScfaApplyVisualPreset): only High turns it on
+                presetKeys = { original = 0, balanced = 0, enhanced = 0, high = 1 },
+                tip = 'The shading of nooks, the ground around buildings and units under each other, traced by ray '
+                    .. 'instead of read from the screen. Needs a graphics card that can trace rays, on Direct3D 12 or '
+                    .. 'Vulkan, and Ambient Occlusion on.',
                 set = function(key, value, startup)
                     ConExecute('ren_RayAo ' .. tostring(value))
                 end,
@@ -536,9 +591,10 @@ do
                     },
                 },
             })
+            position = position + 1
         end
         if Supported('ren_DynamicLights') then
-            table.insert(video.items, math.min(position + 3, table.getn(video.items) + 1), {
+            table.insert(video.items, math.min(position, table.getn(video.items) + 1), {
                 title = 'Explosion and weapon lights',
                 key = 'dynamic_lights_optin',
                 advanced = true,
@@ -549,29 +605,6 @@ do
                     .. '"Dynamic Lights" option is not Off: those lights, with shadows, replace it and the two never run together.',
                 set = function(key, value, startup)
                     ConExecute('ren_DynamicLights ' .. tostring(value))
-                end,
-                custom = {
-                    states = {
-                        { text = '<LOC _On>', key = 1 },
-                        { text = '<LOC _Off>', key = 0 },
-                    },
-                },
-            })
-        end
-        if Supported('ren_RaySunAngle') then
-            table.insert(video.items, math.min(position + 2, table.getn(video.items) + 1), {
-                title = 'Soft ray-traced shadows',
-                key = 'ray_soft_shadows_optin',
-                advanced = true,
-                requiresRayTracing = true,
-                type = 'toggle',
-                default = 0,
-                tip = 'With ray-traced shadows on: the sun is a disc, not a point, so shadows are sharp where '
-                    .. 'they start and soften further from their caster. Costs several times the hard shadows '
-                    .. '(about 10 ms a frame on a Radeon RX 7900 XTX with a few hundred units on screen) and the '
-                    .. 'soft edge is grainy.',
-                set = function(key, value, startup)
-                    ConExecute('ren_RaySunAngle ' .. ((value == 1) and '3' or '0'))
                 end,
                 custom = {
                     states = {
@@ -619,6 +652,7 @@ do
             follows = 'atmosphere',
             type = 'toggle',
             default = 0,
+            presetKeys = { original = 0, balanced = 0, enhanced = 0, high = 1 }, -- High: Film
             tip = 'Direct3D 12 and Vulkan: the world is lit with room above white, so explosions, the sun and bright '
                 .. 'lights keep their detail. Soft changes only the brightest parts; Film shapes the whole picture like a film camera, '
                 .. 'which also shifts the colours of selection brackets and range rings.',
@@ -678,6 +712,7 @@ do
             follows = 'hdr',
             type = 'toggle',
             default = 0,
+            presetKeys = { original = 0, balanced = 0, enhanced = 0, high = 2 }, -- High: with clouds
             tip = 'Direct3D 12 and Vulkan: a sky lit by the map\'s sun, in the map\'s own colours, with or without '
                 .. 'clouds. Clouds show only above the horizon, never over the battlefield.',
             set = function(key, value, startup)
@@ -693,8 +728,35 @@ do
                 },
             },
         })
+        -- The clouds' moving shadows darken the whole battlefield in turn: a choice of their own, off by default and
+        -- left alone by the visual presets.
+        local nextPosition = position + 1
+        if Supported('ren_CloudShadows') then
+            table.insert(video.items, nextPosition, {
+                title = 'Cloud shadows',
+                key = 'cloud_shadows',
+                advanced = true,
+                follows = 'sky_sim',
+                type = 'toggle',
+                default = 0,
+                tip = 'Direct3D 12 and Vulkan, with the Sky option on With clouds: the clouds\' shadows drift over '
+                    .. 'the ground and the units, darkening the picture where they pass.',
+                set = function(key, value, startup)
+                    local level = tonumber(value) or 0
+                    ConExecute('ren_CloudShadows ' .. (level == 2 and '0.45' or (level == 1 and '0.25' or '0')))
+                end,
+                custom = {
+                    states = {
+                        { text = 'Full', key = 2 },
+                        { text = 'Light', key = 1 },
+                        { text = '<LOC _Off>', key = 0 },
+                    },
+                },
+            })
+            nextPosition = nextPosition + 1
+        end
         if Supported('ren_Weather') then
-            table.insert(video.items, position + 1, {
+            table.insert(video.items, nextPosition, {
                 title = 'Weather',
                 key = 'weather',
                 advanced = true,
@@ -1013,6 +1075,65 @@ do
     end
 end
 
+-- Replay bar (/scfa/modules/lua/ui/game/replay_timeline.lua): how long it shows when a replay starts before it fades
+-- out (it comes back with the mouse at the screen's bottom), 0 for hidden from the start, or never hidden. After the
+-- remastered UI look.
+do
+    for _, tab in options do
+        local items = type(tab) == 'table' and tab.items
+        if items and not HasOptionKey(items, 'scfa_replay_bar_seconds') then
+            local at = nil
+            for index, item in items do
+                if item.key == 'scfa_ui_remaster' then
+                    at = index
+                end
+            end
+            if at then
+                local states = {}
+                for seconds = 0, 10 do
+                    table.insert(states, { text = seconds == 0 and "Hidden from the start" or (seconds .. ' s'), key = seconds })
+                end
+                table.insert(states, { text = "Do not auto-hide", key = -1 })
+                table.insert(items, at + 1, {
+                    title = "Replay bar shows for",
+                    key = 'scfa_replay_bar_seconds',
+                    type = 'toggle',
+                    default = 5,
+                    custom = { states = states },
+                })
+                break
+            end
+        end
+    end
+end
+
+-- Replay results (/scfa/modules/lua/ui/launcher/replays.lua): who won, the rating changes and the game's length stay
+-- hidden in the launcher's replay lists until asked for, so a replay can be watched (or streamed) without knowing
+-- the end. After the replay bar's time.
+do
+    for _, tab in options do
+        local items = type(tab) == 'table' and tab.items
+        if items and not HasOptionKey(items, 'scfa_replay_hide_results') then
+            local at = nil
+            for index, item in items do
+                if item.key == 'scfa_replay_bar_seconds' then
+                    at = index
+                end
+            end
+            if at then
+                table.insert(items, at + 1, {
+                    title = "Replay results",
+                    key = 'scfa_replay_hide_results',
+                    type = 'toggle',
+                    default = 1,
+                    custom = { states = { { text = "Hidden until shown", key = 1 }, { text = "Shown", key = 0 } } },
+                })
+                break
+            end
+        end
+    end
+end
+
 -- Battle behind the launcher (/scfa/modules/lua/ui/launcher/battle.lua): AI armies fight on a small map behind
 -- the launcher's pages. Off gives the menu movie back. After Reduce motion.
 do
@@ -1102,6 +1223,28 @@ do
                     },
                 })
                 break
+            end
+        end
+    end
+end
+
+-- FAF's "Scale strategic icons" sets only ui_StrategicIconScale, so a missile in flight (nukes, anti-nukes,
+-- tactical missiles) kept its small icon beside the enlarged unit icons (issue #798). The option now sizes
+-- projectile icons too, at start and on Apply; the console can still set ui_ProjectileIconScale in between.
+do
+    local items = options.ui and options.ui.items
+    for _, item in items or {} do
+        if item.key == 'strat_icon_scale' and not item.scfaScalesProjectiles then
+            local fafSet = item.set
+            item.scfaScalesProjectiles = true
+            item.set = function(key, value, startup)
+                if fafSet then
+                    fafSet(key, value, startup)
+                end
+                local scale = tonumber(value)
+                if scale and scale > 0 then
+                    ConExecute("ui_ProjectileIconScale " .. tostring(scale))
+                end
             end
         end
     end

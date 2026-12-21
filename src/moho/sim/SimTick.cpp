@@ -1511,6 +1511,19 @@ std::vector<moho::SSimLoadRecord> moho::SIM_LoadTraceTake()
   return std::move(gLoadTrace);
 }
 
+std::vector<moho::SSimLoadRecord> moho::SIM_LoadTraceDrain()
+{
+  std::vector<SSimLoadRecord> out;
+  const std::lock_guard<std::mutex> lock(gLoadTraceLock);
+  out.swap(gLoadTrace);
+  return out;
+}
+
+std::uint64_t moho::SIM_LoadTraceNow() noexcept
+{
+  return SteadyNanoseconds();
+}
+
 bool moho::SIM_LoadTraceOn() noexcept
 {
   return gLoadTraceOn.load(std::memory_order_relaxed);

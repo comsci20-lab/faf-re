@@ -28,7 +28,7 @@ namespace moho
   //   2 Low, 3 Medium, 4 High   the GTAO kernel (half resolution at Low and Medium), with the same contact and terrain
   //   shadows
   // /ao off|standard|low|medium|high on the command line sets it at start. At most one occlusion kernel runs at a time:
-  // GTAO, ren_Ao's, or the traced one while ray-traced shadows trace (ren_RayAo).
+  // GTAO, ren_Ao's, or the traced one while the frame has a ray-traced scene (ren_RayAo).
   extern int ren_AmbientOcclusion;
 
   // The level after the command line was applied (once).

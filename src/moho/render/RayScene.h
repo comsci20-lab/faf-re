@@ -4,13 +4,14 @@
 
 // Added in our engine implementation.
 //
-// Added in our engine implementation (`ren_RayTracedShadows`): what the renderer hands the device's ray-traced
-// scene (scfa/gal/RayTracing.h) each frame, and the constants the shadow lookups trace with
-// (scfa/gal/effects/RayTracedShadows.h).
+// Added in our engine implementation: what the renderer hands the device's ray-traced scene
+// (scfa/gal/RayTracing.h) each frame, for the water's traced reflections, ray-traced ambient occlusion and bounce
+// light, and the constants they read (scfa/gal/effects/RayTracedShadows.h). Sun shadows always come from the shadow
+// map.
 //  - Meshes: the shadow pass's whole-view batch (every mesh the light reaches over the view), the
-//    materials whose depth pass is plain "Depth". Alpha-tested ones (trees, "DepthClip") stay in the shadow
-//    map. A skinned mesh is one piece per bone, placed by that bone's palette transform, which is exactly
-//    how mesh.fx places it (one bone per vertex).
+//    materials whose depth pass is plain "Depth", and alpha-tested ones (trees, "DepthClip") with their albedo
+//    (ren_RayAlphaMeshes). A skinned mesh is one piece per bone, placed by that bone's palette transform, which is
+//    exactly how mesh.fx places it (one bone per vertex).
 //  - Terrain: the height field in tiles of 64 x 64 cells, one sample every ceil(cells / 1024) cells (every
 //    second on 20 km maps, every fourth on 81 km ones). After the heights change (flattening under buildings,
 //    the editor's brushes) the tiles are rehashed, at most kTerrainTilesPerFrame a frame, and the changed ones
@@ -43,29 +44,17 @@ namespace moho
   public:
     static RayScene& Instance();
 
-    /** The device traces rays and `ren_RayTracedShadows` is on. */
+    /** The device traces rays and a feature that reads the scene is on. */
     [[nodiscard]] bool Active() const;
 
     /**
      * Builds this frame's scene from the shadow pass's whole-view mesh batch and the height field, hands it to the
      * device.
      */
-    [[nodiscard]] bool Submit(
-      MeshRenderer& meshRenderer,
-      const MeshBatchBucketTree& meshes,
-      const CHeightField* heightField,
-      const GeomCamera3& lightCamera,
-      const GeomCamera3& viewCamera,
-      const float (&sunDirection)[3]
-    );
+    [[nodiscard]] bool
+    Submit(MeshRenderer& meshRenderer, const MeshBatchBucketTree& meshes, const CHeightField* heightField);
 
-    /**
-     * Every ground tile is in the scene. While one is missing (being built in the first frames, or its geometry
-     * failed) the shadow map must draw the ground's depth again.
-     */
-    [[nodiscard]] bool TerrainTraced() const;
-
-    /** Tells the lookups not to trace (rays off, or no light camera this frame). */
+    /** Tells the readers there is no scene this frame. */
     static void PublishOff();
 
   private:
@@ -95,7 +84,6 @@ namespace moho
     std::map<std::pair<const RScmResource*, int>, MeshPieces> mMeshes; // resource, 1 skinned | 2 alpha-tested
     std::vector<std::shared_ptr<scfa::gal::Texture>>
       mAlphaTextures;           // this frame's, indexed by RayInstance::texture - 1
-    bool mAlphaMissing = false; // this frame, an alpha-tested mesh isn't in the scene
     const CHeightField* mTerrainField = nullptr;
     std::uint64_t mTerrainRevision = ~0ULL;
     int mTerrainStep = 1;
@@ -113,6 +101,5 @@ namespace moho
     std::uint32_t mBuiltTriangles = 0U;
     double mBuildMilliseconds = 0.0;
     std::uint32_t mBuildLogs = 0U;
-    bool mMeshesMissing = false; // this frame, a traced material's mesh isn't in the scene
   };
 } // namespace moho

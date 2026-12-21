@@ -1,9 +1,13 @@
 -- The launcher's Changelog page: FAF's patch notes (/lua/ui/lobby/changelog/generated/, the same notes FAF's own
--- changelog shows), the versions in a list and the chosen one's notes as a document: headings, bullets, paragraphs.
+-- changelog shows), the versions in a list, the chosen one's notes as a document (headings, bullets, paragraphs and a
+-- card per unit with its changed values), a button per section, and the version's unit cards in a list beside it.
 
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local Group = import('/lua/maui/group.lua').Group
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
+local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
+local T = Lang.T
+local Mark = Lang.Mark
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
@@ -17,7 +21,7 @@ local function UnitIndex()
     if unitIndex then
         return unitIndex
     end
-    unitIndex = { byName = {}, names = {} }
+    unitIndex = { byName = {}, names = {}, kinds = {} }
     local strings = {}
     local ok, why = pcall(doscript, '/loc/us/strings_db.lua', strings)
     if not ok then
@@ -30,11 +34,18 @@ local function UnitIndex()
             table.insert(unitIndex.names, name)
         end
     end
+    local kindSeen = {}
     for key, value in strings do
         local _, _, id = string.find(key, '^(%a%a%a%d%d%d%d)_name$')
         if id then
             Add(value, id)
             Add(LOC('<LOC ' .. key .. '>' .. value), id)
+        end
+        -- Kinds of two words and more ("Submarine Hunter"): a name inside one is not that unit ("Hunter").
+        if string.find(key, '^%a%a%a%d%d%d%d_desc$') and type(value) == 'string' and string.find(value, '%S%s+%S') and
+            not kindSeen[value] then
+            kindSeen[value] = true
+            table.insert(unitIndex.kinds, value)
         end
     end
     -- Longer names first: "Submarine Hunter" before "Hunter".
@@ -81,6 +92,28 @@ local function UnitsIn(text, markedId)
     end
     local index = UnitIndex()
     local taken = {}
+    local function WholeWords(name, Take)
+        local from = 1
+        while true do
+            local at, to = string.find(text, name, from, true)
+            if not at then
+                break
+            end
+            local before = at > 1 and string.sub(text, at - 1, at - 1) or ' '
+            local after = string.sub(text, to + 1, to + 1)
+            if not string.find(before, '%w') and not string.find(after, '%w') then
+                Take(at, to)
+            end
+            from = to + 1
+        end
+    end
+    for _, kind in index.kinds do
+        WholeWords(kind, function(at, to)
+            for i = at, to do
+                taken[i] = true
+            end
+        end)
+    end
     for _, name in index.names do
         local from = 1
         while true do
@@ -113,163 +146,225 @@ local kFactions = {
     e = { 'UEF', C.accent }, a = { 'Aeon', C.good }, r = { 'Cybran', C.bad }, s = { 'Seraphim', C.gold },
 }
 
---- A stat a note states: "Range: 42 → 35", "TurretYawSpeed 120: → 130", "Weapon range decreased 330 → 300";
---- {label, old, new, oldText, newText}, or nil for a line that isn't one (a sentence with an arrow in it).
-local kArrow = '\226\134\146' -- "→" in UTF-8, as FAF writes its notes
-local function StatOf(text)
-    local number = '(-?%d+%.?%d*)'
-    local _, _, label, old, new, rest = string.find(text, '^%s*(.-)%s*:%s*' .. number .. '%s*' .. kArrow .. '%s*' ..
-        number .. '%s*(.*)$')
-    if not label then
-        _, _, label, old, new, rest = string.find(text, '^%s*(.-)%s+' .. number .. '%s*:?%s*' .. kArrow .. '%s*' ..
-            number .. '%s*(.*)$')
-    end
-    if not label or label == '' or string.len(label) > 40 or string.find(label, '/') or string.len(rest or '') > 24 then
-        return nil
-    end
-    local oldValue, newValue = tonumber(old), tonumber(new)
-    if not oldValue or not newValue then
-        return nil
-    end
-    return { label = label, old = oldValue, new = newValue, oldText = old, newText = new,
-        unit = rest ~= '' and (' ' .. rest) or nil }
+local Notes = import('/scfa/modules/lua/ui/launcher/patchnotes.lua')
+
+--- A note's text without its Markdown marks: bold, italics, code and links keep only their words.
+local function Plain(text)
+    text = string.gsub(text or '', '%*%*(.-)%*%*', '%1')
+    text = string.gsub(text, '__(.-)__', '%1')
+    text = string.gsub(text, '`', '')
+    text = string.gsub(text, '%[([^%]]*)%]%([^)]*%)', '%1')
+    return text
 end
 
---- Unit cards: a units block standing for a line that was only the unit's name becomes the card's head (icon, name,
---- kind, faction), and the stat lines under it (until the next unit or heading) become its stat rows.
-local function Cards(blocks)
-    local out = {}
-    local head = nil -- the card the stat lines right under it belong to
-    for _, block in blocks do
-        local stat = block.style ~= 'gap' and block.style ~= 'units' and StatOf(block.text or '')
-        if block.style == 'units' and block.head then
-            local unit = block.units[1]
-            local faction = kFactions[string.sub(unit.id, 2, 2)] or { '', C.accent }
-            local kind = LOC('<LOC ' .. unit.id .. '_desc>')
-            if kind == '' or string.find(kind, '^<LOC') then
-                kind = ''
-            end
-            head = { style = 'unitHead', id = unit.id, name = unit.name, icon = unit.icon, color = faction[2],
-                kind = faction[1] .. (kind ~= '' and ('  -  ' .. kind) or '') .. '  -  ' .. string.upper(unit.id),
-                indent = block.indent or 0, stats = {} }
-            table.insert(out, head)
-        elseif stat then
-            -- A stat line: in the card of the unit right above it, else a stat row on its own.
-            if head then
-                table.insert(head.stats, stat)
-            else
-                stat.style = 'stat'
-                stat.indent = (block.style == 'bullet2' and 40) or 22
-                table.insert(out, stat)
-            end
-        else
-            if block.style ~= 'gap' then
-                head = nil -- another subject: the card ends
-            end
-            table.insert(out, block)
+--- The first figure of a value ("1,200 seconds": 1200), for the preview and the change's share; nil for "4/2.5".
+local function FigureOf(text)
+    if not text or string.find(text, '%d%s*[/x]%s*%d') then
+        return nil
+    end
+    local _, _, figure = string.find(text, '^([-+]?%d[%d,]*%.?%d*)')
+    return figure and tonumber((string.gsub(figure, ',', ''))) or nil
+end
+
+--- A changed value as the document's stat row shows it.
+local function StatRow(stat)
+    local row = { label = Plain(stat.label), oldText = stat.old, newText = stat.new, dir = stat.dir, pct = stat.pct,
+        only = stat.only, group = stat.group, polarity = Notes.Polarity(stat.label, stat.group),
+        old = FigureOf(stat.old), new = FigureOf(stat.new) }
+    local note = stat.note and Plain(stat.note) or nil
+    if stat.sub then
+        note = '(' .. stat.sub.label .. ' ' .. stat.sub.old .. ' > ' .. stat.sub.new .. ')' .. (note and (' ' .. note) or '')
+    end
+    row.note = note
+    return row
+end
+
+--- A unit's name in the player's language, from FAF's strings; nil when they don't name it.
+local function GameName(id, key)
+    local text = LOC('<LOC ' .. id .. key .. '>')
+    if text == '' or string.find(text, '^<LOC') or string.lower(text) == id .. key then
+        return nil
+    end
+    return text
+end
+
+--- A card of the notes as the document's unit head: icon, name, kind line, faction colour, its rows.
+local function CardHead(card)
+    local h = card.h
+    local id = h.ids[1]
+    local faction = id and kFactions[string.sub(id, 2, 2)] or nil
+    for _, other in h.ids do
+        if kFactions[string.sub(other, 2, 2)] ~= faction then
+            faction = nil -- units of several factions: the interface's own colour
         end
     end
-    -- A card offers the game preview when one of its values is one the preview can show (range, damage, speed...).
+    local single = table.getn(h.ids) == 1
+    local name = (single and GameName(id, '_name')) or (h.name ~= '' and h.name) or (h.lead ~= '' and h.lead) or
+        (single and GameName(id, '_desc')) or h.title
+    local kind = {}
+    if faction then
+        table.insert(kind, faction[1])
+    end
+    if h.tech ~= '' then
+        table.insert(kind, h.tech)
+    end
+    local desc = single and GameName(id, '_desc') or (h.kind ~= '' and h.kind) or nil
+    if desc and desc ~= name then
+        table.insert(kind, desc)
+    end
+    if table.getn(h.ids) > 0 then
+        local ids = {}
+        for _, other in h.ids do
+            table.insert(ids, string.upper(other))
+        end
+        table.insert(kind, table.concat(ids, ', '))
+    end
+    if h.part ~= '' then
+        table.insert(kind, Plain(h.part))
+    end
+    local head = { style = 'unitHead', id = id, name = Plain(name), icon = id and UnitIcon(id) or nil,
+        color = faction and faction[2] or C.accent, kind = table.concat(kind, '  -  '), indent = card.lv * 18,
+        stats = {}, card = true }
+    local notes = {}
+    local shownGroup = nil
+    for _, item in card.body do
+        if item.k == 'stat' then
+            if item.group ~= '' and item.group ~= shownGroup then
+                table.insert(head.stats, { label = Plain(item.group), isGroup = true })
+            end
+            shownGroup = item.group
+            table.insert(head.stats, StatRow(item))
+        elseif item.k ~= 'group' then -- a group line shows with the first change under it
+            table.insert(notes, { style = item.rel > 0 and 'bullet2' or 'bullet', text = Plain(item.t),
+                indent = card.lv * 18 })
+        end
+    end
     local Showable = import('/scfa/modules/lua/sim/unitpreview.lua').Showable
-    for _, block in out do
-        if block.style == 'unitHead' then
-            block.preview = false
-            for _, stat in block.stats do
-                block.preview = block.preview or Showable(stat.label)
-            end
+    head.preview = false
+    if single then
+        for _, stat in head.stats do
+            head.preview = head.preview or (not stat.isGroup and Showable(stat.label))
         end
     end
-    return out
+    head.count = 0
+    for _, stat in head.stats do
+        if not stat.isGroup and not stat.only then
+            head.count = head.count + 1
+        end
+    end
+    return head, notes
 end
 
---- A patch's notes as TextView blocks. FAF writes them as Markdown lines; its "{% unit X %} Name {% endunit %}"
---- marks are dropped, the name kept. Each heading, bullet or paragraph that names units is followed by their icons.
+--- A patch's notes as TextView blocks: headings, paragraphs and bullets, a unit card for each unit whose changes the
+--- notes list, unit lists in code blocks as icons, and under a line naming units outside a card, their icons.
 local function Blocks(patch)
-    local blocks = {}
-    local paragraph = nil
-    local function Flush()
-        if paragraph then
-            table.insert(blocks, { style = 'text', text = paragraph })
-            paragraph = nil
-        end
-    end
     if not patch.description and patch.path then
         local loaded, file = pcall(import, patch.path) -- read when shown
         patch.description = loaded and file and file.Changelog and file.Changelog.Description or
-            { "These notes can't be read." }
+            { T("These notes can't be read.") }
     end
-    for _, raw in patch.description or {} do
-        -- "{% unit X %} Name {% endunit %} text": the unit's name as a small heading, the text after it.
-        local _, _, unitId, unitName, afterUnit = string.find(raw,
-            '^%s*{%%%s*unit%s*([%w_]*)%s*%%}%s*(.-)%s*{%%%s*endunit%s*%%}%s*(.*)$')
-        if unitName then
-            Flush()
-            table.insert(blocks, { style = 'h3', text = unitName, unitId = unitId ~= '' and unitId or nil })
-            raw = afterUnit
-        end
-        local line = string.gsub(raw, '{%%%s*unit[^%%]*%%}', '')
-        line = string.gsub(line, '{%%%s*endunit%s*%%}', '')
-        line = string.gsub(line, '^%s+$', '')
-        local _, _, hashes, heading = string.find(line, '^(#+)%s*(.*)$')
-        local _, _, spaces, bullet = string.find(line, '^(%s*)[-*]%s+(.*)$')
-        local last = blocks[table.getn(blocks)]
-        if hashes then
-            Flush()
-            table.insert(blocks, { style = string.len(hashes) == 1 and 'h1' or (string.len(hashes) == 2 and 'h2' or 'h3'),
-                text = heading })
-        elseif bullet then
-            Flush()
-            table.insert(blocks, { style = string.len(spaces) >= 2 and 'bullet2' or 'bullet', text = bullet })
-        elseif not paragraph and last and (last.style == 'bullet' or last.style == 'bullet2') and
-            string.find(line, '^%s%s+%S') then
-            last.text = last.text .. ' ' .. string.gsub(line, '^%s+', '') -- a bullet FAF broke over lines
-        elseif line == '' then
-            Flush()
-            table.insert(blocks, { style = 'gap', text = '' })
-        elseif paragraph then
-            paragraph = paragraph .. ' ' .. line -- a paragraph FAF broke over lines
-        else
-            paragraph = line
+    local ok, parsed = pcall(Notes.Parse, patch.description or {})
+    if not ok then
+        WARN('LAUNCHER: changelog: the notes of ' .. tostring(patch.version) .. ' unread: ' .. tostring(parsed))
+        parsed = {}
+    end
+    local blocks = {}
+    local section = nil
+    local carded = {}
+    for _, b in parsed do
+        if b.k == 'card' then
+            for _, id in b.h.ids do
+                carded[id] = true
+            end
         end
     end
-    Flush()
-    -- The units each heading, bullet and paragraph names, as icons under it.
-    -- A unit shows once in its section (the notes under one heading), where it is first named.
-    local withUnits = {}
     local shown = {}
-    for _, block in blocks do
-        table.insert(withUnits, block)
-        if block.style == 'h1' or block.style == 'h2' or block.style == 'h3' then
-            shown = {}
+    local function Add(block)
+        table.insert(blocks, block)
+        return block
+    end
+    -- The units a heading, bullet or paragraph names, as icons under it (each once in its section).
+    local function WithUnits(block)
+        local okUnits, units = pcall(UnitsIn, block.text or '', block.unitId)
+        if not okUnits then
+            WARN('LAUNCHER: changelog: units of a note: ' .. tostring(units))
+            return
         end
-        if block.style ~= 'gap' and block.style ~= 'h1' and block.style ~= 'h2' then
-            local ok, units = pcall(UnitsIn, block.text or '', block.unitId)
-            if ok then
-                local fresh = {}
-                for _, unit in units do
-                    if not shown[unit.id] then
-                        shown[unit.id] = true
-                        table.insert(fresh, unit)
-                    end
-                end
-                units = fresh
+        local fresh = {}
+        for _, unit in units do
+            if not shown[unit.id] and not carded[unit.id] then
+                shown[unit.id] = true
+                table.insert(fresh, unit)
             end
-            if ok and table.getn(units) > 0 then
-                -- A line that is only the unit's name ("- Selen", a heading "Mercy"): the icon with its name stands
-                -- in its place instead of saying the name twice.
-                local bare = string.lower(string.gsub(string.gsub(block.text or '', '[%s:]+$', ''), '^%s+', ''))
-                local head = table.getn(units) == 1 and bare == string.lower(units[1].name)
-                if head then
-                    table.remove(withUnits)
+        end
+        if table.getn(fresh) > 0 then
+            Add({ style = 'units', units = fresh,
+                indent = (block.style == 'bullet' and 18) or (block.style == 'bullet2' and 36) or 0 })
+        end
+    end
+    for _, b in parsed do
+        if b.k == 'h1' or b.k == 'h2' or b.k == 'h3' then
+            shown = {}
+            local block = Add({ style = b.k, text = Plain(b.t) })
+            if b.k ~= 'h3' then
+                section = block
+                block.section = true
+            else
+                WithUnits(block)
+            end
+        elseif b.k == 'p' then
+            WithUnits(Add({ style = 'text', text = Plain(b.t) }))
+        elseif b.k == 'li' then
+            WithUnits(Add({ style = b.lv > 0 and 'bullet2' or 'bullet', text = Plain(b.t) }))
+        elseif b.k == 'hr' then
+            Add({ style = 'gap', text = '' })
+        elseif b.k == 'code' then
+            -- "Jester: T1 Light Gunship (XRA0105)" on every line: a list of units, drawn as their icons.
+            local units = {}
+            local allUnits = table.getn(b.lines) > 0
+            for _, line in b.lines do
+                local unit = string.find(line, '%S') and Notes.UnitLine(line)
+                if unit then
+                    local icon = UnitIcon(unit.id)
+                    if icon then
+                        table.insert(units, { id = unit.id, name = unit.name, icon = icon })
+                    end
+                elseif string.find(line, '%S') then
+                    allUnits = false
                 end
-                table.insert(withUnits, { style = 'units', units = units, head = head,
-                    indent = (block.style == 'bullet' and 18) or (block.style == 'bullet2' and 36) or 0 })
-            elseif not ok then
-                WARN('LAUNCHER: changelog: units of a note: ' .. tostring(units))
+            end
+            if allUnits and table.getn(units) > 0 then
+                Add({ style = 'units', units = units, indent = 18 })
+            else
+                for _, line in b.lines do
+                    Add({ style = 'text', text = line })
+                end
+            end
+        elseif b.k == 'table' then
+            for _, row in b.rows do
+                Add({ style = 'text', text = Plain(table.concat(row, '   |   ')) })
+            end
+        elseif b.k == 'chips' then
+            local row = StatRow(b.stats[1])
+            row.style = 'stat'
+            row.indent = 22
+            Add(row)
+        elseif b.k == 'card' then
+            local head, notes = CardHead(b)
+            head.section = section
+            Add(head)
+            if b.h.about then
+                Add({ style = 'text', text = Plain(b.h.about), indent = b.lv * 18 })
+            end
+            for _, id in b.h.ids do
+                shown[id] = true
+            end
+            for _, note in notes do
+                Add(note)
             end
         end
     end
-    return Cards(withUnits)
+    return blocks
 end
 
 function Build(launcher, page)
@@ -302,9 +397,9 @@ function Build(launcher, page)
 
     local top = function() return page.Top() + Scale(8) end
     if not Theme.Low() then
-        local title = Theme.Title(page, 'Changelog', 24)
+        local title = Theme.Title(page, T('Changelog'), 24)
         LayoutHelpers.AtLeftTopIn(title, page, 0, 6)
-        local subtitle = Theme.Text(page, 'What changed in each version of FAF\'s game', 13, C.muted)
+        local subtitle = Theme.Text(page, T("What changed in each version of FAF's game"), 13, C.muted)
         subtitle.Left:Set(function() return title.Right() + Scale(24) end)
         subtitle.Bottom:Set(function() return title.Bottom() - Scale(2) end)
         local divider = Theme.Rect(page, C.line)
@@ -330,23 +425,70 @@ function Build(launcher, page)
     end
     view.items = items
     view.list = Widgets.VirtualList(listArea, {
-        { 'Version', 0.62, function(item) return item.patch.name or tostring(item.patch.version) end,
+        { Mark('Version'), 0.62, function(item) return item.patch.name or tostring(item.patch.version) end,
             sort = function(item) return tonumber(item.patch.version) or item.patch.name end },
-        { 'Date', 0.38, function(item) return item.patch.date or '' end, C.subtle },
+        { Mark('Date'), 0.38, function(item) return item.patch.date or '' end, C.subtle },
     }, function(item)
         view:Show(item)
     end, { sort = 'changelog' })
     LayoutHelpers.FillParent(view.list, listArea)
+    -- The version's unit cards on the right (each unit and how many values changed; a click shows its card), with the
+    -- switch between colouring changes up / down and better / worse.
+    local unitsArea = Group(page)
+    unitsArea.Right:Set(page.Right)
+    unitsArea.Width:Set(Theme.Low() and 0 or Scale(250))
+    unitsArea.Left:Set(function() return unitsArea.Right() - unitsArea.Width() end)
+    unitsArea.Top:Set(top)
+    unitsArea.Bottom:Set(page.Bottom)
+    unitsArea.Height:Set(function() return unitsArea.Bottom() - unitsArea.Top() end)
+    local unitsCaption = Theme.Caption(page, T('Unit changes'))
+    unitsCaption.Left:Set(unitsArea.Left)
+    unitsCaption.Top:Set(unitsArea.Top)
+    view.colourButton = Theme.Button(page, T('Colours: up / down'), function()
+        view.document.colourMode = view.document.colourMode == 'better' and 'updown' or 'better'
+        view.colourButton:SetLabel(view.document.colourMode == 'better' and T('Colours: better / worse') or
+            T('Colours: up / down'))
+        view.document:Paint()
+    end, 'secondary', { height = 28, size = 12 })
+    view.colourButton.Left:Set(unitsArea.Left)
+    view.colourButton.Right:Set(unitsArea.Right)
+    view.colourButton.Width:Set(function() return view.colourButton.Right() - view.colourButton.Left() end)
+    view.colourButton.Top:Set(function() return unitsCaption.Bottom() + Scale(8) end)
+    local cardsArea = Group(page)
+    cardsArea.Left:Set(unitsArea.Left)
+    cardsArea.Right:Set(unitsArea.Right)
+    cardsArea.Top:Set(function() return view.colourButton.Bottom() + Scale(10) end)
+    cardsArea.Bottom:Set(page.Bottom)
+    cardsArea.Width:Set(function() return cardsArea.Right() - cardsArea.Left() end)
+    cardsArea.Height:Set(function() return cardsArea.Bottom() - cardsArea.Top() end)
+    view.cards = Widgets.VirtualList(cardsArea, {
+        { Mark('Unit'), 0.78, function(item) return item.head.name or '' end },
+        { Mark('Values'), 0.22, function(item) return tostring(item.head.count or 0) end, C.subtle },
+    }, function(item)
+        view.cards.selectedKey = item.key
+        view.cards:Paint()
+        view.document:ShowBlock(item.head)
+    end, { sort = false })
+    LayoutHelpers.FillParent(view.cards, cardsArea)
+    if Theme.Low() then
+        for _, control in { unitsCaption, view.colourButton, cardsArea } do
+            Theme.SetVisible(control, false)
+        end
+    end
+
     local panel = Theme.Panel(page, C.panel, C.line)
     Theme.Brackets(panel, C.accent)
     panel.Left:Set(function() return listArea.Right() + Scale(20) end)
-    panel.Right:Set(page.Right)
+    panel.Right:Set(function() return unitsArea.Left() - Scale(Theme.Low() and 0 or 20) end)
     panel.Top:Set(listArea.Top)
     panel.Bottom:Set(page.Bottom)
+    -- A button per section of the notes ("Balance", "Bug fixes"), that scrolls to it.
+    view.sectionButtons = {}
     view.document = Widgets.TextView(panel)
+    view.document.colourMode = 'updown'
     view.document.Left:Set(function() return panel.Left() + Scale(24) end)
     view.document.Right:Set(function() return panel.Right() - Scale(16) end)
-    view.document.Top:Set(function() return panel.Top() + Scale(20) end)
+    view.document.Top:Set(function() return panel.Top() + Scale(view.hasSections and 58 or 20) end)
     view.document.Bottom:Set(function() return panel.Bottom() - Scale(16) end)
     view.document.Width:Set(function() return view.document.Right() - view.document.Left() end)
     view.document.Height:Set(function() return view.document.Bottom() - view.document.Top() end)
@@ -357,10 +499,52 @@ function Build(launcher, page)
         end
     end
 
+    --- The section buttons for `blocks`: as many as fit in the panel's width, in the notes' order.
+    function view:Sections(blocks)
+        for _, button in self.sectionButtons do
+            button:Destroy()
+        end
+        self.sectionButtons = {}
+        local previous = nil
+        for _, block in blocks do
+            if block.section and block.style == 'h2' then
+                local label = block.text
+                if string.len(label) > 22 then
+                    label = string.sub(label, 1, 20) .. '...'
+                end
+                local button = Theme.Button(panel, label, function() view.document:ShowBlock(block) end, 'ghost',
+                    { height = 28, size = 12 })
+                local after = previous
+                button.Left:Set(function()
+                    return after and (after.Right() + Scale(6)) or (panel.Left() + Scale(18))
+                end)
+                button.Top:Set(function() return panel.Top() + Scale(14) end)
+                table.insert(self.sectionButtons, button)
+                previous = button
+            end
+        end
+        self.hasSections = table.getn(self.sectionButtons) > 0
+        -- Buttons past the panel's right edge are left out.
+        for _, button in self.sectionButtons do
+            Theme.SetVisible(button, button.Right() <= panel.Right() - Scale(12))
+        end
+        self.document.Top:Set(function() return panel.Top() + Scale(self.hasSections and 52 or 20) end)
+    end
+
     function view:Show(item)
         self.shown = item
         self.list.selectedKey = item and item.key or false
-        self.document:SetBlocks(item and Blocks(item.patch) or { { style = 'text', text = 'No notes in this build.' } })
+        local blocks = item and Blocks(item.patch) or { { style = 'text', text = T('No notes in this build.') } }
+        self:Sections(blocks)
+        self.document:SetBlocks(blocks)
+        local cards = {}
+        for index, block in blocks do
+            if block.style == 'unitHead' and block.card then
+                table.insert(cards, { key = tostring(index), head = block })
+            end
+        end
+        self.cards.selectedKey = false
+        self.cards:SetItems(cards)
         self.list:Paint()
     end
 

@@ -5,10 +5,12 @@
 #include <cmath>
 #include <map>
 #include <string>
+#include <vector>
 
 #include "moho/misc/FileWaitHandleSet.h"
 #include "moho/render/font/MsdfFontCheck.h"
 #include "moho/render/font/MsdfFontRegistry.h"
+#include "moho/render/font/MsdfTextGpuRenderer.h"
 
 namespace
 {
@@ -28,6 +30,9 @@ namespace
     "Text:SetTextScale(scale[, pivotX, pivotY]) - draw the text larger or smaller without moving the layout. The "
     "pivots say which point of the control stays put, 0 to 1 across it; the middle by default";
   constexpr const char* kCMauiTextGetTextScaleHelpText = "number Text:GetTextScale()";
+  constexpr const char* kCMauiTextSetEllipsisHelpText =
+    "Text:SetEllipsis(bool) - with SetClipToWidth, a text wider than the control ends in '...' at the last whole "
+    "character that fits, instead of being cut through a letter";
   constexpr const char* kLoadFontHelpText =
     "string LoadFont(path) - load a .ttf or .otf under /mods/<mod>/fonts/ and return the family to pass to SetFont, "
     "or nil when it is refused";
@@ -45,6 +50,59 @@ namespace
   std::map<const moho::CMauiText*, STextScale> sTextScales;
 
   constexpr float kMaxTextScale = 64.0f;
+
+  /** Added in our engine implementation: the shortened text of a control with SetEllipsis, kept until its text, width
+   *  or font change. Only such controls are here. */
+  struct STextEllipsis
+  {
+    std::string mSource;
+    std::string mShown;
+    float mWidth = -1.0f;
+    const moho::CD3DFont* mFont = nullptr;
+  };
+  std::map<const moho::CMauiText*, STextEllipsis> sTextEllipses;
+
+  /** The text cut to `width` with "..." after the last whole UTF-8 character that fits; the text itself when it fits.
+   */
+  void FitEllipsis(
+    STextEllipsis& fit,
+    moho::CD3DFont* const font,
+    const char* const text,
+    const float width
+  )
+  {
+    fit.mSource = text;
+    fit.mWidth = width;
+    fit.mFont = font;
+    fit.mShown = fit.mSource;
+    if (!(width > 0.0f) || font->GetAdvance(text, 0) <= width) {
+      return;
+    }
+    constexpr const char* kDots = "...";
+    // the byte offsets where a character starts; the longest prefix ending before one of them that fits with the dots
+    std::vector<std::size_t> starts;
+    for (std::size_t at = 1; at < fit.mSource.size(); ++at) {
+      if ((static_cast<unsigned char>(fit.mSource[at]) & 0xC0u) != 0x80u) {
+        starts.push_back(at);
+      }
+    }
+    std::size_t low = 0;
+    std::size_t high = starts.size();
+    while (low < high) {
+      const std::size_t middle = (low + high + 1) / 2;
+      const std::string trial = fit.mSource.substr(0, starts[middle - 1]) + kDots;
+      if (font->GetAdvance(trial.c_str(), 0) <= width) {
+        low = middle;
+      } else {
+        high = middle - 1;
+      }
+    }
+    std::size_t keep = low > 0 ? starts[low - 1] : 0;
+    while (keep > 0 && fit.mSource[keep - 1] == ' ') {
+      --keep;
+    }
+    fit.mShown = fit.mSource.substr(0, keep) + kDots;
+  }
 
 } // namespace
 
@@ -135,6 +193,7 @@ moho::CMauiText::~CMauiText()
   // them.
   ReleaseIntrusiveFont(mFont);
   sTextScales.erase(this);
+  sTextEllipses.erase(this);
 }
 
 /**
@@ -205,7 +264,7 @@ void moho::CMauiText::DoRender(
     return;
   }
 
-  const char* const text = mText.c_str();
+  const char* text = mText.c_str();
 
   // Added in our engine implementation (issue #304): a mod's font gets its own metrics when its atlas arrives,
   // after Lua laid out this control with the default font's, so the values Lua reads catch up here.
@@ -219,24 +278,37 @@ void moho::CMauiText::DoRender(
     }
   }
 
+  // Added in our engine implementation: SetEllipsis ends a text too wide for its clipped control in "...".
+  if (mClipToWidth && !sTextEllipses.empty()) {
+    const auto ellipsis = sTextEllipses.find(this);
+    if (ellipsis != sTextEllipses.end()) {
+      STextEllipsis& fit = ellipsis->second;
+      const float width = Layout(kLayoutWidth);
+      if (fit.mWidth != width || fit.mFont != font || fit.mSource != mText) {
+        FitEllipsis(fit, font, text, width);
+      }
+      text = fit.mShown.c_str();
+    }
+  }
+
   // Horizontal origin.
   float originX;
   if (mCenteredHorizontally) {
     const float advance = font->GetAdvance(text, 0);
-    const float left = CScriptLazyVar_float::GetValue(&mLeftLV);
-    originX = CScriptLazyVar_float::GetValue(&mWidthLV) * 0.5f + left - 0.5f * advance;
+    const float left = Layout(kLayoutLeft);
+    originX = Layout(kLayoutWidth) * 0.5f + left - 0.5f * advance;
   } else {
-    originX = CScriptLazyVar_float::GetValue(&mLeftLV);
+    originX = Layout(kLayoutLeft);
   }
 
   // Baseline Y.
   float baselineY;
   if (mCenteredVertically) {
     const float centeredAscent = font->mAscent - font->mInternalLeading;
-    const float top = CScriptLazyVar_float::GetValue(&mTopLV);
-    baselineY = CScriptLazyVar_float::GetValue(&mHeightLV) * 0.5f + 0.5f * centeredAscent + top;
+    const float top = Layout(kLayoutTop);
+    baselineY = Layout(kLayoutHeight) * 0.5f + 0.5f * centeredAscent + top;
   } else {
-    const float top = CScriptLazyVar_float::GetValue(&mTopLV);
+    const float top = Layout(kLayoutTop);
     baselineY = font->mAscent + top;
   }
 
@@ -252,10 +324,8 @@ void moho::CMauiText::DoRender(
       if (textScale <= 0.0f) {
         return;
       }
-      pivotX =
-        CScriptLazyVar_float::GetValue(&mLeftLV) + CScriptLazyVar_float::GetValue(&mWidthLV) * scaled->second.mPivotX;
-      pivotY =
-        CScriptLazyVar_float::GetValue(&mTopLV) + CScriptLazyVar_float::GetValue(&mHeightLV) * scaled->second.mPivotY;
+      pivotX = Layout(kLayoutLeft) + Layout(kLayoutWidth) * scaled->second.mPivotX;
+      pivotY = Layout(kLayoutTop) + Layout(kLayoutHeight) * scaled->second.mPivotY;
       originX = pivotX + (originX - pivotX) * textScale;
       baselineY = pivotY + (baselineY - pivotY) * textScale;
     }
@@ -267,20 +337,28 @@ void moho::CMauiText::DoRender(
   // Optional drop shadow, offset by (+1, +1).
   if (mDropShadow) {
     const std::uint32_t shadowColor = this->AdjustARGBAlpha(mColor & 0xFF000000u);
-    const float shadowMaxAdvance = mClipToWidth ? CScriptLazyVar_float::GetValue(&mWidthLV) : scfa::NaN;
+    const float shadowMaxAdvance = mClipToWidth ? Layout(kLayoutWidth) : scfa::NaN;
     const moho::math::Vector3f shadowOrigin{originX + textScale, baselineY + textScale, 0.0f};
-    (void)font->Render(text, primBatcher, shadowOrigin, xAxis, yAxis, shadowColor, 1.0f, shadowMaxAdvance);
+    if (!mRetainedShadow) {
+      mRetainedShadow = std::make_shared<MsdfRetainedText>();
+    }
+    (void)font->RenderRetained(
+      *mRetainedShadow, text, primBatcher, shadowOrigin, xAxis, yAxis, shadowColor, shadowMaxAdvance
+    );
   }
 
   // Main text run.
-  const float maxAdvance = mClipToWidth ? CScriptLazyVar_float::GetValue(&mWidthLV) : scfa::NaN;
+  const float maxAdvance = mClipToWidth ? Layout(kLayoutWidth) : scfa::NaN;
 
   const float alphaScaled = mAlpha * -255.0f;
   const std::uint32_t alphaMagnitude = static_cast<std::uint32_t>(static_cast<std::int64_t>(alphaScaled));
   const std::uint32_t color = (mColor & 0x00FFFFFFu) - (alphaMagnitude << 24);
 
   const moho::math::Vector3f origin{originX, baselineY, 0.0f};
-  (void)font->Render(text, primBatcher, origin, xAxis, yAxis, color, 1.0f, maxAdvance);
+  if (!mRetainedText) {
+    mRetainedText = std::make_shared<MsdfRetainedText>();
+  }
+  (void)font->RenderRetained(*mRetainedText, text, primBatcher, origin, xAxis, yAxis, color, maxAdvance);
 }
 
 /**
@@ -807,6 +885,44 @@ int moho::cfunc_CMauiTextGetTextScaleL(
   const auto scaled = sTextScales.find(textControl);
   lua_pushnumber(state->m_state, scaled != sTextScales.end() ? scaled->second.mScale : 1.0f);
   (void)lua_gettop(state->m_state);
+  return 1;
+}
+
+int moho::cfunc_CMauiTextSetEllipsis(
+  lua_State* const luaContext
+)
+{
+  return cfunc_CMauiTextSetEllipsisL(ResolveBindingState(luaContext));
+}
+
+/** Added in our engine implementation: `Text:SetEllipsis(bool)`; only the controls that ask pay for it. */
+moho::CScrLuaInitForm* moho::func_CMauiTextSetEllipsis_LuaFuncDef()
+{
+  static CScrLuaBinder binder(
+    moho::SCR_UserLuaInitSet(),
+    "SetEllipsis",
+    &moho::cfunc_CMauiTextSetEllipsis,
+    &moho::CScrLuaMetatableFactory<moho::CMauiText>::Instance(),
+    "CMauiText",
+    kCMauiTextSetEllipsisHelpText
+  );
+  return &binder;
+}
+
+int moho::cfunc_CMauiTextSetEllipsisL(
+  LuaPlus::LuaState* const state
+)
+{
+  moho::SCR_ExpectExactArgs(state, 2, kCMauiTextSetEllipsisHelpText);
+  LuaPlus::LuaObject textObject(LuaPlus::LuaStackObject(state, 1));
+  const CMauiText* const textControl = SCR_FromLua_CMauiText(textObject, state);
+  LuaPlus::LuaStackObject onArg(state, 2);
+  if (LuaPlus::LuaStackObject::GetBoolean(&onArg)) {
+    (void)sTextEllipses[textControl];
+  } else {
+    sTextEllipses.erase(textControl);
+  }
+  lua_settop(state->m_state, 1);
   return 1;
 }
 

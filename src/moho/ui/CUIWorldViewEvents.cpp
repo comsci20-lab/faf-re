@@ -71,10 +71,10 @@ namespace
   )
   {
     return tap_target::Box{
-      moho::CScriptLazyVar_float::GetValue(&control->mLeftLV),
-      moho::CScriptLazyVar_float::GetValue(&control->mTopLV),
-      moho::CScriptLazyVar_float::GetValue(&control->mRightLV),
-      moho::CScriptLazyVar_float::GetValue(&control->mBottomLV)
+      control->Layout(moho::CMauiControl::kLayoutLeft),
+      control->Layout(moho::CMauiControl::kLayoutTop),
+      control->Layout(moho::CMauiControl::kLayoutRight),
+      control->Layout(moho::CMauiControl::kLayoutBottom)
     };
   }
 
@@ -220,16 +220,16 @@ namespace moho
           continue;
         }
         // Its Top and Bottom only where it may be the one, as the engine's own hit test reads them (Nearest::MayWant).
-        const float left = CScriptLazyVar_float::GetValue(&control->mLeftLV);
-        const float right = CScriptLazyVar_float::GetValue(&control->mRightLV);
+        const float left = control->Layout(moho::CMauiControl::kLayoutLeft);
+        const float right = control->Layout(moho::CMauiControl::kLayoutRight);
         if (!nearest.MayWant(left, right)) {
           continue;
         }
         const tap_target::Box box{
           left,
-          CScriptLazyVar_float::GetValue(&control->mTopLV),
+          control->Layout(moho::CMauiControl::kLayoutTop),
           right,
-          CScriptLazyVar_float::GetValue(&control->mBottomLV)
+          control->Layout(moho::CMauiControl::kLayoutBottom)
         };
         if (nearest.Wants(box) && IsLive(control, plainHandler)) {
           // What a press there finds has to be it or a part of it, not what lies over it.
@@ -1850,8 +1850,8 @@ int moho::cfunc_CUIWorldViewProjectL(
   const LuaPlus::LuaObject worldPointObject(LuaPlus::LuaStackObject(state, 2));
   const moho::math::Vector3f worldPoint = SCR_FromLuaCopy<moho::math::Vector3f>(worldPointObject);
 
-  const float height = CScriptLazyVar_float::GetValue(&worldView->mHeightLV);
-  const float width = CScriptLazyVar_float::GetValue(&worldView->mWidthLV);
+  const float height = worldView->Layout(moho::CMauiControl::kLayoutHeight);
+  const float width = worldView->Layout(moho::CMauiControl::kLayoutWidth);
 
   const moho::math::Vector2f projectedPoint = camera->CameraGetView().Project(worldPoint, 0.0f, width, height, 0.0f);
   LuaPlus::LuaObject projectedPointObject = SCR_ToLua<moho::math::Vector2f>(state, projectedPoint);
@@ -2501,10 +2501,10 @@ void moho::CUIWorldView::DoRender(
 )
 {
   if (drawMask == 1) {
-    const float left = CScriptLazyVar_float::GetValue(&mLeftLV);
-    const float top = CScriptLazyVar_float::GetValue(&mTopLV);
-    const float width = CScriptLazyVar_float::GetValue(&mWidthLV);
-    const float height = CScriptLazyVar_float::GetValue(&mHeightLV);
+    const float left = Layout(kLayoutLeft);
+    const float top = Layout(kLayoutTop);
+    const float width = Layout(kLayoutWidth);
+    const float height = Layout(kLayoutHeight);
 
     if (mCachedViewLeft != left || mCachedViewTop != top || mCachedViewWidth != width || mCachedViewHeight != height) {
       mCachedViewLeft = left;

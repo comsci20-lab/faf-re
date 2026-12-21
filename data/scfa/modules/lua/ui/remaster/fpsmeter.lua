@@ -505,3 +505,13 @@ end
 function Current()
     return meter
 end
+
+--- A line graph inside `area` over `count` places, `stroke` layout units thick (the net graph's lanes use it too):
+--- GPU shapes where the renderer draws them, else a picture per segment. DrawLine(plot, values, color, top) draws it.
+function NewPlot(parent, area, count, stroke)
+    return Plot(parent, area, count, stroke, false, nil)
+end
+
+function DrawLine(plot, values, color, top)
+    DrawPlot(plot, values, color, top)
+end

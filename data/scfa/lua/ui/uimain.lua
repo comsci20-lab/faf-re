@@ -212,6 +212,36 @@ do
     end
 end
 
+-- Added in our engine implementation (issue #796), server games: the game server keeps a player on their own army
+-- when they ask to watch another one. In a game with cheats FAF's spawn menu asks when an army is picked in it, and
+-- spawns for the picked army whatever the answer, so the player is told that what they spawn there isn't theirs.
+-- Armies are numbered from 1; kept is 0 for an observer, whom the server keeps on no army.
+if not rawget(getfenv(1), 'OnServerFocusRefused') then
+    local lastShown = false
+    function OnServerFocusRefused(asked, kept)
+        LOG('Server game: the server keeps this player on army ' .. tostring(kept) .. ', not army ' .. tostring(asked))
+        local info = SessionGetScenarioInfo()
+        local cheats = info and info.Options and tostring(info.Options.CheatsEnabled) == 'true'
+        if kept < 1 or not cheats then
+            return
+        end
+        local now = GetSystemTimeSeconds()
+        if lastShown and now - lastShown < 5 then
+            return
+        end
+        lastShown = now
+        local army = GetArmiesTable().armiesTable[asked]
+        local name = army and (army.nickname or army.name) or tostring(asked)
+        import('/lua/ui/game/textdisplay.lua').PrintToScreen({
+            text = LOCF("<LOC server_game_0002>The game server keeps you on your own army. Units spawned for %s belong to %s.", name, name),
+            size = 18,
+            color = 'ffffd700',
+            duration = 8,
+            location = 'centertop',
+        })
+    end
+end
+
 -- Issue #190: in a game on a game server, the engine calls this with true once the server has sent nothing for 3 s,
 -- and with false when it is heard from again. A server sends a player's score history (Sync.ScoreAccum) when that
 -- player's game is over: their defeat in a game whose defeated players leave, or the game's end. Then the score screen

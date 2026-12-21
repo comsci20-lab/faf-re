@@ -7,6 +7,10 @@ local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local Group = import('/lua/maui/group.lua').Group
 local Bitmap = import('/lua/maui/bitmap.lua').Bitmap
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
+local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
+local T = Lang.T
+local N = Lang.N
+local Mark = Lang.Mark
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
@@ -15,9 +19,9 @@ local kCardWidth = 200
 local kCardHeight = 250
 local kPageSize = 40
 local kSorts = {
-    { 'played', 'Most played', '-gamesPlayed' },
-    { 'rated', 'Best rated', '-reviewsSummary.lowerBound' },
-    { 'new', 'Newest', '-latestVersion.createTime' },
+    { 'played', Mark('Most played'), '-gamesPlayed' },
+    { 'rated', Mark('Best rated'), '-reviewsSummary.lowerBound' },
+    { 'new', Mark('Newest'), '-latestVersion.createTime' },
 }
 
 local function Store(doc)
@@ -85,7 +89,7 @@ function Build(launcher, page)
         cards = {}, top = 0 }
     launcher.mapsView = view
 
-    view.tabs = Widgets.Tabs(page, { { 'local', 'On this computer' }, { 'vault', 'FAF vault' } }, function(key)
+    view.tabs = Widgets.Tabs(page, { { 'local', T('On this computer') }, { 'vault', T('FAF vault') } }, function(key)
         view.tab = key
         if view.ResetScroll then
             view:ResetScroll()
@@ -98,10 +102,10 @@ function Build(launcher, page)
         end
         view:Refresh()
     end)
-    local top = Widgets.Heading(page, 'Maps', view.tabs, launcher.vaultStrip)
+    local top = Widgets.Heading(page, T('Maps'), view.tabs, launcher.vaultStrip)
     local low = Theme.Low()
 
-    view.search = Theme.TextField(page, low and 200 or 340, 'Search maps by name', 'search', 60)
+    view.search = Theme.TextField(page, low and 200 or 340, T('Search maps by name'), 'search', 60)
     LayoutHelpers.AtLeftIn(view.search, page, 0)
     view.search.Top:Set(top)
     view.search:OnChange(function()
@@ -125,7 +129,7 @@ function Build(launcher, page)
     local before = view.search
     for _, sort in kSorts do
         local key = sort[1]
-        local choice = Theme.Choice(page, sort[2], low and 106 or 140, function()
+        local choice = Theme.Choice(page, T(sort[2]), low and 106 or 140, function()
             view.sort = key
             view.vaultPage = 1
             view:Search()
@@ -207,16 +211,16 @@ function Build(launcher, page)
     else
         view.story.Top:Set(function() return view.facts2.Bottom() + Scale(10) end)
     end
-    view.action = Theme.Button(detail, 'Download', function() view:Act() end, 'primary',
+    view.action = Theme.Button(detail, T('Download'), function() view:Act() end, 'primary',
         { width = low and 150 or 180, icon = 'download' })
     view.action.Right:Set(view.text.Right)
     LayoutHelpers.AtBottomIn(view.action, detail, low and x or 20)
-    view.host = Theme.Button(detail, 'Host a game', function() view:Host() end, 'secondary',
+    view.host = Theme.Button(detail, T('Host a game'), function() view:Host() end, 'secondary',
         { width = low and 150 or 160, icon = 'play' })
     view.host.Left:Set(view.text.Left)
     LayoutHelpers.AtBottomIn(view.host, detail, low and x or 20)
     -- FAF's reviews of a vault map, and the player's own (reviews.lua).
-    view.reviewsButton = Theme.Button(detail, 'Reviews', function()
+    view.reviewsButton = Theme.Button(detail, T('Reviews'), function()
         if view.chosen and view.chosen.id then
             import('/scfa/modules/lua/ui/launcher/reviews.lua').Open(launcher, { kind = 'map', id = view.chosen.id,
                 name = view.chosen.name })
@@ -231,7 +235,7 @@ function Build(launcher, page)
         view.reviewsButton.Top:Set(function() return view.name.Top() - Scale(4) end)
     end
     -- A map of the vault's own folder up to FAF's vault (upload.lua), where Reviews is for FAF's maps.
-    view.uploadButton = Theme.Button(detail, 'Upload to FAF', function()
+    view.uploadButton = Theme.Button(detail, T('Upload to FAF'), function()
         if view.chosen then
             import('/scfa/modules/lua/ui/launcher/upload.lua').Open(launcher, { kind = 'map',
                 folder = view.chosen.folder, name = view.chosen.name })
@@ -283,7 +287,7 @@ function Build(launcher, page)
         card.facts.Left:Set(card.name.Left)
         card.facts.Right:Set(card.name.Right)
         card.facts.Top:Set(function() return card.name.Bottom() + Scale(4) end)
-        card.badge = Theme.Tag(card, 'Installed', C.good, true)
+        card.badge = Theme.Tag(card, T('Installed'), C.good, true)
         if low then
             LayoutHelpers.AtRightIn(card.badge, card, 6)
             card.badge.Bottom:Set(card.frame.Bottom)
@@ -293,7 +297,7 @@ function Build(launcher, page)
         end
         card.badge.Depth:Set(function() return card.thumb.Depth() + 2 end)
         -- FAF's ranked flag on the vault's maps, as the kit's badge (top left; Installed is top right).
-        card.ranked = Theme.Tag(card, 'Ranked', C.gold, true)
+        card.ranked = Theme.Tag(card, T('Ranked'), C.gold, true)
         if low then
             card.ranked.Left:Set(card.name.Left)
             card.ranked.Bottom:Set(card.frame.Bottom)
@@ -322,7 +326,7 @@ function Build(launcher, page)
 
     function view:Search()
         if not rawget(_G, 'FafLibrary_Api') then
-            self.failure = 'This build has no FAF API access.'
+            self.failure = T('This build has no FAF API access.')
             return
         end
         local text = self.search.edit:GetText()
@@ -402,7 +406,7 @@ function Build(launcher, page)
                 return
             end
             local ok, why = FafLibrary_RemoveMap(map.folder)
-            self.statusText = ok and (map.name .. ' is removed.') or ('Not removed: ' .. tostring(why))
+            self.statusText = ok and T('%s is removed.', map.name) or T('Not removed: %s', tostring(why))
             Widgets.ForgetScenario(map.folder)
             if ok then
                 self.localMaps = nil
@@ -413,11 +417,11 @@ function Build(launcher, page)
                 self.jobs.install = { id = id, map = map, done = function()
                     Widgets.ForgetScenario(map.folder)
                     view.localMaps = nil
-                    view.statusText = map.name .. ' is downloaded and ready to play.'
+                    view.statusText = T('%s is downloaded and ready to play.', map.name)
                 end }
-                self.statusText = 'Downloading ' .. map.name .. '...'
+                self.statusText = T('Downloading %s...', map.name)
             else
-                self.statusText = 'Not downloaded: ' .. tostring(why)
+                self.statusText = T('Not downloaded: %s', tostring(why))
             end
         end
         self:Paint()
@@ -431,7 +435,7 @@ function Build(launcher, page)
         local status = launcher.lastStatus or {}
         local ok, why = launcher:HostRequest({ title = (status.login ~= '' and status.login or 'My') .. '\'s game on ' ..
             map.name, map = map.folder, visibility = 'public' })
-        self.statusText = ok and ('Hosting a game on ' .. map.name .. '...') or tostring(why)
+        self.statusText = ok and T('Hosting a game on %s...', map.name) or tostring(why)
         self:Paint()
     end
 
@@ -440,7 +444,7 @@ function Build(launcher, page)
             local state = FafLibrary_Job(job.id)
             if state and state.state == 'working' then
                 if key == 'install' and state.total and state.total > 0 then
-                    self.statusText = string.format('Downloading %s... %d%%', job.map.name,
+                    self.statusText = T('Downloading %s... %d%%', job.map.name,
                         math.floor(state.received * 100 / state.total))
                 end
             else
@@ -451,9 +455,9 @@ function Build(launcher, page)
                         WARN('LAUNCHER: maps: ' .. key .. ': ' .. tostring(err))
                     end
                 elseif key == 'install' then
-                    self.statusText = 'Not downloaded: ' .. tostring(state and state.message)
+                    self.statusText = T('Not downloaded: %s', tostring(state and state.message))
                 else
-                    self.failure = (state and state.message ~= '' and state.message) or 'FAF\'s API didn\'t answer.'
+                    self.failure = (state and state.message ~= '' and state.message) or T("FAF's API didn't answer.")
                 end
                 break
             end
@@ -548,7 +552,7 @@ function Build(launcher, page)
                 Theme.SetVisible(card.thumb, thumb ~= nil)
                 card.frame:SetLoading(not installed and thumb == nil and map.thumbnail ~= nil and self:ThumbsBusy())
                 Theme.SetText(card.name, map.name)
-                Theme.SetText(card.facts, (map.size ~= '' and (map.size .. '  -  ') or '') .. map.players .. ' players')
+                Theme.SetText(card.facts, (map.size ~= '' and (map.size .. '  -  ') or '') .. N(map.players, '%d player', '%d players'))
                 Theme.SetVisible(card.badge, (not map.isLocal) and installed)
                 Theme.SetVisible(card.ranked, (not map.isLocal) and map.ranked == true)
                 local chosen = self.chosen and self.chosen.key == map.key
@@ -581,24 +585,25 @@ function Build(launcher, page)
         local vault = self.tab == 'vault'
         Theme.SetVisible(self.prev, vault)
         Theme.SetVisible(self.next, vault)
-        Theme.SetText(self.pageText, vault and self.vaultPages > 0 and ('Page ' .. self.vaultPage .. ' of ' ..
-            self.vaultPages) or (table.getn(items) .. ' maps'))
+        Theme.SetText(self.pageText, vault and self.vaultPages > 0 and T('Page %d of %d', self.vaultPage,
+            self.vaultPages) or N(table.getn(items), '%d map', '%d maps'))
         Theme.SetVisible(self.loader, vault and self.jobs.search ~= nil)
         local note = ''
         if self.failure and vault then
-            note = 'The vault didn\'t answer: ' .. self.failure
+            note = T("The vault didn't answer: %s", self.failure)
         elseif table.getn(items) == 0 and not self.jobs.search then
-            note = vault and 'No maps found.' or 'No maps on this computer match.'
+            note = vault and T('No maps found.') or T('No maps on this computer match.')
         end
         self.note:SetText(note, self.failure and C.bad or C.subtle)
         -- The chosen map.
         local map = self.chosen
-        Theme.SetText(self.name, map and map.name or 'Pick a map')
-        Theme.SetText(self.facts, map and ((map.size ~= '' and (map.size .. '  -  ') or '') .. map.players ..
-            ' players' .. (map.version and ('  -  version ' .. map.version) or '')) or '')
-        local facts2 = map and not map.isLocal and ((map.author ~= '' and ('by ' .. map.author .. '  -  ') or '') ..
-            (map.score and string.format('%.1f stars from %d reviews', map.score, map.reviews) or 'no reviews') ..
-            '  -  ' .. map.played .. ' games') or ''
+        Theme.SetText(self.name, map and map.name or T('Pick a map'))
+        Theme.SetText(self.facts, map and ((map.size ~= '' and (map.size .. '  -  ') or '') ..
+            N(map.players, '%d player', '%d players') .. (map.version and ('  -  ' .. T('version %s', map.version)) or ''))
+            or '')
+        local facts2 = map and not map.isLocal and ((map.author ~= '' and (T('by %s', map.author) .. '  -  ') or '') ..
+            (map.score and (T('%.1f stars', map.score) .. ' ' .. N(map.reviews, 'from %d review', 'from %d reviews')) or
+            T('no reviews')) .. '  -  ' .. N(map.played, '%d game', '%d games')) or ''
         if low then
             self.facts2:SetText(facts2)
         else
@@ -618,8 +623,11 @@ function Build(launcher, page)
         Theme.SetVisible(self.bigThumb, thumb ~= nil)
         self.bigFrame:SetLoading(map ~= nil and not installed and thumb == nil and map.thumbnail ~= nil and
             self:ThumbsBusy())
-        self.action:SetLabel(installed and 'Remove' or 'Download')
-        self.action:SetEnabled(map ~= nil and (installed or map.url ~= nil) and not self.jobs.install and
+        self.action:SetLabel(installed and T('Remove') or T('Download'))
+        -- this map's download running: the button shows it working (and takes no second press)
+        local fetching = map ~= nil and self.jobs.install ~= nil and self.jobs.install.map == map
+        self.action:SetBusy(fetching)
+        self.action:SetEnabled(map ~= nil and (installed or map.url ~= nil) and (not self.jobs.install or fetching) and
             not (launcher.hosted and installed))
         Theme.SetVisible(self.action, map ~= nil and not (map.isLocal and not self:FromVault(map)))
         local reviewable = map ~= nil and not map.isLocal and map.id ~= nil

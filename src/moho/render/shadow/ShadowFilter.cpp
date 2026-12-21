@@ -6,7 +6,6 @@
 #include <atomic>
 
 #include "moho/console/CConCommand.h"
-#include "moho/render/RayScene.h"
 #include "moho/render/RenderFeatures.h"
 #include "moho/render/lights/LightFeeds.h"
 #include "moho/render/d3d/ShaderVar.h"
@@ -25,8 +24,7 @@ namespace moho::shadowfilter
     "Low, 2 Medium, 3 High, 4 Ultra. "
     "A level sets the smallest shadow map size, the number of taps of the rotated-disk lookup, and (High, Ultra) "
     "contact-hardening soft shadows. "
-    "Normally set by the Shadow Filtering option (Options, Video); applies at once. Direct3D 11, 12 and Vulkan; yields "
-    "to ray-traced shadows.",
+    "Normally set by the Shadow Filtering option (Options, Video); applies at once. Direct3D 11, 12 and Vulkan.",
     &ren_ShadowFilter
   );
 
@@ -118,8 +116,7 @@ namespace moho::shadowfilter
                     "with the distance to the object that casts them. From Low on, hills shade the ground behind "
                     "them and a unit's shadow stops at the hill. Off keeps the shipped shadows, which go through "
                     "hills. Render only, "
-                    "never affects the game; applies at once. "
-                    "Ray-traced shadows, when on, replace it.";
+                    "never affects the game; applies at once.";
       feature.console = "ren_ShadowFilter";
       feature.states = {
         {"Off (original)", "off"},
@@ -208,7 +205,7 @@ namespace moho::shadowfilter
   bool Active()
   {
     return ren_ShadowFilter > 0 && gMeshPatched.load(std::memory_order_relaxed) &&
-      gTerrainPatched.load(std::memory_order_relaxed) && !RayScene::Instance().Active();
+      gTerrainPatched.load(std::memory_order_relaxed);
   }
 
   int WantedMapSize(

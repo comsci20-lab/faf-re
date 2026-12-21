@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
-// The launcher's Mods, Maps and Units pages without a window.
+// The launcher's Mods, Maps, Units and Events pages without a window.
 
 #include <fstream>
 #include <iterator>
@@ -20,16 +20,19 @@ namespace
       std::ifstream in(path, std::ios::binary);
       ASSERT_TRUE(in.good()) << path;
       const std::string source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+      LoadLauncherLang();
       Run(
         R"(
         function LOG() end
-        theme = { Colors = {}, Scale = function(n) return n end }
-        widgets, layout = {}, {}
+        theme = { Colors = {}, Scale = function(n) return n end, Upper = launcherLang.Upper }
+        widgets, layout, ui = {}, {}, {}
         function import(path)
+          if path == '/scfa/modules/lua/ui/launcher/lang.lua' then return launcherLang end
           if path == '/scfa/modules/lua/ui/launcher/theme.lua' then return theme end
           if path == '/scfa/modules/lua/ui/launcher/widgets.lua' then return widgets end
           if path == '/lua/maui/layouthelpers.lua' then return layout end
           if path == '/scfa/modules/lua/ui/launcher/upload.lua' then return _G end
+          if path == '/scfa/modules/lua/ui/core/ui.lua' then return ui end
           return {}
         end
         installed = {
@@ -85,6 +88,7 @@ namespace
         LOC, Bitmap, Group, UIFile = identity, Control, Control, identity
         local previous = import
         function import(path)
+          if path == '/scfa/modules/lua/ui/launcher/lang.lua' then return launcherLang end
           if path == '/lua/maui/layouthelpers.lua' or string.find(path, '/launcher/', 1, true) then
             return previous(path)
           end
@@ -209,6 +213,38 @@ namespace
 
   TEST_F(
     LuaLauncherMods,
+    CalendarAllocatesOnlyDisplayedEventsAndReusesItsCells
+  )
+  {
+    BuildPage("eventspage.lua");
+    EXPECT_EQ(Num("return table.getn(view.cells)"), 0);
+    Run(R"(
+      events = 10
+      function view:Occurrences(day)
+        local list = {}
+        for i = 1, events do
+          list[i] = { day = day, key = 'k' .. i, entry = { category = 'other', title = 'Event', host = '' } }
+        end
+        return list
+      end
+      view.mode = 'week' view:Paint()
+      chips = view.cells[1].chips
+      firstChip = chips[1]
+    )");
+    EXPECT_TRUE(Bool("return table.getn(view.cells) == 7 and table.getn(chips) == 8"));
+    EXPECT_EQ(Num("return table.getn(view.cells[2].chips)"), 0);
+    Run("view.mode = 'month' view:Paint()");
+    EXPECT_TRUE(
+      Bool("return table.getn(view.cells) == 42 and chips[3].occurrence and not rawget(chips[4], 'occurrence')")
+    );
+    Run("events = 0 view:Paint()");
+    EXPECT_TRUE(Bool("return not rawget(firstChip, 'occurrence')"));
+    Run("events = 1 view.mode = 'week' view:Paint()");
+    EXPECT_TRUE(Bool("return view.cells[1].chips[1] == firstChip and firstChip.occurrence.key == 'k1'"));
+  }
+
+  TEST_F(
+    LuaLauncherMods,
     SubmissionsIncludeNewLocalModsAndExcludeInvalidFolders
   )
   {
@@ -258,6 +294,13 @@ namespace
         return button
       end
       function widgets.Modal() local cover = Control() cover.panel = Control() return cover end
+      function ui.Dialog(root, spec)
+        local nodes = {}
+        for _, child in spec.children do
+          nodes[child.id] = child[1] == 'button' and theme.Button(nil, child.label, child.onClick) or Control()
+        end
+        return Control(), { nodes = nodes }
+      end
       widgets.ModIcon = Noop
       function widgets.VirtualList(parent, columns, pick)
         list = Control()

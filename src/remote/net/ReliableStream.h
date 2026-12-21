@@ -101,6 +101,13 @@ namespace scfa::remote::net
     {
       mCongestionWindow = bytes;
     }
+    /** Bytes Write may put on the wire now, resends and new ranges together; unlimited unless set. */
+    void SetRoom(
+      const std::uint64_t bytes
+    ) noexcept
+    {
+      mRoom = bytes;
+    }
     /** Queued bytes not yet acked. */
     [[nodiscard]] std::uint64_t Unacked() const noexcept
     {
@@ -210,6 +217,7 @@ namespace scfa::remote::net
     std::size_t mMaxInFlight;
     std::uint64_t mCongestionWindow =
       ~std::uint64_t{0}; // plan WP10.7: the congestion window, when the channel keeps one
+    std::uint64_t mRoom = ~std::uint64_t{0}; // SetRoom: what the window has left for resends and new ranges
     std::size_t mMaxMessage;
     std::vector<std::uint8_t> mBuffer; // stream bytes from mBase to mEnd
     std::uint64_t mBase = 0;

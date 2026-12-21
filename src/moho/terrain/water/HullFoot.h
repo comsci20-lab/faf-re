@@ -20,6 +20,18 @@ namespace moho::water
 {
   constexpr int kFootMax = 24;
 
+  // A distant model can be cut off at the local waterline (y = 0). Allow roundoff in the exported mesh,
+  // but keep the drawn model if it has a draft of its own or if the other model does not cross that plane.
+  inline bool MissingHullDraft(
+    const float drawnBottom,
+    const float detailedBottom,
+    const float detailedTop
+  )
+  {
+    constexpr float epsilon = 1.0e-4f;
+    return std::fabs(drawnBottom) <= epsilon && detailedBottom < -epsilon && detailedTop > epsilon;
+  }
+
   struct HullFoot
   {
     bool valid = false;

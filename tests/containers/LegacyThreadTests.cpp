@@ -236,3 +236,28 @@ TEST(
   worker->join(); // detached by the self-join: nothing left to wait for
   delete worker;
 }
+
+// Added in our engine implementation: try_lock takes a free mutex and refuses one another thread holds.
+TEST(
+  LegacyThread,
+  TryLockTakesAFreeMutexAndNeverWaits
+)
+{
+  fa::mutex mutex;
+  ASSERT_TRUE(mutex.try_lock());
+  std::atomic<int> other{-1};
+  std::thread([&] {
+    other = mutex.try_lock() ? 1 : 0;
+  }).join();
+  EXPECT_EQ(other.load(), 0); // held here: refused at once
+  mutex.unlock();
+  std::thread([&] {
+    other = mutex.try_lock() ? 1 : 0;
+    if (other == 1) {
+      mutex.unlock();
+    }
+  }).join();
+  EXPECT_EQ(other.load(), 1);
+  fa::mutex::scoped_lock lock(mutex, std::try_to_lock);
+  EXPECT_TRUE(lock.owns_lock());
+}

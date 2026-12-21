@@ -112,7 +112,8 @@ ParticleOut PrecipitationVS(uint vertexId : SV_VertexID, uint instanceId : SV_In
     const float2 across = float2(-along.y, along.x);
 
     // World size of a drop or flake, in pixels at its distance; at least the smallest width.
-    const float worldWidth = (Particle.x > 1.5) ? 0.09 : 0.02;
+    // Flakes differ in size, from 0.6 to 1.4 times the usual.
+    const float worldWidth = (Particle.x > 1.5) ? 0.035 * (0.6 + 0.8 * seed.y) : 0.02;
     const float projected = worldWidth * pixels.y * Grid.w / a.w;
     const float width = max(projected, Particle.y);
     const float thin = saturate(projected / Particle.y); // particles thinner than a pixel are fainter
@@ -141,7 +142,11 @@ ParticleOut PrecipitationVS(uint vertexId : SV_VertexID, uint instanceId : SV_In
     ParticleOut o;
     o.position = float4(screen / pixels * depthW, depthZ, depthW);
     o.uv = c;
-    const float3 lit = (Particle.x > 1.5) ? Ambient.rgb + SunColor.rgb * 0.6 : Ambient.rgb * 0.9 + SunColor.rgb * 0.25;
+    float3 lit = (Particle.x > 1.5) ? Ambient.rgb + SunColor.rgb * 0.6 : Ambient.rgb * 0.9 + SunColor.rgb * 0.25;
+    if (Particle.x > 1.5) {
+        // Flakes read white whatever the sun's tint.
+        lit = lerp(lit, dot(lit, float3(0.3, 0.59, 0.11)), 0.7);
+    }
     const float flash = Sun.w;
     o.color = float4(saturate(lit + flash), Particle.w * edgeFade * Eye.w * lerp(0.35, 1.0, thin));
     return o;
@@ -414,13 +419,23 @@ void SurfaceCS(uint3 id : SV_DispatchThreadID)
                 spec += WaterReflection(waterNormal, view, waterRoughness) * puddle;
             }
         }
-        if (snow > 0.0 && !dry) {
-            const float3 snowLight = saturate(0.62 + Ambient.rgb * 0.25 + SunColor.rgb * saturate(dot(n, Sun.xyz)) * 0.35);
-            // Patchy on every scale, so the ground's own detail still shows through; a wide slope ramp.
-            const float drift = Noise2(p.xz / 9.0) * 0.45 + Noise2(p.xz / 2.7 + 31.0) * 0.35 + Noise2(p.xz / 0.8 + 7.0) * 0.2;
-            const float cover = saturate((facing - 0.35) / 0.55) * snow * lerp(0.4, 0.75, ground) *
-                                saturate(drift * 1.6 - 0.15);
-            Layer(add, keep, snowLight, saturate(cover));
+        // Snow on what the ground's own snow pass (TWeatherSnow) does not cover: units, the land outside the map, and
+        // the ground too when that pass is not there (Box.y 0). The same melt line as that pass, by the facing alone.
+        const float groundDrawn = inside ? ground * Box.y : 0.0;
+        if (snow > 0.0 && !dry && groundDrawn < 1.0) {
+            const float3 snowLight = saturate(0.55 + Ambient.rgb * 0.3 + SunColor.rgb * saturate(dot(n, Sun.xyz)) * 0.35);
+            const float drift = Noise2(p.xz / 23.0) * 0.6 + Noise2(p.xz / 5.3 + 17.0) * 0.4;
+            const float edge = lerp(1.12, 0.5, snow) + (drift - 0.5) * 0.18;
+            const float patches = saturate((drift * 0.85 + 0.3 - (1.0 - snow) * 1.15) / 0.2);
+            const float cover = saturate((facing - edge) / 0.1) * patches * lerp(0.6, 1.0, ground) * (1.0 - groundDrawn);
+            Layer(add, keep, snowLight, cover);
+        }
+        // A cold haze while it snows: the air in front of far land, growing with the distance, so the strategic view
+        // reads as a winter day and not as a painted floor.
+        if (snow > 0.0) {
+            const float3 cold = lerp(dot(SkyTint.rgb, float3(0.3, 0.59, 0.11)), SkyTint.rgb, 0.35) * float3(0.9, 0.96, 1.08);
+            const float haze = (1.0 - exp(-distance / 900.0)) * 0.3 * snow;
+            Layer(add, keep, saturate(cold * 1.2 + 0.12), haze);
         }
     }
     // The rain's dimmer light and the lightning's flash, over everything, sky included.

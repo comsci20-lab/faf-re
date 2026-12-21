@@ -321,3 +321,49 @@ function CreateUI(isReplay)
         WARN('Griff: ' .. tostring(why))
     end
 end
+
+-- ============================================================================
+-- The sim speed (issue #779): a game, not a replay or the launcher's background battle, tells the engine its map size,
+-- armies and AI, so that at its end the engine can compare it with reference games like it and refine this PC's curve
+-- (/scfa/modules/lua/ui/lobby/simspeed.lua).
+-- ============================================================================
+local simSpeedCreateUI = CreateUI
+function CreateUI(isReplay)
+    simSpeedCreateUI(isReplay)
+    if isReplay or MenuBattle() then
+        return
+    end
+    local ok, why = pcall(function() import('/scfa/modules/lua/ui/lobby/simspeed.lua').NoteGame() end)
+    if not ok then
+        WARN('sim speed: ' .. tostring(why))
+    end
+end
+
+-- ============================================================================
+-- The net graph (net_Graph 0-3, Shift+F11): a game's link beat by beat at the lower right
+-- (/scfa/modules/lua/ui/game/netgraph.lua); not over the launcher's background battle.
+-- ============================================================================
+local netGraphCreateUI = CreateUI
+function CreateUI(isReplay)
+    netGraphCreateUI(isReplay)
+    if not isReplay and MenuBattle() then
+        return
+    end
+    local ok, why = pcall(function() import('/scfa/modules/lua/ui/game/netgraph.lua').Start() end)
+    if not ok then
+        WARN('net graph: ' .. tostring(why))
+    end
+end
+
+-- ============================================================================
+-- UI mods that size the economy panel in plain pixels (Supreme Score Board) get those sizes scaled with UI Scale
+-- (/scfa/modules/lua/ui/game/rawsizes.lua).
+-- ============================================================================
+local rawSizesCreateUI = CreateUI
+function CreateUI(isReplay)
+    rawSizesCreateUI(isReplay)
+    local ok, why = pcall(function() import('/scfa/modules/lua/ui/game/rawsizes.lua').Install() end)
+    if not ok then
+        WARN('raw sizes: ' .. tostring(why))
+    end
+end

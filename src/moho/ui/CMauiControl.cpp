@@ -2,8 +2,12 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/ui/UiPrivate.h"
 #include "moho/ui/UiTransition.h"
+#include "moho/ui/UiShownList.h"
 
 #include <algorithm>
+#include <cstdint>
+#include <unordered_map>
+#include <vector>
 
 #include "scfa/gal/RenderProfiler.h"
 
@@ -130,7 +134,7 @@ namespace
       return false;
     }
 
-    const float resolvedDepth = moho::CScriptLazyVar_float::GetValue(&control->mDepthLV);
+    const float resolvedDepth = control->Layout(moho::CMauiControl::kLayoutDepth);
     if (control->mDepth == resolvedDepth) {
       return false;
     }
@@ -1782,6 +1786,7 @@ moho::CMauiControl::CMauiControl(
 
     mRenderPass = parent->mRenderPass;
     mRootFrame = parent->mRootFrame;
+    UI_ShownListControlAdded(mRootFrame); // Added in our engine implementation (UiShownList.h)
   }
 
   LuaPlus::LuaObject& controlLuaObject = mLuaObj;
@@ -2064,7 +2069,18 @@ void moho::CMauiControl::Render()
     return;
   }
 
-  const bool depthChanged = RefreshDepthLaneForSubtree(this);
+  // the shown controls kept from the last frames are the set the walk below refreshes (it skips hidden ones)
+  bool depthChanged = false;
+  const bool walkAll = UI_ShownListTakeWalk(this);
+  if (const std::vector<CMauiControl*>* const shown = walkAll ? nullptr : UI_ShownList(this); shown != nullptr) {
+    for (CMauiControl* const control : *shown) {
+      if (RefreshDepthLaneForControl(control)) {
+        depthChanged = true;
+      }
+    }
+  } else {
+    depthChanged = RefreshDepthLaneForSubtree(this);
+  }
   if (!depthChanged && !mInvalidated) {
     return;
   }
@@ -2073,6 +2089,7 @@ void moho::CMauiControl::Render()
   RebuildRenderedChildrenLane(this);
   SortRenderedChildrenByDepth(mRenderedChildren);
   mInvalidated = false;
+  UI_ShownListStale();
 }
 
 /**
@@ -2119,6 +2136,9 @@ void moho::CMauiControl::SetHidden(
   }
 
   const bool wasClipActive = mClipChildren && !mIsHidden;
+  if (mIsHidden != hidden) {
+    UI_ShownListStale();
+  }
   mIsHidden = hidden;
   UpdateVisibleClipCount(wasClipActive, mClipChildren && !mIsHidden);
 
@@ -2300,11 +2320,171 @@ bool moho::CMauiControl::HasAnyClippedControl() noexcept
 scfa::Rect2f moho::CMauiControl::GetBoundsRect()
 {
   return scfa::Rect2f{
-    CScriptLazyVar_float::GetValue(&mLeftLV),
-    CScriptLazyVar_float::GetValue(&mTopLV),
-    CScriptLazyVar_float::GetValue(&mRightLV),
-    CScriptLazyVar_float::GetValue(&mBottomLV),
+    Layout(kLayoutLeft),
+    Layout(kLayoutTop),
+    Layout(kLayoutRight),
+    Layout(kLayoutBottom),
   };
+}
+
+namespace
+{
+  // OnDirty of a control's layout observer (upvalue 1: the control's Lua object): its copy of the values is stale.
+  int LayoutObserverDirty(
+    lua_State* const L
+  )
+  {
+    LuaPlus::LuaState* const state = moho::SCR_ResolveBindingState(L);
+    if (state == nullptr) {
+      return 0;
+    }
+    lua_pushvalue(L, lua_upvalueindex(1));
+    const LuaPlus::LuaObject object(LuaPlus::LuaStackObject(state, lua_gettop(L)));
+    lua_pop(L, 1);
+    moho::CScriptObject** const slot = moho::SCR_ScriptObjectSlot(object);
+    if (slot != nullptr && *slot != nullptr) {
+      static_cast<moho::CMauiControl*>(*slot)->mLayoutValid = false;
+    }
+    return 0;
+  }
+
+  // The observer's function: calls the seven layout lazy vars (upvalues 1-7), so it depends on each of them.
+  int LayoutObserverRead(
+    lua_State* const L
+  )
+  {
+    for (int i = 1; i <= moho::CMauiControl::kLayoutFields; ++i) {
+      lua_pushvalue(L, lua_upvalueindex(i));
+      lua_call(L, 0, 1);
+      lua_pop(L, 1);
+    }
+    lua_pushnumber(L, 0.0f);
+    return 1;
+  }
+} // namespace
+
+namespace moho
+{
+  bool ui_LayoutCache = true;
+
+  TConVar<bool> gTConVar_ui_LayoutCache(
+    "ui_LayoutCache",
+    "Interface: 1 (default) keeps each control's seven layout values and reads them from Lua again only after Lua "
+    "has changed one of them; 0 reads them from Lua each time the engine needs one.",
+    &ui_LayoutCache
+  );
+} // namespace moho
+
+moho::CScriptLazyVar_float& moho::CMauiControl::LayoutVar(
+  const LayoutField field
+)
+{
+  switch (field) {
+  case kLayoutLeft:
+    return mLeftLV;
+  case kLayoutTop:
+    return mTopLV;
+  case kLayoutRight:
+    return mRightLV;
+  case kLayoutBottom:
+    return mBottomLV;
+  case kLayoutWidth:
+    return mWidthLV;
+  case kLayoutHeight:
+    return mHeightLV;
+  default:
+    return mDepthLV;
+  }
+}
+
+/**
+ * Makes the observer once (lazyvar.Create, SetFunction reading the seven, OnDirty clearing mLayoutValid) and
+ * evaluates it, which subscribes it to the seven again. False when Lua refuses; the values are then read each time.
+ */
+bool moho::CMauiControl::WatchLayout()
+{
+  LuaPlus::LuaState* const state = mLeftLV.GetActiveState();
+  if (state == nullptr || state->m_state == nullptr || mLayoutObserverFailed) {
+    return false;
+  }
+  lua_State* const L = state->m_state;
+  const int top = lua_gettop(L);
+  // a default LuaObject has no state, and IsNil() is false for it
+  if (mLayoutObserver.m_state == nullptr || mLayoutObserver.IsNil()) {
+    const LuaPlus::LuaObject create = SCR_Import(state, "/lua/lazyvar.lua").GetByName("Create");
+    create.PushStack(state);
+    if (LuaCallProtected(L, 0, 1) != 0 || !lua_istable(L, -1)) {
+      lua_settop(L, top);
+      mLayoutObserverFailed = true;
+      return false;
+    }
+    const int observer = lua_gettop(L);
+    lua_pushstring(L, "SetFunction");
+    lua_gettable(L, observer);
+    lua_pushvalue(L, observer);
+    for (int i = 0; i < kLayoutFields; ++i) {
+      LayoutVar(static_cast<LayoutField>(i)).PushStack(state);
+    }
+    lua_pushcclosure(L, &LayoutObserverRead, kLayoutFields);
+    if (LuaCallProtected(L, 2, 0) != 0) {
+      lua_settop(L, top);
+      mLayoutObserverFailed = true;
+      return false;
+    }
+    lua_pushstring(L, "OnDirty");
+    mLuaObj.PushStack(state);
+    lua_pushcclosure(L, &LayoutObserverDirty, 1);
+    lua_rawset(L, observer);
+    mLayoutObserver = LuaPlus::LuaObject(LuaPlus::LuaStackObject(state, observer));
+    lua_settop(L, top);
+  }
+  mLayoutObserver.PushStack(state);
+  const bool ok = LuaCallProtected(L, 0, 1) == 0;
+  lua_settop(L, top);
+  return ok;
+}
+
+float moho::CMauiControl::Layout(
+  const LayoutField field
+)
+{
+  if (!ui_LayoutCache || mLayoutObserverFailed) {
+    return CScriptLazyVar_float::GetValue(&LayoutVar(field));
+  }
+  if (!mLayoutValid) {
+    // The observer first: it works the seven out and subscribes to them. A change while they are read below clears
+    // mLayoutValid again through its OnDirty, so the next call reads afresh. A value that cannot be worked out (the
+    // observer's call fails too) is read directly; a failed observer gets no OnDirty, so it is tried again after a
+    // wait of reads that doubles with each failure. LuaPlus refusing turns the copy off here.
+    constexpr std::uint16_t kLayoutRetryMax = 256;
+    if (mLayoutRetryIn > 0) {
+      --mLayoutRetryIn;
+      return CScriptLazyVar_float::GetValue(&LayoutVar(field));
+    }
+    bool watched = false;
+    try {
+      watched = WatchLayout();
+    } catch (...) {
+      mLayoutObserverFailed = true;
+    }
+    mLayoutValid = watched;
+    if (watched) {
+      mLayoutRetryWait = 1;
+    } else {
+      mLayoutRetryIn = mLayoutRetryWait;
+      mLayoutRetryWait =
+        static_cast<std::uint16_t>((std::min)(mLayoutRetryWait * 2, static_cast<int>(kLayoutRetryMax)));
+    }
+    if (!watched) {
+      // One of the seven cannot be worked out (a control nobody placed): only the one asked for is read, as without
+      // the copy, so asking a control's depth never evaluates (and warns about) its edges.
+      return CScriptLazyVar_float::GetValue(&LayoutVar(field));
+    }
+    for (int i = 0; i < kLayoutFields; ++i) {
+      mLayout[i] = CScriptLazyVar_float::GetValue(&LayoutVar(static_cast<LayoutField>(i)));
+    }
+  }
+  return mLayout[field];
 }
 
 bool moho::CMauiControl::ComputeEffectiveClipRect(
@@ -2389,9 +2569,8 @@ bool moho::CMauiControl::HitTest(
   const float y
 )
 {
-  const bool insideOwn = x >= CScriptLazyVar_float::GetValue(&mLeftLV) &&
-    CScriptLazyVar_float::GetValue(&mRightLV) > x && y >= CScriptLazyVar_float::GetValue(&mTopLV) &&
-    CScriptLazyVar_float::GetValue(&mBottomLV) > y;
+  const bool insideOwn =
+    x >= Layout(kLayoutLeft) && Layout(kLayoutRight) > x && y >= Layout(kLayoutTop) && Layout(kLayoutBottom) > y;
   if (!insideOwn) {
     return false;
   }
@@ -2405,6 +2584,139 @@ bool moho::CMauiControl::HitTest(
   return true;
 }
 
+namespace moho
+{
+  // Added in our engine implementation: the control under the mouse from the top of the root's depth-sorted render
+  // list, which stops at the first hit instead of visiting every control (the launcher has some 10,000).
+  int ui_FastHitTest = 1;
+
+  TConVar<int> gTConVar_ui_FastHitTest(
+    "ui_FastHitTest",
+    "Interface: 1 (default) finds the control under the mouse from the top of the frame's depth-sorted list, stopping "
+    "at the first one hit; 0 visits every control; 2 does both and logs when they differ.",
+    &ui_FastHitTest
+  );
+} // namespace moho
+
+namespace moho
+{
+  int ui_ShownList = 1;
+
+  TConVar<int> gTConVar_ui_ShownList(
+    "ui_ShownList",
+    "Interface: 1 (default) keeps each frame's shown controls in draw order between frames, so the depth refresh and "
+    "the draw passes visit what is on screen; 0 visits every control each time.",
+    &ui_ShownList
+  );
+
+  namespace
+  {
+    struct ShownList
+    {
+      std::uint64_t generation = 0;
+      std::vector<CMauiControl*> controls;
+    };
+    std::uint64_t gShownGeneration = 1;
+    std::unordered_map<const CMauiControl*, ShownList> gShownLists;
+    std::vector<const CMauiControl*> gShownWalkRoots; // roots with a control made since their last depth refresh
+  } // namespace
+
+  void UI_ShownListStale() noexcept
+  {
+    ++gShownGeneration;
+  }
+
+  void UI_ShownListControlAdded(
+    const CMauiControl* const root
+  ) noexcept
+  {
+    if (std::find(gShownWalkRoots.begin(), gShownWalkRoots.end(), root) == gShownWalkRoots.end()) {
+      gShownWalkRoots.push_back(root);
+    }
+  }
+
+  bool UI_ShownListTakeWalk(
+    const CMauiControl* const root
+  ) noexcept
+  {
+    const auto at = std::find(gShownWalkRoots.begin(), gShownWalkRoots.end(), root);
+    if (at == gShownWalkRoots.end()) {
+      return false;
+    }
+    gShownWalkRoots.erase(at);
+    return true;
+  }
+
+  const std::vector<CMauiControl*>* UI_ShownList(
+    CMauiControl* const root
+  )
+  {
+    if (ui_ShownList == 0 || root == nullptr || root->mInvalidated) {
+      return nullptr;
+    }
+    CMauiControl* const* const begin = root->mRenderedChildren.begin();
+    CMauiControl* const* const end = root->mRenderedChildren.end();
+    if (begin == nullptr || begin == end) {
+      return nullptr;
+    }
+    ShownList& list = gShownLists[root];
+    if (list.generation != gShownGeneration) {
+      list.generation = gShownGeneration;
+      list.controls.clear();
+      for (CMauiControl* const* cursor = begin; cursor != end; ++cursor) {
+        if (*cursor != nullptr && !(*cursor)->IsHidden()) {
+          list.controls.push_back(*cursor);
+        }
+      }
+      SCFA_PROFILE_COUNT("ui.shownlist.rebuilds", 1);
+    }
+    return &list.controls;
+  }
+} // namespace moho
+
+namespace
+{
+  /** The fast hit test, or false when the root's list can't stand for its tree (not a frame, or changed since it
+   *  was last sorted: it may then hold a destroyed control). Ties keep the first in depth-first order, as the walk. */
+  [[nodiscard]] bool TopmostFromRenderedList(
+    moho::CMauiControl* const root,
+    const float x,
+    const float y,
+    moho::CMauiControl*& found
+  )
+  {
+    found = nullptr;
+    if (root->mParent != nullptr || root->mInvalidated) {
+      return false;
+    }
+    moho::CMauiControl* const* const begin = root->mRenderedChildren.begin();
+    moho::CMauiControl* const* const end = root->mRenderedChildren.end();
+    if (begin == nullptr || begin == end) {
+      return false;
+    }
+    std::uint32_t visited = 0U;
+    for (moho::CMauiControl* const* cursor = end; cursor != begin;) {
+      moho::CMauiControl* const control = *--cursor;
+      ++visited;
+      if (found != nullptr && control->mDepth < found->mDepth) {
+        break; // below the hit's depth: an earlier equal-depth entry can no longer come
+      }
+      // the walk's strict '>' from minus infinity never picks a depth that is NaN or minus infinity
+      if (
+        !(control->mDepth > scfa::nInf) || control->IsHidden() || control->IsHitTestDisabled() ||
+        !control->HitTest(x, y)
+      ) {
+        continue;
+      }
+      if (found == nullptr || control->mDepth >= found->mDepth) {
+        found = control; // equal depth: the earlier one in the list wins, as the walk's strict '>' keeps it
+      }
+    }
+    SCFA_PROFILE_COUNT("ui.hittest.fastvisits", visited);
+    return true;
+  }
+} // namespace
+
 /**
  * Scans one control subtree and returns topmost depth-matching visible control
  * under `(x,y)`.
@@ -2416,6 +2728,11 @@ moho::CMauiControl* moho::CMauiControl::GetTopmostControl(
 )
 {
   const scfa::gal::CpuProfileScope profileHitTest("UiHitTest"); // FAF instrumentation
+  CMauiControl* fast = nullptr;
+  const bool fastValid = ui_FastHitTest != 0 && root != nullptr && TopmostFromRenderedList(root, x, y, fast);
+  if (fastValid && ui_FastHitTest == 1) {
+    return fast;
+  }
   std::uint32_t visited = 0U;
   CMauiControl* topmostControl = nullptr;
   float topmostDepth = scfa::nInf;
@@ -2434,6 +2751,20 @@ moho::CMauiControl* moho::CMauiControl::GetTopmostControl(
   }
 
   SCFA_PROFILE_COUNT("ui.hittest.visits", visited);
+  if (fastValid && fast != topmostControl) {
+    static int mismatches = 0;
+    if (++mismatches <= 20) {
+      scfa::Warnf(
+        "ui_FastHitTest: at %.0f,%.0f the list found %s (depth %.1f), the walk %s (depth %.1f)",
+        x,
+        y,
+        fast != nullptr ? fast->mDebugName.c_str() : "nothing",
+        fast != nullptr ? fast->mDepth : 0.0f,
+        topmostControl != nullptr ? topmostControl->mDebugName.c_str() : "nothing",
+        topmostControl != nullptr ? topmostControl->mDepth : 0.0f
+      );
+    }
+  }
   return topmostControl;
 }
 

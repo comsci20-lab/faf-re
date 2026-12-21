@@ -293,6 +293,15 @@ cmake --build --preset android-arm64-release --target scfa_client
 cd android && ./gradlew assembleRelease   # app/build/outputs/apk/release/app-release.apk
 ```
 
+For generated maps the APK includes a headless Android build of OpenJDK 25. The Gradle build uses Python 3 to fetch
+and check the [pinned runtime archives](https://github.com/FCL-Team/FoldCraftLauncher/tree/599cf8df6e7e23f029e9d038fded0d25765aca42/FCL/src/main/jreAssets/app_runtime/java/jre25)
+from [FCL's Android OpenJDK build](https://github.com/FCL-Team/Android-OpenJDK-Build/tree/Build_JRE_25).
+The app unpacks the runtime into its private code cache only when a replay or match first needs it. Allow about
+150 MiB for that copy, plus the generator and its maps. Each generator downloads once from
+[FAF's Neroxis releases](https://github.com/FAForever/Neroxis-Map-Generator/releases). Android accepts the versions
+listed in `AndroidGeneratorSha256` in `src/moho/app/MapGenerator.cpp` and verifies the JAR before running it.
+Already installed maps also work without a listed generator. Choose Watch again to retry an interrupted generation.
+
 The app's first start asks for Forged Alliance's folder, which it copies onto the phone, and downloads FAF's game files from FAF's update server (about 700 MB); every start after that goes straight to the game's menu. The fingers play by the touch scheme Griff, which gives the selection a route from a handle beside it, or as the mouse (Options → Gameplay → Touch controls; see [docs/TOUCH_CONTROLS.md](docs/TOUCH_CONTROLS.md)). Back is Escape. A player who leaves the app finds a game played alone, a replay or the campaign as they left it, for two hours; loading and downloads go on until they are done, and a lobby or a game with others for half an hour (`KeepRunning.java`, `src/moho/app/BackgroundRule.h`). Share log, in the game menu, on the launcher's bar and on the app icon's menu, hands the game's logs to the system's share sheet for a bug report. The launcher says when a newer release is out and opens its APK in the phone's browser; opening the download installs it over the app, whose files and settings stay. At the sign-in to FAF's lobby the app makes the unique_id from what Android tells an app about the phone: its id for this app, the maker, model, board and processor, and Android's version.
 
 To import the files again, for example when a copy lacks a language's voices, hold the app's icon and choose Game files: the same page opens. An import replaces the files it brings once all of them are in, and settings, saved games and replays stay.

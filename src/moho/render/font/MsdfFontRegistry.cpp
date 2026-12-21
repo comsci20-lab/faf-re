@@ -516,6 +516,20 @@ namespace moho
     return file->mAtlas;
   }
 
+  bool MSDF_IsInterfaceFace(
+    const char* const faceName
+  )
+  {
+    Registry& registry = GetRegistry();
+    const std::lock_guard<std::mutex> lock(registry.mMutex);
+    ReadNewFontNames(registry);
+    const auto known = registry.mByName.find(LowerName(faceName));
+    if (known == registry.mByName.end() || known->second->mFromMod) {
+      return false;
+    }
+    return LowerName(known->second->mPath.c_str()).starts_with("/scfa/fonts/");
+  }
+
   void MSDF_ShutdownFontRegistry()
   {
     gCancelCooks.store(true, std::memory_order_relaxed);

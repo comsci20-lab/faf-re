@@ -195,7 +195,7 @@ namespace
         const moho::SMauiScrollValues values = list->GetScrollValues(moho::MSA_Vert);
         const float lines = values.mMaxVisible - values.mMinVisible;
         const float height =
-          moho::CScriptLazyVar_float::GetValue(&list->mBottomLV) - moho::CScriptLazyVar_float::GetValue(&list->mTopLV);
+          list->Layout(moho::CMauiControl::kLayoutBottom) - list->Layout(moho::CMauiControl::kLayoutTop);
         if (lines > 0 && height > 0) {
           (void)gListDrag.Take(
             drag,

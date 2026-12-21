@@ -29,8 +29,10 @@ namespace
     ALiveGameGoesOnToItsStreamAndAReplayFileIsWatched
   )
   {
+    LoadLauncherLang();
     Run(R"LUA(
       function import(path)
+          if path == '/scfa/modules/lua/ui/launcher/lang.lua' then return launcherLang end
           return setmetatable({ ForgetScenario = function() end }, { __index = function() return function() end end })
       end
       function LOG() end
@@ -39,6 +41,7 @@ namespace
       function WaitSeconds() end
       function FafLibrary_GenerateMap(spec) return 7 end
       function FafLibrary_Job(id) return { state = 'done' } end
+      function ScfaLibrary_HasMap(folder) return true end
     )LUA");
     Run(ReadLuaFile(std::string(SCFA_LAUNCHER_LUA_DIR) + "/launcher.lua") + R"LUA(
       local launcher = setmetatable({}, { __index = Launcher })
@@ -66,6 +69,12 @@ namespace
       -- A replay file: watched once the map is there.
       assert(launcher:FetchReplayMap('replays/x.scfareplay', map, nil))
       assert(watched == 'replays/x.scfareplay')
+      -- The generator finished but the game can't see the map's files: nothing goes on.
+      function ScfaLibrary_HasMap(folder) return false end
+      watched, resumed = nil, 0
+      assert(launcher:FetchReplayMap('51', map, nil, function() resumed = resumed + 1 end, function() return true end))
+      assert(launcher:FetchReplayMap('replays/y.scfareplay', map, nil))
+      assert(resumed == 0 and watched == nil, 'no map: resumed ' .. resumed .. ' watched ' .. tostring(watched))
     )LUA");
   }
 } // namespace

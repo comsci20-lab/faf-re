@@ -46,4 +46,16 @@ end
 - `scale` runs from 0, which hides the text, to 64. 1 is normal size, and `GetTextScale` returns the current value.
 - It changes only how the text draws, not the layout: `Width`, `TextAdvance` and what the control's parent sees stay the same, and text clipped to its width clips at the same character.
 - It's cheap enough to change every frame, for text that pops in or pulses. `SetFont` with each size makes a new font every time, stays in memory, and takes whole pixel sizes only, so use it for a size that stays.
+
+## End long text in "..."
+
+```lua
+text:SetClipToWidth(true)
+if text.SetEllipsis then
+    text:SetEllipsis(true)   -- "Video Tutorials from He..." instead of a cut letter
+end
+```
+
+- Works with `SetClipToWidth(true)`: when the text is wider than the control, it draws up to the last whole character that fits, then `...`. When the control widens again (a resize, a UI scale change), more of the text comes back by itself.
+- Only the drawing changes: `GetText`, `TextAdvance` and `GetStringAdvance` still give the whole text.
 - Text stays sharp at any scale where it draws from a distance field, which is the default. With `ren_MsdfText 0` it stretches its small bitmaps instead.

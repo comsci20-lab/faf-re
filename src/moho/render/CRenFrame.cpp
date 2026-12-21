@@ -50,6 +50,7 @@ namespace moho
     constexpr float kHalfPixelOffset = 0.5f;
 
     constexpr std::int32_t kTriangleStripPrimitiveToken = 5;
+    constexpr std::int32_t kTriangleListPrimitiveToken = 4;
     constexpr std::int32_t kRenFrameQuadLastVertexIndex = 3;
 
     struct RenFrameTransformedVertex
@@ -312,6 +313,48 @@ namespace moho
     const int height
   )
   {
+    BindPass(width, height);
+
+    SD3DVertexRange quadView{};
+    quadView.sheet = mVertexSheet;
+    quadView.startVertex = 0;
+    quadView.baseVertex = 0;
+    quadView.endVertex = kRenFrameQuadLastVertexIndex;
+
+    std::int32_t primitiveType = kTriangleStripPrimitiveToken;
+    (void)D3D_GetDevice()->DrawPrimitiveList(&quadView, &primitiveType);
+  }
+
+  void CRenFrame::RenderList(
+    const int width,
+    const int height,
+    ID3DVertexSheet* const sheet,
+    const int vertexCount
+  )
+  {
+    if (sheet == nullptr || vertexCount < 3) {
+      return;
+    }
+    BindPass(width, height);
+
+    SD3DVertexRange listView{};
+    listView.sheet = sheet;
+    listView.startVertex = 0;
+    listView.baseVertex = 0;
+    listView.endVertex = vertexCount - 1;
+
+    std::int32_t primitiveType = kTriangleListPrimitiveToken;
+    (void)D3D_GetDevice()->DrawPrimitiveList(&listView, &primitiveType);
+  }
+
+  /**
+   * Selects the "frame" effect and this pass's technique (mName) and sets its textures, sizes and viewport.
+   */
+  void CRenFrame::BindPass(
+    const int width,
+    const int height
+  )
+  {
     auto* const galDevice = scfa::gal::Device::GetInstance();
 
     CD3DDevice* device = D3D_GetDevice();
@@ -353,14 +396,5 @@ namespace moho
     if (ShaderVar& viewPort = GetFrameViewPortShaderVar(); viewPort.Exists()) {
       viewPort.mEffectVariable->SetFloatArray(4U, viewportRect);
     }
-
-    SD3DVertexRange quadView{};
-    quadView.sheet = mVertexSheet;
-    quadView.startVertex = 0;
-    quadView.baseVertex = 0;
-    quadView.endVertex = kRenFrameQuadLastVertexIndex;
-
-    std::int32_t primitiveType = kTriangleStripPrimitiveToken;
-    (void)D3D_GetDevice()->DrawPrimitiveList(&quadView, &primitiveType);
   }
 } // namespace moho

@@ -155,7 +155,6 @@ namespace moho
     fa::set<std::uint32_t> mPendingBlueprintOrdinals;
   };
 
-
   class RRuleGameRules : public InstanceCounter<RRuleGameRules>
   {
   public:
@@ -267,6 +266,13 @@ namespace moho
     void OnSimHasBlueprints();
 
     void UpdateLuaState(LuaPlus::LuaState* luaState) override;
+
+    /** Added in our engine implementation: `UpdateLuaState` unless another thread holds the rules' lock (the sim
+     *  exporting the blueprints to a new state), then nothing; false when it skipped. */
+    [[nodiscard]] bool TryUpdateLuaState(LuaPlus::LuaState* luaState);
+
+    /** The body of `UpdateLuaState`, with the rules' lock held. Added in our engine implementation. */
+    void UpdateLuaStateLocked(LuaPlus::LuaState* luaState);
 
     void CancelExport(LuaPlus::LuaState* luaState) override;
 

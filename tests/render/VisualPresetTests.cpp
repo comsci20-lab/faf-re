@@ -17,6 +17,8 @@ using moho::render::MatchVisualPreset;
 using moho::render::PresetMatchEntry;
 using moho::render::PresetStateKey;
 using moho::render::VisualPreset;
+using moho::render::VisualPresetFeatureCount;
+using moho::render::VisualPresetFeatureKey;
 using moho::render::VisualPresetKey;
 
 namespace
@@ -108,6 +110,7 @@ namespace
           "water_sim",
           "water_reflections",
           "water_detail",
+          "modern_lighting",
           "shadow_cascades",
           "taa",
           "atmosphere",
@@ -192,6 +195,55 @@ namespace
     // a level no preset gives
     const PresetMatchEntry other[] = {Entry("3", "0", "1", "2")};
     EXPECT_EQ(MatchVisualPreset(other, 1), VisualPreset::Custom);
+  }
+
+  TEST(
+    VisualPreset,
+    HighTurnsEveryAdditionOnAtItsBestLook
+  )
+  {
+    for (const char* const on :
+         {"modern_lighting",
+          "water_sim",
+          "water_reflections",
+          "water_detail",
+          "grade_on",
+          "taa",
+          "atmosphere",
+          "ray_water_optin",
+          "ray_bounce_optin"}) {
+      ASSERT_NE(PresetStateKey(on, VisualPreset::High), nullptr) << on;
+      EXPECT_STREQ(PresetStateKey(on, VisualPreset::High), "1") << on;
+    }
+    EXPECT_STREQ(PresetStateKey("ambient_occlusion", VisualPreset::High), "high");
+    EXPECT_STREQ(PresetStateKey("shadow_cascades", VisualPreset::High), "3");
+    EXPECT_STREQ(PresetStateKey("shadow_filtering", VisualPreset::High), "high");
+    EXPECT_STREQ(PresetStateKey("dynlights_quality", VisualPreset::High), "high");
+    EXPECT_STREQ(PresetStateKey("soft_particles", VisualPreset::High), "high");
+    EXPECT_STREQ(PresetStateKey("water_quality", VisualPreset::High), "3");
+    EXPECT_STREQ(PresetStateKey("texture_anisotropy", VisualPreset::High), "3");
+    // TAA does the anti-aliasing in High
+    EXPECT_STREQ(PresetStateKey("fxaa_on", VisualPreset::High), "0");
+    // every feature the presets set has a High key
+    for (std::size_t i = 0; i < VisualPresetFeatureCount(); ++i) {
+      EXPECT_NE(PresetStateKey(VisualPresetFeatureKey(i), VisualPreset::High), nullptr) << VisualPresetFeatureKey(i);
+    }
+    EXPECT_STREQ(VisualPresetKey(VisualPreset::High), "high");
+  }
+
+  TEST(
+    VisualPreset,
+    AProfileWithHighsKeysMatchesHigh
+  )
+  {
+    PresetMatchEntry high[] = {Entry("1", "0", "0", "0"), Entry("high", "off", "off", "low")};
+    high[0].high = "1";
+    high[1].high = "high";
+    EXPECT_EQ(MatchVisualPreset(high, 2), VisualPreset::High);
+    // where High and Enhanced agree on every entry, Enhanced wins
+    PresetMatchEntry same[] = {Entry("1", "0", "0", "1")};
+    same[0].high = "1";
+    EXPECT_EQ(MatchVisualPreset(same, 1), VisualPreset::Enhanced);
   }
 
   TEST(

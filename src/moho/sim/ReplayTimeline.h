@@ -36,6 +36,15 @@ namespace moho
 
   [[nodiscard]] std::int32_t REPLAY_TotalTicks();
 
+  /**
+   * The lines of the hidden process's moments file read so far, in order (headless/ReplayMoments.h has the format);
+   * empty until it writes them, and when nothing prepares the replay ahead.
+   */
+  [[nodiscard]] const std::vector<std::string>& REPLAY_MomentLines();
+
+  /** Whether the hidden process still runs, so more moment lines can come. */
+  [[nodiscard]] bool REPLAY_MomentsComing();
+
   /** The ticks a move can start from without playing the replay from further back, in order. */
   [[nodiscard]] std::vector<std::int32_t> REPLAY_KeyframeTicks();
 

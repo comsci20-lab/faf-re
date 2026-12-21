@@ -63,6 +63,9 @@ do
     Tooltips.options_graphics_adapter = OwnHelp('graphics_adapter', "Graphics card")
     Tooltips.options_secondary_adapter = OwnHelp('secondary_adapter', "<LOC OPTIONS_0147>Secondary Adapter")
     Tooltips.options_selectedlanguage = OwnHelp('selectedlanguage', "<LOC OPTIONS_0007>Language selection")
+    -- Issue #798: the options hook makes this option scale missiles in flight too; FAF's text doesn't say so.
+    Tooltips.options_strat_icon_scale =
+        OwnHelp('strat_icon_scale', "<LOC OPTIONS_STRATEGIC_ICON_SCALE_TITLE>Scale strategic icons")
     -- Added in our engine implementation (issue #712): the engine's interface options, Auto among them.
     Tooltips.options_scfa_ui_remaster = OwnHelp('scfa_ui_remaster', "Remastered UI look")
     Tooltips.options_scfa_target_priority = OwnHelp('scfa_target_priority', "Target priority panel")

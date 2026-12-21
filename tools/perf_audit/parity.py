@@ -11,10 +11,10 @@ os.makedirs(S + '/perf_out', exist_ok=True)
 OFF_OURS = ['sc_FrameTimeClamp 0', 'ren_MaxFps 0', 'ren_FpsLimit 0', 'ren_DynLights 0', 'ren_ShadowFilter 0', 'ren_AmbientOcclusion 0', 'ren_Fxaa 0', 'ren_Sharpen 0', 'ren_Grade 0', 'ren_Taa 0',
             'ren_RenderScale 1', 'ren_SoftParticles 0', 'ren_ParticleLowRes 0', 'ren_WaterQuality 0', 'ren_WaterSSR 0', 'ren_WaterCaustics 0', 'ren_WaterAbsorb 0', 'ren_WaterSheen 0',
             'ren_WaterUnitShadows 0', 'ren_WaterBanks 0', 'ren_River 0', 'ren_Waterfalls 0', 'ren_TerrainWaterLevels 0', 'ren_DynLightsWaterLevels 0', 'ren_ShoreTessCoeff 0', 'ren_WaterSim 0',
-            'ren_Atmosphere 0', 'ren_BloomWide 0', 'ren_RayTracedShadows 0', 'ren_ShadowCascades 3', 'ren_TextureAnisotropy 8']
+            'ren_Atmosphere 0', 'ren_BloomWide 0', 'ren_ShadowCascades 3', 'ren_TextureAnisotropy 8']
 # the shared cvars at the same value; upstream's own AO is ren_Ao; its water has no switches
 OFF_BASE = ['sc_FrameTimeClamp 0', 'ren_Ao 0', 'ren_Fxaa 0', 'ren_Sharpen 0', 'ren_Grade 0', 'ren_Taa 0', 'ren_RenderScale 1', 'ren_Atmosphere 0', 'ren_BloomWide 0',
-            'ren_RayTracedShadows 0', 'ren_ShadowCascades 3', 'ren_TextureAnisotropy 8']
+            'ren_ShadowCascades 3', 'ren_TextureAnisotropy 8']
 DEFAULT = ['sc_FrameTimeClamp 0']
 SCENES = {   # scene key -> (perf_run scene, map, count, presets, first, second, interval, extra con)
     'lake': ('static', '/maps/adaptive_acid_lakes.v0004/adaptive_acid_lakes_scenario.lua', 40, "lake = { 60, 0.9, 0, -25, 0 }, close = { 25, 0.7, 0, -10, 20 }", 'lake', 'close', 500, ''),

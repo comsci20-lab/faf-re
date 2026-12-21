@@ -130,24 +130,6 @@ TEST(
 
 TEST(
   UpdateRules,
-  OnlyTheRefusedLauncherIsRefused
-)
-{
-  EXPECT_TRUE(moho::IsRefusedLauncher(R"(C:\Program Files\x\faforever-rust-client.exe)", ""));
-  EXPECT_TRUE(moho::IsRefusedLauncher("/usr/bin/faforever-rust-client", ""));
-  EXPECT_TRUE(moho::IsRefusedLauncher("C:/x/FAFOREVER-RUST-CLIENT.EXE", ""));
-  EXPECT_TRUE(moho::IsRefusedLauncher(R"(C:\x\renamed.exe)", "FAForever Client"));
-  // The official FAF client, other launchers, shells and Wine itself are not refused.
-  EXPECT_FALSE(moho::IsRefusedLauncher(R"(C:\Program Files\FAF Client\faf-client.exe)", "FAF Client"));
-  EXPECT_FALSE(moho::IsRefusedLauncher(R"(C:\Program Files\Java\bin\javaw.exe)", "Java(TM) Platform SE 21"));
-  EXPECT_FALSE(moho::IsRefusedLauncher(R"(C:\Windows\System32\cmd.exe)", "Microsoft Windows Operating System"));
-  EXPECT_FALSE(moho::IsRefusedLauncher("/usr/bin/wine64-preloader", ""));
-  EXPECT_FALSE(moho::IsRefusedLauncher("faforever-rust-client-helper", ""));
-  EXPECT_FALSE(moho::IsRefusedLauncher("", ""));
-}
-
-TEST(
-  UpdateRules,
   ReleaseJsonListsThisExe
 )
 {
@@ -211,14 +193,6 @@ TEST(
   moho::OutsideLaunchFacts restart;
   restart.rejoin = true;
   EXPECT_FALSE(moho::OutsideLaunchRefusal(restart).has_value());
-
-  // The refused launcher is refused whatever it asks for, in any build.
-  for (moho::OutsideLaunchFacts refused : {moho::OutsideLaunchFacts{}, facts, rig}) {
-    refused.refusedLauncher = "faforever-rust-client.exe";
-    const auto refusal = moho::OutsideLaunchRefusal(refused);
-    ASSERT_TRUE(refusal.has_value());
-    EXPECT_NE(refusal->find("faforever-rust-client.exe"), std::string::npos);
-  }
 }
 
 TEST(
@@ -259,13 +233,6 @@ TEST(
     const auto rejoinRefusal = moho::OutsideLaunchRefusal(back);
     ASSERT_TRUE(rejoinRefusal.has_value());
     EXPECT_NE(rejoinRefusal->find("/rejoin"), std::string::npos);
-
-    // The refused launcher stays refused.
-    moho::OutsideLaunchFacts refused = start;
-    refused.refusedLauncher = "faforever-rust-client.exe";
-    const auto launcherRefusal = moho::OutsideLaunchRefusal(refused);
-    ASSERT_TRUE(launcherRefusal.has_value());
-    EXPECT_NE(launcherRefusal->find("faforever-rust-client.exe"), std::string::npos);
   }
 }
 

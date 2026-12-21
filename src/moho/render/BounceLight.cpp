@@ -31,7 +31,8 @@ namespace moho
   {
     TConVar<int> gTConVar_ren_RayBounce(
       "ren_RayBounce",
-      "With ren_RayTracedShadows: one bounce of diffuse light by ray - grass, sunlit cliffs and buildings light what "
+      "Direct3D 12 and Vulkan with ray tracing: one bounce of diffuse light by ray - grass, sunlit cliffs and "
+      "buildings light what "
       "stands next to them in their own colour. 1 on, 0 off (default).",
       &ren_RayBounce
     );
@@ -116,7 +117,7 @@ namespace moho
         scfa::Logf("Bounce light: on this renderer (ren_RayBounce)");
       }
     }
-    // The ray-traced scene must be this frame's (RayScene published it: ren_RayTracedShadows traced).
+    // The ray-traced scene must be this frame's (RayScene published it).
     return mSupported && scfa::gal::effects::gRayShadows.vectors[4][0] > 0.0f;
   }
 

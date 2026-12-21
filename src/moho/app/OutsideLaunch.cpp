@@ -24,9 +24,6 @@
 
 namespace
 {
-  /// How far up the launcher can be: a wrapper (a shell, Wine and its loader, a container) sits in between.
-  constexpr int kAncestorDepth = 8;
-
   /** Whether `option` is one of the real command line's arguments (any case). */
   bool HasArg(
     const std::vector<std::string>& args,
@@ -96,15 +93,6 @@ namespace
     }
     return moho::ReleaseListsFile(*manifest, FileSha256(exe));
   }
-
-  /** The base name of a launcher's file, for the message. */
-  std::string BaseName(
-    const std::string& program
-  )
-  {
-    const std::size_t slash = program.find_last_of("/\\");
-    return slash == std::string::npos ? program : program.substr(slash + 1);
-  }
 } // namespace
 
 std::optional<std::string> moho::APP_CheckOutsideLaunch()
@@ -117,14 +105,8 @@ std::optional<std::string> moho::APP_CheckOutsideLaunch()
   facts.serverSession = HasArg(args, "/connectserver");
   facts.rejoin = HasArg(args, "/rejoin");
   facts.testBuild = CFG_AcceptsExternalLaunchLink();
-  for (const platform::process::Ancestor& ancestor : platform::process::Ancestors(kAncestorDepth)) {
-    if (IsRefusedLauncher(ancestor.program, ancestor.product)) {
-      facts.refusedLauncher = BaseName(ancestor.program);
-      break;
-    }
-  }
   // Only the handoff asks for an official release; a GPGNet start is taken from any build.
-  if (facts.handoff && !facts.gpgnet && !facts.testBuild && facts.refusedLauncher.empty()) {
+  if (facts.handoff && !facts.gpgnet && !facts.testBuild) {
     facts.release = OwnRelease();
   }
 

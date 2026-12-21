@@ -4,12 +4,12 @@
 
 // Added in our engine implementation (issue #650): maps made by FAF's map generator (Neroxis) aren't in FAF's map
 // vault; FAF's client makes them again from their name, which holds the generator's version and everything it needs.
-// These are the decisions the launcher takes for that (moho/app/LauncherLibrary.cpp, FafLibrary_GenerateMap) as
-// functions of their inputs alone, so tests/online/MapGeneratorTests.cpp covers them without a network, Java or a
-// game.
+// The launcher's version checks and map installation (moho/app/LauncherLibrary.cpp, FafLibrary_GenerateMap).
+// tests/online/MapGeneratorTests.cpp covers them without a network, Java or a game.
 
 #include <expected>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -47,6 +47,21 @@ namespace moho::mapgen
   /** The generator's download: the release file on GitHub, as FAF's client fetches it. Fixed, so nothing redirects it.
    */
   [[nodiscard]] std::string GeneratorUrl(std::string_view version);
+
+  /** SHA-256 of the release Android can run, empty for an unlisted version. */
+  [[nodiscard]] std::string_view AndroidGeneratorSha256(std::string_view version);
+
+  inline constexpr const char* kMapFiles[] = {".scmap", "_scenario.lua", "_save.lua", "_script.lua"};
+
+  /** A stopped generator may leave the scenario but no terrain, save or script. */
+  [[nodiscard]] bool HasGeneratedMap(const std::filesystem::path& maps, const std::string& name);
+
+  /** Run in a fresh directory. Only a complete map becomes visible, in place of an incomplete copy. */
+  [[nodiscard]] std::expected<void, std::string> InstallGeneratedMap(
+    const std::filesystem::path& maps,
+    const std::string& name,
+    const std::function<std::expected<void, std::string>(const std::filesystem::path&)>& generate
+  );
 
   /** Where a Java runtime can be: FAF's client's own folders, ours, JAVA_HOME and PATH, as this system has them. */
   struct JavaPlaces

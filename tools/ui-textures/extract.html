@@ -68,12 +68,11 @@ const SPECIAL = [
   ['/game/avatar/health-bar-yellow', () => hpFill(1835, 311, 48, 6, '#ffc02e')],
   ['/game/avatar/health-bar-red', () => hpFill(1835, 311, 48, 6, '#ff4a3c')],
   ['/game/unit-build-over-panel/healthbar_bg', () => barBack(105, 822, 232, 15, 'hp', '#4fd33c')],
-  ['/game/unit-build-over-panel/healthbar_green', () => barFill(105, 822, 232, 15, 'hp', '#4fd33c') +
-    '<rect x="105" y="822" width="232" height="6" fill="url(#gloss)" opacity=".9"/>'],
-  ['/game/unit-build-over-panel/healthbar_yellow', () => hpFill(105, 822, 232, 15, '#ffc02e') +
-    '<rect x="105" y="822" width="232" height="6" fill="url(#gloss)" opacity=".9"/>'],
-  ['/game/unit-build-over-panel/healthbar_red', () => hpFill(105, 822, 232, 15, '#ff4a3c') +
-    '<rect x="105" y="822" width="232" height="6" fill="url(#gloss)" opacity=".9"/>'],
+  ['/game/unit-build-over-panel/healthbar_green', () => barFill(105, 822, 232, 15, 'hp', '#4fd33c')],
+  ['/game/unit-build-over-panel/healthbar_yellow', () => hpFill(105, 822, 232, 15, '#ffc02e')],
+  ['/game/unit-build-over-panel/healthbar_red', () => hpFill(105, 822, 232, 15, '#ff4a3c')],
+  // the shield's bar under it, flat as the health bar (the design has none of its own)
+  ['/game/unit-build-over-panel/shieldbar', () => hpFill(105, 822, 232, 15, '#4aa8ff')],
 ];
 const PAINTS = ['fill', 'stroke', 'stop-color'];
 let FACE = false;

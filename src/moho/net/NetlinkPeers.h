@@ -37,7 +37,8 @@ namespace moho
     scfa::netlink::PathChoice choice; // the path picked in the panel (#322)
     // The game protocol's own counts on this link (netlink/GameCounters.h).
     std::uint64_t sent = 0;
-    std::uint64_t resends = 0;
+    std::uint64_t resends = 0; // sent again because no acknowledgement came
+    std::uint64_t copies = 0;  // sent twice on purpose while the link resends (net_DuplicateGapMs)
     std::uint64_t received = 0;
     std::uint64_t lost = 0;
     double lossPercent = 0;

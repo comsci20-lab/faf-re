@@ -146,6 +146,7 @@ namespace scfa::server
     , mLinks([&config] {
       remote::net::ChannelConfig channel;
       channel.congestionControl = config.congestionControl;                                             // plan WP10.7
+      channel.congestionDelayTargetUs = static_cast<std::uint64_t>(std::max(0.0, config.congestionDelayMs) * 1000.0);
       channel.reorderPersist = config.reorderPersist;                                                   // issue #529
       channel.timeoutCopyUs = static_cast<std::uint64_t>(std::max(0.0, config.timeoutCopyMs) * 1000.0); // issue #529
       // Issue #529: repeats of the view stream while lossy (--view-repeats).
@@ -812,6 +813,10 @@ namespace scfa::server
       }
       if (const remote::net::ChannelStats* const stats = mLinks.StatsOf(uid); stats != nullptr && !seat.gone) {
         state.pingMs = static_cast<std::uint32_t>(stats->rttSmoothedUs / 1000u);
+        state.datagramsSent = stats->datagramsSent;
+        state.datagramsAcked = stats->datagramsAcked;
+        state.datagramsLost = stats->datagramsLost;
+        state.datagramsReceived = stats->datagramsReceived;
       }
       states.push_back(std::move(state));
     }
@@ -906,6 +911,20 @@ namespace scfa::server
         entry.quiet = static_cast<float>(mLinks.SilentUs(uid, nowUs - mStartUs) / 1000u);
       }
       entry.connected = !seat.gone;
+      // Issue #797 follow-up: how long the oldest view it hasn't confirmed has waited, as `Seats` says, in whole
+      // milliseconds: every player's network stats show whose link lags or stalls.
+      if (!seat.gone && !seat.lost) {
+        const std::uint64_t backlog = mLinks.ReliableUnacked(uid);
+        const std::uint64_t acked = seat.viewBytesQueued > backlog ? seat.viewBytesQueued - backlog : 0u;
+        for (const SSeat::SViewEnd& end : seat.viewEnds) {
+          if (end.offset > acked) {
+            if (mNowUs >= end.queuedUs) {
+              entry.behind = static_cast<float>((mNowUs - end.queuedUs) / 1000u) / 1000.0f;
+            }
+            break;
+          }
+        }
+      }
       roster.entries.push_back(std::move(entry));
     }
     std::sort(roster.entries.begin(), roster.entries.end(), [](const auto& a, const auto& b) {
@@ -1063,14 +1082,15 @@ namespace scfa::server
       if (stats == nullptr) {
         continue;
       }
-      char line[512];
+      char line[768];
       std::snprintf(
         line,
         sizeof(line),
         "link %d: rtt %.1f var %.1f min %.1f ms, sent %llu (reliable %llu, unreliable only %llu, ack only %llu, "
         "keepalive %llu) lost %llu (spurious %llu), reorder allowance %u datagrams "
         "%u/8 rtt (reset %llu times), timeouts %llu backoff %u, resent %llu copied %llu repeated %llu bytes, repeats "
-        "stopped by their own loss %llu times (%llu of them back at once, the loss the link's own)",
+        "stopped by their own loss %llu times (%llu of them back at once, the loss the link's own); congestion window "
+        "%.1f KB, base rtt %.1f ms, cut %llu times for a loss and %llu for the queue, %llu drains",
         uid,
         static_cast<double>(stats->rttSmoothedUs) / 1000.0,
         static_cast<double>(stats->rttVarUs) / 1000.0,
@@ -1091,7 +1111,12 @@ namespace scfa::server
         static_cast<unsigned long long>(stats->reliableBytesCopied),
         static_cast<unsigned long long>(stats->reliableBytesRepeated),
         static_cast<unsigned long long>(stats->reliableRepeatLossStops),
-        static_cast<unsigned long long>(stats->reliableRepeatLossResumes)
+        static_cast<unsigned long long>(stats->reliableRepeatLossResumes),
+        static_cast<double>(stats->congestionWindow) / 1024.0,
+        static_cast<double>(stats->rttBaseUs) / 1000.0,
+        static_cast<unsigned long long>(stats->congestionCuts),
+        static_cast<unsigned long long>(stats->congestionDelayCuts),
+        static_cast<unsigned long long>(stats->congestionDrains)
       );
       Say(line);
     }

@@ -151,7 +151,7 @@
   X(vkCmdPipelineBarrier)                                                                                              \
   X(vkCmdWriteTimestamp)
 
-// Added in our engine implementation (ren_RayTracedShadows): loaded only on a device made with the
+// Added in our engine implementation (ren_RayTracing): loaded only on a device made with the
 // ray query extensions.
 #define SCFA_VK_RAY_FUNCTIONS(X)                                                                                       \
   X(vkCreateAccelerationStructureKHR)                                                                                  \
@@ -205,7 +205,7 @@ namespace scfa::gal::vulkan
      * false when a required one is missing.
      */
     [[nodiscard]] bool LoadDevice(VkDevice device, std::uint32_t version);
-    /** Added in our engine implementation (ren_RayTracedShadows): false when a ray function is missing. */
+    /** Added in our engine implementation (ren_RayTracing): false when a ray function is missing. */
     [[nodiscard]] bool LoadRay(VkDevice device);
     void Unload() noexcept;
   };

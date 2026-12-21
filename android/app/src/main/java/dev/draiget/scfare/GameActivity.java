@@ -3,6 +3,7 @@ package dev.draiget.scfare;
 import android.app.GameManager;
 import android.content.Context;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.util.DisplayMetrics;
 import android.view.Display;
@@ -10,6 +11,7 @@ import android.view.HapticFeedbackConstants;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -22,9 +24,12 @@ import org.libsdl.app.SDLSurface;
  * the folder GameFiles.home names (SDL_GetAndroidExternalStoragePath, else the private one) itself.
  */
 public class GameActivity extends SDLActivity {
+    // The launcher status query runs on a Binder thread. Publish SDL's state after creation.
+    private static volatile boolean running;
+
     /** Whether the game runs: it ends with the process it was started in (onDestroy). */
     static boolean runs() {
-        return mActivityCreated;
+        return running;
     }
 
     @Override
@@ -32,6 +37,7 @@ public class GameActivity extends SDLActivity {
         // The setup page did this, but Android can bring back a game that was killed without that page.
         GameFiles.finishImports(this);
         super.onCreate(savedInstanceState);
+        running = mActivityCreated;
     }
 
     @Override
@@ -70,6 +76,11 @@ public class GameActivity extends SDLActivity {
     public boolean shareLogs() {
         Logs.share(this, null);
         return true;
+    }
+
+    /** Called on the launcher's map worker. It owns the process and stops it on timeout or shutdown. */
+    public Process startMapGenerator(String jar, String name, String maps, String log) throws IOException {
+        return MapGenerator.start(this, jar, name, maps, log);
     }
 
     /** Whether Reset graphics brought the player back to a game that runs (src/platform/Background.h, as shareLogs). */
@@ -116,6 +127,12 @@ public class GameActivity extends SDLActivity {
      */
     public int gameMode() {
         return getSystemService(GameManager.class).getGameMode();
+    }
+
+    /** Android's thermal status for the engine's match log. */
+    public int thermalStatus() {
+        PowerManager power = getSystemService(PowerManager.class);
+        return power == null ? -1 : power.getCurrentThermalStatus();
     }
 
     private static int shortSide(Display.Mode mode) {

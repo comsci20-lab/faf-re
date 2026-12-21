@@ -57,6 +57,14 @@ namespace moho
   void DeleteCommandIssueHelpers(CommandManager& commandManager, const fa::vector<CmdId>& commandIds) noexcept;
 
   /**
+   * Added in our engine implementation (issue #275, and server games): the sim published one of this manager's own
+   * commands, so its id is in use: never handed out again until the sim lets it go. A session that started over (a
+   * rejoin, a game restarted on our servers) would otherwise issue ids from 0 that the sim still holds, and the sim
+   * drops each such order.
+   */
+  void ReservePublishedCommandId(CommandManager& commandManager, CmdId commandId) noexcept;
+
+  /**
    * Advances every command-issue helper to `beat`, then ticks the manager's
    * id-pool recycle history.
    */

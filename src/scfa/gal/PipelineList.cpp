@@ -5,6 +5,7 @@
 #include "PipelineList.h"
 
 #include <algorithm>
+#include <cctype>
 #include <charconv>
 #include <fstream>
 #include <iterator>
@@ -28,6 +29,17 @@ namespace scfa::gal
       return part;
     }
   } // namespace
+
+  std::string ListedEffectName(
+    const std::string_view path
+  )
+  {
+    std::string name(path.substr(path.find_last_of("/\\") + 1U));
+    std::transform(name.begin(), name.end(), name.begin(), [](const unsigned char letter) {
+      return static_cast<char>(std::tolower(letter));
+    });
+    return name;
+  }
 
   std::string WritePipelineLine(
     const ListedPipeline& pipeline

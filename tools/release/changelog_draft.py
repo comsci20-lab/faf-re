@@ -49,6 +49,11 @@ def git(*args):
                           cwd=ROOT).stdout
 
 
+def git_ok(*args):
+    """Whether a git command succeeds, such as `cat-file -e <commit>:<path>`."""
+    return subprocess.run(["git", *args], capture_output=True, cwd=ROOT).returncode == 0
+
+
 def previous_release(sha):
     """The newest YYYY.MM.NNN tag (not a nightly) that `sha` descends from, or None."""
     for tag in git("tag", "--merged", sha, "--sort=-creatordate").split():

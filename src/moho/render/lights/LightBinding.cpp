@@ -31,6 +31,24 @@ namespace moho::lights
     &ren_DynLightsMaterial
   );
 
+  // How a light sits on the ground (dynGround): its own brightness on the ground's colour, whatever the map's sun, and
+  // the share of the room left between the lit ground and white that it may fill. Live.
+  static float ren_DynLightsGround = 2.0f;
+  static TConVar<float> gTConVar_ren_DynLightsGround(
+    "ren_DynLightsGround",
+    "Dynamic Lights on the ground: how bright a light makes it, times the ground's own colour (2 by default). The "
+    "map's sunlight does not scale it, so a flash shows most on dark ground and in shadow.",
+    &ren_DynLightsGround
+  );
+  static float ren_DynLightsRoom = 0.7f;
+  static TConVar<float> gTConVar_ren_DynLightsRoom(
+    "ren_DynLightsRoom",
+    "Dynamic Lights on the ground: the share of the room between the lit ground and white that a light may fill, 0 to "
+    "1 "
+    "(0.7 by default). Below 1 bright ground never turns white under a light, so the effect stays visible over it.",
+    &ren_DynLightsRoom
+  );
+
   namespace
   {
     // The parameters of one effect. Never destroyed: the effect unlinks its shader-vars when it goes, and that may
@@ -50,6 +68,7 @@ namespace moho::lights
       ShaderVar fieldWater{};
       ShaderVar shadowInv{};
       ShaderVar sunInfo{};
+      ShaderVar ground{};
 
       explicit EffectVars(
         const char* effectFile
@@ -68,6 +87,7 @@ namespace moho::lights
         RegisterShaderVar("dynFieldWater", &fieldWater, effectFile);
         RegisterShaderVar("dynShadowInv", &shadowInv, effectFile);
         RegisterShaderVar("dynSunInfo", &sunInfo, effectFile);
+        RegisterShaderVar("dynGround", &ground, effectFile);
       }
     };
 
@@ -340,6 +360,18 @@ namespace moho::lights
         vars->fieldParams2.mEffectVariable->SetVector(off);
       }
     }
+  }
+
+  void BindGround(
+    const bool hdrCurve
+  )
+  {
+    // the white the room of a light ends at: 1 on a frame that clips there, above it when the HDR pass maps the frame
+    // with a curve of its own (bright ground then rolls off instead of clipping)
+    const float ground[4] = {
+      std::max(ren_DynLightsGround, 0.0f), std::clamp(ren_DynLightsRoom, 0.0f, 1.0f), hdrCurve ? 1.6f : 1.0f, 0.0f
+    };
+    (void)SetVec(GetState().terrain.ground, ground);
   }
 
   void SetSunShadowCamera(

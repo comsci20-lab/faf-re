@@ -132,6 +132,15 @@ namespace moho
       return Blocks();
     }
 
+    /**
+     * Added in our engine implementation (issue #779): takes the free list out and leaves it empty, for a sim that must
+     * not change the next game's list. Only while no sim runs.
+     */
+    [[nodiscard]] static std::vector<void*> TakeFreeBlocks() noexcept
+    {
+      return std::exchange(Blocks(), {});
+    }
+
     /** Replaces the free list and drops the held blocks. Only while no sim runs. */
     static void SetFreeBlocks(
       std::vector<void*> blocks

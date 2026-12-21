@@ -96,7 +96,8 @@ namespace moho
     /** Added in our engine implementation: `ren_PipelineList` (see scfa/gal/PipelineList.h). */
     TConVar<bool> gTConVar_ren_PipelineList(
       "ren_PipelineList",
-      "Vulkan: the pipelines a match draws with are built on worker threads while the player is still in the menus, "
+      "Vulkan and Direct3D 12: the pipelines a match draws with are built on worker threads while the player is still "
+      "in the menus, "
       "from the game's list of them and the player's own of what it lacked (1, the default), or each when a draw first "
       "needs it, which leaves the draw out until then (0).",
       &scfa::gal::gPipelineList
@@ -193,16 +194,16 @@ namespace moho
     );
 
     /**
-     * Added in our engine implementation: `ren_RayTracedShadows` (see scfa/gal/effects/RayTracedShadows.h,
+     * Added in our engine implementation: `ren_RayTracing` (see scfa/gal/effects/RayTracedShadows.h,
      * moho/render/RayScene.h).
      */
-    TConVar<int> gTConVar_ren_RayTracedShadows(
-      "ren_RayTracedShadows",
-      "Direct3D 12 and Vulkan with ray tracing (DXR 1.1 / VK_KHR_ray_query): sun shadows of the ground, units and "
-      "buildings by a ray towards the sun from every lit point, instead of the shadow map (trees and other "
-      "alpha-tested meshes stay in the map). 1 on, 0 off (default, live); -1 at startup keeps the device from "
-      "setting ray tracing up at all, as a phone or tablet starts (ren_DeviceClass).",
-      &scfa::gal::effects::gRayTracedShadows
+    TConVar<int> gTConVar_ren_RayTracing(
+      "ren_RayTracing",
+      "Direct3D 12 and Vulkan with ray tracing (DXR 1.1 / VK_KHR_ray_query), read when the device is created: -1 "
+      "keeps the device from setting ray tracing up, as a phone or tablet starts (ren_DeviceClass); 0 (default) "
+      "decides from the device's class; 1 sets it up where the device can. The features that trace "
+      "(ren_RayWaterReflections, ren_RayAo, ren_RayBounce) have their own switches.",
+      &scfa::gal::effects::gRayTracing
     );
 
     /** Added in our engine implementation: `d3d_UploadIdleMB` (see scfa/gal/PlacedResources.h). */

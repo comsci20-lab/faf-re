@@ -58,6 +58,7 @@
 #include "moho/app/OnlineLauncher.h"
 #include "moho/app/SteamStatus.h"
 #include "moho/app/WinApp.h"
+#include "moho/core/PaceLog.h"
 #include "moho/core/ThreadPlacement.h"
 #include "moho/math/MathReflection.h"
 #include "moho/render/RCamManager.h"
@@ -72,7 +73,9 @@
 #include "moho/task/CTaskThread.h"
 #include "moho/terrain/water/WaterSimulation.h"
 #include "moho/ui/IUIManager.h"
+#include "moho/render/textures/UiTexturePrefetch.h"
 #include "moho/ui/UiWorldShapes.h"
+#include "platform/Power.h"
 #include "platform/Window.h"
 #if SCFA_SERVER_MODE
 #include "remote/client/OracleGolden.h"
@@ -446,10 +449,10 @@ namespace
 
           // ren_VulkanScaledPresent is read when the device makes its head targets (CreateDevice, after this):
           // the prologue's pass would be too late for it too. ren_TerrainTessellation is read when the terrain
-          // effect loads, ren_RayTracedShadows -1 when the device is made.
+          // effect loads, ren_RayTracing -1 when the device is made.
           if (
             IsCommandName(token, "lua_IncrementalGC") || IsCommandName(token, "ren_VulkanScaledPresent") ||
-            IsCommandName(token, "ren_TerrainTessellation") || IsCommandName(token, "ren_RayTracedShadows")
+            IsCommandName(token, "ren_TerrainTessellation") || IsCommandName(token, "ren_RayTracing")
           ) {
             moho::CON_Execute(segment.c_str());
           }
@@ -1559,13 +1562,36 @@ void CScApp::Main()
     curTime.Reset();
   }
 
+  // Added in our engine implementation: a minute's frame and sim times in the log, for stutter reports.
+  if (const std::string pace = moho::PACE_Frame(moho::WLD_GetActiveSession() != nullptr, frameSeconds); !pace.empty()) {
+#if SCFA_PLATFORM_ANDROID // Android reports thermal throttling
+    const int status = platform::power::ThermalStatus();
+    if (status >= 0) {
+      scfa::Logf("Pace: %s; thermal status %d/6", pace.c_str(), status);
+    } else {
+      scfa::Logf("Pace: %s; thermal status unavailable", pace.c_str());
+    }
+#else
+    scfa::Logf("Pace: %s", pace.c_str());
+#endif
+  }
+
   scfa::diag::FrameSamplerMark(); // debugging aid, off unless SCFA_FRAME_SAMPLER is set
+  moho::ui_texture_prefetch::OnFrame(); // Added in our engine implementation (ui_TexturePrefetch)
+
+#if SCFA_PLATFORM_ANDROID // a phone's cores differ in speed
+  moho::KeepToFastCores();
+#endif
+
   // Added in our engine implementation (wld_FrameClock): the clock may follow real time, in network
   // sessions only with wld_FrameClockNetwork. With wld_FrameClockOpening it then drops the session's
   // opening frames (its long first frame of play) from the window once its first tick is on screen;
   // the median ignores one long frame, so the original clock keeps its window.
+  // Issue #797: a game on our servers issues no beats, so its clock only says when to show the server's views. On the
+  // median, a late game whose beat frames are long ran its display slower than the server sends, and fell behind.
   const bool realTimeClock = fixedFrameSeconds <= 0.0f && wld_FrameClock != 0 &&
-    (moho::SIM_GetSessionPacing() != moho::ESimSessionPacing::Network || wld_FrameClockNetwork != 0);
+    (moho::SIM_GetSessionPacing() != moho::ESimSessionPacing::Network || wld_FrameClockNetwork != 0 ||
+     scfa::remote::ServerSessionStarted());
   if (moho::WLD_TakeFrameClockReset() && realTimeClock && wld_FrameClockOpening != 0) {
     framerates.Reset();
   }
@@ -1717,6 +1743,11 @@ void CScApp::Destroy()
     scfa::Warnf("could not restore the screensaver");
   }
 
+  // Added in our engine implementation (issue #779): the sim-speed probe's sim uses the loader, the sim's worker pool
+  // and the preferences, which go below or with the statics after this.
+  if (moho::gStopBackgroundSim != nullptr) {
+    moho::gStopBackgroundSim();
+  }
   moho::REN_SaveGlyphCache(true);          // Added in our engine implementation (ren_GlyphCache)
   moho::SCR_FlushUiScriptChunkCache(true); // Added in our engine implementation (res_UiScriptChunkCache)
   moho::WLD_Teardown();

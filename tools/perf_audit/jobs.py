@@ -149,7 +149,7 @@ if __name__ == '__main__':
     elif a.queue == 'toggle':   # the hitch of switching each feature on and off in a running game (windows of 30 frames, the largest frame of each step)
         tg = [('lights', 'ren_DynLights 4', 'ren_DynLights 0'), ('shadowfilter', 'ren_ShadowFilter 4', 'ren_ShadowFilter 0'), ('waterq', 'ren_WaterQuality 3', 'ren_WaterQuality 0'), ('taa', 'ren_Taa 1', 'ren_Taa 0'),
               ('rscale', 'ren_RenderScale 0.75', 'ren_RenderScale 1'), ('ao', 'ren_AmbientOcclusion 4', 'ren_AmbientOcclusion 0'), ('atmosphere', 'ren_Atmosphere 1', 'ren_Atmosphere 0'),
-              ('softp', 'ren_SoftParticles 2', 'ren_SoftParticles 0'), ('lowres', 'ren_ParticleLowRes 1', 'ren_ParticleLowRes 0'), ('rays', 'ren_RayTracedShadows 1', 'ren_RayTracedShadows 0'),
+              ('softp', 'ren_SoftParticles 2', 'ren_SoftParticles 0'), ('lowres', 'ren_ParticleLowRes 1', 'ren_ParticleLowRes 0'), ('rays', 'ren_RayWaterReflections 1', 'ren_RayWaterReflections 0'),
               ('watersim', 'ren_WaterSim 1', 'ren_WaterSim 0'), ('aa', 'ren_Fxaa 2', 'ren_Fxaa 0')]
         for api in ('d3d12', 'vulkan', 'd3d11'):
             steps = 'steps_toggle_%s.lua' % api

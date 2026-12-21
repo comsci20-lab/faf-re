@@ -8,6 +8,10 @@ local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local Group = import('/lua/maui/group.lua').Group
 local Bitmap = import('/lua/maui/bitmap.lua').Bitmap
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
+local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
+local T = Lang.T
+local N = Lang.N
+local Mark = Lang.Mark
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
@@ -102,11 +106,11 @@ end
 --- A leaderboard's name for people: global, 1v1, 2v2, 4v4 full share...
 local function BoardName(technical)
     local names = {
-        global = 'Global', ladder_1v1 = '1v1', tmm_2v2 = '2v2', tmm_4v4_full_share = '4v4 full share',
+        global = Mark('Global'), ladder_1v1 = '1v1', tmm_2v2 = '2v2', tmm_4v4_full_share = Mark('4v4 full share'),
         tmm_4v4_share_until_death = '4v4',
     }
     if names[technical] then
-        return names[technical]
+        return T(names[technical])
     end
     local text = string.gsub(string.gsub(tostring(technical or ''), '^tmm_', ''), '_', ' ')
     return text
@@ -124,12 +128,12 @@ local Profile = {}
 
 local function Ask(profile, key, path, query, onDone)
     if not rawget(_G, 'FafLibrary_Api') then
-        profile.errors[key] = 'This build has no FAF API access.'
+        profile.errors[key] = T('This build has no FAF API access.')
         return
     end
     local id, why = FafLibrary_Api(path, query)
     if not id then
-        profile.errors[key] = why or 'FAF\'s API refused the request.'
+        profile.errors[key] = why or T("FAF's API refused the request.")
         return
     end
     profile.jobs[key] = { id = id, onDone = onDone, generation = profile.generation }
@@ -164,7 +168,7 @@ local function Build(launcher)
     profile.name = Theme.Text(head, '', 24, C.text, true)
     LayoutHelpers.AtTopIn(profile.clanTag, head, at.name)
     LayoutHelpers.AtTopIn(profile.name, head, at.name)
-    profile.you = Theme.Tag(head, 'You', C.accent)
+    profile.you = Theme.Tag(head, T('You'), C.accent)
     profile.flag.Left:Set(function() return profile.name.Right() + Scale(12) end)
     profile.flag.Top:Set(function() return profile.name.Top() + Scale(9) end)
     profile.you.Left:Set(function() return profile.name.Right() + Scale(12) end)
@@ -179,9 +183,9 @@ local function Build(launcher)
     local close = Theme.Button(head, '', function() profile:Close() end, 'secondary', { icon = 'close', width = 40 })
     LayoutHelpers.AtRightTopIn(close, head, 24, at.fields)
     -- A report to FAF's moderators (report.lua), on another player's profile.
-    profile.report = Theme.Button(head, 'Report', function() profile:Report() end, 'ghost', { icon = 'flag', width = 110 })
+    profile.report = Theme.Button(head, T('Report'), function() profile:Report() end, 'ghost', { icon = 'flag', width = 110 })
     LayoutHelpers.AtTopIn(profile.report, head, at.fields)
-    profile.another = Theme.TextField(head, 280, 'View another player...', 'search', 40)
+    profile.another = Theme.TextField(head, 280, T('View another player...'), 'search', 40)
     -- TextField places itself at its parent's left: its Left is what moves it.
     profile.another.Left:Set(function() return close.Left() - Scale(12) - profile.another.Width() end)
     profile.report.Right:Set(function() return profile.another.Left() - Scale(12) end)
@@ -201,8 +205,8 @@ local function Build(launcher)
     headLine:DisableHitTest()
 
     profile.tabs = Widgets.Tabs(panel, {
-        { 'overview', 'Overview' }, { 'history', 'Rating history' }, { 'maps', 'Maps' }, { 'stats', 'Statistics' },
-        { 'names', 'Previous names' }, { 'clan', 'Clan' },
+        { 'overview', T('Overview') }, { 'history', T('Rating history') }, { 'maps', T('Maps') },
+        { 'stats', T('Statistics') }, { 'names', T('Previous names') }, { 'clan', T('Clan') },
     }, function(key) profile:ShowTab(key) end)
     profile.tabs.Left:Set(function() return panel.Left() + Scale(28) end)
     profile.tabs.Right:Set(function() return panel.Right() - Scale(28) end)
@@ -282,11 +286,11 @@ function Profile:Poll()
                     local ok, err = pcall(job.onDone, state.data)
                     if not ok then
                         WARN('LAUNCHER: profile: reading ' .. key .. ' failed: ' .. tostring(err))
-                        self.errors[key] = 'Reading FAF\'s answer failed.'
+                        self.errors[key] = T('Reading FAF\'s answer failed.')
                     end
                 else
                     self.errors[key] = (state and state.message ~= '' and state.message) or
-                        'FAF\'s API didn\'t answer.'
+                        T("FAF's API didn't answer.")
                     LOG('LAUNCHER: profile: ' .. key .. ': ' .. tostring(self.errors[key]))
                 end
                 self:Paint()
@@ -329,7 +333,7 @@ function Profile:AskPlayer(filter, firstTry)
                 -- Perhaps a name the player used before.
                 self:AskPlayer('names.name=="' .. self.login .. '"', false)
             else
-                self.errors.player = 'FAF has no player called ' .. self.login .. '.'
+                self.errors.player = T('FAF has no player called %s.', self.login)
             end
             return
         end
@@ -445,8 +449,8 @@ function Profile:AskMaps()
             if not entry then
                 local width = Attr(version, 'width')
                 entry = {
-                    key = key, name = Attr(map, 'displayName') or Attr(version, 'folderName') or 'Unknown map',
-                    size = width and (math.floor(width / 51.2 + 0.5) .. ' km') or '', games = 0, wins = 0,
+                    key = key, name = Attr(map, 'displayName') or Attr(version, 'folderName') or T('Unknown map'),
+                    size = width and T('%d km', math.floor(width / 51.2 + 0.5)) or '', games = 0, wins = 0,
                     folder = Attr(version, 'folderName'), thumbnail = Attr(version, 'thumbnailUrlSmall'),
                     seconds = 0, timed = 0, last = '',
                 }
@@ -492,8 +496,8 @@ function Profile:AskClan()
         for _, membership in (Rel(store, clan, 'memberships') or {}) do
             local player = Rel(store, membership, 'player')
             if player then
-                local role = (player.id == self.clan.leaderId and 'Leader') or
-                    (player.id == self.clan.founderId and 'Founder') or 'Member'
+                local role = (player.id == self.clan.leaderId and T('Leader')) or
+                    (player.id == self.clan.founderId and T('Founder')) or T('Member')
                 table.insert(members, {
                     key = player.id, id = player.id, login = Attr(player, 'login') or '?', role = role,
                     joined = Attr(membership, 'createTime'), rating = nil,
@@ -571,8 +575,8 @@ local kEvents = {
     seraphimPlays = 'fefcb392-848f-4836-9683-300b283bc308', seraphimWins = '15b6c19a-6084-4e82-ada9-6c30e282191f',
 }
 local kFactionRows = { { 'UEF', 'uef' }, { 'Aeon', 'aeon' }, { 'Cybran', 'cybran' }, { 'Seraphim', 'seraphim' } }
-local kUnitRows = { { 'Land', 'Land' }, { 'Air', 'Air' }, { 'Naval', 'Naval' }, { 'Tech 1', 'T1' }, { 'Tech 2', 'T2' },
-    { 'Tech 3', 'T3' }, { 'Experimentals', 'Exp' }, { 'Engineers', 'Eng' } }
+local kUnitRows = { { Mark('Land'), 'Land' }, { Mark('Air'), 'Air' }, { Mark('Naval'), 'Naval' }, { Mark('Tech 1'), 'T1' },
+    { Mark('Tech 2'), 'T2' }, { Mark('Tech 3'), 'T3' }, { Mark('Experimentals'), 'Exp' }, { Mark('Engineers'), 'Eng' } }
 
 --- A labelled bar inside `parent`: :Set(share 0..1, text, color, second share 0..1 drawn fainter behind it).
 local function BarRow(parent, height)
@@ -622,7 +626,7 @@ function Profile:BuildStats(body)
     local low = Theme.Low()
     local pitch = low and 22 or 32
     page.boxes = {}
-    for i, caption in { 'Time played', 'Custom games', '1v1 games', 'ACUs lost' } do
+    for i, caption in { T('Time played'), T('Custom games'), T('1v1 games'), T('ACUs lost') } do
         page.boxes[i] = StatBox(page, caption, low)
     end
     Row(page, page.boxes, 0, 14)
@@ -641,10 +645,10 @@ function Profile:BuildStats(body)
     right.Bottom:Set(page.Bottom)
     Theme.SizeFromEdges(right)
     right:DisableHitTest()
-    page.factionHeading = Heading(page, 'Factions')
+    page.factionHeading = Heading(page, T('Factions'))
     page.factionHeading.Left:Set(left.Left)
     page.factionHeading.Top:Set(left.Top)
-    page.unitHeading = Heading(page, 'Units built and lost')
+    page.unitHeading = Heading(page, T('Units built and lost'))
     page.unitHeading.Left:Set(right.Left)
     page.unitHeading.Top:Set(right.Top)
     local function Rows(column, heading, count)
@@ -662,7 +666,7 @@ function Profile:BuildStats(body)
     end
     page.factions = Rows(left, page.factionHeading, table.getn(kFactionRows))
     page.units = Rows(right, page.unitHeading, table.getn(kUnitRows))
-    local legend = 'Factions: wins in green over the games played.  Units: lost in orange over the units built.'
+    local legend = T('Factions: wins in green over the games played.  Units: lost in orange over the units built.')
     page.legend = low and Theme.Paragraph(page, 11, C.subtle) or Theme.Text(page, legend, 11, C.subtle)
     page.legend.Left:Set(left.Left)
     page.legend.Top:Set(function() return page.factions[table.getn(page.factions)].Bottom() + Scale(16) end)
@@ -701,8 +705,8 @@ function Profile:PaintStats(page)
         return events and events[kEvents[name]] or 0
     end
     local hours = Count('seconds') / 3600
-    page.boxes[1]:Set(events and (hours >= 10 and Thousands(hours) or string.format('%.1f', hours)) .. ' h' or nil, nil,
-        events and (Thousands(Count('customGames') + Count('ladderGames')) .. ' games') or nil)
+    page.boxes[1]:Set(events and T('%s h', hours >= 10 and Thousands(hours) or string.format('%.1f', hours)) or nil, nil,
+        events and T('%s games', Thousands(Count('customGames') + Count('ladderGames'))) or nil)
     page.boxes[2]:Set(events and Thousands(Count('customGames')) or nil)
     page.boxes[3]:Set(events and Thousands(Count('ladderGames')) or nil)
     page.boxes[4]:Set(events and Thousands(Count('lostAcus')) or nil, C.bad)
@@ -712,7 +716,7 @@ function Profile:PaintStats(page)
     end
     for i, faction in kFactionRows do
         local plays, wins = Count(faction[2] .. 'Plays'), Count(faction[2] .. 'Wins')
-        page.factions[i]:Set(faction[1], wins / most, Thousands(plays) .. ' games  -  ' .. Percent(wins, plays) .. ' won',
+        page.factions[i]:Set(faction[1], wins / most, T('%s games  -  %s won', Thousands(plays), Percent(wins, plays)),
             C.good, plays / most)
     end
     local biggest = 1
@@ -721,11 +725,11 @@ function Profile:PaintStats(page)
     end
     for i, kind in kUnitRows do
         local built, lost = Count('built' .. kind[2]), Count('lost' .. kind[2])
-        page.units[i]:Set(kind[1], lost / biggest, Thousands(built) .. ' built  -  ' .. Thousands(lost) .. ' lost',
+        page.units[i]:Set(T(kind[1]), lost / biggest, T('%s built  -  %s lost', Thousands(built), Thousands(lost)),
             C.warn, built / biggest)
     end
-    Theme.SetText(page.empty, events and next(events) == nil and 'FAF has no statistics for this player yet.' or
-        (not events and 'Asking FAF for the statistics...' or ''))
+    Theme.SetText(page.empty, events and next(events) == nil and T('FAF has no statistics for this player yet.') or
+        (not events and T('Asking FAF for the statistics...') or ''))
 end
 
 ------------------------------------------------------------------------------------------------------------------------
@@ -745,9 +749,9 @@ function Profile:BuildOverview(body)
     if low then
         page.cardArea.Top:Set(page.Top)
     else
-        local ratings = Heading(page, 'Ratings')
+        local ratings = Heading(page, T('Ratings'))
         LayoutHelpers.AtLeftTopIn(ratings, page, 0, 0)
-        ratings.note:SetText('Every leaderboard this player has played')
+        ratings.note:SetText(T('Every leaderboard this player has played'))
         page.cardArea.Top:Set(function() return ratings.Bottom() + Scale(12) end)
     end
     LayoutHelpers.SetHeight(page.cardArea, low and Kit.kLowCard or 212)
@@ -764,18 +768,19 @@ function Profile:BuildOverview(body)
     if low then
         box.Top:Set(function() return page.cardArea.Bottom() + Scale(12) end)
     else
-        local account = Heading(page, 'Account')
+        local account = Heading(page, T('Account'))
         account.Left:Set(page.Left)
         account.Top:Set(function() return page.cardArea.Bottom() + Scale(26) end)
         box.Top:Set(function() return account.Bottom() + Scale(12) end)
-        local about = Heading(page, 'Names and clan')
+        local about = Heading(page, T('Names and clan'))
         about.Left:Set(aboutBox.Left)
         about.Top:Set(account.Top)
     end
     local factHeight = low and 26 or 30
     LayoutHelpers.SetHeight(box, 6 * factHeight + 12)
     page.facts = {}
-    for i, label in { 'Player ID', 'Registered', 'Account changed', 'Clan', 'Joined clan', 'In FAF\'s lobby now' } do
+    for i, label in { T('Player ID'), T('Registered'), T('Account changed'), T('Clan'), T('Joined clan'),
+        T("In FAF's lobby now") } do
         page.facts[i] = FactRow(box, label, 6 + (i - 1) * factHeight, factHeight)
     end
 
@@ -796,7 +801,7 @@ function Profile:BuildHistory(body)
     page.choices = {}
     page.stats = {}
     local low = Theme.Low()
-    for i, caption in { 'Current', 'Peak', 'Lowest', 'Games', 'Win rate', 'Last 30 games' } do
+    for i, caption in { T('Current'), T('Peak'), T('Lowest'), T('Games'), T('Win rate'), T('Last 30 games') } do
         page.stats[i] = StatBox(page, caption, low)
     end
     page.statArea = Group(page)
@@ -830,14 +835,14 @@ function Profile:BuildMaps(body)
     LayoutHelpers.FillParent(page, body)
     self.pages.maps = page
     local low = Theme.Low()
-    page.heading = Heading(page, 'Maps')
+    page.heading = Heading(page, T('Maps'))
     LayoutHelpers.AtLeftTopIn(page.heading, page, 0, 0)
     page.top = 1
 
     -- The columns: {title, share of the width, right-aligned}.
     local columns = {
-        { 'Map', 0.34 }, { 'Games', 0.1, true }, { 'Wins', 0.1, true }, { 'Win rate', 0.18, true },
-        { 'Avg length', 0.13, true }, { 'Last played', 0.15, true },
+        { T('Map'), 0.34 }, { T('Games'), 0.1, true }, { T('Wins'), 0.1, true }, { T('Win rate'), 0.18, true },
+        { T('Avg length'), 0.13, true }, { T('Last played'), 0.15, true },
     }
     local function Edges(index)
         local share = 0
@@ -855,7 +860,7 @@ function Profile:BuildMaps(body)
     LayoutHelpers.SetHeight(header, low and 26 or 34)
     for index, column in columns do
         local left, right = Edges(index)
-        local title = Theme.Text(header, string.upper(column[1]), 11, C.muted, true)
+        local title = Theme.Text(header, Theme.Upper(column[1]), 11, C.muted, true)
         if column[3] then
             title.Right:Set(right)
         else
@@ -962,11 +967,11 @@ function Profile:BuildNames(body)
     local page = Group(body)
     LayoutHelpers.FillParent(page, body)
     self.pages.names = page
-    page.heading = Heading(page, 'Previous names')
+    page.heading = Heading(page, T('Previous names'))
     LayoutHelpers.AtLeftTopIn(page.heading, page, 0, 0)
     page.list = Widgets.VirtualList(page, {
-        { 'Name', 0.5, function(item) return item.name end },
-        { 'Used until', 0.5, function(item) return DateText(item.changed) end, C.muted,
+        { Mark('Name'), 0.5, function(item) return item.name end },
+        { Mark('Used until'), 0.5, function(item) return DateText(item.changed) end, C.muted,
             sort = function(item) return item.changed end },
     }, function(item, double) end)
     page.list.Left:Set(page.Left)
@@ -981,7 +986,7 @@ function Profile:BuildClan(body)
     LayoutHelpers.FillParent(page, body)
     self.pages.clan = page
     local low = Theme.Low()
-    local heading = Heading(page, 'Clan')
+    local heading = Heading(page, T('Clan'))
     LayoutHelpers.AtLeftTopIn(heading, page, 0, 0)
     local box = Theme.Panel(page, 'ff08121a', C.line)
     box.Left:Set(page.Left)
@@ -997,22 +1002,22 @@ function Profile:BuildClan(body)
     LayoutHelpers.AtLeftTopIn(page.since, box, 20, low and 32 or 56)
     page.count = Theme.Text(box, '', low and 18 or 26, C.text, true)
     LayoutHelpers.AtRightTopIn(page.count, box, 24, low and 9 or 16)
-    local countCaption = Theme.Text(box, 'MEMBERS', 10, C.muted, true)
+    local countCaption = Theme.Text(box, Theme.Upper(T('Members')), 10, C.muted, true)
     countCaption.Right:Set(page.count.Right)
     countCaption.Top:Set(function() return page.count.Bottom() + Scale(low and 2 or 4) end)
-    page.members = Heading(page, 'Members')
+    page.members = Heading(page, T('Members'))
     page.members.Left:Set(page.Left)
     page.members.Top:Set(function() return box.Bottom() + Scale(low and 10 or 22) end)
     page.members.note:SetText(Theme.Clicks('click a member to see their profile'))
     page.list = Widgets.VirtualList(page, {
-        { 'Player', 0.34, function(item) return { login = item.login } end, kind = 'player' },
-        { 'Role', 0.16, function(item) return item.role end, C.muted },
-        { 'Status', 0.14, function(item)
+        { Mark('Player'), 0.34, function(item) return { login = item.login } end, kind = 'player' },
+        { Mark('Role'), 0.16, function(item) return item.role end, C.muted },
+        { Mark('Status'), 0.14, function(item)
             return (Widgets.PlayerFacts(item.login).id ~= nil) and 'online' or 'offline'
         end, C.muted },
-        { 'Joined', 0.16, function(item) return DateText(item.joined) end, C.muted,
+        { Mark('Joined'), 0.16, function(item) return DateText(item.joined) end, C.muted,
             sort = function(item) return item.joined end },
-        { 'Global rating', 0.2, function(item) return item.rating and tostring(item.rating) or '-' end, C.gold },
+        { Mark('Global rating'), 0.2, function(item) return item.rating and tostring(item.rating) or '-' end, C.gold },
     }, function(item, double)
         if item and item.login then
             self:Load(item.login)
@@ -1055,13 +1060,13 @@ function Profile:PaintHead()
     Theme.SetVisible(self.report, not own and self.player ~= nil and self.player.id ~= nil and status.lobby == 'signedin')
     local online = facts.id ~= nil
     self.dot:SetDotColor(online and C.good or C.subtle)
-    local parts = { online and 'Online' or 'Not in FAF\'s lobby' }
+    local parts = { online and T('Online') or T("Not in FAF's lobby") }
     if country and country ~= '' then
-        table.insert(parts, string.upper(country))
+        table.insert(parts, Theme.Upper(country))
     end
     local global = self.boards and self.boards[1] and self.boards[1].technical == 'global' and self.boards[1]
     if global then
-        table.insert(parts, global.rating .. ' global')
+        table.insert(parts, T('%s global', global.rating))
     end
     local games = 0
     for _, board in (self.boards or {}) do
@@ -1070,7 +1075,7 @@ function Profile:PaintHead()
         end
     end
     if self.boards then
-        table.insert(parts, Thousands(games) .. ' rated games')
+        table.insert(parts, T('%s rated games', Thousands(games)))
     end
     Theme.SetText(self.facts, table.concat(parts, '  -  '))
 end
@@ -1110,7 +1115,7 @@ function Profile:PaintOverview(page)
             card.Top:Set(area.Top)
         end
     end
-    Theme.SetText(page.noRatings, self.boards and shown == 0 and 'No rated games yet.' or '')
+    Theme.SetText(page.noRatings, self.boards and shown == 0 and T('No rated games yet.') or '')
 
     local player = self.player or {}
     local facts = Widgets.PlayerFacts(player.login or self.login)
@@ -1121,10 +1126,10 @@ function Profile:PaintOverview(page)
         page.facts[4]:Set('[' .. self.clan.tag .. '] ' .. self.clan.name, C.accent)
         page.facts[5]:Set(DateText(self.clan.joined))
     else
-        page.facts[4]:Set(self.clan == false and 'None' or '')
+        page.facts[4]:Set(self.clan == false and T('None') or '')
         page.facts[5]:Set('')
     end
-    page.facts[6]:Set(facts.id and 'Online now' or 'No', facts.id and C.good or C.muted)
+    page.facts[6]:Set(facts.id and T('Online now') or T('No'), facts.id and C.good or C.muted)
 
     local lines = {}
     if self.names and table.getn(self.names) > 0 then
@@ -1132,10 +1137,11 @@ function Profile:PaintOverview(page)
         for i = 1, math.min(5, table.getn(self.names)) do
             table.insert(list, self.names[i].name)
         end
-        table.insert(lines, 'Played before as ' .. table.concat(list, ', ') ..
-            (table.getn(self.names) > 5 and (' and ' .. (table.getn(self.names) - 5) .. ' more.') or '.'))
+        table.insert(lines, table.getn(self.names) > 5 and
+            T('Played before as %s and %d more.', table.concat(list, ', '), table.getn(self.names) - 5) or
+            T('Played before as %s.', table.concat(list, ', ')))
     elseif self.names then
-        table.insert(lines, 'No previous names.')
+        table.insert(lines, T('No previous names.'))
     end
     if self.clan and self.clan.description ~= '' then
         table.insert(lines, '[' .. self.clan.tag .. '] ' .. self.clan.description)
@@ -1203,7 +1209,7 @@ function Profile:PaintHistory(page)
         end
         local function When(index)
             local date = DateText(points[index].when)
-            return 'game ' .. Thousands(index) .. (date ~= '' and ('  -  ' .. date) or '')
+            return T('game %s', Thousands(index)) .. (date ~= '' and ('  -  ' .. date) or '')
         end
         page.stats[2]:Set(tostring(math.floor(points[peak].rating)), nil, When(peak))
         page.stats[3]:Set(tostring(math.floor(points[lowest].rating)), nil, When(lowest))
@@ -1217,7 +1223,7 @@ function Profile:PaintHistory(page)
     end
     if points and page.chart.drawnFor ~= points then
         page.chart.drawnFor = points
-        page.chart:Draw(points, board.name .. '  -  ' .. Thousands(count) .. ' games')
+        page.chart:Draw(points, board.name .. '  -  ' .. T('%s games', Thousands(count)))
     elseif not points and page.chart.drawnFor ~= false then
         page.chart.drawnFor = false
         page.chart:Draw({}, '')
@@ -1226,9 +1232,9 @@ end
 
 function Profile:PaintMaps(page, fromScroller)
     local maps = self.maps or {}
-    page.heading.note:SetText(self.maps and string.format('%d maps in the last %d games', table.getn(maps),
+    page.heading.note:SetText(self.maps and T('%d maps in the last %d games', table.getn(maps),
         self.mapGames or 0) or '')
-    Theme.SetText(page.empty, self.maps and table.getn(maps) == 0 and 'No finished games yet.' or '')
+    Theme.SetText(page.empty, self.maps and table.getn(maps) == 0 and T('No finished games yet.') or '')
     page.rowScroller:SyncPaint(fromScroller)
     local slotCount = math.min(table.getn(page.rows), math.ceil(page.ExactVisible()) + 1)
     for i, row in page.rows do
@@ -1254,7 +1260,7 @@ function Profile:PaintMaps(page, fromScroller)
             Theme.SetText(row.cells[2], tostring(map.games))
             Theme.SetText(row.cells[3], tostring(map.wins))
             Theme.SetText(row.cells[4], Percent(map.wins, map.games))
-            Theme.SetText(row.cells[5], map.timed > 0 and (math.floor(map.seconds / map.timed / 60 + 0.5) .. ' min') or '-')
+            Theme.SetText(row.cells[5], map.timed > 0 and T('%d min', math.floor(map.seconds / map.timed / 60 + 0.5)) or '-')
             Theme.SetText(row.cells[6], DateText(map.last))
             local rate = map.games > 0 and map.wins / map.games or 0
             local width = math.floor(80 * rate + 0.5)
@@ -1328,13 +1334,13 @@ function Profile:PaintNames(page)
     if self.names and page.list.items ~= self.names then
         page.list:SetItems(self.names)
     end
-    page.heading.note:SetText(self.names and (table.getn(self.names) == 0 and 'none' or
-        (table.getn(self.names) .. ' names')) or '')
+    page.heading.note:SetText(self.names and (table.getn(self.names) == 0 and T('none') or
+        N(table.getn(self.names), '%d name', '%d names')) or '')
 end
 
 function Profile:PaintClan(page)
     local clan = self.clan
-    Theme.SetText(page.none, clan == false and 'This player is in no clan.' or '')
+    Theme.SetText(page.none, clan == false and T('This player is in no clan.') or '')
     for _, control in { page.tag, page.name, page.since, page.count } do
         Theme.SetVisible(control, clan and true or false)
     end
@@ -1343,8 +1349,8 @@ function Profile:PaintClan(page)
     end
     Theme.SetText(page.tag, '[' .. clan.tag .. ']')
     Theme.SetText(page.name, clan.name)
-    Theme.SetText(page.since, 'Founded ' .. DateText(clan.created) .. '  -  ' .. (self.player and self.player.login or '') ..
-        ' joined ' .. DateText(clan.joined))
+    Theme.SetText(page.since, T('Founded %s', DateText(clan.created)) .. '  -  ' ..
+        T('%s joined %s', self.player and self.player.login or '', DateText(clan.joined)))
     Theme.SetText(page.count, self.members and tostring(table.getn(self.members)) or '')
     if self.members then
         page.list:SetItems(self.members)

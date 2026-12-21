@@ -21,6 +21,7 @@ namespace moho
   class Shadow;
 
   extern int ren_Ao;
+  extern int ren_RayAo;
 
   /**
    * Added in our engine implementation (`ren_AmbientOcclusion`, `ren_Ao`): ambient occlusion, the darkening in
@@ -30,7 +31,7 @@ namespace moho
    * reads the bound depth target, `GpuBindings::readBoundDepth`);
    *  - Low, Medium, High: GTAO (AmbientOcclusion.h, scfa::gal::AmbientOcclusionPass; Direct3D 11 too), after which the
    * compute pass only adds the contact and terrain shadows;
-   *  - with ray-traced shadows tracing, the traced occlusion (`ren_RayAo`) in the compute pass.
+   *  - with a ray-traced scene this frame, the traced occlusion (`ren_RayAo`) in the compute pass.
    * Direct3D 9 keeps the original look.
    */
   class AmbientOcclusionRenderer

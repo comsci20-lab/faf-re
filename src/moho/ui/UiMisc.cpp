@@ -2192,6 +2192,7 @@ namespace
       (void)::moho::func_CMauiTextSetNewClipToWidth_LuaFuncDef();
       (void)::moho::func_CMauiTextSetTextScale_LuaFuncDef();
       (void)::moho::func_CMauiTextGetTextScale_LuaFuncDef();
+      (void)::moho::func_CMauiTextSetEllipsis_LuaFuncDef();
       (void)::moho::func_LoadFont_LuaFuncDef();
       (void)::moho::func_SetFrontEndData_LuaFuncDef();
       (void)::moho::func_GetFrontEndData_LuaFuncDef();
@@ -2286,6 +2287,11 @@ namespace moho
     const std::uint32_t color
   )
   {
+    // Added in our engine implementation: a server game's client can hold an order or a unit whose blueprint it doesn't
+    // know (an ordinal it can't resolve), which has no footprint to draw.
+    if (blueprint == nullptr) {
+      return;
+    }
     const SCoordsVec2 groundPosition{position.x, position.z};
     const scfa::Rect2f skirt = blueprint->GetSkirtRect(groundPosition);
 

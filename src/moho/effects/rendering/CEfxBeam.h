@@ -17,6 +17,14 @@ namespace moho
   struct RBeamBlueprint;
   struct SCreateBeamParams;
 
+  /**
+   * Added in our engine implementation: `efx_BeamCullAtDraw` (1 by default). A beam the focus army sees is queued
+   * whatever the sim's cameras show, and its depth and view tests run when it is drawn, against the camera on screen.
+   * The sim runs beats ahead of the screen (sim_ReplayLead), so a test there left out beams for about a second after
+   * the camera zoomed in. 0 tests against the sim's cameras only.
+   */
+  extern bool efx_BeamCullAtDraw;
+
   class CEfxBeam : public CEffectImpl
   {
   public:
@@ -63,6 +71,12 @@ namespace moho
      * beam and updates cached `mVisible` state when re-evaluation is due.
      */
     [[nodiscard]] bool CanSeeCam(const GeomCamera3* camera);
+
+    /** The depth and view part of CanSeeCam, with no state change. Added in our engine implementation. */
+    [[nodiscard]] bool PassesCameraTests(const GeomCamera3* camera) const;
+
+    /** The focus army part of CanSeeCam: re-checks its sight every fifth tick. Added in our engine implementation. */
+    [[nodiscard]] bool FocusArmySees();
 
     /**
      * Rebuilds beam render parameters from effect params, rebinding beam

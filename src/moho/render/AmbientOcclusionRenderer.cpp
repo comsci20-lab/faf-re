@@ -94,15 +94,16 @@ namespace moho
   );
 
   // Added in our engine implementation (ren_RayAo): ambient occlusion by rays against the ray-traced scene
-  // (RayScene.h) while ray-traced shadows are on.
+  // (RayScene.h).
   int ren_RayAo = 0;
   int ren_RayAoRays = 6;
   TConVar<int> gTConVar_ren_RayAo(
     "ren_RayAo",
-    "Direct3D 12 and Vulkan with ray tracing, while ren_RayTracedShadows is on: ambient occlusion by short rays over "
+    "Direct3D 12 and Vulkan with ray tracing: ambient occlusion by short rays over "
     "the half-sphere above each point (ren_RayAoRays of them, ren_AoRadius long) instead of from the screen's depth, "
-    "so units, buildings and ground off the screen or behind others shade too. 1 on, 0 off (default: everything "
-    "that traces rays is off until the player turns it on; nothing happens while ren_RayTracedShadows is off).",
+    "so units, buildings and ground behind others shade too (and those off the screen, while the shadow map is "
+    "drawn). 1 on, 0 off (default: everything "
+    "that traces rays is off until the player turns it on).",
     &ren_RayAo
   );
   TConVar<int> gTConVar_ren_RayAoRays("ren_RayAoRays", "Rays per point for ren_RayAo (1-16).", &ren_RayAoRays);
@@ -393,10 +394,9 @@ namespace moho
     if (level <= 0 || (!mSupported && !mGtaoPossible) || width < 8 || height < 8) {
       return;
     }
-    // At most one occlusion kernel runs. The traced one wins while ray-traced shadows trace (the sun terms and the
-    // occlusion are then traced against the same scene); otherwise Standard is this file's kernel and Low to High are
-    // GTAO, which this file's compute pass then only completes with the contact and terrain shadows (the kernel is
-    // switched off in it).
+    // At most one occlusion kernel runs. The traced one wins while the frame has a ray-traced scene (RayScene
+    // published it); otherwise Standard is this file's kernel and Low to High are GTAO, which this file's compute pass
+    // then only completes with the contact and terrain shadows (the kernel is switched off in it).
     const bool rayTraced = scfa::gal::effects::gRayShadows.vectors[4][0] > 0.0f;
     const bool rayAo = mSupported && rayTraced && ren_RayAo > 0 && ren_Ao != 0 &&
       (mDevice->GetGpuDrivenFeatures() & scfa::gal::kGpuFeatureRayQuery) != 0U;
@@ -497,21 +497,12 @@ namespace moho
       }
     }
 
-    // Added in our engine implementation (ren_RayTracedShadows / ren_RayAo): while the frame's shadows are traced
-    // (RayScene published its constants this frame), the sun's terms are the lit passes' own: no contact shadows
-    // (they read a shadow map that no longer holds the ground and opaque meshes) and no terrain-shadow bake (the
-    // rays shade hills), with or without ren_RayAo. With it, occlusion is traced too.
-    if (scfa::gal::effects::gRayShadows.vectors[4][0] > 0.0f) {
-      constants.sun[3] = 0.0f;
-      constants.terrainGrid[3] = 0.0f;
-      constants.shadowParams[0] = 0.0f;
-      shadowSurface = {};
-      if (ren_RayAo > 0 && (mDevice->GetGpuDrivenFeatures() & scfa::gal::kGpuFeatureRayQuery) != 0U) {
-        constants.rayParams[0] = 1.0f;
-        constants.rayParams[1] = static_cast<float>(std::clamp(ren_RayAoRays, 1, 16));
-        constants.rayParams[2] = std::max(ren_RayAoLift, 0.0f);
-        constants.rayParams[3] = scfa::gal::effects::gRayShadows.vectors[7][1];
-      }
+    // Added in our engine implementation (ren_RayAo): with the frame's ray-traced scene, occlusion is traced.
+    if (rayAo) {
+      constants.rayParams[0] = 1.0f;
+      constants.rayParams[1] = static_cast<float>(std::clamp(ren_RayAoRays, 1, 16));
+      constants.rayParams[2] = std::max(ren_RayAoLift, 0.0f);
+      constants.rayParams[3] = scfa::gal::effects::gRayShadows.vectors[7][1];
     }
 
     if (kernelOff) {

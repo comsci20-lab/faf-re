@@ -9,6 +9,7 @@ local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local Group = import('/lua/maui/group.lua').Group
 local Prefs = import('/lua/user/prefs.lua')
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
+local T = import('/scfa/modules/lua/ui/launcher/lang.lua').T
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
@@ -34,8 +35,9 @@ local function Enabled(key)
     return not Prefs.GetOption or Prefs.GetOption(key) ~= false
 end
 
---- Filter after polling so turning a category back on does not replay old events.
---- Other notices such as match and Discord alerts follow the shared display settings.
+--- One notice: kind ('friend', 'message', 'mention', 'match', 'party', 'discord'), title, text, and what a click does.
+--- Filtered after polling, so turning a category back on does not replay old events; match and Discord notices
+--- follow only the shared pop-up setting.
 function Notifier:Add(kind, title, text, action)
     local setting = noticeSettings[kind]
     if setting and not Enabled(setting) then
@@ -47,15 +49,15 @@ function Notifier:Add(kind, title, text, action)
         table.remove(self.notices)
     end
     self.unseen = self.unseen + 1
-    LOG('LAUNCHER: notice: ' .. kind .. ': ' .. title .. (text and text ~= '' and (' - ' .. text) or ''))
     if kDesktopKinds[kind] and rawget(_G, 'FafOnline_DesktopNotice') and Enabled('scfa_menu_desktop') then
         -- The Windows notification history can be visible on the lock screen.
         local body = notice.text
         if kind == 'message' or kind == 'mention' then
-            body = 'Open FAF RE to read the message.'
+            body = T('Open the game to read the message.')
         end
-        FafOnline_DesktopNotice('FAF RE - ' .. title, body)
+        FafOnline_DesktopNotice('scfa-re - ' .. title, body)
     end
+    LOG('LAUNCHER: notice: ' .. kind .. ': ' .. title .. (text and text ~= '' and (' - ' .. text) or ''))
     if Enabled('scfa_menu_toasts') then
         self:Toast(notice)
     end
@@ -169,9 +171,9 @@ function Notifier:OpenList()
         table.insert(items, { notice.title .. (notice.text ~= '' and ('  -  ' .. notice.text) or ''), notice = notice })
     end
     if table.getn(items) == 0 then
-        table.insert(items, { 'Nothing new.', color = C.subtle })
+        table.insert(items, { T('Nothing new.'), color = C.subtle })
     else
-        table.insert(items, { 'Clear the list', clear = true, color = C.subtle })
+        table.insert(items, { T('Clear the list'), clear = true, color = C.subtle })
     end
     local notifier = self
     self.list = Widgets.Dropdown(self.bell, items, function(item)
@@ -220,13 +222,13 @@ function Notifier:PollFriends()
         for id, now in online do
             local before = self.friends[id]
             if now and not before and before ~= nil then
-                local login = type(now) == 'string' and now or ('player ' .. id)
-                self:Add('friend', login .. ' is online', 'Your friend came online.', function()
+                local login = type(now) == 'string' and now or T('player %s', id)
+                self:Add('friend', T('%s is online', login), T('Your friend came online.'), function()
                     self.launcher:ShowPage('contacts')
                 end)
             elseif not now and before then
-                local login = type(before) == 'string' and before or ('player ' .. id)
-                self:Add('friend', login .. ' went offline', '', function()
+                local login = type(before) == 'string' and before or T('player %s', id)
+                self:Add('friend', T('%s went offline', login), '', function()
                     self.launcher:ShowPage('contacts')
                 end)
             end
@@ -268,8 +270,8 @@ function Notifier:PollChat()
                         string.gsub(nick, '([%^%$%(%)%%%.%[%]%*%+%-%?])', '%%%1') .. '[^%w_]')
                     if private or named then
                         local target = channel
-                        self:Add(private and 'message' or 'mention', private and ('Message from ' .. line.from) or
-                            (line.from .. ' named you in ' .. channel), text, function()
+                        self:Add(private and 'message' or 'mention', private and T('Message from %s', line.from) or
+                            T('%s named you in %s', line.from, channel), text, function()
                             launcher:ShowPage('chat')
                             if launcher.chatView then
                                 launcher.chatView:Choose(target)
@@ -306,7 +308,7 @@ function Notifier:PollMatch()
         if Enabled('scfa_menu_match_sound') then
             MatchFoundSound()
         end
-        self:Add('match', 'Match found', 'In ' .. tostring(info.matched or 'the matchmaker') .. ': the game is starting.',
+        self:Add('match', T('Match found'), T('In %s: the game is starting.', tostring(info.matched or T('the matchmaker'))),
             function() self.launcher:ShowPage('matchmaking') end)
     end
     self.matchState = info.state or 'idle'
@@ -322,8 +324,8 @@ function Notifier:PollParty()
     for _, invite in party.invites or {} do
         now[invite.id] = true
         if self.partyInvites and not self.partyInvites[invite.id] then
-            local who = invite.login ~= '' and invite.login or ('player ' .. invite.id)
-            self:Add('party', 'Party invite', who .. ' invites you to queue together.',
+            local who = invite.login ~= '' and invite.login or T('player %s', invite.id)
+            self:Add('party', T('Party invite'), T('%s invites you to queue together.', who),
                 function() self.launcher:ShowPage('matchmaking') end)
         end
     end
@@ -335,10 +337,14 @@ local kAccountKinds = { friend = true, message = true, mention = true, match = t
 
 --- The notices and toasts of the account that signed out or switched.
 function Notifier:ClearHistory()
-    local notices, toasts = {}, {}
-    for _, notice in self.notices do
+    -- The newest notices come first, so the unseen ones are the first `unseen`: count those that stay.
+    local notices, toasts, unseen = {}, {}, 0
+    for index, notice in ipairs(self.notices) do
         if not kAccountKinds[notice.kind] then
             table.insert(notices, notice)
+            if index <= self.unseen then
+                unseen = unseen + 1
+            end
         end
     end
     for _, toast in self.toasts do
@@ -349,7 +355,7 @@ function Notifier:ClearHistory()
         end
     end
     self.notices, self.toasts = notices, toasts
-    self.unseen = math.min(self.unseen, table.getn(notices))
+    self.unseen = unseen
     self:PlaceToasts()
     self:PaintBell()
 end
@@ -357,9 +363,10 @@ end
 function Notifier:Poll()
     local status = self.launcher.lastStatus
     -- Keyed on the account, not the lobby connection: a lobby that reconnects keeps what was seen.
-    -- A sign-in from the FAF client's token has no login until the lobby's welcome; that is no account yet.
+    -- A sign-in from the FAF client's token has no login until the lobby's welcome; that is no account yet. Each FAF
+    -- server has a sign-in of its own, so the same login on another server is another account.
     local login = status and status.signIn == 'signedin' and status.login or ''
-    local account = login ~= '' and login or nil
+    local account = login ~= '' and ((status.server or '') .. '/' .. login) or nil
     if self.account ~= account then
         if self.account then
             self:ClearHistory()

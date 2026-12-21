@@ -111,6 +111,12 @@ namespace scfa::remote::client
     const scfa::MemBuffer<const char> data
   )
   {
+    // Issue #797: a client out of the game (a seat nobody took, a player who left) gets nothing; the server would drop
+    // it. FAF's casting mouse takes such seats for observers and sends them a line on every beat.
+    if (!mEntry.connected) {
+      mOwner.NoteChatToGone();
+      return;
+    }
     if (mRelay) {
       mRelay(mEntry.index, data);
     }

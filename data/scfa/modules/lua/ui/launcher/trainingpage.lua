@@ -7,6 +7,9 @@ local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local Group = import('/lua/maui/group.lua').Group
 local Bitmap = import('/lua/maui/bitmap.lua').Bitmap
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
+local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
+local T = Lang.T
+local Mark = Lang.Mark
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local News = import('/scfa/modules/lua/ui/launcher/newspage.lua')
 local C = Theme.Colors
@@ -51,9 +54,9 @@ function Build(launcher, page)
     local low = Theme.Low()
     local top = page.Top
     if not low then
-        local title = Theme.Title(page, 'Training', 24)
+        local title = Theme.Title(page, T('Training'), 24)
         LayoutHelpers.AtLeftTopIn(title, page, 0, 0)
-        local subtitle = Theme.Text(page, 'FAF\'s tutorials: short games that teach one thing each.', 13, C.subtle)
+        local subtitle = Theme.Text(page, T('FAF\'s tutorials: short games that teach one thing each.'), 13, C.subtle)
         subtitle.Left:Set(function() return title.Right() + Scale(24) end)
         subtitle.Bottom:Set(function() return title.Bottom() - Scale(3) end)
         top = function() return title.Bottom() + Scale(22) end
@@ -73,8 +76,8 @@ function Build(launcher, page)
     listArea.Right:Set(function() return body.Left() + math.floor(body.Width() * 0.42) end)
     Theme.SizeFromEdges(listArea)
     view.list = Widgets.VirtualList(listArea, {
-        { 'Tutorial', 0.62, function(item) return item.title end },
-        { 'Category', 0.38, function(item) return item.category end, C.muted },
+        { Mark('Tutorial'), 0.62, function(item) return item.title end },
+        { Mark('Category'), 0.38, function(item) return item.category end, C.muted },
     }, function(item, double)
         view:Choose(item)
         if double then
@@ -115,7 +118,7 @@ function Build(launcher, page)
     view.facts.Left:Set(view.name.Left)
     view.facts.Right:Set(function() return detail.Right() - Scale(x) end)
     view.facts.Top:Set(function() return view.name.Bottom() + Scale(8) end)
-    view.startButton = Theme.Button(detail, 'Start tutorial', function() view:Start() end, 'primary',
+    view.startButton = Theme.Button(detail, T('Start tutorial'), function() view:Start() end, 'primary',
         { icon = 'play', width = 220 })
     LayoutHelpers.AtRightIn(view.startButton, detail, x)
     LayoutHelpers.AtBottomIn(view.startButton, detail, low and 12 or 22)
@@ -135,7 +138,7 @@ function Build(launcher, page)
 
     function view:Load()
         if not rawget(_G, 'FafLibrary_Api') then
-            self.failure = 'This build has no FAF API access.'
+            self.failure = T('This build has no FAF API access.')
             return
         end
         local id, why = FafLibrary_Api('/data/tutorialCategory', {
@@ -195,14 +198,14 @@ function Build(launcher, page)
     function view:Plan(tutorial)
         tutorial = tutorial or self.chosen
         if not tutorial then
-            return nil, 'Choose a tutorial.'
+            return nil, T('Choose a tutorial.')
         end
         if not tutorial.launchable then
-            return nil, 'This one is to read: it has no game to start.'
+            return nil, T('This one is to read: it has no game to start.')
         end
         if tutorial.mapFolder ~= '' and not Widgets.LocalScenario(tutorial.mapFolder) then
             if not tutorial.mapUrl or not rawget(_G, 'FafLibrary_InstallMap') then
-                return nil, 'Its map ' .. tutorial.mapName .. ' isn\'t on this computer.'
+                return nil, T("Its map %s isn't on this computer.", tutorial.mapName)
             end
             return 'download'
         end
@@ -213,7 +216,7 @@ function Build(launcher, page)
         if rawget(_G, 'FafOnline_FeaturedModFiles') then
             local ok, why = FafOnline_FeaturedModFiles('tutorials')
             if not ok then
-                return nil, 'FAF\'s tutorials can\'t start here: ' .. tostring(why)
+                return nil, T("FAF's tutorials can't start here: %s", tostring(why))
             end
         end
         return 'restart'
@@ -225,9 +228,9 @@ function Build(launcher, page)
         if plan == 'download' then
             local id, failure = FafLibrary_InstallMap({ url = tutorial.mapUrl, name = tutorial.title })
             if not id then
-                self.statusText = 'The map didn\'t download: ' .. tostring(failure)
+                self.statusText = T("The map didn't download: %s", tostring(failure))
             else
-                self.statusText = 'Downloading ' .. tutorial.mapName .. '...'
+                self.statusText = T('Downloading %s...', tutorial.mapName)
                 self.jobs.map = { id = id, done = function()
                     Widgets.ForgetScenario(tutorial.mapFolder)
                     view:Start() -- the map is here: on to the game
@@ -235,7 +238,7 @@ function Build(launcher, page)
             end
         elseif plan then
             local ok, failure = launcher:StartTutorial(tutorial.technicalName)
-            self.statusText = ok and ('Starting ' .. tutorial.title .. '...') or tostring(failure)
+            self.statusText = ok and T('Starting %s...', tutorial.title) or tostring(failure)
         else
             self.statusText = why
         end
@@ -253,9 +256,9 @@ function Build(launcher, page)
                         WARN('LAUNCHER: training: ' .. tostring(err))
                     end
                 elseif key == 'list' then
-                    self.failure = (state and state.message ~= '' and state.message) or 'FAF\'s API didn\'t answer.'
+                    self.failure = (state and state.message ~= '' and state.message) or T("FAF's API didn't answer.")
                 else
-                    self.statusText = 'The map didn\'t download: ' .. tostring(state and state.message)
+                    self.statusText = T("The map didn't download: %s", tostring(state and state.message))
                 end
             end
         end
@@ -265,9 +268,9 @@ function Build(launcher, page)
         Theme.SetVisible(self.loader, self.tutorials == nil and not self.failure)
         local note = ''
         if self.failure and not self.tutorials then
-            note = 'The tutorials didn\'t load: ' .. self.failure
+            note = T("The tutorials didn't load: %s", self.failure)
         elseif self.tutorials and table.getn(self.tutorials) == 0 then
-            note = 'FAF lists no tutorials.'
+            note = T('FAF lists no tutorials.')
         end
         self.note:SetText(note, self.failure and C.bad or C.subtle)
         if self.tutorials and self.list.items ~= self.tutorials then
@@ -276,8 +279,8 @@ function Build(launcher, page)
         self.list:Paint()
         local tutorial = self.chosen
         Theme.SetText(self.name, tutorial and tutorial.title or '')
-        Theme.SetText(self.facts, tutorial and (tutorial.category .. (tutorial.mapName ~= '' and ('  -  map ' ..
-            tutorial.mapName) or '')) or '')
+        Theme.SetText(self.facts, tutorial and (tutorial.category .. (tutorial.mapName ~= '' and
+            ('  -  ' .. T('map %s', tutorial.mapName)) or '')) or '')
         -- Its picture, else its map's, from FAF's content server.
         local picture = nil
         local url = tutorial and (tutorial.picture or tutorial.mapPicture)
@@ -309,8 +312,9 @@ function Build(launcher, page)
         Theme.SetVisible(self.placeholder, picture == nil)
         local plan, why = self:Plan(tutorial)
         self.startButton:SetEnabled(plan ~= nil and self.jobs.map == nil)
-        Theme.SetText(self.status, self.statusText or (plan == 'download' and ('Start downloads its map ' ..
-            tutorial.mapName .. ' first.') or plan == 'restart' and 'Start opens the game again on FAF\'s tutorial files.' or
+        Theme.SetText(self.status, self.statusText or (plan == 'download' and
+            T('Start downloads its map %s first.', tutorial.mapName) or
+            plan == 'restart' and T("Start opens the game again on FAF's tutorial files.") or
             plan == 'start' and '' or why or ''))
     end
 

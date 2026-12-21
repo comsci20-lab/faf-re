@@ -7,6 +7,9 @@ local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local Group = import('/lua/maui/group.lua').Group
 local Prefs = import('/lua/user/prefs.lua')
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
+local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
+local T = Lang.T
+local Mark = Lang.Mark
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
@@ -44,7 +47,7 @@ function Build(launcher, page)
         view.subtitle.Right:Set(page.Right)
         LayoutHelpers.AtVerticalCenterIn(view.subtitle, launcher.chatStrip)
     else
-        local title = Theme.Title(page, 'Chat', 24)
+        local title = Theme.Title(page, T('Chat'), 24)
         LayoutHelpers.AtLeftTopIn(title, page, 0, 6)
         view.subtitle.Left:Set(function() return title.Right() + Scale(24) end)
         view.subtitle.Bottom:Set(function() return title.Bottom() - Scale(3) end)
@@ -75,9 +78,9 @@ function Build(launcher, page)
     channels.Right:Set(function() return channels.Left() + channels.Width() end)
     channels.Height:Set(function() return channels.Bottom() - channels.Top() end)
     view.channelList = Widgets.VirtualList(channels, {
-        { 'Channels', 1.0, function(item)
+        { Mark('Channels'), 1.0, function(item)
             local private = string.sub(item.key, 1, 1) ~= '#' and string.sub(item.key, 1, 1) ~= '&'
-            return item.key .. (private and '  - private' or '') ..
+            return item.key .. (private and ('  - ' .. T('private')) or '') ..
                 ((view.unread[item.key] or 0) > 0 and ('  (' .. view.unread[item.key] .. ')') or '')
         end },
     }, function(item)
@@ -88,13 +91,13 @@ function Build(launcher, page)
     view.channelList.Top:Set(channels.Top)
     view.channelList.Bottom:Set(function() return channels.Bottom() - Scale(48) end)
     Theme.SizeFromEdges(view.channelList)
-    view.joinField = Theme.TextField(channels, low and 170 or 210, 'Join a channel', 'plus', 40)
+    view.joinField = Theme.TextField(channels, low and 170 or 210, T('Join a channel'), 'plus', 40)
     view.joinField.Left:Set(channels.Left)
     view.joinField.Top:Set(function() return channels.Bottom() - Scale(34) end)
     view.joinField.edit.OnEnterPressed = function(self, text)
         if text and text ~= '' then
             local ok, why = FafChat_Join(text)
-            view.notice = ok and ('Joining ' .. text .. '...') or tostring(why)
+            view.notice = ok and T('Joining %s...', text) or tostring(why)
             view.joinField.edit:SetText('')
         end
         return true
@@ -109,7 +112,7 @@ function Build(launcher, page)
     users.Left:Set(function() return users.Right() - users.Width() end)
     users.Height:Set(function() return users.Bottom() - users.Top() end)
     view.userList = Widgets.VirtualList(users, {
-        { 'In the channel', 1.0, function(item) return { login = Bare(item.key) } end, kind = 'player' },
+        { Mark('In the channel'), 1.0, function(item) return { login = Bare(item.key) } end, kind = 'player' },
     }, function(item, double)
         if item and launcher.ShowProfile then
             launcher:ShowProfile(Bare(item.key))
@@ -136,7 +139,7 @@ function Build(launcher, page)
     view.document.Top:Set(function() return middle.Top() + Scale(32) end)
     view.document.Bottom:Set(function() return middle.Bottom() - Scale(10) end)
     Theme.SizeFromEdges(view.document)
-    view.input = Theme.TextField(body, 400, 'Write to the channel', 'chat', 400)
+    view.input = Theme.TextField(body, 400, T('Write to the channel'), 'chat', 400)
     view.input.Left:Set(middle.Left)
     view.input.Right:Set(function() return middle.Right() - Scale(130) end)
     view.input.Width:Set(function() return view.input.Right() - view.input.Left() end)
@@ -145,7 +148,7 @@ function Build(launcher, page)
         view:Send(text)
         return true
     end
-    view.sendButton = Theme.Button(body, 'Send', function() view:Send(view.input.edit:GetText()) end, 'primary',
+    view.sendButton = Theme.Button(body, T('Send'), function() view:Send(view.input.edit:GetText()) end, 'primary',
         { width = 120, icon = 'arrowRight' })
     view.sendButton.Right:Set(middle.Right)
     view.sendButton.Top:Set(view.input.Top)
@@ -156,7 +159,7 @@ function Build(launcher, page)
     LayoutHelpers.AtCenterIn(intro, body)
     Theme.Brackets(intro, C.accent, true)
     view.intro = intro
-    local introHead = Theme.Title(intro, 'FAF chat', 18)
+    local introHead = Theme.Title(intro, T('FAF chat'), 18)
     LayoutHelpers.AtHorizontalCenterIn(introHead, intro)
     LayoutHelpers.AtTopIn(introHead, intro, 26)
     view.introText = Theme.Paragraph(intro, 13, C.muted)
@@ -164,7 +167,7 @@ function Build(launcher, page)
     view.introText.Left:Set(function() return intro.Left() + Scale(30) end)
     view.introText.Right:Set(function() return intro.Right() - Scale(30) end)
     view.introText.Top:Set(function() return intro.Top() + Scale(70) end)
-    view.startButton = Theme.Button(intro, 'Join the chat', function() view:Start() end, 'primary',
+    view.startButton = Theme.Button(intro, T('Join the chat'), function() view:Start() end, 'primary',
         { width = 220, icon = 'chat' })
     LayoutHelpers.AtHorizontalCenterIn(view.startButton, intro)
     LayoutHelpers.AtBottomIn(view.startButton, intro, 26)
@@ -177,7 +180,7 @@ function Build(launcher, page)
             Prefs.SetToCurrentProfile(kAutoStart, true)
             self.notice = nil
         else
-            self.notice = 'The chat didn\'t start: ' .. tostring(why) .. '.'
+            self.notice = T("The chat didn't start: %s.", tostring(why))
         end
         self:Refresh()
     end
@@ -241,7 +244,7 @@ function Build(launcher, page)
         local lastHistory = nil
         for _, line in self.lines[self.channel] or {} do
             if lastHistory and not line.history then
-                table.insert(blocks, { style = 'chatEvent', text = '- earlier lines above -' })
+                table.insert(blocks, { style = 'chatEvent', text = T('- earlier lines above -') })
             end
             lastHistory = line.history
             local clock = Clock(line.time)
@@ -257,19 +260,19 @@ function Build(launcher, page)
             end
         end
         if table.getn(blocks) == 0 then
-            table.insert(blocks, { style = 'chatEvent', text = 'No lines yet.' })
+            table.insert(blocks, { style = 'chatEvent', text = T('No lines yet.') })
         end
         return blocks
     end
 
     function view:Refresh()
         if not Available() then
-            Theme.SetText(self.subtitle, 'This build has no chat.')
+            Theme.SetText(self.subtitle, T('This build has no chat.'))
             return
         end
         local status = FafChat_Status()
         local online = launcher.lastStatus or {}
-        local server = online.server == 'test' and 'FAF test server\'s chat' or 'FAF\'s chat'
+        local server = online.server == 'test' and T("FAF test server's chat") or T("FAF's chat")
         local joined = status.state == 'joined'
         if online.signIn ~= 'signedin' then
             self.autoTried = nil -- signed out (#596): the next account's sign-in joins the chat by itself again
@@ -280,7 +283,7 @@ function Build(launcher, page)
             FafChat_Start()
             status = FafChat_Status()
         end
-        Theme.SetText(self.subtitle, joined and (server .. ' as ' .. status.nick) or server)
+        Theme.SetText(self.subtitle, joined and T('%s as %s', server, status.nick) or server)
         for _, control in { self.channelList, self.joinField, self.userList, self.middle, self.input, self.sendButton } do
             Theme.SetVisible(control, joined)
         end
@@ -288,14 +291,14 @@ function Build(launcher, page)
         if not joined then
             local text
             if online.signIn ~= 'signedin' then
-                text = 'Sign in to FAF on the Multiplayer page first; the chat signs in with the same account.'
+                text = T('Sign in to FAF on the Multiplayer page first; the chat signs in with the same account.')
             elseif status.state == 'connecting' then
-                text = 'Signing in to ' .. server .. '...'
+                text = T('Signing in to %s...', server)
             elseif status.state == 'failed' then
-                text = 'The chat failed: ' .. tostring(status.message) .. '. Join the chat tries again.'
+                text = T('The chat failed: %s. Join the chat tries again.', tostring(status.message))
             else
-                text = 'Talk with other players in ' .. server .. '. Joining signs you in under your FAF name and ' ..
-                    'joins #aeolus, FAF\'s main channel; other channels are one name away.'
+                text = T('Talk with other players in %s. Joining signs you in under your FAF name and joins ' ..
+                    "#aeolus, FAF's main channel; other channels are one name away.", server)
             end
             if self.notice then
                 text = text .. '  ' .. self.notice

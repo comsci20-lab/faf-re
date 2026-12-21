@@ -38,6 +38,8 @@ namespace fa
 
     void lock();
     void unlock();
+    /** Takes the lock when it is free and says so; never waits. Added in our engine implementation. */
+    [[nodiscard]] bool try_lock();
 
     /** Before a condition wait: on Windows the lock is released here; on POSIX pthread_cond_wait releases it. */
     void begin_wait(cv_state& state);
@@ -53,7 +55,7 @@ namespace fa
 
   private:
 #if SCFA_PLATFORM_WINDOWS
-    void* mCriticalSection;    // CRITICAL_SECTION*, boost's m_mutex
+    void* mCriticalSection;                     // CRITICAL_SECTION*, boost's m_mutex
     [[maybe_unused]] bool mUsesCriticalSection; // boost's m_critical_section, always true in its Win32 build
 #else
     pthread_mutex_t mMutex;
@@ -99,7 +101,7 @@ namespace fa
 
   private:
 #if SCFA_PLATFORM_WINDOWS
-    void* mCriticalSection;    // CRITICAL_SECTION*, boost's m_mutex
+    void* mCriticalSection;                     // CRITICAL_SECTION*, boost's m_mutex
     [[maybe_unused]] bool mUsesCriticalSection; // boost's m_critical_section
 #else
     pthread_mutex_t mMutex;

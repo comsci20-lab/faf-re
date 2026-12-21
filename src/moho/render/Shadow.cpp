@@ -630,6 +630,7 @@ namespace moho
   bool ren_ShadowVolumeCache = true;
   float ren_ShadowExtraMinY = 1.0f;
   float ren_ShadowExtraMaxY = 0.0f;
+  extern bool ren_Terrain;
   extern bool ren_TerrainSurface; // WRenViewport.cpp: the height field's surface drawn
   namespace
   {
@@ -1025,6 +1026,36 @@ namespace moho
       }
       PublishCascades(vectors);
     }
+
+    // The height field the ray scene traces: none when the terrain isn't drawn (ren_Terrain off, or only its
+    // surface off).
+    const CHeightField* RaySceneHeightField()
+    {
+      IWldTerrainRes* const terrainRes = REN_GetTerrainRes();
+      if (!ren_Terrain || !ren_TerrainSurface || terrainRes == nullptr || terrainRes->mMap == nullptr) {
+        return nullptr;
+      }
+      return terrainRes->mMap->mHeightField.get();
+    }
+
+    // Added in our engine implementation: a frame without a shadow map (shadows off, or zoomed out past them) builds
+    // the ray scene from the view's own batch, so ray water, ambient occlusion and bounce light don't need shadows.
+    void SubmitRaysWithoutShadowMap(
+      const GeomCamera3& viewCamera
+    )
+    {
+      RayScene& scene = RayScene::Instance();
+      if (!scene.Active()) {
+        RayScene::PublishOff();
+        return;
+      }
+      MeshRenderer* const meshRenderer = MeshRenderer::GetInstance();
+      // A copy: clutter is batched only for the camera it was laid out for (the view's, jittered under TAA), so it
+      // stays out of this scene as it stays out of the shadow pass's, whether TAA is on or not.
+      const GeomCamera3 camera = viewCamera;
+      meshRenderer->Batch(REN_GetGameTick(), REN_GetSimDeltaSeconds(), camera, camera.viewport.r[1]);
+      (void)scene.Submit(*meshRenderer, meshRenderer->meshes, RaySceneHeightField());
+    }
   } // namespace
 
   /**
@@ -1037,7 +1068,7 @@ namespace moho
   )
   {
     if (mShadowFidelity == 0) {
-      RayScene::PublishOff();
+      SubmitRaysWithoutShadowMap(viewCamera);
       return;
     }
 
@@ -1046,7 +1077,7 @@ namespace moho
 
     sGroundCasts = false;
     if (!mShadowCameraValid) {
-      RayScene::PublishOff();
+      SubmitRaysWithoutShadowMap(viewCamera);
       // Nothing to draw - just leave the targets bound and cleared.
       device->SetRenderTarget1(mShadowMap.get(), mDepthStencil.get(), true, -1, 1.0f, 0);
       if (mShadowBlurEnabled) {
@@ -1091,34 +1122,20 @@ namespace moho
     MeshRenderer* const meshRenderer = MeshRenderer::GetInstance();
     gShadowCasterRegion = ren_ShadowCasterCull ? sCasterRegion : ShadowCasterRegion{};
 
-    // Added in our engine implementation (ren_RayTracedShadows): with rays, the ground and opaque meshes
-    // shadow by ray from the scene built off the whole-view batch (RayScene.h); the map draws only
-    // alpha-tested meshes.
-    bool rays = RayScene::Instance().Active();
-    IWldTerrainRes* const rayTerrainRes = rays ? REN_GetTerrainRes() : nullptr;
-    const CHeightField* const rayHeightField =
-      (rayTerrainRes != nullptr && rayTerrainRes->mMap != nullptr) ? rayTerrainRes->mMap->mHeightField.get() : nullptr;
+    // Added in our engine implementation: the ray-traced scene that the water reflections, ray-traced ambient
+    // occlusion and bounce light read is built from the whole-view batch (RayScene.h). Sun shadows always come from
+    // this map.
+    const bool rays = RayScene::Instance().Active();
+    const CHeightField* const rayHeightField = rays ? RaySceneHeightField() : nullptr;
     if (!rays) {
       RayScene::PublishOff();
     }
-    // Rays can drop out here (the device couldn't build the scene), or leave the ground uncovered (a tile still
-    // being built, or one whose geometry failed): then this tile draws its terrain depth after all, and so do the
-    // rest.
     // Added in our engine implementation: a height field whose surface isn't drawn (the editor's mesh terrain
-    // shown alone) casts nothing either; its depth would shadow the ground drawn as models over it.
-    bool terrainInMap = !rays && ren_TerrainSurface;
-    const auto submitRays = [&](const GeomCamera3& tileCamera) {
+    // shown alone) casts nothing; its depth would shadow the ground drawn as models over it.
+    const bool terrainInMap = ren_TerrainSurface;
+    const auto submitRays = [&]() {
       if (rays) {
-        // The map's sun direction points towards the sun (PrepareLightCamera's light travels along its negative).
-        const moho::math::Vector3f sun = rayTerrainRes->GetSunDirection();
-        const float sunDirection[3] = {sun.X(), sun.Y(), sun.Z()};
-        rays = RayScene::Instance().Submit(
-          *meshRenderer, meshRenderer->meshes, rayHeightField, mCamera, viewCamera, sunDirection
-        );
-        if (!terrainInMap && ren_TerrainSurface && (!rays || !RayScene::Instance().TerrainTraced())) {
-          terrain->DrawTerrainDepth(tileCamera);
-          terrainInMap = true;
-        }
+        (void)RayScene::Instance().Submit(*meshRenderer, meshRenderer->meshes, rayHeightField);
       }
     };
     if (IsCascadeAtlas(*this)) {
@@ -1151,7 +1168,7 @@ namespace moho
           }
         }
         if (tile == 0) {
-          submitRays(camera);
+          submitRays();
         }
         meshRenderer->RenderDepth(camera, meshRenderer->meshes);
       }
@@ -1163,18 +1180,13 @@ namespace moho
       }
 
       meshRenderer->Batch(REN_GetGameTick(), REN_GetSimDeltaSeconds(), mCamera, viewCamera.viewport.r[1]);
-      submitRays(mCamera);
+      submitRays();
       meshRenderer->RenderDepth(mCamera, meshRenderer->meshes);
     }
     gShadowCasterRegion.active = false;
     sGroundCasts = terrainInMap && shadowfilter::Active();
 
     restoreViewport();
-    // Added in our engine implementation (ren_RayTracedShadows): only the shadow pass leaves the
-    // traced meshes out.
-    gMeshDepthSkipsTraced = false;
-    gMeshDepthSkipsAlpha = false;
-
     const auto dumpShadowTargets = [&](const bool includeBlur) {
 #if SCFA_PLATFORM_WINDOWS
       static bool sDumped = false;
@@ -1294,7 +1306,7 @@ namespace moho
   )
   {
     if (!ren_Shadows) {
-      RayScene::PublishOff();
+      SubmitRaysWithoutShadowMap(viewCamera);
       return;
     }
 

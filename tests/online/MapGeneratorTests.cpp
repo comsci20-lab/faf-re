@@ -6,7 +6,9 @@
 
 #include <gtest/gtest.h>
 
+#include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -28,6 +30,88 @@ TEST(
   EXPECT_EQ(map->version, "1.21.2");
   EXPECT_EQ(map->major, 1);
   EXPECT_TRUE(moho::mapgen::SupportedGenerator(*map));
+}
+
+TEST(
+  MapGenerator,
+  AndroidOnlyRunsPinnedReleases
+)
+{
+  const auto map = ParseGeneratedMapName("neroxis_map_generator_1.21.2_eqftqklw5nkmw_ayeq"); // replay 28295617
+  ASSERT_TRUE(map);
+  EXPECT_EQ(
+    moho::mapgen::AndroidGeneratorSha256(map->version),
+    "5b8870f36667ba7676f398dfcda29fcf9f532add6f77f8783a73bb67ca68ac03"
+  );
+  EXPECT_EQ(moho::mapgen::AndroidGeneratorSha256("1.23.0").size(), 64u);
+  EXPECT_TRUE(moho::mapgen::AndroidGeneratorSha256("1.21.200").empty());
+  EXPECT_TRUE(moho::mapgen::AndroidGeneratorSha256("").empty());
+}
+
+TEST(
+  MapGenerator,
+  ScenarioAloneOrEmptyTerrainIsNotACompletedMap
+)
+{
+  namespace fs = std::filesystem;
+  const std::string name = "neroxis_map_generator_1.21.2_eqftqklw5nkmw_ayeq";
+  const auto maps = fs::temp_directory_path() /
+    ("scfa-mapgen-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+  ASSERT_TRUE(fs::create_directories(maps / name));
+  const auto file = [&](const char* suffix) {
+    return maps / name / (name + suffix);
+  };
+  std::ofstream(file("_scenario.lua")) << "scenario";
+  EXPECT_FALSE(moho::mapgen::HasGeneratedMap(maps, name));
+  std::ofstream(file("_save.lua")) << "save";
+  std::ofstream(file("_script.lua")) << "script";
+  std::ofstream(file(".scmap")) << "";
+  EXPECT_FALSE(moho::mapgen::HasGeneratedMap(maps, name));
+  std::ofstream(file(".scmap")) << "terrain";
+  EXPECT_TRUE(moho::mapgen::HasGeneratedMap(maps, name));
+  fs::remove(file("_save.lua"));
+  EXPECT_FALSE(moho::mapgen::HasGeneratedMap(maps, name));
+  fs::remove_all(maps);
+}
+
+TEST(
+  MapGenerator,
+  FailedJobsLeaveTheMapUntouchedAndTheNextTryCanInstallIt
+)
+{
+  namespace fs = std::filesystem;
+  using moho::mapgen::InstallGeneratedMap;
+  const std::string name = "neroxis_map_generator_1.21.2_eqftqklw5nkmw_ayeq";
+  const auto maps = fs::temp_directory_path() /
+    ("scfa-install-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+  ASSERT_TRUE(fs::create_directories(maps / name));
+  std::ofstream(maps / name / "previous") << "keep";
+  // A run Android killed leaves its work folder, which DiskFindFiles('/maps', ...) would list as another map.
+  ASSERT_TRUE(fs::create_directories(maps / ".scfa-map-1" / name));
+  std::ofstream(maps / ".scfa-map-1" / name / (name + "_scenario.lua")) << "killed";
+  const auto incomplete = [&](const fs::path& work) -> std::expected<void, std::string> {
+    fs::create_directory(work / name);
+    std::ofstream(work / name / (name + "_scenario.lua")) << "partial";
+    return {};
+  };
+  EXPECT_FALSE(InstallGeneratedMap(maps, "../bad", incomplete));
+  EXPECT_FALSE(InstallGeneratedMap(maps, name, incomplete));
+  EXPECT_TRUE(fs::exists(maps / name / "previous"));
+  EXPECT_FALSE(fs::exists(maps / ".scfa-map-1"));
+  EXPECT_EQ(std::distance(fs::directory_iterator(maps), fs::directory_iterator()), 1);
+  const auto installed = InstallGeneratedMap(maps, name, [&](const fs::path& work) -> std::expected<void, std::string> {
+    fs::create_directory(work / name);
+    for (const char* suffix : moho::mapgen::kMapFiles) {
+      std::ofstream(work / name / (name + suffix)) << "complete";
+    }
+    return {};
+  });
+  EXPECT_TRUE(installed);
+  EXPECT_TRUE(moho::mapgen::HasGeneratedMap(maps, name));
+  EXPECT_FALSE(fs::exists(maps / name / "previous"));
+  // The incomplete copy it replaced would also be listed as a map, so none is kept.
+  EXPECT_EQ(std::distance(fs::directory_iterator(maps), fs::directory_iterator()), 1);
+  fs::remove_all(maps);
 }
 
 TEST(

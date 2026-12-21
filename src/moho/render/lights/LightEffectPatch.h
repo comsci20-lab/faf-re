@@ -29,6 +29,8 @@ namespace moho::lights
   {
     bool patched = false;
     int techniques = 0;     // techniques that got the light pass
+    int litInside = 0;      // terrain composites that light through CalculateLighting: it carries the light, no pass
+    int litOver = 0;        // terrain light passes that draw the composite again with the light over it
     int factionPasses = 0;  // of them, light passes that shade a faction's own material (DynLightsFactionPS, #512)
     bool sunShadow = false; // the sun shadow term of the effect also takes the terrain's shadow from the light field
     int sunShadowSites = 0; // how many shadow reads were wrapped
@@ -39,7 +41,8 @@ namespace moho::lights
   // paints what the terrain pass finds: red = the light parameters arrived, green = the grid cell has a light.
   EffectPatchResult PatchMeshEffect(std::string& source, int flood = 0);
   // `sunReads` = false leaves the PBR shaders' shadow reads alone (each such read samples the light field: on a shader
-  // model with 16 samplers a technique that already uses 15 cannot take it).
+  // model with 16 samplers a technique that already uses 15 cannot take it), and gives every composite that does not
+  // light through CalculateLighting the pass that multiplies the lit ground by (1 + light) instead of drawing it again.
   EffectPatchResult PatchTerrainEffect(std::string& source, int flood = 0, bool sunReads = true);
 
   // water2.fx: the light field as light of the water surface (glints, scatter); declares the field variables

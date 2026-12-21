@@ -14,11 +14,13 @@ namespace scfa::netlink
   // Counts read from the game protocol's 15-byte header (SNetPacketHeader:
   // type +0, serial +5, sequence +9). Every packet a connection sends, resends
   // included, takes the next serial; a resent DATA packet keeps its sequence.
+  // A copy (net_DuplicateGapMs) keeps both, so its serial is behind the newest.
   struct GameCounters
   {
     // From the game, toward the peer.
     std::uint64_t sent = 0;
-    std::uint64_t dataResends = 0; // DATA with a sequence number sent before
+    std::uint64_t dataResends = 0; // DATA with a sequence number sent before, under a new serial
+    std::uint64_t dataCopies = 0;  // DATA sent again under its first serial
     // From the peer, toward the game.
     std::uint64_t received = 0;
     std::uint64_t lost = 0;    // serial numbers not seen (yet)
@@ -34,6 +36,8 @@ namespace scfa::netlink
   private:
     bool mHaveSeq = false;
     std::uint16_t mTopSeq = 0;
+    bool mHaveSentSerial = false;
+    std::uint16_t mTopSentSerial = 0;
     bool mHaveSerial = false;
     std::uint16_t mTopSerial = 0;
     std::uint64_t mSeenMask = 0; // bit i: serial mTopSerial - i seen

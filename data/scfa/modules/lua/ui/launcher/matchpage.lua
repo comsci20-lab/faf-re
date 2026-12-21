@@ -7,7 +7,12 @@ local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local Group = import('/lua/maui/group.lua').Group
 local Prefs = import('/lua/user/prefs.lua')
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
+local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
+local T = Lang.T
+local N = Lang.N
+local Mark = Lang.Mark
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
+local UI = import('/scfa/modules/lua/ui/core/ui.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
 
@@ -19,34 +24,35 @@ local kCard = {
     width = 380, height = 196, gap = 16, left = 20,
     name = 20, nameTop = 18, kind = 12, kindTop = 52,
     figure = 26, figureTop = 80, caption = 10, captionTop = 116, columns = { 20, 140, 260 },
-    captions = { 'SEARCHING', 'NEXT ROUND', 'YOUR RATING' },
+    captions = { Mark('Searching'), Mark('Next round'), Mark('Your rating') },
 }
 --- In a low window (a phone's) two rows of three fit, each as wide as the page leaves it.
 local kLowCard = {
     perRow = 3, height = 88, gap = 8, left = 12,
     name = 15, nameTop = 8, kind = 11, kindTop = 28,
     figure = 15, figureTop = 48, caption = 9, captionTop = 67, columns = { 12, 72, 130 },
-    captions = { 'SEARCHING', 'ROUND IN', 'RATING' },
+    captions = { Mark('Searching'), Mark('Round in'), Mark('Rating') },
 }
 
 --- A queue's name for people, the rating type FAF keeps for it, what it is and, where a small card would cut that,
 --- what tells it from the others.
 local kQueues = {
-    ladder1v1 = { '1v1', 'ladder_1v1', 'Ranked one against one' },
-    tmm2v2 = { '2v2', 'tmm_2v2', 'Team matchmaking, two against two' },
-    ladder2v2 = { '2v2', 'tmm_2v2', 'Team matchmaking, two against two' },
-    tmm4v4_full_share = { '4v4 full share', 'tmm_4v4_full_share', 'Four against four; a defeated player\'s army goes to their team',
-        'A defeated player\'s army goes to their team' },
-    tmm4v4_share_until_death = { '4v4', 'tmm_4v4_share_until_death', 'Four against four; armies are shared until death',
-        'Armies are shared until death' },
+    ladder1v1 = { '1v1', 'ladder_1v1', Mark('Ranked one against one') },
+    tmm2v2 = { '2v2', 'tmm_2v2', Mark('Team matchmaking, two against two') },
+    ladder2v2 = { '2v2', 'tmm_2v2', Mark('Team matchmaking, two against two') },
+    tmm4v4_full_share = { Mark('4v4 full share'), 'tmm_4v4_full_share',
+        Mark("Four against four; a defeated player's army goes to their team"),
+        Mark("A defeated player's army goes to their team") },
+    tmm4v4_share_until_death = { '4v4', 'tmm_4v4_share_until_death', Mark('Four against four; armies are shared until death'),
+        Mark('Armies are shared until death') },
 }
 local function QueueInfo(name)
     local known = kQueues[name]
     if known then
-        return known[1], known[2], known[3], known[4] or known[3]
+        return T(known[1]), known[2], T(known[3]), T(known[4] or known[3])
     end
     local text = string.gsub(string.gsub(name, '^tmm', ''), '_', ' ')
-    return text, name, 'FAF matchmaker queue', 'FAF matchmaker queue'
+    return text, name, T('FAF matchmaker queue'), T('FAF matchmaker queue')
 end
 
 --- The maps of each queue's pool this session, by queue name: {state = 'asking', 'downloading', 'done' or 'failed',
@@ -144,7 +150,7 @@ function FetchPool(name, onDone)
             include = 'mapVersion', ['page[size]'] = '1000' })
         local answer = id and WaitJob(id)
         if not answer or answer.state ~= 'done' or type(answer.data) ~= 'table' then
-            pool.why = tostring(why or (answer and answer.message) or 'no answer')
+            pool.why = tostring(why or (answer and answer.message) or T('no answer'))
             WARN('LAUNCHER: the maps of the queue ' .. name .. ' couldn\'t be listed: ' .. pool.why)
             Finish('failed')
             return
@@ -212,13 +218,13 @@ function PoolNote(name)
     if not pool then
         return nil
     elseif pool.state == 'asking' then
-        return 'Looking up its maps'
+        return T('Looking up its maps')
     elseif pool.state == 'downloading' and pool.total > 0 then
-        return string.format('Downloading its maps: %d of %d', pool.done, pool.total)
+        return T('Downloading its maps: %d of %d', pool.done, pool.total)
     elseif pool.state == 'done' and pool.failed > 0 then
-        return pool.failed .. ' of its maps didn\'t download; a match on one gets it before the game starts'
+        return T("%d of its maps didn't download; a match on one gets it before the game starts", pool.failed)
     elseif pool.state == 'failed' then
-        return 'Its maps couldn\'t be listed (' .. tostring(pool.why) .. '); a match gets its map before the game starts'
+        return T("Its maps couldn't be listed (%s); a match gets its map before the game starts", tostring(pool.why))
     end
     return nil
 end
@@ -235,17 +241,17 @@ function Build(launcher, page)
 
     local top = page.Top
     if not low then
-        local title = Theme.Title(page, 'Matchmaking', 24)
+        local title = Theme.Title(page, T('Matchmaking'), 24)
         LayoutHelpers.AtLeftTopIn(title, page, 0, 0)
         local subtitle = Theme.Text(page,
-            'FAF pairs you with players of your rating; a queue makes matches when its round ends.', 13, C.subtle)
+            T('FAF pairs you with players of your rating; a queue makes matches when its round ends.'), 13, C.subtle)
         subtitle.Left:Set(function() return title.Right() + Scale(24) end)
         subtitle.Bottom:Set(function() return title.Bottom() - Scale(3) end)
         top = function() return title.Bottom() + Scale(26) end
     end
 
     -- The factions the matchmaker may give: at least one, kept in the profile.
-    local factionsCaption = Theme.Caption(page, 'Factions you play')
+    local factionsCaption = Theme.Caption(page, T('Factions you play'))
     LayoutHelpers.AtLeftIn(factionsCaption, page, 0)
     factionsCaption.Top:Set(top)
     view.factionChoices = {}
@@ -277,17 +283,17 @@ function Build(launcher, page)
         return math.max(view.factionChoices[4].Right() + Scale(low and 16 or 40), page.Right() - Scale(760))
     end)
     Theme.SizeFromEdges(view.party)
-    view.partyCaption = Theme.Text(view.party, 'YOUR PARTY', 10, C.accent, true)
+    view.partyCaption = Theme.Text(view.party, Theme.Upper(T('Your party')), 10, C.accent, true)
     LayoutHelpers.AtLeftTopIn(view.partyCaption, view.party, 14, low and 3 or 8)
     view.partyHint = Theme.Cell(view.party, 12, C.subtle)
     view.partyHint.Left:Set(function() return view.partyCaption.Right() + Scale(12) end)
     view.partyHint.Right:Set(function() return view.party.Right() - Scale(14) end)
     LayoutHelpers.AtVerticalCenterIn(view.partyHint, view.partyCaption)
-    view.partyInvite = Theme.Button(view.party, 'Invite', function() view:PickFriend() end, 'secondary',
+    view.partyInvite = Theme.Button(view.party, T('Invite'), function() view:PickFriend() end, 'secondary',
         { icon = 'plus', width = 110, height = 30 })
-    view.partyLeave = Theme.Button(view.party, 'Leave', function()
+    view.partyLeave = Theme.Button(view.party, T('Leave'), function()
         local ok, why = FafOnline_PartyLeave()
-        view.notice = (not ok) and ('You are still in the party: ' .. tostring(why) .. '.') or nil
+        view.notice = (not ok) and T('You are still in the party: %s.', tostring(why)) or nil
         view:Refresh()
     end, 'ghost', { icon = 'logout', width = 100, height = 30 })
     view.partyLeave.Right:Set(function() return view.party.Right() - Scale(10) end)
@@ -299,9 +305,9 @@ function Build(launcher, page)
         { icon = 'plus', width = 34, height = 30 })
     view.partyInviteSmall.Bottom:Set(view.partyLeave.Bottom)
     -- An invite to another player's party: Accept or Decline.
-    view.acceptInvite = Theme.Button(view.party, 'Accept', function() view:AnswerInvite(true) end, 'primary',
+    view.acceptInvite = Theme.Button(view.party, T('Accept'), function() view:AnswerInvite(true) end, 'primary',
         { icon = 'check', width = 110, height = 30 })
-    view.declineInvite = Theme.Button(view.party, 'Decline', function() view:AnswerInvite(false) end, 'secondary',
+    view.declineInvite = Theme.Button(view.party, T('Decline'), function() view:AnswerInvite(false) end, 'secondary',
         { width = 100, height = 30 })
     view.acceptInvite.Right:Set(function() return view.declineInvite.Left() - Scale(8) end)
     view.acceptInvite.Bottom:Set(view.partyLeave.Bottom)
@@ -327,7 +333,7 @@ function Build(launcher, page)
         member.kick = Theme.Button(member, '', function()
             if member.id then
                 local ok, why = FafOnline_PartyKick(member.id)
-                view.notice = (not ok) and ('Not removed: ' .. tostring(why) .. '.') or nil
+                view.notice = (not ok) and T('Not removed: %s.', tostring(why)) or nil
                 view:Refresh()
             end
         end, 'ghost', { icon = 'close', width = 24, height = 24 })
@@ -351,7 +357,7 @@ function Build(launcher, page)
     LayoutHelpers.AtVerticalCenterIn(view.bannerDot, view.banner)
     view.loader = Theme.Loader(view.banner)
     LayoutHelpers.AtVerticalCenterIn(view.loader, view.banner)
-    view.stopAll = Theme.Button(view.banner, 'Stop searching', function() view:StopAll() end, 'danger',
+    view.stopAll = Theme.Button(view.banner, T('Stop searching'), function() view:StopAll() end, 'danger',
         low and { width = 120, height = 32 } or { width = 190 })
     LayoutHelpers.AtRightIn(view.stopAll, view.banner, low and 4 or 12)
     LayoutHelpers.AtVerticalCenterIn(view.stopAll, view.banner)
@@ -416,11 +422,11 @@ function Build(launcher, page)
         for i, part in { 'players', 'pop', 'rating' } do
             local figure = Theme.Text(card, '', m.figure, part == 'rating' and C.gold or C.text, true)
             LayoutHelpers.AtLeftTopIn(figure, card, m.columns[i], m.figureTop)
-            LayoutHelpers.AtLeftTopIn(Theme.Text(card, m.captions[i], m.caption, C.muted, true), card, m.columns[i],
+            LayoutHelpers.AtLeftTopIn(Theme.Text(card, Theme.Upper(T(m.captions[i])), m.caption, C.muted, true), card, m.columns[i],
                 m.captionTop)
             card[part] = figure
         end
-        card.button = Theme.Button(card, 'Search', function()
+        card.button = Theme.Button(card, T('Search'), function()
             if card.queue then
                 view:Toggle(card.queue)
             end
@@ -459,13 +465,13 @@ function Build(launcher, page)
             table.insert(now, key)
         end
         if table.getn(now) == 0 then
-            self.notice = 'Pick a faction at least.'
+            self.notice = T('Pick a faction at least.')
             self:Refresh()
             return
         end
         Prefs.SetToCurrentProfile(kFactionsPref, now)
         local ok, why = FafOnline_SetFactions(now)
-        self.notice = (not ok) and ('FAF kept your factions as they were: ' .. tostring(why) .. '.') or nil
+        self.notice = (not ok) and T('FAF kept your factions as they were: %s.', tostring(why)) or nil
         self:Refresh()
     end
 
@@ -515,7 +521,7 @@ function Build(launcher, page)
             -- The matchmaker gives one of the factions picked here.
             FafOnline_SetFactions(self:Factions())
         end
-        self.notice = (not ok) and ('The search didn\'t change: ' .. tostring(why) .. '.') or nil
+        self.notice = (not ok) and T("The search didn't change: %s.", tostring(why)) or nil
         self:Refresh()
     end
 
@@ -532,7 +538,7 @@ function Build(launcher, page)
         else
             ok, why = FafOnline_PartyDecline(invite.id)
         end
-        self.notice = (not ok) and ('The invite stands: ' .. tostring(why) .. '.') or nil
+        self.notice = (not ok) and T('The invite stands: %s.', tostring(why)) or nil
         self:Refresh()
     end
 
@@ -541,46 +547,44 @@ function Build(launcher, page)
         if self.picker then
             self.picker:Destroy()
         end
-        local cover = Widgets.Modal(launcher.root, 520, 460)
-        self.picker = cover
-        cover.Close = function()
-            cover:Destroy()
-            view.picker = nil
-        end
-        local panel = cover.panel
-        local heading = Theme.Title(panel, 'Invite a friend', 16, C.text)
-        LayoutHelpers.AtLeftTopIn(heading, panel, 24, 20)
-        local close = Theme.Button(panel, '', cover.Close, 'ghost', { icon = 'close', width = 40 })
-        LayoutHelpers.AtRightTopIn(close, panel, 12, 12)
-        local note = Theme.Text(panel, Theme.Clicks('Friends online now. A click sends the invite.'), 12, C.muted)
-        note.Left:Set(heading.Left)
-        note.Top:Set(function() return heading.Bottom() + Scale(8) end)
         local friends = {}
         for _, item in ((rawget(_G, 'FafOnline_Contacts') and FafOnline_Contacts() or {}).friends or {}) do
             if item.online and item.id then
-                table.insert(friends, { key = tostring(item.id), id = item.id, login = item.login or ('player ' .. item.id),
+                table.insert(friends, { key = tostring(item.id), id = item.id, login = item.login or T('player %s', item.id),
                     country = item.country, clan = item.clan })
             end
         end
-        local list = Widgets.VirtualList(panel, {
-            { 'Player', 1.0, function(item) return { login = item.login, country = item.country, clan = item.clan } end,
-                kind = 'player' },
-        }, function(item)
-            local ok, why = FafOnline_PartyInvite(item.id)
-            view.notice = ok and nil or ('Not invited: ' .. tostring(why) .. '.')
-            view.invited = ok and item.login or nil
-            cover.Close()
-            view:Refresh()
-        end)
-        list.Left:Set(heading.Left)
-        list.Right:Set(function() return panel.Right() - Scale(24) end)
-        list.Top:Set(function() return note.Bottom() + Scale(14) end)
-        list.Bottom:Set(function() return panel.Bottom() - Scale(20) end)
+        local cover
+        local function Close()
+            cover:Destroy()
+            view.picker = nil
+        end
+        local dialog
+        cover, dialog = UI.Dialog(launcher.root, { width = 520, height = 460, children = {
+            { 'title', id = 'heading', text = T('Invite a friend'), at = { left = 24, top = 20 } },
+            { 'button', kind = 'ghost', icon = 'close', width = 40, at = { right = 12, top = 12 }, onClick = Close },
+            { 'label', id = 'note', text = Theme.Clicks('Friends online now. A click sends the invite.'), style = 'muted',
+                size = 12, at = { alignLeft = 'heading', below = 'heading', gap = 8 } },
+            { 'custom', id = 'list', make = function(parent)
+                return Widgets.VirtualList(parent, {
+                    { Mark('Player'), 1.0, function(item) return { login = item.login, country = item.country, clan = item.clan } end,
+                        kind = 'player' },
+                }, function(item)
+                    local ok, why = FafOnline_PartyInvite(item.id)
+                    view.notice = ok and nil or T('Not invited: %s.', tostring(why))
+                    view.invited = ok and item.login or nil
+                    Close()
+                    view:Refresh()
+                end)
+            end, at = { alignLeft = 'heading', right = 24, below = 'note', gap = 14, bottom = 20 } },
+            { 'label', id = 'empty', text = T('None of your friends is online.'), size = 13, color = C.subtle,
+                at = { alignLeft = 'heading', below = 'note', gap = 60 } },
+        } })
+        self.picker = cover
+        cover.Close = Close
+        local list = dialog.nodes.list
         list:SetItems(friends)
-        local empty = Theme.Text(panel, 'None of your friends is online.', 13, C.subtle)
-        empty.Left:Set(heading.Left)
-        empty.Top:Set(function() return note.Bottom() + Scale(60) end)
-        Theme.SetVisible(empty, table.getn(friends) == 0)
+        Theme.SetVisible(dialog.nodes.empty, table.getn(friends) == 0)
         return list, friends
     end
 
@@ -596,15 +600,15 @@ function Build(launcher, page)
         local owner = party.owner or ''
         local hint
         if not signedIn then
-            hint = 'Connect to FAF to queue with friends.'
+            hint = T('Connect to FAF to queue with friends.')
         elseif invite and not inParty then
-            hint = (invite.login ~= '' and invite.login or ('player ' .. invite.id)) .. ' invites you to queue together.'
+            hint = T('%s invites you to queue together.', invite.login ~= '' and invite.login or T('player %s', invite.id))
         elseif inParty then
-            hint = party.mine and 'You lead: your search takes everyone.' or 'The leader starts the search for everyone.'
+            hint = party.mine and T('You lead: your search takes everyone.') or T('The leader starts the search for everyone.')
         elseif self.invited then
-            hint = 'Invited ' .. self.invited .. '; they join when they accept.'
+            hint = T('Invited %s; they join when they accept.', self.invited)
         else
-            hint = (party.note ~= '' and (party.note .. ' ') or '') .. 'Invite a friend to queue together.'
+            hint = (party.note ~= '' and (party.note .. ' ') or '') .. T('Invite a friend to queue together.')
         end
         Theme.SetText(self.partyHint, hint)
         for slot, member in self.members do
@@ -663,7 +667,7 @@ function Build(launcher, page)
 
     function view:Refresh()
         if not rawget(_G, 'FafOnline_Queues') then
-            self.empty:SetText('This build has no matchmaker.', C.subtle)
+            self.empty:SetText(T('This build has no matchmaker.'), C.subtle)
             return
         end
         local status = launcher.lastStatus or {}
@@ -686,24 +690,24 @@ function Build(launcher, page)
                 poolNote = poolNote or PoolNote(queue.name)
             end
         end
-        local text, color, busy = 'Pick a queue to search for a match.', C.subtle, false
+        local text, color, busy = T('Pick a queue to search for a match.'), C.subtle, false
         if launcher.hosted then
-            text, color = 'Leave the lobby before searching for a match.', C.warn
+            text, color = T('Leave the lobby before searching for a match.'), C.warn
         elseif status.lobby ~= 'signedin' then
-            text, color = 'Connect to FAF on Custom games first; the matchmaker is part of FAF\'s lobby.', C.warn
+            text, color = T("Connect to FAF on Custom games first; the matchmaker is part of FAF's lobby."), C.warn
         elseif status.match == 'preparing' and (status.matchMessage or '') ~= '' then
             -- The match found is getting ready here (its map downloaded or made first): how far it is.
             text, color, busy = status.matchMessage .. '...', C.good, true
         elseif info.state == 'found' then
-            text, color, busy = 'Match found in ' .. (QueueInfo(info.matched or '')) .. '. Starting the game...', C.good, true
+            text, color, busy = T('Match found in %s. Starting the game...', (QueueInfo(info.matched or ''))), C.good, true
         elseif info.state == 'cancelled' then
-            text, color = 'The match was cancelled (a player didn\'t answer). Search again when you\'re ready.', C.warn
+            text, color = T("The match was cancelled (a player didn't answer). Search again when you're ready."), C.warn
         elseif self.pendingSearch then
             -- The search starts once the queue's maps are here (Toggle, FetchPool).
-            text, color, busy = 'Getting the maps of ' .. (QueueInfo(self.pendingSearch)) .. ' before the search: ' ..
-                (PoolNote(self.pendingSearch) or 'starting') .. '. Press Cancel to not search.', C.accent, true
+            text, color, busy = T('Getting the maps of %s before the search: %s. Press Cancel to not search.',
+                (QueueInfo(self.pendingSearch)), PoolNote(self.pendingSearch) or T('starting')), C.accent, true
         elseif table.getn(searching) > 0 then
-            text, color, busy = 'Searching in ' .. table.concat(searching, ', ') .. '.' ..
+            text, color, busy = T('Searching in %s.', table.concat(searching, ', ')) ..
                 (poolNote and (' ' .. poolNote .. '.') or ''), C.accent, true
         elseif status.match == 'failed' and (status.matchMessage or '') ~= '' then
             -- The last match didn't start (its map couldn't be had, the game couldn't launch): why, until a new search.
@@ -716,7 +720,7 @@ function Build(launcher, page)
         if not self.notice and self.partyState and table.getn(self.partyState.members or {}) > 1 and
             not self.partyState.mine and table.getn(searching) == 0 and status.lobby == 'signedin' and
             info.state ~= 'found' then
-            text, color = 'In a party: the leader starts the search.', C.subtle
+            text, color = T('In a party: the leader starts the search.'), C.subtle
         end
         if low then
             self.bannerText:SetText(text, color)
@@ -739,15 +743,15 @@ function Build(launcher, page)
             card.queue = queue
             local name, ratingType, kind, short = QueueInfo(queue.name)
             Theme.SetText(card.name, name)
-            Theme.SetText(card.kind, low and short or (kind .. '  -  ' .. queue.teamSize .. ' vs ' .. queue.teamSize))
+            Theme.SetText(card.kind, low and short or (kind .. '  -  ' .. T('%d vs %d', queue.teamSize, queue.teamSize)))
             Theme.SetText(card.players, tostring(queue.players))
             Theme.SetText(card.pop, Clock(queue.popIn))
             local rating = me.ratings and me.ratings[ratingType]
             Theme.SetText(card.rating, rating and tostring(math.floor(rating.rating or 0)) or '-')
             card.edge:SetSolidColor(queue.searching and C.good or C.accent)
             card:SetColors(queue.searching and 'ff0f2a24' or 'ff0d1c27', queue.searching and C.good or C.line)
-            card.button:SetLabel(queue.searching and (low and 'Stop' or 'Stop searching') or
-                (self.pendingSearch == queue.name and 'Cancel' or 'Search'))
+            card.button:SetLabel(queue.searching and (low and T('Stop') or T('Stop searching')) or
+                (self.pendingSearch == queue.name and T('Cancel') or T('Search')))
             -- In a party only its leader searches (FAF's lobby refuses the others).
             local follower = self.partyState and table.getn(self.partyState.members or {}) > 1 and not self.partyState.mine
             card.button:SetEnabled(not launcher.hosted and status.lobby == 'signedin' and info.state ~= 'found' and not follower)
@@ -757,7 +761,8 @@ function Build(launcher, page)
             Theme.SetVisible(self.cards[i], false)
         end
         self.empty:SetText(table.getn(queues) == 0 and (status.lobby == 'signedin' and
-            'FAF\'s lobby hasn\'t listed its queues yet.' or 'The queues show once you are connected to FAF\'s lobby.') or '',
+            T("FAF's lobby hasn't listed its queues yet.") or T("The queues show once you are connected to FAF's lobby."))
+            or '',
             C.subtle)
         self.queues = queues
     end

@@ -22,6 +22,7 @@
 #include <cstring>
 #include <deque>
 #include <filesystem>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -352,6 +353,50 @@ namespace moho
     std::filesystem::path sPrepareScanFrom;
     std::filesystem::path sPrepareScanTo;
 
+    // The hidden process's moments file (headless/ReplayMoments.h): how far the background thread has read it, the
+    // start of a line not yet complete, the lines read but not yet taken (under `sCompressLock`), and those taken.
+    std::uint64_t sMomentsRead = 0;
+    std::string sMomentsPartial;
+    std::vector<std::string> sMomentsFound;
+    std::vector<std::string> sMomentLines;
+
+    /** On the background thread: the moments file's lines written since the last look. */
+    void ScanPreparedMoments(
+      const std::filesystem::path& from
+    )
+    {
+      // std::fopen shares the file with the hidden process, which still writes it (fopen_s would not)
+      std::FILE* const file = std::fopen((from / "moments.txt").string().c_str(), "rb");
+      if (file == nullptr) {
+        return;
+      }
+      std::vector<std::string> lines;
+      if (std::fseek(file, static_cast<long>(sMomentsRead), SEEK_SET) == 0) {
+        char buffer[16384];
+        for (std::size_t got = std::fread(buffer, 1u, sizeof(buffer), file); got != 0u;
+             got = std::fread(buffer, 1u, sizeof(buffer), file)) {
+          sMomentsRead += got;
+          for (std::size_t i = 0; i < got; ++i) {
+            if (buffer[i] == '\n') {
+              if (!sMomentsPartial.empty() && sMomentsPartial.front() != '#') {
+                lines.push_back(std::move(sMomentsPartial));
+              }
+              sMomentsPartial.clear();
+            } else if (buffer[i] != '\r') {
+              sMomentsPartial.push_back(buffer[i]);
+            }
+          }
+        }
+      }
+      std::fclose(file);
+      if (!lines.empty()) {
+        const std::lock_guard<std::mutex> lock(sCompressLock);
+        sMomentsFound.insert(
+          sMomentsFound.end(), std::make_move_iterator(lines.begin()), std::make_move_iterator(lines.end())
+        );
+      }
+    }
+
     void CompressOneKeyframe(
       const std::int32_t tick,
       const std::string& plainPath
@@ -466,6 +511,7 @@ namespace moho
           const std::filesystem::path to = sPrepareScanTo;
           lock.unlock();
           ScanPreparedKeyframes(from, to);
+          ScanPreparedMoments(from);
           lock.lock();
           continue;
         }
@@ -532,6 +578,9 @@ namespace moho
         sCompressThread = nullptr;
       }
       sCompressDone.clear();
+      sMomentsFound.clear();
+      sMomentsRead = 0;
+      sMomentsPartial.clear();
     }
 
     /**
@@ -732,10 +781,15 @@ namespace moho
     void TakePreparedKeyframes()
     {
       std::vector<SPreparedKeyframe> found;
+      std::vector<std::string> moments;
       {
         const std::lock_guard<std::mutex> lock(sCompressLock);
         found.swap(sPreparedFound);
+        moments.swap(sMomentsFound);
       }
+      sMomentLines.insert(
+        sMomentLines.end(), std::make_move_iterator(moments.begin()), std::make_move_iterator(moments.end())
+      );
       for (const SPreparedKeyframe& prepared : found) {
         const std::int32_t tick = prepared.tick;
         sPreparedTick = std::max(sPreparedTick, tick);
@@ -766,6 +820,7 @@ namespace moho
       StopKeyframePreparation();
       StopKeyframeCompression();
       sKeyframes.clear();
+      sMomentLines.clear();
       sKeyframeBytes = 0;
       sLastKeyframeTick = 0;
       sLastSaveSeconds = 0.0;
@@ -1043,6 +1098,23 @@ namespace moho
   std::int32_t REPLAY_TotalTicks()
   {
     return sTotalBeats;
+  }
+
+  const std::vector<std::string>& REPLAY_MomentLines()
+  {
+    return sMomentLines;
+  }
+
+  bool REPLAY_MomentsComing()
+  {
+#if !SCFA_PLATFORM_WINDOWS
+    if (sPreparePid > 0 && ::waitpid(sPreparePid, nullptr, WNOHANG) != 0) {
+      sPreparePid = 0; // reaped: its id is free for another process, which StopKeyframePreparation's kill would hit
+    }
+    return sPreparePid > 0;
+#else
+    return sPrepareProcess != nullptr && ::WaitForSingleObject(sPrepareProcess, 0u) == WAIT_TIMEOUT;
+#endif
   }
 
   std::vector<std::int32_t> REPLAY_KeyframeTicks()

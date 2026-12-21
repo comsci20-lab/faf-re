@@ -1,9 +1,10 @@
 -- Uploading a map or mod of the vault to FAF's vault (FafLibrary_Upload), over the launcher: what goes up and under
 -- whose name, a map's ranked flag, then the upload with its outcome (FAF's own words when it refuses).
 
-local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
+local T = import('/scfa/modules/lua/ui/launcher/lang.lua').T
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
+local UI = import('/scfa/modules/lua/ui/core/ui.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
 
@@ -15,67 +16,68 @@ function Open(launcher, subject)
         current.cover:Destroy()
         current = false
     end
-    local status = launcher.lastStatus or {}
     local canUpdate = subject.kind == 'mod' and subject.uid and rawget(_G, 'FafLibrary_PreviewModUpdate')
-    local cover = Widgets.Modal(launcher.root, 620, canUpdate and 380 or 320)
-    local panel = cover.panel
-    local view = { cover = cover, subject = subject }
+    local view = { subject = subject }
     current = view
-    cover.Close = function() view:Close() end
     local x = 26
-    local title = Theme.Title(panel, 'Upload to FAF\'s vault', 18, C.text)
-    LayoutHelpers.AtLeftTopIn(title, panel, x + (subject.icon and 36 or 0), 22)
+    local children = {
+        { 'title', id = 'title', text = T("Upload to FAF's vault"), size = 18,
+            at = { left = x + (subject.icon and 36 or 0), top = 22 } },
+    }
     if subject.icon then
-        local icon = Widgets.Thumbnail(panel, 28, function() return panel.Left() + Scale(x) end,
-            function() return panel.Top() + Scale(19) end)
-        icon:ShowPath(subject.icon)
+        table.insert(children, { 'custom', make = function(panel)
+            local icon = Widgets.Thumbnail(panel, 28, function() return panel.Left() + Scale(x) end,
+                function() return panel.Top() + Scale(19) end)
+            icon:ShowPath(subject.icon)
+        end })
     end
-    local text = Theme.Paragraph(panel, 13, C.muted)
-    text.Left:Set(title.Left)
-    text.Right:Set(function() return panel.Right() - Scale(x) end)
-    text.Top:Set(function() return title.Bottom() + Scale(14) end)
-    local function Describe(account)
-        local login = account.login and account.login ~= '' and account.login or 'your FAF account'
-        if view.plan then
-            local plan = view.plan
-            text:SetText(plan.name .. '  -  Version ' .. plan.published .. '  ->  ' .. plan.version ..
-                '\nFolder: ' .. subject.folder .. '  (local version ' .. subject.version .. ')' ..
-                '\nNew UID: ' .. plan.uid .. '\n\nFAF will publish this update under ' .. plan.uploader ..
-                '. Only the uploaded ZIP gets these changes. Your local mod stays unchanged.', C.muted)
-        elseif subject.kind == 'mod' then
-            text:SetText(tostring(subject.name or subject.folder) ..
-                (subject.version and ('  -  Version ' .. tostring(subject.version)) or '') ..
-                '\nFolder: ' .. subject.folder .. '\n\nFAF will publish this mod under ' .. login ..
-                ' if accepted. Check that the folder contains only files you want to share with everyone.', C.muted)
-        else
-            text:SetText('The map ' .. tostring(subject.name or subject.folder) .. ' (folder ' .. tostring(subject.folder) ..
-                ') goes up under your FAF name' .. (account.login and account.login ~= '' and (', ' .. account.login) or '') ..
-                ', for every FAF player to download. FAF checks it first and may refuse it, saying why.', C.muted)
-        end
-    end
-    Describe(status)
+    local name, folder = tostring(subject.name or subject.folder), tostring(subject.folder)
+    table.insert(children, { 'paragraph', id = 'text', style = 'muted',
+        at = { alignLeft = 'title', right = x, below = 'title', gap = 14 } })
     if subject.kind == 'map' then
-        view.ranked = Theme.Checkbox(panel, 'Ranked: games on it count for the ratings', function() end)
-        view.ranked.Left:Set(title.Left)
-        view.ranked.Top:Set(function() return text.Bottom() + Scale(14) end)
+        table.insert(children, { 'custom', id = 'ranked', make = function(panel)
+            return Theme.Checkbox(panel, T('Ranked: games on it count for the ratings'), function() end)
+        end, at = { alignLeft = 'title', below = 'text', gap = 14 } })
+    end
+    table.insert(children, { 'paragraph', id = 'status', size = 12, color = C.subtle, maxLines = canUpdate and 4 or 3,
+        at = { alignLeft = 'title', right = x, topFromBottom = canUpdate and 136 or 118 } })
+    table.insert(children, { 'button', id = 'upload', label = T('Upload'), kind = 'primary', icon = 'upload', width = 160,
+        at = { right = x, bottom = 18 }, onClick = function() view:Upload() end })
+    table.insert(children, { 'button', id = 'close', label = T('Cancel'), kind = 'secondary', width = 130,
+        at = { leftOf = 'upload', gap = 10, alignTop = 'upload' }, onClick = function() view:Close() end })
+    if canUpdate then
+        table.insert(children, { 'button', id = 'update', label = T('Upload New Version'), kind = 'secondary', width = 238,
+            at = { left = x, alignTop = 'upload' }, onClick = function() view:Preview() end })
+    end
+    local cover, dialog = UI.Dialog(launcher.root, { width = 620, height = canUpdate and 380 or 320, children = children })
+    view.cover = cover
+    cover.Close = function() view:Close() end
+    local n = dialog.nodes
+    view.ranked, view.status, view.upload, view.close, view.update = n.ranked, n.status, n.upload, n.close, n.update
+    if view.ranked then
         view.ranked:SetOn(true)
     end
-    view.status = Theme.Paragraph(panel, 12, C.subtle)
-    view.status.maxLines = canUpdate and 4 or 3
-    view.status.Left:Set(title.Left)
-    view.status.Right:Set(function() return panel.Right() - Scale(x) end)
-    view.status.Top:Set(function() return panel.Bottom() - Scale(canUpdate and 136 or 118) end)
-    view.upload = Theme.Button(panel, 'Upload', function() view:Upload() end, 'primary', { icon = 'upload', width = 168 })
-    LayoutHelpers.AtRightIn(view.upload, panel, x)
-    LayoutHelpers.AtBottomIn(view.upload, panel, 18)
-    view.close = Theme.Button(panel, 'Cancel', function() view:Close() end, 'secondary', { width = 130 })
-    view.close.Right:Set(function() return view.upload.Left() - Scale(10) end)
-    view.close.Top:Set(view.upload.Top)
-    if canUpdate then
-        view.update = Theme.Button(panel, 'Upload New Version', function() view:Preview() end, 'secondary', { width = 218 })
-        view.update.Left:Set(function() return panel.Left() + Scale(x) end)
-        view.update.Top:Set(view.upload.Top)
+
+    local function Describe(account)
+        local login = account.login and account.login ~= '' and account.login or ''
+        if view.plan then
+            local plan = view.plan
+            n.text:SetText(T('%s  -  Version %s  ->  %s\nFolder: %s  (local version %s)\nNew UID: %s\n\n' ..
+                'FAF will publish this update under %s. Only the uploaded ZIP gets these changes. ' ..
+                'Your local mod stays unchanged.', plan.name, plan.published, plan.version, folder, subject.version,
+                plan.uid, plan.uploader), C.muted)
+        elseif subject.kind == 'mod' then
+            local version = subject.version and T('  -  Version %s', subject.version) or ''
+            n.text:SetText(T('%s%s\nFolder: %s\n\nFAF will publish this mod under %s if accepted. ' ..
+                'Check that the folder contains only files you want to share with everyone.',
+                name, version, folder, login ~= '' and login or T('your FAF account')), C.muted)
+        else
+            n.text:SetText(T('The map %s (folder %s) goes up under your FAF name%s, for every FAF ' ..
+                'player to download. FAF checks it first and may refuse it, saying why.', name, folder,
+                login ~= '' and (', ' .. login) or ''), C.muted)
+        end
     end
+    Describe(launcher.lastStatus or {})
 
     function view:Preview()
         local account = launcher.lastStatus or {}
@@ -86,7 +88,8 @@ function Open(launcher, subject)
         else
             local id, why = FafLibrary_PreviewModUpdate({ uid = subject.uid, version = subject.version })
             self.job, self.checking = id, id
-            self.statusText = id and 'Checking the published mod and its latest version...' or tostring(why)
+            self.failed = not id
+            self.statusText = id and T('Checking the published mod and its latest version...') or T('Not ready: %s', tostring(why))
         end
         self:Paint()
     end
@@ -94,7 +97,8 @@ function Open(launcher, subject)
     function view:Upload()
         if self.job or self.done or (launcher.lastStatus or {}).lobby ~= 'signedin' then return end
         if not rawget(_G, 'FafLibrary_Upload') then
-            self.statusText = 'This build can\'t upload.'
+            self.statusText = T("This build can't upload.")
+            self.failed = true
         else
             local request = { kind = subject.kind, folder = subject.folder,
                 ranked = self.ranked and self.ranked.on or false }
@@ -104,12 +108,13 @@ function Open(launcher, subject)
                 request.publishedName, request.newUid, request.newVersion = self.plan.name, self.plan.uid, self.plan.version
             end
             local id, why = FafLibrary_Upload(request)
+            self.failed = not id
             if id then
                 self.job = id
-                self.statusText = 'Uploading...'
+                self.statusText = T('Uploading...')
                 LOG('LAUNCHER: uploading the ' .. subject.kind .. ' ' .. subject.folder)
             else
-                self.statusText = 'Not uploaded: ' .. tostring(why)
+                self.statusText = T('Not uploaded: %s', tostring(why))
             end
         end
         self:Paint()
@@ -132,24 +137,26 @@ function Open(launcher, subject)
             local account = launcher.lastStatus or {}
             local plan = state and state.state == 'done' and state.data
             if not plan then
-                self.statusText = 'Not ready: ' .. tostring(state and state.message or 'no answer')
+                self.statusText = T('Not ready: %s', tostring(state and state.message or T('no answer')))
             elseif account.lobby ~= 'signedin' or account.login ~= self.login or plan.uploader ~= account.login then
-                self.statusText = 'Not ready: sign in as the original uploader to update this mod.'
+                self.statusText = T('Not ready: sign in as the original uploader to update this mod.')
             else
                 self.plan = plan
-                self.statusText = 'Review the changes above, then confirm to publish.'
+                self.statusText = T('Review the changes above, then confirm to publish.')
             end
+            self.failed = not self.plan
             Describe(account)
         elseif state and state.state == 'working' then
             if state.total and state.total > 0 then
-                self.statusText = string.format('Uploading %.1f MB...', state.total / 1048576)
+                self.statusText = T('Uploading %.1f MB...', state.total / 1048576)
             end
         else
             self.job = nil
             self.done = state and state.state == 'done'
             local name = self.plan and (self.plan.name .. ' v' .. self.plan.version) or subject.name
-            self.statusText = self.done and ('Uploaded: FAF\'s vault has ' .. tostring(name or subject.folder) ..
-                ' now.') or ('Not uploaded: ' .. tostring(state and state.message or 'no answer'))
+            self.statusText = self.done and T("Uploaded: FAF's vault has %s now.", tostring(name or subject.folder))
+                or T('Not uploaded: %s', tostring(state and state.message or T('no answer')))
+            self.failed = not self.done
             LOG('LAUNCHER: upload of ' .. subject.folder .. ': ' .. self.statusText)
         end
         self:Paint()
@@ -159,18 +166,18 @@ function Open(launcher, subject)
         local account = launcher.lastStatus or {}
         self.lobby, self.login = account.lobby, account.login
         local signedIn = self.lobby == 'signedin'
-        local hint = self.update and 'Already published? Upload New Version checks the vault before you confirm.' or ''
-        self.status:SetText(self.statusText or (signedIn and hint or 'Connect to FAF to upload.'),
-            (self.statusText and string.find(self.statusText, '^Not ')) and C.bad or
+        local hint = self.update and T('Already published? Upload New Version checks the vault before you confirm.') or ''
+        self.status:SetText(self.statusText or (signedIn and hint or T('Connect to FAF to upload.')),
+            (self.statusText and self.failed) and C.bad or
             (self.done and C.good or C.subtle))
         local ready = signedIn and not self.job and not self.done
         self.upload:SetEnabled(ready and (not self.plan or self.plan.uploader == account.login))
         if self.update then
             self.update:SetEnabled(ready)
-            self.update:SetLabel(self.plan and 'Back' or 'Upload New Version')
-            self.upload:SetLabel(self.plan and 'Confirm' or 'Upload')
+            self.update:SetLabel(self.plan and T('Back') or T('Upload New Version'))
+            self.upload:SetLabel(self.plan and T('Confirm') or T('Upload'))
         end
-        self.close:SetLabel(self.done and 'Close' or 'Cancel')
+        self.close:SetLabel(self.done and T('Close') or T('Cancel'))
     end
 
     function view:Close()

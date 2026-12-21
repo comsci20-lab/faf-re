@@ -29,6 +29,9 @@ namespace scfa::remote::wire
     std::int32_t simRate = 0;            // the speed the client asks for
     float ping = 0.0f;                   // as the server measures it, milliseconds
     float quiet = 0.0f;                  // time since the client was last heard from
+    // Seconds the oldest view the server sent this client and hasn't had confirmed has waited (a link that stalls
+    // grows it by a second a second). Sent after every entry, where a client from before it stops reading.
+    float behind = 0.0f;
     bool connected = true;               // no ejection pending
     std::vector<std::uint8_t> ejectedBy; // the clients asking to eject this one
 

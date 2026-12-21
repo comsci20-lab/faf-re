@@ -15,8 +15,8 @@
 // amount and the water mask, so the program doesn't write it).
 //
 // With GTAO as the occlusion kernel (AmbientOcclusion.h) `KernelOff` skips the screen-space samples: the pass then adds
-// only the contact and terrain shadows (and the traced occlusion, while ray-traced shadows trace, in place of both
-// kernels).
+// only the contact and terrain shadows (and the traced occlusion, while the frame has a ray-traced scene, in place of
+// both kernels).
 //
 // Positions are rebuilt in world space from the camera's inverse view-projection.
 // The scene depth is the depth target bound when the dispatch runs
@@ -360,7 +360,7 @@ void AoCS(uint3 id : SV_DispatchThreadID)
     const float spin = frac(52.9829189 * frac(dot(float2(id.xy), float2(0.06711056, 0.00583715)))) * 6.2831853;
 #ifdef SCFA_RAY_QUERY
     if (RayParams.x > 0.0) {
-        // Traced: the sun's shadows are traced in the lit passes too, so no contact shadow or terrain bake here.
+        // Traced: occlusion by rays with the terrain bake; the screen-space contact shadow is the kernel's alone.
         AoTerms[index] = float2(lerp(1.0, TracedOcclusion(center, normal, spin, distance), fade) * terrain, distance);
         return;
     }

@@ -2201,6 +2201,8 @@ namespace moho
 
   extern bool ui_TransportPreOrders;
 
+  extern bool ui_QueueOverReclaim;
+
   extern bool ui_QueueReorder;
   extern bool ui_QueueTakeFirstKeepsRest;
 
@@ -2401,6 +2403,12 @@ namespace moho
     "ui_TransportPreOrders",
     "Enable cargo pre-orders and drop ghosts for units inside transports",
     &moho::ui_TransportPreOrders
+  );
+
+  TConVar<bool> gTConVar_ui_QueueOverReclaim(
+    "ui_QueueOverReclaim",
+    "Allow placing a building over a structure that one of your queued reclaim orders targets",
+    &moho::ui_QueueOverReclaim
   );
 
   TConVar<bool> gTConVar_ui_QueueReorder(

@@ -18,6 +18,20 @@ local Factions = import("/lua/factions.lua")
 local Prefs = import("/lua/user/prefs.lua")
 local EnhancementCommon = import("/lua/enhancementcommon.lua")
 local options = Prefs.GetFromCurrentProfile('options')
+
+-- The two options each update reads, taken from the preferences at most once a second: a read goes through the
+-- engine's preferences every time, and the options table is copied out whole.
+local optionsReadAt = nil
+local queueOnHoverOption = nil
+local abilitiesFormatOption = nil
+local function ReadUpdateOptions()
+    local now = GetSystemTimeSeconds()
+    if not optionsReadAt or now - optionsReadAt >= 1 or now < optionsReadAt then
+        optionsReadAt = now
+        queueOnHoverOption = Prefs.GetFieldFromCurrentProfile('options.gui_queue_on_hover_02')
+        abilitiesFormatOption = Prefs.GetOption('uvd_format')
+    end
+end
 local GetUnitRolloverInfo = import("/lua/keymap/selectedinfo.lua").GetUnitRolloverInfo
 local unitViewLayout = nil -- Holds the current layout, updated by SetLayout().
 local unitviewDetail = import("/lua/ui/game/unitviewdetail.lua")
@@ -741,9 +755,10 @@ function UpdateWindow(info)
 
         -- -- Build queue upon hovering of unit
 
-        local always = Prefs.GetFieldFromCurrentProfile('options').gui_queue_on_hover_02 == 'always'
+        ReadUpdateOptions()
+        local always = queueOnHoverOption == 'always'
         local isObserver = GameMain.OriginalFocusArmy == -1 or GetFocusArmy() == -1
-        local whenObserving = Prefs.GetFieldFromCurrentProfile('options').gui_queue_on_hover_02 == 'only-obs'
+        local whenObserving = queueOnHoverOption == 'only-obs'
 
         if always or (whenObserving and isObserver) then
             if (info.userUnit ~= nil) and EntityCategoryContains(UpdateWindowShowQueueOfUnit, info.userUnit) and
@@ -810,7 +825,8 @@ function UpdateWindow(info)
             SetShown(controls.actionText, false)
         end
 
-        local abilitiesFormat = Prefs.GetOption('uvd_format')
+        ReadUpdateOptions()
+        local abilitiesFormat = abilitiesFormatOption
         if abilitiesShownFor ~= info.blueprintId .. ':' .. tostring(abilitiesFormat) then
             abilitiesShownFor = info.blueprintId .. ':' .. tostring(abilitiesFormat)
             local lines = nil

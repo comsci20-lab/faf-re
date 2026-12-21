@@ -24,6 +24,7 @@ import os
 import statistics as st
 import sys
 
+import probe
 import simspeed as m
 
 MINUTE = 600  # beats in one game minute
@@ -154,8 +155,12 @@ def cross_cpu(series):
             res = [lr - model[unit_bin(u)] for lr, u in rows]
             minute_res.extend(abs(r) for r in res)
             replay_res.append(abs(st.mean(res)))
+        all_ratios = [lr for _, rows in replays for lr, _ in rows]
         out.append({
             "cpu_a": cpu_a, "cpu_b": cpu_b, "replays": len(replays), "minutes": len(minute_res),
+            "games_ratio_p50": math.exp(st.median(all_ratios)),
+            "games_ratio_p10": math.exp(m.quantile(all_ratios, 0.1)),
+            "games_ratio_p90": math.exp(m.quantile(all_ratios, 0.9)),
             "ratio_by_units": {str(2 ** k): round(math.exp(v), 4) for k, v in sorted(model.items())},
             "minute_residual_p50": math.expm1(m.quantile(minute_res, 0.5)) if minute_res else None,
             "minute_residual_p90": math.expm1(m.quantile(minute_res, 0.9)) if minute_res else None,
@@ -163,6 +168,36 @@ def cross_cpu(series):
             "replay_residual_p90": math.expm1(m.quantile(replay_res, 0.9)) if replay_res else None,
         })
     return out
+
+
+def probe_curves(paths):
+    """The probe runs shard.py --load-trace plays before its replays (<results>/probe/<n>.lt and .log, cpu.txt):
+    one merged curve per CPU model."""
+    runs = {}
+    for p in paths:
+        if not os.path.isdir(p):
+            continue
+        for cpu_file in sorted(glob.glob(os.path.join(p, "**", "probe", "cpu.txt"), recursive=True)):
+            with open(cpu_file, encoding="utf-8") as f:
+                cpu = f.read().strip()
+            for lt in sorted(glob.glob(os.path.join(os.path.dirname(cpu_file), "*.lt"))):
+                dispatch, load, gc, steps = probe.read_run(lt[:-3])
+                curve = probe.build_curve(dispatch, load, gc, steps, cpu) if steps else None
+                if curve and all(s["mean_ms"] is not None for s in curve["steps"]):
+                    runs.setdefault(cpu, []).append(curve)
+    return {cpu: probe.merge_curves(curves) for cpu, curves in runs.items()}
+
+
+def probe_ratio(a, b, units=None):
+    """D_a / D_b of two probe curves: at one step's units (6.4 stores the 5,000-unit step), or with units None the
+    geometric mean over every step."""
+    pairs = list(zip(a["steps"], b["steps"]))
+    if not pairs:
+        return None
+    if units is not None:  # the step nearest: a step logs the units it spawned, a few short of its target at times
+        pairs = [min(pairs, key=lambda p: abs(p[0]["logged_units"] - units))]
+    pairs = [(x["mean_ms"], y["mean_ms"]) for x, y in pairs]
+    return math.exp(st.mean(math.log(x / y) for x, y in pairs))
 
 
 def pct(v):
@@ -177,10 +212,20 @@ def cpu_counts(series):
     return counts
 
 
-def write(out_dir, rows, cross, cpus=None):
+def write(out_dir, rows, cross, cpus=None, probes=None):
+    probes = probes or {}
+    for c in cross:
+        a, b = probes.get(c["cpu_a"]), probes.get(c["cpu_b"])
+        if a and b:
+            c["probe_ratio_5000"] = probe_ratio(a, b, 5000)
+            c["probe_ratio_steps"] = probe_ratio(a, b)
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, "simspeed.json"), "w", encoding="utf-8") as f:
-        json.dump({"replays": rows, "cross_cpu": cross}, f, indent=1)
+        json.dump({"replays": rows, "cross_cpu": cross,
+                   "probe": {cpu: {"runs": c["runs"] if "runs" in c else 1,
+                                   "step_mean_ms": [s["mean_ms"] for s in c["steps"]],
+                                   "step_units": [s["logged_units"] for s in c["steps"]]}
+                             for cpu, c in probes.items()}}, f, indent=1)
     lines = ["# Sim-speed model check (issue #779)", ""]
     if rows:
         def summary(key):
@@ -213,7 +258,22 @@ def write(out_dir, rows, cross, cpus=None):
                   "- A minute's distance from the ratio of its unit bin: median %s, 90th percentile %s" % (
                       pct(c["minute_residual_p50"]), pct(c["minute_residual_p90"])),
                   "- A replay's mean distance: median %s, 90th percentile %s" % (
-                      pct(c["replay_residual_p50"]), pct(c["replay_residual_p90"])), ""]
+                      pct(c["replay_residual_p50"]), pct(c["replay_residual_p90"])),
+                  "- Games' ratio of regular dispatch, all minutes: median %.3f (10th to 90th percentile %.3f to %.3f)" % (
+                      c["games_ratio_p50"], c["games_ratio_p10"], c["games_ratio_p90"])]
+        if "probe_ratio_5000" in c:
+            lines.append("- Probe's ratio (section 9.3): %s at 5,000 units, %s over all steps" % (
+                "-" if c["probe_ratio_5000"] is None else "%.3f" % c["probe_ratio_5000"],
+                "-" if c["probe_ratio_steps"] is None else "%.3f" % c["probe_ratio_steps"]))
+        lines.append("")
+    if probes:
+        lines += ["## Probe per CPU (section 9.3)", "", "| CPU | runs | " + " | ".join(
+            "%d units ms" % s["logged_units"] for s in next(iter(probes.values()))["steps"]) + " |",
+                  "|" + "---|" * (2 + len(next(iter(probes.values()))["steps"]))]
+        for cpu, c in sorted(probes.items()):
+            lines.append("| %s | %d | %s |" % (cpu[:40], c.get("runs", 1), " | ".join(
+                "%.2f" % s["mean_ms"] for s in c["steps"])))
+        lines.append("")
     with open(os.path.join(out_dir, "simspeed.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
     return "\n".join(lines)
@@ -226,7 +286,7 @@ def main():
     args = parser.parse_args()
     series = collect(args.paths)
     rows = [r for r in (per_replay(s) for s in distinct(series)) if r]
-    text = write(args.out, rows, cross_cpu(series), cpu_counts(series))
+    text = write(args.out, rows, cross_cpu(series), cpu_counts(series), probe_curves(args.paths))
     print(text)
     return 0 if rows else 1
 

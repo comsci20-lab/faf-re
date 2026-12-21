@@ -16,6 +16,7 @@
 #include "moho/resource/ResourceManager.h"
 #include "moho/render/textures/SBatchTextureData.h"
 #include "moho/render/textures/SBatchTextureDataFactory.h"
+#include "moho/render/textures/UiTexturePrefetch.h"
 #include "moho/ui/UiArt.h"
 
 namespace moho
@@ -420,6 +421,8 @@ namespace moho
     }
     if (uiart::IsMemoryPath(normalizedPath)) {
       fileTexture->mVecSource = uiart::FindVecSource(normalizedPath);
+    } else {
+      ui_texture_prefetch::OnImageLoaded(normalizedPath); // Added in our engine implementation (ui_TexturePrefetch)
     }
     if (cachedIt != sTextureMap.end()) {
       cachedIt->second = fileTexture;

@@ -6,6 +6,10 @@
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local Group = import('/lua/maui/group.lua').Group
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
+local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
+local T = Lang.T
+local N = Lang.N
+local Mark = Lang.Mark
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
@@ -102,18 +106,18 @@ end
 function ChooseMod(launcher, installed)
     local cover = Widgets.Modal(launcher.root, 760, 490)
     local panel = cover.panel
-    local title = Theme.Title(panel, 'Submit mod', 18)
+    local title = Theme.Title(panel, T('Submit mod'), 18)
     LayoutHelpers.AtLeftTopIn(title, panel, 20, 16)
     local help = Theme.Paragraph(panel, 13, C.muted)
     help.Left:Set(title.Left)
     help.Right:Set(function() return panel.Right() - Scale(20) end)
     help.Top:Set(function() return title.Bottom() + Scale(8) end)
-    help:SetText('Choose a local mod. To add one, put its unzipped folder here with mod_info.lua at the top ' ..
-        'level, then restart the client.')
+    help:SetText(T('Choose a local mod. To add one, put its unzipped folder here with mod_info.lua at the top ' ..
+        'level, then restart the client.'))
     local path = FafLibrary_ModsFolder()
-    local copy = Theme.Button(panel, 'Copy path', function(button)
-        button:SetLabel(CopyToClipboard(path) and 'Copied' or 'Copy failed')
-    end, 'ghost', { icon = 'copy', width = 130, height = 28 })
+    local copy = Theme.Button(panel, T('Copy path'), function(button)
+        button:SetLabel(CopyToClipboard(path) and T('Copied') or T('Copy failed'))
+    end, 'ghost', { icon = 'copy', width = 162, height = 28 })
     copy.Right:Set(help.Right)
     copy.Top:Set(function() return help.Bottom() + Scale(4) end)
     local location = Theme.Cell(panel, 12, C.accent)
@@ -121,7 +125,7 @@ function ChooseMod(launcher, installed)
     location.Right:Set(function() return copy.Left() - Scale(8) end)
     LayoutHelpers.AtVerticalCenterIn(location, copy)
     Theme.SetText(location, path)
-    local search = Theme.TextField(panel, 320, 'Search name, author or folder', 'search', 80)
+    local search = Theme.TextField(panel, 320, T('Search name, author or folder'), 'search', 80)
     search.Left:Set(title.Left)
     search.Top:Set(function() return copy.Bottom() + Scale(10) end)
 
@@ -137,18 +141,18 @@ function ChooseMod(launcher, installed)
             icon = Widgets.ModIcon(item.mod),
         })
     end
-    local review = Theme.Button(panel, 'Review', Review, 'primary', { width = 140 })
+    local review = Theme.Button(panel, T('Review'), Review, 'primary', { width = 140 })
     review.Right:Set(help.Right)
     LayoutHelpers.AtBottomIn(review, panel, 16)
-    local cancel = Theme.Button(panel, 'Cancel', Close, 'secondary', { width = 110 })
+    local cancel = Theme.Button(panel, T('Cancel'), Close, 'secondary', { width = 110 })
     cancel.Right:Set(function() return review.Left() - Scale(10) end)
     cancel.Top:Set(review.Top)
     list = Widgets.VirtualList(panel, {
-        { 'Mod', 0.36, function(item) return item.name end,
+        { Mark('Mod'), 0.36, function(item) return item.name end,
             thumbnail = function(item) return Widgets.ModIcon(item.mod) end },
-        { 'Version', 0.13, function(item) return tostring(item.mod.version or '') end, C.muted },
-        { 'Author', 0.21, function(item) return item.mod.author or '' end, C.muted },
-        { 'Folder', 0.30, function(item) return item.folder end, C.subtle },
+        { Mark('Version'), 0.13, function(item) return tostring(item.mod.version or '') end, C.muted },
+        { Mark('Author'), 0.21, function(item) return item.mod.author or '' end, C.muted },
+        { Mark('Folder'), 0.30, function(item) return item.folder end, C.subtle },
     }, function(item, double)
         review:SetEnabled(true)
         if double then Review() end
@@ -167,7 +171,7 @@ function ChooseMod(launcher, installed)
         if list.ResetScroll then list:ResetScroll() else list.top = 1 end
         list:SetItems(items)
         Theme.SetText(empty, table.getn(items) == 0 and
-            (text == '' and 'No local mod folders found.' or 'No mods match your search.') or '')
+            (text == '' and T('No local mod folders found.') or T('No mods match your search.')) or '')
     end
     search:OnChange(Filter)
     Filter('')
@@ -282,14 +286,14 @@ function Build(launcher, page)
         status = '', statusColor = C.subtle }
     launcher.modsView = view
 
-    view.tabs = Widgets.Tabs(page, { { 'local', 'Installed' }, { 'vault', 'FAF vault' } }, function(key)
+    view.tabs = Widgets.Tabs(page, { { 'local', T('Installed') }, { 'vault', T('FAF vault') } }, function(key)
         view:SetTab(key)
     end)
-    local top = Widgets.Heading(page, 'Mods', view.tabs, launcher.vaultStrip)
+    local top = Widgets.Heading(page, T('Mods'), view.tabs, launcher.vaultStrip)
     local low = Theme.Low()
 
     -- Installed filters immediately. The vault sends its own type with Search.
-    view.search = Theme.TextField(page, low and 220 or 300, 'Search mods by name', 'search', 60)
+    view.search = Theme.TextField(page, low and 220 or 300, T('Search mods by name'), 'search', 60)
     LayoutHelpers.AtLeftIn(view.search, page, 0)
     view.search.Top:Set(top)
     view.search:OnChange(function()
@@ -306,7 +310,7 @@ function Build(launcher, page)
     end
     view.types = {}
     local lastType = view.search
-    for _, entry in { { '', 'All' }, { 'UI', 'UI' }, { 'SIM', 'SIM' } } do
+    for _, entry in { { '', T('All') }, { 'UI', T('UI') }, { 'SIM', T('Sim') } } do
         local value = entry[1]
         local choice = Theme.Choice(page, entry[2], low and 64 or 80, function()
             view.typeByTab[view.tab] = value
@@ -324,16 +328,16 @@ function Build(launcher, page)
         table.insert(view.types, choice)
         lastType = choice
     end
-    view.recommended = Theme.Checkbox(page, 'Recommended', function() end)
+    view.recommended = Theme.Checkbox(page, T('Recommended'), function() end)
     view.recommended.Left:Set(function() return lastType.Right() + Scale(18) end)
     view.recommended.Top:Set(view.search.Top)
-    view.searchButton = Theme.Button(page, 'Search', function()
+    view.searchButton = Theme.Button(page, T('Search'), function()
         view:SearchVault(1)
     end, 'secondary', { icon = 'search', width = 120 })
     view.searchButton.Left:Set(function() return view.recommended.Right() + Scale(18) end)
     view.searchButton.Top:Set(view.search.Top)
     if rawget(_G, 'FafLibrary_Upload') and rawget(_G, 'FafLibrary_ModsFolder') then
-        view.submit = Theme.Button(page, 'Submit mod', function()
+        view.submit = Theme.Button(page, T('Submit mod'), function()
             pcall(Mods().ClearCache)
             ChooseMod(launcher, view:Installed())
         end, 'secondary', { icon = 'upload', height = low and 30 or 34 })
@@ -372,22 +376,22 @@ function Build(launcher, page)
     end
     -- In a low window the list is narrower: who made a mod is in the details.
     local localColumns = {
-        { 'Name', low and 0.54 or 0.42, function(item) return item.name end, thumbnail = Picture },
-        { 'Type', low and 0.14 or 0.10, function(item) return item.ui_only and { 'UI', C.accent } or { 'Sim', C.gold } end,
+        { Mark('Name'), low and 0.54 or 0.42, function(item) return item.name end, thumbnail = Picture },
+        { Mark('Type'), low and 0.14 or 0.10, function(item) return item.ui_only and { T('UI'), C.accent } or { T('Sim'), C.gold } end,
             kind = 'badge' },
-        { 'Version', low and 0.18 or 0.12, function(item) return tostring(item.version or '') end, C.muted },
-        { 'Author', 0.22, function(item) return item.author or '' end, C.subtle },
-        { 'On', 0.14, function(item) return view.active[item.uid] and 'On' or '' end, C.good },
+        { Mark('Version'), low and 0.18 or 0.12, function(item) return tostring(item.version or '') end, C.muted },
+        { Mark('Author'), 0.22, function(item) return item.author or '' end, C.subtle },
+        { Mark('On'), 0.14, function(item) return view.active[item.uid] and T('On') or '' end, C.good },
     }
     local vaultColumns = {
-        { 'Name', low and 0.48 or 0.38, function(item) return item.name end, thumbnail = Picture },
-        { 'Type', low and 0.12 or 0.08, function(item) return item.type == 'UI' and { 'UI', C.accent } or { 'Sim', C.gold } end,
+        { Mark('Name'), low and 0.48 or 0.38, function(item) return item.name end, thumbnail = Picture },
+        { Mark('Type'), low and 0.12 or 0.08, function(item) return item.type == 'UI' and { T('UI'), C.accent } or { T('Sim'), C.gold } end,
             kind = 'badge' },
-        { 'Author', 0.20, function(item) return item.author ~= '' and item.author or item.uploader end, C.subtle },
-        { 'Reviews', low and 0.20 or 0.14, function(item)
+        { Mark('Author'), 0.20, function(item) return item.author ~= '' and item.author or item.uploader end, C.subtle },
+        { Mark('Reviews'), low and 0.20 or 0.14, function(item)
             return item.reviews > 0 and string.format('%.1f (%d)', item.reviewScore, item.reviews) or ''
         end, C.muted },
-        { 'Status', 0.20, function(item) return view:VaultStatus(item) end, C.good },
+        { Mark('Status'), 0.20, function(item) return view:VaultStatus(item) end, C.good },
     }
     if low then
         table.remove(localColumns, 4)
@@ -445,14 +449,14 @@ function Build(launcher, page)
     end
     view.detailTitle.Right:Set(textRight)
     view.detailTitle.Top:Set(function() return details.Top() + Scale(low and 12 or 16) end)
-    view.action = Theme.Button(details, 'Install', function()
+    view.action = Theme.Button(details, T('Install'), function()
         view:Act()
     end, 'primary', { icon = 'download', height = low and 34 or 38 })
     view.action.Left:Set(halfLeft)
     view.action.Right:Set(textRight)
     view.action.Width:Set(function() return view.action.Right() - view.action.Left() end)
     view.action.Bottom:Set(function() return details.Bottom() - Scale(edge) end)
-    view.remove = Theme.Button(details, 'Remove', function()
+    view.remove = Theme.Button(details, T('Remove'), function()
         view:Remove()
     end, 'danger', { icon = 'trash', height = 32 })
     view.remove.Left:Set(halfLeft)
@@ -460,7 +464,7 @@ function Build(launcher, page)
     view.remove.Width:Set(function() return view.remove.Right() - view.remove.Left() end)
     view.remove.Bottom:Set(function() return view.action.Top() - Scale(low and 8 or 10) end)
     -- FAF's reviews of a vault mod, and the player's own (reviews.lua).
-    view.reviewsButton = Theme.Button(details, 'Reviews', function()
+    view.reviewsButton = Theme.Button(details, T('Reviews'), function()
         local item = view.selected
         if item and item.id and item.id ~= '' then
             import('/scfa/modules/lua/ui/launcher/reviews.lua').Open(launcher, { kind = 'mod', id = item.id,
@@ -472,7 +476,7 @@ function Build(launcher, page)
     view.reviewsButton.Width:Set(function() return view.reviewsButton.Right() - view.reviewsButton.Left() end)
     view.reviewsButton.Bottom:Set(low and view.action.Bottom or function() return view.remove.Top() - Scale(10) end)
     -- An installed mod of the vault's own folder up to FAF's vault (upload.lua).
-    view.uploadButton = Theme.Button(details, 'Upload to FAF', function()
+    view.uploadButton = Theme.Button(details, T('Upload to FAF'), function()
         local item = view.selected
         local installed = item and view:Installed()[item.uid]
         local folder = installed and FolderOf(installed)
@@ -513,10 +517,10 @@ function Build(launcher, page)
 
     function view:VaultStatus(item)
         if self.installing and self.installing.uid == item.uid then
-            return 'Installing...'
+            return T('Installing...')
         end
         if self.installed[item.uid] then
-            return self.active[item.uid] and 'On' or 'Installed'
+            return self.active[item.uid] and T('On') or T('Installed')
         end
         return ''
     end
@@ -553,7 +557,7 @@ function Build(launcher, page)
             recommended = self.recommended.on and true or false, page = number, pageSize = kPageSize,
         })
         self.searchPage = number
-        self.status, self.statusColor = 'Searching FAF\'s mod vault...', C.accent
+        self.status, self.statusColor = T('Searching FAF\'s mod vault...'), C.accent
         self:Refresh()
     end
 
@@ -571,11 +575,11 @@ function Build(launcher, page)
             end
             local job, why = FafLibrary_InstallMod({ url = item.downloadUrl, uid = item.uid, name = item.name })
             if not job then
-                self.status, self.statusColor = 'Can\'t install it: ' .. tostring(why), C.bad
+                self.status, self.statusColor = T("Can't install it: %s", tostring(why)), C.bad
             else
                 self.installJob = job
                 self.installing = item
-                self.status, self.statusColor = 'Downloading ' .. item.name .. '...', C.accent
+                self.status, self.statusColor = T('Downloading %s...', item.name), C.accent
             end
             self:Refresh()
             return
@@ -599,12 +603,12 @@ function Build(launcher, page)
                 self:SetOn(item.uid, false)
             end
             pcall(Mods().ClearCache)
-            self.status, self.statusColor = 'Removed ' .. (mod.name or folder) .. '.', C.good
+            self.status, self.statusColor = T('Removed %s.', mod.name or folder), C.good
             if self.tab == 'local' then
                 self.selected = nil
             end
         else
-            self.status, self.statusColor = 'Can\'t remove it: ' .. tostring(why), C.bad
+            self.status, self.statusColor = T("Can't remove it: %s", tostring(why)), C.bad
         end
         self:Refresh()
     end
@@ -643,7 +647,7 @@ function Build(launcher, page)
                     LOG('LAUNCHER: mod vault page ' .. self.vaultPage .. ' of ' .. self.vaultPages .. ', ' ..
                         table.getn(job.items) .. ' mods')
                 else
-                    self.status = 'The search failed: ' .. tostring(job and job.message or 'no answer')
+                    self.status = T('The search failed: %s', tostring(job and job.message or T('no answer')))
                     self.statusColor = C.bad
                     WARN('LAUNCHER: ' .. self.status)
                 end
@@ -653,7 +657,7 @@ function Build(launcher, page)
             local job = FafLibrary_Job(self.installJob)
             if job and job.state == 'working' then
                 if job.total > 0 then
-                    self.status = string.format('Downloading %s... %d%%', self.installing.name,
+                    self.status = T('Downloading %s... %d%%', self.installing.name,
                         math.floor(job.received * 100 / job.total))
                 end
             else
@@ -662,11 +666,11 @@ function Build(launcher, page)
                 self.installing = nil
                 if job and job.state == 'done' then
                     pcall(Mods().ClearCache)
-                    self.status, self.statusColor = 'Installed ' .. item.name .. '. Turn it on to use it in your next game.',
+                    self.status, self.statusColor = T('Installed %s. Turn it on to use it in your next game.', item.name),
                         C.good
                     LOG('LAUNCHER: mod installed: ' .. item.name .. ' in ' .. tostring(job.path))
                 else
-                    self.status = 'The install failed: ' .. tostring(job and job.message or 'no answer')
+                    self.status = T('The install failed: %s', tostring(job and job.message or T('no answer')))
                     self.statusColor = C.bad
                     WARN('LAUNCHER: ' .. self.status)
                 end
@@ -677,12 +681,13 @@ function Build(launcher, page)
     function view:ShowDetails()
         local item = self.selected
         if not item then
-            self.detailTitle:SetText('Pick a mod to see what it does.', C.subtle)
+            self.detailTitle:SetText(T('Pick a mod to see what it does.'), C.subtle)
             SetPicture(nil)
             self.body:SetContent(nil, '', '')
             self.detailNote:SetText('')
             self.action:SetEnabled(false)
-            self.action:SetLabel('Install')
+            self.action:SetBusy(false)
+            self.action:SetLabel(T('Install'))
             Theme.SetVisible(self.remove, false)
             Theme.SetVisible(self.reviewsButton, false)
             Theme.SetVisible(self.uploadButton, false)
@@ -694,22 +699,24 @@ function Build(launcher, page)
         local lines = {}
         local description
         if self.tab == 'local' then
-            table.insert(lines, (item.ui_only and 'UI mod' or 'Sim mod') .. '  -  version ' .. tostring(item.version or ''))
+            table.insert(lines, (item.ui_only and T('UI mod') or T('Sim mod')) .. '  -  ' ..
+                T('version %s', tostring(item.version or '')))
             if item.author and item.author ~= '' then
-                table.insert(lines, 'By ' .. item.author)
+                table.insert(lines, T('By %s', item.author))
             end
             table.insert(lines, (item.location or '') .. '  -  ' .. tostring(item.uid))
             description = item.description or ''
         else
-            table.insert(lines, (item.type == 'UI' and 'UI mod' or 'Sim mod') .. '  -  version ' .. item.version ..
-                (item.ranked and ', ranked' or ''))
-            table.insert(lines, 'By ' .. (item.author ~= '' and item.author or item.uploader) ..
-                (item.uploader ~= '' and item.uploader ~= item.author and (', uploaded by ' .. item.uploader) or ''))
+            table.insert(lines, (item.type == 'UI' and T('UI mod') or T('Sim mod')) .. '  -  ' ..
+                (item.ranked and T('version %s, ranked', item.version) or T('version %s', item.version)))
+            local by = item.author ~= '' and item.author or item.uploader
+            table.insert(lines, (item.uploader ~= '' and item.uploader ~= item.author) and
+                T('By %s, uploaded by %s', by, item.uploader) or T('By %s', by))
             if item.reviews > 0 then
-                table.insert(lines, string.format('Reviews: %.1f of 5 (%d)', item.reviewScore, item.reviews))
+                table.insert(lines, T('Reviews: %.1f of 5 (%d)', item.reviewScore, item.reviews))
             end
             if item.updateTime ~= '' then
-                table.insert(lines, 'Updated ' .. LocalTime(item.updateTime))
+                table.insert(lines, T('Updated %s', LocalTime(item.updateTime)))
             end
             description = item.description
         end
@@ -718,26 +725,29 @@ function Build(launcher, page)
         self.body:SetContent(self.tab .. (item.key or item.uid), table.concat(lines, '\n'), description or '')
 
         local note = ''
+        -- this mod's download running: the button shows it working (and takes no second press)
+        local installingThis = self.installing ~= nil and self.installing.uid == item.uid
+        self.action:SetBusy(installingThis and not installed)
         if not installed then
-            self.action:SetLabel(self.installing and self.installing.uid == item.uid and 'Installing...' or 'Install')
+            self.action:SetLabel(installingThis and T('Installing...') or T('Install'))
             self.action:SetIconName('download')
-            self.action:SetEnabled(self.tab == 'vault' and not self.installJob and item.downloadUrl ~= '')
-            note = 'Downloads into ' .. (not low and rawget(_G, 'FafLibrary_ModsFolder') and FafLibrary_ModsFolder() or
-                'the mods folder')
+            self.action:SetEnabled(self.tab == 'vault' and (not self.installJob or installingThis) and item.downloadUrl ~= '')
+            note = T('Downloads into %s', not low and rawget(_G, 'FafLibrary_ModsFolder') and FafLibrary_ModsFolder() or
+                T('the mods folder'))
         else
-            self.action:SetLabel(on and 'Turn off' or 'Turn on')
+            self.action:SetLabel(on and T('Turn off') or T('Turn on'))
             self.action:SetIconName(on and 'minus' or 'plus')
             self.action:SetEnabled(true)
             if on then
-                note = (installed.ui_only and 'On: your next game has it.' or
-                    'On: games you host have it.')
+                note = (installed.ui_only and T('On: your next game has it.') or
+                    T('On: games you host have it.'))
             else
-                note = 'Installed, off.'
+                note = T('Installed, off.')
             end
         end
         if launcher.hosted then
             self.action:SetEnabled(false)
-            note = 'Leave the lobby before changing mods.'
+            note = T('Leave the lobby before changing mods.')
         end
         Theme.SetVisible(self.remove, not launcher.hosted and installed ~= nil and FolderOf(installed) ~= nil)
         Theme.SetVisible(self.uploadButton, self.tab == 'local' and installed ~= nil and FolderOf(installed) ~= nil and
@@ -770,6 +780,7 @@ function Build(launcher, page)
         end
         Theme.SetVisible(self.recommended, vault)
         Theme.SetVisible(self.searchButton, vault)
+        self.searchButton:SetBusy(self.searchJob ~= nil) -- the vault answers on a worker; the page stays usable
         Theme.SetVisible(self.localList, not vault)
         Theme.SetVisible(self.vaultList, vault)
         Theme.SetVisible(self.previous, vault)
@@ -780,22 +791,22 @@ function Build(launcher, page)
         local empty = ''
         local loading = false
         if not Available() then
-            empty = 'This build of the game has no mod library.'
+            empty = T('This build of the game has no mod library.')
         elseif vault then
             if self.searchJob and table.getn(self.vaultItems) == 0 then
-                empty, loading = 'Searching FAF\'s mod vault...', true
+                empty, loading = T('Searching FAF\'s mod vault...'), true
             elseif table.getn(self.vaultItems) == 0 and self.vaultSearched and not self.searchJob then
-                empty = 'No mod matches.'
+                empty = T('No mod matches.')
             end
             self.vaultList:SetItems(self.vaultItems)
             Theme.SetText(self.pageText, self.vaultPages > 0 and
-                string.format('Page %d of %d', self.vaultPage, self.vaultPages) or '')
+                T('Page %d of %d', self.vaultPage, self.vaultPages) or '')
             self.previous:SetEnabled(self.vaultPage > 1 and not self.searchJob)
             self.next:SetEnabled(self.vaultPage < self.vaultPages and not self.searchJob)
         else
             if table.getn(localItems) == 0 then
-                empty = installedCount > 0 and 'No installed mod matches these filters.' or
-                    'No mods installed yet. The FAF vault has many.'
+                empty = installedCount > 0 and T('No installed mod matches these filters.') or
+                    T('No mods installed yet. The FAF vault has many.')
             end
             self.localList:SetItems(localItems)
             self.selected = self.localList:Selected()
@@ -806,9 +817,9 @@ function Build(launcher, page)
         Theme.SetText(self.empty, empty)
         Theme.SetVisible(self.loader, loading)
         Theme.SetText(self.footer, self.status ~= '' and self.status or (vault and
-            'Pick a mod, then Install.' .. (low and '' or ' Installed mods are usable at once.') or
+            T('Pick a mod, then Install.') .. (low and '' or (' ' .. T('Installed mods are usable at once.'))) or
             Theme.Clicks('Double-click a mod to turn it on or off.') ..
-            (low and '' or ' Your next game uses the mods that are on.')))
+            (low and '' or (' ' .. T('Your next game uses the mods that are on.')))))
         Theme.SetColor(self.footer, self.statusColor)
         self:ShowDetails()
     end

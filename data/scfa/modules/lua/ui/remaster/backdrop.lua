@@ -59,8 +59,83 @@ end
 local made = setmetatable({}, { __mode = 'k' })
 local list, listCount = {}, 0
 
+-- One panel's rectangles, from the cache while its edges and the scale stay.
+local function PanelRects(control, shapes, left, top, right, bottom, px)
+    local m = made[control]
+    if not m or m.left ~= left or m.top ~= top or m.right ~= right or m.bottom ~= bottom or m.px ~= px or
+        m.shapes ~= shapes then
+        local width, height = control.Width(), control.Height()
+        m = { left = left, top = top, right = right, bottom = bottom, px = px, shapes = shapes,
+            rects = Rects(shapes, left, top, width, height, px) }
+        made[control] = m
+    end
+    return m.rects
+end
+
+-- With the engine's one-call reader (ScfaUi_Edges, added in our engine implementation): the panels in a list, made
+-- again when one is added, removed or gone; what it read last frame (seven entries a panel); and whether the list
+-- handed to the engine must be made again although no panel moved.
+local order, orderDirty = {}, true
+local seen, seenCount, seenPx = {}, 0, nil
+
+local function MakeOrder()
+    order = {}
+    for control in entries do
+        if not IsDestroyed(control) then
+            table.insert(order, control)
+        end
+    end
+    orderDirty = false
+end
+
+local function CollectNative(native, px)
+    local force = orderDirty
+    if orderDirty then
+        MakeOrder()
+    end
+    local changed, shown, gone = native(order, seen)
+    if gone > 0 then
+        MakeOrder()
+        changed, shown = native(order, seen)
+        force = true
+    end
+    if not force and not changed and shown == seenCount and px == seenPx then
+        return list
+    end
+    for k = shown * 7 + 1, seenCount * 7 do
+        seen[k] = nil
+    end
+    seenCount, seenPx = shown, px
+    local n = 0
+    for i = 0, shown - 1 do
+        local at = i * 7
+        local control = seen[at + 1]
+        local shapes = entries[control]
+        if shapes and seen[at + 7] >= 0.05 then
+            local ok, rects = pcall(PanelRects, control, shapes, seen[at + 2], seen[at + 3], seen[at + 4],
+                seen[at + 5], px)
+            if ok then
+                for _, r in rects do
+                    n = n + 1
+                    list[n] = r
+                end
+            end
+        end
+    end
+    for i = n + 1, listCount do
+        list[i] = nil
+    end
+    listCount = n
+    return list
+end
+
 local function Collect()
     local n = 0
+    local native = rawget(_G, 'ScfaUi_Edges')
+    if native and Remaster.Enabled() then
+        return CollectNative(native, Px())
+    end
+    seenPx = nil -- the look turned off: the next native read makes the list again
     if Remaster.Enabled() then
         local px = Px()
         for control, shapes in pairs(entries) do
@@ -101,9 +176,18 @@ local function Drive()
     driver.Width:Set(1)
     driver.Height:Set(1)
     driver:SetNeedsFrameUpdate(true)
+    -- With no world behind the interface (the menus) the engine blurs nothing: the glass is looked at again every
+    -- 30 frames only, so a world that appears (a battle behind the launcher) is blurred within half a second.
+    local waitFrames = 0
     driver.OnFrame = function(self, delta)
+        if waitFrames > 0 then
+            waitFrames = waitFrames - 1
+            return
+        end
         local ok, list = pcall(Collect)
-        ScfaUi_Backdrop(ok and list or {})
+        if ScfaUi_Backdrop(ok and list or {}) == false then
+            waitFrames = 29
+        end
     end
 end
 
@@ -113,6 +197,7 @@ function Add(control, shapes)
         return
     end
     entries[control] = shapes
+    orderDirty = true
     Drive()
 end
 
@@ -134,6 +219,7 @@ end
 
 function Remove(control)
     entries[control] = nil
+    orderDirty = true
 end
 
 --- The rectangles told to the engine last, for tests: one line per panel.

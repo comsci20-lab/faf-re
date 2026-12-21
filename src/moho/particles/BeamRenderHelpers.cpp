@@ -4,6 +4,7 @@
 
 #include <utility>
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <cstdlib>
 #include <limits>
@@ -17,6 +18,8 @@
 #include "moho/console/CConCommand.h"
 #include "moho/misc/ID3DDeviceResources.h"
 #include "moho/math/QuaternionMath.h"
+#include "moho/math/Sphere3.h"
+#include "moho/render/camera/GeomCamera3.h"
 #include "moho/render/ID3DTextureSheet.h"
 #include "moho/render/d3d/CD3DDevice.h"
 #include "moho/render/d3d/RD3DTextureResource.h"
@@ -35,11 +38,19 @@
 namespace moho
 {
   extern bool ren_Beams;
+  extern bool efx_BeamCullAtDraw; // CEfxBeam.cpp
 }
 
 namespace
 {
   moho::TConVar<bool> gTConVar_ren_Beams("ren_Beams", "Render the beam fx.", &moho::ren_Beams);
+
+  moho::TConVar<bool> gTConVar_efx_BeamCullAtDraw(
+    "efx_BeamCullAtDraw",
+    "Beams are tested against the camera on screen when drawn, so they show as soon as the camera zooms in "
+    "(0 = only against the camera the sim had, which can lag the screen by the replay lead).",
+    &moho::efx_BeamCullAtDraw
+  );
 
   constexpr const char* kParticleRendererSourcePath = __FILE__;
   constexpr const char* kUnreachableAssertText = "Entered the supposedly unreachable.";
@@ -372,6 +383,19 @@ namespace moho
     BeamVertexArray& outVertices
   )
   {
+    moho::math::Vector3<float> startWorldPosition{};
+    moho::math::Vector3<float> endWorldPosition{};
+    InterpolateBeamEnds(beam, frameAlpha, startWorldPosition, endWorldPosition);
+    EmitBeamQuadVertices(beam, startWorldPosition, endWorldPosition, outVertices);
+  }
+
+  void InterpolateBeamEnds(
+    const SWorldBeam& beam,
+    const float frameAlpha,
+    moho::math::Vector3<float>& outStart,
+    moho::math::Vector3<float>& outEnd
+  )
+  {
     const float interpolation = std::min(beam.mLastInterpolation * frameAlpha, 1.0f);
 
     // The first sample is the committed sim transform, the second is pending.
@@ -390,9 +414,51 @@ namespace moho
       endBasePosition = LerpVector3(beam.mCurEnd.pos_, beam.mLastEnd.pos_, interpolation);
     }
 
-    const moho::math::Vector3<float> endWorldPosition =
-      moho::math::Vector3<float>::Add(endBasePosition, RotateVectorByOrientation(beam.mEnd, endOrientation));
+    outStart = startWorldPosition;
+    outEnd = moho::math::Vector3<float>::Add(endBasePosition, RotateVectorByOrientation(beam.mEnd, endOrientation));
+  }
 
+  bool BeamOnScreen(
+    const moho::math::Vector3<float>& start,
+    const moho::math::Vector3<float>& end,
+    const float maxDepth,
+    const GeomCamera3& camera
+  )
+  {
+    if (maxDepth > 0.0f) {
+      const float depth =
+        std::min(camera.viewport.ProjectViewportDepthRow1(start), camera.viewport.ProjectViewportDepthRow1(end));
+      if (depth > maxDepth) {
+        return false;
+      }
+    }
+    // Either end with CEfxBeam's 15-unit margin, or the sphere around the whole segment: a long beam whose two ends are
+    // off screen can still cross it.
+    moho::math::Sphere3f sphere{};
+    sphere.Radius = 15.0f;
+    sphere.Center = start;
+    if (camera.solid2.Intersects(sphere)) {
+      return true;
+    }
+    sphere.Center = end;
+    if (camera.solid2.Intersects(sphere)) {
+      return true;
+    }
+    sphere.Center = {(start.x + end.x) * 0.5f, (start.y + end.y) * 0.5f, (start.z + end.z) * 0.5f};
+    const float dx = end.x - sphere.Center.x;
+    const float dy = end.y - sphere.Center.y;
+    const float dz = end.z - sphere.Center.z;
+    sphere.Radius = std::sqrt((dx * dx) + (dy * dy) + (dz * dz)) + 15.0f;
+    return camera.solid2.Intersects(sphere);
+  }
+
+  void EmitBeamQuadVertices(
+    const SWorldBeam& beam,
+    const moho::math::Vector3<float>& startWorldPosition,
+    const moho::math::Vector3<float>& endWorldPosition,
+    BeamVertexArray& outVertices
+  )
+  {
     moho::math::Vector3<float> axis = moho::math::Vector3<float>::Sub(startWorldPosition, endWorldPosition);
     float repeatCoord = 1.0f;
     if (beam.mRepeatRate != 0.0f) {
@@ -422,7 +488,8 @@ namespace moho
   [[nodiscard]] bool DrawBeamParticle(
     SBeamBucketContainer& beams,
     const float frameAlpha,
-    const bool disable
+    const bool disable,
+    const GeomCamera3* const camera
   )
   {
     if (!ren_Beams || disable) {
@@ -479,8 +546,15 @@ namespace moho
       // Four vertices per beam are known before expansion. Reserve once so
       // dense construction effects do not repeatedly copy the growing array.
       vertices.reserve(beamList.size() * 4U);
+      const bool cullAtDraw = efx_BeamCullAtDraw && camera != nullptr;
       for (const SWorldBeam& beam : beamList) {
-        EmitInterpolatedBeamQuadVertices(beam, frameAlpha, vertices);
+        moho::math::Vector3<float> start{};
+        moho::math::Vector3<float> end{};
+        InterpolateBeamEnds(beam, frameAlpha, start, end);
+        if (cullAtDraw && beam.mTestOnScreen && !BeamOnScreen(start, end, beam.mMaxDepth, *camera)) {
+          continue;
+        }
+        EmitBeamQuadVertices(beam, start, end, vertices);
       }
 
       const std::int32_t totalVertices = static_cast<std::int32_t>(vertices.size());

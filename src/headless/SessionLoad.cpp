@@ -24,10 +24,12 @@ namespace scfa::headless
 {
   std::expected<void, std::string> LoadSessionScenario(
     moho::SWldSessionInfo& sessionInfo,
-    moho::SWldGameData& gameData
+    moho::SWldGameData& gameData,
+    moho::CWldSessionLoaderImpl* const ownLoader,
+    const std::atomic<bool>* const stop
   )
   {
-    moho::CWldSessionLoaderImpl* const loader = moho::GetWldSessionLoader();
+    moho::CWldSessionLoaderImpl* const loader = ownLoader != nullptr ? ownLoader : moho::GetWldSessionLoader();
     moho::LaunchInfoBase* const launchInfo = sessionInfo.mLaunchInfo.get();
     if (loader == nullptr || launchInfo == nullptr) {
       return std::unexpected("no session loader or launch info");
@@ -42,6 +44,9 @@ namespace scfa::headless
       loader->Update();
       if (loader->IsLoaded()) {
         break;
+      }
+      if (stop != nullptr && stop->load(std::memory_order_relaxed)) {
+        return std::unexpected("stopped while the map loaded");
       }
       ::Sleep(5);
     }
@@ -67,7 +72,10 @@ namespace scfa::headless
       delete launchInfo->mMap;
     }
     launchInfo->mMap = launchMap;
-    launchInfo->mLanguage.assign_owned(sessionState.GetGlobal("__language").ToString());
+    // A loader that skips SessionInit.lua may leave the session without its language (issue #779).
+    if (const LuaPlus::LuaObject language = sessionState.GetGlobal("__language"); language.IsString()) {
+      launchInfo->mLanguage.assign_owned(language.ToString());
+    }
     if (moho::LaunchInfoNew* const newLaunchInfo = launchInfo->GetNew(); newLaunchInfo != nullptr) {
       newLaunchInfo->mProps = map.mProps;
     }

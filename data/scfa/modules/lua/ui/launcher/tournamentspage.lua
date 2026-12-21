@@ -5,13 +5,17 @@
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local Group = import('/lua/maui/group.lua').Group
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
+local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
+local T = Lang.T
+local Mark = Lang.Mark
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
 
-local kTabs = { { 'all', 'All' }, { 'signup', 'Sign-up open' }, { 'upcoming', 'Upcoming' }, { 'running', 'Running' },
-    { 'finished', 'Finished' } }
-local kStateNames = { signup = 'Sign-up open', upcoming = 'Upcoming', running = 'Running', finished = 'Finished' }
+local kTabs = { { 'all', Mark('All') }, { 'signup', Mark('Sign-up open') }, { 'upcoming', Mark('Upcoming') },
+    { 'running', Mark('Running') }, { 'finished', Mark('Finished') } }
+local kStateNames = { signup = Mark('Sign-up open'), upcoming = Mark('Upcoming'), running = Mark('Running'),
+    finished = Mark('Finished') }
 local kStateColors = { signup = C.good, upcoming = C.accent, running = C.warn, finished = C.subtle }
 local kStateOrder = { running = 1, signup = 2, upcoming = 3, finished = 4 }
 
@@ -72,11 +76,15 @@ function Build(launcher, page)
     local view = { tab = 'all', jobs = {} }
     launcher.tournamentsView = view
 
-    view.tabs = Widgets.Tabs(page, kTabs, function(key)
+    local tabEntries = {}
+    for i, tab in kTabs do
+        tabEntries[i] = { tab[1], T(tab[2]) }
+    end
+    view.tabs = Widgets.Tabs(page, tabEntries, function(key)
         view.tab = key
         view:Paint()
     end)
-    local top = Widgets.Heading(page, 'Tournaments', view.tabs, launcher.rankStrip, 18)
+    local top = Widgets.Heading(page, T('Tournaments'), view.tabs, launcher.rankStrip, 18)
     local low = Theme.Low()
 
     local detail = Theme.Panel(page, C.panel, C.line)
@@ -95,14 +103,14 @@ function Build(launcher, page)
     area.Bottom:Set(page.Bottom)
     Theme.SizeFromEdges(area)
     local columns = {
-        { 'Tournament', low and 0.43 or 0.36, function(item) return item.name end },
-        { 'State', low and 0.23 or 0.16, function(item)
-            return { item.stateName or '?', kStateColors[item.state] or C.accent }
+        { Mark('Tournament'), low and 0.43 or 0.36, function(item) return item.name end },
+        { Mark('State'), low and 0.23 or 0.16, function(item)
+            return { item.stateName and T(item.stateName) or '?', kStateColors[item.state] or C.accent }
         end, kind = 'badge' },
-        { 'Starts', low and 0.19 or 0.16, function(item) return Day(item.start) end, C.muted,
+        { Mark('Starts'), low and 0.19 or 0.16, function(item) return Day(item.start) end, C.muted,
             sort = function(item) return item.start end },
-        { 'Type', 0.22, function(item) return item.kind end, C.muted },
-        { 'Players', low and 0.15 or 0.1, function(item) return tostring(item.players) end, C.muted },
+        { Mark('Type'), 0.22, function(item) return item.kind end, C.muted },
+        { Mark('Players'), low and 0.15 or 0.1, function(item) return tostring(item.players) end, C.muted },
     }
     if low then
         table.remove(columns, 4) -- the details say it
@@ -134,11 +142,11 @@ function Build(launcher, page)
     view.state.Left:Set(view.name.Left)
     view.state.Top:Set(function() return view.name.Bottom() + Scale(low and 4 or 10) end)
     view.facts = {}
-    local labels = { 'Starts', 'Finished', 'Type', 'Players' }
+    local labels = { T('Starts'), T('Completed'), T('Type'), T('Players') }
     for i, label in labels do
         local column = math.mod(i - 1, 2)
         local line = math.floor((i - 1) / 2)
-        local key = Theme.Text(detail, string.upper(label), 10, C.subtle, true)
+        local key = Theme.Text(detail, Theme.Upper(label), 10, C.subtle, true)
         key.Left:Set(function() return detail.Left() + Scale(x) + math.floor((detail.Width() - Scale(2 * x)) * column / 2) end)
         key.Top:Set(function() return view.state.Bottom() + Scale(low and 8 + line * 32 or 18 + line * 46) end)
         local value = Theme.Text(detail, '', low and 13 or 15, C.text, true)
@@ -147,7 +155,7 @@ function Build(launcher, page)
         view.facts[i] = value
     end
     local lastFact = view.facts[4]
-    view.bracket = Theme.Button(detail, 'Open bracket', function()
+    view.bracket = Theme.Button(detail, T('Open bracket'), function()
         if view.chosen and view.chosen.bracket then
             LOG('LAUNCHER: tournaments: opening ' .. view.chosen.bracket)
             OpenURL(view.chosen.bracket)
@@ -155,7 +163,7 @@ function Build(launcher, page)
     end, 'primary', { icon = 'external', width = low and 154 or 200 })
     view.bracket.Right:Set(function() return detail.Right() - Scale(x) end)
     view.bracket.Bottom:Set(function() return detail.Bottom() - Scale(low and x or 18) end)
-    view.signupButton = Theme.Button(detail, 'Sign up', function()
+    view.signupButton = Theme.Button(detail, T('Sign up'), function()
         if view.chosen and view.chosen.signup then
             LOG('LAUNCHER: tournaments: opening ' .. view.chosen.signup)
             OpenURL(view.chosen.signup)
@@ -175,7 +183,7 @@ function Build(launcher, page)
 
     function view:Load()
         if not rawget(_G, 'FafLibrary_Api') then
-            self.failure = 'This build has no FAF API access.'
+            self.failure = T('This build has no FAF API access.')
             return
         end
         local id, why = FafLibrary_Api('/challonge/v1/tournaments.json', { ['page[size]'] = '100', ['page[number]'] = '1' })
@@ -232,7 +240,7 @@ function Build(launcher, page)
                         WARN('LAUNCHER: tournaments: ' .. tostring(err))
                     end
                 else
-                    self.failure = (state and state.message ~= '' and state.message) or 'FAF\'s API didn\'t answer.'
+                    self.failure = (state and state.message ~= '' and state.message) or T("FAF's API didn't answer.")
                 end
             end
         end
@@ -249,9 +257,9 @@ function Build(launcher, page)
         local shown = self:Shown()
         local note = ''
         if self.failure then
-            note = 'The tournaments didn\'t load: ' .. self.failure
+            note = T("The tournaments didn't load: %s", self.failure)
         elseif self.tournaments and table.getn(shown) == 0 then
-            note = 'No tournament in this state.'
+            note = T('No tournament in this state.')
         end
         self.note:SetText(note, self.failure and C.bad or C.subtle)
         if self.list.items ~= shown and (self.shownTab ~= self.tab or self.shownFrom ~= self.tournaments) then
@@ -279,7 +287,7 @@ function Build(launcher, page)
         end
         Theme.SetVisible(self.state, item ~= nil)
         if item then
-            self.state:SetTag(item.stateName, kStateColors[item.state] or C.accent)
+            self.state:SetTag(T(item.stateName), kStateColors[item.state] or C.accent)
         end
         local values = {
             item and When(item.start) or '', item and When(item.completed) or '', item and item.kind or '',
@@ -298,7 +306,7 @@ function Build(launcher, page)
                 end
             end
             if item and table.getn(blocks) == 0 then
-                blocks = { { style = 'text', text = 'No description.' } }
+                blocks = { { style = 'text', text = T('No description.') } }
             end
             self.description:SetBlocks(blocks)
         end

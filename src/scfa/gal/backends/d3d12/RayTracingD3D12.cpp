@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Added in our engine implementation.
 //
-// Added in our engine implementation (ren_RayTracedShadows, RayTracing.h): the Direct3D 12 side of the
+// Added in our engine implementation (ren_RayTracing, RayTracing.h): the Direct3D 12 side of the
 // ray-traced scene. Needs DXR tier 1.1 (inline ray queries) and shader model 6.5. Each piece of geometry
 // gets a bottom-level structure inside a few large buffers (a committed resource each would take 64 KB at
 // least, and a map has thousands of pieces); `SetRayInstances` rebuilds the top-level structure on the
@@ -128,8 +128,8 @@ namespace scfa::gal
     ++gRaySceneEpoch;
     mRayQuery = false;
     effects::gRayQueryShaders = false;
-    if (!effects::RayTracedShadowsWanted()) {
-      scfa::Logf("D3D12: ray tracing off (ren_RayTracedShadows -1 at device creation)");
+    if (!effects::RayTracingWanted()) {
+      scfa::Logf("D3D12: ray tracing off (ren_RayTracing -1 at device creation)");
       return;
     }
     D3D12_FEATURE_DATA_D3D12_OPTIONS5 options5{};
@@ -142,7 +142,7 @@ namespace scfa::gal
       shaderModel.HighestShaderModel >= D3D_SHADER_MODEL_6_5;
     if (!tier || !model || FAILED(mDevice.As(&mDevice5)) || FAILED(mList.As(&mList4))) {
       scfa::Logf(
-        "D3D12: no inline ray queries (raytracing tier %d, shader model 0x%X); ray-traced shadows off",
+        "D3D12: no inline ray queries (raytracing tier %d, shader model 0x%X); ray tracing off",
         static_cast<int>(options5.RaytracingTier),
         static_cast<unsigned>(shaderModel.HighestShaderModel)
       );
@@ -262,7 +262,7 @@ namespace scfa::gal
 
     D3D12_RAYTRACING_GEOMETRY_DESC geometry{};
     geometry.Type = D3D12_RAYTRACING_GEOMETRY_TYPE_TRIANGLES;
-    // Added in our engine implementation (ren_RayAlphaShadows): a piece with texture coordinates is cut out by its
+    // Added in our engine implementation (ren_RayAlphaMeshes): a piece with texture coordinates is cut out by its
     // texture's alpha, so rays get to test its triangles (not opaque).
     const bool alphaTested = desc.uvs != nullptr && desc.uvStride >= 8U;
     geometry.Flags = alphaTested ? D3D12_RAYTRACING_GEOMETRY_FLAG_NONE : D3D12_RAYTRACING_GEOMETRY_FLAG_OPAQUE;

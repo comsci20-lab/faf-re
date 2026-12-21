@@ -17,11 +17,16 @@ set(SCFA_HEADLESS_SOURCES
   headless/ReplayKeyframes.cpp
   headless/ReplayLaunchCheck.cpp
   headless/ReplayLuaState.cpp
+  headless/ReplayMoments.cpp
   headless/ReplayOracleCheck.cpp
   headless/ReplaySeats.cpp
   headless/ReplayViewPacketCheck.cpp
   headless/ReplaySyncSpy.cpp
   headless/SessionLoad.cpp
+  headless/SimProbe.cpp
+  headless/SimProbeCurve.cpp
+  headless/SimSpeedPredict.cpp
+  headless/SimProbeLua.cpp
   headless/StateDigest.cpp
   headless/ReplayViewBench.cpp
   headless/ReplayCommandDump.cpp

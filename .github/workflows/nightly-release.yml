@@ -80,6 +80,7 @@ jobs:
           PARITY_RUN: ${{ github.event.workflow_run.id }}
           RELEASE: ${{ inputs.release && 'true' || 'false' }}
           AUTO_CHANGELOG: ${{ inputs.auto_changelog && 'true' || 'false' }}
+          FAF_DEVELOP: ${{ inputs.faf_develop && 'true' || 'false' }}
         run: |
           sha=$(gh api "repos/${{ github.repository }}/commits/$REF" --jq .sha)
           # YYYY.MM.NNN-nightly, or YYYY.MM.NNN for a release: the month's next number, counting its
@@ -95,6 +96,12 @@ jobs:
           # With auto_changelog the notes use a draft from the commits' Player-Note lines instead.
           if [ "$RELEASE" = true ] && [ "$AUTO_CHANGELOG" != true ] && ! git cat-file -e "$sha:tools/release/changelog/$tag.md" 2>/dev/null; then
             echo "No tools/release/changelog/$tag.md at $sha: commit it before making release $tag, or tick auto_changelog." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          # A release for FAF Develop also needs its notes for FAF: a short summary under FAF's changelog categories
+          # and the full list (tools/release/faf_notes.py draft). With auto_changelog the draft goes out uncut.
+          if [ "$RELEASE" = true ] && [ "$FAF_DEVELOP" = true ] && [ "$AUTO_CHANGELOG" != true ] && ! git cat-file -e "$sha:tools/release/faf/$tag.md" 2>/dev/null; then
+            echo "No tools/release/faf/$tag.md at $sha: commit the notes for FAF before making FAF Develop release $tag, or tick auto_changelog." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
           # The newest release or nightly the commit descends from.
@@ -521,13 +528,25 @@ jobs:
           RELEASE: ${{ inputs.release && 'true' || 'false' }}
           # release_manifest.py refuses the mark on a nightly.
           CHANNEL: ${{ inputs.faf_develop && 'faf-develop' || '' }}
+          # faf_notes.py draft looks for the previous release that carries faf-notes.json.
+          GH_TOKEN: ${{ github.token }}
           PARITY_RUN: ${{ github.event.workflow_run.id || inputs.parity_run }}
           PARITY_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id || inputs.parity_run }}
         run: |
           # The APK is there only when the Android key is set.
           shopt -s nullglob
+          # A release for FAF Develop carries its notes for FAF, which FAF's mirror publishes and FAF's changelog
+          # generator reads: the committed tools/release/faf/<tag>.md, or with auto_changelog a draft made here.
+          if [ -n "$CHANNEL" ]; then
+            faf="tools/release/faf/$TAG.md"
+            if [ ! -f "$faf" ]; then
+              python tools/release/faf_notes.py draft --sha "$SHA" --tag "$TAG" --out faf-draft.md
+              faf=faf-draft.md
+            fi
+            python tools/release/faf_notes.py json --tag "$TAG" --in "$faf" --out zips/faf-notes.json --markdown zips/faf-notes.md
+          fi
           # The exes also ship on their own, for replacing one that is already installed.
-          (cd zips && for z in scfa-engine-*.zip; do unzip -j -o "$z" 'main*.exe'; done && sha256sum scfa-engine-*.zip scfa-engine-*.tar.gz scfa-engine-*.apk main*.exe scfa-re-setup* > SHA256SUMS.txt)
+          (cd zips && for z in scfa-engine-*.zip; do unzip -j -o "$z" 'main*.exe'; done && sha256sum scfa-engine-*.zip scfa-engine-*.tar.gz scfa-engine-*.apk main*.exe scfa-re-setup* faf-notes.* > SHA256SUMS.txt)
           # What the game's updater and setup read: every file with its SHA-256, and the FAF game versions this
           # release was tested on (tools/release/README.md).
           python tools/release/release_manifest.py --out zips/release.json
@@ -552,6 +571,7 @@ jobs:
           path: |
             notes.md
             player-notes.md
+            zips/faf-notes.*
           retention-days: 7
       - if: github.event_name == 'workflow_run' || inputs.publish
         env:
@@ -563,7 +583,7 @@ jobs:
           apk=(zips/scfa-engine-*.apk)
           title="$TAG x64\\x86\\Linux"
           if [ ${#apk[@]} -gt 0 ]; then title="$title\\Android"; fi
-          gh release create "$TAG" zips/scfa-engine-*.zip zips/scfa-engine-*.tar.gz "${apk[@]}" zips/main*.exe zips/scfa-re-setup* zips/SHA256SUMS.txt zips/release.json* player-notes.md --target "$SHA" --latest \
+          gh release create "$TAG" zips/scfa-engine-*.zip zips/scfa-engine-*.tar.gz "${apk[@]}" zips/main*.exe zips/scfa-re-setup* zips/SHA256SUMS.txt zips/release.json* zips/faf-notes.* player-notes.md --target "$SHA" --latest \
             --title "$title" --notes-file notes.md
           gh release view "$TAG" --json tagName,isPrerelease,url | tee -a "$GITHUB_STEP_SUMMARY"
 

@@ -21,6 +21,7 @@ namespace
       std::ifstream in(path, std::ios::binary);
       ASSERT_TRUE(in.good()) << path;
       const std::string source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+      LoadLauncherLang();
       Run(
         R"(
         function LOG() end
@@ -28,6 +29,7 @@ namespace
         function GetSystemTimeSeconds() return 0 end
         prefs = {}
         function import(path)
+          if path == '/scfa/modules/lua/ui/launcher/lang.lua' then return launcherLang end
           if path == '/lua/user/prefs.lua' then return prefs end
           if path == '/scfa/modules/lua/ui/launcher/theme.lua' then
             return { Colors = {}, Scale = function(n) return n end }
@@ -105,6 +107,35 @@ namespace
       -- The message was the first account's; the update notice belongs to no account and stays.
       assert(table.getn(notifier.notices) == 1 and notifier.notices[1].kind == 'update')
       assert(notifier.unseen == 1 and not notifier.failed)
+    )");
+  }
+
+  // The bell counts only the unseen notices an account switch keeps: an update seen before stays seen.
+  TEST_F(
+    LuaLauncherNotify,
+    AnAccountSwitchCountsOnlyTheUnseenNoticesItKeeps
+  )
+  {
+    Run(R"(
+      function notifier:PollFriends() self.friends = {} end
+      function notifier:PollChat() end
+      function notifier:PollMatch() end
+      function notifier:PollParty() end
+      notifier.launcher.lastStatus = { signIn = 'signedin', lobby = 'signedin', login = 'First' }
+      notifier:Poll()
+      -- The newest first: a message not seen yet, then an update the player has seen.
+      notifier.notices = { { kind = 'message', title = 'A message' }, { kind = 'update', title = 'An update' } }
+      notifier.unseen = 1
+      notifier.launcher.lastStatus = { signIn = 'signedin', lobby = 'signedin', login = 'Second' }
+      notifier:Poll()
+      assert(table.getn(notifier.notices) == 1 and notifier.notices[1].kind == 'update')
+      assert(notifier.unseen == 0, 'unseen ' .. notifier.unseen)
+      -- The same login on FAF's other server is another account: its notices start empty too.
+      table.insert(notifier.notices, 1, { kind = 'message', title = 'On the main server' })
+      notifier.unseen = 1
+      notifier.launcher.lastStatus = { signIn = 'signedin', lobby = 'signedin', login = 'Second', server = 'test' }
+      notifier:Poll()
+      assert(table.getn(notifier.notices) == 1 and notifier.notices[1].kind == 'update' and notifier.unseen == 0)
     )");
   }
 
@@ -207,9 +238,9 @@ namespace
       notifier:Add('friend', 'Bob', 'Online')
     )");
     EXPECT_EQ(Num("return table.getn(desktop)"), 3.0);
-    EXPECT_EQ(Str("return desktop[1].title"), "FAF RE - Message from Ada");
-    EXPECT_EQ(Str("return desktop[1].body"), "Open FAF RE to read the message.");
-    EXPECT_EQ(Str("return desktop[2].body"), "Open FAF RE to read the message.");
+    EXPECT_EQ(Str("return desktop[1].title"), "scfa-re - Message from Ada");
+    EXPECT_EQ(Str("return desktop[1].body"), "Open the game to read the message.");
+    EXPECT_EQ(Str("return desktop[2].body"), "Open the game to read the message.");
     EXPECT_EQ(Str("return desktop[3].body"), "Join Ada");
     EXPECT_EQ(Str("return notifier.notices[4].text"), "private text");
   }
@@ -229,7 +260,7 @@ namespace
       notifier:Add('match', 'Match found', 'In ladder')
     )");
     EXPECT_EQ(Num("return table.getn(desktop)"), 1.0);
-    EXPECT_EQ(Str("return desktop[1]"), "FAF RE - Match found");
+    EXPECT_EQ(Str("return desktop[1]"), "scfa-re - Match found");
     EXPECT_EQ(Num("return table.getn(notifier.notices)"), 3.0);
   }
 } // namespace

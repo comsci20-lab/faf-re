@@ -273,6 +273,12 @@ namespace moho
    */
   void LOBBY_ServerSessionLaunched();
 
+  /**
+   * Added in our engine implementation, server mode (issue #773): the server session ends while its lobby is open (the
+   * link was lost in the lobby): the lobby goes, as the script's `Destroy` would, before the session's channel does.
+   */
+  void LOBBY_EndServerSessionLobby();
+
   template <>
   class CScrLuaMetatableFactory<CMatchLobby> final : public CScrLuaObjectFactory
   {

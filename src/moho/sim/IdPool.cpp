@@ -154,6 +154,16 @@ void IdPool::Update()
   mSubRes2.PushSnapshot(emptySnapshot);
 }
 
+void IdPool::Reserve(
+  const unsigned int lowId
+)
+{
+  (void)mReleasedLows.Remove(lowId);
+  if (static_cast<std::int32_t>(lowId) >= mNextLowId) {
+    mNextLowId = static_cast<std::int32_t>(lowId + 1u);
+  }
+}
+
 /**
  * Reads the next low-id cursor and released-id set from archive.
  */

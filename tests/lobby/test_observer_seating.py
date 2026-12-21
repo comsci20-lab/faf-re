@@ -79,7 +79,8 @@ function HasCommandLineArg() return false end
 function import(path)
     if path == '/scfa/modules/lua/ui/room/roomview.lua' then
         return {Current = function() return view end}
-    elseif path == '/scfa/modules/lua/ui/lobby/restore.lua' then
+    elseif path == '/scfa/modules/lua/ui/lobby/restore.lua'
+        or path == '/scfa/modules/lua/ui/lobby/simspeed.lua' then
         return {Available = function() return false end}
     end
     return {}
@@ -105,11 +106,7 @@ class ObserverSeatingTests(unittest.TestCase):
             players[5] = {Human = true}
             players[6] = {Human = true, PL = 1200}
             local function order()
-                local slots = {}
-                for _, entry in ipairs(ScfaLobbyApi.RatedSlotOrder()) do
-                    table.insert(slots, entry.slot)
-                end
-                return table.concat(slots, ',')
+                return table.concat(ScfaLobbyApi.RatedSlotOrder(), ',')
             end
             assert(order() == '4,6,3,5,2,1')
             players[3].PL = 1500

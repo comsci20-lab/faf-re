@@ -1,8 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
 // The launcher's pages built on first use (data/scfa/modules/lua/ui/launcher/launcher.lua): the menu over a lobby
-// room preloads none, and a replay asked for during the menu battle goes on on the Replays page even when that page
-// was still waiting to be built. The checks are appended to the module's source so they reach its local tables.
+// room preloads none, a replay asked for during the menu battle goes on on the Replays page even when that page
+// was still waiting to be built, and a live game asked for when that page can't be built changes nothing. The checks
+// are appended to the module's source so they reach its local tables.
 
 #include <fstream>
 #include <iterator>
@@ -29,8 +30,10 @@ namespace
     TheHostedMenuPreloadsNothingAndABattleReplayGoesOnOnTheReplaysPage
   )
   {
+    LoadLauncherLang();
     Run(R"LUA(
       function import(path)
+          if path == '/scfa/modules/lua/ui/launcher/lang.lua' then return launcherLang end
           return setmetatable({}, { __index = function() return function() end end })
       end
       function LOG() end
@@ -67,6 +70,12 @@ namespace
       function resumed:PageView() return nil end
       resumed:ResumeAfterBattle({ method = 'WatchReplay', args = { 'replays/b.scfareplay' } })
       assert(direct == 'replays/b.scfareplay' and not watched)
+
+      -- A live game asked for while the Replays page can't be built: the launcher stays where it is.
+      local live = setmetatable({ page = 'online' }, { __index = Launcher })
+      function live:ShowPage() end
+      live:WatchLiveReplay('12345')
+      assert(live.page == 'online')
     )LUA");
   }
 } // namespace

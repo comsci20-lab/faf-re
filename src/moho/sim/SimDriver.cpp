@@ -7,6 +7,7 @@
 #include "moho/sim/SimBeatTimes.h"
 #include "scfa/core/profiling/Profiler.h"
 #include "platform/Interlocked.h"
+#include "moho/core/PaceLog.h"
 #include "moho/core/ThreadPlacement.h"
 #include "legacy/math/X87Math.h"
 #include "platform/X87Precision.h"
@@ -1090,9 +1091,11 @@ void CSimDriver::ExecuteDispatchStepLocked(
     record.dispatchNanoseconds = dispatchNs > own ? dispatchNs - own : 0u;
     record.collections = static_cast<std::uint32_t>(::lua::GcSimCollections() - collectionsBefore);
     record.firstCollection = collectionsBefore;
+    record.atNanoseconds = SIM_LoadTraceNow();
     SIM_LoadTraceNote(record);
   }
   mSimSpeedSamples.Append(dispatchDurationMs);
+  PACE_SimTick(dispatchDurationMs); // Added in our engine implementation
 
   const float medianDispatchMs = mSimSpeedSamples.Median();
   if (!(medianDispatchMs > 0.0f)) {
@@ -1247,7 +1250,9 @@ void CSimDriver::ShutDown()
 
     while (mState != EDriverState::Stopped && mState != EDriverState::Failed) {
       lock.unlock();
-      PerformNextEvent();
+      // Added in our engine implementation: the stop notify doesn't end the sleep, so a short one keeps
+      // a replay seek from waiting up to 100 ms here.
+      PerformNextEvent(1);
       lock.lock();
     }
 
@@ -2203,6 +2208,7 @@ namespace
 } // namespace
 
 SimDriverNetworkStatsDrawHook moho::sSimDriverNetworkStatsDraw = nullptr;
+NetworkStatsLinesDrawHook moho::sNetworkStatsLinesDraw = nullptr;
 
 /**
  * Draws the network-diagnostics HUD (ren_ShowNetworkStats). Added in our engine implementation (dedicated-server plan
@@ -2224,7 +2230,9 @@ void CSimDriver::DrawNetworkStats(
 /**
  * Performs one client-manager beat, pumps wx pending/idle events, then sleeps alertably.
  */
-DWORD CSimDriver::PerformNextEvent()
+DWORD CSimDriver::PerformNextEvent(
+  const DWORD sleepMilliseconds
+)
 {
   {
     fa::mutex::scoped_lock lock(mLock);
@@ -2238,12 +2246,14 @@ DWORD CSimDriver::PerformNextEvent()
     sAppPumpEvents();
   }
 
-  return SleepEx(100, TRUE);
+  return SleepEx(sleepMilliseconds, TRUE);
 }
 
 /**
  * Factory that transfers stream/client ownership into a new CSimDriver instance.
  */
+void (*moho::gStopBackgroundSim)() = nullptr;
+
 ISTIDriver* moho::SIM_CreateDriver(
   CClientManagerImpl* clientManager,
   scfa::Stream* stream,
@@ -2338,6 +2348,11 @@ void moho::SIM_SetIssueWhilePaused(
 ) noexcept
 {
   gIssueWhilePaused.store(issue, std::memory_order_relaxed);
+}
+
+bool moho::SIM_IssueWhilePaused() noexcept
+{
+  return gIssueWhilePaused.load(std::memory_order_relaxed);
 }
 
 void moho::SIM_SetSessionPacing(

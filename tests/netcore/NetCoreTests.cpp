@@ -5,6 +5,7 @@
 // (moho/net/PeerFeatures.h, issue #285) and the seat key that proves a rejoining player (moho/net/RejoinKey.h,
 // issue #275).
 
+#include "moho/net/CClientManagerImpl.h"
 #include "moho/net/CHostManager.h"
 #include "moho/net/CMessage.h"
 #include "moho/net/CMessageStream.h"
@@ -19,6 +20,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -181,15 +183,46 @@ TEST(
   EXPECT_STREQ(moho::PeerFeatureName(EPeerFeature::SessionSave), "SessionSave");
   EXPECT_STREQ(moho::PeerFeatureName(EPeerFeature::InstantAssist), "InstantAssist");
   EXPECT_STREQ(moho::PeerFeatureName(EPeerFeature::NativeLinks), "NativeLinks");
+  EXPECT_STREQ(moho::PeerFeatureName(EPeerFeature::SimFixRecord), "SimFixRecord");
+  EXPECT_STREQ(moho::PeerFeatureName(EPeerFeature::QueueOverReclaim), "QueueOverReclaim");
   // Every build announces instant assist, so a lobby can tell whose games can play with the option on.
   EXPECT_NE(moho::PeerBuildMask() & moho::PeerFeatureBit(EPeerFeature::InstantAssist), 0u);
+  // And that it records a game's sim fixes: a lobby game records them only when every player's build announces it.
+  EXPECT_NE(moho::PeerBuildMask() & moho::PeerFeatureBit(EPeerFeature::SimFixRecord), 0u);
+  // And Queue Over Reclaim: its placement works only in a game whose every player's build announces it.
+  EXPECT_NE(moho::PeerBuildMask() & moho::PeerFeatureBit(EPeerFeature::QueueOverReclaim), 0u);
   std::set<std::string> names;
-  for (unsigned bit = 0; bit <= static_cast<unsigned>(EPeerFeature::NativeLinks); ++bit) {
+  for (unsigned bit = 0; bit <= static_cast<unsigned>(EPeerFeature::QueueOverReclaim); ++bit) {
     const char* const name = moho::PeerFeatureName(static_cast<EPeerFeature>(bit));
     ASSERT_NE(name, nullptr) << bit;
     EXPECT_TRUE(names.insert(name).second) << name;
   }
   EXPECT_EQ(moho::PeerFeatureName(static_cast<EPeerFeature>(63)), nullptr);
+}
+
+// A feature for a player's own client (Queue Over Reclaim) asks EveryPlayerSupports: a game alone has it, a player who
+// never announced (FAF's own exe) takes it away, and a server game's manager, which has no lockstep clients and so
+// leaves EveryoneSupports no one to ask, never has it.
+TEST(
+  NetCore,
+  EveryPlayerSupportsNeedsALockstepGame
+)
+{
+  using moho::EPeerFeature;
+  constexpr EPeerFeature feature = EPeerFeature::QueueOverReclaim;
+
+  std::unique_ptr<moho::CClientManagerImpl> alone(moho::CLIENT_CreateClientManager(1, nullptr, 0, true));
+  alone->CreateLocalClient("local", 0, 1, 0);
+  EXPECT_TRUE(alone->mPeerFeatures->EveryPlayerSupports(*alone, feature));
+
+  std::unique_ptr<moho::CClientManagerImpl> mixed(moho::CLIENT_CreateClientManager(2, nullptr, 0, true));
+  mixed->CreateLocalClient("local", 0, 1, 0);
+  mixed->CreateNullClient("retail", 1, 2, 1);
+  EXPECT_FALSE(mixed->mPeerFeatures->EveryPlayerSupports(*mixed, feature));
+
+  std::unique_ptr<moho::CClientManagerImpl> server(moho::CLIENT_CreateClientManager(0, nullptr, 0, false));
+  EXPECT_TRUE(server->mPeerFeatures->EveryoneSupports(*server, feature));
+  EXPECT_FALSE(server->mPeerFeatures->EveryPlayerSupports(*server, feature));
 }
 
 TEST(

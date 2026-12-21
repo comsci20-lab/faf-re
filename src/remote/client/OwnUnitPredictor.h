@@ -2,12 +2,14 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <deque>
 #include <functional>
 #include <optional>
 #include <span>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "remote/client/BeatSynthesis.h"
@@ -22,7 +24,8 @@
 // - up to the newest real view `N`, from the server's data (exact);
 // - past it, carried on from the unit's state at `N`: towards the target of an order sent and not yet in the data,
 //   with the unit's blueprint speed, acceleration, brake and turn rate, else by its last beat's motion, stopping at
-//   the target of its last order.
+//   the target of its last order; along the route the server's navigator has for it, when the server sent one
+//   (issue #795, wire/PathLane.h).
 // What the client learns later (a view, an answer, a new order) changes where a unit should stand; the difference
 // between what it showed and what it now works out for that tick becomes an offset that fades over `smoothSeconds`,
 // so a correction never jumps. One over `snapDistance` is applied at once (a teleport, a transport drop).
@@ -41,6 +44,10 @@ namespace scfa::remote::client
     float smoothSeconds = 0.15f;   // `net_ClientPredictSmoothMs` / 1000: how long a correction takes to fade (1/e)
     float snapDistance = 12.0f;    // a correction longer than this (world units) is applied at once
     float beatSeconds = 0.1f;      // a beat of game time
+    // Issue #795: the server's route is steered along only while the data shows the unit following it (heading within
+    // 45 degrees of its next corner, turning towards it, or getting going); a unit the server moves elsewhere (a
+    // formation's catch-up, a crowd) is carried on by its motion instead.
+    bool routeWhileFollowed = true;
 
     [[nodiscard]] bool operator==(const SPredictConfig& other) const noexcept = default;
   };
@@ -73,6 +80,9 @@ namespace scfa::remote::client
     std::uint64_t ledDisplayed = 0;       // of them, shown ahead of the display beat
     std::uint64_t predictedDisplayed = 0; // of them, past the newest view (worked out, not the server's)
     std::uint64_t reactionsMeasured = 0;  // orders whose start the server's data showed (ReactionBeats)
+    std::uint64_t paths = 0;              // routes taken from the server (OnServerPath)
+    std::uint64_t pathsUnknown = 0;       // of them, for a unit not known yet (kept until it comes)
+    std::uint64_t routesGuessed = 0;      // moves the client guessed a route round something for (RoutePlanner)
   };
 
   class COwnUnitPredictor
@@ -89,6 +99,24 @@ namespace scfa::remote::client
     [[nodiscard]] const SPredictConfig& Config() const noexcept
     {
       return mConfig;
+    }
+    /**
+     * Issue #795: the route to guess for unit `id` from (fromX, fromZ) to an order's point (toX, toZ), round what the
+     * client knows stands in the way (PredictRoute.h); empty `corners`: straight there. Without it, straight.
+     */
+    using RoutePlanner = std::function<void(
+      std::uint32_t id,
+      float fromX,
+      float fromZ,
+      float toX,
+      float toZ,
+      std::vector<std::array<float, 2>>& corners
+    )>;
+    void SetRoutePlanner(
+      RoutePlanner planner
+    )
+    {
+      mPlanner = std::move(planner);
     }
     /** The terrain ground-following units stand on; without it their height is carried from the data. */
     void SetHeights(
@@ -108,6 +136,13 @@ namespace scfa::remote::client
     void EndServerBeat(std::int32_t beat);
     /** The unit is gone (dead, given away, no longer this player's). */
     void Forget(std::uint32_t id);
+    /**
+     * Issue #795: the route the server's navigator has for own unit `id` at real beat `beat`, as corners (world x, z),
+     * the first the point it steers at; empty: none. Units carried on past the newest view follow it.
+     */
+    void OnServerPath(std::int32_t beat, std::uint32_t id, std::span<const std::array<float, 2>> corners);
+    /** Every unit's route is gone (the server sends them all again). */
+    void ForgetPaths();
 
     /**
      * A command frame sent to the server, in the order sent (every command, so answers pair up). `move`: the order
@@ -203,12 +238,19 @@ namespace scfa::remote::client
       // One unit of a group moved together: the point is a guess at its place in the formation the sim lays out
       // around the target, so once the data shows the unit acting on the order, the data's motion leads, not the point.
       bool guessed = false;
+      // Issue #795: the route the client guessed for it round what stands in the way (corners, world x, z); empty:
+      // straight there.
+      std::vector<std::array<float, 2>> route;
+      std::array<float, 2> routeFrom{}; // where the unit stood when it was guessed
     };
     struct SUnit
     {
       SPredictMotion motion;
       std::deque<SSample> history; // the server's transforms, ascending beats
       std::vector<SGoal> goals;    // newest last
+      // Issue #795: the server's route for it (corners, world x, z) and the real beat it last changed; empty: none.
+      std::vector<std::array<float, 2>> path;
+      std::int32_t pathBeat = -1;
       // The display: what it last showed, the raw transform that came from and the beat it stood for.
       bool shown = false;
       SSynthTransform shownAt;
@@ -233,6 +275,9 @@ namespace scfa::remote::client
     /** The server's transform of `unit` at `beat` (its latest at or before); false: none that old. */
     [[nodiscard]] static bool AuthAt(const SUnit& unit, std::int32_t beat, SSynthTransform& out);
     [[nodiscard]] bool Raw(const SUnit& unit, std::int32_t beat, SSynthTransform& out) const;
+    /** Issue #795: a moving unit's drawn facing turned to its drawn step (no sideways slide while a correction fades).
+     */
+    void FaceDrawnStep(SUnit& unit, std::int32_t beat, const SSynthTransform& raw, SSynthTransform& shown) const;
     /**
      * Whether the server's data shows `unit` acting on an order that went in at `beat`: its motion at the newest view
      * differs from its motion just before that beat (it turned, braked or got going).
@@ -249,7 +294,10 @@ namespace scfa::remote::client
 
     SPredictConfig mConfig;
     HeightAt mHeights;
+    RoutePlanner mPlanner;
     std::unordered_map<std::uint32_t, SUnit> mUnits;
+    // Issue #795: routes for units not known yet (the beat and the corners), taken with their first transform.
+    std::unordered_map<std::uint32_t, std::pair<std::int32_t, std::vector<std::array<float, 2>>>> mWaitingPaths;
     std::deque<SPending> mPending;       // sent and not answered, oldest first
     std::deque<std::int32_t> mReactions; // the last orders' starts in the data, beats after they went in
     std::int32_t mReactionBeats = 2;     // their median; 2 before any was measured

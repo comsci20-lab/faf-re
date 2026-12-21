@@ -30,6 +30,11 @@ namespace moho
 
   extern int ren_Weather;
 
+  /** The terrain effect was built with the ground's snow pass (`TWeatherSnow`, WeatherSnow.h); the effect loader sets
+   * it. */
+  void SetSnowGroundBuilt(bool built);
+  [[nodiscard]] bool SnowGroundBuilt();
+
   class Weather
   {
   public:
@@ -37,6 +42,13 @@ namespace moho
 
     /** `ren_Weather` is on, or wetness or snow from earlier weather is still fading; and the renderer can draw it. */
     [[nodiscard]] bool IsActive();
+
+    /**
+     * The snow on the ground (WeatherSnow.h), on the terrain mesh. Call it after the opaque meshes and before the
+     * passes that light or shade the frame (ambient occlusion, dynamic lights, cloud shadows), so they fall on the
+     * snow.
+     */
+    void RenderGroundSnow(const GeomCamera3& camera, TerrainCommon& terrainMesh);
 
     /**
      * Wet ground, puddles, snow cover, the flash and the dimmer light, over the bound colour target from the bound
@@ -80,6 +92,7 @@ namespace moho
     std::uint32_t mSurfaceCapacity = 0U;
     alignas(16) std::uint8_t mLastSurface[288]{}; // this frame's surface constants, for RenderWaterRain
     bool mLastSurfaceValid = false;
+    bool mGroundSnowDrawn = false; // this frame's ground snow pass drew, so RenderSurface leaves the ground to it
     std::shared_ptr<scfa::gal::GpuBuffer> mHeights;
     std::shared_ptr<scfa::gal::GpuProgram> mFieldInfoProgram;
     std::shared_ptr<scfa::gal::GpuBuffer> mFieldInfo; // slope and hollowness per 2 units (WeatherShader.h FieldInfoCS)

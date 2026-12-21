@@ -817,10 +817,10 @@ void moho::CMauiItemList::DoRender(
 
   const std::int32_t visibleLineCount = LinesVisible();
 
-  const float left = CScriptLazyVar_float::GetValue(&mLeftLV);
-  const float top = CScriptLazyVar_float::GetValue(&mTopLV);
-  const float right = CScriptLazyVar_float::GetValue(&mRightLV);
-  const float bottom = CScriptLazyVar_float::GetValue(&mBottomLV);
+  const float left = Layout(kLayoutLeft);
+  const float top = Layout(kLayoutTop);
+  const float right = Layout(kLayoutRight);
+  const float bottom = Layout(kLayoutBottom);
 
   const std::uint32_t vertexColor = mVertexAlpha;
 
@@ -899,7 +899,7 @@ void moho::CMauiItemList::DoRender(
       textColor = mSelectedForegroundColor;
     }
 
-    const float maxAdvance = CScriptLazyVar_float::GetValue(&mWidthLV);
+    const float maxAdvance = Layout(kLayoutWidth);
     const float baselineY =
       rowHeight * static_cast<float>(static_cast<std::uint32_t>(visibleRow)) + font->mAscent + top;
 
@@ -972,7 +972,7 @@ std::int32_t moho::CMauiItemList::GetItem(
 {
   const CD3DFont* const font = mFont;
 
-  const float localY = yCoordinate - CScriptLazyVar_float::GetValue(&mTopLV);
+  const float localY = yCoordinate - Layout(kLayoutTop);
   const float rowHeight = font->mExternalLeading + font->mHeight;
 
   const auto* const itemBase = mItems.data();
@@ -1116,7 +1116,7 @@ void moho::CMauiItemList::ScrollPages(
 std::int32_t moho::CMauiItemList::LinesVisible()
 {
   const CD3DFont* const font = mFont;
-  const float controlHeight = CScriptLazyVar_float::GetValue(&mHeightLV);
+  const float controlHeight = Layout(kLayoutHeight);
   const float lineHeight = font->mHeight + font->mExternalLeading;
   const float visibleLineRatio = (font->mExternalLeading + controlHeight) / lineHeight;
   const int visibleLineCount = static_cast<std::int32_t>(std::floor(visibleLineRatio));

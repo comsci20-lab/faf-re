@@ -7,10 +7,15 @@ local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local Group = import('/lua/maui/group.lua').Group
 local Bitmap = import('/lua/maui/bitmap.lua').Bitmap
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
+local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
+local T = Lang.T
+local N = Lang.N
+local Mark = Lang.Mark
 local C = Theme.Colors
 local Scale = Theme.Scale
 
-local kMonths = { 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec' }
+local kMonths = { Mark('Jan'), Mark('Feb'), Mark('Mar'), Mark('Apr'), Mark('May'), Mark('Jun'), Mark('Jul'),
+    Mark('Aug'), Mark('Sep'), Mark('Oct'), Mark('Nov'), Mark('Dec') }
 
 --- "6 Dec 2021" from FAF's ISO time ("2021-12-06T12:34:56Z"), '' for none.
 function DateText(iso)
@@ -18,7 +23,7 @@ function DateText(iso)
     if not year then
         return ''
     end
-    return tonumber(day) .. ' ' .. (kMonths[tonumber(month)] or month) .. ' ' .. year
+    return tonumber(day) .. ' ' .. (kMonths[tonumber(month)] and T(kMonths[tonumber(month)]) or month) .. ' ' .. year
 end
 
 function Thousands(n)
@@ -43,7 +48,7 @@ end
 
 --- A caption in the accent colour, with a quieter note after it.
 function Heading(parent, text)
-    local caption = Theme.Text(parent, string.upper(text), 12, C.accent, true)
+    local caption = Theme.Text(parent, Theme.Upper(text), 12, C.accent, true)
     caption.note = Theme.Text(parent, '', 12, C.subtle)
     caption.note.Left:Set(function() return caption.Right() + Scale(12) end)
     LayoutHelpers.AtVerticalCenterIn(caption.note, caption)
@@ -96,7 +101,7 @@ function RatingCard(parent, onHistory, compact)
         card.games = Theme.Text(card, '', 11, C.muted)
         LayoutHelpers.AtLeftTopIn(card.games, card, 10, 70)
     end
-    for i, label in compact and {} or { 'Games', 'Wins', 'Win rate' } do
+    for i, label in compact and {} or { T('Games'), T('Wins'), T('Win rate') } do
         local offset = 98 + (i - 1) * 26 -- Lua 5.0: a closure keeps the loop's last value, not this one
         local row = Group(card)
         row:DisableHitTest()
@@ -112,7 +117,7 @@ function RatingCard(parent, onHistory, compact)
         LayoutHelpers.AtVerticalCenterIn(row.value, row)
         card.rows[i] = row
     end
-    card.link = Theme.Text(card, compact and '>' or 'View history  >', 12, C.accent)
+    card.link = Theme.Text(card, compact and '>' or T('View history  >'), 12, C.accent)
     if compact then
         LayoutHelpers.AtRightTopIn(card.link, card, 10, 8)
     else
@@ -138,12 +143,12 @@ function RatingCard(parent, onHistory, compact)
     end)
     card.Set = function(self, board)
         self.board = board
-        Theme.SetText(self.name, string.upper(board.name))
+        Theme.SetText(self.name, Theme.Upper(board.name))
         Theme.SetText(self.rating, tostring(board.rating))
         Theme.SetText(self.spread, string.format('%d  +/-  %d', math.floor(board.mean + 0.5),
             math.floor(board.deviation + 0.5)))
         if compact then
-            Theme.SetText(self.games, Thousands(board.games) .. ' games  -  ' .. Percent(board.wins, board.games))
+            Theme.SetText(self.games, T('%s games  -  %s', Thousands(board.games), Percent(board.wins, board.games)))
             return
         end
         Theme.SetText(self.rows[1].value, Thousands(board.games))
@@ -158,7 +163,7 @@ end
 function StatBox(parent, caption, compact)
     local box = Theme.Panel(parent, 'ff08121a', C.line)
     LayoutHelpers.SetHeight(box, compact and 60 or 84)
-    box.caption = Theme.Text(box, string.upper(caption), 10, C.muted, true)
+    box.caption = Theme.Text(box, Theme.Upper(caption), 10, C.muted, true)
     LayoutHelpers.AtLeftTopIn(box.caption, box, compact and 12 or 14, compact and 9 or 12)
     local sizes = compact and { 18, 15, 13 } or { 22, 18, 15 }
     box.value = Theme.Text(box, '', sizes[1], C.text, true)
@@ -217,7 +222,7 @@ function Chart(parent)
     LayoutHelpers.SetDimensions(key, 18, 3)
     LayoutHelpers.AtLeftTopIn(key, chart, 60, 20)
     key:DisableHitTest()
-    local keyText = Theme.Text(chart, 'Rating (mean - 3 deviations)', 12, C.muted)
+    local keyText = Theme.Text(chart, T('Rating (mean - 3 deviations)'), 12, C.muted)
     keyText.Left:Set(function() return key.Right() + Scale(8) end)
     LayoutHelpers.AtVerticalCenterIn(keyText, key)
     local meanKey = Theme.Rect(chart, Theme.WithAlpha(C.accent, 0.55))
@@ -225,12 +230,12 @@ function Chart(parent)
     meanKey.Left:Set(function() return keyText.Right() + Scale(24) end)
     meanKey.Top:Set(key.Top)
     meanKey:DisableHitTest()
-    local meanText = Theme.Text(chart, 'Mean', 12, C.muted)
+    local meanText = Theme.Text(chart, T('Mean'), 12, C.muted)
     meanText.Left:Set(function() return meanKey.Right() + Scale(8) end)
     LayoutHelpers.AtVerticalCenterIn(meanText, meanKey)
-    local hint = 'Wheel: zoom  -  drag: move  -  double click: all games'
+    local hint = T('Wheel: zoom  -  drag: move  -  double click: all games')
     if Theme.Touch() then
-        hint = 'Drag up or down: zoom  -  sideways: move  -  double-tap: all games'
+        hint = T('Drag up or down: zoom  -  sideways: move  -  double-tap: all games')
     end
     chart.hint = Theme.Text(chart, hint, 11, C.subtle)
     LayoutHelpers.AtRightIn(chart.hint, chart, 16)
@@ -329,7 +334,7 @@ function Chart(parent)
         labelsUsed = 0
         local points = self.points
         local count = table.getn(points)
-        Theme.SetText(self.empty, count == 0 and 'No rated games on this leaderboard yet.' or '')
+        Theme.SetText(self.empty, count == 0 and T('No rated games on this leaderboard yet.') or '')
         Theme.SetVisible(self.hint, count > 1)
         if count > 0 then
             local left, right, top, bottom = Plot()
@@ -380,7 +385,7 @@ function Chart(parent)
             -- Game numbers along the bottom: the first shown, the last shown and three between.
             for i = 0, 4 do
                 local game = math.floor(first + i * (last - first) / 4 + 0.5)
-                Label((i == 0 and 'game ' or '') .. Thousands(game), X(game) - (i == 4 and Scale(30) or 0),
+                Label(i == 0 and T('game %s', Thousands(game)) or Thousands(game), X(game) - (i == 4 and Scale(30) or 0),
                     bottom + Scale(8))
             end
         end
@@ -428,14 +433,14 @@ function Chart(parent)
         end)
         local result = point.result and (string.upper(string.sub(point.result, 1, 1)) ..
             string.lower(string.sub(point.result, 2))) or ''
-        Theme.SetText(over.lines[1], 'Game ' .. Thousands(index) .. '  -  ' .. DateText(point.when) ..
-            (result ~= '' and ('  -  ' .. result) or ''))
+        Theme.SetText(over.lines[1], T('Game %s', Thousands(index)) .. '  -  ' .. DateText(point.when) ..
+            (result ~= '' and ('  -  ' .. T(result)) or ''))
         Theme.SetText(over.lines[2], tostring(math.floor(point.rating + 0.5)))
-        Theme.SetText(over.lines[3], string.format('Mean %d  +/-  %d', math.floor(point.mean + 0.5),
+        Theme.SetText(over.lines[3], T('Mean %d  +/-  %d', math.floor(point.mean + 0.5),
             math.floor((point.deviation or 0) + 0.5)))
         local before = self.points[index - 1]
         local change = before and math.floor(point.rating - before.rating + 0.5) or nil
-        Theme.SetText(over.lines[4], change and ('Change ' .. (change > 0 and '+' or '') .. change) or 'First game')
+        Theme.SetText(over.lines[4], change and T('Change %s', (change > 0 and '+' or '') .. change) or T('First game'))
         Theme.SetColor(over.lines[4], (change and change > 0 and C.good) or (change and change < 0 and C.bad) or C.muted)
         Theme.SetColor(over.lines[1], result == 'Victory' and C.good or (result == 'Defeat' and C.bad or C.subtle))
         for _, control in { over.line, over.rating, over.mean, over.tip } do

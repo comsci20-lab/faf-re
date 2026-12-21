@@ -14,6 +14,7 @@
 
 #include <SDL3/SDL.h>
 #if SCFA_PLATFORM_ANDROID // the app's Java side shares the logs (ShareLogsHook)
+#include <thread>
 #include "platform/posix/AndroidActivity.h"
 #endif
 
@@ -244,6 +245,58 @@ namespace
     return called && taken;
   }
 
+  /** The launcher's worker owns the Java Process until it exits, even when the game closes during generation. */
+  std::expected<int, std::string> GenerateMapHook(
+    const std::string& jar,
+    const std::string& name,
+    const std::string& maps,
+    const std::string& log,
+    const std::atomic<bool>& stop
+  )
+  {
+    std::expected<int, std::string> result = std::unexpected("couldn't start the app's map generator");
+    const bool called = CallActivity(
+      "startMapGenerator",
+      "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/Process;",
+      [&](JNIEnv* const env, const jobject activity, const jmethodID method) {
+      if (env->PushLocalFrame(12) < 0) {
+        return;
+      }
+      const jobject process = env->CallObjectMethod(
+        activity,
+        method,
+        env->NewStringUTF(jar.c_str()),
+        env->NewStringUTF(name.c_str()),
+        env->NewStringUTF(maps.c_str()),
+        env->NewStringUTF(log.c_str())
+      );
+      if (process != nullptr) {
+        const jclass type = env->GetObjectClass(process);
+        const auto alive = env->GetMethodID(type, "isAlive", "()Z");
+        const auto kill = env->GetMethodID(type, "destroyForcibly", "()Ljava/lang/Process;");
+        const auto wait = env->GetMethodID(type, "waitFor", "()I");
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::minutes(3);
+        while (env->CallBooleanMethod(process, alive) == JNI_TRUE) {
+          if (stop || std::chrono::steady_clock::now() > deadline) {
+            env->CallObjectMethod(process, kill);
+            env->CallIntMethod(process, wait);
+            result = std::unexpected(stop ? "the game is closing" : "FAF's map generator took longer than 3 minutes");
+            env->PopLocalFrame(nullptr);
+            return;
+          }
+          std::this_thread::sleep_for(std::chrono::milliseconds(250));
+        }
+        result = env->CallIntMethod(process, wait);
+      }
+      env->PopLocalFrame(nullptr);
+    }
+    );
+    if (!called) {
+      return std::unexpected("Android couldn't run the map generator");
+    }
+    return result;
+  }
+
   /// What goes on once the player has left the app (platform::background::Set), and whether they are in it.
   platform::background::Need gGoesOn = platform::background::Need::Nothing;
   bool gPlayerIsHere = true;
@@ -328,6 +381,7 @@ namespace platform::window::sdl
 #if SCFA_PLATFORM_ANDROID // an app starts no programs: the system opens pages and takes the logs
     platform::process::gOpenInBrowserHook = &OpenInBrowserHook;
     platform::process::gShareLogsHook = &ShareLogsHook;
+    platform::process::gGenerateMapHook = &GenerateMapHook;
     (void)SDL_AddEventWatch(&OnLeaving, nullptr);
     platform::background::Set(platform::background::Need::Moment); // the engine's own start, until its first frame
 #endif

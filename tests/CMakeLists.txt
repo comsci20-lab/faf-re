@@ -91,7 +91,7 @@ target_link_libraries(scfa_juice_gather PRIVATE scfa_juice scfa_codegen)
 # relayed-candidate pairing rule (RelayPairingTests.cpp); its probe reads
 # libjuice's internal headers, which only that C file sees.
 add_executable(scfa_netlink_tests EXCLUDE_FROM_ALL netlink/NetlinkTests.cpp netlink/RelayPairingTests.cpp
-  netlink/RelayPairingProbe.c)
+  netlink/GameCountersTests.cpp netlink/RelayPairingProbe.c)
 set_source_files_properties(netlink/RelayPairingProbe.c PROPERTIES
   INCLUDE_DIRECTORIES "${SCFA_DEPENDENCIES_DIR}/libjuice/src;${SCFA_DEPENDENCIES_DIR}/libjuice/include/juice"
   COMPILE_DEFINITIONS "WIN32_LEAN_AND_MEAN;NOMINMAX;_CRT_SECURE_NO_WARNINGS")
@@ -145,6 +145,15 @@ endif()
 set_target_properties(scfa_renderscale_tests PROPERTIES FOLDER "Tests/Render")
 add_test(NAME render_scale COMMAND scfa_renderscale_tests)
 set_tests_properties(render_scale PROPERTIES LABELS "Render")
+
+# Added in our engine implementation: where two height grids differ, the parts of the terrain normal map a replay
+# seek encodes again (src/moho/terrain/HeightDiff.h, ren_NormalMapDiff).
+add_executable(scfa_height_diff_tests EXCLUDE_FROM_ALL terrain/HeightDiffTests.cpp)
+target_include_directories(scfa_height_diff_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(scfa_height_diff_tests PRIVATE gtest_main)
+set_target_properties(scfa_height_diff_tests PROPERTIES FOLDER "Tests/Render")
+add_test(NAME height_diff COMMAND scfa_height_diff_tests)
+set_tests_properties(height_diff PROPERTIES LABELS "Render")
 
 # Added in our engine implementation (issue #566): which graphics card a renderer draws on
 # (src/scfa/gal/backends/common/AdapterPick.h).
@@ -234,7 +243,8 @@ set_tests_properties(interp_buffer PROPERTIES LABELS "Headless")
 # Added in our engine implementation (docs/CLIENT_SERVER.md "Own units on the client"): the server-mode client's
 # prediction of its own units against a scripted server; no engine needed.
 add_executable(scfa_own_unit_predictor_tests EXCLUDE_FROM_ALL remote/OwnUnitPredictorTests.cpp remote/WalkPhaseTests.cpp
-  ${CMAKE_SOURCE_DIR}/src/remote/client/OwnUnitPredictor.cpp ${CMAKE_SOURCE_DIR}/src/remote/client/BeatSynthesis.cpp)
+  remote/PredictRouteTests.cpp ${CMAKE_SOURCE_DIR}/src/remote/client/OwnUnitPredictor.cpp
+  ${CMAKE_SOURCE_DIR}/src/remote/client/PredictRoute.cpp ${CMAKE_SOURCE_DIR}/src/remote/client/BeatSynthesis.cpp)
 target_include_directories(scfa_own_unit_predictor_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(scfa_own_unit_predictor_tests PRIVATE gtest_main)
 set_target_properties(scfa_own_unit_predictor_tests PROPERTIES FOLDER "Tests/Headless")
@@ -508,6 +518,20 @@ set_target_properties(scfa_sim_load_trace_tests PROPERTIES FOLDER "Tests/Sim")
 add_test(NAME sim_load_trace COMMAND scfa_sim_load_trace_tests)
 set_tests_properties(sim_load_trace PROPERTIES LABELS "Sim")
 
+# Added in our engine implementation: the sim-speed probe's curve text and when it is measured again (issue #779).
+add_executable(scfa_sim_probe_curve_tests EXCLUDE_FROM_ALL sim/SimProbeCurveTests.cpp ${CMAKE_SOURCE_DIR}/src/headless/SimProbeCurve.cpp)
+target_link_libraries(scfa_sim_probe_curve_tests PRIVATE scfa_engine gtest_main)
+set_target_properties(scfa_sim_probe_curve_tests PROPERTIES FOLDER "Tests/Sim")
+add_test(NAME sim_probe_curve COMMAND scfa_sim_probe_curve_tests)
+set_tests_properties(sim_probe_curve PROPERTIES LABELS "Sim")
+
+# Added in our engine implementation: the lobby's sim-speed prediction against tools/simspeed/lobby.py (issue #779).
+add_executable(scfa_sim_speed_predict_tests EXCLUDE_FROM_ALL sim/SimSpeedPredictTests.cpp ${CMAKE_SOURCE_DIR}/src/headless/SimSpeedPredict.cpp ${CMAKE_SOURCE_DIR}/src/headless/SimProbeCurve.cpp)
+target_link_libraries(scfa_sim_speed_predict_tests PRIVATE scfa_engine gtest_main)
+set_target_properties(scfa_sim_speed_predict_tests PROPERTIES FOLDER "Tests/Sim")
+add_test(NAME sim_speed_predict COMMAND scfa_sim_speed_predict_tests)
+set_tests_properties(sim_speed_predict PROPERTIES LABELS "Sim")
+
 # Added in our engine implementation: queue reorder plans (doing a queued order first, dropping an
 # order on another).
 add_executable(scfa_queue_reorder_tests EXCLUDE_FROM_ALL sim/QueueReorderPlanTests.cpp ${CMAKE_SOURCE_DIR}/src/moho/ui/QueueReorderPlan.cpp)
@@ -744,6 +768,24 @@ target_include_directories(scfa_shadow_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_compile_features(scfa_shadow_tests PRIVATE cxx_std_20)
 
 add_test(NAME shadow_filter_patch COMMAND scfa_shadow_tests)
+
+# Modern lighting effect patch (src/moho/render/lighting): pure text in, text out. With SCFA_STOCK_FX_DIR set it patches FAF's
+# stock effects and checks that the shadow filter, water level and dynamic light patches still apply after it.
+#
+#   cmake --build --preset clang-x64-release --target scfa_modern_lighting_tests
+add_executable(scfa_modern_lighting_tests EXCLUDE_FROM_ALL lighting/ModernLightingPatchTests.cpp lighting/SkyIrradianceTests.cpp
+               ${CMAKE_SOURCE_DIR}/src/moho/render/lighting/ModernLightingPatch.cpp
+               ${CMAKE_SOURCE_DIR}/src/moho/render/lighting/SkyIrradiance.cpp
+               ${CMAKE_SOURCE_DIR}/src/moho/render/lights/LightTexture.cpp
+               ${CMAKE_SOURCE_DIR}/src/moho/render/shadow/ShadowEffectPatch.cpp
+               ${CMAKE_SOURCE_DIR}/src/moho/render/lights/LightEffectPatch.cpp
+               ${CMAKE_SOURCE_DIR}/src/moho/terrain/water/TerrainWaterLevelPatch.cpp
+               ${CMAKE_SOURCE_DIR}/src/moho/terrain/water/WaterEffectPatch.cpp)
+target_include_directories(scfa_modern_lighting_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_compile_features(scfa_modern_lighting_tests PRIVATE cxx_std_20)
+target_link_libraries(scfa_modern_lighting_tests PRIVATE gtest_main)
+
+add_test(NAME modern_lighting_patch COMMAND scfa_modern_lighting_tests)
 
 # Ambient occlusion (src/scfa/gal/backends/common/AmbientOcclusion.h): the arithmetic, and the shaders run on a software Direct3D 11 device (WARP).
 #
@@ -1080,10 +1122,12 @@ add_test(NAME ui_art COMMAND scfa_ui_art_tests)
 set_tests_properties(ui_art PROPERTIES LABELS "UI")
 
 # The interface's vector shapes (moho/ui/UiShape.h): signed distances, layers and quads the GPU draws them from;
-# and its transitions' easing (moho/ui/UiTransition.h).
+# its transitions' easing (moho/ui/UiTransition.h); when the busy spinner shows (moho/ui/UiBusy.h); and the list of
+# interface images prefetched while a game loads (moho/render/textures/UiTexturePrefetch.h).
 add_executable(
   scfa_ui_shape_tests EXCLUDE_FROM_ALL ui/UiShapeTests.cpp ui/UiShapeLuaTests.cpp ui/UiTransitionTests.cpp
-  ui/UiRgbaAtlasTests.cpp ui/UiVecPackTests.cpp ui/UiVecSvgTests.cpp ui/UiRasterCacheTests.cpp
+  ui/UiRgbaAtlasTests.cpp ui/UiVecPackTests.cpp ui/UiVecSvgTests.cpp ui/UiRasterCacheTests.cpp ui/UiBusyTests.cpp
+  ui/UiTexturePrefetchTests.cpp
 )
 target_link_libraries(scfa_ui_shape_tests PRIVATE scfa_engine gtest_main)
 set_target_properties(scfa_ui_shape_tests PROPERTIES FOLDER "Tests/UI")

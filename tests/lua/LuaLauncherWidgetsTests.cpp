@@ -22,6 +22,7 @@ namespace
       std::ifstream in(path, std::ios::binary);
       ASSERT_TRUE(in.good()) << path;
       const std::string source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+      LoadLauncherLang();
       Run(
         R"(
         function LOG() end
@@ -31,6 +32,11 @@ namespace
         local function Edge()
           return setmetatable({ Set = function(self, value) self.value = value end },
                               { __call = function() return 100 end })
+        end
+        local function Noop() end
+        local function ListControl()
+          return { Left = Edge(), Right = Edge(), Top = Edge(), Bottom = Edge(), Width = Edge(), Height = Edge(),
+                   Depth = Edge(), SetText = Noop, SetSolidColor = Noop, SetClip = Noop, DisableHitTest = Noop }
         end
         local function Noop() end
         -- A layout value as MAUI's: a number, a function of others or another value, read by calling it.
@@ -43,6 +49,7 @@ namespace
           end })
         end
         function Control()
+          if listTest then return ListControl() end
           local control = { Left = Var(0), Top = Var(0), Width = Var(0), Height = Var(0), Depth = Var(0) }
           control.Right = Var(function() return control.Left() + control.Width() end)
           control.Bottom = Var(function() return control.Top() + control.Height() end)
@@ -71,15 +78,19 @@ namespace
         end
         low = false
         function import(path)
+          if path == '/scfa/modules/lua/ui/launcher/lang.lua' then return launcherLang end
           if path == '/scfa/modules/lua/ui/launcher/theme.lua' then
             return { Colors = { clear = 'clear', raised = 'raised', selected = 'selected' },
-                     Cell = Control, Text = Control, SetText = Noop, SetColor = Noop, Touch = function() return false end,
+                     Upper = launcherLang.Upper, Cell = Control, Text = Control, SetText = Noop, SetColor = Noop, Touch = function() return false end,
                      RowHeight = function() return 28 end, Scale = function(n) return n end, Low = function() return low end,
                      SetVisible = function(control, visible) control.visible = visible end,
                      Rect = function(parent, color) local rect = Control() rect.color = color return rect end,
                      Panel = function() return Control() end, Title = function() return Control() end,
                      SizeFromEdges = function() end, Brackets = function() end, WheelArea = function() end,
                      WheelNotches = function(event) return event.WheelRotation > 0 and -1 or 1 end }
+          elseif path == '/lua/user/prefs.lua' then
+            return { GetFromCurrentProfile = function(key) return saved and saved[key] end,
+                     SetToCurrentProfile = function(key, value) saved = { [key] = value } end }
           elseif path == '/lua/ui/uiutil.lua' then
             return { GetCursor = function(name) return name end, UIFile = function(path) return path end }
           elseif path == '/scfa/modules/lua/ui/launcher/anim.lua' then
@@ -130,52 +141,6 @@ namespace
       Run(source);
     }
   };
-
-  TEST_F(
-    LuaLauncherWidgets,
-    AModShowsItsOwnIconElseTheIconInItsFolderElseNone
-  )
-  {
-    Run("files['/mods/hud/hud.png'] = true files['/mods/eco/icon.png'] = true");
-    EXPECT_EQ(Str("return ModIcon({ icon = '/mods/hud/hud.png', location = '/mods/hud' })"), "/mods/hud/hud.png");
-    EXPECT_EQ(Str("return ModIcon({ icon = '/mods/eco/gone.png', location = '/mods/eco' })"), "/mods/eco/icon.png");
-    EXPECT_EQ(Str("return ModIcon({ icon = '', location = '/mods/eco' })"), "/mods/eco/icon.png");
-    EXPECT_TRUE(Bool("return ModIcon({ icon = '/mods/x/x.png', location = '/mods/x' }) == nil"));
-    EXPECT_TRUE(Bool("return ModIcon(nil) == nil"));
-  }
-
-  TEST_F(
-    LuaLauncherWidgets,
-    AModsPictureIsLookedUpOnce
-  )
-  {
-    Run(
-      "files['/mods/eco/icon.png'] = true eco = { location = '/mods/eco' } ModIcon(eco) first = lookups ModIcon(eco)"
-    );
-    EXPECT_EQ(Num("return lookups"), Num("return first"));
-    EXPECT_EQ(Str("return ModIcon(eco)"), "/mods/eco/icon.png");
-    Run("bare = { location = '/mods/x' } ModIcon(bare) first = lookups");
-    EXPECT_TRUE(Bool("return ModIcon(bare) == nil and lookups == first"));
-  }
-
-  TEST_F(
-    LuaLauncherWidgets,
-    AReusedRowDropsThePreviousModsPicture
-  )
-  {
-    Run(R"(
-      thumb = Thumbnail({ Depth = function() return 1 end }, 22, function() return 0 end)
-      thumb:ShowPath('/mods/hud/hud.png')
-      thumb:ShowPath('/mods/hud/hud.png')
-    )");
-    EXPECT_TRUE(Bool("return thumb.visible == true"));
-    EXPECT_EQ(Num("return thumb.loads"), 1.0);
-    Run("thumb:ShowPath(nil)");
-    EXPECT_TRUE(Bool("return thumb.visible == false and thumb.path == nil"));
-    Run("thumb:ShowPath('/mods/hud/hud.png')");
-    EXPECT_TRUE(Bool("return thumb.visible == true"));
-    EXPECT_EQ(Str("return thumb.texture"), "/mods/hud/hud.png");
-  }
 
   TEST_F(
     LuaLauncherWidgets,
@@ -280,10 +245,74 @@ namespace
 
   TEST_F(
     LuaLauncherWidgets,
+    TileAndHeaderSortingShareTheSavedDirectionAndReset
+  )
+  {
+    Run(R"(
+      local state = SortState('games')
+      state:Set('Players', true)
+      local restored = SortState('games')
+      assert(restored.column == 'Players' and restored.down)
+      restored:Click('Players')
+      assert(SortState('games').column == nil)
+      restored:Click('Map')
+      assert(SortState('games').column == 'Map' and not restored.down)
+    )");
+  }
+
+  TEST_F(
+    LuaLauncherWidgets,
+    AModShowsItsOwnIconElseTheIconInItsFolderElseNone
+  )
+  {
+    Run("files['/mods/hud/hud.png'] = true files['/mods/eco/icon.png'] = true");
+    EXPECT_EQ(Str("return ModIcon({ icon = '/mods/hud/hud.png', location = '/mods/hud' })"), "/mods/hud/hud.png");
+    EXPECT_EQ(Str("return ModIcon({ icon = '/mods/eco/gone.png', location = '/mods/eco' })"), "/mods/eco/icon.png");
+    EXPECT_EQ(Str("return ModIcon({ icon = '', location = '/mods/eco' })"), "/mods/eco/icon.png");
+    EXPECT_TRUE(Bool("return ModIcon({ icon = '/mods/x/x.png', location = '/mods/x' }) == nil"));
+    EXPECT_TRUE(Bool("return ModIcon(nil) == nil"));
+  }
+
+  TEST_F(
+    LuaLauncherWidgets,
+    AModsPictureIsLookedUpOnce
+  )
+  {
+    Run(
+      "files['/mods/eco/icon.png'] = true eco = { location = '/mods/eco' } ModIcon(eco) first = lookups ModIcon(eco)"
+    );
+    EXPECT_EQ(Num("return lookups"), Num("return first"));
+    EXPECT_EQ(Str("return ModIcon(eco)"), "/mods/eco/icon.png");
+    Run("bare = { location = '/mods/x' } ModIcon(bare) first = lookups");
+    EXPECT_TRUE(Bool("return ModIcon(bare) == nil and lookups == first"));
+  }
+
+  TEST_F(
+    LuaLauncherWidgets,
+    AReusedRowDropsThePreviousModsPicture
+  )
+  {
+    Run(R"(
+      thumb = Thumbnail({ Depth = function() return 1 end }, 22, function() return 0 end)
+      thumb:ShowPath('/mods/hud/hud.png')
+      thumb:ShowPath('/mods/hud/hud.png')
+    )");
+    EXPECT_TRUE(Bool("return thumb.visible == true"));
+    EXPECT_EQ(Num("return thumb.loads"), 1.0);
+    Run("thumb:ShowPath(nil)");
+    EXPECT_TRUE(Bool("return thumb.visible == false and thumb.path == nil"));
+    Run("thumb:ShowPath('/mods/hud/hud.png')");
+    EXPECT_TRUE(Bool("return thumb.visible == true"));
+    EXPECT_EQ(Str("return thumb.texture"), "/mods/hud/hud.png");
+  }
+
+  TEST_F(
+    LuaLauncherWidgets,
     RightClickSelectsTheCurrentRowWithoutWatching
   )
   {
     Run(R"(
+      listTest = true
       function ScrollMark() end
       local function Pick(item, double) selected, watched = item.key, double end
       local function Menu(item, row, event)
@@ -351,10 +380,11 @@ namespace
 
   TEST_F(
     LuaLauncherWidgets,
-    OnlyBufferedReplayRowsBindMapPicturesAndReusedRowsClearThem
+    OnlyVisibleReplaysBindMapPicturesAndReusedRowsClearThem
   )
   {
     Run(R"(
+      listTest = true
       function ScrollMark() end
       function MapPicture(frame)
         function frame:SetMap(folder) self.map = folder end
@@ -363,13 +393,11 @@ namespace
       local function Folder(item) reads = reads + 1 return item.folder end
       local function Pick(item, double) if double then watched = item.key end end
       list = VirtualList({}, { { 'Title', 1, function(item) return item.key end, mapThumbnail = Folder } }, Pick)
-      list.body:Place(0, 0, 300, 76)
-      list.items = { { key = 'A', folder = 'alpha' }, { key = 'B', folder = 'beta' }, { key = 'C' },
-                     { key = 'D', folder = 'delta' }, { key = 'E', folder = 'echo' } }
+      list.items = { { key = 'A', folder = 'alpha' }, { key = 'B', folder = 'beta' }, { key = 'C' }, { key = 'D' }, { key = 'E' } }
       list:Paint()
       first, second = list.rows[1].mapFrame, list.rows[2].mapFrame
     )");
-    EXPECT_EQ(Num("return reads"), 4.0); // Two 38-unit rows fit, plus the two rows kept for smooth scrolling.
+    EXPECT_EQ(Num("return reads"), 4.0); // Two full rows plus the two smooth-scroll buffer rows.
     EXPECT_EQ(Str("return first.map"), "alpha");
     Run("list:ScrollLines(nil, 1)");
     EXPECT_EQ(Str("return first.map"), "beta");

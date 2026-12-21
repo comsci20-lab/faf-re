@@ -260,6 +260,17 @@ namespace
       return true;
     }
 
+    // Added in our engine implementation: Shift+F11 steps the net graph through its levels (net_Graph 0-3); FAF's key
+    // maps leave it free (F11 is its connectivity screen, Alt+F11 its frame stats).
+    if (
+      event.type == EventType::KeyDown && event.virtualKey == VK_F11 && !event.repeat &&
+      (event.modifiers & platform::window::kModifierShift) != 0 &&
+      (event.modifiers & (platform::window::kModifierControl | platform::window::kModifierAlt)) == 0
+    ) {
+      moho::NETGRAPH_Step();
+      return true;
+    }
+
     // Added in our engine implementation (issue #566): Alt+Enter goes between a window and full screen, as in
     // most games; on every renderer and system, so a player who chose Windowed can always get back. The first
     // press of a held key.

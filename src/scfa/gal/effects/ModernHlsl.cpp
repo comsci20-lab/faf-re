@@ -28,11 +28,11 @@ namespace scfa::gal::effects
   std::atomic<bool> gShadowCascadesBlocked{false};
   RayShadowConstants gRayShadows{};
   bool gRayQueryShaders = false;
-  int gRayTracedShadows = 0;
+  int gRayTracing = 0;
 
   std::string_view RayShadowDeclaration() noexcept
   {
-    return "float4 scfa_RayShadows[9]; // added in our engine implementation (ren_RayTracedShadows), filled by the "
+    return "float4 scfa_RayShadows[9]; // added in our engine implementation (ren_RayTracing), filled by the "
            "backend\n";
   }
 
@@ -125,271 +125,6 @@ float4 tex2Dgrad(scfa_shadow_sampler s, float2 uv, float2 dx, float2 dy) { retur
 
     static_assert(kRayShadowVectors == 9U, "RayShadowDeclaration's array length");
 
-    // Added in our engine implementation (ren_RayTracedShadows): the lookups' third argument, the point's
-    // whole shadow coordinate (RayTracedShadows.h). A call site whose coordinate has no depth passes a z of
-    // -1e30, which the ray code reads as "no point". Its w says which channel the call site reads (the
-    // rewrite looks past the call): 1 red (mesh.fx's depth compare), 2 green (terrain.fx's "1 where sun is"),
-    // 3 unknown, so the lookup traces only for the reading that is used.
-    constexpr const char* kShadowCoordinateHelpers = R"hlsl(
-float4 scfa_shadow_full(float4 v) { return float4(v.xyz, 3); }
-float4 scfa_shadow_full(float3 v) { return float4(v.xy, -1e30, 3); }
-float4 scfa_shadow_full(float2 v) { return float4(v, -1e30, 3); }
-float4 scfa_shadow_full_r(float4 v) { return float4(v.xyz, 1); }
-float4 scfa_shadow_full_r(float3 v) { return float4(v.xy, -1e30, 1); }
-float4 scfa_shadow_full_r(float2 v) { return float4(v, -1e30, 1); }
-float4 scfa_shadow_full_g(float4 v) { return float4(v.xyz, 2); }
-float4 scfa_shadow_full_g(float3 v) { return float4(v.xy, -1e30, 2); }
-float4 scfa_shadow_full_g(float2 v) { return float4(v, -1e30, 2); }
-)hlsl";
-
-    // Without rays: the coordinate is ignored.
-    constexpr const char* kRayShadowFallback = R"hlsl(
-float4 tex2D(scfa_shadow_sampler s, float2 uv, float4 full) { return scfa_shadow_read(s, uv); }
-)hlsl";
-
-    // With rays. A coordinate names a point two ways: as mesh.fx reads it (at z) and as terrain.fx does (at
-    // z + 0.01, its own 0.01 shift undone). Both lie on one line towards the sun, so one ray along it answers
-    // both: it starts at whichever of the two is further from the sun, and a hit counts for a point only past
-    // that point's own distance along the ray plus its bias. The longer test runs first; the short stretch
-    // between the two only when it found nothing. Meshes and the ground are traced apart, the ground with a
-    // bias that grows with camera distance. mesh.fx's five-tap filter asks for the same point five times, so
-    // the answer is kept for the next call. Effects compile as HLSL 2018, where ?:, && and || evaluate both
-    // sides: a trace whose answer may go unused sits behind an if, or every pixel pays for it.
-    constexpr const char* kRayShadowHelpers = R"hlsl(
-[[vk::binding(0, 2)]] RaytracingAccelerationStructure scfa_RayScene : register(t0, space1);
-// Added in our engine implementation (ren_RayAlphaShadows): alpha-tested pieces (trees). Per scene instance a record (index offset,
-// texture-coordinate offset, texture slot, 1 when alpha-tested); the pieces' indices and texture coordinates;
-// their textures (RayTracingD3D12.cpp / RayTracingVulkan.cpp).
-[[vk::binding(1, 2)]] ByteAddressBuffer scfa_RayAttributes : register(t1, space1);
-[[vk::binding(2, 2)]] StructuredBuffer<uint4> scfa_RayRecords : register(t2, space1);
-[[vk::binding(3, 2)]] Texture2D scfa_RayTextures[64] : register(t0, space2);
-[[vk::binding(4, 2)]] SamplerState scfa_RaySampler : register(s0, space1);
-// Whether a ray meets solid surface at this point of an alpha-tested triangle: mesh.fx's DepthClip test (the
-// albedo's alpha at least 0.5). `bary` weighs the triangle's second and third corners.
-bool scfa_ray_solid(uint instance, uint primitive, float2 bary)
-{
-    const uint4 record = scfa_RayRecords[instance];
-    if (record.w == 0) return true;
-    const uint3 corner = scfa_RayAttributes.Load3(record.x + primitive * 12);
-    const float2 uv0 = asfloat(scfa_RayAttributes.Load2(record.y + corner.x * 8));
-    const float2 uv1 = asfloat(scfa_RayAttributes.Load2(record.y + corner.y * 8));
-    const float2 uv2 = asfloat(scfa_RayAttributes.Load2(record.y + corner.z * 8));
-    const float2 uv = uv0 + bary.x * (uv1 - uv0) + bary.y * (uv2 - uv0);
-    return scfa_RayTextures[NonUniformResourceIndex(record.z)].SampleLevel(scfa_RaySampler, uv, 1).a >= 0.5;
-}
-static float4 scfa_ray_key = float4(-1e31, -1e31, -1e31, -1e31);
-static float2 scfa_ray_lit = float2(1, 1);
-float3 scfa_ray_point(float2 uv, float z)
-{
-    const float4 clip = float4(uv.x * 2 - 1, 1 - uv.y * 2, z, 1);
-    const float4 p = clip.x * scfa_RayShadows[0] + clip.y * scfa_RayShadows[1] + clip.z * scfa_RayShadows[2] + scfa_RayShadows[3];
-    return p.xyz / p.w;
-}
-bool scfa_ray_blocked(float3 origin, float3 direction, float tMin, float tMax, uint mask)
-{
-    if (tMax <= tMin) return false;
-    RayDesc ray;
-    ray.Origin = origin;
-    ray.Direction = direction;
-    ray.TMin = tMin;
-    ray.TMax = tMax;
-    // Opaque pieces commit by themselves; an alpha-tested one only where its texture is solid.
-    RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> query;
-    query.TraceRayInline(scfa_RayScene, RAY_FLAG_NONE, mask, ray);
-    while (query.Proceed()) {
-        if (query.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE) {
-            if (scfa_ray_solid(query.CandidateInstanceIndex(), query.CandidatePrimitiveIndex(), query.CandidateTriangleBarycentrics())) {
-                query.CommitNonOpaqueTriangleHit();
-            }
-        }
-    }
-    return query.CommittedStatus() == COMMITTED_TRIANGLE_HIT;
-}
-bool scfa_ray_blocked(float3 origin, float3 direction, float tMin, float tMax)
-{
-    return scfa_ray_blocked(origin, direction, tMin, tMax, 0xFF);
-}
-// How far under the traced ground `p` lies, 0 when it doesn't: the drawn ground is coarser than the traced
-// height field with camera distance (terrain level of detail), so a drawn point can lie under it by more than
-// any fixed bias, and a ray towards a low sun from there is shaded by the ground itself. A height field has one
-// surface over each point, so a ray straight up hits the ground only from under it.
-float scfa_ray_under_ground(float3 p)
-{
-    RayDesc ray;
-    ray.Origin = p;
-    ray.Direction = float3(0, 1, 0);
-    ray.TMin = 0;
-    ray.TMax = 200;
-    RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES | RAY_FLAG_FORCE_OPAQUE> query;
-    query.TraceRayInline(scfa_RayScene, RAY_FLAG_NONE, 1, ray);
-    query.Proceed();
-    return (query.CommittedStatus() == COMMITTED_TRIANGLE_HIT) ? query.CommittedRayT() : 0;
-}
-// Added in our engine implementation (ren_RaySunAngle): a direction towards a point of the sun's disc. `disc` lies in the unit
-// disc; scfa_RayShadows[7].z is the tangent of the disc's angular radius (0: the centre only, hard shadows).
-float3 scfa_ray_sun_point(float3 toSun, float2 disc)
-{
-    const float3 helper = (abs(toSun.y) < 0.9) ? float3(0, 1, 0) : float3(1, 0, 0);
-    const float3 across = normalize(cross(helper, toSun));
-    const float3 along = cross(toSun, across);
-    return normalize(toSun + scfa_RayShadows[7].z * (disc.x * across + disc.y * along));
-}
-// A value in [0, 1) fixed to the world under `p`, so the spread of soft-shadow rays turns from point to point
-// without crawling when the camera moves. The cells are 1/8 unit near the camera and grow with distance, so a
-// pixel far away doesn't cover many of them (which would make it pick a new one as the view pans).
-float scfa_ray_noise(float3 p)
-{
-    const float scale = 8.0 / max(1.0, distance(p, scfa_RayShadows[5].xyz) * 0.025);
-    const float2 cell = floor(p.xz * scale);
-    return frac(52.9829189 * frac(dot(cell, float2(0.06711056, 0.00583715))));
-}
-// A mesh's shadow on `p` along `direction` past `tMin`. A point the drawn ground puts under the traced ground
-// could see the sunk part of a building from below: only a hit needs the check, then the ray leaves again from
-// the traced ground over the point.
-bool scfa_ray_mesh_blocked(float3 p, float3 direction, float tMin, float tMax)
-{
-    if (!scfa_ray_blocked(p, direction, tMin, tMax, 2)) return false;
-    const float under = scfa_ray_under_ground(p);
-    if (!(under > 0)) return true;
-    return scfa_ray_blocked(p + float3(0, under, 0), direction, tMin, tMax, 2);
-}
-// The share of `count` rays from `origin` towards points spread over the sun's disc (a sunflower spiral,
-// turned by `spin`) that no mesh blocks past `tMin`.
-float scfa_ray_mesh_share(float3 origin, float3 toSun, float tMin, float tMax, float spin, int count)
-{
-    float lit = 0;
-    [loop] for (int i = 0; i < count; ++i) {
-        const float radius = sqrt((i + 0.5) / count);
-        const float angle = (i + spin) * 2.39996323;
-        const float3 direction = scfa_ray_sun_point(toSun, radius * float2(cos(angle), sin(angle)));
-        lit += scfa_ray_mesh_blocked(origin, direction, tMin, tMax) ? 0 : 1;
-    }
-    return lit / count;
-}
-// The ground's shadow on `p` past `tMin` along `direction`. A point under the traced ground (see
-// scfa_ray_under_ground) sees that ground above it, so only a hit needs the check: then the ray leaves again from
-// the traced ground over the point. Lit points, most of the screen, pay one ray.
-bool scfa_ray_ground_blocked(float3 p, float3 direction, float tMin, float tMax)
-{
-    if (!scfa_ray_blocked(p, direction, tMin, tMax, 1)) return false;
-    const float under = scfa_ray_under_ground(p);
-    if (!(under > 0)) return true;
-    return scfa_ray_blocked(p + float3(0, under, 0), direction, tMin, tMax, 1);
-}
-// One ray against the instances in `mask` answering both readings: x lit past meshT, y lit past terrainT.
-float2 scfa_ray_pair(float3 start, float3 toSun, float meshT, float terrainT, float tMax, uint mask)
-{
-    const float nearT = min(meshT, terrainT);
-    const float farT = max(meshT, terrainT);
-    if (scfa_ray_blocked(start, toSun, farT, tMax, mask)) {
-        return float2(0, 0);
-    }
-    if (scfa_ray_blocked(start, toSun, nearT, farT, mask)) {
-        return (meshT < terrainT) ? float2(0, 1) : float2(1, 0);
-    }
-    return float2(1, 1);
-}
-static float2 scfa_ray_key_tap = float2(-1e31, -1e31);
-// The ground's shadow on a mesh point doesn't depend on the filter tap: kept for the point's other taps.
-static float4 scfa_ray_ground_key = float4(-1e31, -1e31, -1e31, -1e31);
-static bool scfa_ray_ground_value = false;
-// x: sunlit for a mesh point at full.z; y: sunlit for a terrain point whose z is 0.01 short. `tap` is the
-// lookup's offset from the point (mesh.fx's filter taps): with a sun disc each tap traces towards its own
-// point of it, and mesh.fx's average of the taps makes the soft edge.
-float2 scfa_ray_light(float4 full, float2 tap)
-{
-    if (scfa_RayShadows[4].x <= 0 || full.z < -1e29) return float2(1, 1);
-    const bool soft = scfa_RayShadows[7].z > 0;
-    if (all(full == scfa_ray_key) && (!soft || all(tap == scfa_ray_key_tap))) return scfa_ray_lit;
-    const float2 uv = full.xy;
-    const float3 drawnPoint = scfa_ray_point(uv, full.z + 0.01);
-    // A point the drawn ground puts under the traced one moves up onto it only when the ground's ray hits
-    // (scfa_ray_ground_blocked).
-    const float3 meshPoint = scfa_ray_point(uv, full.z);
-    const float3 terrainPoint = drawnPoint;
-    const float3 toSun = scfa_RayShadows[6].xyz;
-    const float ahead = dot(meshPoint - terrainPoint, toSun); // the mesh reading's lead along the ray
-    float3 start = (ahead >= 0) ? terrainPoint : meshPoint;
-    const float meshT = max(ahead, 0) + scfa_RayShadows[4].y;
-    const float terrainT = max(-ahead, 0) + scfa_RayShadows[4].z;
-    const float tMax = scfa_RayShadows[5].w;
-    // Meshes (mask 2, RayTracing.h's kRayMaskMesh) with the small biases, so units keep their contact
-    // shadows. The ground (mask 1) is drawn coarser with distance than the traced height field, so a ground
-    // point can lie under the traced ground: against the ground, its ray leaves further out.
-    const float terrainOnTerrainT = terrainT + scfa_RayShadows[7].x + scfa_RayShadows[4].w * distance(terrainPoint, scfa_RayShadows[5].xyz);
-    float2 lit;
-    if (full.w < 1.5) {
-        // Red only (mesh.fx): the mesh reading, from its own point.
-        // Against the traced ground with its allowance: it can lie above the drawn ground (a coarse field,
-        // tessellation), up into a unit's base.
-        float3 meshRay = toSun;
-        if (soft) {
-            // This tap's point of the disc: from its offset, turned per point of the world. A single lookup (mesh.fx
-            // below its top shadow quality has no filter taps) takes a point from the noise alone, a dithered edge.
-            const float seed = any(tap != 0) ? frac(sin(dot(tap, float2(12.9898, 78.233)) * 1e4) * 43758.5453) : 0.37;
-            const float angle = (seed + scfa_ray_noise(meshPoint)) * 6.2831853;
-            const float radius = sqrt(frac(seed * 7.31 + 0.5));
-            meshRay = scfa_ray_sun_point(toSun, radius * float2(cos(angle), sin(angle)));
-        }
-        bool shaded = scfa_ray_mesh_blocked(meshPoint, meshRay, scfa_RayShadows[4].y, tMax);
-        if (!shaded) {
-            if (!all(full == scfa_ray_ground_key)) {
-                scfa_ray_ground_value = scfa_ray_ground_blocked(meshPoint, toSun, scfa_RayShadows[4].y + scfa_RayShadows[7].x, tMax);
-                scfa_ray_ground_key = full;
-            }
-            shaded = scfa_ray_ground_value;
-        }
-        lit = shaded ? float2(0, 1) : float2(1, 1);
-    } else if (full.w < 2.5) {
-        // Green only (terrain.fx): the terrain reading, from its own point. With a sun disc, the share of
-        // scfa_RayShadows[7].w rays over it that meshes don't block; the ground's own shadow stays one ray.
-        const float groundT = scfa_RayShadows[4].z;
-        const int count = clamp((int)scfa_RayShadows[7].w, 1, 16);
-        float meshLit;
-        if (soft) {
-            meshLit = scfa_ray_mesh_share(terrainPoint, toSun, groundT, tMax, scfa_ray_noise(terrainPoint), count);
-        } else {
-            meshLit = scfa_ray_mesh_blocked(terrainPoint, toSun, groundT, tMax) ? 0 : 1;
-        }
-        bool ground = false;
-        if (meshLit > 0) {
-            ground = scfa_ray_ground_blocked(terrainPoint, toSun, terrainOnTerrainT - max(-ahead, 0), tMax);
-        }
-        lit = float2(1, ground ? 0 : meshLit);
-    } else {
-        // Both readings (a call site that reads the whole texel): the old way, both points lifted first.
-        const float3 up = float3(0, scfa_ray_under_ground(drawnPoint), 0);
-        start += up;
-        lit = scfa_ray_pair(start, toSun, meshT, terrainT, tMax, 2);
-        if (any(lit > 0)) {
-            lit = min(lit, scfa_ray_pair(start, toSun, meshT + scfa_RayShadows[7].x, terrainOnTerrainT, tMax, 1));
-        }
-    }
-    // Diagnostics (ren_RayShadowDebug): stripes 20 world units apart across x (1) or z (2) from the
-    // rebuilt point, and (3) shade where the rebuilt point lies below the ray scene (a ray straight up hits).
-    const float debugMode = scfa_RayShadows[6].w;
-    if (debugMode > 0.5 && debugMode < 1.5) {
-        lit = (frac(terrainPoint.x * 0.05) > 0.5) ? float2(1, 1) : float2(0, 0);
-    } else if (debugMode > 1.5 && debugMode < 2.5) {
-        lit = (frac(terrainPoint.z * 0.05) > 0.5) ? float2(1, 1) : float2(0, 0);
-    } else if (debugMode > 2.5) {
-        lit = scfa_ray_blocked(drawnPoint + float3(0, 0.02, 0), float3(0, 1, 0), 0.0, 1000.0) ? float2(0, 0) : float2(1, 1);
-    }
-    scfa_ray_key = full;
-    scfa_ray_key_tap = tap;
-    scfa_ray_lit = lit;
-    return lit;
-}
-float4 tex2D(scfa_shadow_sampler s, float2 uv, float4 full)
-{
-    float4 texel = scfa_shadow_read(s, uv);
-    const float2 lit = scfa_ray_light(full, uv - full.xy);
-    texel.r = (lit.x > 0) ? texel.r : -1e4;
-    texel.g *= lit.y;
-    return texel;
-}
-)hlsl";
-
     // Added in our engine implementation (ren_RayWaterReflections): water2.fx reflects the sky cubemap and a mirrored
     // copy of the units. `scfa_ray_water` traces the reflected ray into the ray-traced scene (ground and meshes);
     // where it meets something that is on the screen, it returns where (in the refraction copy's coordinates, the
@@ -397,8 +132,7 @@ float4 tex2D(scfa_shadow_sampler s, float2 uv, float4 full)
     // view axis the hit lies; otherwise zero, and the sky stays. The call site mixes the copy's colour there into the
     // sky reflection, after checking against the scene depth that the copy shows the hit there and not something
     // nearer the camera (the copy holds what the camera sees: an occluder at that pixel would be mirrored in its
-    // place). The scene's declaration is apart: the shadow lookups' helpers declare it too (water2.fx with the shadow
-    // map of the units on the water, WaterReflectionPatch.cpp, has both), and a name is declared once.
+    // place).
     constexpr const char* kRayWaterScene = R"hlsl(
 [[vk::binding(0, 2)]] RaytracingAccelerationStructure scfa_RayScene : register(t0, space1);
 )hlsl";
@@ -525,157 +259,6 @@ float4 scfa_ray_water(float3 surface, float3 direction, float4x4 worldToClip, fl
         out += body.substr(semicolon);
         return out;
       }
-    }
-
-    /**
-     * Added in our engine implementation (ren_RayTracedShadows): gives each `tex2D(<shadow sampler>, <coords>.xy ...)`
-     * call in `body` a third argument, `scfa_shadow_full(<coords>)`.
-     */
-    [[nodiscard]] std::string PassShadowCoordinates(
-      const std::string& body,
-      const std::vector<std::string>& samplers
-    )
-    {
-      std::string out;
-      out.reserve(body.size() + 64U);
-      std::size_t index = 0U;
-      while (index < body.size()) {
-        const std::size_t call = body.find("tex2D", index);
-        if (call == std::string::npos) {
-          break;
-        }
-        std::size_t cursor = call + 5U;
-        const bool whole =
-          (call == 0U || !IsIdentifierChar(body[call - 1U])) && cursor < body.size() && !IsIdentifierChar(body[cursor]);
-        const auto skip = [&] {
-          while (cursor < body.size() && std::isspace(static_cast<unsigned char>(body[cursor])) != 0) {
-            ++cursor;
-          }
-        };
-        bool rewritten = false;
-        if (whole) {
-          skip();
-          if (cursor < body.size() && body[cursor] == '(') {
-            ++cursor;
-            skip();
-            const std::size_t nameStart = cursor;
-            while (cursor < body.size() && IsIdentifierChar(body[cursor])) {
-              ++cursor;
-            }
-            const std::string name = body.substr(nameStart, cursor - nameStart);
-            skip();
-            if (
-              std::find(samplers.begin(), samplers.end(), name) != samplers.end() && cursor < body.size() &&
-              body[cursor] == ','
-            ) {
-              ++cursor;
-              const std::size_t argumentStart = cursor;
-              int depth = 0;
-              std::size_t end = std::string::npos;
-              bool more = false;
-              for (std::size_t at = cursor; at < body.size(); ++at) {
-                const char c = body[at];
-                if (c == '(' || c == '[') {
-                  ++depth;
-                } else if ((c == ')' || c == ']') && depth > 0) {
-                  --depth;
-                } else if (c == ')' && depth == 0) {
-                  end = at;
-                  break;
-                } else if (c == ',' && depth == 0) {
-                  more = true;
-                  break;
-                }
-              }
-              if (end != std::string::npos && !more) {
-                std::size_t at = argumentStart;
-                while (at < end && std::isspace(static_cast<unsigned char>(body[at])) != 0) {
-                  ++at;
-                }
-                // The member chain's names; the effect layer's token stream spaces them (`inV . mShadow . xy`).
-                std::vector<std::string> names;
-                while (at < end && IsIdentifierChar(body[at])) {
-                  const std::size_t nameAt = at;
-                  while (at < end && IsIdentifierChar(body[at])) {
-                    ++at;
-                  }
-                  names.push_back(body.substr(nameAt, at - nameAt));
-                  std::size_t next = at;
-                  while (next < end && std::isspace(static_cast<unsigned char>(body[next])) != 0) {
-                    ++next;
-                  }
-                  if (next >= end || body[next] != '.') {
-                    at = next;
-                    break;
-                  }
-                  ++next;
-                  while (next < end && std::isspace(static_cast<unsigned char>(body[next])) != 0) {
-                    ++next;
-                  }
-                  at = next;
-                }
-                const bool named =
-                  !names.empty() && std::isdigit(static_cast<unsigned char>(names.front().front())) == 0;
-                const bool plainChain = named && at == end;
-                const auto join = [&](const std::size_t count) {
-                  std::string chain;
-                  for (std::size_t k = 0U; k < count; ++k) {
-                    chain += (k == 0U ? "" : ".") + names[k];
-                  }
-                  return chain;
-                };
-                // The last member of the chain, when it is a swizzle (only xyzw / rgba letters).
-                const bool swizzle =
-                  names.size() > 1U && names.back().find_first_not_of("xyzwrgba") == std::string::npos;
-                // The channel the call site reads (`tex2D( ... ).g`): the lookup then traces for it alone.
-                std::string channel;
-                {
-                  std::size_t after = end + 1U;
-                  while (after < body.size() && std::isspace(static_cast<unsigned char>(body[after])) != 0) {
-                    ++after;
-                  }
-                  if (after < body.size() && body[after] == '.') {
-                    ++after;
-                    while (after < body.size() && std::isspace(static_cast<unsigned char>(body[after])) != 0) {
-                      ++after;
-                    }
-                    const std::size_t memberAt = after;
-                    while (after < body.size() && IsIdentifierChar(body[after])) {
-                      ++after;
-                    }
-                    const std::string member = body.substr(memberAt, after - memberAt);
-                    if (member == "r" || member == "x") {
-                      channel = "_r";
-                    } else if (member == "g" || member == "y") {
-                      channel = "_g";
-                    }
-                  }
-                }
-                if (named && names.size() > 1U && names.back() == "xy") {
-                  // `<coords>.xy`, maybe offset (a filter's taps): the coordinate is the chain before the swizzle.
-                  out.append(body, index, end - index);
-                  out += ", scfa_shadow_full" + channel + "(" + join(names.size() - 1U) + ")";
-                  index = end;
-                  rewritten = true;
-                } else if (plainChain && !swizzle) {
-                  // A whole coordinate (terrain.fx's ComputeShadow passes its float4): scfa_shadow_full's overloads
-                  // trace a float4 and leave a float2 or float3 to the map.
-                  out.append(body, index, end - index);
-                  out += ", scfa_shadow_full" + channel + "(" + join(names.size()) + ")";
-                  index = end;
-                  rewritten = true;
-                }
-              }
-            }
-          }
-        }
-        if (!rewritten) {
-          out.append(body, index, call + 5U - index);
-          index = call + 5U;
-        }
-      }
-      out.append(body, index, std::string::npos);
-      return out;
     }
 
     /**
@@ -1536,8 +1119,6 @@ float4 tex3Dlod(scfa_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz
     // the atlas when the effect carries the cascade parameter (EffectProgram adds it) and only ever
     // looks them up.
     bool shadowCascades = false;
-    bool rayShadows = false;
-    std::vector<std::string> shadowLookupSamplers;
     {
       const bool declared =
         std::any_of(description.parameters.begin(), description.parameters.end(), [](const Parameter& parameter) {
@@ -1552,19 +1133,6 @@ float4 tex3Dlod(scfa_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz
         }
       }
       shadowCascades = declared && any && lookups;
-      if (shadowCascades) {
-        for (const SamplerDesc& sampler : description.samplers) {
-          if (IsShadowLookupSampler(sampler)) {
-            shadowLookupSamplers.push_back(sampler.name);
-          }
-        }
-        // Added in our engine implementation (ren_RayTracedShadows): EffectProgram declares scfa_RayShadows
-        // ahead of the cascades.
-        rayShadows = gRayQueryShaders &&
-          std::any_of(description.parameters.begin(), description.parameters.end(), [](const Parameter& parameter) {
-          return parameter.name == kRayShadowParameter && parameter.elements == kRayShadowVectors;
-        });
-      }
       if (declared && any && !lookups) {
         gShadowCascadesBlocked.store(true);
         modern.notes.push_back("a shadow sampler is used other than in a tex2D lookup; shadow cascades are off");
@@ -1572,7 +1140,7 @@ float4 tex3Dlod(scfa_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz
     }
 
     // Added in our engine implementation (ren_RayWaterReflections): water2.fx, given the ray constants
-    // (EffectRuntime.cpp) and none of the shadow helpers (which declare the ray scene too).
+    // (EffectRuntime.cpp), with or without the shadow lookups of the units on the water.
     const auto hasParameter = [&](const std::string_view name) {
       return std::any_of(description.parameters.begin(), description.parameters.end(), [&](const Parameter& parameter) {
         return parameter.name == name;
@@ -1583,9 +1151,9 @@ float4 tex3Dlod(scfa_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz
         return sampler.name == name;
       });
     };
-    const bool rayWater = gRayQueryShaders && (!shadowCascades || rayShadows) && hasParameter(kRayShadowParameter) &&
-      hasSampler("SkySampler") && hasSampler("RefractionSampler") && hasParameter("ViewPosition") &&
-      hasParameter("WorldToView") && hasParameter("Projection") && hasParameter("ViewportScaleOffset");
+    const bool rayWater = gRayQueryShaders && hasParameter(kRayShadowParameter) && hasSampler("SkySampler") &&
+      hasSampler("RefractionSampler") && hasParameter("ViewPosition") && hasParameter("WorldToView") &&
+      hasParameter("Projection") && hasParameter("ViewportScaleOffset");
 
     // ---- parameters a function writes -------------------------------------------
     std::map<std::string, const Parameter*> numericParameters;
@@ -1699,17 +1267,12 @@ float4 tex3Dlod(scfa_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz
           }
         } else if (numericParameters.contains(parameter->name) || parameter->parameterClass == ParameterClass::Struct) {
           body += GlobalDeclaration(*parameter) + "\n";
-          if (rayWater && !shadowCascades && parameter->name == kRayShadowParameter) {
+          if (rayWater && parameter->name == kRayShadowParameter) {
             body += kRayWaterScene;
             body += kRayWaterHelpers;
           }
           if (shadowCascades && parameter->name == kShadowCascadeParameter) {
             body += kShadowCascadeHelpers;
-            body += kShadowCoordinateHelpers;
-            body += rayShadows ? kRayShadowHelpers : kRayShadowFallback;
-            if (rayWater) {
-              body += kRayWaterHelpers; // after the helpers that declare scfa_RayScene
-            }
           }
         }
         // Anything else (strings, sampler parameters without state) has no shader-side form.
@@ -1762,9 +1325,6 @@ float4 tex3Dlod(scfa_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz
             (global->elements != 0U ? "[" + std::to_string(global->elements) + "]" : "") + " = " + name + ";";
         }
         const std::size_t open = original.find('{', original.find(')'));
-        if (shadowCascades) {
-          functionBody = PassShadowCoordinates(functionBody, shadowLookupSamplers);
-        }
         if (rayWater) {
           functionBody = PassWaterRays(functionBody, body.contains("ScfaWaterSceneZ("));
         }

@@ -52,6 +52,13 @@ namespace moho
     /// The game runs its peer links itself (`net_NativeNet`, `/nativenet`), not a launcher's ICE adapter: the in-game
     /// Connectivity window says which players' links are their own game's.
     NativeLinks = 10,
+    /// Every build since #712: this client records the sim fixes a game plays with in its launch
+    /// (`kScfaSimFixesOption`). A lobby game records them only when every player announces it; one with a player on
+    /// FAF's own exe doesn't.
+    SimFixRecord = 11,
+    /// Every build since Queue Over Reclaim (`ui_QueueOverReclaim`): its placement over a structure one of the player's
+    /// reclaim orders targets is allowed only in a lockstep game where every player still in it announces this.
+    QueueOverReclaim = 12,
   };
 
   /// The feature's name as the lobby script sees it in `CLobby.GetPeers`' `features` table; nullptr for a bit this
@@ -184,6 +191,10 @@ namespace moho
 
     /// Whether this client and every client still in the game support `feature`.
     [[nodiscard]] bool EveryoneSupports(CClientManagerImpl& manager, EPeerFeature feature) const;
+
+    /// `EveryoneSupports` in a lockstep game only: false for a manager with no local client of its own, as a server
+    /// game's (its players are a roster with no announcements, so `EveryoneSupports` would find no one to ask).
+    [[nodiscard]] bool EveryPlayerSupports(CClientManagerImpl& manager, EPeerFeature feature) const;
 
     /// This client's link to `clientIndex` was lost, and the seat is held.
     void NoteRejoinLost(int clientIndex);

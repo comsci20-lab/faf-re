@@ -7,6 +7,7 @@
 // IWldTerrainRes; without a client it loads maps into
 // moho/sim/WldTerrainResHeadless.cpp's resource.
 #include "moho/terrain/CWldTerrainRes.h"
+#include "moho/terrain/HeightDiff.h"
 #include "platform/EnvNames.h"
 #include "legacy/math/X87Math.h"
 #include <cstdio>
@@ -1027,6 +1028,13 @@ namespace moho
    */
   bool ren_NormalMapOnLoader = true;
 
+  /**
+   * Added in our engine implementation: a whole-map normal map rebuild after the map is finished (a replay seek puts
+   * the keyframe's heights back) encodes only the parts whose heights differ from the ones last encoded. Off encodes
+   * the whole map, which held a seek's frame for about 0.3 s.
+   */
+  bool ren_NormalMapDiff = true;
+
   int ren_StratumMaskMax = kStratumMaskCeiling;
 
   namespace
@@ -1041,6 +1049,12 @@ namespace moho
       &ren_StratumMaskMax
     );
 
+    TConVar<bool> gTConVar_ren_NormalMapDiff(
+      "ren_NormalMapDiff",
+      "A whole-map terrain normal map rebuild after the map is finished (a replay seek) encodes only where the heights "
+      "changed since they were last encoded (1, the default), or the whole map (0). Rendering only.",
+      &ren_NormalMapDiff
+    );
     TConVar<bool> gTConVar_ren_NormalMapOnLoader(
       "ren_NormalMapOnLoader",
       "The map loader encodes the terrain normal map (1, the default), or the first frame after a map "
@@ -1096,6 +1110,110 @@ namespace
     PrebuiltNormalMap taken = std::move(found->second);
     maps.erase(found);
     return taken;
+  }
+
+  // Beside the terrain object: the heights its normal map was last encoded from (ren_NormalMapDiff). A sample is
+  // kept only once every normal texel it feeds was encoded again, so a doubt can only cost an encode, never a stale
+  // normal.
+  struct EncodedHeights
+  {
+    std::int32_t width = 0;
+    std::int32_t height = 0;
+    std::vector<std::uint16_t> samples;
+  };
+
+  std::mutex sEncodedHeightsLock;
+
+  [[nodiscard]] std::unordered_map<const moho::CWldTerrainRes*, EncodedHeights>& EncodedHeightMaps()
+  {
+    // Never destroyed: a terrain object can outlive the other statics.
+    static auto* const maps = new std::unordered_map<const moho::CWldTerrainRes*, EncodedHeights>();
+    return *maps;
+  }
+
+  void DropEncodedHeights(
+    const moho::CWldTerrainRes* const owner
+  )
+  {
+    const std::lock_guard<std::mutex> lock(sEncodedHeightsLock);
+    EncodedHeightMaps().erase(owner);
+  }
+
+  [[nodiscard]] bool NormalMapDiffOn()
+  {
+    static const bool startupOff = moho::CFG_GetArgOption("/nonormalmapdiff", 0u, nullptr);
+    return moho::ren_NormalMapDiff && !startupOff;
+  }
+
+  /**
+   * After the normal texels of `rect` (map texels, inclusive ends as NotifyMapChange gets them) were encoded from
+   * `field`: the samples whose every texel is now current are kept. A texel t reads samples t and t + 1.
+   */
+  void RememberEncodedHeights(
+    const moho::CWldTerrainRes* const owner,
+    moho::CHeightField& field,
+    const scfa::Rect2i& rect
+  )
+  {
+    if (!NormalMapDiffOn()) {
+      DropEncodedHeights(owner);
+      return;
+    }
+    const std::int32_t width = field.Width();
+    const std::int32_t height = field.Height();
+    const bool whole = rect.x0 <= 0 && rect.z0 <= 0 && rect.x1 >= width - 1 && rect.z1 >= height - 1;
+    const std::lock_guard<std::mutex> lock(sEncodedHeightsLock);
+    auto& maps = EncodedHeightMaps();
+    auto found = maps.find(owner);
+    if (found == maps.end() || found->second.width != width || found->second.height != height) {
+      if (!whole) {
+        return; // nothing known of the rest yet
+      }
+      EncodedHeights fresh{};
+      fresh.width = width;
+      fresh.height = height;
+      fresh.samples.resize(static_cast<std::size_t>(width) * static_cast<std::size_t>(height));
+      found = maps.insert_or_assign(owner, std::move(fresh)).first;
+    }
+    const std::int32_t x0 = whole ? 0 : (std::max)(rect.x0 + 1, 0);
+    const std::int32_t z0 = whole ? 0 : (std::max)(rect.z0 + 1, 0);
+    const std::int32_t x1 = whole ? width - 1 : (std::min)(rect.x1 - 1, width - 1);
+    const std::int32_t z1 = whole ? height - 1 : (std::min)(rect.z1 - 1, height - 1);
+    if (x0 > x1 || z0 > z1) {
+      return;
+    }
+    for (std::int32_t z = z0; z <= z1; ++z) {
+      std::memcpy(
+        found->second.samples.data() + static_cast<std::size_t>(z) * static_cast<std::size_t>(width) + x0,
+        field.GetArrayAt(x0, z),
+        static_cast<std::size_t>(x1 - x0 + 1) * sizeof(std::uint16_t)
+      );
+    }
+  }
+
+  /**
+   * The parts of the map whose heights differ from the ones last encoded (HeightDiff.h). False when nothing was kept
+   * for this map, or the parts add up to more than a quarter of it (the parallel whole-map encode is then faster).
+   */
+  [[nodiscard]] bool ChangedSinceEncoded(
+    const moho::CWldTerrainRes* const owner,
+    moho::CHeightField& field,
+    std::vector<scfa::Rect2i>& out
+  )
+  {
+    out.clear();
+    if (!NormalMapDiffOn()) {
+      return false;
+    }
+    const std::int32_t width = field.Width();
+    const std::int32_t height = field.Height();
+    const std::lock_guard<std::mutex> lock(sEncodedHeightsLock);
+    const auto& maps = EncodedHeightMaps();
+    const auto found = maps.find(owner);
+    if (found == maps.end() || found->second.width != width || found->second.height != height) {
+      return false;
+    }
+    return moho::terrain::ChangedHeightParts(found->second.samples.data(), field.GetArrayAt(0, 0), width, height, out);
   }
 
   [[nodiscard]] bool NormalMapOnLoaderOn()
@@ -1262,6 +1380,7 @@ namespace moho
   CWldTerrainRes::~CWldTerrainRes()
   {
     DropPrebuiltNormalMap(this); // Added in our engine implementation, for a map loaded and never drawn
+    DropEncodedHeights(this);
     ForgetWaterHiRes(this);      // Added in our engine implementation: the finer water map (ren_WaterHiRes)
 
     // mDecalManager: virtual scalar-deleting dtor dispatch (delete p).
@@ -1726,6 +1845,7 @@ namespace moho
     loadControl.mHandle = nullptr;
 
     DropPrebuiltNormalMap(this); // Added in our engine implementation: the map it was encoded from goes below
+    DropEncodedHeights(this);
 
     // The device-resource lane is captured once up front and reused for every
     // texture allocation below.
@@ -2549,6 +2669,7 @@ namespace moho
         (void)sheet->Unlock();
       }
     }
+    RememberEncodedHeights(this, *field, rect); // Added in our engine implementation (ren_NormalMapDiff)
   }
 
   /**
@@ -2567,7 +2688,20 @@ namespace moho
       }
     }
 
-    UpdateNormalMap(rect);
+    // Added in our engine implementation (ren_NormalMapDiff): the whole map again after it was finished (a replay
+    // seek) is encoded only where its heights changed since the last encode.
+    std::vector<scfa::Rect2i> parts;
+    CHeightField* const field = mMap != nullptr ? mMap->mHeightField.get() : nullptr;
+    const bool whole =
+      field != nullptr && rect.x0 <= 0 && rect.z0 <= 0 && rect.x1 >= field->width - 1 && rect.z1 >= field->height - 1;
+    if (whole && ChangedSinceEncoded(this, *field, parts)) {
+      for (const scfa::Rect2i& part : parts) {
+        UpdateNormalMap(part);
+      }
+      scfa::Logf("Terrain: normal map encoded again in %zu changed part(s) of the map", parts.size());
+    } else {
+      UpdateNormalMap(rect);
+    }
 
     mDebugDirtyRects.push_back(rect);
 
@@ -2705,6 +2839,9 @@ namespace moho
         }
         (void)sheet->Unlock();
       }
+    }
+    for (std::size_t i = 0; i < count; ++i) {
+      RememberEncodedHeights(this, *field, rects[i]); // Added in our engine implementation (ren_NormalMapDiff)
     }
   }
 

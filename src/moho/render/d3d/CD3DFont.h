@@ -19,6 +19,7 @@
 namespace moho
 {
   class CD3DPrimBatcher;
+  struct MsdfRetainedText; // moho/render/font/MsdfTextGpuRenderer.h
 
   class CD3DFont : public CountedObject
   {
@@ -72,6 +73,21 @@ namespace moho
       const Vector3f& yAxis,
       std::uint32_t color,
       float glyphScale,
+      float maxAdvance
+    );
+
+    /**
+     * Added in our engine implementation: Render, keeping the glyph quads in `retained` and queueing them again while
+     * the same string is drawn the same way (ui_RetainedDraw); the final pen position as Render's.
+     */
+    [[nodiscard]] Vector3f RenderRetained(
+      MsdfRetainedText& retained,
+      scfa::StrArg text,
+      CD3DPrimBatcher* primBatcher,
+      const Vector3f& origin,
+      const Vector3f& xAxis,
+      const Vector3f& yAxis,
+      std::uint32_t color,
       float maxAdvance
     );
 

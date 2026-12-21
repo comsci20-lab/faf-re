@@ -33,6 +33,7 @@ namespace moho
   int ren_Weather = 0;
   float ren_WeatherRampSeconds = 60.0f;
   float ren_WeatherAmount = 1.0f;
+  int ren_WeatherSnowDebug = 0;
 
   namespace
   {
@@ -47,6 +48,13 @@ namespace moho
       "ren_Weather: seconds of wall-clock time for the ground to become fully wet or snowed over (60 the default); it "
       "dries or thaws over twice that. 0 at once.",
       &ren_WeatherRampSeconds
+    );
+    TConVar<int> gTConVar_ren_WeatherSnowDebug(
+      "ren_WeatherSnowDebug",
+      "ren_Weather snow: 1 shows the ground's normal the snow reads, 2 green where it reads it and red where it uses "
+      "the "
+      "terrain mesh's own slope, 0 off (default).",
+      &ren_WeatherSnowDebug
     );
     TConVar<float> gTConVar_ren_WeatherAmount(
       "ren_WeatherAmount",
@@ -94,15 +102,33 @@ namespace moho
 
   namespace
   {
+    bool gSnowGroundBuilt = false;
+  } // namespace
+
+  void SetSnowGroundBuilt(
+    const bool built
+  )
+  {
+    gSnowGroundBuilt = built;
+  }
+
+  bool SnowGroundBuilt()
+  {
+    return gSnowGroundBuilt;
+  }
+
+  namespace
+  {
     // Direct3D 9 has no readable depth buffer or vertex pulling. Use the depth test on the
     // terrain mesh, a patch of the water plane and indexed quads from the existing batcher.
     struct WeatherVariables
     {
-      ShaderVar ground{}, box{}, fall{}, pixels{}, color{}, water{};
+      ShaderVar ground{}, snowParams{}, box{}, fall{}, pixels{}, color{}, water{};
 
       WeatherVariables()
       {
         RegisterShaderVar("WeatherGround", &ground, "terrain");
+        RegisterShaderVar("WeatherSnowParams", &snowParams, "terrain");
         RegisterShaderVar("WeatherBox", &box, "primbatcher");
         RegisterShaderVar("WeatherFall", &fall, "primbatcher");
         RegisterShaderVar("WeatherPixels", &pixels, "primbatcher");
@@ -183,8 +209,17 @@ namespace moho
       const float pixels[] = {c.viewRect[2] * 0.5f, c.viewRect[3] * 0.5f, c.grid[3], snow ? 1.0f : 0.0f};
       float color[4]{};
       for (int i = 0; i < 3; ++i) {
-        color[i] =
-          std::min(1.0f, c.ambient[i] * (snow ? 1.0f : 0.9f) + c.sunColor[i] * (snow ? 0.6f : 0.25f) + c.sun[3]);
+        color[i] = c.ambient[i] * (snow ? 1.0f : 0.9f) + c.sunColor[i] * (snow ? 0.6f : 0.25f);
+      }
+      if (snow) {
+        // Flakes read white whatever the sun's tint, as on the other renderers (WeatherShader.h PrecipitationVS).
+        const float grey = color[0] * 0.3f + color[1] * 0.59f + color[2] * 0.11f;
+        for (int i = 0; i < 3; ++i) {
+          color[i] += (grey - color[i]) * 0.7f;
+        }
+      }
+      for (int i = 0; i < 3; ++i) {
+        color[i] = std::min(1.0f, color[i] + c.sun[3]); // then the lightning's flash
       }
       color[3] = c.particle[3] * c.eye[3] * (snow ? 1.0f : 1.3f);
       batcher.Setup("TWeatherFall");
@@ -437,6 +472,33 @@ namespace moho
     }
   }
 
+  void Weather::RenderGroundSnow(
+    const GeomCamera3& camera,
+    TerrainCommon& terrainMesh
+  )
+  {
+    mGroundSnowDrawn = false;
+    if (!mSupported || mSnow <= 0.0f || !gSnowGroundBuilt) {
+      return;
+    }
+    WeatherVariables& vars = Variables();
+    if (!vars.ground.Exists()) {
+      return;
+    }
+    const scfa::gal::RenderProfileScope profile("WeatherSnow"); // FAF instrumentation (scfa/gal/RenderProfiler.h)
+    const int kind = std::clamp(ren_Weather, 0, kStorm);
+    const float dim = kind == kStorm ? 0.22f : kind == kRain ? 0.12f : 0.0f;
+    const float data[] = {mWetness, mSnow, mFlash, dim};
+    vars.ground.mEffectVariable->SetFloatArray(4U, data);
+    if (vars.snowParams.Exists()) {
+      // The wind from the north-north-east, the way the flakes drift.
+      const float params[] = {static_cast<float>(std::clamp(ren_WeatherSnowDebug, 0, 2)), 0.866f, 0.5f, 0.0f};
+      vars.snowParams.mEffectVariable->SetFloatArray(4U, params);
+    }
+    terrainMesh.CondDrawTerrainTechnique({fa::string("TWeatherSnow"), camera.projection, camera.view});
+    mGroundSnowDrawn = true;
+  }
+
   void Weather::RenderSurface(
     const GeomCamera3& camera,
     const int x,
@@ -455,11 +517,15 @@ namespace moho
       return;
     }
     const scfa::gal::RenderProfileScope profile("WeatherSurface"); // FAF instrumentation (scfa/gal/RenderProfiler.h)
+    ShaderVar& ground = Variables().ground;
+    const bool groundSnow = mGroundSnowDrawn;
+    mGroundSnowDrawn = false;
+    if (ground.Exists()) {
+      const float data[] = {mWetness, mSnow, mFlash, dim};
+      ground.mEffectVariable->SetFloatArray(4U, data);
+    }
     if (mUseQuads) {
-      ShaderVar& ground = Variables().ground;
-      if (ground.Exists()) {
-        const float data[] = {mWetness, mSnow, mFlash, dim};
-        ground.mEffectVariable->SetFloatArray(4U, data);
+      if (ground.Exists() && (mWetness > 0.0f || mFlash > 0.0f || dim > 0.0f)) {
         terrainMesh.CondDrawTerrainTechnique({fa::string("TWeatherGround"), camera.projection, camera.view});
       }
       return;
@@ -503,6 +569,7 @@ namespace moho
     constants.grid[1] = static_cast<float>(mFieldHeight);
     IWldTerrainRes* const terrain = REN_GetTerrainRes();
     constants.box[0] = (terrain != nullptr && terrain->IsWaterEnabled()) ? terrain->GetWaterElevation() : -1.0e9f;
+    constants.box[1] = groundSnow ? 1.0f : 0.0f;
 
     static_assert(sizeof(constants) == sizeof(mLastSurface), "the kept constants fit");
     std::memcpy(mLastSurface, static_cast<const void*>(&constants), sizeof(constants));
@@ -642,7 +709,7 @@ namespace moho
     }
     constants.fall[3] = time;
     constants.particle[0] = snow ? 2.0f : 1.0f;
-    constants.particle[1] = snow ? 2.0f : 1.0f;
+    constants.particle[1] = snow ? 1.2f : 1.0f;
     constants.particle[2] = 0.035f;
     constants.particle[3] = snow ? 0.85f : (kind == kStorm ? 0.38f : 0.3f);
     std::copy(light.sun, light.sun + 3, constants.sun);

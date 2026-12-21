@@ -6,6 +6,9 @@
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local Group = import('/lua/maui/group.lua').Group
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
+local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
+local T = Lang.T
+local N = Lang.N
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
@@ -63,7 +66,7 @@ function Open(launcher, subject)
     cover.Close = function() view:Close() end
 
     local x = 26
-    local title = Theme.Title(panel, 'Reviews: ' .. tostring(subject.name or subject.id), 18, C.text)
+    local title = Theme.Title(panel, T('Reviews: %s', tostring(subject.name or subject.id)), 18, C.text)
     LayoutHelpers.AtLeftTopIn(title, panel, x + (subject.icon and 36 or 0), 22)
     if subject.icon then
         local icon = Widgets.Thumbnail(panel, 28, function() return panel.Left() + Scale(x) end,
@@ -81,23 +84,23 @@ function Open(launcher, subject)
     view.status.Left:Set(title.Left)
     view.status.Right:Set(function() return panel.Right() - Scale(x) end)
     view.status.Bottom:Set(function() return panel.Bottom() - Scale(16) end)
-    view.text = Theme.TextField(panel, 560, 'What you think of it (optional)', 'edit', 2000)
+    view.text = Theme.TextField(panel, 560, T('What you think of it (optional)'), 'edit', 2000)
     view.text.Left:Set(title.Left)
     -- Placed by its top: the field keeps its own height (Theme.TextField).
     view.text.Top:Set(function() return view.status.Top() - Scale(10 + 34) end)
-    view.save = Theme.Button(panel, 'Save review', function() view:Save() end, 'primary', { icon = 'check', width = 150 })
+    view.save = Theme.Button(panel, T('Save review'), function() view:Save() end, 'primary', { icon = 'check', width = 150 })
     view.save.Left:Set(function() return view.text.Right() + Scale(10) end)
     view.save.Top:Set(view.text.Top)
-    view.delete = Theme.Button(panel, 'Delete', function() view:Delete() end, 'secondary', { icon = 'trash', width = 120 })
+    view.delete = Theme.Button(panel, T('Delete'), function() view:Delete() end, 'secondary', { icon = 'trash', width = 120 })
     view.delete.Left:Set(function() return view.save.Right() + Scale(10) end)
     view.delete.Top:Set(view.text.Top)
     view.scores = {}
     local before = nil
-    local yours = Theme.Text(panel, 'YOUR REVIEW', 10, C.accent, true)
+    local yours = Theme.Text(panel, Theme.Upper(T('Your review')), 10, C.accent, true)
     yours.Left:Set(title.Left)
     for score = 1, 5 do
         local value = score
-        local choice = Theme.Choice(panel, value .. (value == 1 and ' star' or ' stars'), 96, function()
+        local choice = Theme.Choice(panel, N(value, '%d star', '%d stars'), 96, function()
             view.score = value
             view:Paint()
         end)
@@ -128,7 +131,7 @@ function Open(launcher, subject)
 
     function view:Load()
         if not rawget(_G, 'FafLibrary_Api') then
-            self.failure = 'This build has no FAF API access.'
+            self.failure = T('This build has no FAF API access.')
             return
         end
         local id, why = FafLibrary_Api('/data/' .. subject.kind .. '/' .. subject.id .. '/versions', {
@@ -181,15 +184,15 @@ function Open(launcher, subject)
         local blocks = {}
         for _, review in (self.reviews or {}) do
             local when = rawget(_G, 'FafLibrary_LocalTime') and FafLibrary_LocalTime(review.time) or review.time
-            table.insert(blocks, { style = 'h3', text = review.login .. '   ' .. review.score .. ' / 5   -   version ' ..
-                review.version .. '   -   ' .. string.sub(tostring(when), 1, 16) })
+            table.insert(blocks, { style = 'h3', text = review.login .. '   ' .. review.score .. ' / 5   -   ' ..
+                T('version %s', review.version) .. '   -   ' .. string.sub(tostring(when), 1, 16) })
             if review.text ~= '' then
                 table.insert(blocks, { style = 'text', text = review.text })
             end
             table.insert(blocks, { style = 'gap', text = '' })
         end
         if self.reviews and table.getn(self.reviews) == 0 then
-            blocks = { { style = 'text', text = 'No reviews yet: yours can be the first.' } }
+            blocks = { { style = 'text', text = T('No reviews yet: yours can be the first.') } }
         end
         self.document:SetBlocks(blocks)
         self:Paint()
@@ -198,22 +201,22 @@ function Open(launcher, subject)
     function view:Save()
         local me = MyId(launcher)
         if self.score < 1 then
-            self.statusText = 'Choose a score of 1 to 5 stars first.'
+            self.statusText = T('Choose a score of 1 to 5 stars first.')
         elseif not rawget(_G, 'FafLibrary_SaveReview') then
-            self.statusText = 'This build can\'t write reviews.'
+            self.statusText = T("This build can't write reviews.")
         else
             local id, why = FafLibrary_SaveReview({ kind = subject.kind, subject = self.mine and '' or self.latest,
                 review = self.mine and self.mine.id or '', player = me or '', score = self.score,
                 text = self.text.edit:GetText() or '' })
             if id then
-                self.statusText = 'Saving your review...'
+                self.statusText = T('Saving your review...')
                 self.jobs.save = { id = id, done = function()
-                    view.statusText = 'Your review is saved.'
+                    view.statusText = T('Your review is saved.')
                     view.edited = false
                     view:Load()
                 end }
             else
-                self.statusText = 'Not saved: ' .. tostring(why)
+                self.statusText = T('Not saved: %s', tostring(why))
             end
         end
         self:Paint()
@@ -225,16 +228,16 @@ function Open(launcher, subject)
         end
         local id, why = FafLibrary_DeleteReview({ kind = subject.kind, review = self.mine.id })
         if id then
-            self.statusText = 'Taking your review off...'
+            self.statusText = T('Taking your review off...')
             self.jobs.delete = { id = id, done = function()
-                view.statusText = 'Your review is taken off.'
+                view.statusText = T('Your review is taken off.')
                 view.score = 0
                 view.text.edit:SetText('')
                 view.edited = false
                 view:Load()
             end }
         else
-            self.statusText = 'Not deleted: ' .. tostring(why)
+            self.statusText = T('Not deleted: %s', tostring(why))
         end
         self:Paint()
     end
@@ -250,9 +253,9 @@ function Open(launcher, subject)
                         WARN('LAUNCHER: reviews: ' .. tostring(err))
                     end
                 elseif key == 'load' then
-                    self.failure = (state and state.message ~= '' and state.message) or 'FAF\'s API didn\'t answer.'
+                    self.failure = (state and state.message ~= '' and state.message) or T("FAF's API didn't answer.")
                 else
-                    self.statusText = (state and state.message ~= '' and state.message) or 'FAF\'s API didn\'t answer.'
+                    self.statusText = (state and state.message ~= '' and state.message) or T("FAF's API didn't answer.")
                 end
                 self:Paint()
                 break
@@ -267,11 +270,12 @@ function Open(launcher, subject)
         for _, review in (reviews or {}) do
             sum = sum + review.score
         end
-        Theme.SetText(self.summary, self.failure and ('The reviews didn\'t load: ' .. self.failure) or
-            (not reviews and 'Asking FAF for the reviews...') or
-            (count == 0 and 'No reviews yet.') or
-            string.format('%.1f of 5 from %d review%s%s', sum / count, count, count == 1 and '' or 's',
-                self.latestNumber and self.latestNumber >= 0 and ('   -   latest version ' .. self.latestNumber) or ''))
+        Theme.SetText(self.summary, self.failure and T("The reviews didn't load: %s", self.failure) or
+            (not reviews and T('Asking FAF for the reviews...')) or
+            (count == 0 and T('No reviews yet.')) or
+            (T('%.1f of 5', sum / count) .. ' ' .. N(count, 'from %d review', 'from %d reviews') ..
+                (self.latestNumber and self.latestNumber >= 0 and ('   -   ' .. T('latest version %s', self.latestNumber))
+                or '')))
         Theme.SetColor(self.summary, self.failure and C.bad or C.muted)
         for _, choice in self.scores do
             choice.selected = choice.score == self.score
@@ -279,12 +283,12 @@ function Open(launcher, subject)
         end
         local signedIn = (launcher.lastStatus or {}).lobby == 'signedin' and MyId(launcher) ~= nil
         local busy = self.jobs.save ~= nil or self.jobs.delete ~= nil
-        self.save:SetLabel(self.mine and 'Update review' or 'Save review')
+        self.save:SetLabel(self.mine and T('Update review') or T('Save review'))
         self.save:SetEnabled(signedIn and not busy and reviews ~= nil and (self.mine ~= nil or self.latest ~= nil))
         self.delete:SetEnabled(signedIn and not busy and self.mine ~= nil)
         Theme.SetVisible(self.delete, self.mine ~= nil)
-        Theme.SetText(self.status, self.statusText or (signedIn and (self.mine and 'You reviewed it: change it here.' or
-            '') or 'Connect to FAF to write a review.'))
+        Theme.SetText(self.status, self.statusText or (signedIn and (self.mine and T('You reviewed it: change it here.')
+            or '') or T('Connect to FAF to write a review.')))
     end
 
     function view:Close()

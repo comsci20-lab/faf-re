@@ -652,16 +652,6 @@ namespace moho
   extern ShadowCasterRegion gShadowCasterRegion;
 
   /**
-   * Added in our engine implementation (ren_RayTracedShadows, render/RayScene.cpp): true while the shadow pass
-   * leaves materials whose depth technique is plain "Depth" out of the map, because rays shadow them.
-   */
-  extern bool gMeshDepthSkipsTraced;
-  /**
-   * Added in our engine implementation (ren_RayAlphaShadows): true while the shadow pass also leaves the alpha-tested
-   * materials ("DepthClip", "UndulatingDepthClip": trees) out of the map, because rays shadow them too.
-   */
-  extern bool gMeshDepthSkipsAlpha;
-  /**
    * Added in our engine implementation: the material takes part in the depth pass with the plain "Depth" technique
    * (opaque) and is not a unit under construction (MeshMaterialUnderConstruction).
    */

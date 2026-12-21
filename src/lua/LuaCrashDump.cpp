@@ -479,11 +479,27 @@ namespace
       }
 
       const int frameState = ci->state;
-      const Closure* const closure =
-        (ci->base > state->stack) ? static_cast<const Closure*>(ci->base[-1].value.p) : nullptr;
+      const int functionTag = (ci->base > state->stack) ? ci->base[-1].tt : LUA_TNIL;
+      const Closure* const closure = (functionTag == LUA_TFUNCTION || functionTag == LUA_CFUNCTION)
+        ? static_cast<const Closure*>(ci->base[-1].value.p)
+        : nullptr;
 
       if (closure == nullptr || !IsPlausiblePointer(closure)) {
         DumpLine(sink, "  VM %d frame %lld: <no closure> state=%d", index, static_cast<long long>(f), frameState);
+        continue;
+      }
+
+      // A C function's closure has no Proto: where a Lua closure keeps it, a C closure keeps bytes nobody set. The
+      // tag tells them apart; the closures' isC byte is never set.
+      if (functionTag == LUA_CFUNCTION) {
+        DumpLine(
+          sink,
+          "  VM %d frame %lld: [C] %p state=%d",
+          index,
+          static_cast<long long>(f),
+          reinterpret_cast<const void*>(closure->c.f),
+          frameState
+        );
         continue;
       }
 

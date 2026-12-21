@@ -2,6 +2,8 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
+#include <cstddef>
+
 #include <string>
 
 #include <memory>
@@ -34,6 +36,8 @@ namespace moho::water
   // 1 (the default): the simulation runs and the water shader reads it; 0: the shipped water.
   extern int ren_WaterSim;
 
+  std::size_t SimSourceRoom();
+
   // A source of waves for the next steps: a disc of `radius` world units at (x, z) that pushes the water by `strength`
   // (world units per second; negative pulls it down). Collected over the frame, applied by the next step.
   void SimAddSource(
@@ -52,6 +56,7 @@ namespace moho::water
   // A hull going down: `mass` is its build cost in mass. Airborne wrecks and wrecks ashore move nothing.
   void SimUnitDeath(float x, float y, float z, float mass, bool shown = false);
 
+  bool SimHullWaves();
   float SimWakeScale();
   float SimFoamScale();
   float SimBodyScale(); // 0: bodies do not push the water by their volume (ships fall back on the hand-made wake)

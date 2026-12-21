@@ -15,4 +15,8 @@ namespace moho::water
   // Once per frame, after the mesh batch has been built and right before StepWaterSimulation: walks the batched units
   // and buildings and hands the simulation their sources.
   void FeedWaterFromMeshes(MeshRenderer& renderer);
+
+  // Apply the visible bodies' change in volume once, just before the solver consumes the sources.
+  void FeedWaterBodyStep();
+  bool UseWaterSourceMask();
 } // namespace moho::water

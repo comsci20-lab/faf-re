@@ -147,7 +147,7 @@ namespace scfa::gal
         L"2018",
         L"-spirv",
         L"-fvk-use-dx-layout",
-        // Added in our engine implementation (ren_RayTracedShadows): ray queries need
+        // Added in our engine implementation (ren_RayTracing): ray queries need
         // Vulkan 1.2's SPIR-V. A source also holds them, unused, on a device without (SCFA_RAY_QUERY).
         (rayQueries && std::string_view(desc.source, desc.sourceBytes).contains("RayQuery<"))
           ? L"-fspv-target-env=vulkan1.2"
@@ -313,7 +313,7 @@ namespace scfa::gal
     );
     VkPipelineLayoutCreateInfo pipelineLayout{};
     pipelineLayout.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-    // Added in our engine implementation (ren_RayTracedShadows): the ray-traced scene as set 2, as for the
+    // Added in our engine implementation (ren_RayTracing): the ray-traced scene as set 2, as for the
     // effects; set 1 is unused and has an empty set layout, which holds nothing against the limits.
     const VkDescriptorSetLayout sets[3] = {mGpuSetLayout, mGpuEmptySetLayout, mRayLayout};
     pipelineLayout.setLayoutCount = (mRayLayout != VK_NULL_HANDLE) ? 3U : 1U;
@@ -426,7 +426,7 @@ namespace scfa::gal
 
   std::uint32_t DeviceVulkan::GetGpuDrivenFeatures() const
   {
-    return mGpuFeatures;
+    return mGpuFeatures | kGpuFeatureThreadedImageDecode; // GetTexture2D only uses the image codec
   }
 
   std::uint32_t DeviceVulkan::GetGpuDrivenVerified() const

@@ -133,9 +133,10 @@ namespace moho
 
     struct SScfaSimFixInfo
     {
-      const char* mName;     ///< console variable
-      int mFirstGameVersion; ///< first FAF game version whose exe carries the fix
-      const int* mSwitch;    ///< -1 / 0 / 1
+      const char* mName;       ///< console variable
+      const char* mRecordName; ///< its name in a launch's `kScfaSimFixesOption`; never changes
+      int mFirstGameVersion;   ///< first FAF game version whose exe carries the fix
+      const int* mSwitch;      ///< -1 / 0 / 1
     };
 
     // Game versions from the FAForever/fa changelogs: 3836 (2026-05-16) shipped #143, #145 and
@@ -145,21 +146,97 @@ namespace moho
     // the one client that desynced live (beat 2400, beat 6050); with it, the other eleven
     // players' checksum. A patch no release carries yet
     // gets kFafGameVersionUnreleased; when a release ships it, put that game version here and
-    // raise SCFA_FAF_GAME_VERSION_LATEST (FafGameVersionNumber.h).
+    // raise SCFA_FAF_GAME_VERSION_LATEST (FafGameVersionNumber.h). A fix of our own that new games
+    // should play with before any release gets kFafGameVersionRecordedGames: every game that records
+    // its fixes has it, and replays play it back from that record.
     const std::array<SScfaSimFixInfo, static_cast<std::size_t>(EScfaSimFix::Count)> kScfaSimFixes{{
-      {"sim_FixAimLeadOncePerTick", 3836, &sim_FixAimLeadOncePerTick},
-      {"sim_FixTargetPointCollisionCentre", 3836, &sim_FixTargetPointCollisionCentre},
-      {"sim_FixProjectileImpactBelowZero", 3840, &sim_FixProjectileImpactBelowZero},
-      {"sim_FixRefuelUndockAboveMaxHealth", 3840, &sim_FixRefuelUndockAboveMaxHealth},
-      {"sim_FixShieldRepair", 3840, &sim_FixShieldRepair},
-      {"sim_FixProjectileMapEdgeCollision", 3841, &sim_FixProjectileMapEdgeCollision},
-      {"sim_FixWaterBodies", kFafGameVersionUnreleased, &sim_FixWaterBodies},
+      {"sim_FixAimLeadOncePerTick", "AimLeadOncePerTick", 3836, &sim_FixAimLeadOncePerTick},
+      {"sim_FixTargetPointCollisionCentre", "TargetPointCollisionCentre", 3836, &sim_FixTargetPointCollisionCentre},
+      {"sim_FixProjectileImpactBelowZero", "ProjectileImpactBelowZero", 3840, &sim_FixProjectileImpactBelowZero},
+      {"sim_FixRefuelUndockAboveMaxHealth", "RefuelUndockAboveMaxHealth", 3840, &sim_FixRefuelUndockAboveMaxHealth},
+      {"sim_FixShieldRepair", "ShieldRepair", 3840, &sim_FixShieldRepair},
+      {"sim_FixProjectileMapEdgeCollision", "ProjectileMapEdgeCollision", 3841, &sim_FixProjectileMapEdgeCollision},
+      {"sim_FixWaterBodies", "WaterBodies", kFafGameVersionUnreleased, &sim_FixWaterBodies},
       // On by the launch's stamp, below, never by a game version.
-      {"sim_FixFlowFieldPathing", kFafGameVersionUnreleased, &sim_FixFlowFieldPathing},
-      {"sim_FixRivers", kFafGameVersionUnreleased, &sim_FixRivers},
+      {"sim_FixFlowFieldPathing", "FlowFieldPathing", kFafGameVersionUnreleased, &sim_FixFlowFieldPathing},
+      {"sim_FixRivers", "WaterRivers", kFafGameVersionUnreleased, &sim_FixRivers},
       // On by the launch's lobby option, below, never by a game version.
-      {"sim_FixInstantAssist", kFafGameVersionUnreleased, &sim_FixInstantAssist},
+      {"sim_FixInstantAssist", "InstantAssist", kFafGameVersionUnreleased, &sim_FixInstantAssist},
     }};
+
+    /// What a game's fixes follow when its launch doesn't name them.
+    struct SSimFixInputs
+    {
+      int gameVersion = 0;
+      bool flowField = false;
+      bool instantAssist = false;
+      bool recorded = false; ///< the launch records its fixes (`kFafGameVersionRecordedGames` fixes are on)
+    };
+
+    /// `fixes` with the `sim_Fix*` switches applied; `forced` lists the switches that are set.
+    std::uint32_t ApplySimFixSwitches(
+      std::uint32_t fixes,
+      std::string& forced
+    )
+    {
+      for (std::size_t index = 0; index < kScfaSimFixes.size(); ++index) {
+        const SScfaSimFixInfo& fix = kScfaSimFixes[index];
+        if (*fix.mSwitch < 0) {
+          continue;
+        }
+        forced += ' ';
+        forced += fix.mName;
+        forced += *fix.mSwitch != 0 ? "=1" : "=0";
+        fixes = *fix.mSwitch != 0 ? fixes | (1u << index) : fixes & ~(1u << index);
+      }
+      if (!SCFA_FlowFieldBuilt()) {
+        fixes &= ~(1u << static_cast<std::uint32_t>(EScfaSimFix::FlowFieldPathing));
+      }
+      return fixes;
+    }
+
+    /// The fixes `inputs` turn on, before the switches.
+    std::uint32_t SimFixesFor(
+      const SSimFixInputs& inputs
+    )
+    {
+      std::uint32_t fixes = 0u;
+      for (std::size_t index = 0; index < kScfaSimFixes.size(); ++index) {
+        const int firstGameVersion = kScfaSimFixes[index].mFirstGameVersion;
+        bool active =
+          firstGameVersion == kFafGameVersionRecordedGames ? inputs.recorded : inputs.gameVersion >= firstGameVersion;
+        if (index == static_cast<std::size_t>(EScfaSimFix::FlowFieldPathing)) {
+          active = inputs.flowField;
+        }
+        if (index == static_cast<std::size_t>(EScfaSimFix::InstantAssist)) {
+          active = inputs.instantAssist;
+        }
+        if (active) {
+          fixes |= 1u << index;
+        }
+      }
+      return fixes;
+    }
+
+    /// A lobby option's value that means on: true, or the text "On" / "true" (any case).
+    bool OptionValueOn(
+      const LuaPlus::LuaObject& value
+    )
+    {
+      if (value.IsBoolean()) {
+        return value.GetBoolean();
+      }
+      if (!value.IsString()) {
+        return false;
+      }
+      std::string text = value.GetString();
+      for (char& letter : text) {
+        if (letter >= 'A' && letter <= 'Z') {
+          letter = static_cast<char>(letter - 'A' + 'a');
+        }
+      }
+      return text == "on" || text == "true";
+    }
 
     int sSessionGameVersion = kFafGameVersionLatest;
     int sReplayGameVersion = 0;
@@ -180,6 +257,20 @@ namespace moho
   ) noexcept
   {
     sReplayGameVersion = gameVersion;
+  }
+
+  SScfaSessionState SCFA_SaveSessionState() noexcept
+  {
+    return {sSessionGameVersion, sReplayGameVersion, gScfaSessionSimFixes};
+  }
+
+  void SCFA_RestoreSessionState(
+    const SScfaSessionState& state
+  ) noexcept
+  {
+    sSessionGameVersion = state.sessionGameVersion;
+    sReplayGameVersion = state.replayGameVersion;
+    gScfaSessionSimFixes = state.simFixes;
   }
 
   int SCFA_ParseLuaVersionFile(
@@ -286,20 +377,108 @@ namespace moho
   ) noexcept
   {
     return LaunchOptionMatches(scenarioInfoText, key, [](const LuaPlus::LuaObject& value) {
-      if (value.IsBoolean()) {
-        return value.GetBoolean();
+      return OptionValueOn(value);
+    });
+  }
+
+  std::string SCFA_SimFixNames(
+    const std::uint32_t fixes
+  )
+  {
+    std::string names;
+    for (std::size_t index = 0; index < kScfaSimFixes.size(); ++index) {
+      if ((fixes & (1u << index)) != 0u) {
+        names += names.empty() ? "" : ",";
+        names += kScfaSimFixes[index].mRecordName;
       }
-      if (!value.IsString()) {
-        return false;
+    }
+    return names;
+  }
+
+  std::uint32_t SCFA_ParseSimFixNames(
+    std::string_view text,
+    std::string& unknown
+  )
+  {
+    std::uint32_t fixes = 0u;
+    while (!text.empty()) {
+      const std::size_t comma = text.find(',');
+      std::string_view name = text.substr(0, comma);
+      text = comma == std::string_view::npos ? std::string_view{} : text.substr(comma + 1);
+      while (!name.empty() && name.front() == ' ') {
+        name.remove_prefix(1);
       }
-      std::string text = value.GetString();
-      for (char& letter : text) {
-        if (letter >= 'A' && letter <= 'Z') {
-          letter = static_cast<char>(letter - 'A' + 'a');
+      while (!name.empty() && name.back() == ' ') {
+        name.remove_suffix(1);
+      }
+      if (name.empty()) {
+        continue;
+      }
+      bool known = false;
+      for (std::size_t index = 0; index < kScfaSimFixes.size(); ++index) {
+        if (name == kScfaSimFixes[index].mRecordName) {
+          fixes |= 1u << index;
+          known = true;
+          break;
         }
       }
-      return text == "on" || text == "true";
-    });
+      if (!known) {
+        unknown += unknown.empty() ? "" : ",";
+        unknown += name;
+      }
+    }
+    return fixes;
+  }
+
+  namespace
+  {
+    /// The game version a new game this client starts runs as (`SCFA_BeginSession` for a session that isn't a replay).
+    int NewGameVersion()
+    {
+      return sim_FafGameVersion != 0 ? sim_FafGameVersion : SCFA_GetGameDataVersion();
+    }
+
+    /// `Options[kScfaSimFixesOption]` of a serialized `ScenarioInfo`, when it is a text.
+    bool LaunchSimFixesText(
+      const std::string_view scenarioInfoText,
+      std::string& text
+    ) noexcept
+    {
+      return LaunchOptionMatches(scenarioInfoText, kScfaSimFixesOption, [&text](const LuaPlus::LuaObject& value) {
+        if (!value.IsString()) {
+          return false;
+        }
+        text = value.GetString();
+        return true;
+      });
+    }
+  } // namespace
+
+  std::uint32_t SCFA_NewGameSimFixes(
+    const LuaPlus::LuaObject& options
+  )
+  {
+    SSimFixInputs inputs{};
+    inputs.gameVersion = NewGameVersion();
+    inputs.recorded = true;
+    if (options.IsTable()) {
+      const LuaPlus::LuaObject flowField = options[kScfaFlowFieldOption];
+      inputs.flowField = flowField.IsBoolean() && flowField.GetBoolean();
+      inputs.instantAssist = OptionValueOn(options[kScfaInstantAssistOption]);
+    }
+    std::string forced;
+    return ApplySimFixSwitches(SimFixesFor(inputs), forced);
+  }
+
+  void SCFA_RecordSimFixes(
+    LuaPlus::LuaObject& options
+  )
+  {
+    if (!options.IsTable()) {
+      return;
+    }
+    const std::string names = SCFA_SimFixNames(SCFA_NewGameSimFixes(options));
+    options.SetString(kScfaSimFixesOption, names.c_str());
   }
 
   std::string_view SCFA_SessionScenarioText(
@@ -341,45 +520,40 @@ namespace moho
       );
     }
 
+    // Added in our engine implementation (#712): a launch that names its fixes plays with exactly those, whatever its
+    // game version; one that doesn't takes them from its version and its options, as every game did before.
     std::uint32_t fixes = 0u;
-    std::string forced;
-    const bool launchFlowField = SCFA_LaunchHasFlowField(scenarioInfoText);
-    const bool launchInstantAssist = SCFA_LaunchOptionOn(scenarioInfoText, kScfaInstantAssistOption);
-    if (launchFlowField && !SCFA_FlowFieldBuilt()) {
+    std::string recordedText;
+    const bool recorded = LaunchSimFixesText(scenarioInfoText, recordedText);
+    if (recorded) {
+      std::string unknown;
+      fixes = SCFA_ParseSimFixNames(recordedText, unknown);
+      if (!unknown.empty()) {
+        scfa::Warnf("This game plays with sim fixes this build doesn't have (%s): it will desync.", unknown.c_str());
+      }
+    } else {
+      SSimFixInputs inputs{};
+      inputs.gameVersion = gameVersion;
+      inputs.flowField = SCFA_LaunchHasFlowField(scenarioInfoText);
+      inputs.instantAssist = SCFA_LaunchOptionOn(scenarioInfoText, kScfaInstantAssistOption);
+      fixes = SimFixesFor(inputs);
+    }
+    if ((fixes & (1u << static_cast<std::uint32_t>(EScfaSimFix::FlowFieldPathing))) != 0u && !SCFA_FlowFieldBuilt()) {
       scfa::Warnf("This game plays with flow-field pathing, which this build doesn't have: it will desync.");
     }
-    for (std::size_t index = 0; index < kScfaSimFixes.size(); ++index) {
-      const SScfaSimFixInfo& fix = kScfaSimFixes[index];
-      bool active = gameVersion >= fix.mFirstGameVersion;
-      if (index == static_cast<std::size_t>(EScfaSimFix::FlowFieldPathing)) {
-        active = launchFlowField && SCFA_FlowFieldBuilt();
-      }
-      if (index == static_cast<std::size_t>(EScfaSimFix::InstantAssist)) {
-        active = launchInstantAssist;
-      }
-      if (*fix.mSwitch >= 0) {
-        active = *fix.mSwitch != 0;
-        forced += ' ';
-        forced += fix.mName;
-        forced += active ? "=1" : "=0";
-      }
-      if (index == static_cast<std::size_t>(EScfaSimFix::FlowFieldPathing) && !SCFA_FlowFieldBuilt()) {
-        active = false;
-      }
-      if (active) {
-        fixes |= 1u << index;
-      }
-    }
+    std::string forced;
+    fixes = ApplySimFixSwitches(fixes, forced);
     gScfaSessionSimFixes = fixes;
     // Added in our engine implementation (flow-field pathing): the crowd rules' records
     // belong to one game.
     NAV_ResetSession();
 
     scfa::Logf(
-      "FAF game version %d (%s), sim fixes 0x%02X%s%s",
+      "FAF game version %d (%s), sim fixes 0x%02X (%s)%s%s",
       gameVersion,
       source,
       fixes,
+      recorded ? "the launch's record" : "game version",
       forced.empty() ? "" : ", forced:",
       forced.c_str()
     );

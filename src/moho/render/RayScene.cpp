@@ -12,6 +12,9 @@
 #include "scfa/gal/GpuDriven.h"
 #include "scfa/gal/RenderProfiler.h"
 #include "scfa/gal/effects/RayTracedShadows.h"
+#include "moho/render/AmbientOcclusion.h"
+#include "moho/render/AmbientOcclusionRenderer.h"
+#include "moho/render/BounceLight.h"
 #include "moho/console/CConCommand.h"
 #include "moho/mesh/Mesh.h"
 #include "moho/mesh/MeshBatch.h"
@@ -24,74 +27,23 @@
 
 namespace moho
 {
-  // Added in our engine implementation (ren_RayTracedShadows): the biases and reach of the shadow rays
-  // (RayTracedShadows.h).
-  float ren_RayShadowBias = 0.02f;
-  float ren_RayShadowTerrainBias = 0.05f;
-  float ren_RayShadowTerrainBiasFar = 0.02f;
-  float ren_RayShadowReach = 1500.0f;
-  int ren_RayShadowDebug = 0;
-  int ren_RayShadowTerrainStep = 0;
-  int ren_RayShadowFailTest = 0;
-  // Added in our engine implementation (ren_RaySunAngle): soft shadows from a sun that is a
-  // disc, not a point.
-  float ren_RaySunAngle = 0.0f;
+  // Added in our engine implementation: the ray-traced scene the water reflections, ray AO and bounce light trace.
   int ren_RayWaterReflections = 0;
   float ren_RayWaterReach = 400.0f;
-  int ren_RaySoftRays = 4;
-  // Added in our engine implementation (ren_RayAlphaShadows): alpha-tested meshes
-  // (trees) in the scene too.
-  int ren_RayAlphaShadows = 1;
+  // Alpha-tested meshes (trees) in the scene too, tested against their texture where a ray meets them.
+  int ren_RayAlphaMeshes = 1;
+  // The traced ground takes one height sample every this many cells; 0 picks it from the map size.
+  int ren_RayTerrainStep = 0;
   // The most triangles of meshes seen for the first time that go into the scene in one frame (see PiecesFor).
   int ren_RayBuildBudget = 24000;
 
   namespace
   {
-    TConVar<float> gTConVar_ren_RayShadowBias(
-      "ren_RayShadowBias",
-      "Ray-traced shadows: how far past a unit's own surface a ray must go before something shades it, in world units.",
-      &ren_RayShadowBias
-    );
-    TConVar<float> gTConVar_ren_RayShadowTerrainBias(
-      "ren_RayShadowTerrainBias",
-      "Ray-traced shadows: how far from the ground a ray must go before something shades the ground, in world units, "
-      "near the camera.",
-      &ren_RayShadowTerrainBias
-    );
-    TConVar<float> gTConVar_ren_RayShadowTerrainBiasFar(
-      "ren_RayShadowTerrainBiasFar",
-      "Ray-traced shadows: how far, per world unit from the camera, a ground point's ray must go before the traced "
-      "ground counts (the drawn ground is coarser than the traced one far away; units and buildings keep the small "
-      "biases).",
-      &ren_RayShadowTerrainBiasFar
-    );
-    TConVar<int> gTConVar_ren_RayShadowDebug(
-      "ren_RayShadowDebug",
-      "Ray-traced shadows diagnostics: 1 or 2 stripes the shading every 20 world units across x or z from the point "
-      "each lookup rebuilt; 3 shades points with ray geometry straight above them; 0 off.",
-      &ren_RayShadowDebug
-    );
-    TConVar<float> gTConVar_ren_RayShadowReach(
-      "ren_RayShadowReach",
-      "Ray-traced shadows: the longest shadow ray, in world units.",
-      &ren_RayShadowReach
-    );
-    TConVar<float> gTConVar_ren_RaySunAngle(
-      "ren_RaySunAngle",
-      "Ray-traced shadows: the sun's angular radius in degrees; rays go to points over its disc, so a shadow is "
-      "sharp where its caster touches and softer further away. 0 gives hard shadows (one ray to the centre).",
-      &ren_RaySunAngle
-    );
-    TConVar<int> gTConVar_ren_RaySoftRays(
-      "ren_RaySoftRays",
-      "Ray-traced shadows with ren_RaySunAngle: rays per ground point (1-16); units use their own 5-tap filter.",
-      &ren_RaySoftRays
-    );
     TConVar<int> gTConVar_ren_RayWaterReflections(
       "ren_RayWaterReflections",
-      "With ren_RayTracedShadows: the water reflects the ground, hills and units around it, by a ray traced from each "
-      "water pixel into the scene, where what it meets is on the screen (the sky stays elsewhere). 1 on, 0 off "
-      "(default).",
+      "Direct3D 12 and Vulkan with ray tracing: the water reflects the ground, hills and units around it, by a ray "
+      "traced from each water pixel into the scene, where what it meets is on the screen (the sky stays elsewhere). "
+      "1 on, 0 off (default).",
       &ren_RayWaterReflections
     );
     TConVar<float> gTConVar_ren_RayWaterReach(
@@ -99,30 +51,24 @@ namespace moho
       "ren_RayWaterReflections: the longest reflected ray, world units (400 the default).",
       &ren_RayWaterReach
     );
-    TConVar<int> gTConVar_ren_RayAlphaShadows(
-      "ren_RayAlphaShadows",
-      "Ray-traced shadows: trees and other meshes cut out by their texture's alpha are traced too (rays test the "
-      "texture where they meet them), instead of drawn into the shadow map. 1 on, 0 off.",
-      &ren_RayAlphaShadows
+    TConVar<int> gTConVar_ren_RayAlphaMeshes(
+      "ren_RayAlphaMeshes",
+      "Ray-traced scene: trees and other meshes cut out by their texture's alpha are in it too (rays test the texture "
+      "where they meet them). 1 on, 0 off.",
+      &ren_RayAlphaMeshes
     );
     TConVar<int> gTConVar_ren_RayBuildBudget(
       "ren_RayBuildBudget",
-      "Ray-traced shadows: the most triangles of meshes seen for the first time that are built into the scene in one "
-      "frame (default 24000, about 2 ms; a single larger mesh is still built whole). The meshes left over are built "
-      "in the next frames and the shadow map holds them until then. 0 builds everything at once.",
+      "Ray-traced scene: the most triangles of meshes seen for the first time that are built into it in one frame "
+      "(default 24000, about 2 ms; a single larger mesh is still built whole). The meshes left over are built in the "
+      "next frames. 0 builds everything at once.",
       &ren_RayBuildBudget
     );
-    TConVar<int> gTConVar_ren_RayShadowFailTest(
-      "ren_RayShadowFailTest",
-      "Ray-traced shadows test: acts as if 1 the device couldn't build the scene, 2 a ground tile were missing, "
-      "3 a mesh were missing, so the shadow map's fallbacks can be seen; 0 off.",
-      &ren_RayShadowFailTest
-    );
-    TConVar<int> gTConVar_ren_RayShadowTerrainStep(
-      "ren_RayShadowTerrainStep",
-      "Ray-traced shadows: the traced ground takes one height sample every this many cells; 0 picks it from the map "
+    TConVar<int> gTConVar_ren_RayTerrainStep(
+      "ren_RayTerrainStep",
+      "Ray-traced scene: the traced ground takes one height sample every this many cells; 0 picks it from the map "
       "size (1 up to 1024 cells across, then ceil(cells / 1024)).",
-      &ren_RayShadowTerrainStep
+      &ren_RayTerrainStep
     );
 
     constexpr int kTerrainTileCells = 64;
@@ -153,55 +99,6 @@ namespace moho
       return hash;
     }
 
-    /** Inverse of a 4x4 row-major matrix (Gauss-Jordan in double); false when it is singular. */
-    [[nodiscard]] bool Invert4x4(
-      const float (&in)[4][4],
-      float (&out)[4][4]
-    )
-    {
-      double a[4][8]{};
-      for (int r = 0; r < 4; ++r) {
-        for (int c = 0; c < 4; ++c) {
-          a[r][c] = in[r][c];
-        }
-        a[r][4 + r] = 1.0;
-      }
-      for (int c = 0; c < 4; ++c) {
-        int pivot = c;
-        for (int r = c + 1; r < 4; ++r) {
-          if (std::fabs(a[r][c]) > std::fabs(a[pivot][c])) {
-            pivot = r;
-          }
-        }
-        if (std::fabs(a[pivot][c]) < 1e-20) {
-          return false;
-        }
-        if (pivot != c) {
-          for (int k = 0; k < 8; ++k) {
-            std::swap(a[c][k], a[pivot][k]);
-          }
-        }
-        const double scale = 1.0 / a[c][c];
-        for (int k = 0; k < 8; ++k) {
-          a[c][k] *= scale;
-        }
-        for (int r = 0; r < 4; ++r) {
-          if (r != c) {
-            const double factor = a[r][c];
-            for (int k = 0; k < 8; ++k) {
-              a[r][k] -= factor * a[c][k];
-            }
-          }
-        }
-      }
-      for (int r = 0; r < 4; ++r) {
-        for (int c = 0; c < 4; ++c) {
-          out[r][c] = static_cast<float>(a[r][4 + c]);
-        }
-      }
-      return true;
-    }
-
     void Publish(
       const float (&vectors)[scfa::gal::effects::kRayShadowVectors][4]
     )
@@ -223,21 +120,20 @@ namespace moho
   bool RayScene::Active() const
   {
     scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
-    return scfa::gal::effects::gRayTracedShadows > 0 && device != nullptr &&
-      (device->GetGpuDrivenFeatures() & scfa::gal::kGpuFeatureRayQuery) != 0U;
-  }
-
-  bool RayScene::TerrainTraced() const
-  {
-    return mTerrainComplete && ren_RayShadowFailTest != 2;
+    if (
+      !scfa::gal::effects::RayTracingWanted() || device == nullptr ||
+      (device->GetGpuDrivenFeatures() & scfa::gal::kGpuFeatureRayQuery) == 0U
+    ) {
+      return false;
+    }
+    const bool rayAo = ren_RayAo > 0 && ren_Ao != 0 && REN_GetAmbientOcclusionLevel() > 0;
+    return ren_RayWaterReflections > 0 || ren_RayBounce > 0 || rayAo;
   }
 
   void RayScene::PublishOff()
   {
     const float off[scfa::gal::effects::kRayShadowVectors][4]{};
     Publish(off);
-    gMeshDepthSkipsTraced = false;
-    gMeshDepthSkipsAlpha = false;
   }
 
   void RayScene::SweepMeshes()
@@ -373,7 +269,7 @@ namespace moho
       if (lod == nullptr) {
         continue;
       }
-      const bool alpha = ren_RayAlphaShadows > 0 && MeshMaterialAlphaTraced(lod->mat);
+      const bool alpha = ren_RayAlphaMeshes > 0 && MeshMaterialAlphaTraced(lod->mat);
       if (!alpha && !MeshMaterialTraced(lod->mat)) {
         continue;
       }
@@ -385,14 +281,12 @@ namespace moho
           lod->mat.mAlbedoSheet->GetTexture(albedo);
         }
         if (!albedo) {
-          mAlphaMissing = true;
           continue;
         }
         const auto known = std::find(mAlphaTextures.begin(), mAlphaTextures.end(), albedo);
         if (known == mAlphaTextures.end()) {
           if (mAlphaTextures.size() >= scfa::gal::kRayTextureSlots) {
-            mAlphaMissing = true; // the device's table is full: this one stays in the shadow map
-            continue;
+            continue; // the device's table is full: this one isn't traced
           }
           mAlphaTextures.push_back(albedo);
           texture = static_cast<std::uint32_t>(mAlphaTextures.size());
@@ -410,10 +304,6 @@ namespace moho
         continue;
       }
       MeshPieces* const pieces = PiecesFor(batch->mCurrentResource, batch->mUseBoneRemap != 0, alpha);
-      if (pieces == nullptr || pieces->incomplete || ren_RayShadowFailTest == 3) {
-        // RenderDepth would leave it out of the map too: let the map keep the traced materials this frame.
-        (alpha ? mAlphaMissing : mMeshesMissing) = true;
-      }
       if (pieces == nullptr) {
         continue;
       }
@@ -450,8 +340,8 @@ namespace moho
     }
     const int cellsX = field.width - 1;
     const int cellsZ = field.height - 1;
-    const int step = (ren_RayShadowTerrainStep > 0)
-      ? std::min(ren_RayShadowTerrainStep, 16)
+    const int step = (ren_RayTerrainStep > 0)
+      ? std::min(ren_RayTerrainStep, 16)
       : std::max(1, (std::max(cellsX, cellsZ) + kTerrainFullDetailCells - 1) / kTerrainFullDetailCells);
     const int tileSpan = kTerrainTileCells * step;
     const int tilesX = (cellsX + tileSpan - 1) / tileSpan;
@@ -550,11 +440,7 @@ namespace moho
       }
       if (rebuilt != 0) {
         scfa::Logf(
-          "Ray-traced shadows: %d terrain tiles built (%dx%d heights, every %d)",
-          rebuilt,
-          field.width,
-          field.height,
-          step
+          "Ray-traced scene: %d terrain tiles built (%dx%d heights, every %d)", rebuilt, field.width, field.height, step
         );
       }
     }
@@ -581,10 +467,7 @@ namespace moho
   bool RayScene::Submit(
     MeshRenderer& meshRenderer,
     const MeshBatchBucketTree& meshes,
-    const CHeightField* const heightField,
-    const GeomCamera3& lightCamera,
-    const GeomCamera3& viewCamera,
-    const float (&sunDirection)[3]
+    const CHeightField* const heightField
   )
   {
     scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
@@ -609,30 +492,25 @@ namespace moho
     mBuiltTriangles = 0U;
     mBuildMilliseconds = 0.0;
     mInstances.clear();
-    mMeshesMissing = false;
-    mAlphaMissing = ren_RayAlphaShadows <= 0;
     mAlphaTextures.clear();
     mTerrainComplete = false;
     if (heightField != nullptr) {
       AddTerrain(*heightField);
     }
     AddMeshes(meshRenderer, meshes);
-    if (
-      !device->SetRayInstances(
-        mInstances.data(),
-        static_cast<std::uint32_t>(mInstances.size()),
-        mAlphaTextures.data(),
-        static_cast<std::uint32_t>(mAlphaTextures.size())
-      ) ||
-      ren_RayShadowFailTest == 1
-    ) {
+    if (!device->SetRayInstances(
+          mInstances.data(),
+          static_cast<std::uint32_t>(mInstances.size()),
+          mAlphaTextures.data(),
+          static_cast<std::uint32_t>(mAlphaTextures.size())
+        )) {
       PublishOff();
       return false;
     }
     if (mBuildMilliseconds > 2.0 && mBuildLogs < 24U) {
       ++mBuildLogs;
       scfa::Logf(
-        "Ray-traced shadows: first sight of meshes built %u pieces (%u triangles) in %.2f ms on the render thread",
+        "Ray-traced scene: first sight of meshes built %u pieces (%u triangles) in %.2f ms on the render thread",
         mBuiltPieces,
         mBuiltTriangles,
         mBuildMilliseconds
@@ -641,55 +519,19 @@ namespace moho
     if (mLoggedFrames < 3U) {
       ++mLoggedFrames;
       scfa::Logf(
-        "Ray-traced shadows: %u instances (%zu meshes known)", static_cast<unsigned>(mInstances.size()), mMeshes.size()
+        "Ray-traced scene: %u instances (%zu meshes known)", static_cast<unsigned>(mInstances.size()), mMeshes.size()
       );
     }
 
-    float viewProjection[4][4]{};
-    std::memcpy(viewProjection, &lightCamera.viewProjection, sizeof(viewProjection));
-    float inverse[4][4]{};
-    if (!Invert4x4(viewProjection, inverse)) {
-      PublishOff();
-      return false;
-    }
     float vectors[scfa::gal::effects::kRayShadowVectors][4]{};
-    std::memcpy(vectors, inverse, sizeof(inverse));
-    vectors[4][0] = 1.0f;
-    vectors[4][1] = ren_RayShadowBias;
-    vectors[4][2] = ren_RayShadowTerrainBias;
-    vectors[4][3] = ren_RayShadowTerrainBiasFar;
-    const auto& eye = viewCamera.inverseView.r[3];
-    vectors[5][0] = eye.x;
-    vectors[5][1] = eye.y;
-    vectors[5][2] = eye.z;
-    vectors[5][3] = ren_RayShadowReach;
-    const float sunLength = std::sqrt(
-      sunDirection[0] * sunDirection[0] + sunDirection[1] * sunDirection[1] + sunDirection[2] * sunDirection[2]
-    );
-    if (sunLength < 1e-6f) {
-      PublishOff();
-      return false;
-    }
-    vectors[6][0] = sunDirection[0] / sunLength;
-    vectors[6][1] = sunDirection[1] / sunLength;
-    vectors[6][2] = sunDirection[2] / sunLength;
-    vectors[6][3] = static_cast<float>(ren_RayShadowDebug);
+    vectors[4][0] = 1.0f; // this frame's scene
     // How far under the traced ground a drawn ground point can lie: half a unit per skipped sample of the
-    // traced field, and terrain tessellation's deepest sinking (terrain_tess.fx's TerrainTessDepthScale);
-    // a ray towards the sun leaves that depth after it over the sun's height.
-    const float under =
-      0.5f * static_cast<float>(std::max(mTerrainStep, 1) - 1) + (ren_TerrainTessellation ? 0.3f : 0.0f);
-    vectors[7][0] = under / std::max(vectors[6][1], 0.2f);
-    vectors[7][1] = under; // ren_RayAo's rays (AmbientOcclusionRenderer)
-    const float sunAngle = std::clamp(ren_RaySunAngle, 0.0f, 20.0f);
-    vectors[7][2] = std::tan(sunAngle * 0.0174532925f);
-    vectors[7][3] = static_cast<float>(std::clamp(ren_RaySoftRays, 1, 16));
+    // traced field, and terrain tessellation's deepest sinking (terrain_tess.fx's TerrainTessDepthScale).
+    vectors[7][1] = 0.5f * static_cast<float>(std::max(mTerrainStep, 1) - 1) + (ren_TerrainTessellation ? 0.3f : 0.0f);
     // ren_RayWaterReflections: the water traces its reflections into this scene.
     vectors[8][0] = (ren_RayWaterReflections > 0) ? 1.0f : 0.0f;
     vectors[8][1] = std::max(ren_RayWaterReach, 1.0f);
     Publish(vectors);
-    gMeshDepthSkipsTraced = !mMeshesMissing;
-    gMeshDepthSkipsAlpha = !mAlphaMissing;
     return true;
   }
 } // namespace moho

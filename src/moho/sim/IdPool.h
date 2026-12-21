@@ -69,6 +69,11 @@ namespace moho
      * and backtracks the next-low-id cursor when necessary.
      */
     void Update();
+    /**
+     * Added in our engine implementation (issue #275, and server games): `lowId` is in use, held by someone else's
+     * record of it: it is no longer offered as free, and the next new id is past it.
+     */
+    void Reserve(unsigned int lowId);
 
     int32_t mNextLowId;
     BVIntSet mReleasedLows;

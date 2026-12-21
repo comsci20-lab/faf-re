@@ -27,9 +27,10 @@ namespace moho::render
     Balanced,
     Enhanced,
     Custom,
+    High, // Added after Custom: every addition on at its best look (VisualPreset.cpp)
   };
 
-  // The state key of each preset in the profile ("original", "balanced", "enhanced", "custom").
+  // The state key of each preset in the profile ("original", "balanced", "enhanced", "high", "custom").
   [[nodiscard]] const char* VisualPresetKey(VisualPreset preset) noexcept;
 
   // What the engine knows about the graphics card the device runs on.
@@ -73,9 +74,10 @@ namespace moho::render
     std::string original; // the state key of each preset, as the API offers it
     std::string balanced;
     std::string enhanced;
+    std::string high; // empty: the feature is not in High's table and High leaves it at its default
   };
 
-  // The first preset, in the order Enhanced, Balanced, Original, whose keys all equal the held ones; Custom when none
-  // does. No entries match Enhanced.
+  // The first preset, in the order Enhanced, High, Balanced, Original, whose keys all equal the held ones; Custom when
+  // none does. No entries match Enhanced.
   [[nodiscard]] VisualPreset MatchVisualPreset(const PresetMatchEntry* entries, std::size_t count);
 } // namespace moho::render

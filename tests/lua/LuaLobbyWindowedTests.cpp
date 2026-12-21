@@ -16,6 +16,7 @@ namespace
     {
       return R"(
         menuCalls = {}
+        lobbyImports['/scfa/lua/ui/translation.lua'] = { Reset = function() end }
         lobbyImports['/scfa/modules/lua/ui/windowedmenu.lua'] = {
           SyncOption = function() table.insert(menuCalls, 'sync') end,
           Apply = function(windowed) table.insert(menuCalls, 'apply ' .. tostring(windowed)) end,

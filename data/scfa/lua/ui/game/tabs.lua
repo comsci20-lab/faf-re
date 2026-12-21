@@ -266,3 +266,40 @@ do
             {escapeButton = 2, enterButton = 1, worldCover = true})
     end
 end
+
+-- The busy box (engine, moho/ui/UiBusy.h): while the window stalls the engine draws a small box under the Diplomacy tab
+-- in the current look, at the tab's place even when it is hidden. The engine keeps the tab and reads where it is when it
+-- draws, so it is told again only when the tabs are built, laid out again or the look changes.
+do
+    local fafCreate = Create
+    local fafSetLayout = SetLayout
+
+    function ScfaBusyAnchor()
+        if not rawget(_G, 'ScfaUi_BusyBox') then
+            return
+        end
+        local tab = controls.tabs and controls.tabs[2]
+        local remastered = import('/scfa/modules/lua/ui/remaster/remaster.lua').Enabled()
+        local light = nil
+        if remastered then
+            local UIUtil = import('/lua/ui/uiutil.lua')
+            local skin = import('/scfa/modules/lua/ui/remaster/frame.lua').Faction(UIUtil.GetCurrentSkinName and
+                UIUtil.GetCurrentSkinName() or 'uef')
+            light = tonumber('ff' .. import('/scfa/modules/lua/ui/remaster/vector.lua').Palette(skin).glow, 16)
+        end
+        ScfaUi_BusyBox(tab and not IsDestroyed(tab) and tab or nil,
+            LOC('<LOC scfa_busy_0001>Catching up: the main thread is lagging'), remastered, light)
+    end
+
+    function Create(parent)
+        local result = fafCreate(parent)
+        ScfaBusyAnchor()
+        return result
+    end
+
+    function SetLayout()
+        local result = fafSetLayout()
+        ScfaBusyAnchor()
+        return result
+    end
+end

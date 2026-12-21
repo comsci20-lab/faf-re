@@ -426,6 +426,29 @@ void moho::UI_NoteServerGameQuiet(
   }
 }
 
+void moho::UI_NoteServerFocusRefused(
+  const int askedArmy,
+  const int keptArmy
+)
+{
+  CUIManager* const manager = g_UIManager;
+  LuaPlus::LuaState* const state = manager != nullptr ? manager->mLuaState : nullptr;
+  if (state == nullptr) {
+    return;
+  }
+  try {
+    const LuaPlus::LuaObject uiMainModule = SCR_Import(state, "/lua/ui/uimain.lua");
+    const LuaPlus::LuaObject callback = uiMainModule["OnServerFocusRefused"];
+    if (!callback.IsFunction()) {
+      return;
+    }
+    LuaPlus::LuaFunction<void> function(callback);
+    function(askedArmy + 1, keptArmy + 1);
+  } catch (const fa::runtime_error& error) {
+    scfa::Warnf("Error running '/lua/ui/uimain.lua:OnServerFocusRefused': %s", error.what());
+  }
+}
+
 /**
  * Default-constructs `outCommandModeData`, imports `/lua/ui/game/commandmode.lua`, and calls `GetCommandMode()` through
  * the active UI manager Lua state.

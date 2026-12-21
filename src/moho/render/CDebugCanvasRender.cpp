@@ -305,5 +305,22 @@ void CDebugCanvas::Render(
     }
   }
 
+  // Added in our engine implementation (DrawScreenTable, issue #780): lines pinned at screen pixels.
+  for (const SDebugScreenText& pinned : pinnedText) {
+    moho::CountedPtr<CD3DFont> fontHandle = CD3DFont::Create(pinned.pointSize, "Arial");
+    if (CD3DFont* const font = fontHandle.tex; font != nullptr) {
+      (void)font->Render(
+        pinned.text.raw_data_unsafe(),
+        primBatcher,
+        pinned.origin,
+        kScreenTextXAxis,
+        kScreenTextYAxis,
+        pinned.color,
+        0.0f,
+        kNoMaxAdvance
+      );
+    }
+  }
+
   primBatcher->Flush();
 }

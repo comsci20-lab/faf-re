@@ -210,10 +210,10 @@ void moho::CMauiScrollbar::DoRender(
 
   const bool vertical = mAxis == MSA_Vert;
 
-  const float left = CScriptLazyVar_float::GetValue(&mLeftLV);
-  const float top = CScriptLazyVar_float::GetValue(&mTopLV);
-  const float right = CScriptLazyVar_float::GetValue(&mRightLV);
-  const float bottom = CScriptLazyVar_float::GetValue(&mBottomLV);
+  const float left = Layout(kLayoutLeft);
+  const float top = Layout(kLayoutTop);
+  const float right = Layout(kLayoutRight);
+  const float bottom = Layout(kLayoutBottom);
 
   float minRange = 0.0f;
   float maxRange = 0.0f;
@@ -386,8 +386,8 @@ void moho::CMauiScrollbar::DragMove(
   const float minRange = scrollValues.mMinRange;
   const float maxRange = scrollValues.mMaxRange;
 
-  const float bottom = CScriptLazyVar_float::GetValue(&mBottomLV);
-  const float top = CScriptLazyVar_float::GetValue(&mTopLV);
+  const float bottom = Layout(kLayoutBottom);
+  const float top = Layout(kLayoutTop);
   const float rangePerPixel = (maxRange - minRange) / (bottom - top);
 
   scrollableControl->ScrollSetTop(axis, (rangePerPixel * delta) + mTopAtDragStart);

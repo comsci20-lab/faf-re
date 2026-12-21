@@ -20,7 +20,7 @@ Defaults: Standard on Direct3D 12 and Vulkan (what the engine did before this op
 |---|---|---|
 | Standard | `ren_Ao`'s compute kernel | yes |
 | Low, Medium, High | GTAO (pixel shaders, three draws) | `ren_Ao`'s compute pass with its kernel switched off (`KernelOff`), only when contact or terrain shadows are on |
-| Ray-traced shadows tracing, `ren_RayAo` on | traced occlusion (compute pass), whatever the level (not Off) | off (the rays shade both) |
+| `ren_RayAo` on, a device that traces rays | traced occlusion (compute pass), whatever the level (not Off) | terrain bake on; the screen-space contact shadow is the kernel's alone |
 | `ren_Ao 0` | Standard draws nothing; a GTAO level draws GTAO alone | no |
 | Direct3D 11, Standard | GTAO Low | no (no compute path) |
 
@@ -53,7 +53,7 @@ The head's depth target is created sampled on all three APIs (Direct3D 12 and Vu
 | `ren_AOTapInterp`, `ren_AOSmoothReach`, `ren_AOPlaneTolerance` | 1, 1.5, 0.35 | GTAO: 1 reads the depth at each tap's own position (0: the texel it rounds to, the old behaviour); world units the last blur reaches over smooth ground (0: no smoothing, two draws less); how much the surface may bend inside that reach (change of slope) |
 | `ren_Ao`, `ren_AoRadius`, `ren_AoIntensity`, `ren_AoBias`, `ren_AoFadeStart`, `ren_AoFadeEnd` | -1, 2, 1, 0.25, 120, 260 | Standard's kernel and the compute pass |
 | `ren_AoContact`, `ren_AoContactLength`, `ren_TerrainShadows` | 0.35, 1.5, 0 | contact shadows and terrain shadows; the terrain shadows are off by default (2026-11-13: the baked march over the height field darkened hills in smears that did not look right; `ren_TerrainShadows 0.45` brings the old bake back) |
-| `ren_RayAo`, `ren_RayAoRays`, `ren_RayAoLift` | 0, 6, 0.006 | traced occlusion while ray-traced shadows trace; off by default like every ray-traced option (Options > Video > Ray-traced ambient light, key `ray_traced_ao_optin`) |
+| `ren_RayAo`, `ren_RayAoRays`, `ren_RayAoLift` | 0, 6, 0.006 | traced occlusion against the ray-traced scene (built while it is on); off by default like every ray-traced option (Options > Video > Ray-traced ambient light, key `ray_traced_ao_optin`) |
 
 ## Tests
 

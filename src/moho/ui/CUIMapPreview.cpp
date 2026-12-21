@@ -120,10 +120,10 @@ void moho::CUIMapPreview::DoRender(
     return;
   }
 
-  float left = CScriptLazyVar_float::GetValue(&mLeftLV);
-  float top = CScriptLazyVar_float::GetValue(&mTopLV);
-  float right = CScriptLazyVar_float::GetValue(&mRightLV);
-  float bottom = CScriptLazyVar_float::GetValue(&mBottomLV);
+  float left = Layout(kLayoutLeft);
+  float top = Layout(kLayoutTop);
+  float right = Layout(kLayoutRight);
+  float bottom = Layout(kLayoutBottom);
 
   moho::math::Vector3f dimensions{};
   (void)mTexture->GetDimensions(&dimensions);

@@ -18,6 +18,7 @@
 #include "moho/render/SkyDome.h"
 #include "moho/resource/ResourceManager.h"
 #include "moho/sim/CWldSessionLoaderImpl.h"
+#include "moho/sim/SimDriver.h"
 #include "moho/sim/CWldMap.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/sim/STIMap.h"
@@ -1326,6 +1327,10 @@ namespace moho
     fa::auto_ptr<SWldSessionInfo> sessionInfo
   )
   {
+    // Added in our engine implementation (issue #779): the sim-speed probe gives up its sim before the game's loads.
+    if (gStopBackgroundSim != nullptr) {
+      gStopBackgroundSim();
+    }
     gPendingWldSessionInfo = sessionInfo;
     gWldFrameAction = EWldFrameAction::Preload;
   }

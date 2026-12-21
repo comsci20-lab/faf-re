@@ -149,9 +149,10 @@ end
 -- are the design's distances from that plate at UI scale 1.25, where the design and the game's layout agree.
 
 -- Economy (screens.js economy()): its plate at 20, 3, 402 x 87.
+-- The rows' line 2 lower than the design's, on FAF's own (its texts are placed for that line).
 local function Economy(T, X, Y, W, H)
     local d = Box(X + 2, Y + 6, W - 8, H - 13, 10)
-    return Glass(d) .. Hair(T, X + 4, Y + 43, X + W - 8, Y + 43, 0.85) .. Hair(T, X + 276, Y + 13, X + 276, Y + 73, 0.35) ..
+    return Glass(d) .. Hair(T, X + 4, Y + 45, X + W - 8, Y + 45, 0.85) .. Hair(T, X + 276, Y + 13, X + 276, Y + 73, 0.35) ..
         Tube(T, d, 1.5, 1) .. Bracket(T, X + W - 14, Y + 5, H - 11, 1, 9)
 end
 
@@ -620,7 +621,7 @@ local ShapeKinds = {
     chip_off = function(T, S) return { S.Plain(5, '04080a', 0.5, T.dim, 0.5) } end,
     chip_on = function(T, S) return { S.Plain(5, T.glow, 0.2, T.glow, 0.9) } end,
     c_economy = function(T, S, W, H)
-        return { S.Panel(S.In(2, 6, 8, 13), 10, { tube = 1.5 }), S.Hair(4, 8, 43, 0.85), S.VLine(276, 13, 73, 0.35),
+        return { S.Panel(S.In(2, 6, 8, 13), 10, { tube = 1.5 }), S.Hair(4, 8, 45, 0.85), S.VLine(276, 13, 73, 0.35),
             S.Bracket(true, -14, 5, 6, 1, 9) }
     end,
     c_mfd = function(T, S, W, H)

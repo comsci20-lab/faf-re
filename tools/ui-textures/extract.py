@@ -33,6 +33,7 @@ BARS = {
     '/game/unit-build-over-panel/healthbar_green.dds': [103, 819, 235, 20],
     '/game/unit-build-over-panel/healthbar_yellow.dds': [103, 819, 235, 20],
     '/game/unit-build-over-panel/healthbar_red.dds': [103, 819, 235, 20],
+    '/game/unit-build-over-panel/shieldbar.dds': [103, 819, 235, 20],
     # the score panel's glyphs, on the design's 48-unit icon grid (kept in proportion: extract.html MEET)
     '/game/build-ui/icon-mass_bmp.dds': [0, 0, 48, 48],
     '/game/build-ui/icon-energy_bmp.dds': [0, 0, 48, 48],

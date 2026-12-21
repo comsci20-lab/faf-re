@@ -6,10 +6,7 @@ In this mode the game's own network ([LAUNCHER_NATIVE_NETWORK.md](LAUNCHER_NATIV
 
 ## Who may start the game this way
 
-The startup check (`src/moho/app/OutsideLaunch.h`) takes a `/gpgnet` start for any featured mod and from any build of ours (an official release, a test build, or one built locally) when both of these hold. Otherwise it shows the reason and the game ends.
-
-- **Not a refused launcher**, as for the handoff.
-- **Through the adapter only:** not with `/scfahandoff` (a launcher takes one way or the other), `/nativenet`, `/rejoin` or `/connectserver`.
+The startup check (`src/moho/app/OutsideLaunch.h`) takes a `/gpgnet` start for any featured mod and from any build of ours (an official release, a test build, or one built locally) when it runs through the adapter only: not with `/scfahandoff` (a launcher takes one way or the other), `/nativenet`, `/rejoin` or `/connectserver`. Otherwise it shows the reason and the game ends.
 
 A build says it takes this start in its version resource: `ScfaLegacyGpgNet` lists the featured mods the wrapper below hands to it (`fafdevelop`); the engine itself takes any. `ScfaOutsideLaunch` stays `handoff-signed`, as clients compare that value whole.
 

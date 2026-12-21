@@ -99,6 +99,10 @@ namespace moho
   /** The glass panels of the next frames, replacing the last list (empty: none). */
   void UI_SetBackdropAreas(std::vector<UiBackdropArea> areas);
 
+  /** Whether the last frame drew a world behind the interface (none in the menus, so no glass is blurred there). */
+  void UI_NoteWorldDrawn(bool drawn);
+  [[nodiscard]] bool UI_WorldDrawn();
+
   /** Blurs the world inside the glass panels on `head`'s back buffer; called once the world is drawn. */
   void REN_RenderUiBackdrop(int head);
 

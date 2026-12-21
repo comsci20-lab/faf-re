@@ -1834,6 +1834,25 @@ namespace
     return 1;
   }
 
+  int ReplayMomentLinesBody(
+    lua_State* const rawState
+  )
+  {
+    const std::vector<std::string>& lines = moho::REPLAY_MomentLines();
+    const std::size_t from =
+      lua_isnumber(rawState, 1) ? static_cast<std::size_t>(std::max<lua_Number>(1, lua_tonumber(rawState, 1))) : 1u;
+    lua_newtable(rawState);
+    int index = 1;
+    for (std::size_t i = from - 1u; i < lines.size(); ++i) {
+      lua_pushnumber(rawState, static_cast<lua_Number>(index));
+      lua_pushstring(rawState, lines[i].c_str());
+      lua_rawset(rawState, -3);
+      ++index;
+    }
+    lua_pushboolean(rawState, moho::REPLAY_MomentsComing() ? 1 : 0);
+    return 2;
+  }
+
   int ReplaySeekBody(
     lua_State* const rawState
   )
@@ -2000,6 +2019,16 @@ namespace
       nullptr,
       "<global>",
       "table GetReplayKeyframeTicks() - the ticks with a keyframe to move back to, in order."
+    );
+    static CScrLuaBinder momentLines(
+      moho::SCR_UserLuaInitSet(),
+      "GetReplayMomentLines",
+      &ReplayTimelineBinding<&ReplayMomentLinesBody>,
+      nullptr,
+      "<global>",
+      "table, bool GetReplayMomentLines(from) - the replay's key moments found ahead of the viewer, as lines of text, "
+      "from line `from` (1 if not given) on, empty when nothing prepares the replay ahead; and whether more can come "
+      "(the hidden process still runs). Absent on the original executable."
     );
     static CScrLuaBinder seek(
       moho::SCR_UserLuaInitSet(),

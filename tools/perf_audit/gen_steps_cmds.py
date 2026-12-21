@@ -9,6 +9,6 @@ def vram_steps(api):
           ('ao_standard', ['ren_AmbientOcclusion 1']), ('ao_high', ['ren_AmbientOcclusion 4']), ('shadowfilter_ultra', ['ren_ShadowFilter 4'])]
     if rt:
         s += [('lights_ultra', ['ren_DynLights 4']), ('taa', ['ren_Taa 1']), ('renderscale_75', ['ren_RenderScale 0.75']), ('atmosphere', ['ren_Atmosphere 1']), ('bloomwide', ['ren_BloomWide 2']),
-              ('rays_shadows', ['ren_RayTracedShadows 1']), ('rays_ao_bounce_water', ['ren_RayAo 1', 'ren_RayBounce 1', 'ren_RayWaterReflections 1'])]
+              ('rays_ao_bounce_water', ['ren_RayAo 1', 'ren_RayBounce 1', 'ren_RayWaterReflections 1'])]
     s += [('final_hold', [])]
     return s

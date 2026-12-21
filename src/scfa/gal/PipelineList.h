@@ -33,6 +33,9 @@ namespace scfa::gal
   /** The game's list, as its file has it. The engine reads it before it creates the effects. */
   inline std::string gGamePipelineList;
 
+  /** The game's list for Direct3D 12, whose numbers are its own. */
+  inline std::string gGamePipelineListD3D12;
+
   /** The engine's graphics_Fidelity, 0 to 2: what the techniques of another fidelity draw with waits. Null: none does.
    */
   inline const std::int32_t* gPipelineListFidelity = nullptr;
@@ -46,6 +49,9 @@ namespace scfa::gal
 
     friend bool operator==(const ListedPipeline&, const ListedPipeline&) = default;
   };
+
+  /** An effect's name in a line: the path's last part in small letters, as FAF's archives and the game's differ. */
+  [[nodiscard]] std::string ListedEffectName(std::string_view path);
 
   /** The pipeline's line, without its end. */
   [[nodiscard]] std::string WritePipelineLine(const ListedPipeline& pipeline);

@@ -59,6 +59,11 @@ namespace scfa::remote::client
     {
       return mArrivalRate;
     }
+    /** The local clock (seconds) when the last frame came. */
+    [[nodiscard]] double LastFrameSeconds() const noexcept
+    {
+      return mLastLocal;
+    }
     /** Frames received that the session has not shown yet. */
     [[nodiscard]] std::int64_t Backlog() const noexcept;
     /**

@@ -127,10 +127,7 @@ namespace moho
     const auto newThumbnailSheet = [this] {
       ID3DDeviceResources::DynamicTextureSheetHandle sheet;
       (void)D3D_GetDevice()->GetResources()->NewDynamicTextureSheet(
-        sheet,
-        static_cast<int>(CScriptLazyVar_float::GetValue(&mWidthLV)),
-        static_cast<int>(CScriptLazyVar_float::GetValue(&mHeightLV)),
-        kThumbnailSheetFormat
+        sheet, static_cast<int>(Layout(kLayoutWidth)), static_cast<int>(Layout(kLayoutHeight)), kThumbnailSheetFormat
       );
       return sheet;
     };
@@ -138,10 +135,7 @@ namespace moho
     if (mThumbnailSheet) {
       moho::math::Vector3f dimensions{};
       (void)mThumbnailSheet->GetDimensions(&dimensions);
-      if (
-        dimensions.x != CScriptLazyVar_float::GetValue(&mWidthLV) ||
-        dimensions.y != CScriptLazyVar_float::GetValue(&mHeightLV)
-      ) {
+      if (dimensions.x != Layout(kLayoutWidth) || dimensions.y != Layout(kLayoutHeight)) {
         mThumbnailSheet.reset();
         mThumbnailSheet = newThumbnailSheet();
         mThumbnailDirty = true;
@@ -175,10 +169,10 @@ namespace moho
   {
     (void)drawMask;
 
-    const float left = CScriptLazyVar_float::GetValue(&mLeftLV);
-    const float top = CScriptLazyVar_float::GetValue(&mTopLV);
-    const float right = CScriptLazyVar_float::GetValue(&mRightLV);
-    const float bottom = CScriptLazyVar_float::GetValue(&mBottomLV);
+    const float left = Layout(kLayoutLeft);
+    const float top = Layout(kLayoutTop);
+    const float right = Layout(kLayoutRight);
+    const float bottom = Layout(kLayoutBottom);
 
     primBatcher->SetTexture(mThumbnailSheet);
 

@@ -6,7 +6,12 @@
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local Group = import('/lua/maui/group.lua').Group
 local Bitmap = import('/lua/maui/bitmap.lua').Bitmap
+local UIUtil = import('/lua/ui/uiutil.lua')
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
+local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
+local T = Lang.T
+local N = Lang.N
+local Mark = Lang.Mark
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local GameCards = import('/scfa/modules/lua/ui/launcher/gamecards.lua')
 local C = Theme.Colors
@@ -85,24 +90,105 @@ local function Plain(text)
     return (string.gsub(text, '%s+', ' '))
 end
 
+--- The mission's planet as a hologram, `px` pixels square, in its faction's light: the globe in lines of light, its
+--- lands a faint wash placed by the mission's name, an orbit and the landing zone. A texture path, or nil when this
+--- build can't draw SVG. Added in our engine implementation.
+local holograms = {}
+function PlanetHologram(mission, px)
+    if not rawget(_G, 'ScfaUi_Svg') or not mission or px < 16 then
+        return nil
+    end
+    local skin = string.lower(mission.faction or '')
+    local id = (mission.folder or mission.name or '') .. '|' .. skin .. '|' .. px
+    if holograms[id] ~= nil then
+        return holograms[id] or nil
+    end
+    local palette = import('/scfa/modules/lua/ui/remaster/vector.lua').Palette(skin)
+    local glow, core = '#' .. palette.glow, '#' .. palette.core
+    local name = mission.name or ''
+    local seed = 17
+    for i = 1, string.len(name) do
+        seed = math.mod(seed * 31 + string.byte(name, i), 9973)
+    end
+    local function Next()
+        seed = math.mod(seed * 1103 + 4271, 9973)
+        return seed / 9973
+    end
+    local function F(value)
+        return string.format('%.1f', value)
+    end
+    local c, r = px / 2, px * 0.3
+    local C2 = F(c) .. '" cy="' .. F(c)
+    local tilt = 'rotate(-18 ' .. F(c) .. ' ' .. F(c) .. ')'
+    local s = {
+        '<svg xmlns="http://www.w3.org/2000/svg" width="' .. px .. '" height="' .. px .. '">',
+        '<clipPath id="globe"><circle cx="' .. C2 .. '" r="' .. F(r) .. '"/></clipPath>',
+        '<circle cx="' .. C2 .. '" r="' .. F(r * 1.08) .. '" fill="' .. glow .. '" opacity="0.2" style="filter: blur(' ..
+            F(px * 0.03) .. ')"/>',
+        -- the orbit: all of it under the globe, which hides the far side; the near half again over it, below
+        '<ellipse cx="' .. C2 .. '" rx="' .. F(r * 1.45) .. '" ry="' .. F(r * 0.32) .. '" transform="' .. tilt ..
+            '" fill="none" stroke="' .. glow .. '" stroke-dasharray="2 6" opacity="0.6"/>',
+        '<circle cx="' .. C2 .. '" r="' .. F(r) .. '" fill="#020507" opacity="0.85"/>',
+        '<g clip-path="url(#globe)"><circle cx="' .. F(c - r * 0.25) .. '" cy="' .. F(c - r * 0.3) .. '" r="' ..
+            F(r * 0.75) .. '" fill="' .. glow .. '" opacity="0.14" style="filter: blur(' .. F(r * 0.3) .. ')"/>',
+        '<g transform="' .. tilt .. '" fill="none" stroke="' .. glow .. '" stroke-width="1" opacity="0.55">',
+    }
+    -- the parallels, then the meridians
+    for k = -3, 3 do
+        local dy = k * r / 4
+        local rx = r * math.sqrt(1 - (dy / r) * (dy / r))
+        table.insert(s, '<ellipse cx="' .. F(c) .. '" cy="' .. F(c + dy) .. '" rx="' .. F(rx) .. '" ry="' ..
+            F(rx * 0.18) .. '"/>')
+    end
+    for k = 0, 5 do
+        table.insert(s, '<ellipse cx="' .. C2 .. '" rx="' .. F(math.max(0.5, r * math.abs(math.cos(k * math.pi / 6)))) ..
+            '" ry="' .. F(r) .. '"/>')
+    end
+    table.insert(s, '</g><g fill="' .. glow .. '" opacity="0.22">')
+    -- the lands: four washes the mission's name places
+    for _ = 1, 4 do
+        local x, y = c + (Next() - 0.5) * 1.3 * r, c + (Next() - 0.5) * 1.3 * r
+        table.insert(s, '<ellipse cx="' .. F(x) .. '" cy="' .. F(y) .. '" rx="' .. F((0.25 + Next() * 0.3) * r) ..
+            '" ry="' .. F((0.12 + Next() * 0.18) * r) .. '" transform="rotate(' .. F(Next() * 80 - 40) .. ' ' .. F(x) ..
+            ' ' .. F(y) .. ')"/>')
+    end
+    table.insert(s, '</g></g>')
+    table.insert(s, '<circle cx="' .. C2 .. '" r="' .. F(r) .. '" fill="none" stroke="' .. core ..
+        '" stroke-width="1.4" opacity="0.8"/>')
+    table.insert(s, '<path d="M' .. F(c - r * 1.45) .. ' ' .. F(c) .. ' A' .. F(r * 1.45) .. ' ' .. F(r * 0.32) ..
+        ' 0 0 0 ' .. F(c + r * 1.45) .. ' ' .. F(c) .. '" transform="' .. tilt .. '" fill="none" stroke="' .. glow ..
+        '" stroke-dasharray="2 6" opacity="0.6"/>')
+    -- the landing zone, on the lit side
+    local lx, ly = c + r * (0.1 + Next() * 0.35), c + r * (Next() * 0.5 - 0.2)
+    local mark = math.max(3, px * 0.04)
+    table.insert(s, '<circle cx="' .. F(lx) .. '" cy="' .. F(ly) .. '" r="' .. F(mark) .. '" fill="none" stroke="' ..
+        core .. '" stroke-width="1.6"/><circle cx="' .. F(lx) .. '" cy="' .. F(ly) .. '" r="' .. F(mark * 0.35) ..
+        '" fill="' .. core .. '"/></svg>')
+    local texture = ScfaUi_Svg(px, px, { table.concat(s, '') })
+    holograms[id] = texture or false
+    return texture
+end
+
 --- A mission's map from FAF's content server: the mission's own download, else the map vault's by folder name
 --- (FAF's vault lists no co-op maps, so that is only for a mission without one). Installed where the game sees it
 --- at once; then the mission is hosted. The page's refresh shows how far it got.
-function FetchMap(view, mission)
+function FetchMap(view, mission, after)
+    local verb = after and 'start' or 'host'
     local function Say(text, bad)
         view.statusText = text
         view.statusColor = bad and C.bad or C.accent
     end
     if not rawget(_G, 'FafLibrary_InstallMap') or not rawget(_G, 'FafLibrary_Job') then
-        Say('Can\'t host ' .. mission.name .. ': its map ' .. mission.folder ..
-            ' isn\'t on this computer, and this build can\'t download maps.', true)
+        Say(after and T("Can't start %s: its map %s isn't on this computer, and this build can't download maps.",
+            mission.name, mission.folder) or T("Can't host %s: its map %s isn't on this computer, and this build " ..
+            "can't download maps.", mission.name, mission.folder), true)
         return
     end
     local function Wait(id, downloading)
         local state = FafLibrary_Job(id)
         while state and state.state == 'working' do
             if downloading and state.total and state.total > 0 then
-                Say(string.format('Downloading the map of %s... %d %%', mission.name,
+                Say(T('Downloading the map of %s... %d %%', mission.name,
                     math.floor((state.received or 0) * 100 / state.total)))
             end
             WaitSeconds(0.25)
@@ -111,27 +197,27 @@ function FetchMap(view, mission)
         return state
     end
     view.mapFetch = mission
-    Say('Downloading the map of ' .. mission.name .. '...')
+    Say(T('Downloading the map of %s...', mission.name))
     LOG('LAUNCHER: co-op: ' .. mission.name .. ' needs the map ' .. mission.folder .. '; downloading it')
     ForkThread(function()
         local url, failure = mission.mapUrl, nil
         if (url or '') == '' then
-            local id, why = nil, 'this build has no FAF API access'
+            local id, why = nil, T('this build has no FAF API access')
             if rawget(_G, 'FafLibrary_Api') then
                 id, why = FafLibrary_Api('/data/mapVersion',
                     { filter = 'folderName=="' .. mission.folder .. '"', ['page[size]'] = '1' })
             end
             if not id then
-                failure = 'FAF\'s map vault can\'t be asked: ' .. tostring(why)
+                failure = T("FAF's map vault can't be asked: %s", tostring(why))
             else
                 local state = Wait(id, false)
                 local found = state and state.state == 'done' and state.data and state.data.data
                 local version = type(found) == 'table' and found[1]
                 url = version and version.attributes and version.attributes.downloadUrl
                 if not (state and state.state == 'done') then
-                    failure = 'FAF\'s map vault didn\'t answer: ' .. tostring(state and state.message or 'no answer')
+                    failure = T("FAF's map vault didn't answer: %s", tostring(state and state.message or T('no answer')))
                 elseif not url then
-                    failure = 'FAF has no download of the map ' .. mission.folder
+                    failure = T('FAF has no download of the map %s', mission.folder)
                 end
             end
         end
@@ -140,28 +226,34 @@ function FetchMap(view, mission)
             local state = install and Wait(install, true)
             if not install or not state or state.state ~= 'done' then
                 local why = err or (state and state.message)
-                failure = 'the map ' .. mission.folder .. ' didn\'t download: ' ..
-                    ((why and why ~= '') and tostring(why) or 'no answer from FAF\'s content server')
+                failure = T("the map %s didn't download: %s", mission.folder,
+                    (why and why ~= '') and tostring(why) or T("no answer from FAF's content server"))
             end
         end
         Widgets.ForgetScenario(mission.folder)
         if not failure and not Widgets.LocalScenario(mission.folder) then
-            failure = 'the map ' .. mission.folder .. ' downloaded, but the game can\'t read it'
+            failure = T("the map %s downloaded, but the game can't read it", mission.folder)
         end
         view.mapFetch = nil
         if failure then
             WARN('LAUNCHER: co-op: ' .. failure)
-            Say('Can\'t host ' .. mission.name .. ': ' .. failure .. '.', true)
+            Say(after and T("Can't start %s: %s.", mission.name, failure) or T("Can't host %s: %s.", mission.name, failure),
+                true)
             return
         end
         LOG('LAUNCHER: co-op: installed the map ' .. mission.folder)
         -- A game joined or started while the map came: the map stays, the mission isn't hosted over it.
         local status = rawget(_G, 'FafOnline_Status') and FafOnline_Status() or {}
         if status.match == 'preparing' or status.match == 'running' then
-            Say('The map of ' .. mission.name .. ' is installed; not hosted, as a game started meanwhile.', true)
+            Say(after and T('The map of %s is installed; not started, as a game started meanwhile.', mission.name) or
+                T('The map of %s is installed; not hosted, as a game started meanwhile.', mission.name), true)
             return
         end
-        view:HostNow(mission)
+        if after then
+            after(mission)
+        else
+            view:HostNow(mission)
+        end
     end)
 end
 
@@ -195,17 +287,17 @@ function Build(launcher, page)
     listArea.Bottom:Set(body.Bottom)
     listArea.Right:Set(function() return side.Left() - Scale(low and 12 or 24) end)
     Theme.SizeFromEdges(listArea)
-    view.tabs = Widgets.Tabs(low and listArea or side, low and { { 'mission', 'Missions' }, { 'game', 'Open games' } } or
-        { { 'mission', 'Mission' }, { 'game', 'Game' } }, function(key)
+    view.tabs = Widgets.Tabs(low and listArea or side, low and { { 'mission', T('Missions') }, { 'game', T('Open games') } } or
+        { { 'mission', T('Mission') }, { 'game', T('Game') } }, function(key)
         view.tab = key
         view:Paint()
     end)
 
     -- The missions.
     local missionColumns = {
-        { 'Mission', low and 0.56 or 0.46, function(item) return item.name end },
-        { 'Campaign', low and 0.44 or 0.36, function(item) return item.campaign end, C.muted },
-        { 'Faction', 0.18, function(item) return item.faction end, C.subtle },
+        { Mark('Mission'), low and 0.56 or 0.46, function(item) return item.name end },
+        { Mark('Campaign'), low and 0.44 or 0.36, function(item) return item.campaign end, C.muted },
+        { Mark('Faction'), 0.18, function(item) return item.faction end, C.subtle },
     }
     if low then
         table.remove(missionColumns, 3) -- the details say it
@@ -236,31 +328,31 @@ function Build(launcher, page)
     view.loader.Top:Set(function() return view.list.Top() + math.floor(view.list.Height() / 2) end)
 
     -- The games open now.
-    local gamesCaption = Theme.Caption(listArea, 'Co-op games open now', C.accent)
+    local gamesCaption = Theme.Caption(listArea, T('Co-op games open now'), C.accent)
     gamesCaption.Left:Set(listArea.Left)
     gamesCaption.Top:Set(function() return view.list.Bottom() + Scale(18) end)
     view.gamesCount = Theme.Text(listArea, '', 11, C.subtle)
     view.gamesCount.Left:Set(function() return gamesCaption.Right() + Scale(10) end)
     LayoutHelpers.AtVerticalCenterIn(view.gamesCount, gamesCaption)
     local gameColumns = {
-        { 'Mission', low and 0.34 or 0.20, function(item) return GameCards.MapName(item.map) end, least = 100 },
-        { 'Title', low and 0.28 or 0.18, function(item) return item.title end, C.muted, least = 110 },
-        { 'Players', low and 0.15 or 0.08, function(item) return string.format('%d / %d', item.seats, item.maxPlayers) end,
+        { Mark('Mission'), low and 0.34 or 0.20, function(item) return GameCards.MapName(item.map) end, least = 100 },
+        { Mark('Title'), low and 0.28 or 0.18, function(item) return item.title end, C.muted, least = 110 },
+        { Mark('Players'), low and 0.15 or 0.08, function(item) return string.format('%d / %d', item.seats, item.maxPlayers) end,
             C.text, sort = function(item) return item.seats end },
-        { 'Avg. rating', 0.10, function(item) return item.average and tostring(item.average) or '-' end, C.gold,
+        { Mark('Avg. rating'), 0.10, function(item) return item.average and tostring(item.average) or '-' end, C.gold,
             sort = function(item) return item.average end },
-        { 'Host', 0.11, function(item) return item.host end, C.muted, least = 70 },
-        { 'Lifetime', 0.07, function(item) return GameCards.OpenFor(item) end, C.subtle,
+        { Mark('Host'), 0.11, function(item) return item.host end, C.muted, least = 70 },
+        { Mark('Lifetime'), 0.07, function(item) return GameCards.OpenFor(item) end, C.subtle,
             sort = function(item) return item.openSeconds end },
-        { 'Access', low and 0.23 or 0.08, function(item)
+        { Mark('Access'), low and 0.23 or 0.08, function(item)
             if item.password then
-                return { 'Password', C.bad }
+                return { T('Password'), C.bad }
             elseif item.visibility == 'friends' then
-                return { 'Friends', C.good }
+                return { T('Friends'), C.good }
             end
             return nil
         end, kind = 'badge' },
-        { 'Mods', 0.18, function(item)
+        { Mark('Mods'), 0.18, function(item)
             local count = table.getn(item.mods or {})
             return count > 1 and (count .. ': ' .. item.modsText) or item.modsText
         end, C.warn, sort = function(item) return item.modsText end, least = 80 },
@@ -315,7 +407,7 @@ function Build(launcher, page)
         view.tabs.Top:Set(function() return side.Top() - Scale(12) end)
     end
     view.gamePanel = GameCards.DetailsPanel(side, launcher, {
-        hint = 'Pick an open game to see its players.',
+        hint = T('Pick an open game to see its players.'),
         joinHint = Theme.Clicks('Or double-click it in the list.'),
         onJoin = function()
             if view.game then
@@ -354,15 +446,26 @@ function Build(launcher, page)
     LayoutHelpers.FillParentFixedBorder(view.pictureMap, view.picture, 1)
     view.pictureMap.Depth:Set(function() return view.picture.Depth() + 2 end)
     view.placeholder = Theme.Icon(view.picture, 'maps', 40, C.subtle, 1.5)
+    -- Added in our engine implementation: where FAF has no picture, the mission's planet as a hologram.
+    view.hologram = Bitmap(view.picture)
+    view.hologram:DisableHitTest()
+    LayoutHelpers.FillParentFixedBorder(view.hologram, view.picture, 1)
+    view.hologram.Depth:Set(function() return view.picture.Depth() + 2 end)
     LayoutHelpers.AtCenterIn(view.placeholder, view.picture)
     view.name = Theme.Cell(detail, low and 15 or 18, C.text, true)
     view.facts = Theme.Cell(detail, 12, C.muted)
     view.facts.Top:Set(function() return view.name.Bottom() + Scale(low and 2 or 4) end)
     view.story = Theme.Paragraph(detail, 13, C.muted)
     Inside(view.story, low and 14 or 20)
-    view.hostButton = Theme.Button(detail, 'Host this mission', function() view:Host() end, 'primary',
+    view.hostButton = Theme.Button(detail, T('Host this mission'), function() view:Host() end, 'primary',
         { icon = 'plus', height = low and 36 or 40 })
     view.hostButton.Width:Set(function() return view.hostButton.Right() - view.hostButton.Left() end)
+    -- Added in our engine implementation: the mission alone and offline (Launcher:PlayCoopAlone), beside Host.
+    view.aloneButton = Theme.Button(detail, T('Play alone'), function() view:PlayAlone() end, 'secondary',
+        { icon = 'play', height = low and 36 or 40 })
+    view.aloneButton.Top:Set(view.hostButton.Top)
+    view.aloneButton.Bottom:Set(view.hostButton.Bottom)
+    view.aloneButton.Width:Set(function() return view.aloneButton.Right() - view.aloneButton.Left() end)
     if low then
         for _, control in { view.name, view.facts, view.hostButton } do
             control.Left:Set(function() return view.picture.Right() + Scale(12) end)
@@ -370,6 +473,9 @@ function Build(launcher, page)
         end
         view.name.Top:Set(view.picture.Top)
         view.hostButton.Bottom:Set(view.picture.Bottom)
+        view.aloneButton.Left:Set(view.hostButton.Left)
+        view.aloneButton.Right:Set(view.hostButton.Right)
+        Theme.SetVisible(view.aloneButton, false) -- a low window keeps Host alone
         view.story.Top:Set(function() return view.picture.Bottom() + Scale(8) end)
     else
         Inside(view.name)
@@ -378,20 +484,149 @@ function Build(launcher, page)
         view.story.Top:Set(function() return view.facts.Bottom() + Scale(10) end)
         Inside(view.hostButton)
         LayoutHelpers.AtBottomIn(view.hostButton, detail, 18)
+        -- Host on the right two thirds, Play alone on the left third.
+        view.aloneButton.Left:Set(function() return detail.Left() + Scale(20) end)
+        view.aloneButton.Right:Set(function()
+            return view.aloneButton.Left() + math.floor((detail.Width() - Scale(40)) / 3)
+        end)
+        view.hostButton.Left:Set(function() return view.aloneButton.Right() + Scale(8) end)
     end
-    --- Where the story and the completions end: over Host, in a low window at the panel's foot.
+    -- How the mission is played, over Host: the faction FAF's lobby starts you as (its LastFaction pref, which the
+    -- lobby reads), each in its own faction's light; the difficulty (the co-op lobby's Difficulty option, keys 1 to
+    -- 3, which the lobby starts from the LobbyOpt_Difficulty pref); and how many players the fastest completions are
+    -- shown for.
+    local Prefs = import('/lua/user/prefs.lua')
+    local Palette = import('/scfa/modules/lua/ui/remaster/vector.lua').Palette
+    local kPlayFactions = {
+        { key = 'uef', name = 'UEF', index = 1 }, { key = 'aeon', name = 'Aeon', index = 2 },
+        { key = 'cybran', name = 'Cybran', index = 3 },
+    }
+    local kDifficulties = { { label = T('Easy'), key = 1 }, { label = T('Medium'), key = 2 },
+        { label = T('Hard'), key = 3 } }
+    local kPlayerCounts = { { label = T('Any'), count = 0 }, { label = '1', count = 1 }, { label = '2', count = 2 },
+        { label = '3', count = 3 }, { label = '4', count = 4 } }
+    view.playersShown = 0
+    view.play = Group(detail)
+    Inside(view.play)
+    view.play.Width:Set(function() return view.play.Right() - view.play.Left() end)
+    view.play.Height:Set(Scale(182))
+    view.play.Bottom:Set(function() return view.hostButton.Top() - Scale(14) end)
+    view.play.Top:Set(function() return view.play.Bottom() - view.play.Height() end)
+    local factionCaption = Theme.Caption(view.play, T('Your faction'), C.accent)
+    factionCaption.Left:Set(view.play.Left)
+    factionCaption.Top:Set(view.play.Top)
+    local difficultyCaption = Theme.Caption(view.play, T('Difficulty'), C.accent)
+    difficultyCaption.Left:Set(view.play.Left)
+    difficultyCaption.Top:Set(function() return view.play.Top() + Scale(64) end)
+    local playersCaption = Theme.Caption(view.play, T('Players'), C.accent)
+    playersCaption.Left:Set(view.play.Left)
+    playersCaption.Top:Set(function() return view.play.Top() + Scale(122) end)
+    --- A choice button of `count` in a row under `top()`: a panel, its label centred, clicks to `onClick`.
+    local function Choice(index, count, top, height, label, onClick)
+        local button = Theme.Panel(view.play, C.field, C.line)
+        button.Left:Set(function()
+            return view.play.Left() + math.floor((index - 1) * (view.play.Width() + Scale(8)) / count)
+        end)
+        button.Width:Set(function() return math.floor((view.play.Width() + Scale(8)) / count) - Scale(8) end)
+        button.Top:Set(top)
+        button.Height:Set(Scale(height))
+        button.text = Theme.Text(button, label, 13, C.text, true)
+        LayoutHelpers.AtCenterIn(button.text, button)
+        Theme.HitArea(button, function(self, event)
+            if event.Type == 'ButtonPress' then
+                onClick()
+                return true
+            elseif event.Type == 'MouseEnter' or event.Type == 'MouseExit' then
+                button.over = event.Type == 'MouseEnter'
+                view:PaintPlay()
+            end
+            return false
+        end)
+        return button
+    end
+    view.factionButtons = {}
+    for i, faction in kPlayFactions do
+        local chosen = faction
+        local button = Choice(i, table.getn(kPlayFactions), function() return factionCaption.Bottom() + Scale(6) end, 36,
+            faction.name, function()
+                Prefs.SetToCurrentProfile('LastFaction', chosen.index)
+                view:PaintPlay()
+            end)
+        button.faction = faction
+        local icon = UIUtil.UIFile('/faction_icon-sm/' .. faction.key .. '_ico.dds')
+        if icon and DiskGetFileInfo(icon) then
+            button.icon = Bitmap(button, icon)
+            button.icon:DisableHitTest()
+            LayoutHelpers.SetDimensions(button.icon, 20, 20)
+            LayoutHelpers.AtVerticalCenterIn(button.icon, button)
+            button.icon.Right:Set(function() return button.text.Left() - Scale(6) end)
+        end
+        table.insert(view.factionButtons, button)
+    end
+    view.difficultyButtons = {}
+    for i, choice in kDifficulties do
+        local key = choice.key
+        local button = Choice(i, table.getn(kDifficulties), function() return difficultyCaption.Bottom() + Scale(6) end,
+            28, choice.label, function()
+                Prefs.SetToCurrentProfile('LobbyOpt_Difficulty', key)
+                view:PaintPlay()
+            end)
+        button.key = key
+        table.insert(view.difficultyButtons, button)
+    end
+    view.countButtons = {}
+    for i, choice in kPlayerCounts do
+        local count = choice.count
+        local button = Choice(i, table.getn(kPlayerCounts), function() return playersCaption.Bottom() + Scale(6) end,
+            28, choice.label, function()
+                view.playersShown = count
+                view:Paint()
+            end)
+        button.count = count
+        table.insert(view.countButtons, button)
+    end
+    --- The faction and count buttons' colours: the chosen one lit in its light, the others dim.
+    function view:PaintPlay()
+        local current = Prefs.GetFromCurrentProfile('LastFaction') or 1
+        for _, button in self.factionButtons do
+            local palette = Palette(button.faction.key)
+            local lit = current == button.faction.index
+            local glow, core, dim = 'ff' .. palette.glow, 'ff' .. palette.core, 'ff' .. palette.dim
+            button:SetColors(Theme.WithAlpha(glow, lit and 0.26 or (button.over and 0.12 or 0.04)),
+                lit and core or (button.over and glow or dim))
+            Theme.SetColor(button.text, lit and 'ffffffff' or ('ff' .. palette.soft))
+        end
+        -- The co-op lobby's own default is Hard (3).
+        local difficulty = Prefs.GetFromCurrentProfile('LobbyOpt_Difficulty') or 3
+        for _, button in self.difficultyButtons do
+            local lit = difficulty == button.key
+            button:SetColors(lit and Theme.WithAlpha(C.accent, 0.22) or (button.over and C.raised or C.field),
+                lit and C.accent or (button.over and C.lineStrong or C.line))
+            Theme.SetColor(button.text, lit and C.text or C.muted)
+        end
+        for _, button in self.countButtons do
+            local lit = self.playersShown == button.count
+            button:SetColors(lit and Theme.WithAlpha(C.accent, 0.22) or (button.over and C.raised or C.field),
+                lit and C.accent or (button.over and C.lineStrong or C.line))
+            Theme.SetColor(button.text, lit and C.text or C.muted)
+        end
+    end
+    view:PaintPlay()
+    Theme.SetVisible(view.play, not low)
+
+    --- Where the story and the completions end: over the play choices, in a low window at the panel's foot.
     local function Foot()
-        return low and detail.Bottom() - Scale(2) or view.hostButton.Top()
+        return low and detail.Bottom() - Scale(2) or view.play.Top() - Scale(4)
     end
 
     -- The fastest completions under the story, in what room it leaves.
-    view.timesCaption = Theme.Caption(detail, 'Fastest completions', C.accent)
+    view.timesCaption = Theme.Caption(detail, T('Fastest completions'), C.accent)
     view.timesCaption.Left:Set(view.story.Left)
     view.timesCaption.Top:Set(function() return view.story.Bottom() + Scale(low and 8 or 16) end)
     view.times = Widgets.VirtualList(detail, {
-        { 'Time', 0.22, function(item) return item.time end, C.gold, sort = function(item) return item.seconds end },
-        { 'Players', 0.50, function(item) return item.players end },
-        { 'Secondary', 0.28, function(item) return item.secondary end, C.muted },
+        { Mark('Time'), 0.22, function(item) return item.time end, C.gold, sort = function(item) return item.seconds end },
+        { Mark('Players'), 0.50, function(item) return item.players end },
+        { Mark('Secondary'), 0.28, function(item) return item.secondary end, C.muted },
     }, function(item) end, low and { rowHeight = 24 } or nil)
     Inside(view.times, low and 14 or 20)
     view.times.Top:Set(function() return view.timesCaption.Bottom() + Scale(low and 0 or 6) end)
@@ -402,7 +637,7 @@ function Build(launcher, page)
 
     local function Ask(key, path, query, done)
         if not rawget(_G, 'FafLibrary_Api') then
-            view.failure = 'This build has no FAF API access.'
+            view.failure = T('This build has no FAF API access.')
             return
         end
         local id, why = FafLibrary_Api(path, query)
@@ -443,9 +678,6 @@ function Build(launcher, page)
             end)
             view.missions = missions
             GameCards.SetMissions(missions)
-            if not view.chosen and missions[1] then
-                view:Choose(missions[1])
-            end
         end)
     end
 
@@ -469,9 +701,10 @@ function Build(launcher, page)
                     end
                     local seconds = Seconds(Attr(result, 'duration'))
                     table.insert(rows, { key = result.id, time = Duration(seconds), seconds = seconds,
+                        count = tonumber(Attr(result, 'playerCount') or '') or table.getn(names),
                         players = table.getn(names) > 0 and table.concat(names, ', ') or
-                            (tostring(Attr(result, 'playerCount') or '?') .. ' players'),
-                        secondary = Attr(result, 'secondaryObjectives') and 'all' or '' })
+                            T('%s players', tostring(Attr(result, 'playerCount') or '?')),
+                        secondary = Attr(result, 'secondaryObjectives') and T('all') or '' })
                 end
                 view.results[id] = rows
             end)
@@ -489,7 +722,7 @@ function Build(launcher, page)
         -- An older error would stand in the status line over this host's own progress or error.
         launcher.lastError = false
         if self.mapFetch then
-            self.statusText = 'Still getting the map of ' .. self.mapFetch.name .. '; it is hosted once the map is here.'
+            self.statusText = T('Still getting the map of %s; it is hosted once the map is here.', self.mapFetch.name)
             self.statusColor = C.accent
         elseif Widgets.LocalScenario(mission.folder) then
             self:HostNow(mission)
@@ -499,10 +732,33 @@ function Build(launcher, page)
         self:Paint()
     end
 
+    --- The chosen mission alone and offline; a map that isn't on this computer is downloaded first.
+    function view:PlayAlone()
+        local mission = self.chosen
+        if not mission or mission.folder == '' then
+            return
+        end
+        launcher.lastError = false
+        local function Start(chosen)
+            local ok, why = launcher:PlayCoopAlone(chosen.folder)
+            self.statusText = ok and T('Starting %s...', chosen.name) or tostring(why)
+            self.statusColor = ok and C.accent or C.bad
+        end
+        if self.mapFetch then
+            self.statusText = T('Still getting the map of %s.', self.mapFetch.name)
+            self.statusColor = C.accent
+        elseif Widgets.LocalScenario(mission.folder) then
+            Start(mission)
+        else
+            FetchMap(self, mission, Start)
+        end
+        self:Paint()
+    end
+
     function view:HostNow(mission)
         local ok, why = launcher:HostRequest({ title = mission.name, map = mission.folder, mod = 'coop',
             visibility = 'public' })
-        self.statusText = ok and ('Hosting ' .. mission.name .. '...') or tostring(why)
+        self.statusText = ok and T('Hosting %s...', mission.name) or tostring(why)
         self.statusColor = ok and C.accent or C.bad
         LOG('LAUNCHER: co-op: host ' .. mission.name .. ' (' .. mission.folder .. '): ' .. tostring(ok) ..
             (ok and '' or (', ' .. tostring(why))))
@@ -520,7 +776,7 @@ function Build(launcher, page)
                         WARN('LAUNCHER: co-op: reading ' .. key .. ' failed: ' .. tostring(err))
                     end
                 else
-                    self.failure = (state and state.message ~= '' and state.message) or 'FAF\'s API didn\'t answer.'
+                    self.failure = (state and state.message ~= '' and state.message) or T("FAF's API didn't answer.")
                 end
                 self.loading = false
                 break -- a finished job may start another; the next refresh takes the rest
@@ -533,9 +789,9 @@ function Build(launcher, page)
         Theme.SetVisible(self.loader, self.missions == nil and not self.failure)
         local note = ''
         if self.failure and not self.missions then
-            note = 'The missions didn\'t load: ' .. self.failure
+            note = T("The missions didn't load: %s", self.failure)
         elseif self.missions and table.getn(self.missions) == 0 then
-            note = 'FAF lists no co-op missions.'
+            note = T('FAF lists no co-op missions.')
         end
         self.listNote:SetText(note, self.failure and C.bad or C.subtle)
         if self.missions and self.list.items ~= self.missions then
@@ -554,7 +810,7 @@ function Build(launcher, page)
         Theme.SetVisible(self.missionPanel, self.tab == 'mission')
         Theme.SetVisible(self.gamePanel, self.tab == 'game')
         Theme.SetText(self.name, mission and mission.name or '')
-        Theme.SetText(self.facts, mission and ((mission.campaign ~= '' and mission.campaign or 'Co-op') ..
+        Theme.SetText(self.facts, mission and ((mission.campaign ~= '' and mission.campaign or T('Co-op')) ..
             (mission.faction ~= '' and ('  -  ' .. mission.faction) or '') .. (mission.version and ('  -  v' ..
             mission.version) or '')) or '')
         -- The story takes the lines that leave the completions a few rows; on a short screen the completions go, then
@@ -596,9 +852,32 @@ function Build(launcher, page)
             self.shownPicture = picture
             self.pictureMap:SetTexture(picture)
         end
+        local hologram = nil
+        if not picture and mission then
+            hologram = PlanetHologram(mission, math.floor(self.picture.Width()) - 2)
+            if hologram and self.shownHologram ~= hologram then
+                self.shownHologram = hologram
+                self.hologram:SetTexture(hologram)
+            end
+        end
         Theme.SetVisible(self.pictureMap, picture ~= nil)
-        Theme.SetVisible(self.placeholder, picture == nil)
+        Theme.SetVisible(self.hologram, hologram ~= nil)
+        Theme.SetVisible(self.placeholder, picture == nil and hologram == nil)
         local results = mission and self.results[mission.id]
+        -- Only the completions by the chosen number of players (kept until the results or the count change).
+        if results and self.playersShown > 0 then
+            if self.filteredFrom ~= results or self.filteredFor ~= self.playersShown then
+                self.filteredFrom, self.filteredFor = results, self.playersShown
+                self.filtered = {}
+                for _, row in results do
+                    if row.count == self.playersShown then
+                        table.insert(self.filtered, row)
+                    end
+                end
+            end
+            results = self.filtered
+        end
+        self:PaintPlay()
         self.times:SetItems(results or {})
         -- The co-op games FAF's lobby lists as open now: the ones to join first, then the newest.
         local status = launcher.lastStatus or {}
@@ -633,32 +912,33 @@ function Build(launcher, page)
         self.hover:Follow(games)
         local count = table.getn(games)
         self.tabs:Set(self.tab, low and { mission = self.missions and table.getn(self.missions), game = count } or {})
-        Theme.SetText(self.gamesCount, count == 0 and '' or string.format('%d %s, %d %s  -  %s', count,
-            count == 1 and 'game' or 'games', players, players == 1 and 'player' or 'players',
-            Theme.Clicks('double-click to join')))
+        Theme.SetText(self.gamesCount, count == 0 and '' or (N(count, '%d game', '%d games') .. ', ' ..
+            N(players, '%d player', '%d players') .. '  -  ' .. Theme.Clicks('double-click to join')))
         Theme.SetText(self.gamesNote, count > 0 and '' or (status.lobby == 'signedin' and
-            'No open co-op game right now. Host a mission.' or 'Connect to FAF on Custom games to see the open games.'))
+            T('No open co-op game right now. Host a mission.') or T('Connect to FAF on Custom games to see the open games.')))
         if self.tab == 'game' then
-            self.gamePanel:ShowGame(self.game, status, self.gameKey and 'That game has started or closed.' or nil)
+            self.gamePanel:ShowGame(self.game, status, self.gameKey and T('That game has started or closed.') or nil)
         end
         self.hostButton:SetEnabled(not launcher.hosted and mission ~= nil and status.lobby == 'signedin')
+        self.aloneButton:SetEnabled(not launcher.hosted)
         -- What is going on: a game starting, why a join or a host didn't go.
         local line, color = self.statusText or '', self.statusColor or C.muted
         if launcher.hosted then
-            line, color = 'You stay connected to the lobby. Switching games requires confirmation.', C.accent
+            line, color = T('You stay connected to the lobby. Switching games requires confirmation.'), C.accent
         elseif status.match == 'preparing' or status.match == 'running' then
-            line, color = status.matchMessage ~= '' and status.matchMessage or 'Starting the game', C.accent
+            line, color = status.matchMessage ~= '' and status.matchMessage or T('Starting the game'), C.accent
         elseif status.match == 'failed' and (status.matchMessage or '') ~= '' then
             line, color = status.matchMessage, C.bad
         elseif launcher.lastError then
             line, color = launcher.lastError, C.bad
         elseif status.lobby ~= 'signedin' and count > 0 then
-            line, color = 'The connection to FAF broke off: this list is from before.', C.bad
+            line, color = T('The connection to FAF broke off: this list is from before.'), C.bad
         end
         Theme.SetText(self.status, line)
         Theme.SetColor(self.status, color)
-        Theme.SetText(self.timesCaption, string.upper('Fastest completions') ..
-            (results and ('  -  ' .. table.getn(results)) or ''))
+        Theme.SetText(self.timesCaption, Theme.Upper(self.playersShown > 0 and
+            N(self.playersShown, 'Fastest completions, %d player', 'Fastest completions, %d players') or
+            T('Fastest completions')) .. (results and ('  -  ' .. table.getn(results)) or ''))
     end
 
     --- Reads the missions, once, whichever page asks first.
@@ -674,7 +954,12 @@ function Build(launcher, page)
     function view:Refresh()
         self:WantMissions()
         self:Poll()
-        self:Paint()
+        -- Custom Games needs only the names. Fetch scores and paint the first mission on the Co-op page.
+        if not self.chosen and self.missions and self.missions[1] then
+            self:Choose(self.missions[1])
+        else
+            self:Paint()
+        end
     end
 
     return view

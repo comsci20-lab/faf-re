@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <exception>
 #include <thread>
 #include <vector>
 
@@ -152,6 +153,23 @@ namespace
     lock.unlock();
     std::this_thread::sleep_until(until);
     lock.lock();
+  }
+
+  /**
+   * Added in our engine implementation (issue #782): logs the exception a background preload threw. The file then
+   * counts as failed, as after a foreground load that throws, until it changes on disk.
+   */
+  void WarnPreloadFailed(
+    const char* const path
+  )
+  {
+    try {
+      throw;
+    } catch (const std::exception& error) {
+      scfa::Warnf("Pre-loading %s failed: %s", path, error.what());
+    } catch (...) {
+      scfa::Warnf("Pre-loading %s failed", path);
+    }
   }
 } // namespace
 
@@ -390,7 +408,15 @@ namespace moho
       if (res_SpewLoadSpam) {
         scfa::Debugf("Pre-loading %s resource from %s", record->mType->GetName(), record->mId.name.c_str());
       }
-      std::shared_ptr<void> preloaded = factory->Preload(record->mId.name.c_str(), factory->mPrefetchType);
+      std::shared_ptr<void> preloaded;
+      bool threw = false;
+      try {
+        preloaded = factory->Preload(record->mId.name.c_str(), factory->mPrefetchType);
+      } catch (...) {
+        // Issue #782: a throw left the record loading for good, and ended this thread with the process.
+        WarnPreloadFailed(record->mId.name.c_str());
+        threw = true;
+      }
       lock.lock();
       prefetch->mPrefetchData =
         std::move(preloaded); // Changed in our engine implementation: under the lock, IsPrefetched reads it
@@ -398,6 +424,8 @@ namespace moho
       if (record->mReloadPending) {
         record->mReloadPending = false;
         mPrefetchQueue.push_front(prefetch);
+      } else if (threw) {
+        record->mLoadFailed = true; // issue #782: failed, as a foreground load that throws is
       }
       mLoadFinished.notify_all();
       record->mLoading = false;
@@ -442,12 +470,21 @@ namespace moho
     ResourceFactoryBase* const factory = FindFactory(record->mType);
     record->mLoading = true;
     lock.unlock();
-    std::shared_ptr<void> preloaded = factory->Preload(record->mId.name.c_str(), factory->mPrefetchType);
+    std::shared_ptr<void> preloaded;
+    bool threw = false;
+    try {
+      preloaded = factory->Preload(record->mId.name.c_str(), factory->mPrefetchType);
+    } catch (...) {
+      WarnPreloadFailed(record->mId.name.c_str()); // issue #782, as in PrefetchThread
+      threw = true;
+    }
     lock.lock();
     prefetch->mPrefetchData = std::move(preloaded);
     if (record->mReloadPending) {
       record->mReloadPending = false;
       prefetch->mPrefetchData.reset();
+    } else if (threw) {
+      record->mLoadFailed = true;
     }
     record->mLoading = false;
     mLoadFinished.notify_all();
@@ -613,20 +650,48 @@ namespace moho
     ResourceFactoryBase* const factory = FindFactory(record.mType);
     record.mLoading = true;
     ++mLoadsInProgress;
+    const auto finish = [&]() {
+      record.mResource = resource;
+      if (!resource) {
+        record.mLoadFailed = true;
+      } else {
+        KeepResource(resource);
+      }
+      record.mLoading = false;
+      --mLoadsInProgress;
+      mLastLoadTime = std::chrono::steady_clock::now();
+      mLoadFinished.notify_all();
+    };
     while (true) {
       lock.unlock();
-      if (prefetch && prefetch->mPrefetchData) {
-        if (res_SpewLoadSpam) {
-          scfa::Debugf("Completed %s resource prefetched from %s", record.mType->GetName(), record.mId.name.c_str());
+      try {
+        if (prefetch && prefetch->mPrefetchData) {
+          if (res_SpewLoadSpam) {
+            scfa::Debugf("Completed %s resource prefetched from %s", record.mType->GetName(), record.mId.name.c_str());
+          }
+          resource =
+            factory->LoadFrom(record.mId.name.c_str(), record.mType, prefetch->mPrefetchData, factory->mPrefetchType);
+          prefetch->mPrefetchData.reset();
+        } else {
+          if (res_SpewLoadSpam) {
+            scfa::Debugf("Pulling %s resource from %s", record.mType->GetName(), record.mId.name.c_str());
+          }
+          resource = factory->Load(record.mId.name.c_str(), record.mType);
         }
-        resource =
-          factory->LoadFrom(record.mId.name.c_str(), record.mType, prefetch->mPrefetchData, factory->mPrefetchType);
-        prefetch->mPrefetchData.reset();
-      } else {
-        if (res_SpewLoadSpam) {
-          scfa::Debugf("Pulling %s resource from %s", record.mType->GetName(), record.mId.name.c_str());
+      } catch (...) {
+        // Added in our engine implementation (issue #782): a load that throws is a failed load, as a null one is.
+        // The record stayed loading and the next request for the file waited for good. The caller still gets the
+        // error; later requests get the failure at once.
+        lock.lock();
+        if (prefetch) {
+          prefetch->mPrefetchData.reset();
         }
-        resource = factory->Load(record.mId.name.c_str(), record.mType);
+        const bool changed = record.mReloadPending; // the file changed meanwhile: the next request tries it again
+        record.mReloadPending = false;
+        resource.reset();
+        finish();
+        record.mLoadFailed = !changed;
+        throw;
       }
       if (prefetch) {
         prefetch->mResource = resource;
@@ -639,16 +704,7 @@ namespace moho
       record.mReloadPending = false;
     }
 
-    record.mResource = resource;
-    if (!resource) {
-      record.mLoadFailed = true;
-    } else {
-      KeepResource(resource);
-    }
-    record.mLoading = false;
-    --mLoadsInProgress;
-    mLastLoadTime = std::chrono::steady_clock::now();
-    mLoadFinished.notify_all();
+    finish();
     return resource;
   }
 

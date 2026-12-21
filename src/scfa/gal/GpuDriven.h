@@ -56,6 +56,9 @@ namespace scfa::gal
     kGpuFeatureTessellation = 1U << 5U,
     /** Inline ray queries in pixel and compute shaders against `SetRayInstances`' scene (RayTracing.h). */
     kGpuFeatureRayQuery = 1U << 6U,
+    /** `GetTexture2D` may run on any thread: it decodes through the image codec, not the device (added in our engine
+     *  implementation, ui_TexturePrefetch). */
+    kGpuFeatureThreadedImageDecode = 1U << 7U,
   };
 
   /**

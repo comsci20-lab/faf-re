@@ -19,6 +19,7 @@
 #include <string>
 #include <vector>
 
+#include "moho/render/font/InterfaceLineBox.h"
 #include "moho/render/font/MsdfFontCook.h"
 
 namespace
@@ -238,6 +239,31 @@ TEST(
   if (!gDumpFolder.empty()) {
     Dump(oneThread, gDumpFolder);
   }
+}
+
+// The interface's faces take Arial's box at their size, their capitals on Arial's rows (Exo 2: capitals 690 of
+// 1000 units; Arial's box as the system gives it at 10, 12 and 18 pixels, capitals 1467 of 2048).
+TEST(
+  InterfaceLineBox,
+  CapitalsLandOnArialsRows
+)
+{
+  const struct
+  {
+    float em;
+    moho::SLineBox arial;
+  } sizes[] = {{10.0f, {10.0f, 3.0f}}, {12.0f, {12.0f, 3.0f}}, {18.0f, {17.0f, 4.0f}}};
+  for (const auto& size : sizes) {
+    const float arialCap = size.em * 1467.0f / 2048.0f;
+    const float exoCap = size.em * 0.69f;
+    const moho::SLineBox box = moho::InterfaceLineBox(size.arial, arialCap, exoCap);
+    EXPECT_EQ(box.mDescent, size.arial.mDescent) << size.em;
+    // the capitals' top is where Arial's is, to the nearest pixel
+    EXPECT_LE(std::fabs((box.mAscent - exoCap) - (size.arial.mAscent - arialCap)), 0.5f) << size.em;
+  }
+  // a face with Arial's capitals takes Arial's box as it is; taller capitals sit lower in it by the difference
+  EXPECT_EQ(moho::InterfaceLineBox({17.0f, 4.0f}, 12.9f, 12.9f).mAscent, 17.0f);
+  EXPECT_EQ(moho::InterfaceLineBox({17.0f, 4.0f}, 12.9f, 14.9f).mAscent, 19.0f);
 }
 
 int main(

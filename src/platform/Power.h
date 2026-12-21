@@ -31,4 +31,9 @@ namespace platform::power
     return false;
   }
 #endif
+
+#if SCFA_PLATFORM_ANDROID // PowerManager.THERMAL_STATUS_*
+  /// Android thermal status from 0 to 6, or -1 if unavailable.
+  [[nodiscard]] int ThermalStatus() noexcept;
+#endif
 } // namespace platform::power

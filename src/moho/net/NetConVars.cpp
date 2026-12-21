@@ -123,10 +123,11 @@ namespace moho
   // the game grew); 0 moves the link from the game's thread only. Read when the session connects.
   int32_t net_ServerLinkThread = 1;
   // Issue #529: in a server game, 1 puts a congestion window on the player's own channel to the server, as the server
-  // has on its side (`--congestion-control`). Without it, a large order on a slow uplink waits in the uplink's queue
-  // past the resend timeout, the channel sends it again behind itself, and the acknowledgements of the server's views
-  // wait behind all of it (bench, 256 kbit/s uplink, a 44,891-byte order late in a game: views up to 3.3-13.8 s late in
-  // 7 of 8 runs without, at most 1.4 s with). 0: no window, as before. Read when the session connects.
+  // keeps on its side (on unless `--no-congestion-control`). Without it, a large order on a slow uplink waits in the
+  // uplink's queue past the resend timeout, the channel sends it again behind itself, and the acknowledgements of the
+  // server's views wait behind all of it (bench, 256 kbit/s uplink, a 44,891-byte order late in a game: views up
+  // to 3.3-13.8 s late in 7 of 8 runs without, at most 1.4 s with). 0: no window, as before. Read when the session
+  // connects.
   int32_t net_ServerLinkCongestion = 1;
   // Issue #529: in a server game, 1 runs each resend timeout on the player's channel to the server from the last
   // acknowledgement that brought progress, as TCP does, not from the datagram's own send; on a slow uplink the

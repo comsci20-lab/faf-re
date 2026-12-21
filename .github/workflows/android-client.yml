@@ -72,9 +72,9 @@ jobs:
           restore-keys: gradle-
       # The runner's JDK and Android SDK; Gradle itself comes through the wrapper. A refused download (429) is tried
       # again once after a minute.
-      - name: APK
+      - name: APK and the app's JVM tests
         working-directory: android
-        run: ./gradlew --no-daemon assembleRelease || { sleep 60; ./gradlew --no-daemon assembleRelease; }
+        run: ./gradlew --no-daemon assembleRelease testReleaseUnitTest || { sleep 60; ./gradlew --no-daemon assembleRelease testReleaseUnitTest; }
       - if: github.event_name != 'pull_request' && steps.gradle-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:

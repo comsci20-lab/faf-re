@@ -37,6 +37,27 @@ namespace moho::render
       set(Api::Vulkan, vulkan);
     }
 
+    void RegisterWaterSwitch(
+      const char* key,
+      const char* title,
+      const char* tip,
+      const char* console,
+      const char* after
+    )
+    {
+      Feature feature;
+      feature.key = key;
+      feature.title = title;
+      feature.tip = tip;
+      feature.console = console;
+      feature.after = after;
+      feature.numericKeys = true;
+      feature.states = {{"<LOC _On>", "1", "1"}, {"<LOC _Off>", "0", "0"}};
+      feature.defaultLevel = 0;
+      SupportOn(feature, false, true, true, true, "Direct3D 9 draws the shipped water");
+      RegisterFeature(feature);
+    }
+
     const bool gRegistered = [] {
       {
         Feature feature;
@@ -45,13 +66,15 @@ namespace moho::render
         feature.tip = "Sets this engine's graphics additions together. Original: the shipped look, every addition "
                       "off. Balanced: the shipped look made cleaner (anti-aliasing, sharpening, texture filtering, "
                       "filtered shadows, light water reflections); the game starts on it. Enhanced: all of them at "
-                      "their defaults. Custom: changed one by one.";
+                      "their defaults. High: every addition on at its best look, with modern lighting and HDR; for a "
+                      "strong graphics card. Custom: changed one by one.";
         feature.after = "graphics_api";
         feature.visualPreset = true;
         feature.states = {
           {"Original (shipped look)", "original"},
           {"Balanced", "balanced"},
           {"Enhanced", "enhanced"},
+          {"High", "high"},
           {"Custom", "custom"}
         };
         feature.defaultLevel = 2;
@@ -106,19 +129,42 @@ namespace moho::render
         SupportOn(feature, false, true, true, true, "Direct3D 9 draws the shipped water");
         RegisterFeature(feature);
       }
+      RegisterWaterSwitch(
+        "water_sim",
+        "Water Simulation",
+        "Wind and shore waves, with splashes from shells and wrecks. Runs on the graphics card every frame. "
+        "Off also turns off simulated foam and ship wakes. Fully applies at the next map load.",
+        "ren_WaterSim",
+        "water_caustics"
+      );
+      RegisterWaterSwitch(
+        "water_sim_foam",
+        "Simulated foam",
+        "Whitecaps and foam on breaking waves, wakes and splashes. Requires Water Simulation.",
+        "ren_WaterSimShowFoam",
+        "water_sim"
+      );
+      RegisterWaterSwitch(
+        "water_sim_wakes",
+        "Ship wakes",
+        "Waves at the bow and behind units moving through water. Off keeps the original unit effects. "
+        "Existing waves fade away. Requires Water Simulation.",
+        "ren_WaterSimHullWaves",
+        "water_sim_foam"
+      );
       {
         Feature feature;
-        feature.key = "water_sim";
-        feature.title = "Water Simulation";
-        feature.tip = "Water that moves: ships leave wakes, shells and wrecks splash, wind and shore waves, foam. A "
-                      "wave simulation on the graphics card, run every frame. Off is the shipped water and is lighter "
-                      "on laptops and integrated graphics. Fully applies at the next map load.";
-        feature.console = "ren_WaterSim";
-        feature.after = "water_caustics";
+        feature.key = "modern_lighting";
+        feature.title = "Modern lighting";
+        feature.tip =
+          "Direct3D 11, 12 and Vulkan: units and ground lit in linear light, with the sky's light in the "
+          "shade and on metal, exposure and a filmic curve. Best with HDR on. Off is the original lighting.";
+        feature.console = "ren_ModernLighting";
+        feature.after = "atmosphere";
         feature.numericKeys = true;
         feature.states = {{"<LOC _On>", "1", "1"}, {"<LOC _Off>", "0", "0"}};
-        feature.defaultLevel = 0;
-        SupportOn(feature, false, true, true, true, "Direct3D 9 draws the shipped water");
+        feature.defaultLevel = 1;
+        SupportOn(feature, false, true, true, true, "needs Direct3D 11, 12 or Vulkan");
         RegisterFeature(feature);
       }
       {

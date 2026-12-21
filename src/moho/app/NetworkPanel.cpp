@@ -113,7 +113,7 @@ namespace moho
       std::mutex mutex;
       Tab tab = Tab::Peers;
       std::optional<std::int64_t> selected;
-      int logScroll = 0;  // lines back from the newest
+      int logScroll = 0; // lines back from the newest
       int listScroll = 0; // rows down from the top of Peers or ICE servers
 
       int& Scroll()
@@ -465,7 +465,7 @@ namespace moho
       }
       // Columns sized to their longest cell.
       std::vector<std::vector<std::string>> rows;
-      rows.push_back({"peer", "state", "path", "round trip", "loss", "resends", "lane", "picked"});
+      rows.push_back({"peer", "state", "path", "round trip", "loss", "resends", "copies", "lane", "picked"});
       for (const SNetlinkPeerInfo& p : view.peers) {
         rows.push_back({
           PeerName(p),
@@ -474,6 +474,7 @@ namespace moho
           p.rttMs >= 0 ? Format("%.1f ms", p.rttMs) : "-",
           p.received > 0 ? Format("%.2f %%", p.lossPercent) : "-",
           std::to_string(p.resends),
+          std::to_string(p.copies),
           p.gameChannel ? (p.gameChannelEncrypted ? "channel, encrypted" : "channel")
             : p.onLane  ? (p.laneEncrypted ? "encrypted" : "plain")
                         : "off",
