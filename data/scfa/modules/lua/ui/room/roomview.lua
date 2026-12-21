@@ -56,6 +56,7 @@ end
 local Scale = Theme.Scale
 
 local kRefreshSeconds = 0.3
+local kReconnectCooldownSeconds = 15
 -- How often the FAF game behind the lobby is looked up again (FafOnline_Games builds the whole list).
 local kMatchGameSeconds = 3
 
@@ -433,6 +434,7 @@ local function MakeSlotRow(view, parent, slot, layout)
     end, 'ghost', { icon = 'chevronDown', width = Column(layout, 'menu').width, height = finger and 34 or 28 })
     menu.Right:Set(ColumnRight(row, 'menu', layout))
     LayoutHelpers.AtVerticalCenterIn(menu, row)
+    menu.onHover = function(over) row.overPart = over and 'menu' or nil end
     parts.menu = menu
 
     local mark = Theme.Rect(row, C.accent)
@@ -509,7 +511,7 @@ function LobbyView:LinkOf(player)
         for _, link in links.peers do
             if link.id == tostring(player.OwnerID) or (link.login ~= '' and link.login == player.PlayerName) then
                 if link.connected then
-                    if link.localType == 'relay' or link.remoteType == 'relay' then
+                    if link.path == 'relayed' or link.localType == 'relay' or link.remoteType == 'relay' then
                         return 'relay', C.warn, link
                     end
                     return 'direct', C.good, link
@@ -755,26 +757,51 @@ local function OpenAiFillMenu(api, anchor)
     end, { width = 260, maxRows = 16 })
 end
 
---- Reconnect the displayed peer, even when the link is still negotiating or has failed.
-function LobbyView:OpenLinkMenu(row)
-    local player = row.player
-    local api = self.api
+local function NativePeer(view, player)
+    local api, links = view.api, view.links
     if not player or not player.Human or player.OwnerID == api.LocalPlayerID() or api.IsSinglePlayer()
-        or not self.links or self.links.mode ~= 'native' or not rawget(_G, 'ScfaNet_ReconnectPeer') then
-        return false
+        or not links or not rawget(_G, 'ScfaNet_ReconnectPeer') then
+        return nil
     end
-    local _, _, link = self:LinkOf(player)
+    -- NetDetailsLua reports the session in mode and the transport in links. NetLinksLua puts the transport
+    -- directly in mode. Neither a server session nor the external adapter has a native player link to restart.
+    if links.mode ~= 'native' and not (links.mode == 'peer' and links.links == 'native') then return nil end
+    local _, _, peer = view:LinkOf(player)
+    return peer
+end
+
+--- Request a reconnect for the displayed peer. Only the side that started the link can offer again.
+function LobbyView:OpenLinkMenu(row)
+    local link = NativePeer(self, row.player)
     if not link then return false end
 
-    local slot, owner, peerId = row.slot, player.OwnerID, link.id
-    Widgets.Dropdown(row.parts.link, { { 'Reconnect' } }, function()
-        -- Seats can change while the menu is open. Never redirect a click to a replacement player.
-        local current = api.GameInfo().PlayerOptions[slot]
-        if current and current.Human and current.OwnerID == owner and ScfaNet_ReconnectPeer(peerId) then
-            self:AddChat(nil, 'Reconnecting to ' .. current.PlayerName .. '...')
-        else
+    local slot, owner, peerId = row.slot, row.player.OwnerID, link.id
+    self.slotMenu = Widgets.Dropdown(row.parts.link, { { 'Reconnect' } }, function()
+        -- Recheck the seat and the native peer. Both can change while the menu is open.
+        local current = self.api.GameInfo().PlayerOptions[slot]
+        local peer = NativePeer(self, current)
+        if not peer or current.OwnerID ~= owner or peer.id ~= peerId then
             self:AddChat(nil, 'That player link is no longer available.', C.warn)
+            return
         end
+        local now = GetSystemTimeSeconds()
+        self.reconnectAfter = self.reconnectAfter or {}
+        local remaining = (self.reconnectAfter[peerId] or 0) - now
+        if remaining > 0 then
+            local wait = string.format('Wait %d s before retrying %s.', math.ceil(remaining), current.PlayerName)
+            self:AddChat(nil, wait, C.warn)
+            return
+        end
+        if not ScfaNet_ReconnectPeer(peerId) then
+            self:AddChat(nil, 'That player link is no longer available.', C.warn)
+            return
+        end
+        self.reconnectAfter[peerId] = now + kReconnectCooldownSeconds
+        -- The binding confirms a local request, not a new offer. An answerer that is already disconnected
+        -- keeps waiting; one still negotiating drops the attempt and waits too.
+        local status = peer.state == 'disconnected' and (current.PlayerName .. ' is disconnected.') or
+            ('Reconnect requested for ' .. current.PlayerName .. '.')
+        self:AddChat(nil, status .. ' If we started the link, we retry now. Otherwise we wait for their next offer.')
     end, { width = 144 })
     return true
 end
@@ -803,7 +830,7 @@ function LobbyView:OpenSlotMenu(slot, anchor)
     end
     local api = self.api
     local view = self
-    Widgets.Dropdown(anchor, items, function(item)
+    self.slotMenu = Widgets.Dropdown(anchor, items, function(item)
         if item.key == 'scfa_friend' then
             local ok, why = FafOnline_SetFriend(friendId, not IsFriend(friendId))
             if not ok then
@@ -829,7 +856,7 @@ function LobbyView:OpenPicker(kind, slot, anchor)
             table.insert(items, { free and ('Colour ' .. index) or ('Colour ' .. index .. ' (taken)'), key = index,
                 swatch = color, color = free and C.text or C.subtle })
         end
-        Widgets.Dropdown(anchor, items, function(item)
+        self.slotMenu = Widgets.Dropdown(anchor, items, function(item)
             fafSlot.color:SetItem(item.key)
             fafSlot.color.OnClick(fafSlot.color, item.key)
         end, { width = 200, maxRows = 12 })
@@ -837,7 +864,7 @@ function LobbyView:OpenPicker(kind, slot, anchor)
         for index, key in fafSlot.AvailableFactions or {} do
             table.insert(items, { FactionName(key), key = index, icon = FactionIcon(key) })
         end
-        Widgets.Dropdown(anchor, items, function(item)
+        self.slotMenu = Widgets.Dropdown(anchor, items, function(item)
             fafSlot.faction:SetItem(item.key)
             fafSlot.faction.OnClick(fafSlot.faction, item.key)
         end, { width = 200 })
@@ -846,7 +873,7 @@ function LobbyView:OpenPicker(kind, slot, anchor)
         for team = 1, 8 do
             table.insert(items, { 'Team ' .. team, key = team + 1 })
         end
-        Widgets.Dropdown(anchor, items, function(item)
+        self.slotMenu = Widgets.Dropdown(anchor, items, function(item)
             fafSlot.team:SetItem(item.key)
             fafSlot.team.OnClick(fafSlot.team, item.key, '')
         end, { width = 160 })
@@ -2027,8 +2054,8 @@ function LobbyView:Build()
     ticker:DisableHitTest()
     LayoutHelpers.SetDimensions(ticker, 1, 1)
     LayoutHelpers.AtLeftTopIn(ticker, root, 0, 0)
-    -- SetClassic paints the room on entry. Wait a full interval before polling again.
-    ticker.elapsed = 0
+    -- FAF finishes moving the host and adding AIs after this screen is built.
+    ticker.elapsed = kRefreshSeconds
     ticker:SetNeedsFrameUpdate(true)
     ticker.OnFrame = function(self, delta)
         self.elapsed = self.elapsed + delta
@@ -2103,8 +2130,21 @@ function LobbyView:BuildRows()
     self:OrderRows()
 end
 
+-- A roster change must not redirect a click to a different player.
+function LobbyView:HoldRatingOrder()
+    if self.slotMenu then
+        if not IsDestroyed(self.slotMenu) then return true end
+        self.slotMenu = nil
+    end
+    for _, row in self.rows do
+        if row.over or row.overPart then return true end
+    end
+    return false
+end
+
 --- Sort only when the roster refreshes. Scrolling moves the container without changing the slot behind a row.
 function LobbyView:OrderRows()
+    if self.rows[1] and self.rows[1].displayPosition and self:HoldRatingOrder() then return end
     local parent = self.rowsContent
     for position, entry in ipairs(self.api.RatedSlotOrder()) do
         local row = self.rows[entry.slot]

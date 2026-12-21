@@ -139,6 +139,59 @@ namespace
 
   TEST_F(
     LuaLobbyRating,
+    TheClassicListWaitsForThePointerAndTheComboThenSortsWithoutAnotherUpdate
+  )
+  {
+    Run(kRows);
+    Run(R"(
+      local name = { HandleEvent = function() return true end }
+      name._dropdown = { IsHidden = function() return not name.open end }
+      GUI.slots[1].name = name
+      gameInfo.PlayerOptions[1] = { Human = true, PL = 900 }
+      UpdateGame()
+      assert(name:HandleEvent({ Type = 'MouseEnter', MouseX = 150 }))
+      name:HandleEvent({ Type = 'MouseExit' }) -- a start marker, not the actual pointer
+      gameInfo.PlayerOptions[2] = { Human = true, PL = 1200 }
+      UpdateGame()
+      refreshObserverList()
+      RunThreads()
+      assert(GUI.slots[1].Top() == 100 and ThreadCount() == 1)
+      name.open = true
+      name:HandleEvent({ Type = 'MouseExit', MouseX = 700 })
+      RunThreads()
+      assert(GUI.slots[1].Top() == 100)
+      name.open = false
+      RunThreads()
+    )");
+    EXPECT_EQ(Num("return GUI.slots[2].Top()"), 100.0);
+    EXPECT_EQ(Num("return ThreadCount()"), 0.0);
+  }
+
+  TEST_F(
+    LuaLobbyRating,
+    TheHostWaitsForTheNewRoomToReleaseThePointerBeforeSwappingSeats
+  )
+  {
+    Run(kRows);
+    Run(R"(
+      numOpenSlots = 3
+      gameInfo.firstUpdateAvailableSlotsDone = true
+      gameInfo.PlayerOptions[1] = { Human = true, OwnerID = 1, PL = 900 }
+      gameInfo.PlayerOptions[2] = { Human = true, OwnerID = 2, PL = 1200 }
+      lobbyComm = { IsHost = function() return true end }
+      HostUtils = { SwapPlayers = function(source, target) swapped = source == 2 and target == 1 end }
+      GUI.holdRatingOrder = function() return true end
+      refreshObserverList()
+      RunThreads()
+      assert(not swapped and ThreadCount() == 1)
+      GUI.holdRatingOrder = function() return false end
+      RunThreads()
+      assert(swapped and ThreadCount() == 0)
+    )");
+  }
+
+  TEST_F(
+    LuaLobbyRating,
     AFailingSortLeavesTheLobbyUpdateWorking
   )
   {
