@@ -12,6 +12,8 @@
 // window used to show this; with no adapter the game does.
 
 #include <algorithm>
+#include <cmath>
+#include <optional>
 #include <string>
 
 namespace moho
@@ -69,6 +71,83 @@ namespace moho
   // "relayed (relay/host)", "direct (host/srflx)", or "-" while not connected: the
   // panel's path column, also used by the tray icon (#321).
   [[nodiscard]] std::string NETPANEL_PathText(const SNetlinkPeerInfo& peer);
+
+  // The panel's scale from Menu Settings' scfa_menu_ice_scale (a percent; 0, unset or not finite follows ui_scale) and
+  // the profile's ui_scale (1 when unset); each clamped to what its option offers.
+  [[nodiscard]] inline float NETPANEL_Scale(
+    const std::optional<double> panelPercent,
+    const std::optional<double> uiScale
+  )
+  {
+    if (panelPercent && std::isfinite(*panelPercent) && *panelPercent > 0.0) {
+      return std::clamp(static_cast<float>(*panelPercent) / 100.0f, 0.5f, 3.0f);
+    }
+    return uiScale && std::isfinite(*uiScale) ? std::clamp(static_cast<float>(*uiScale), 0.5f, 4.0f) : 1.0f;
+  }
+
+  struct SNetworkPanelLayout
+  {
+    static constexpr int kLogLines = 18;
+    // In addition to the title and tabs: two gaps, the path, a gap, the log controls and the footer.
+    static constexpr int kExtraRows = 6;
+
+    float fit;
+    int columns;
+    int rows;
+
+    [[nodiscard]] int LogLines(
+      const int headerRows
+    ) const
+    {
+      return std::clamp(rows - headerRows - kExtraRows, 1, kLogLines);
+    }
+  };
+
+  // Use a full log page as the height reference on every tab. Live data only changes the rows we draw.
+  [[nodiscard]] inline SNetworkPanelLayout NETPANEL_Layout(
+    const float availableWidth,
+    const float availableHeight,
+    const float fontWidth,
+    const float fontRow,
+    const float padding
+  )
+  {
+    constexpr float kMinFit = 0.5f;
+    constexpr int kFullRows = 2 + SNetworkPanelLayout::kExtraRows + SNetworkPanelLayout::kLogLines;
+    const float edges = 2.0f * padding;
+    const int preferred = std::clamp(static_cast<int>((availableWidth - edges) / fontWidth), 80, 120);
+    // On a very narrow window wrap buttons and shorten text instead of shrinking below half the requested size.
+    const int columns = std::clamp(static_cast<int>((availableWidth / kMinFit - edges) / fontWidth), 0, preferred);
+    const float width = static_cast<float>(columns) * fontWidth + edges;
+    const float height = static_cast<float>(kFullRows) * fontRow + edges;
+    const float fit = std::clamp(std::min(availableWidth / width, availableHeight / height), kMinFit, 1.0f);
+    // Keep the last row when dividing by the height fit would round 26 down to 25.999998.
+    const int rows = static_cast<int>((availableHeight / fit - edges) / fontRow + 0.0001f);
+    return {fit, columns, rows};
+  }
+
+  struct SNetworkPanelPage
+  {
+    int scroll;
+    int limit;
+    int first;
+    int last; // exclusive
+  };
+
+  // Lists start at the top, the log at its newest line. The list can shrink between a scroll and the next draw.
+  [[nodiscard]] inline SNetworkPanelPage NETPANEL_Page(
+    const int total,
+    const int pageRows,
+    const int requestedScroll,
+    const bool fromEnd
+  )
+  {
+    const int count = std::min(pageRows, total);
+    const int limit = total - count;
+    const int scroll = std::clamp(requestedScroll, 0, limit);
+    const int first = fromEnd ? limit - scroll : scroll;
+    return {scroll, limit, first, first + count};
+  }
 
   // Draws the panel when net_ShowPanel is on. The batcher's projection is the
   // head's screen space (REN_DebugStuff sets it). Render thread.

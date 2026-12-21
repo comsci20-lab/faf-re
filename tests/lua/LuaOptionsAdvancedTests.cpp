@@ -180,6 +180,25 @@ namespace
     EXPECT_EQ(Str("return Header(video).title"), english);
   }
 
+  // Menu Settings' "ICE debug panel scale": the same English as its option and a text in every shipped language, as its
+  // neighbour "Auto-open ICE debug panel" has.
+  TEST_F(
+    LuaOptionsAdvanced,
+    TheIcePanelScaleHelpHasEveryShippedLanguage
+  )
+  {
+    Run("__language = 'us' english = help.Help('scfa_menu_ice_scale')");
+    EXPECT_EQ(
+      Str("return english"),
+      "Resize the network panel, including text and buttons. The panel shrinks if needed to fit the window."
+    );
+    for (const char* language : {"ru", "de", "fr", "pl", "es", "it", "cz", "cn", "tw", "ko", "kk"}) {
+      Run(std::string("__language = '") + language + "'");
+      EXPECT_TRUE(Bool("local text = help.Help('scfa_menu_ice_scale') return text ~= '' and text ~= english"))
+        << language;
+    }
+  }
+
   // data/scfa/lua/options/options.lua wraps the game's own setter of the display option, which the options call at the
   // start: an error there leaves every option after it unset.
   TEST_F(
