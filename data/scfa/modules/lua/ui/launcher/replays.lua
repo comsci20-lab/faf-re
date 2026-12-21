@@ -1160,7 +1160,12 @@ function Build(launcher, page)
             end
             item = { path = path }
         end
-        local ok, why = launcher:WatchReplay(item.path, function(text, bad)
+        self:WatchPath(item.path)
+    end
+
+    -- The menu battle can resume a watch before the replay page has a selection.
+    function view:WatchPath(path)
+        local ok, why = launcher:WatchReplay(path, function(text, bad)
             -- How far the replay's own game files got (Launcher:WatchOnOwnFiles).
             self.status, self.statusColor = text, bad and C.bad or C.subtle
             self:Refresh()

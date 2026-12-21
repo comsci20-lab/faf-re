@@ -2195,7 +2195,9 @@ local kPreloadOrder = { 'chat', 'replays', 'maps', 'mods', 'leaderboards', 'unit
     'options', 'news', 'contacts', 'training', 'lan', 'tournaments', 'events', 'links', 'changelog' }
 
 function Launcher:PreloadStep(delta)
-    if self.preloadDone or self.gameListPoll or self.screen or self.hostDialog or self.resume or self.watching then
+    -- The menu over a lobby room builds a page only when it is opened: the host can start the game any moment.
+    if self.hosted or self.preloadDone or self.gameListPoll or self.screen or self.hostDialog or self.resume or
+        self.watching then
         return
     end
     self.preloadDelay = self.preloadDelay - delta
@@ -2218,6 +2220,23 @@ function Launcher:PreloadStep(delta)
     end
     self.preloadDelay = 0.08
     self:PageView(name)
+end
+
+--- What the player asked for while the menu battle loaded, done now that it is over. A replay asked for on the
+--- Replays page goes on there (built now if it was still waiting), so its map download and any failure show on it.
+function Launcher:ResumeAfterBattle(kept)
+    local method = self[kept.method]
+    if not method then
+        return
+    end
+    LOG('LAUNCHER: after the battle: ' .. kept.method)
+    local view = kept.method == 'WatchReplay' and self:PageView('replays')
+    if view and view.WatchPath then
+        self:Replays()
+        view:WatchPath(unpack(kept.args or {}))
+    else
+        method(self, unpack(kept.args or {}))
+    end
 end
 
 function Launcher:SetHomeEscape()
@@ -5125,10 +5144,8 @@ function CreateUI(buildFafMenu)
     if kept then
         ForkThread(function()
             WaitSeconds(0.2)
-            local method = current == launcher and Launcher[kept.method]
-            if method then
-                LOG('LAUNCHER: after the battle: ' .. kept.method)
-                method(launcher, unpack(kept.args or {}))
+            if current == launcher then
+                launcher:ResumeAfterBattle(kept)
             end
             if GetCommandLineArg('/menubattletest', 0) then
                 WaitSeconds(6)
@@ -7105,7 +7122,7 @@ function TestWalk()
                 replays:ShowDetails()
                 local info = replays:Info(first)
                 Step('first replay: ' .. tostring(first.file) .. ', map ' .. tostring(info and info.map) .. ', ' ..
-                    table.getn(info and info.players or {}) .. ' players')
+                    math.floor(table.getn(info and info.roster or {}) / 2) .. ' players')
                 for i = 1, 20 do
                     if not replays.lookupJob then
                         break
