@@ -10,7 +10,32 @@
 namespace
 {
   class LuaLobbyRating : public scfa_lua_tests::LuaLobbyHookFixture
-  {};
+  {
+    const char* BeforeHook() const override
+    {
+      return "function SetSlotInfo(slot, player) GUI.slots[slot].ratingText:SetText(player.PL) end";
+    }
+  };
+
+  TEST_F(
+    LuaLobbyRating,
+    BothViewsShowWholePointTrueSkillWithoutChangingTheSlotRating
+  )
+  {
+    Run(R"(
+      GUI.slots = { { ratingText = { SetText = function(self, text) self.text = text end } } }
+      player = { Human = true, PL = 1400, MEAN = 1625, DEV = 70.5 }
+      SetSlotInfo(1, player)
+    )");
+    EXPECT_EQ(Str("return GUI.slots[1].ratingText.text"), "1414");
+    EXPECT_EQ(Num("return ScfaLobbyApi.DisplayRating(player)"), 1414);
+    EXPECT_EQ(Num("return player.PL"), 1400);
+    EXPECT_EQ(Num("return ScfaLobbyApi.DisplayRating({Human=true, MEAN=1500, DEV=500})"), 0);
+    EXPECT_EQ(Num("return ScfaLobbyApi.DisplayRating({Human=true, MEAN=1461, DEV=500})"), -39);
+    EXPECT_EQ(Num("return ScfaLobbyApi.DisplayRating({Human=true, PL='1200', MEAN=1600})"), 1200);
+    EXPECT_TRUE(Bool("return ScfaLobbyApi.DisplayRating({Human=false, PL=1000}) == nil"));
+    EXPECT_TRUE(Bool("return ScfaLobbyApi.DisplayRating({Human=true}) == nil"));
+  }
 
   // Three rows 20 high under column labels ending at 100, laid out by a Below that rounds as FAF's AnchorToBottom does
   // (Top = floor(parent.Bottom + padding * scale)) at a UI scale of 1.5.

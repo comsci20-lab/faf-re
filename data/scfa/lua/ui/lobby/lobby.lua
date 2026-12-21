@@ -523,6 +523,16 @@ do
     end
 end
 
+-- Match Custom Games' conservative TrueSkill rating. Keep FAF's hundred-point PL for
+-- seat ordering and game logic, and as a fallback for players without rating data.
+local function ScfaDisplayRating(player)
+    if not player or not player.Human then return nil end
+    local mean, deviation = tonumber(player.MEAN), tonumber(player.DEV)
+    local rating = mean and deviation and (mean - 3 * deviation)
+    if not rating or rating ~= rating then rating = tonumber(player.PL) end
+    if rating and rating == rating then return math.floor(rating + 0.5) end
+end
+
 --- The classic lobby's row order: humans by rating (unrated after rated), then AI, then open seats, then hidden rows;
 --- equal entries keep their slot order. `players` is gameInfo.PlayerOptions, `hidden[slot]` is true for a hidden row.
 --- Returns the slot numbers in display order.
@@ -742,6 +752,23 @@ local refreshBeforeRatingSort = refreshObserverList
 refreshObserverList = function()
     refreshBeforeRatingSort()
     local screen = GUI
+    -- The classic observer list embeds the rank in the label with the ping and CPU score.
+    local list = screen and screen.observerList
+    if list and gameInfo and gameInfo.Observers and gameInfo.Observers.pairs then
+        local count = list:GetItemCount()
+        for _, observer in gameInfo.Observers:pairs() do
+            local index = observer.ObserverListIndex
+            local rating = ScfaDisplayRating(observer)
+            if rating and rating ~= observer.PL and type(index) == 'number' and index >= 0 and index < count then
+                local line = list:GetItem(index)
+                local prefix = observer.PlayerName .. ' (R:'
+                local old = prefix .. tostring(observer.PL)
+                if string.sub(line, 1, string.len(old)) == old then
+                    list:ModifyItem(index, prefix .. rating .. string.sub(line, string.len(old) + 1))
+                end
+            end
+        end
+    end
     if not screen or not screen.uiCreated or screen.ratingSortQueued then return end
     screen.ratingSortQueued = true
     ForkThread(function()
@@ -799,7 +826,11 @@ local originalWaitSlot = SetSlotInfo
 SetSlotInfo = function(slotNum, playerInfo)
     local result = originalWaitSlot(slotNum, playerInfo)
     LagHeader()
-    local cell = LagCell(GUI.slots and GUI.slots[slotNum])
+    local slot = GUI.slots and GUI.slots[slotNum]
+    if slot and slot.ratingText and playerInfo and playerInfo.Human then
+        slot.ratingText:SetText(tostring(ScfaDisplayRating(playerInfo) or ''))
+    end
+    local cell = LagCell(slot)
     if cell then
         -- Bad games / games: red for a repeat lagger, orange for some bad games, grey when clean.
         local text, color = '', 'ffb9bfb9'
@@ -1253,6 +1284,7 @@ do
     api.IsSinglePlayer = function() return singlePlayer end
     api.GameName = function() return gameName or '' end
     api.NumSlots = function() return numOpenSlots end
+    api.DisplayRating = ScfaDisplayRating
     api.RatedSlotOrder = function()
         local rows = {}
         for position, slot in ipairs(ScfaRatingOrder(gameInfo.PlayerOptions, {}, numOpenSlots)) do

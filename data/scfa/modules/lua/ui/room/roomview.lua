@@ -647,7 +647,7 @@ function LobbyView:PaintSlot(row)
         local friend = human and not mine and IsFriend(player.OwnerID)
         Theme.SetColor(p.name, (human and NameStyle(player.OwnerID)) or (mine and C.accent) or
             (friend and C.good) or C.text)
-        Theme.SetText(p.rating, rated and tostring(math.floor(player.PL or 0)) or '')
+        Theme.SetText(p.rating, rated and tostring(api.DisplayRating(player) or '') or '')
         local seat = self.restoreView and self.restoreView.seats and self.restoreView.seats[slot]
         local otherSeat = human and seat and seat.human and seat.name ~= player.PlayerName
         if otherSeat then
@@ -2316,8 +2316,9 @@ function LobbyView:Refresh()
                     table.insert(teamOrder, team)
                 end
                 teams[team].count = teams[team].count + 1
-                if player.Human and player.PL then
-                    teams[team].total = teams[team].total + player.PL
+                local rating = api.DisplayRating(player)
+                if rating then
+                    teams[team].total = teams[team].total + rating
                     teams[team].rated = teams[team].rated + 1
                 end
             end
