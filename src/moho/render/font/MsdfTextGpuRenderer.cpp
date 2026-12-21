@@ -174,9 +174,6 @@ QuadVertex MsdfTextVS(uint vertexId : SV_VertexID, uint instanceId : SV_Instance
 
 float4 MsdfTextPS(QuadVertex input) : SV_Target
 {
-    float4 image = ImageAtlas.Sample(LinearSampler, input.uv);
-    float3 field = MsdfPage.Sample(LinearSampler, input.uv).rgb;
-    float median = max(min(field.r, field.g), min(max(field.r, field.g), field.b));
     // A shape's uv is its local pixels; outside the branch, as derivatives need every pixel of the quad.
     float2 footprint = fwidth(input.uv);
     float4 color = input.color;
@@ -220,13 +217,17 @@ float4 MsdfTextPS(QuadVertex input) : SV_Target
         float4 cached = RasterCache.SampleLevel(LinearSampler, input.uv, 0.0);
         color = float4(cached.rgb, cached.a * input.color.a);
     }
+    // Both atlases have one level and the sampler is linear without anisotropy, so SampleLevel reads what Sample
+    // would; read only by the quads that use them (a glyph's or an image's), not by every pixel.
     else if (input.pixelRange > 0.0)
     {
+        float3 field = MsdfPage.SampleLevel(LinearSampler, input.uv, 0.0).rgb;
+        float median = max(min(field.r, field.g), min(max(field.r, field.g), field.b));
         color.a *= saturate(input.pixelRange * (median - 0.5) + 0.5);
     }
     else
     {
-        color *= image;
+        color *= ImageAtlas.SampleLevel(LinearSampler, input.uv, 0.0);
     }
     color.a *= AlphaMultiplier;
     // D3D9 alpha test, AlphaFunc Greater, AlphaRef 0, on the 8-bit alpha.
