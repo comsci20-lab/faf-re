@@ -722,7 +722,8 @@ function Build(launcher, page)
         if not check or check.uid ~= uid or check.login ~= account.login or now >= check.expires then
             check = { uid = uid, login = account.login, expires = now + 60 }
             if account.login and rawget(_G, 'GetPreference') then
-                check.submitted = tonumber(GetPreference('scfa_vault_submission_' .. account.login .. '_' .. uid, 0))
+                local submissions = GetPreference('scfa_vault_submissions') or {}
+                check.submitted = tonumber(submissions[account.login .. ':' .. uid])
             end
             self.vaultCheck = check
             check.job = FafLibrary_Api('/data/modVersion', { filter = 'uid=="' .. uid .. '"',

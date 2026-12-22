@@ -201,9 +201,12 @@ function Open(launcher, subject)
                 or T('Not uploaded: %s', tostring(state and state.message or T('no answer')))
             if self.done and subject.kind == 'mod' then
                 self.statusText = T('Submitted. Check the vault status in Installed.')
-                if subject.uid and self.login and rawget(_G, 'SetPreference') then
-                    SetPreference('scfa_vault_submission_' .. self.login .. '_' .. subject.uid,
-                        self.plan and self.plan.version or subject.version)
+                -- The preferences file is a Lua chunk. Only identifier-safe names can
+                -- be top-level assignments. Keep arbitrary logins and UIDs inside a table.
+                if subject.uid and self.login and rawget(_G, 'SetPreference') and rawget(_G, 'GetPreference') then
+                    local submissions = GetPreference('scfa_vault_submissions') or {}
+                    submissions[self.login .. ':' .. subject.uid] = self.plan and self.plan.version or subject.version
+                    SetPreference('scfa_vault_submissions', submissions)
                 end
                 if launcher.modsView and launcher.modsView.vaultCheck then
                     launcher.modsView.vaultCheck.expires = 0
