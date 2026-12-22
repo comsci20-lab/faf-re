@@ -1490,4 +1490,12 @@ Strings = {
     ['Double-click to watch. Right-click to copy the replay link.'] = 'Дважды щёлкните для просмотра. Щёлкните правой кнопкой, чтобы скопировать ссылку на запись.',
     ["Can't watch it yet: %d sim mods didn't download: %s."] =
         { 'Пока нельзя посмотреть: %d игровой мод не загрузился: %s.', 'Пока нельзя посмотреть: %d игровых мода не загрузились: %s.', 'Пока нельзя посмотреть: %d игровых модов не загрузились: %s.' },
+    ['Vault: checking...'] = 'Хранилище: проверка...',
+    ['Vault: published v%s'] = 'Хранилище: опубликовано, версия %s',
+    ['Vault: hidden v%s (review status unknown)'] = 'Хранилище: скрыто, версия %s (статус проверки неизвестен)',
+    ['Vault: UID not listed'] = 'Хранилище: UID не найден',
+    ['Vault: sign in to check'] = 'Хранилище: войдите для проверки',
+    ['Vault: unavailable'] = 'Хранилище: нет данных',
+    ['Submitted. Check the vault status in Installed.'] = 'Отправлено. Проверьте статус в разделе установленных модов.',
+    ['Submitted v%s: awaiting vault confirmation'] = 'Версия %s отправлена: ожидается подтверждение хранилища',
 }

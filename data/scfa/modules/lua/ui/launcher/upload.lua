@@ -95,6 +95,7 @@ function Open(launcher, subject)
     end
 
     function view:Upload()
+        if self.existing and not self.plan then return end
         if self.job or self.done or (launcher.lastStatus or {}).lobby ~= 'signedin' then return end
         if not rawget(_G, 'FafLibrary_Upload') then
             self.statusText = T("This build can't upload.")
@@ -156,6 +157,21 @@ function Open(launcher, subject)
             local name = self.plan and (self.plan.name .. ' v' .. self.plan.version) or subject.name
             self.statusText = self.done and T("Uploaded: FAF's vault has %s now.", tostring(name or subject.folder))
                 or T('Not uploaded: %s', tostring(state and state.message or T('no answer')))
+            if self.done and subject.kind == 'mod' then
+                self.statusText = T('Submitted. Check the vault status in Installed.')
+                if subject.uid and self.login and rawget(_G, 'SetPreference') then
+                    SetPreference('scfa_vault_submission_' .. self.login .. '_' .. subject.uid,
+                        self.plan and self.plan.version or subject.version)
+                end
+                if launcher.modsView and launcher.modsView.vaultCheck then
+                    launcher.modsView.vaultCheck.expires = 0
+                end
+            elseif self.update and not self.plan and state and state.message and
+                string.find(state.message, '422', 1, true) and string.find(state.message, 'already exists', 1, true) then
+                self.existing = true
+                self:Preview()
+                return
+            end
             self.failed = not self.done
             LOG('LAUNCHER: upload of ' .. subject.folder .. ': ' .. self.statusText)
         end
@@ -171,7 +187,7 @@ function Open(launcher, subject)
             (self.statusText and self.failed) and C.bad or
             (self.done and C.good or C.subtle))
         local ready = signedIn and not self.job and not self.done
-        self.upload:SetEnabled(ready and (not self.plan or self.plan.uploader == account.login))
+        self.upload:SetEnabled(ready and (not self.existing or self.plan ~= nil) and (not self.plan or self.plan.uploader == account.login))
         if self.update then
             self.update:SetEnabled(ready)
             self.update:SetLabel(self.plan and T('Back') or T('Upload New Version'))
@@ -192,6 +208,11 @@ function Open(launcher, subject)
         view:Poll()
     end
     view:Paint()
+    local check = launcher.modsView and launcher.modsView.vaultCheck
+    if canUpdate and check and check.exists and check.uid == subject.uid and check.login == view.login then
+        view.existing = true
+        view:Preview()
+    end
     return view
 end
 

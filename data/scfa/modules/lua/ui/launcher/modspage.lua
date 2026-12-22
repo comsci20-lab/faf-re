@@ -678,6 +678,64 @@ function Build(launcher, page)
         end
     end
 
+    -- One outstanding lookup, even when the player scrolls quickly through installed mods.
+    function view:PublicationStatus(uid)
+        local account = launcher.lastStatus or {}
+        local now = GetSystemTimeSeconds()
+        local check = self.vaultCheck
+        if check and check.job then
+            local reply = FafLibrary_Job(check.job)
+            if reply and reply.state == 'working' then return T('Vault: checking...') end
+            check.job = nil
+            local body = reply and reply.state == 'done' and reply.data
+            local source = body and body.data and body.data[1]
+            if source and source.attributes and source.attributes.uid == check.uid then
+                check.exists = true
+                local latest = source
+                local target
+                for _, row in (body.included or {}) do
+                    if row.type == 'mod' and row.relationships and row.relationships.latestVersion then
+                        target = row.relationships.latestVersion.data
+                    end
+                end
+                if target and target.id ~= source.id then
+                    latest = nil
+                    for _, row in (body.included or {}) do
+                        if row.type == target.type and row.id == target.id then latest = row end
+                    end
+                end
+                local a = latest and latest.attributes
+                check.version = a and tonumber(a.version)
+                if a and a.version and a.hidden == false then
+                    check.label = T('Vault: published v%s', tostring(a.version))
+                elseif a and a.version and a.hidden == true then
+                    check.label = T('Vault: hidden v%s (review status unknown)', tostring(a.version))
+                end
+            elseif body and body.data and not source then
+                check.label = T('Vault: UID not listed')
+            end
+        end
+        if account.lobby ~= 'signedin' then return T('Vault: sign in to check') end
+        if not rawget(_G, 'FafLibrary_Api') or not string.find(uid, '^[%w%-_]+$') then
+            return T('Vault: unavailable')
+        end
+        if not check or check.uid ~= uid or check.login ~= account.login or now >= check.expires then
+            check = { uid = uid, login = account.login, expires = now + 60 }
+            if account.login and rawget(_G, 'GetPreference') then
+                check.submitted = tonumber(GetPreference('scfa_vault_submission_' .. account.login .. '_' .. uid, 0))
+            end
+            self.vaultCheck = check
+            check.job = FafLibrary_Api('/data/modVersion', { filter = 'uid=="' .. uid .. '"',
+                include = 'mod,mod.latestVersion', ['page[size]'] = '1' })
+            if check.job then return T('Vault: checking...') end
+        end
+        local label = check.label or T('Vault: unavailable')
+        if check.submitted and check.submitted > (check.version or 0) then
+            label = label .. '\n' .. T('Submitted v%s: awaiting vault confirmation', tostring(check.submitted))
+        end
+        return label, check.exists
+    end
+
     function view:ShowDetails()
         local item = self.selected
         if not item then
@@ -701,6 +759,9 @@ function Build(launcher, page)
         if self.tab == 'local' then
             table.insert(lines, (item.ui_only and T('UI mod') or T('Sim mod')) .. '  -  ' ..
                 T('version %s', tostring(item.version or '')))
+            local status, existing = self:PublicationStatus(item.uid)
+            table.insert(lines, status)
+            self.uploadButton:SetLabel(existing and T('Upload New Version') or T('Upload to FAF'))
             if item.author and item.author ~= '' then
                 table.insert(lines, T('By %s', item.author))
             end
