@@ -279,6 +279,9 @@ function Model(view)
         end
         LOG('LAUNCHER: options applied (' .. changed .. ' changed)')
         self:Load()
+        if self.launcher and self.launcher.movie then
+            self.launcher:SyncMovieSound(true)
+        end
         self:Paint()
     end
 

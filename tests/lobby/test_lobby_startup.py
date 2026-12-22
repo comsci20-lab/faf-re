@@ -11,6 +11,67 @@ UI = SCFA / "modules/lua/ui"
 
 
 class LobbyStartupTests(unittest.TestCase):
+    def test_battle_sound_controls_movie_ambience_without_restarting_music(self):
+        lua = LuaRuntime()
+        lua.execute("""
+            options, played, stopped, battle = {}, {}, {}, {}
+            function LOG() end
+            function noop() end
+            function import(path)
+                if path:find('/lang.lua', 1, true) then
+                    local function identity(text) return text end
+                    return {T=identity, Mark=identity}
+                end
+                if path:find('/prefs.lua', 1, true) then
+                    return {GetOption=function(key) return options[key] end}
+                end
+                if path:find('/battle.lua', 1, true) then return battle end
+                if path:find('/optionsLogic.lua', 1, true) then
+                    return {SetSummonRestartDialogCallback=noop, SetSummonVerifyDialogCallback=noop,
+                        SetCurrent=function(values) options = values end}
+                end
+                return {}
+            end
+            function HasCommandLineArg(arg) return arg == '/nomovie' and noMovie end
+            function Sound(spec) return spec.Cue end
+            function PlaySound(cue) table.insert(played, cue); return cue end
+            function StopSound(handle) table.insert(stopped, handle) end
+        """)
+        lua.execute((UI / 'launcher/battle.lua').read_text(encoding='utf-8'))
+        lua.execute("battle.SoundWanted = SoundWanted")
+        lua.execute((UI / 'launcher/optionspage.lua').read_text(encoding='utf-8'))
+        lua.execute((UI / 'launcher/launcher.lua').read_text(encoding='utf-8') + """
+            local menu = setmetatable({movie=true}, {__index=Launcher})
+            local page = {launcher=menu, Paint=noop}
+            Model(page)
+            page.Load, page.MergeSaved = noop, noop
+            local function apply(enabled)
+                page.current = options
+                -- The stock Lua test runtime needs an iterator in place of FAF's table iteration.
+                page.pending = function(_,key)
+                    if not key then return 'scfa_menu_battle_sound', enabled end
+                end
+                page:Apply()
+            end
+            menu:StartSounds()
+            assert(#played == 1 and menu.music == 'Main_Menu' and not menu.ambient)
+            apply(true)
+            assert(menu.ambient == 'AMB_Menu_Loop')
+            menu:StartSounds()
+            assert(#played == 2 and menu.ambient == 'AMB_Menu_Loop')
+            apply(false)
+            assert(#stopped == 1 and stopped[1] == 'AMB_Menu_Loop' and not menu.ambient)
+            assert(menu.music == 'Main_Menu' and #played == 2)
+            options.scfa_menu_battle_sound = 'on'
+            noMovie = true
+            menu:StartSounds()
+            assert(not menu.ambient)
+            noMovie = false
+            menu:StartSounds()
+            menu:StopSounds()
+            assert(not menu.music and not menu.ambient and #stopped == 3)
+        """)
+
     def test_joined_menu_returns_without_leaving_and_confirms_guest_exit(self):
         lua = LuaRuntime()
         lua.execute("""

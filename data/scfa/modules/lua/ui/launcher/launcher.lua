@@ -2905,13 +2905,24 @@ function Launcher:CloseScreen()
     end
 end
 
+-- When the battle is disabled the menu movie has its own looping effects cue.
+-- Stop that handle directly so the interface, music and the next match keep their volumes.
+function Launcher:SyncMovieSound(active)
+    if active and self.movie and not HasCommandLineArg('/nomovie') and Battle.SoundWanted() then
+        if not self.ambient then
+            self.ambient = PlaySound(Sound({ Cue = 'AMB_Menu_Loop', Bank = 'AmbientTest' }))
+        end
+    elseif self.ambient then
+        StopSound(self.ambient)
+        self.ambient = false
+    end
+end
+
 function Launcher:StartSounds()
     if not self.music and not HasCommandLineArg('/nomusic') then
         self.music = PlaySound(Sound({ Cue = 'Main_Menu', Bank = 'Music' }))
     end
-    if self.movie and not self.ambient and not HasCommandLineArg('/nomovie') then
-        self.ambient = PlaySound(Sound({ Cue = 'AMB_Menu_Loop', Bank = 'AmbientTest' }))
-    end
+    self:SyncMovieSound(true)
 end
 
 function Launcher:StopSounds()
@@ -2919,10 +2930,7 @@ function Launcher:StopSounds()
         StopSound(self.music)
         self.music = false
     end
-    if self.ambient then
-        StopSound(self.ambient)
-        self.ambient = false
-    end
+    self:SyncMovieSound(false)
 end
 
 --- FAF's first-time prompt for the tutorial, as its main menu asks before campaign and skirmish (main.lua).
