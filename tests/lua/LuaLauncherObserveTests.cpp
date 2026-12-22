@@ -106,7 +106,7 @@ namespace
 
   TEST_F(
     LuaLauncherObserve,
-    AFullGameIsJoinableOnlyAsAnObserver
+    FullCustomLobbiesAcceptJoinAndObserve
   )
   {
     LoadModule("Cards", std::string(SCFA_LAUNCHER_LUA_DIR) + "/gamecards.lua");
@@ -116,8 +116,11 @@ namespace
       function Why(game, asObserver) return tostring(Cards.WhyNotJoinable(game, status, asObserver)) end
     )");
     EXPECT_TRUE(Bool("return Cards.Seats(full) >= 2"));
-    EXPECT_EQ(Str("return Why(full)"), "The game is full.");
+    EXPECT_EQ(Str("return Why(full)"), "nil");
     EXPECT_EQ(Str("return Why(full, true)"), "nil");
+    EXPECT_EQ(Str("return Why({ source = 'server', joinable = false, why = 'Full' })"), "Full");
+    Run("status.loadedMod = 'coop'; full.featuredMod = 'coop'");
+    EXPECT_EQ(Str("return Why(full)"), "The game is full.");
     // Started games and games on our servers stay closed to it.
     Run("full.state = 'playing'");
     EXPECT_EQ(Str("return Why(full, true)"), "The game has started.");

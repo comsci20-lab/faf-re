@@ -210,8 +210,8 @@ function OpenFor(game)
     return T('%d h %02d', math.floor(seconds / 3600), math.mod(math.floor(seconds / 60), 60))
 end
 
---- Why this build can't play a game right now, or nil. `asObserver`: a full game takes an observer still (FAF's
---- lobby seats a joiner as one when no slot is free); a game on our servers has no FAF lobby room to observe from.
+--- The FAF host seats arrivals as observers if no player slot remains when they connect.
+--- Co-op still requires a player slot. Server games report their own admission rules.
 function WhyNotJoinable(game, status, asObserver)
     if asObserver and game.source == 'server' then
         return T('Joining as an observer is for FAF lobby games.')
@@ -234,7 +234,7 @@ function WhyNotJoinable(game, status, asObserver)
             return T('It runs %s: %s.', ModName(game.featuredMod), tostring(why))
         end
     end
-    if not asObserver and Seats(game) >= game.maxPlayers and game.maxPlayers > 0 then
+    if game.featuredMod == 'coop' and not asObserver and Seats(game) >= game.maxPlayers and game.maxPlayers > 0 then
         return T('The game is full.')
     end
     return nil
@@ -674,10 +674,11 @@ function DetailsPanel(parent, launcher, opts)
             observe:SetEnabled(whyNotObserve == nil and not busy)
         end
         -- A full game still takes an observer: the note says so in place of "full".
-        local hint = observe and why and not whyNotObserve and T('Full: Observe joins its observers.')
+        local hint = observe and not why and not busy and game.source ~= 'server' and game.maxPlayers > 0 and
+            Seats(game) >= game.maxPlayers and T('Full: Join as an observer.')
         Theme.SetText(note, hint or why or (busy and T('A game is starting.') or
             (opts.joinHint and Theme.Clicks(opts.joinHint) or Theme.Clicks('Or double-click its card.'))))
-        Theme.SetColor(note, (why and not hint) and C.warn or C.subtle)
+        Theme.SetColor(note, why and C.warn or C.subtle)
     end
 
     function roster:Paint(fromScroller)
