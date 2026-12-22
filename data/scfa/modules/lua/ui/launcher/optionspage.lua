@@ -213,6 +213,21 @@ function Model(view)
         self:Paint()
     end
 
+    -- A preloaded page may outlive another options window. Only this window's
+    -- edits should override what the other window has since saved.
+    function view:MergeSaved()
+        local saved = Logic().GetCurrent()
+        assert(type(saved) == 'table', 'could not read the current options')
+        local wanted = CopyTable(saved)
+        for key, value in self.pending do
+            if value ~= self.current[key] then
+                wanted[key] = value
+            end
+        end
+        self.current = CopyTable(saved)
+        self.pending = wanted
+    end
+
     function view:Apply()
         local logic = Logic()
         logic.SetSummonRestartDialogCallback(function(proceed, cancel)
@@ -253,9 +268,14 @@ function Model(view)
             end)
         end)
         local changed = self:Changed()
-        local done, why = pcall(logic.SetCurrent, CopyTable(self.pending))
+        local done, why = pcall(function()
+            self:MergeSaved()
+            logic.SetCurrent(CopyTable(self.pending), self.current)
+        end)
         if not done then
             WARN('LAUNCHER: options failed to apply: ' .. tostring(why))
+            self:Paint()
+            return false
         end
         LOG('LAUNCHER: options applied (' .. changed .. ' changed)')
         self:Load()

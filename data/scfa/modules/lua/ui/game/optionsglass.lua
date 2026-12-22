@@ -669,8 +669,9 @@ function Build(panel, dialog, onPlace)
         local actions = {
             function() view:Defaults() end,
             function()
-                view:Apply()
-                dialog:Close(true)
+                if view:Apply() ~= false then
+                    dialog:Close(true)
+                end
             end,
             function() dialog:Close() end,
             function() view:Apply() end,

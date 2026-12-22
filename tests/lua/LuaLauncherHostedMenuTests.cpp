@@ -231,6 +231,54 @@ namespace
 
   TEST_F(
     LuaLauncherHostedMenu,
+    ApplyingAnotherOptionPreservesShadowsChangedInGame
+  )
+  {
+    LoadLauncherLang();
+    Run(R"LUA(
+      function noop() end
+      saved = { shadow_quality = 3, cloud_shadows = 1, volume = 10 }
+      logic = { GetCurrent = function() return saved end, Repopulate = noop,
+          SetSummonVerifyDialogCallback = noop, SetSummonRestartDialogCallback = noop,
+          SetCurrent = function(values)
+              if fail then error('save failed') end
+              saved = values
+          end }
+      function import(path)
+          if path == '/lua/options/optionsLogic.lua' then return logic end
+          if path == '/scfa/modules/lua/ui/launcher/lang.lua' then return launcherLang end
+          return {}
+      end
+      LOG, WARN = noop, noop
+    )LUA");
+    Run(ReadLuaFile(std::string(SCFA_LAUNCHER_LUA_DIR) + "/optionspage.lua") + R"LUA(
+      local page = { data = {}, Paint = noop }
+      local game = { data = {}, Paint = noop }
+      Model(page)
+      Model(game)
+      page:Load()
+      page.pending.volume = 8
+      game:Load()
+      game.pending.shadow_quality = 0
+      game.pending.cloud_shadows = 0
+      game:Apply()
+      assert(saved.shadow_quality == 0)
+      page:Apply()
+      assert(saved.shadow_quality == 0 and saved.cloud_shadows == 0 and saved.volume == 8)
+      game.pending.shadow_quality = 3
+      game:Apply()
+      assert(saved.shadow_quality == 3 and saved.volume == 8)
+      game.pending.shadow_quality = 0
+      fail = true
+      assert(game:Apply() == false and game.pending.shadow_quality == 0)
+      fail = false
+      game:Apply()
+      assert(saved.shadow_quality == 0)
+    )LUA");
+  }
+
+  TEST_F(
+    LuaLauncherHostedMenu,
     TheRestartPromptRefusesOnlyInsideAHostedMenu
   )
   {

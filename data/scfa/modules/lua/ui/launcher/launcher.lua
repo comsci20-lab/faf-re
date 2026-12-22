@@ -3912,6 +3912,12 @@ function Launcher:ShowPage(name)
     if self.page == 'lan' and name ~= 'lan' and self.lanView then
         self.lanView:Stop()
     end
+    if name == 'options' and self.page ~= name and view.pending and view.MergeSaved then
+        local ok, why = pcall(view.MergeSaved, view)
+        if not ok then
+            WARN('LAUNCHER: options refresh failed: ' .. tostring(why))
+        end
+    end
     local previous = self.page
     -- Let the selected page draw and finish its slide before preparing any other controls.
     self.preloadDelay, self.preloadHint, self.gameListPoll = 0.25, nil, nil
