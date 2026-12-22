@@ -1498,4 +1498,6 @@ Strings = {
     ['Vault: unavailable'] = 'Хранилище: нет данных',
     ['Submitted. Check the vault status in Installed.'] = 'Отправлено. Проверьте статус в разделе установленных модов.',
     ['Submitted v%s: awaiting vault confirmation'] = 'Версия %s отправлена: ожидается подтверждение хранилища',
+    ['Could not verify ownership of %s. Vault uploader: %s. Signed in: %s.'] =
+        'Не удалось подтвердить владельца %s. Загрузил: %s. Вы вошли как %s.',
 }

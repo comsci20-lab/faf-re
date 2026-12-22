@@ -86,6 +86,7 @@ function Open(launcher, subject)
             self.plan, self.statusText = nil, nil
             Describe(account)
         else
+            self.server = account.server
             local id, why = FafLibrary_PreviewModUpdate({ uid = subject.uid, version = subject.version })
             self.job, self.checking = id, id
             self.failed = not id
@@ -104,7 +105,8 @@ function Open(launcher, subject)
             local request = { kind = subject.kind, folder = subject.folder,
                 ranked = self.ranked and self.ranked.on or false }
             if self.plan then
-                if (launcher.lastStatus or {}).login ~= self.plan.uploader then return end
+                local account = launcher.lastStatus
+                if account.login ~= self.login or account.server ~= self.server then return end
                 request.sourceUid, request.sourceVersion = subject.uid, subject.version
                 request.publishedName, request.newUid, request.newVersion = self.plan.name, self.plan.uid, self.plan.version
             end
@@ -124,7 +126,8 @@ function Open(launcher, subject)
     function view:Poll()
         if not self.job then
             local account = launcher.lastStatus or {}
-            if account.lobby ~= self.lobby or account.login ~= self.login then
+            if account.lobby ~= self.lobby or account.login ~= self.login or account.server ~= self.server then
+                self.server = account.server
                 if not self.done then self.plan, self.statusText = nil, nil end
                 Describe(account)
                 self:Paint()
@@ -136,11 +139,50 @@ function Open(launcher, subject)
             if state and state.state == 'working' then return end
             self.job, self.checking = nil, nil
             local account = launcher.lastStatus or {}
-            local plan = state and state.state == 'done' and state.data
+            local data = state and state.state == 'done' and state.data
+            local plan = self.pendingPlan or data
+            local matched = plan and plan.uploader == account.login
+            local changed = account.lobby ~= 'signedin' or account.login ~= self.login or account.server ~= self.server
+            -- A lobby login can differ from the name returned by the vault. Verify the
+            -- uploader relationship for this UID against the authenticated API account.
+            if plan and not changed and not matched and rawget(_G, 'FafLibrary_Api') then
+                if not self.pendingPlan then
+                    self.pendingPlan = plan
+                    self.job = FafLibrary_Api('/me')
+                elseif not self.playerId then
+                    local me = data and data.data
+                    self.playerId = me and (me.id or (me.attributes and me.attributes.userId))
+                    if self.playerId and string.find(subject.uid, '^[%w%-_]+$') then
+                        self.job = FafLibrary_Api('/data/modVersion', { filter = 'uid=="' .. subject.uid .. '"',
+                            include = 'mod,mod.uploader', ['page[size]'] = '1' })
+                    end
+                else
+                    local source = data and data.data and data.data[1]
+                    local mod = source and source.attributes and source.attributes.uid == subject.uid and
+                        source.relationships and source.relationships.mod and source.relationships.mod.data
+                    if mod then
+                        for _, row in (data.included or {}) do
+                            if row.type == mod.type and row.id == mod.id then
+                                local owner = row.relationships and row.relationships.uploader
+                                local id = owner and owner.data and owner.data.id
+                                matched = id and tostring(id) == tostring(self.playerId)
+                            end
+                        end
+                    end
+                end
+                if self.job then
+                    self.checking = self.job
+                    return
+                end
+            end
+            self.pendingPlan, self.playerId = nil, nil
             if not plan then
                 self.statusText = T('Not ready: %s', tostring(state and state.message or T('no answer')))
-            elseif account.lobby ~= 'signedin' or account.login ~= self.login or plan.uploader ~= account.login then
+            elseif changed then
                 self.statusText = T('Not ready: sign in as the original uploader to update this mod.')
+            elseif not matched then
+                self.statusText = T('Could not verify ownership of %s. Vault uploader: %s. Signed in: %s.',
+                    tostring(plan.name), tostring(plan.uploader), tostring(account.login))
             else
                 self.plan = plan
                 self.statusText = T('Review the changes above, then confirm to publish.')
@@ -187,7 +229,7 @@ function Open(launcher, subject)
             (self.statusText and self.failed) and C.bad or
             (self.done and C.good or C.subtle))
         local ready = signedIn and not self.job and not self.done
-        self.upload:SetEnabled(ready and (not self.existing or self.plan ~= nil) and (not self.plan or self.plan.uploader == account.login))
+        self.upload:SetEnabled(ready and (not self.existing or self.plan ~= nil) and (not self.plan or (self.login == account.login and self.server == account.server)))
         if self.update then
             self.update:SetEnabled(ready)
             self.update:SetLabel(self.plan and T('Back') or T('Upload New Version'))
