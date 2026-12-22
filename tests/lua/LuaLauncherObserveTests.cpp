@@ -115,14 +115,24 @@ namespace
       full = { source = 'faf', state = 'open', featuredMod = 'faf', maxPlayers = 2, players = 2 }
       function Why(game, asObserver) return tostring(Cards.WhyNotJoinable(game, status, asObserver)) end
     )");
-    EXPECT_TRUE(Bool("return Cards.Seats(full) >= 2"));
+    EXPECT_TRUE(Bool("return Cards.JoinAsObserver(full)"));
+    Run("full.teams = { {team = -1, players = {'Watcher'}} }");
+    EXPECT_FALSE(Bool("return Cards.JoinAsObserver(full)"));
+    Run("full.players = 3");
+    EXPECT_TRUE(Bool("return Cards.JoinAsObserver(full)"));
+    Run("full.maxPlayers = 0");
+    EXPECT_FALSE(Bool("return Cards.JoinAsObserver(full)"));
+    Run("full.maxPlayers = 2");
+    EXPECT_FALSE(Bool("return Cards.JoinAsObserver({source = 'server', state = 'open', players = 2, maxPlayers = 2})"));
     EXPECT_EQ(Str("return Why(full)"), "nil");
     EXPECT_EQ(Str("return Why(full, true)"), "nil");
     EXPECT_EQ(Str("return Why({ source = 'server', joinable = false, why = 'Full' })"), "Full");
     Run("status.loadedMod = 'coop'; full.featuredMod = 'coop'");
+    EXPECT_FALSE(Bool("return Cards.JoinAsObserver(full)"));
     EXPECT_EQ(Str("return Why(full)"), "The game is full.");
     // Started games and games on our servers stay closed to it.
-    Run("full.state = 'playing'");
+    Run("full.state = 'playing'; full.featuredMod = 'faf'");
+    EXPECT_FALSE(Bool("return Cards.JoinAsObserver(full)"));
     EXPECT_EQ(Str("return Why(full, true)"), "The game has started.");
     EXPECT_NE(Str("return Why({ source = 'server', joinable = true }, true)"), "nil");
     EXPECT_EQ(Str("return Why({ source = 'server', joinable = true })"), "nil");

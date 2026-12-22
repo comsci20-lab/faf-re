@@ -210,7 +210,13 @@ function OpenFor(game)
     return T('%d h %02d', math.floor(seconds / 3600), math.mod(math.floor(seconds / 60), 60))
 end
 
---- The FAF host seats arrivals as observers if no player slot remains when they connect.
+--- Use the same observer request as the Observe button, including when switching rooms.
+function JoinAsObserver(game)
+    return game.source == 'faf' and game.state == 'open' and game.featuredMod ~= 'coop'
+        and (game.maxPlayers or 0) > 0 and Seats(game) >= game.maxPlayers
+end
+
+--- Why this game cannot be joined, or nil.
 --- Co-op still requires a player slot. Server games report their own admission rules.
 function WhyNotJoinable(game, status, asObserver)
     if asObserver and game.source == 'server' then
@@ -674,8 +680,7 @@ function DetailsPanel(parent, launcher, opts)
             observe:SetEnabled(whyNotObserve == nil and not busy)
         end
         -- A full game still takes an observer: the note says so in place of "full".
-        local hint = observe and not why and not busy and game.source ~= 'server' and game.maxPlayers > 0 and
-            Seats(game) >= game.maxPlayers and T('Full: Join as an observer.')
+        local hint = observe and not why and not busy and JoinAsObserver(game) and T('Full: Join as an observer.')
         Theme.SetText(note, hint or why or (busy and T('A game is starting.') or
             (opts.joinHint and Theme.Clicks(opts.joinHint) or Theme.Clicks('Or double-click its card.'))))
         Theme.SetColor(note, why and C.warn or C.subtle)

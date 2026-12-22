@@ -2822,7 +2822,7 @@ function Launcher:JoinGame(game, asObserver)
     if WhyNotJoinable(game, self.lastStatus or FafOnline_Status(), asObserver) then
         return
     end
-    if asObserver then
+    if asObserver or GameCards.JoinAsObserver(game) then
         JoinObserve.Request(game.uid)
     elseif JoinObserve.Uid() ~= game.uid then
         JoinObserve.Clear() -- a join elsewhere; the hosted menu's own Observe joins this game again (TakePendingJoin)
@@ -4906,7 +4906,7 @@ function OpenHostedMenu(root, back, switch)
             back()
         elseif not WhyNotJoinable(game, self.lastStatus, asObserver) then
             -- The join itself comes after this room is left (TakePendingJoin); the wish waits for it (issue #753).
-            if asObserver then
+            if asObserver or GameCards.JoinAsObserver(game) then
                 JoinObserve.Request(game.uid)
             end
             switch(game)
