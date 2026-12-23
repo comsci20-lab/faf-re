@@ -14,20 +14,23 @@ do
     end
 end
 
--- Remastered UI look (Options > Interface): the design's end-of-game screen (endglass.lua) in place of FAF's skirmish
--- screen. Exit does what FAF's Continue / Exit to FAF does.
+-- The post-game report is independent of the in-game skin. Keep FAF's screen available.
 do
     local fafCreateSkirmishScreen = CreateSkirmishScreen
     function CreateSkirmishScreen(victory, showCampaign, operationVictoryTable)
-        local ok, remaster = pcall(import, '/scfa/modules/lua/ui/remaster/remaster.lua')
-        if showCampaign or not (ok and remaster.Enabled() and rawget(_G, 'ScfaUi_Svg')) then
+        if showCampaign or not rawget(_G, 'ScfaUi_Svg') then
             return fafCreateSkirmishScreen(victory, showCampaign, operationVictoryTable)
         end
         if dialog then
             return
         end
         local hotstats = import('/lua/ui/dialogs/hotstats.lua')
-        local opened, screen = pcall(import('/scfa/modules/lua/ui/game/endglass.lua').Open, victory, hotstats.scoreData,
+        local ok, report = pcall(import, '/scfa/modules/lua/ui/game/endglass.lua')
+        if not ok then
+            WARN('END SCREEN: ' .. tostring(report))
+            return fafCreateSkirmishScreen(victory, showCampaign, operationVictoryTable)
+        end
+        local opened, screen = pcall(report.Open, victory, hotstats.scoreData,
             function()
                 pcall(hotstats.clean_view)
                 ConExecute('ren_Oblivion false')
@@ -36,9 +39,15 @@ do
                 else
                     ExitGame()
                 end
+            end, function()
+                dialog = false
+                fafCreateSkirmishScreen(victory, showCampaign, operationVictoryTable)
             end)
         if not opened then
+            report.Close()
             WARN('END SCREEN: the updated screen failed: ' .. tostring(screen))
+        end
+        if not opened or not screen then
             return fafCreateSkirmishScreen(victory, showCampaign, operationVictoryTable)
         end
         dialog = screen.root

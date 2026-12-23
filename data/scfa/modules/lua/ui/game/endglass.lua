@@ -18,8 +18,8 @@ local P = Vector.Parts
 local N = P.N
 local Argb = Glass.Argb
 
-local kPages = { 'Standard', 'Chart', 'Graph', 'Dual' }
-local kPageIcon = { Standard = 1, Chart = 2, Graph = 3, Dual = 4 }
+local kPages = { 'Analysis', 'Standard', 'Chart', 'Graph', 'Dual' }
+local kPageIcon = { Analysis = 5, Standard = 1, Chart = 2, Graph = 3, Dual = 4 }
 -- The graph's statistics: FAF's list and order (hotstats.lua info_dialog), its paths into the score data and the
 -- rates' factor.
 local kStats = {
@@ -48,6 +48,7 @@ local kPageIcons = {
     '<path d="M4 20V11h3.5v9M10.25 20V5h3.5v15M16.5 20v-6H20v6M2 20.5h20"/>',
     '<path d="M3 20h18M4 17l5-6 4 3 7-9"/>',
     '<path d="M3 4h18v7H3zM5 9l3-3 3 2 4-3M3 13h18v7H3zM6 20v-3M10 20v-5M14 20v-2M18 20v-4"/>',
+    '<path d="M3 20V4M3 20h18M5 15l5-7 5 5 6-9M5 9l5 6 5-4 6 6"/>',
 }
 -- FAF's table: its three sets of columns and their value kinds (score.lua tabs), in the design's words.
 local kTables = {
@@ -139,15 +140,22 @@ function Close()
 end
 
 --- Opens the screen: `victory` true, false or nil (FAF's title: Victory, Defeat, Score); `onExit` for Exit.
-function Open(victory, scoreData, onExit)
+function Open(victory, scoreData, onExit, onClassic)
     Close()
+    local report = import('/scfa/modules/lua/ui/game/matchreport.lua')
+    local players = Players(scoreData)
+    local units = Widgets.FrameUnits and { Widgets.FrameUnits() } or { 1536, 864 }
+    if table.getn(players) == 0 or units[1] < 936 or units[2] < 576 then
+        return nil
+    end
     GetCursor():Show()
     local frame = GetFrame(0)
     local root = Group(frame, 'end of game layer')
+    -- Allow the score hook to clean up even if constructing the modal fails.
+    current = { root = root }
     LayoutHelpers.FillParent(root, frame)
     root.Depth:Set(frame:GetTopmostDepth() + 1) -- once: a function would count this layer itself
     root:DisableHitTest()
-    local units = Widgets.FrameUnits and { Widgets.FrameUnits() } or { 1536, 864 }
     local cover = Widgets.Modal(root, math.min(1832 * 0.8, units[1] - 16), math.min(1020 * 0.8, units[2] - 16),
         { bare = true, dim = 'b8000000' })
     cover.Close = function() end -- the game is over: only Exit leaves
@@ -161,7 +169,6 @@ function Open(victory, scoreData, onExit)
     local screen = { root = root, panel = panel, page = 1, table = 1, type = 1, sort = 1, down = true, fixed = {},
         body = {}, stat = 5, dd = false, hov = nil, chart = 1 }
     current = screen
-    local players = Players(scoreData)
 
     -- Title, the match's line, the tabs.
     local title = victory == true and 'Victory' or victory == false and 'Defeat' or 'Score'
@@ -177,7 +184,7 @@ function Open(victory, scoreData, onExit)
         for i, page in kPages do
             icons[i] = kPageIcons[kPageIcon[page]]
         end
-        canvas.Tabs(screen.body, 22, W - 44, 98, math.min(250, (W - 44) / 4), kPages, icons, screen.page,
+        canvas.Tabs(screen.body, 22, W - 44, 98, math.min(250, (W - 44) / table.getn(kPages)), kPages, icons, screen.page,
             function(i)
                 screen.page = i
                 ForkThread(Paint)
@@ -289,7 +296,9 @@ function Open(victory, scoreData, onExit)
     local history = scoreData.history or {}
     local samples = table.getsize(history)
     local interval = scoreData.interval or 30
-    local endTime = math.max(GetGameTimeSeconds and GetGameTimeSeconds() or 0, (samples - 1) * interval, 1)
+    local elapsed = math.max(GetGameTimeSeconds and GetGameTimeSeconds() or 0, (samples - 1) * interval)
+    local endTime = math.max(elapsed, 1)
+    screen.report = report.Create(scoreData, players, elapsed)
     local function Read(point, index, stat)
         local data = point and point[index]
         local v = data and data[stat[2]]
@@ -793,7 +802,9 @@ function Open(victory, scoreData, onExit)
         canvas.Clear(screen.body)
         Tabs()
         local cX, cY, cW = 40, 170, W - 80
-        if kPages[screen.page] == 'Standard' then
+        if kPages[screen.page] == 'Analysis' then
+            report.Draw(screen, canvas, players, cX, cY, cW, H - 270)
+        elseif kPages[screen.page] == 'Standard' then
             Standard(cX, cY, cW)
         elseif kPages[screen.page] == 'Chart' then
             Chart(cX, cY, cW, H - 270)
@@ -827,6 +838,16 @@ function Open(victory, scoreData, onExit)
             return true
         end
     end)
+    if onClassic then
+        canvas.Chip(screen.fixed, W - 510, H - 72, 190, 'Classic scoreboard', false, function()
+            ForkThread(function()
+                if current == screen then
+                    Close()
+                    onClassic()
+                end
+            end)
+        end)
+    end
     canvas.Button(screen.fixed, W - 300, H - 84, 250, 52, 'Exit', 20, function()
         if onExit then
             onExit()

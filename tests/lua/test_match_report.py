@@ -1,0 +1,128 @@
+"""Run the post-game Lua with a small stand-in for the glass canvas."""
+import csv
+from pathlib import Path
+import unittest
+
+from lupa.lua51 import LuaRuntime
+
+
+ROOT = Path(__file__).resolve().parents[2] / "data/scfa"
+GAME = ROOT / "modules/lua/ui/game"
+
+
+class MatchReport(unittest.TestCase):
+    def setUp(self):
+        self.lua = LuaRuntime()
+        self.run_lua = self.lua.execute
+        self.run_lua((GAME / "matchanalysis.lua").read_text(encoding="utf8"))
+        self.run_lua("""
+            function sample(i)
+                return { resources = { massin = { rate = i, total = 10*i, reclaimed = 2*i } },
+                    general = { kills = { mass = i }, lost = { mass = 2*i } } }
+            end
+            players, data = {}, { focusArmyIndex = 3, history = {}, current = {}, interval = 30 }
+            for i = 1, 16 do
+                players[i] = { name = 'Player'..i, team = i <= 3 and 2 or 3, index = i }
+            end
+            for i = 0, 7 do
+                data.history[i+1] = { [3] = sample(i), [4] = i < 4 and sample(i) or nil }
+            end
+            data.current = { [3] = sample(9), [4] = sample(3) }
+            timeline = Timeline(data, 221)
+        """)
+
+    def test_data_and_windows(self):
+        self.run_lua("""
+            local p = Select(players, data.focusArmyIndex)
+            assert(p[1].index == 3 and p[2].index == 4)
+            local v = Series(timeline, p[1], Groups[1][2][1])
+            assert(v[1] == 0 and v[9] == 90 and Swing(timeline, v, 180) == 7)
+            assert(Window(timeline, 9, 180) == 3 and Nearest(timeline, 219) == 9)
+            assert(Series(timeline, p[1], Groups[3][2][1])[9] == -9)
+            local share = Series(timeline, p[1], Groups[1][2][5])
+            assert(share[1] == nil and share[9] == 20)
+            local gap = Series(timeline, p[2], Groups[1][2][1])
+            assert(gap[5] == nil and gap[9] == 30 and not Swing(timeline, gap, 180))
+            local exact = Timeline(data, 210)
+            assert(exact.count == 8 and exact.points[8] == data.current)
+            assert(Timeline({current = {}}, 0).count == 1)
+        """)
+
+    def test_export(self):
+        rows = self.run_lua("""players[3].name = '=a,"b"'
+            return Export(timeline, {players[3]})""")
+        parsed = list(csv.reader(rows.splitlines()))
+        self.assertIn(["221", "3", "'=a,\"b\"", "Mass", "Income/s", "90"], parsed)
+        self.assertTrue(all(len(r) == 6 and r[1] == "3" for r in parsed[1:]))
+
+    def test_controls(self):
+        self.run_lua("""
+            function import(path)
+                if path:find('glass') then return {Argb = tostring, Px = function() return 1 end} end
+                if path:find('vector') then return {Parts = {N = tostring}} end
+                return _G
+            end
+            function ForkThread(f) f() end
+            function CopyToClipboard(text) copied = text end
+            canvas = {
+                T = {}, Text = function() return {GetStringAdvance = function() return 10 end} end,
+                Solid = function(x,y,z,w,h) assert(w > 0 and h > 0) end,
+                Picture = function(_,x,y,w,h,d,key,body) svg = body() end,
+                Chip = function(_,x,y,w,label,on,click) chips[label] = click end,
+                Area = function(_,x,y,w,h,d,click) table.insert(areas, click) end
+            }
+        """)
+        self.run_lua((GAME / "matchreport.lua").read_text(encoding="utf8"))
+        self.run_lua("""
+            local state = Create(data, players, 221)
+            local screen = {report = state, panel = {Left = function() return 0 end}}
+            function screen.Repaint()
+                chips, areas = {}, {}
+                Draw(screen, canvas, players, 40, 170, 1070, 430)
+            end
+            screen.Repaint()
+            assert(svg:find('<path'))
+            local click = {Type = 'ButtonPress', Modifiers = {Left = true}, MouseX = 400}
+            areas[1](click)
+            areas[2](click)
+            areas[5](click)
+            assert(table.getn(state.selected) == 4 and state.selected[4] == players[2])
+            chips['>']()
+            assert(state.offset > 0)
+            chips['P1 biggest 3m swing  03:00']()
+            assert(state.finish == 7)
+            areas[table.getn(areas)](click)
+            assert(state.finish == 1)
+            chips['Full game']()
+            assert(state.finish == 9)
+            for i, group in ipairs(Groups) do
+                chips[group[1]]()
+                for j, metric in ipairs(group[2]) do
+                    chips[metric[1]]()
+                    assert(state.group == i and state.metric == j)
+                end
+            end
+            chips['Copy selected data (CSV)']()
+            assert(copied:find('Player3'))
+        """)
+
+    def test_classic_fallback(self):
+        self.run_lua("""
+            function CreateSkirmishScreen() classic = (classic or 0) + 1 end
+            function WARN() end
+            function import() return report end
+            report = {Close = function() closed = true end, Open = function() error('fail') end}
+        """)
+        self.run_lua((ROOT / "lua/ui/dialogs/score.lua").read_text(encoding="utf8"))
+        self.run_lua("""
+            CreateSkirmishScreen(true, false)
+            ScfaUi_Svg = true
+            CreateSkirmishScreen(true, true)
+            CreateSkirmishScreen(true, false)
+            assert(closed and classic == 3)
+            report.Open = function(_,_,_,back) goBack = back return {root = 42} end
+            CreateSkirmishScreen(true, false)
+            assert(dialog == 42)
+            goBack()
+            assert(not dialog and classic == 4)
+        """)
