@@ -849,7 +849,8 @@ namespace moho
 
     std::optional<scfa::gal::RenderProfileScope> profileStep(std::in_place, "EffParticles"); // FAF instrumentation
     // Added in our engine implementation (ParticleLowRes.h): soft particles, and the large quads of a bucket in a
-    // lower-resolution target.
+    // lower-resolution target. The faint-texel discard holds for every particle pass, Begin or not.
+    moho::particlelowres::BindFaintDiscard();
     const bool particlePass = suppressTLight == 0 && camera != nullptr && moho::particlelowres::Begin(*camera);
     const auto renderBucket = [&](SParticleRenderBucket& bucket) {
       const float frameValue = static_cast<float>(tick);

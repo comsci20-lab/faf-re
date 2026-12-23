@@ -7,7 +7,8 @@
  * io.input, io.output, os.remove, os.rename, loadfile, dofile or require (luaL_loadfile), as the C
  * library takes it. On POSIX that is platform::posix::NativePath's form, '/' for '\' and each
  * folder as spelled on disk, as Windows would find it: scripts join the engine's folders
- * (SHGetFolderPath ends with '\') with their own names. Windows takes the path as given.
+ * (SHGetFolderPath ends with '\') with their own names. Windows reads the path as UTF-8, as the engine gives scripts
+ * their paths (issue #833), and text that isn't UTF-8 in the code page.
  */
 class LuaIoPath
 {
@@ -18,16 +19,32 @@ public:
 #if SCFA_PLATFORM_POSIX
     : mPath(platform::posix::NativePath(path))
 #else
-    : mPath(path)
+    : mPath(scfa::STR_PathTextToWide(path))
 #endif
   {}
 
+#if SCFA_PLATFORM_POSIX
   [[nodiscard]] const char* c_str() const noexcept
   {
-#if SCFA_PLATFORM_POSIX
     return mPath.c_str();
+  }
 #else
-    return mPath;
+  [[nodiscard]] const wchar_t* w_str() const noexcept
+  {
+    return mPath.c_str();
+  }
+#endif
+
+  /** The C library's fopen of this path. */
+  [[nodiscard]] std::FILE* Open(
+    const char* const mode
+  ) const
+  {
+#if SCFA_PLATFORM_POSIX
+    return std::fopen(mPath.c_str(), mode);
+#else
+    const std::wstring wideMode(mode, mode + std::strlen(mode));
+    return ::_wfopen(mPath.c_str(), wideMode.c_str());
 #endif
   }
 
@@ -35,7 +52,7 @@ private:
 #if SCFA_PLATFORM_POSIX
   std::string mPath;
 #else
-  const char* mPath;
+  std::wstring mPath;
 #endif
 };
 
@@ -79,6 +96,17 @@ int LuaIoDir(
   lua_newtable(state);
 
   std::vector<std::string> names{};
+#if SCFA_PLATFORM_WINDOWS
+  // The names as UTF-8, as io.open reads them (issue #833).
+  _wfinddata64_t findData{};
+  const intptr_t findHandle = ::_wfindfirst64(scfa::STR_PathTextToWide(wildcard).c_str(), &findData);
+  if (findHandle != -1) {
+    do {
+      names.emplace_back(scfa::STR_WideToUtf8(findData.name).c_str());
+    } while (::_wfindnext64(findHandle, &findData) == 0);
+    (void)::_findclose(findHandle);
+  }
+#else
   __finddata64_t findData{};
   const intptr_t findHandle = ::_findfirst64(wildcard, &findData);
   if (findHandle != -1) {
@@ -87,6 +115,7 @@ int LuaIoDir(
     } while (::_findnext64(findHandle, &findData) == 0);
     (void)::_findclose(findHandle);
   }
+#endif
   // Added in our engine implementation (dedicated-server plan WPR.22): res_EnumOrderFuzz
   // shuffles them first.
   moho::DISK_FuzzEnumerationOrder(names.begin(), names.end(), [](const std::string& name) {
@@ -689,7 +718,7 @@ int LuaIoOpen(
   const char* const mode = luaL_optlstring(state, 2, "r", nullptr);
 
   WrapFile* const wrapFile = NewFileUserdata(state, true);
-  wrapFile->stream = std::fopen(LuaIoPath(filePath).c_str(), mode);
+  wrapFile->stream = LuaIoPath(filePath).Open(mode);
   if (wrapFile->stream != nullptr) {
     return 1;
   }
@@ -782,7 +811,7 @@ int LuaIoRemoveFile(
   const char* const path
 )
 {
-  return std::remove(LuaIoPath(path).c_str());
+  return ::_wremove(LuaIoPath(path).w_str());
 }
 
 int LuaIoRenameFile(
@@ -790,7 +819,7 @@ int LuaIoRenameFile(
   const char* const to
 )
 {
-  return std::rename(LuaIoPath(from).c_str(), LuaIoPath(to).c_str());
+  return ::_wrename(LuaIoPath(from).w_str(), LuaIoPath(to).w_str());
 }
 #endif
 
@@ -856,8 +885,18 @@ int io_getenv(
 )
 {
   const char* const variableName = luaL_checklstring(state, 1, nullptr);
+#if SCFA_PLATFORM_WINDOWS
+  // UTF-8, as the engine's other paths (issue #833).
+  const wchar_t* const wideValue = ::_wgetenv(scfa::STR_Utf8ToWide(variableName).c_str());
+  if (wideValue == nullptr) {
+    lua_pushnil(state);
+  } else {
+    lua_pushstring(state, scfa::STR_WideToUtf8(wideValue).c_str());
+  }
+#else
   const char* const variableValue = std::getenv(variableName);
   lua_pushstring(state, variableValue);
+#endif
   return 1;
 }
 
@@ -953,7 +992,7 @@ int LuaIoFile(
 
     if (argument != nullptr) {
       WrapFile* const wrapFile = NewFileUserdata(state, true);
-      wrapFile->stream = std::fopen(LuaIoPath(argument).c_str(), mode);
+      wrapFile->stream = LuaIoPath(argument).Open(mode);
       if (wrapFile->stream == nullptr) {
         const int errorCode = *_errno();
         lua_pushfstring(state, "%s: %s", argument, std::strerror(errorCode));
@@ -1161,7 +1200,7 @@ int LuaIoLines(
 
   const char* const fileName = luaL_checklstring(state, 1, nullptr);
   WrapFile* const wrapFile = NewFileUserdata(state, true);
-  wrapFile->stream = std::fopen(LuaIoPath(fileName).c_str(), "r");
+  wrapFile->stream = LuaIoPath(fileName).Open("r");
   if (wrapFile->stream == nullptr) {
     luaL_argerror(state, 1, std::strerror(errno));
   }

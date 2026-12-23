@@ -1,19 +1,23 @@
 -- The in-game menu in the launcher's look: FAF's own entries and actions (lua/ui/game/tabs.lua's menus and actions,
 -- handed in by the tabs hook) as a dialog over the game instead of the tab's drop-down of textured buttons. Options
--- and Key bindings open the launcher's options page (optionspage.lua, its Key bindings tab) in a dialog, so a game
--- shows the same settings screen as the launcher. FAF's question dialogs ("Are you sure you'd like to quit?") stay as
--- they are. /fafmenu keeps FAF's own menu.
+-- opens one of two windows: the design's glass one (optionsglass.lua), whether the remastered UI look is on or off, or
+-- in the Modern look (always in the Android app) the launcher's options page (optionspage.lua). Key bindings opens
+-- that page's Key bindings tab alone, in the same glass outside the Modern look. FAF's question dialogs ("Are you sure you'd like to quit?") stay as they are. /fafmenu keeps
+-- FAF's own menu.
 
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local Group = import('/lua/maui/group.lua').Group
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
+local Look = import('/scfa/modules/lua/ui/launcher/look.lua')
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local Anim = import('/scfa/modules/lua/ui/launcher/anim.lua')
+local T = import('/scfa/modules/lua/ui/launcher/lang.lua').T
 local C = Theme.Colors
 local Scale = Theme.Scale
 
 local Remaster = import('/scfa/modules/lua/ui/remaster/remaster.lua')
 local Frame = import('/scfa/modules/lua/ui/remaster/frame.lua')
+local Backdrop = import('/scfa/modules/lua/ui/remaster/backdrop.lua')
 local UIUtil = import('/lua/ui/uiutil.lua')
 local Bitmap = import('/lua/maui/bitmap.lua').Bitmap
 
@@ -37,6 +41,11 @@ local function Layer()
     layer.Depth:Set(function() return frame.Depth() + 5000 end)
     layer:DisableHitTest()
     return layer
+end
+
+--- The interface's skin in this game, a faction's key.
+local function CurrentSkin()
+    return Frame.Faction(UIUtil.GetCurrentSkinName and UIUtil.GetCurrentSkinName() or 'uef')
 end
 
 --- The menu on screen (tests), or false.
@@ -171,6 +180,7 @@ local function OpenRemastered(entries, actions, onClose, gameOver)
         local action = entry.action
         local button = GlassButton(panel, LOC(entry.label), kDanger[action], function() Run(action) end)
         button.action = action
+        button.onClick = function() Run(action) end -- what a click runs (tests press it)
         LayoutHelpers.AtHorizontalCenterIn(button, panel)
         LayoutHelpers.AtTopIn(button, panel, kGlass.top + (i - 1) * kGlass.pitch)
         button:SetEnabled(not (gameOver and entry.disableOnGameOver))
@@ -229,7 +239,8 @@ function Open(entries, actions, onClose, gameOver)
         current:Close()
         return false
     end
-    if Remaster.Enabled() and Frame.Has('menuwin', UIUtil.GetCurrentSkinName and UIUtil.GetCurrentSkinName()) then
+    Theme.UseGameSkin()
+    if Remaster.Enabled() and Look.Metal() and Frame.Has('menuwin', UIUtil.GetCurrentSkinName and UIUtil.GetCurrentSkinName()) then
         return OpenRemastered(entries, actions, onClose, gameOver)
     end
     local root = Layer()
@@ -307,7 +318,7 @@ local function OptionsPlace()
     return w, h, left, top
 end
 
--- Remastered UI look: the design's compact options window (optionsglass.lua), over the world dimmed a little and
+-- The design's compact options window (optionsglass.lua), over the world dimmed a little and
 -- still clickable around it; moved by its title band, resized by its edges, its place kept. Nil when it can't open.
 local function OpenGlass()
     local Glass = import('/scfa/modules/lua/ui/game/optionsglass.lua')
@@ -329,6 +340,7 @@ local function OpenGlass()
     dim:DisableHitTest()
     LayoutHelpers.FillParent(dim, root)
     dim.Depth:Set(function() return cover.Depth() end)
+    Backdrop.Own(panel)
     local dialog = { cover = cover }
     currentOptions = dialog
     function dialog:Close(applied)
@@ -370,14 +382,29 @@ local function OpenGlass()
     return dialog
 end
 
---- The launcher's options page in a dialog over the game; `tab` 'keys' opens its Key bindings tab. The game stays
+--- Whether the game's Options and Key bindings open ours (OpenOptions) rather than the game's own dialogs: always on a
+--- phone and with the remastered UI look on; with it off, wherever the game menu is ours (Launcher-style menus: Auto is
+--- on except in a game FAF's client started, issue #712).
+function OwnOptions()
+    if HasCommandLineArg('/fafmenu') then
+        return false
+    end
+    return Theme.Platform() == 'android' or Remaster.Enabled() or
+        import('/scfa/modules/lua/ui/fafstart.lua').On('scfa_launcher_menus')
+end
+
+--- The game's options: the glass window, or in the Modern look the launcher's options page. `tab` 'keys' opens the
+--- page's Key bindings: alone in the glass, or as the page's tab in the Modern look. The game stays
 --- undimmed and clickable around it, so a graphics change shows behind it; it moves by its header and resizes by its
 --- edges. In a low window it takes the screen and stays there.
 function OpenOptions(tab)
     if currentOptions then
         currentOptions:Close()
     end
-    if tab ~= 'keys' and not Theme.Low() and Remaster.Enabled() and rawget(_G, 'ScfaUi_Svg') then
+    Theme.UseGameSkin()
+    -- A low desktop window has it too, as long as its smallest size fits: the launcher's page is the Modern look's.
+    if tab ~= 'keys' and Look.Metal() and rawget(_G, 'ScfaUi_Svg') and
+        import('/scfa/modules/lua/ui/game/optionsglass.lua').Fits() then
         local dialog = OpenGlass()
         if dialog then
             return dialog
@@ -385,14 +412,14 @@ function OpenOptions(tab)
     end
     local root = Layer()
     Anim.Attach(root)
-    local low = Theme.Low()
+    local frameWidth, frameHeight = Widgets.FrameUnits()
+    local low = Theme.Low() and not (Look.Metal() and frameWidth >= kOptionsMinWidth and frameHeight >= kOptionsMinHeight)
     local w, h, left, top = OptionsPlace()
     -- In pixels from here on: where the dialog rests, which a move or a resize changes.
     local spot = { left = Scale(left), top = Scale(top) }
-    -- Remastered UI look (Options > Interface): the design's notched glass window with its title, when its pieces are
-    -- there (scfa-ui.nx2).
-    local skin = UIUtil.GetCurrentSkinName and UIUtil.GetCurrentSkinName() or 'uef'
-    local glass = not low and Remaster.Enabled() and Frame.Has('holo', skin)
+    -- The design's notched glass window with its title, when its pieces are there (scfa-ui.nx2) and the look is Metal.
+    local skin = CurrentSkin()
+    local glass = not low and Look.Metal() and Frame.Has('holo', skin)
     local cover = low and Widgets.Modal(root, w, h) or Widgets.Modal(root, w, h, {
         see = true,
         bare = glass,
@@ -407,7 +434,9 @@ function OpenOptions(tab)
     local top = low and 10 or 24
     if glass then
         Frame.Attach(panel, 'holo', skin, 0)
-        local title = UIUtil.CreateText(panel, LOC('<LOC _Options>Options'), 22, UIUtil.titleFont)
+        Backdrop.Own(panel)
+        local title = UIUtil.CreateText(panel, tab == 'keys' and T('Key bindings') or LOC('<LOC _Options>Options'), 22,
+            UIUtil.titleFont)
         title:SetColor('fff4fbfc')
         title:DisableHitTest()
         LayoutHelpers.AtHorizontalCenterIn(title, panel)
@@ -422,7 +451,7 @@ function OpenOptions(tab)
     page.Width:Set(function() return page.Right() - page.Left() end)
     page.Height:Set(function() return page.Bottom() - page.Top() end)
     -- What the options page asks of the launcher: its root, and a screen for FAF's profile dialog.
-    local host = { root = root, ownTitle = glass }
+    local host = { root = root, ownTitle = glass, only = Look.Metal() and tab == 'keys' and tab or nil }
     function host:OpenScreen(name, build)
         local screen = Group(root, 'game options ' .. name)
         LayoutHelpers.FillParent(screen, root)
@@ -435,8 +464,7 @@ function OpenOptions(tab)
         WARN('GAME MENU: the options page failed: ' .. tostring(why))
         root:Destroy()
         currentOptions = false
-        import('/lua/ui/dialogs/options.lua').CreateDialog(GetFrame(0))
-        return false
+        return false -- the caller opens the game's own dialog (tabs.lua)
     end
     local view = host.optionsView
     dialog.view = view

@@ -46,5 +46,5 @@ expect:
   allLaunched: true
   noDesync: true
   logsAbsent:
-    - { uids: [1], pattern: 'mismatched' }
-    - { uids: [2], suffix: '-rejoin', pattern: 'mismatched' }
+    - { uids: [1], pattern: 'checksum does not match|mismatched' }
+    - { uids: [2], suffix: '-rejoin', pattern: 'checksum does not match|mismatched' }

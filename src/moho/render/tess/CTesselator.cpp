@@ -800,6 +800,11 @@ namespace moho
     : mField(field)
   {}
 
+  bool CTesselator::ShadowGroundChanged() const
+  {
+    return mShadowGroundCasts != ShadowGroundCasts();
+  }
+
   /**
    * Returns the fixed 1/128 terrain height quantization scale.
    */
@@ -1640,6 +1645,7 @@ namespace moho
     mGeomSolid = camera->solid2;
     mActivePlaneMask = (1u << mGeomSolid.planes_.Size()) - 1u;
     mShadowGround = ShadowGroundRegion(*camera, *field, terrainResource->GetSunDirection());
+    mShadowGroundCasts = ShadowGroundCasts();
 
     // the heightfield's own (0, 0) corner, not a clamped far corner.
     const float baselineHeight = static_cast<float>(mField->data[0]) * 0.0078125f;

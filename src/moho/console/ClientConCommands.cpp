@@ -2260,6 +2260,8 @@ namespace moho
 
   extern float ui_LifebarOffset;
 
+  extern bool ui_LifebarOnlyDamaged;
+
   extern float ui_LifebarWidth;
 
   extern float ui_MaxExtractSnapPixels;
@@ -2566,6 +2568,12 @@ namespace moho
 
   TConVar<float>
     gTConVar_ui_LifebarOffset("ui_LifebarOffset", kConsoleStartupUiLifebarOffsetDescription, &moho::ui_LifebarOffset);
+
+  TConVar<bool> gTConVar_ui_LifebarOnlyDamaged(
+    "ui_LifebarOnlyDamaged",
+    "Unit bars only on units with damage, a damaged shield, work in progress or low fuel",
+    &moho::ui_LifebarOnlyDamaged
+  );
 
   TConVar<float>
     gTConVar_ui_LifebarWidth("ui_LifebarWidth", kConsoleStartupUiLifebarWidthDescription, &moho::ui_LifebarWidth);

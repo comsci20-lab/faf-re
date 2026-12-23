@@ -55,6 +55,10 @@ namespace moho
   extern int ren_SoftParticles;
   /** Multiplies the soft-edge distance of the level (`ren_SoftParticleScale`; SCFA_SOFT_PARTICLE_SCALE). */
   extern float ren_SoftParticleScale;
+  /** Added in our engine implementation: the strength below which a particle texel is discarded instead of blended
+   * (`ren_ParticleDiscard`): -1 auto (just under 1/255 when the effect is patched anyway), 0 none, above 0 that
+   * strength, patching the effect by itself. */
+  extern float ren_ParticleDiscard;
 
   /** Whether the active backend can run the path at all (Direct3D 11, 12 or Vulkan, effect patched). The settings
    * registry asks this. */
@@ -69,7 +73,8 @@ namespace moho
 
   namespace particlelowres
   {
-    /** Whether particle.fx should be built with the patch (ParticleEffectPatch.h): soft particles are on. */
+    /** Whether particle.fx should be built with the patch (ParticleEffectPatch.h): soft particles, a faint-texel
+     * discard set above 0, or the low-resolution path on a viewport that can take it. */
     [[nodiscard]] bool PatchWanted();
 
     /** Each frame. */
@@ -80,6 +85,10 @@ namespace moho
      * path nor the soft particles are on or usable right now, and nothing in the other calls may be used.
      */
     [[nodiscard]] bool Begin(const GeomCamera3& camera);
+
+    /** Added in our engine implementation: states ren_ParticleDiscard to the effect, soft edge off, for a particle pass
+     * that does not call Begin (Begin states it too). */
+    void BindFaintDiscard();
 
     /**
      * Whether the per-particle estimate of the large quads (ParticleBucketLargeStats) is made: the low-resolution path

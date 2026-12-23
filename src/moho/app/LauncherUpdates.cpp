@@ -772,7 +772,7 @@ namespace
 
   std::filesystem::path GameFilesRoot()
   {
-    return moho::ONLINE_DataFolder() / "gamefiles";
+    return moho::ONLINE_CacheFolder() / "gamefiles";
   }
 
   /** The file list of `mod` at `version` ("latest" or a number) from FAF's API, with the player's sign-in. */

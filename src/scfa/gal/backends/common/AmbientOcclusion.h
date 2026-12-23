@@ -43,7 +43,7 @@ namespace scfa::gal
     case kAmbientOcclusionMedium:
       return {3, 5, true};
     case kAmbientOcclusionHigh:
-      return {3, 6, false};
+      return {3, 6, true}; // half resolution looks the same at 1:1 and saves most of the pass's time
     default:
       return {};
     }
@@ -66,6 +66,9 @@ namespace scfa::gal
     float radius = 1.5f;     ///< world units the horizon search reaches
     float intensity = 1.0f;  ///< 1 = the occlusion as computed; more darkens further
     float power = 1.6f;      ///< shapes the occlusion: more contrast in the creases, less on open ground
+    /// Added in our engine implementation: the depth part of a tap's distance counts (1 + this) times in its falloff,
+    /// so neighbours far in front or behind (needles, leaves) stop counting sooner.
+    float thinOccluders = 2.0f;
     int halfResolution = -1; ///< -1 the level's choice, 0 full, 1 half
     /// The blur's wide taps and the smoothing count while the surface bends by less than this inside their span: the
     /// change of the surface's slope (the tangent of its tilt to the view plane), measured as the second difference of
@@ -79,7 +82,14 @@ namespace scfa::gal
     /// texels, exact on a plane), instead of the texel it rounds to: a rounded tap leaves the slice plane and reads as
     /// geometry rising above the surface, which darkened open ground by up to 4 % depending on the view angle.
     bool interpolateTaps = true;
+    /// Added in our engine implementation: the last blur goes into the pass's own target
+    /// (`AmbientOcclusionPass::Result`) instead of darkening the colour, for a caller that applies it itself (to the
+    /// sky's share of the light only).
+    bool leaveResult = false;
   };
+
+  /// Added in our engine implementation: the stored occlusion is ao / this (the shader's AO_HEADROOM).
+  inline constexpr float kAmbientOcclusionHeadroom = 1.25f;
 
   /** The b0 block of the three programs (all float4, so every backend lays it out alike). */
   struct AmbientOcclusionConstants
@@ -153,7 +163,7 @@ namespace scfa::gal
     }
     constants.size[0] = scale;
     constants.size[1] = 1.0f / std::max(farDepth, 1.0f);
-    constants.size[2] = 0.0f;
+    constants.size[2] = std::max(params.thinOccluders, 0.0f);
     constants.size[3] = std::max(params.power, 0.1f);
     constants.shape[0] = std::max(params.planeTolerance, 1.0e-3f);
     constants.shape[1] = params.interpolateTaps ? 1.0f : 0.0f;
@@ -181,7 +191,7 @@ cbuffer AoConstants : register(b0)
     float4 uRect;    // back buffer pixels: x, y, width, height
     float4 uAoRect;  // occlusion pixels: first x, first y, last x, last y
     float4 uQuality; // radius, intensity, slices, steps
-    float4 uSize;    // scale, 1 / far depth, -, power
+    float4 uSize;    // scale, 1 / far depth, thin-occluder weight of the depth difference, power
     float4 uBlur;    // direction x, y, depth tolerance, 1 in the last pass (which adds the wide taps to the core ones)
     float4 uShape;   // plane tolerance (change of slope), 1 to interpolate the taps, smooth reach (world units), -
 };
@@ -345,8 +355,11 @@ float2 AoComputePS(AoVertex v) : SV_Target0
             float dist1 = max(length(delta1), 1.0e-5);
             float shc0 = dot(delta0 / dist0, V);
             float shc1 = dot(delta1 / dist1, V);
-            shc0 = lerp(low0, shc0, saturate(dist0 * falloffMul + falloffAdd));
-            shc1 = lerp(low1, shc1, saturate(dist1 * falloffMul + falloffAdd));
+            // The falloff counts the depth difference (1 + uSize.z) times: a tap far in front is thin, not a wall.
+            float reach0 = length(float3(delta0.xy, delta0.z * (1.0 + uSize.z)));
+            float reach1 = length(float3(delta1.xy, delta1.z * (1.0 + uSize.z)));
+            shc0 = lerp(low0, shc0, saturate(reach0 * falloffMul + falloffAdd));
+            shc1 = lerp(low1, shc1, saturate(reach1 * falloffMul + falloffAdd));
             horizonCos0 = max(horizonCos0, shc0);
             horizonCos1 = max(horizonCos1, shc1);
         }

@@ -23,6 +23,7 @@
 #include "moho/console/TConVarbool.h"
 #include "moho/lua/CScrLuaInitForm.h"
 #include "moho/app/UserWorkerPool.h"
+#include "moho/ui/TouchMouse.h"
 #include "moho/ui/UiBusy.h"
 #include "moho/ui/UiDisplayScale.h"
 #include "moho/ui/UiShapeFallback.h"
@@ -422,6 +423,10 @@ bool moho::CUIManager::SetNewLuaState(
     ReleaseFrameSharedPtrRange(mFrames.begin(), mFrames.end());
     mFrames.ResetStorageToInline();
   }
+
+  // No hover tip shows any more, if the old state could not say so as its controls went: a finger's rest in the new UI
+  // would click nothing for it (HeldTip::ReadsTip).
+  touch::mouse::TipShown(false, false, 0);
 
   // The old state's cursor is deleted;
   // the new state's `SetupUI` makes its own. Its weak link clears itself.

@@ -44,6 +44,7 @@ namespace moho
   float ren_ParticleLowResMinViewport = 5.0f;
   int ren_SoftParticles = 1;
   float ren_SoftParticleScale = 1.0f;
+  float ren_ParticleDiscard = -1.0f;
 
   namespace
   {
@@ -110,6 +111,22 @@ namespace moho
       "SCFA_SOFT_PARTICLE_SCALE overrides it).",
       &ren_SoftParticleScale
     );
+
+    TConVar<float> gTConVar_ren_ParticleDiscard(
+      "ren_ParticleDiscard",
+      "ADD, ALPHABLEND and PREMODALPHA particle texels fainter than this (0 to 1) are skipped instead of blended, "
+      "which saves the fill of a smoke quad's empty corners and rim. -1 (the default): just under 1/255 while "
+      "Soft Particles or Large Particle Quality has the effect patched anyway; above 0: always, patching "
+      "particle.fx by itself; 0: never. Direct3D 11, 12 and Vulkan.",
+      &ren_ParticleDiscard
+    );
+
+    // Added in our engine implementation: SoftParams.z from ren_ParticleDiscard; auto (-1) is just under 1/255,
+    // which only reaches a patched effect (the variable exists only there).
+    float DiscardStrength() noexcept
+    {
+      return ren_ParticleDiscard < 0.0f ? 0.0039f : std::min(ren_ParticleDiscard, 1.0f);
+    }
 
     // The soft edge of each ren_SoftParticles level (0 is off): a part of the particle's half size, up to a distance in
     // world units along the view axis.
@@ -410,7 +427,7 @@ namespace moho
       if (ParticleAdditionsDisabled() || noLowRes) {
         return false;
       }
-      return SoftDistance() > 0.0f || (Mode() > 0 && ViewportCanTakeLowRes());
+      return SoftDistance() > 0.0f || ren_ParticleDiscard > 0.0f || (Mode() > 0 && ViewportCanTakeLowRes());
     }
 
     // Called by every particle pass before it decides anything: with the low-resolution path on, remembers whether the
@@ -792,6 +809,11 @@ namespace moho
       return rebuilt;
     }
 
+    void BindFaintDiscard()
+    {
+      SetVector(GetVariables().soft, 0.0f, 0.0f, DiscardStrength(), 0.0f);
+    }
+
     bool Begin(
       const GeomCamera3& camera
     )
@@ -806,6 +828,9 @@ namespace moho
       const int mode = Mode();
       const float softDistance = SoftDistance();
       NoteViewport(mode); // before any early return: it is what decides whether the effect gets the patch at all
+      // Added in our engine implementation: every pass states the discard strength (soft edge off until
+      // EnsureSoftDepth), so a switch back to 0 takes effect even when the pass then returns early.
+      SetVector(GetVariables().soft, 0.0f, 0.0f, DiscardStrength(), 0.0f);
       if ((mode <= 0 && softDistance <= 0.0f) || ParticleAdditionsDisabled() || !ParticleLowResSupported()) {
         return false;
       }
@@ -919,7 +944,7 @@ namespace moho
       const int level = SoftLevel();
       // The part of the size scales with the distance (ren_SoftParticleScale).
       const float part = kSoftSizePart[level] * state.softDistance / kSoftDistance[level];
-      SetVector(GetVariables().soft, state.softDistance, part, 0.0f, 0.0f);
+      SetVector(GetVariables().soft, state.softDistance, part, DiscardStrength(), 0.0f);
       BindSceneDepth(state, true);
     }
 
@@ -1127,9 +1152,9 @@ namespace moho
       }
       state.active = false;
       if (state.softBound) {
-        SetVector(
-          GetVariables().soft, 0.0f, 0.0f, 0.0f, 0.0f
-        ); // the plain particle shaders for anything else that draws with the effect
+        // No soft edge for anything else that draws with the effect; the faint-texel discard stays, as
+        // BindFaintDiscard.
+        SetVector(GetVariables().soft, 0.0f, 0.0f, DiscardStrength(), 0.0f);
         state.softBound = false;
         BindSceneDepth(state, false);
       }

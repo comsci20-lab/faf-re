@@ -11,12 +11,14 @@
 
 namespace moho::touch
 {
-  // Whether fingers are the layer's at all, and how a game takes them: as the mouse the game was made for, or Griff.
+  // Whether fingers are the layer's at all, and how a game takes them: as the mouse the game was made for, or Griff,
+  // or Griff with what is still being tried out in it (docs/TOUCH_CONTROLS.md "Griff Enhanced").
   enum class Scheme
   {
     kOff,
     kMouse,
     kGriff,
+    kGriffEnhanced,
   };
 
   // The scheme from now on: a gesture under way ends, and with kOff fingers are SDL's mouse, as on a desktop. Griff

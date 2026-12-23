@@ -20,6 +20,7 @@
 #include "scfa/core/diagnostics/ProbeWatch.h"
 #include "scfa/core/utils/BackgroundLogFile.h"
 #include "scfa/core/utils/Global.h"
+#include "platform/CommandLineQuote.h"
 #include "platform/posix/Backtrace.h"
 #include "platform/posix/SystemPosix.h"
 
@@ -33,6 +34,7 @@
 #include <cstring>
 #include <ctime>
 #include <exception>
+#include <string_view>
 
 #include <csignal>
 #include <print>
@@ -533,14 +535,25 @@ namespace scfa::diag
       char args[kPathBytes]{};
       const std::size_t got = std::fread(args, 1, sizeof(args) - 1, cmdline);
       std::fclose(cmdline);
-      for (std::size_t i = 0; i + 1 < got; ++i) {
-        if (args[i] == '\0') {
-          args[i] = ' ';
+      // One line, each argument quoted as GetCommandLine quotes it, so a path with a space stays one word.
+      char line[kPathBytes]{};
+      std::size_t out = 0;
+      const auto put = [&line, &out](const char c) {
+        if (out + 1 < sizeof(line)) {
+          line[out++] = c;
         }
+      };
+      for (std::size_t at = 0; at < got;) {
+        const std::size_t length = ::strnlen(args + at, got - at);
+        if (at != 0) {
+          put(' ');
+        }
+        platform::AppendQuotedArgument(std::string_view(args + at, length), put);
+        at += length + 1;
       }
       // Secret option values (tokens, the launcher's nonce) show as [redact]: players share these reports.
       (void)std::fputs("cmdline   : ", sink);
-      WriteRedactedCommandLine(sink, static_cast<const char*>(args));
+      WriteRedactedCommandLine(sink, std::string_view(line, out));
       (void)std::fputc('\n', sink);
     }
     utsname system{};

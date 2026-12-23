@@ -2,6 +2,8 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "netlink/GameCounters.h"
 
+#include <algorithm>
+
 namespace scfa::netlink
 {
   namespace
@@ -32,7 +34,8 @@ namespace scfa::netlink
 
   void GameCounters::OnSent(
     const unsigned char* d,
-    const std::size_t n
+    const std::size_t n,
+    const std::int64_t nowUs
   )
   {
     ++sent;
@@ -53,6 +56,9 @@ namespace scfa::netlink
     if (newSerial) {
       mHaveSentSerial = true;
       mTopSentSerial = serial;
+      if (nowUs >= 0) {
+        mSentAt[serial & 0x7Fu] = {serial, true, nowUs};
+      }
     }
     if (d[0] != kPacketData) {
       return;
@@ -68,12 +74,21 @@ namespace scfa::netlink
 
   void GameCounters::OnReceived(
     const unsigned char* d,
-    const std::size_t n
+    const std::size_t n,
+    const std::int64_t nowUs
   )
   {
     ++received;
     if (n < kHeaderSize || d[0] >= kPacketTypes) {
       return;
+    }
+    if (const std::uint16_t answers = U16(d + 7); nowUs >= 0 && answers != 0) {
+      SSentAt& at = mSentAt[answers & 0x7Fu];
+      if (at.waiting && at.serial == answers && nowUs >= at.atUs) {
+        at.waiting = false;
+        mRoundTrips[mRoundTripCount % mRoundTrips.size()] = static_cast<double>(nowUs - at.atUs) / 1000.0;
+        ++mRoundTripCount;
+      }
     }
     const std::uint16_t serial = U16(d + 5);
     if (!mHaveSerial) {
@@ -105,6 +120,17 @@ namespace scfa::netlink
     if (lost > 0) {
       --lost; // counted missing when a newer one came first
     }
+  }
+
+  double GameCounters::RoundTripMs() const
+  {
+    if (mRoundTripCount == 0) {
+      return -1.0;
+    }
+    std::array<double, 9> sorted = mRoundTrips;
+    const std::size_t count = std::min(mRoundTripCount, sorted.size());
+    std::sort(sorted.begin(), sorted.begin() + static_cast<std::ptrdiff_t>(count));
+    return sorted[count / 2];
   }
 
   double GameCounters::LossPercent() const

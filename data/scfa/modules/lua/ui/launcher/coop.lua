@@ -222,6 +222,8 @@ function FetchMap(view, mission, after)
             end
         end
         if not failure then
+            -- Among the player's maps, not in the app's cache (no forGame): they picked the mission, and it can be
+            -- played again without a network.
             local install, err = FafLibrary_InstallMap({ url = url, name = mission.folder })
             local state = install and Wait(install, true)
             if not install or not state or state.state ~= 'done' then
@@ -255,6 +257,24 @@ function FetchMap(view, mission, after)
             view:HostNow(mission)
         end
     end)
+end
+
+--- Stands Play alone and Host side by side at the bottom of `detail`, whose bottom edge Host is on already: each as wide
+--- as its label asks, the rest shared evenly. Labels too long for that on a small screen, as the Russian ones, put Play
+--- alone over Host, both the whole width.
+function PlaceActions(detail, alone, host)
+    local function Content(button) return button.icon.Width() + Scale(8) + button.text.Width() end
+    local function Spare() return detail.Width() - Scale(48) - Content(alone) - Content(host) end
+    local function SideBySide() return Spare() >= Scale(32) end -- 8 units beside each label
+    local function Left() return detail.Left() + Scale(20) end
+    local function Right() return detail.Right() - Scale(20) end
+    alone.Left:Set(Left)
+    alone.Right:Set(function()
+        return SideBySide() and Left() + Content(alone) + math.floor(Spare() / 2) or Right()
+    end)
+    alone.Top:Set(function() return SideBySide() and host.Top() or host.Top() - Scale(8) - alone.Height() end)
+    host.Left:Set(function() return SideBySide() and alone.Right() + Scale(8) or Left() end)
+    host.Right:Set(Right)
 end
 
 function Build(launcher, page)
@@ -434,7 +454,7 @@ function Build(launcher, page)
     end
     -- The picture is square (FAF's mission thumbnails are): smaller on a short screen. In a low window the name, the
     -- facts and Host stand beside it, the story and the completions under it.
-    view.picture = Theme.Panel(detail, 'ff08121a', C.line)
+    view.picture = Theme.Panel(detail, C.field, C.line)
     view.picture.Width:Set(low and Scale(82) or function() return math.min(Scale(170), math.floor(detail.Height() * 0.22)) end)
     view.picture.Height:Set(view.picture.Width)
     view.picture.Left:Set(function()
@@ -463,8 +483,6 @@ function Build(launcher, page)
     -- Added in our engine implementation: the mission alone and offline (Launcher:PlayCoopAlone), beside Host.
     view.aloneButton = Theme.Button(detail, T('Play alone'), function() view:PlayAlone() end, 'secondary',
         { icon = 'play', height = low and 36 or 40 })
-    view.aloneButton.Top:Set(view.hostButton.Top)
-    view.aloneButton.Bottom:Set(view.hostButton.Bottom)
     view.aloneButton.Width:Set(function() return view.aloneButton.Right() - view.aloneButton.Left() end)
     if low then
         for _, control in { view.name, view.facts, view.hostButton } do
@@ -475,6 +493,7 @@ function Build(launcher, page)
         view.hostButton.Bottom:Set(view.picture.Bottom)
         view.aloneButton.Left:Set(view.hostButton.Left)
         view.aloneButton.Right:Set(view.hostButton.Right)
+        view.aloneButton.Top:Set(view.hostButton.Top)
         Theme.SetVisible(view.aloneButton, false) -- a low window keeps Host alone
         view.story.Top:Set(function() return view.picture.Bottom() + Scale(8) end)
     else
@@ -482,14 +501,8 @@ function Build(launcher, page)
         view.name.Top:Set(function() return view.picture.Bottom() + Scale(14) end)
         Inside(view.facts)
         view.story.Top:Set(function() return view.facts.Bottom() + Scale(10) end)
-        Inside(view.hostButton)
         LayoutHelpers.AtBottomIn(view.hostButton, detail, 18)
-        -- Host on the right two thirds, Play alone on the left third.
-        view.aloneButton.Left:Set(function() return detail.Left() + Scale(20) end)
-        view.aloneButton.Right:Set(function()
-            return view.aloneButton.Left() + math.floor((detail.Width() - Scale(40)) / 3)
-        end)
-        view.hostButton.Left:Set(function() return view.aloneButton.Right() + Scale(8) end)
+        PlaceActions(detail, view.aloneButton, view.hostButton)
     end
     -- How the mission is played, over Host: the faction FAF's lobby starts you as (its LastFaction pref, which the
     -- lobby reads), each in its own faction's light; the difficulty (the co-op lobby's Difficulty option, keys 1 to
@@ -510,7 +523,7 @@ function Build(launcher, page)
     Inside(view.play)
     view.play.Width:Set(function() return view.play.Right() - view.play.Left() end)
     view.play.Height:Set(Scale(182))
-    view.play.Bottom:Set(function() return view.hostButton.Top() - Scale(14) end)
+    view.play.Bottom:Set(function() return view.aloneButton.Top() - Scale(14) end)
     view.play.Top:Set(function() return view.play.Bottom() - view.play.Height() end)
     local factionCaption = Theme.Caption(view.play, T('Your faction'), C.accent)
     factionCaption.Left:Set(view.play.Left)
@@ -558,8 +571,7 @@ function Build(launcher, page)
             button.icon = Bitmap(button, icon)
             button.icon:DisableHitTest()
             LayoutHelpers.SetDimensions(button.icon, 20, 20)
-            LayoutHelpers.AtVerticalCenterIn(button.icon, button)
-            button.icon.Right:Set(function() return button.text.Left() - Scale(6) end)
+            Theme.CenterPair(button, button.icon, button.text, 6)
         end
         table.insert(view.factionButtons, button)
     end

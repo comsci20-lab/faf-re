@@ -1,22 +1,21 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// net_FastRetransmit (issue #237): how long a lost DATA packet keeps the
-// receiver waiting, with the switch off and on.
+// net_FastRetransmit (issue #237) and net_DuplicateGapMs (issue #529): which of the connection's own actions repairs a
+// lost DATA packet, and in which order they come.
 //
-// Two real CNetUDPConnectors in this process, joined by peer transports (NetPeerTransport.h)
-// that drop the first send of one DATA packet and pass everything else, the resend of that
-// packet included. One side sends a stream of messages; the other records when each arrives.
+// Two real CNetUDPConnectors in this process, joined by peer transports (NetPeerTransport.h) that lose the first send
+// of one DATA packet and watch every datagram: each DATA packet's first send, its copies (the first send's serial
+// again) and its resends (a new serial). The checks are about which of these came and in which order, never about how
+// long a run took against another run, so threads that run late make no check fail (issue #823). A timer may be late,
+// but not early.
 //
-//   1. A fast sender (a message every 5 ms): with the switch on, the peer's
-//      early mask shows 3 later packets soon after the loss, so the packet goes
-//      out again before the 100 ms resend timer (net_MinResendDelay). Measured
-//      on 2026-11-01, three runs each: resent 109-124 ms after the loss with
-//      the switch off, 47-93 ms with it on; median wait 126.5 / 78.6 ms.
-//   2. The game's rate (a message every 66 ms, about 15 DATA packets a second
-//      as measured in game): 3 later packets take about 200 ms, so only the
-//      switch's resend timer, which follows the round trip, can come first.
-//      In games at 50 ms round trip and 2 % loss a lost packet came back in a
-//      median of 100.2 ms with the switch off and 66.5-68.7 ms with it on.
+//   1. net_FastRetransmit resends a packet by the peer's mask (3 later packets received) or by its own timer, a
+//      round trip after the send. Each is checked alone, with copies off and the ordinary resend timer an hour away:
+//      for the mask the sender measures no round trip (the link clears what answers its packets), which its timer
+//      needs; for the timer the link holds the later packets back until the resend, which the mask needs.
+//   2. With copies every DATA packet gets one, and the lost packet's copy repairs it. The link loses the peer's
+//      acknowledgements while a copy is still due, so none can come first; copies answer nothing.
+//   3. Copies only after a resend (the default gate): none before the first resend, one for every packet after it.
 //
 // Build: cmake --build --preset clang-x64-release --target scfa_fast_retransmit_tests
 // Run:   build\clang-x64-release\tests\scfa_fast_retransmit_tests.exe   (exit code = failures)
@@ -32,6 +31,7 @@
 #include "moho/net/NetConVars.h"
 #include "moho/net/NetPeerTransport.h"
 #include "moho/net/NetTransportEnums.h"
+#include "moho/net/SNetPacket.h"
 
 #include <algorithm>
 #include <gtest/gtest.h>
@@ -41,6 +41,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <print>
@@ -64,13 +65,28 @@ namespace
   }
 
   constexpr unsigned kMessageType = 100;
-  constexpr std::size_t kSequenceOffset = 9; // SNetPacketHeader::mSequenceNumber
   constexpr int kArmAt = 20;
+  constexpr int kHourMs = 3'600'000;
+
+  // SNetPacketHeader's fields, as the link reads them from a datagram.
+  constexpr std::size_t kSerialOffset = 5;
+  constexpr std::size_t kInResponseToOffset = 7;
+  constexpr std::size_t kSequenceOffset = 9;
+  constexpr std::size_t kPayloadLengthOffset = 13;
+
+  std::uint16_t Read16(
+    const unsigned char* bytes,
+    const std::size_t offset
+  )
+  {
+    std::uint16_t value = 0;
+    std::memcpy(&value, bytes + offset, sizeof(value));
+    return value;
+  }
 
   struct Arrivals final : IMessageReceiver
   {
     std::vector<int> order;
-    std::vector<Clock::time_point> at;
 
     void ReceiveMessage(
       CMessage* message,
@@ -82,25 +98,70 @@ namespace
         std::memcpy(&index, &message->mBuff[3], sizeof(index));
       }
       order.push_back(index);
-      at.push_back(Clock::now());
     }
   };
 
-  // Passes every datagram to the other connector, except the first send of
-  // the first new DATA packet once `armed` is set (a sequence higher than any
-  // sent before, so never a resend).
-  struct LossyPipe final : INetPeerTransport
+  enum class ERepair
   {
+    None,
+    Copy,
+    Resend,
+  };
+
+  // What the link saw of one DATA sequence that A sent.
+  struct SSent
+  {
+    std::vector<std::uint16_t> serials; // the first send's, then each resend's
+    bool copyDue = false;               // the connection queues a copy of this one
+    int copies = 0;
+    int resends = 0;
+  };
+
+  // Both ways of the link between A and B, and what it saw. Its lock is taken inside the connectors' sends, so a
+  // thread holding it calls nothing that takes a connector's lock but the sender's own (A's GetPing on A's thread).
+  struct Link
+  {
+    std::mutex mutex;
+    INetConnection* from = nullptr; // A's connection, for its ping as the link sees a send
+
+    // What the run asks of the link.
+    bool copies = false;                // net_DuplicateGapMs is on
+    bool copiesAfterResendOnly = false; // and the default gate holds them until a resend
+    bool clearAnswers = false;          // B's datagrams reach A with mInResponseTo 0: A measures no round trip
+    bool holdLater = false;             // A's later DATA packets wait until the lost one is sent again
+    bool dropAcksWhileCopyDue = false;  // B's datagrams are lost while a copy of A's is due
+
+    // What it saw.
+    bool armed = false;
+    int lostSequence = -1;
+    Clock::time_point lostAt{};
+    float pingAtLoss = -1.0f;
+    bool lostCopyDue = false; // a resend before the loss opened the gate for its copy
+    ERepair repairedBy = ERepair::None;
+    Clock::time_point repairedAt{};
+    float pingAtRepair = -1.0f;
+    bool resendSeen = false;
+    std::map<std::uint16_t, SSent> sent;
+    std::vector<std::vector<unsigned char>> held;
+    int copiesAnswering = 0;    // copies whose mInResponseTo isn't 0
+    int answeringDatagrams = 0; // datagrams either way whose mInResponseTo isn't 0, as delivered
+    int acksLost = 0;
+
+    bool CopyDue() const
+    {
+      return std::ranges::any_of(sent, [](const auto& entry) {
+        return entry.second.copyDue && entry.second.copies == 0;
+      });
+    }
+  };
+
+  // A to B: loses the first send of the first new DATA packet once the link is armed, and records every DATA send.
+  struct ToB final : INetPeerTransport
+  {
+    std::shared_ptr<Link> link;
     CNetUDPConnector* to = nullptr;
     std::uint32_t fromAddr = 0;
     std::uint16_t fromPort = 0;
-    std::atomic<bool> armed{false};
-    std::atomic<int> dropSequence{-1};
-    std::atomic<int> dropped{0};
-    std::atomic<int> resent{0};
-    int highest = -1; // highest DATA sequence passed so far (the connector's thread only)
-    Clock::time_point lostAt{};
-    Clock::time_point resentAt{}; // its first resend
 
     void SendDatagram(
       const void* data,
@@ -108,25 +169,91 @@ namespace
     ) override
     {
       const auto* bytes = static_cast<const unsigned char*>(data);
-      if (size > kSequenceOffset + 1 && bytes[0] == PT_Data && armed.load()) {
-        std::uint16_t sequence = 0;
-        std::memcpy(&sequence, bytes + kSequenceOffset, sizeof(sequence));
-        if (dropSequence.load() < 0 && static_cast<int>(sequence) > highest) {
-          dropSequence = sequence;
-          dropped = 1;
-          lostAt = Clock::now();
-          return; // lost on the way
+      bool pass = true;
+      std::vector<std::vector<unsigned char>> release;
+      if (size >= kNetPacketHeaderSize) {
+        Link& l = *link;
+        std::lock_guard lock(l.mutex);
+        const std::uint16_t inResponseTo = Read16(bytes, kInResponseToOffset);
+        if (bytes[0] == PT_Data) {
+          const std::uint16_t sequence = Read16(bytes, kSequenceOffset);
+          const std::uint16_t serial = Read16(bytes, kSerialOffset);
+          const auto [it, first] = l.sent.try_emplace(sequence);
+          SSent& s = it->second;
+          const bool again = std::ranges::find(s.serials, serial) != s.serials.end();
+          if (first) {
+            s.serials.push_back(serial);
+            s.copyDue =
+              l.copies && Read16(bytes, kPayloadLengthOffset) != 0 && (!l.copiesAfterResendOnly || l.resendSeen);
+            if (l.armed && l.lostSequence < 0) {
+              l.lostSequence = sequence;
+              l.lostAt = Clock::now();
+              l.pingAtLoss = l.from != nullptr ? l.from->GetPing() : -1.0f;
+              l.lostCopyDue = s.copyDue;
+              pass = false; // lost on the way
+            }
+          } else if (again) {
+            ++s.copies;
+            l.copiesAnswering += inResponseTo != 0 ? 1 : 0;
+          } else {
+            s.serials.push_back(serial);
+            ++s.resends;
+            l.resendSeen = true;
+          }
+          if (pass && !first && static_cast<int>(sequence) == l.lostSequence && l.repairedBy == ERepair::None) {
+            l.repairedBy = again ? ERepair::Copy : ERepair::Resend;
+            l.repairedAt = Clock::now();
+            l.pingAtRepair = l.from != nullptr ? l.from->GetPing() : -1.0f;
+            release.swap(l.held);
+          } else if (pass && l.holdLater && l.lostSequence >= 0 && l.repairedBy == ERepair::None) {
+            l.held.emplace_back(bytes, bytes + size);
+            pass = false;
+          }
         }
-        if (sequence == dropSequence.load() && resent.fetch_add(1) == 0) {
-          resentAt = Clock::now();
+        // Only what reaches B can be answered with a ping sample.
+        l.answeringDatagrams += pass && inResponseTo != 0 ? 1 : 0;
+        for (const std::vector<unsigned char>& h : release) {
+          l.answeringDatagrams += Read16(h.data(), kInResponseToOffset) != 0 ? 1 : 0;
         }
       }
-      if (size > kSequenceOffset + 1 && bytes[0] == PT_Data) {
-        std::uint16_t sequence = 0;
-        std::memcpy(&sequence, bytes + kSequenceOffset, sizeof(sequence));
-        highest = std::max(highest, static_cast<int>(sequence));
+      if (pass) {
+        NET_DeliverFromPeerTransport(to, fromAddr, fromPort, data, size);
       }
-      NET_DeliverFromPeerTransport(to, fromAddr, fromPort, data, size);
+      for (const std::vector<unsigned char>& h : release) {
+        NET_DeliverFromPeerTransport(to, fromAddr, fromPort, h.data(), h.size());
+      }
+    }
+  };
+
+  // B to A: passes B's datagrams, with mInResponseTo cleared or lost while a copy is due if the run asks.
+  struct ToA final : INetPeerTransport
+  {
+    std::shared_ptr<Link> link;
+    CNetUDPConnector* to = nullptr;
+    std::uint32_t fromAddr = 0;
+    std::uint16_t fromPort = 0;
+
+    void SendDatagram(
+      const void* data,
+      const std::size_t size
+    ) override
+    {
+      std::vector<unsigned char> bytes(
+        static_cast<const unsigned char*>(data), static_cast<const unsigned char*>(data) + size
+      );
+      if (bytes.size() >= kNetPacketHeaderSize) {
+        Link& l = *link;
+        std::lock_guard lock(l.mutex);
+        if (l.dropAcksWhileCopyDue && l.CopyDue()) {
+          ++l.acksLost;
+          return;
+        }
+        if (l.clearAnswers) {
+          std::memset(bytes.data() + kInResponseToOffset, 0, sizeof(std::uint16_t));
+        }
+        l.answeringDatagrams += Read16(bytes.data(), kInResponseToOffset) != 0 ? 1 : 0;
+      }
+      NET_DeliverFromPeerTransport(to, fromAddr, fromPort, bytes.data(), bytes.size());
     }
   };
 
@@ -194,26 +321,50 @@ namespace
     c->Write(m);
   }
 
+  struct RunSetup
+  {
+    int intervalMs = 66;
+    int count = 40;
+    bool fast = false;
+    int duplicateGapMs = 0;
+    int duplicateLossySeconds = 0;
+    bool ordinaryTimerOff = true; // net_MinResendDelay an hour: no resend but the ones under test
+    bool clearAnswers = false;
+    bool holdLater = false;
+    bool dropAcksWhileCopyDue = false;
+    int afterRepair = 0; // messages still written after the lost packet is sent again
+  };
+
   struct Result
   {
     bool inOrder = false;
-    bool dropped = false;
+    bool lost = false;
+    bool lostCopyDue = false;
+    ERepair repairedBy = ERepair::None;
+    double repairAfterMs = -1.0; // from the loss to the lost packet's next send
+    float pingAtLoss = -1.0f;    // A's ping as the lost packet left, and as it went again
+    float pingAtRepair = -1.0f;
+    int dataPackets = 0;
+    int copiesDue = 0;     // packets the connection had to copy
+    int copiesMissing = 0; // of those, packets without a copy
+    int copiesNotDue = 0;  // copies of packets the gate held
     int resends = 0;
-    double resendAfterMs = -1; // from the loss to the sender's first resend of that packet
-    double longestWaitMs = 0;
-    float pingAB = 0.0f; // each side's ping of the other at the end
-    float pingBA = 0.0f;
+    int copiesAnswering = 0;
+    int answeringDatagrams = 0;
+    int acksLost = 0;
     std::int64_t pingSamples = 0; // ping samples both sides took during the run
   };
 
   // A sends `count` messages to B, one every `intervalMs`; the first new packet after message kArmAt is lost once.
   Result RunRetransmit(
-    const int intervalMs,
-    const int count,
-    const bool fast
+    const RunSetup& setup
   )
   {
-    net_FastRetransmit = fast ? 1 : 0;
+    // Before the connectors exist: their threads read these.
+    net_FastRetransmit = setup.fast ? 1 : 0;
+    net_DuplicateGapMs = setup.duplicateGapMs;
+    net_DuplicateLossySeconds = setup.duplicateLossySeconds;
+    net_MinResendDelay = setup.ordinaryTimerOff ? kHourMs : 100;
     Result r;
     const std::int64_t samplesBefore = gNetTraffic.pingSamples.load();
     auto* a = static_cast<CNetUDPConnector*>(NET_MakeUDPConnector(0, {}));
@@ -223,11 +374,19 @@ namespace
     }
     constexpr std::uint32_t kAddrA = 0xC6336401; // 198.51.100.1
     constexpr std::uint32_t kAddrB = 0xC6336402; // 198.51.100.2
-    auto toB = std::make_shared<LossyPipe>();
+    auto link = std::make_shared<Link>();
+    link->copies = setup.duplicateGapMs > 0;
+    link->copiesAfterResendOnly = setup.duplicateLossySeconds > 0;
+    link->clearAnswers = setup.clearAnswers;
+    link->holdLater = setup.holdLater;
+    link->dropAcksWhileCopyDue = setup.dropAcksWhileCopyDue;
+    auto toB = std::make_shared<ToB>();
+    toB->link = link;
     toB->to = b;
     toB->fromAddr = kAddrA;
     toB->fromPort = 1;
-    auto toA = std::make_shared<LossyPipe>();
+    auto toA = std::make_shared<ToA>();
+    toA->link = link;
     toA->to = a;
     toA->fromAddr = kAddrB;
     toA->fromPort = 2;
@@ -236,20 +395,35 @@ namespace
 
     INetConnection* ab = a->Connect(kAddrB, 2);
     INetConnection* ba = b->Accept(kAddrA, 1);
+    {
+      std::lock_guard lock(link->mutex);
+      link->from = ab;
+    }
     Arrivals atB;
     ba->PushReceiver(kMessageType, kMessageType + 1, &atB);
 
-    std::vector<Clock::time_point> sentAt(static_cast<std::size_t>(count));
     const Clock::time_point start = Clock::now();
+    const auto deadline =
+      start + std::chrono::milliseconds(setup.intervalMs * (setup.count + setup.afterRepair) + 10'000);
     int next = 0;
-    const auto deadline = start + std::chrono::milliseconds(intervalMs * count + 5000);
-    while (static_cast<int>(atB.order.size()) < count && Clock::now() < deadline) {
-      const Clock::time_point now = Clock::now();
-      while (next < count && now >= start + std::chrono::milliseconds(intervalMs * next)) {
+    int afterRepair = 0;
+    auto repaired = [&] {
+      std::lock_guard lock(link->mutex);
+      return link->repairedBy != ERepair::None;
+    };
+    while (Clock::now() < deadline) {
+      const bool wantMore = next < setup.count || (repaired() && afterRepair < setup.afterRepair);
+      if (!wantMore && static_cast<int>(atB.order.size()) >= next && (setup.afterRepair == 0 || repaired())) {
+        break;
+      }
+      if (wantMore && Clock::now() >= start + std::chrono::milliseconds(setup.intervalMs * next)) {
         if (next == kArmAt) {
-          toB->armed = true; // the next DATA packet a sends is lost once
+          std::lock_guard lock(link->mutex);
+          link->armed = true; // the next DATA packet a sends is lost once
         }
-        sentAt[static_cast<std::size_t>(next)] = Clock::now();
+        if (next >= setup.count) {
+          ++afterRepair;
+        }
         Write(ab, next++);
         a->Push();
       }
@@ -260,32 +434,73 @@ namespace
       std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
 
-    r.inOrder = static_cast<int>(atB.order.size()) == count;
-    for (int i = 0; r.inOrder && i < count; ++i) {
-      r.inOrder = atB.order[static_cast<std::size_t>(i)] == i;
-    }
-    if (r.inOrder) {
-      for (int i = kArmAt; i < count; ++i) {
-        const double ms = std::chrono::duration<double, std::milli>(
-                            atB.at[static_cast<std::size_t>(i)] - sentAt[static_cast<std::size_t>(i)]
-        )
-                            .count();
-        r.longestWaitMs = std::max(r.longestWaitMs, ms);
+    // The last packets' copies are due after B has their messages: wait for them, not for a time.
+    while (Clock::now() < deadline) {
+      {
+        std::lock_guard lock(link->mutex);
+        if (!link->CopyDue()) {
+          break;
+        }
       }
-    }
-    r.dropped = toB->dropped.load() == 1;
-    r.resends = toB->resent.load();
-    r.pingAB = ab->GetPing();
-    r.pingBA = ba->GetPing();
-    r.pingSamples = gNetTraffic.pingSamples.load() - samplesBefore;
-    if (r.resends > 0) {
-      r.resendAfterMs = std::chrono::duration<double, std::milli>(toB->resentAt - toB->lostAt).count();
+      a->Pull();
+      b->Pull();
+      a->Push();
+      b->Push();
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
 
+    r.inOrder = static_cast<int>(atB.order.size()) == next && next >= setup.count;
+    for (int i = 0; r.inOrder && i < next; ++i) {
+      r.inOrder = atB.order[static_cast<std::size_t>(i)] == i;
+    }
+    {
+      std::lock_guard lock(link->mutex);
+      r.lost = link->lostSequence >= 0;
+      r.lostCopyDue = link->lostCopyDue;
+      r.repairedBy = link->repairedBy;
+      if (link->repairedBy != ERepair::None) {
+        r.repairAfterMs = std::chrono::duration<double, std::milli>(link->repairedAt - link->lostAt).count();
+      }
+      r.pingAtLoss = link->pingAtLoss;
+      r.pingAtRepair = link->pingAtRepair;
+      for (const auto& [sequence, s] : link->sent) {
+        ++r.dataPackets;
+        r.resends += s.resends;
+        if (s.copyDue) {
+          ++r.copiesDue;
+          r.copiesMissing += s.copies == 0 ? 1 : 0;
+        } else {
+          r.copiesNotDue += s.copies;
+        }
+      }
+      r.copiesAnswering = link->copiesAnswering;
+      r.answeringDatagrams = link->answeringDatagrams;
+      r.acksLost = link->acksLost;
+    }
+    r.pingSamples = gNetTraffic.pingSamples.load() - samplesBefore;
+
     ba->RemoveReceiver(kMessageType, kMessageType + 1, &atB);
+    {
+      // The ends of both streams pass: B's end isn't lost waiting for A's last copy, with the ordinary timer an hour
+      // away.
+      std::lock_guard lock(link->mutex);
+      link->dropAcksWhileCopyDue = false;
+      link->holdLater = false;
+    }
     // Both gone before the next run, whose connectors may take their memory, which these pipes deliver to.
     Check(net_test::EndConnected(a, ab, b, ba), "both connectors gone before the next run");
+    net_FastRetransmit = 0;
+    net_DuplicateGapMs = 0;
+    net_DuplicateLossySeconds = 10;
+    net_MinResendDelay = 100;
     return r;
+  }
+
+  const char* RepairName(
+    const ERepair repair
+  )
+  {
+    return repair == ERepair::Copy ? "its copy" : repair == ERepair::Resend ? "a resend" : "nothing";
   }
 
   void Report(
@@ -294,124 +509,120 @@ namespace
   )
   {
     std::println(
-      "  {}: lost packet dropped {}, sent again {} time(s), first resend {:.1f} ms after the loss, longest wait {:.1f} "
-      "ms",
+      "  {}: lost {}, sent again by {} {:.1f} ms after the loss (A's ping {:.1f} then {:.1f} ms); {} DATA packets, {} "
+      "resends, copies due {} (missing {}), copies not due {}, B's datagrams lost {}",
       label,
-      r.dropped ? "yes" : "no",
+      r.lost ? "yes" : "no",
+      RepairName(r.repairedBy),
+      r.repairAfterMs,
+      r.pingAtLoss,
+      r.pingAtRepair,
+      r.dataPackets,
       r.resends,
-      r.resendAfterMs,
-      r.longestWaitMs
+      r.copiesDue,
+      r.copiesMissing,
+      r.copiesNotDue,
+      r.acksLost
     );
-    Check(r.dropped && r.inOrder, "every message arrived once and in order after the loss");
+    Check(r.lost && r.inOrder, "every message arrived once and in order after the loss");
   }
 } // namespace
 
+// The peer's mask alone: A measures no round trip, so its own timer can't run, and the ordinary one is an hour away.
+// The lost packet is sent again once B reports 3 later packets, which only net_FastRetransmit does; a fast sender (a
+// message every 5 ms) gives B those packets soon.
 TEST(
   Existing_FastRetransmit,
-  FastSender
+  ThePeersMaskResendsTheLostPacket
 )
 {
   ASSERT_TRUE(NET_Init()) << "NET_Init failed";
-  net_DuplicateGapMs = 0; // copies (default 20) would count as the lost packet's resend
-  auto median = [](const int intervalMs, const int count, const bool fast, const char* label) {
-    double resends[3];
-    for (double& w : resends) {
-      const Result r = RunRetransmit(intervalMs, count, fast);
-      Report(label, r);
-      w = r.resendAfterMs;
-    }
-    std::sort(resends, resends + 3);
-    std::println("  {}: median first resend {:.1f} ms after the loss", label, resends[1]);
-    return resends[1];
-  };
-
-  const double fastOff = median(5, 80, false, "message every 5 ms, net_FastRetransmit 0");
-  const double fastOn = median(5, 80, true, "message every 5 ms, net_FastRetransmit 1");
-  Check(fastOff >= 90, "switch off: the lost packet is resent by the timer (100 ms)");
-  Check(fastOn >= 0 && fastOn + 20 <= fastOff, "switch on: it is resent at least 20 ms sooner");
-  net_FastRetransmit = 0;
+  RunSetup setup;
+  setup.intervalMs = 5;
+  setup.count = 80;
+  setup.fast = true;
+  setup.clearAnswers = true;
+  const Result r = RunRetransmit(setup);
+  Report("by the mask (message every 5 ms)", r);
+  Check(r.repairedBy == ERepair::Resend, "the lost packet was resent");
+  Check(r.pingAtLoss == 0.0f && r.pingAtRepair == 0.0f, "A had no round trip: its own timer couldn't resend it");
+  Check(r.repairAfterMs + 1.0 >= 5.0, "not before the 5 ms the mask waits after a send");
 }
 
+// The switch's timer alone: the link holds every later DATA packet back until the lost one goes again, so B can report
+// none of them, and the ordinary timer is an hour away. At the game's rate (a message every 66 ms) the timer resends
+// it a round trip after the send (net_FastResendPings of them, at least 10 ms), not earlier.
 TEST(
   Existing_FastRetransmit,
-  GameRate
+  TheRoundTripTimerResendsTheLostPacket
 )
 {
   ASSERT_TRUE(NET_Init()) << "NET_Init failed";
-  net_DuplicateGapMs = 0; // copies (default 20) would count as the lost packet's resend
-  auto median = [](const int intervalMs, const int count, const bool fast, const char* label) {
-    double resends[3];
-    for (double& w : resends) {
-      const Result r = RunRetransmit(intervalMs, count, fast);
-      Report(label, r);
-      w = r.resendAfterMs;
-    }
-    std::sort(resends, resends + 3);
-    std::println("  {}: median first resend {:.1f} ms after the loss", label, resends[1]);
-    return resends[1];
-  };
-
-  const double gameOff = median(66, 40, false, "message every 66 ms, net_FastRetransmit 0");
-  const double gameOn = median(66, 40, true, "message every 66 ms, net_FastRetransmit 1");
-  Check(gameOff >= 90, "game rate, switch off: resent by the timer (100 ms)");
-  Check(gameOn >= 0 && gameOn + 20 <= gameOff, "game rate, switch on: resent at least 20 ms sooner");
-  net_FastRetransmit = 0;
+  RunSetup setup;
+  setup.fast = true;
+  setup.holdLater = true;
+  const Result r = RunRetransmit(setup);
+  Report("by the timer (message every 66 ms)", r);
+  Check(r.repairedBy == ERepair::Resend, "the lost packet was resent");
+  Check(r.pingAtLoss > 0.0f, "A had measured a round trip before the loss");
+  const double dueMs = std::max(static_cast<double>(r.pingAtLoss) * net_FastResendPings, 10.0);
+  std::println("  due {:.1f} ms after the loss", dueMs);
+  Check(r.repairAfterMs + 1.0 >= dueMs, "not before its round trip timer");
 }
 
-// Issue #529 (net_DuplicateGapMs): at the game's rate, the lost packet's copy 20 ms after its first send repairs the
-// loss before any resend timer; every message still arrives once and in order (the copy of a packet that did arrive
-// is dropped as a repeat), and the copies answer nothing: they add no ping samples and leave A's ping as it was. B's
-// ping is not compared: B sends little but acknowledgements, so it takes a few samples, each timed to A's next DATA
-// packet, which leaves at once or about 24 ms later (0.1 or 24 ms, by the run's phase alone). Then the default gate:
-// no copy before the connection has resent something, copies after it.
+// Issue #529 (net_DuplicateGapMs, always on): every DATA packet gets a copy, and the lost packet's copy repairs the
+// loss. B's acknowledgements are lost while a copy is due, so none comes first however late A's thread runs, and the
+// ordinary timer is an hour away. A copy answers nothing (mInResponseTo 0), so it adds no ping sample.
 TEST(
   Existing_FastRetransmit,
-  Duplicates
+  EveryPacketGetsACopyAndTheCopyRepairsTheLoss
 )
 {
   ASSERT_TRUE(NET_Init()) << "NET_Init failed";
-  net_FastRetransmit = 0;
-  net_DuplicateGapMs = 0;
-  const Result plain = RunRetransmit(66, 40, false);
-  Report("no copies", plain);
-
-  net_DuplicateGapMs = 20;
-  net_DuplicateLossySeconds = 0; // always
-  const std::int64_t copiesBefore = gNetTraffic.duplicates.load();
-  const Result copied = RunRetransmit(66, 40, false);
-  const std::int64_t copies = gNetTraffic.duplicates.load() - copiesBefore;
-  Report("a copy 20 ms after each DATA packet", copied);
+  RunSetup setup;
+  setup.duplicateGapMs = 20;
+  setup.duplicateLossySeconds = 0; // always
+  setup.dropAcksWhileCopyDue = true;
+  const Result r = RunRetransmit(setup);
+  Report("a copy 20 ms after each DATA packet", r);
   std::println(
-    "  copies {}; ping a->b {:.1f} / {:.1f} ms, b->a {:.1f} / {:.1f} ms, samples {} / {} (without / with copies)",
-    static_cast<long long>(copies),
-    plain.pingAB,
-    copied.pingAB,
-    plain.pingBA,
-    copied.pingBA,
-    static_cast<long long>(plain.pingSamples),
-    static_cast<long long>(copied.pingSamples)
+    "  ping samples {}, datagrams that answer one {}, copies that answer {}",
+    static_cast<long long>(r.pingSamples),
+    r.answeringDatagrams,
+    r.copiesAnswering
   );
-  Check(copies >= 30, "copies: about one for each DATA packet");
-  Check(
-    copied.resendAfterMs >= 15 && copied.resendAfterMs <= 45,
-    "copies: the lost packet's copy leaves about 20 ms after it"
-  );
-  Check(copied.longestWaitMs + 40 <= plain.longestWaitMs, "copies: the longest wait is at least 40 ms shorter");
-  Check(
-    copied.pingSamples <= plain.pingSamples + copies / 4,
-    "copies: no ping samples from the copies (at most a quarter as many more as there were copies)"
-  );
-  Check(std::abs(copied.pingAB - plain.pingAB) <= 10.0f, "copies: A's ping within 10 ms of the run without copies");
+  Check(r.repairedBy == ERepair::Copy, "the lost packet's copy repaired it");
+  Check(r.copiesDue > 0 && r.copiesMissing == 0, "every DATA packet got its copy");
+  Check(r.resends == 0, "no packet was resent");
+  Check(r.copiesAnswering == 0, "no copy answers anything");
+  Check(r.pingSamples <= r.answeringDatagrams, "ping samples only from datagrams that answer one");
+}
 
-  net_DuplicateLossySeconds = 10; // the default: only after a resend
-  const std::int64_t gatedBefore = gNetTraffic.duplicates.load();
-  const Result gated = RunRetransmit(66, 40, false);
-  const std::int64_t gatedCopies = gNetTraffic.duplicates.load() - gatedBefore;
-  Report("copies after a resend only", gated);
-  std::println("  gated copies {}", static_cast<long long>(gatedCopies));
-  Check(gated.resendAfterMs >= 90, "gate: the first loss, before any resend, waits for the resend timer");
-  Check(gatedCopies >= 5, "gate: after that resend the next DATA packets get copies");
-  net_DuplicateGapMs = 0;
+// The default gate (net_DuplicateLossySeconds 10): a packet gets a copy only when it leaves after a resend. The lost
+// packet is the first loss, so it gets none and waits for the ordinary timer, unless a late thread let the timer resend
+// an earlier packet first; then its copy may come before the resend, and either repairs it. A resend opens the gate,
+// and every DATA packet after it gets a copy.
+TEST(
+  Existing_FastRetransmit,
+  CopiesStartAfterTheFirstResend
+)
+{
+  ASSERT_TRUE(NET_Init()) << "NET_Init failed";
+  RunSetup setup;
+  setup.duplicateGapMs = 20;
+  setup.duplicateLossySeconds = 10;
+  setup.ordinaryTimerOff = false;
+  setup.dropAcksWhileCopyDue = true;
+  setup.afterRepair = 5;
+  const Result r = RunRetransmit(setup);
+  Report("copies after a resend only", r);
+  std::println("  a resend before the loss: {}", r.lostCopyDue ? "yes" : "no");
+  Check(
+    r.lostCopyDue ? r.repairedBy != ERepair::None : r.repairedBy == ERepair::Resend,
+    "the lost packet, with no resend before it, was repaired by a resend, not a copy"
+  );
+  Check(r.copiesNotDue == 0, "no copy of a packet sent before the first resend");
+  Check(r.copiesDue > 0 && r.copiesMissing == 0, "every DATA packet after the resend got its copy");
 }
 
 namespace

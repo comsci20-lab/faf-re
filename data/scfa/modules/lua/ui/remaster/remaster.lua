@@ -1,5 +1,6 @@
 -- Remastered UI look (Options > Interface, option key scfa_ui_remaster: false, 'replay' or true; false by default, so
--- games and replays keep FAF's classic look until the player chooses it, issue #712): the in-game interface drawn with
+-- games and replays keep FAF's classic look until the player chooses it, issue #712, except in the Android app, where
+-- it is on): the in-game interface drawn with
 -- the remastered textures. Every faction gets the same machined-metal parts; a faction changes only the colour of the
 -- light. Panels keep their size and place, so the layouts don't change: a texture the game asks for is looked
 -- up under /scfa/textures/ui/remaster/<skin>/ first, then /scfa/textures/ui/remaster/common/, and the game's own
@@ -20,12 +21,18 @@ local function On(value)
     return value == true or (value == 'replay' and SessionIsActive() and SessionIsReplay() == true)
 end
 
+--- The option's value before the player chooses: on in the Android app, whose interface is built around the look; off
+--- elsewhere.
+function Default()
+    return import('/scfa/modules/lua/ui/launcher/look.lua').Platform() == 'android'
+end
+
 --- Whether the updated visuals are on.
 function Enabled()
     if chosen == nil then
         chosen = Prefs.GetOption('scfa_ui_remaster')
         if chosen == nil then
-            chosen = false
+            chosen = Default()
         end
     end
     return On(chosen)
@@ -74,14 +81,18 @@ end
 --- the interface is skinned and laid out again, as the rotate-skin key does, with the panels' state kept. Runs a frame
 --- later, after the options screen has saved its table.
 function OnChosen(value, startup)
+    -- the look draws interface text Smooth while it is on (interfacetext.lua)
+    local InterfaceText = import('/scfa/modules/lua/ui/interfacetext.lua')
     if startup then
         chosen = value
+        InterfaceText.Apply()
         return
     end
     ForkThread(function()
         WaitSeconds(0)
         local was = Enabled()
         chosen = value
+        InterfaceText.Apply()
         if On(value) == was then
             return
         end

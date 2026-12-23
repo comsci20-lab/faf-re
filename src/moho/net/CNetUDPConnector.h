@@ -8,6 +8,7 @@
 #include <memory>
 #include "CNetUDPConnection.h"
 #include "Common.h"
+#include "platform/Net.h"
 #include "scfa/core/time/Timer.h"
 #include "scfa/core/utils/Sync.h"
 #include "INetConnector.h"

@@ -330,6 +330,9 @@ namespace scfa::setup
     for (Check& c : PlatformChecks(s)) {
       out.push_back(std::move(c));
     }
+    if (s.gameFilesOnly) {
+      return out; // nothing is installed: the folder, its room and the running engine don't matter
+    }
 
     // The install folder: writable, with room, and the engine in it not running.
     if (const auto writable = CheckWritable(s.installDir); !writable) {

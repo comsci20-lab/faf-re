@@ -13,6 +13,8 @@ add_executable(scfa_lua_tests EXCLUDE_FROM_ALL
   LuaLanguageTests.cpp
   LuaMetatableTests.cpp
   LuaOrdersHookTests.cpp
+  LuaConstructionHookTests.cpp
+  LuaSpecialGridTests.cpp
   LuaParserTests.cpp
   LuaBaseLibTests.cpp
   LuaStringLibTests.cpp
@@ -29,11 +31,14 @@ add_executable(scfa_lua_tests EXCLUDE_FROM_ALL
   LuaLauncherUpdatesTests.cpp
   LuaLauncherWidgetsTests.cpp
   LuaLauncherGeneratedMapTests.cpp
+  LuaLauncherHostTests.cpp
   LuaLauncherDownloadsTests.cpp
   LuaLauncherReplaysTests.cpp
   LuaLauncherPreloadTests.cpp
+  LuaLauncherProfileFileTests.cpp
   LuaLauncherNotifyTests.cpp
   LuaLauncherHostedMenuTests.cpp
+  LuaLauncherOptionsLogTests.cpp
   LuaLauncherGameSortTests.cpp
   LuaLauncherObserveTests.cpp
   LuaUiScaleTests.cpp
@@ -42,6 +47,7 @@ add_executable(scfa_lua_tests EXCLUDE_FROM_ALL
   LuaWindowedMenuTests.cpp
   LuaLauncherModsTests.cpp
   LuaLobbyRoomTests.cpp
+  LuaLobbyGlassTests.cpp
   LuaLobbyEntryTests.cpp
   LuaLobbySeatTests.cpp
   LuaOptionsAdvancedTests.cpp
@@ -54,7 +60,9 @@ add_executable(scfa_lua_tests EXCLUDE_FROM_ALL
   LuaBuildModeHookTests.cpp
   LuaGriffHudTests.cpp
   LuaGriffCameraTests.cpp
+  LuaGriffDraftTests.cpp
   LuaGriffKeysTests.cpp
+  LuaTouchTipsTests.cpp
   LuaReplayEventsTests.cpp
   LuaLobbyPingTests.cpp
   LuaLobbyEscTests.cpp
@@ -65,6 +73,7 @@ add_executable(scfa_lua_tests EXCLUDE_FROM_ALL
   LuaLobbyInstantAssistTests.cpp
   LuaLobbyServerModsTests.cpp
   LuaEscQuitTests.cpp
+  LuaCampaignBriefingTests.cpp
   LuaCoopHostTests.cpp
   LuaLanguageOptionTests.cpp
   ScrImportTests.cpp
@@ -80,7 +89,8 @@ target_compile_definitions(scfa_lua_tests PRIVATE
   "SCFA_GRIFF_LUA_DIR=\"${PROJECT_SOURCE_DIR}/data/scfa/modules/lua/ui/griff\""
   "SCFA_GAME_UI_LUA_DIR=\"${PROJECT_SOURCE_DIR}/data/scfa/modules/lua/ui/game\""
   "SCFA_USER_INIT_LUA=\"${PROJECT_SOURCE_DIR}/data/scfa/lua/userInit.lua\""
-  "SCFA_HOOK_LUA_DIR=\"${PROJECT_SOURCE_DIR}/data/scfa/lua\"")
+  "SCFA_HOOK_LUA_DIR=\"${PROJECT_SOURCE_DIR}/data/scfa/lua\""
+  "SCFA_FA_LUA_DIR=\"${PROJECT_SOURCE_DIR}/data/fa-lua\"")
 set_target_properties(scfa_lua_tests PROPERTIES FOLDER "Tests/Lua")
 add_test(NAME lua COMMAND scfa_lua_tests)
 set_tests_properties(lua PROPERTIES LABELS "Lua")

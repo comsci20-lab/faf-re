@@ -6,6 +6,7 @@
 // what faf-netbridge logs per peer and the engine's network panel shows (#322).
 // Added in our engine implementation.
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 
@@ -27,11 +28,16 @@ namespace scfa::netlink
     std::uint64_t repeats = 0; // serial numbers seen twice (duplicates)
     std::uint64_t late = 0;    // older than the newest, first time seen
 
-    void OnSent(const unsigned char* d, std::size_t n);
-    void OnReceived(const unsigned char* d, std::size_t n);
+    // With nowUs (a steady clock in microseconds), the packets also time the round trip: a packet from the peer
+    // names the serial it answers (+7), as the game's own ping reads it. Issue #799.
+    void OnSent(const unsigned char* d, std::size_t n, std::int64_t nowUs = -1);
+    void OnReceived(const unsigned char* d, std::size_t n, std::int64_t nowUs = -1);
 
     // Lost as a share of what the peer sent, in percent; 0 before anything arrived.
     [[nodiscard]] double LossPercent() const;
+
+    // The median of the last round trips timed this way, in ms; -1 before the first. Issue #799.
+    [[nodiscard]] double RoundTripMs() const;
 
   private:
     bool mHaveSeq = false;
@@ -41,5 +47,15 @@ namespace scfa::netlink
     bool mHaveSerial = false;
     std::uint16_t mTopSerial = 0;
     std::uint64_t mSeenMask = 0; // bit i: serial mTopSerial - i seen
+    // Issue #799: when each of the last 128 serials was first sent (by serial modulo 128), and the last round trips.
+    struct SSentAt
+    {
+      std::uint16_t serial = 0;
+      bool waiting = false; // not answered yet; a copy's late answer doesn't time it again
+      std::int64_t atUs = 0;
+    };
+    std::array<SSentAt, 128> mSentAt{};
+    std::array<double, 9> mRoundTrips{};
+    std::size_t mRoundTripCount = 0; // samples taken, the newest at (count - 1) % size
   };
 } // namespace scfa::netlink

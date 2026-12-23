@@ -32,6 +32,8 @@ type fakeHost struct {
 	fits        bool
 	poolEnabled bool
 	poolAccess  string
+	autoLobby   bool   // a public request starts its lobby at once
+	noJoinFor   int    // with autoLobby: this FAF id's seat gets no join line
 	echo        string // its RTT echo address, as server-host reports it
 	maps        []hostMap
 	lobbies     []map[string]any
@@ -244,6 +246,21 @@ func (f *fakeHost) public(w http.ResponseWriter, r *http.Request, rest string) {
 		}
 		f.nextID++
 		req["id"], req["key"], req["state"] = "r"+strconv.Itoa(f.nextID), "key"+strconv.Itoa(f.nextID), "queued"
+		if f.autoLobby {
+			// Started at once: every named seat gets a join line.
+			seats := []any{}
+			raw, _ := json.Marshal(req["seats"])
+			var in []map[string]any
+			_ = json.Unmarshal(raw, &in)
+			for i, s := range in {
+				s["seat"], s["join"] = i+1, fmt.Sprintf("/connectserver 203.0.113.5:27200 /servertoken t%d /serveruid %v", i+1, s["uid"])
+				if uid, _ := s["uid"].(float64); f.noJoinFor != 0 && int(uid) == f.noJoinFor {
+					delete(s, "join")
+				}
+				seats = append(seats, s)
+			}
+			req["state"], req["lobby"] = "lobby", map[string]any{"id": "l" + strconv.Itoa(f.nextID), "seats": seats}
+		}
 		f.requests = append(f.requests, req)
 		f.write(w, 200, map[string]any{"ok": true, "request": req})
 	case strings.HasPrefix(rest, "requests/"):

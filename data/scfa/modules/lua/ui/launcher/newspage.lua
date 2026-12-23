@@ -336,13 +336,13 @@ function Build(launcher, page)
         if row then
             return row
         end
-        row = Theme.Panel(area, 'ff0d1c27', C.line)
+        row = Theme.Panel(area, C.raised, C.line)
         row.Left:Set(area.Left)
         row.Right:Set(function() return area.Right() - Scale(low and 10 or 0) end) -- beside a low window's scroll bar
         row.Top:Set(area.Top)
         LayoutHelpers.SetHeight(row, pitch - 8)
         row.Width:Set(function() return row.Right() - row.Left() end)
-        row.frame = Theme.Panel(row, 'ff08121a', C.line)
+        row.frame = Theme.Panel(row, C.field, C.line)
         LayoutHelpers.SetDimensions(row.frame, low and 92 or 160, low and 52 or 90)
         LayoutHelpers.AtLeftIn(row.frame, row, 7)
         LayoutHelpers.AtVerticalCenterIn(row.frame, row)
@@ -594,7 +594,7 @@ function Build(launcher, page)
                     ('  -  ' .. table.concat(post.categories, ', ')) or ''))
                 Theme.SetText(row.excerpt, post.excerpt)
                 local chosen = self.chosen == post
-                row:SetColors(chosen and 'ff123145' or (row.over and C.raised or 'ff0d1c27'),
+                row:SetColors(chosen and C.selected or (row.over and C.raised or C.raised),
                     chosen and C.accent or (row.over and C.lineStrong or C.line))
             end
         end

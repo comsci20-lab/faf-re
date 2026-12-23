@@ -38,6 +38,7 @@
 #include "moho/net/SessionSave.h"
 #include "moho/serialization/SSavedGameHeader.h"
 #include "moho/entity/REntityBlueprint.h"
+#include "moho/sim/SimChecksumMessage.h"
 #include "moho/misc/CSaveGameRequestImpl.h"
 #include "moho/misc/LaunchInfoBase.h"
 #include "moho/misc/SessionStartup.h"
@@ -135,7 +136,7 @@ namespace scfa::headless
     }
 
     // The game logs every recorded checksum that differs from the sim's as
-    // "Checksum for beat N mismatched: <sim> (sim) != <recorded> (<player>)." (Sim::VerifyChecksum).
+    // "Beat N checksum does not match: <sim> (sim) != <recorded> (<player>)." (moho/sim/SimChecksumMessage.h).
     class ChecksumLogWatch final : public scfa::LogTarget
     {
     public:
@@ -156,10 +157,7 @@ namespace scfa::headless
         (void)level;
         (void)context;
         (void)previousDepth;
-        if (
-          std::strstr(message.c_str(), "Checksum for beat ") != nullptr &&
-          std::strstr(message.c_str(), " mismatched: ") != nullptr
-        ) {
+        if (moho::ParseChecksumMismatch(std::string_view(message.c_str(), message.size()))) {
           mMismatches.fetch_add(1, std::memory_order_relaxed);
           std::println("[{}] DESYNC-LINE {}", mLabel, message.c_str());
           std::fflush(stdout);

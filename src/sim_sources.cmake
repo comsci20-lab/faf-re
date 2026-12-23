@@ -52,6 +52,8 @@ set(_scfa_client_only_patterns
   "^moho/unit/core/(UserUnitCore|UserUnitLua|UserCommandQueue)\\.cpp$"
   # The client's console commands and variables (CConCommand.cpp keeps the console).
   "^moho/console/ClientConCommands\\.cpp$"
+  # Sealed console lines (ConsoleTrail.cpp asks the user world for the player).
+  "^moho/console/ConsoleTrail(Seal)?\\.cpp$"
   # The user world's vision (what the focus army sees, for drawing).
   "^moho/vision/VisionDB\\.cpp$"
   # The lobby, launcher link, its native peer links and LAN discovery (the game

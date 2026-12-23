@@ -126,13 +126,37 @@ func operatorOf(cfg *Config, r *http.Request) *OperatorConfig {
 // with an operator key instead of a sign-in.
 func (s *server) registerRoute(w http.ResponseWriter, r *http.Request, cfg *Config, rest string) {
 	op := operatorOf(cfg, r)
+	var machine *vmToken
+	if op == nil {
+		// A machine the provisioner made registers with its own token, as that machine only.
+		bearer, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		t, err := s.vmTokenHost(r.Context(), strings.TrimSpace(bearer))
+		if err != nil {
+			fail(w, http.StatusServiceUnavailable, fmt.Errorf("store: %w", err))
+			return
+		}
+		if t != nil {
+			machine = t
+			op = &OperatorConfig{Name: provisionedOperator, MaxHosts: 1 << 20, Regions: []string{t.Region}}
+		}
+	}
 	if op == nil {
 		fail(w, http.StatusUnauthorized, errors.New("an operator key from the service's registration section is needed"))
 		return
 	}
+	if machine != nil {
+		if rest == "host" && r.Method == http.MethodPost {
+			s.registerHost(w, r, cfg, op, machine)
+			return
+		}
+		if rest != "host/"+machine.Name {
+			fail(w, http.StatusForbidden, fmt.Errorf("a machine token speaks for %s only", machine.Name))
+			return
+		}
+	}
 	switch {
 	case rest == "host" && r.Method == http.MethodPost:
-		s.registerHost(w, r, cfg, op)
+		s.registerHost(w, r, cfg, op, nil)
 	case strings.HasPrefix(rest, "host/") && r.Method == http.MethodDelete:
 		name := strings.TrimPrefix(rest, "host/")
 		s.regs.mu.Lock()
@@ -162,11 +186,33 @@ type registerHostBody struct {
 	RTTEcho string `json:"rtt_echo"`
 }
 
-func (s *server) registerHost(w http.ResponseWriter, r *http.Request, cfg *Config, op *OperatorConfig) {
+func (s *server) registerHost(w http.ResponseWriter, r *http.Request, cfg *Config, op *OperatorConfig, machine *vmToken) {
 	var b registerHostBody
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&b); err != nil {
 		fail(w, http.StatusBadRequest, fmt.Errorf("body: %w", err))
 		return
+	}
+	if machine != nil {
+		// The machine's name and region are the ones it was made with, and its API is at the address its provider gave
+		// it (or the one it called from), whatever the body says.
+		if b.Name != machine.Name {
+			fail(w, http.StatusForbidden, fmt.Errorf("this token registers %s, not %q", machine.Name, b.Name))
+			return
+		}
+		b.Region = machine.Region
+		if u, err := url.Parse(b.URL); err == nil && u.Port() != "" {
+			ip := machine.IP
+			if ip == "" && s.prov != nil {
+				ip = s.prov.listedIP(machine.Region, machine.Name) // a cloud whose create answer had no address yet
+			}
+			if ip == "" {
+				ip = callerIP(r)
+			}
+			b.URL = u.Scheme + "://" + net.JoinHostPort(ip, u.Port())
+			if _, port, err := net.SplitHostPort(b.RTTEcho); err == nil && b.RTTEcho != "" {
+				b.RTTEcho = net.JoinHostPort(ip, port)
+			}
+		}
 	}
 	hc := HostConfig{Name: b.Name, URL: strings.TrimRight(b.URL, "/"), Region: b.Region, RTTEcho: b.RTTEcho,
 		token: b.Token, Operator: op.Name}
@@ -425,6 +471,22 @@ func (s *server) claimSeat(w http.ResponseWriter, r *http.Request, who Principal
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "join": line})
 }
 
+// callerIP is the address a request came from: CF-Connecting-IP when Cloudflare is in front, else the first
+// X-Forwarded-For entry (an ingress alone), else the connection's; "" when none is an address.
+func callerIP(r *http.Request) string {
+	host := strings.TrimSpace(r.Header.Get("CF-Connecting-IP"))
+	if forwarded := r.Header.Get("X-Forwarded-For"); net.ParseIP(host) == nil && forwarded != "" {
+		host = strings.TrimSpace(strings.Split(forwarded, ",")[0])
+	}
+	if net.ParseIP(host) == nil {
+		host, _, _ = net.SplitHostPort(r.RemoteAddr)
+	}
+	if net.ParseIP(host) == nil {
+		return ""
+	}
+	return host
+}
+
 // fillAddress gives a game listed at ":<port>" (a player's game that doesn't know the address others reach it at) the
 // address its listing came from: CF-Connecting-IP when Cloudflare is in front (the ingress then sees Cloudflare's
 // address, and its X-Forwarded-For holds that), else the first X-Forwarded-For entry (an ingress alone), else the
@@ -434,14 +496,8 @@ func fillAddress(b *gameBody, r *http.Request) {
 	if !strings.HasPrefix(b.Address, ":") {
 		return
 	}
-	host := strings.TrimSpace(r.Header.Get("CF-Connecting-IP"))
-	if forwarded := r.Header.Get("X-Forwarded-For"); net.ParseIP(host) == nil && forwarded != "" {
-		host = strings.TrimSpace(strings.Split(forwarded, ",")[0])
-	}
-	if net.ParseIP(host) == nil {
-		host, _, _ = net.SplitHostPort(r.RemoteAddr)
-	}
-	if net.ParseIP(host) == nil {
+	host := callerIP(r)
+	if host == "" {
 		return
 	}
 	port := b.Address[1:]

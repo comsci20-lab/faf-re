@@ -26,12 +26,13 @@ function Restart(proceed)
     end
 end
 
---- What an options screen's restart dialog offers: the first button's label and its callback.
+--- What an options screen's restart dialog offers: the first button's label and its callback. The label has to fit FAF's
+--- dialog button, which doesn't grow with it.
 function Button(proceed)
     if Offered() then
-        return 'Restart the game now', function()
+        return 'Restart now', function()
             Restart(proceed)
         end
     end
-    return 'Quit the game now', proceed
+    return 'Quit now', proceed
 end

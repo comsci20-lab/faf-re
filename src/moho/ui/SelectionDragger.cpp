@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <memory>
 #include <vector>
 
 #include "scfa/core/containers/FastVector.h"
@@ -29,6 +30,7 @@
 #include "moho/terrain/splat/CWldSplat.h"
 #include "moho/unit/core/IUnit.h"
 #include "moho/unit/core/UserUnit.h"
+#include "platform/touch/Numbers.h"
 
 namespace
 {
@@ -75,6 +77,54 @@ namespace
       moho::Vector3f(x0, y1, 0.0f),
       kSelectionRectVertexColor
     );
+  }
+
+  /**
+   * Added in our engine implementation (issue #480): the closed line of Griff Enhanced's lasso, in the look of the
+   * box's frame. Each side is a quad with its corners in DrawSelectionRectQuad's order.
+   */
+  void DrawLasso(
+    moho::CD3DPrimBatcher& batcher,
+    const moho::griff::lasso::Line& line
+  )
+  {
+    batcher.SetTexture(moho::CD3DBatchTexture::FromSolidColor(kSelectionRectBorderColor));
+    const std::vector<moho::griff::lasso::Point>& points = line.Points();
+    for (std::size_t at = 0; at < points.size(); ++at) {
+      const moho::griff::lasso::Point& from = points[at];
+      const moho::griff::lasso::Point& to = points[(at + 1) % points.size()];
+      const float length = static_cast<float>(platform::touch::Hypot(to.x - from.x, to.y - from.y));
+      if (length <= 0) {
+        continue;
+      }
+      const float acrossX = -(to.y - from.y) / length * kSelectionRectBorderHalfWidthPixels;
+      const float acrossY = (to.x - from.x) / length * kSelectionRectBorderHalfWidthPixels;
+      batcher.DrawQuad(
+        moho::Vector3f(from.x + acrossX, from.y + acrossY, 0.0f),
+        moho::Vector3f(to.x + acrossX, to.y + acrossY, 0.0f),
+        moho::Vector3f(to.x - acrossX, to.y - acrossY, 0.0f),
+        moho::Vector3f(from.x - acrossX, from.y - acrossY, 0.0f),
+        kSelectionRectVertexColor
+      );
+    }
+  }
+
+  /**
+   * Added in our engine implementation (issue #480): whether the lasso goes around this unit, by the middle of its
+   * body, where its strategic icon is.
+   */
+  [[nodiscard]] bool LassoTakes(
+    const moho::griff::lasso::Line& line,
+    const moho::UserEntity& entity,
+    const moho::SelectionDragger& dragger
+  )
+  {
+    moho::math::Vector3f place = entity.GetInterpolatedPosition(dragger.mSess->mTimeSinceLastTick);
+    if (const moho::REntityBlueprint* const blueprint = entity.mParams.mBlueprint; blueprint != nullptr) {
+      place.y += moho::StrategicIconLift(entity, *blueprint);
+    }
+    const moho::math::Vector2f screen = dragger.mCam->CameraGetView().Project(place);
+    return line.GoesAround(screen.x, screen.y);
   }
 
   [[nodiscard]] float InvalidSelectionScreenCoord() noexcept
@@ -340,8 +390,9 @@ namespace moho
 
     if ((eventData->mModifiers & MEM_Shift) != 0u) {
       // Added in our engine implementation (`ui_TransportPreOrders`): a box that takes no unit takes
-      // the cargo whose drop hologram it covers. A box with units in it - transports included.
-      if (draggedSelection.Empty()) {
+      // the cargo whose drop hologram it covers. A box with units in it - transports included. A lasso takes units
+      // alone.
+      if (draggedSelection.Empty() && Lasso() == nullptr) {
         AddCargoHologramUnits(BuildSelectionSolid(), *mSess, draggedSelection);
       }
 
@@ -418,7 +469,7 @@ namespace moho
 
       // Added in our engine implementation (`ui_TransportPreOrders`): see the
       // shift branch above.
-      if (resultSelection.Empty()) {
+      if (resultSelection.Empty() && Lasso() == nullptr) {
         AddCargoHologramUnits(selectionSolid, *mSess, resultSelection);
       }
 
@@ -450,7 +501,12 @@ namespace moho
     , mStretch(0)
     , mX1(InvalidSelectionScreenCoord())
     , mY1(InvalidSelectionScreenCoord())
-  {}
+  {
+    if (const float leastWidth = griff::lasso::gLeastWidth.load(); leastWidth > 0) {
+      mLine = std::make_unique<griff::lasso::Line>(leastWidth);
+      mLine->Add(mX0, mY0);
+    }
+  }
 
   /**
    * Derived-destructor body for `SelectionDragger2D`. The base `~SelectionDragger()` chains automatically afterwards to
@@ -471,6 +527,9 @@ namespace moho
   {
     mX1 = eventData->mMousePos.x;
     mY1 = eventData->mMousePos.y;
+    if (mLine != nullptr) {
+      mLine->Add(mX1, mY1);
+    }
 
     const float dragX = mX0 - mX1;
     const float dragY = mY0 - mY1;
@@ -498,6 +557,10 @@ namespace moho
   )
   {
     if (!HasActiveSelectionDrag()) {
+      return;
+    }
+    if (const griff::lasso::Line* const lasso = Lasso(); lasso != nullptr) {
+      DrawLasso(*batcher, *lasso);
       return;
     }
 
@@ -529,6 +592,11 @@ namespace moho
     screenRect.x1 = std::max(mX0, mX1);
     screenRect.z0 = std::min(mY0, mY1);
     screenRect.z1 = std::max(mY0, mY1);
+    if (const griff::lasso::Line* const lasso = Lasso(); lasso != nullptr) {
+      // The box around the lasso, of whose units CollectSelectionDraggerEntities leaves those it goes around.
+      const griff::lasso::Bounds& bounds = lasso->Box();
+      screenRect = {.x0 = bounds.left, .z0 = bounds.top, .x1 = bounds.right, .z1 = bounds.bottom};
+    }
     return mCam->CameraGetView().Unproject(screenRect);
   }
 
@@ -539,6 +607,11 @@ namespace moho
   bool SelectionDragger2D::HasActiveSelectionDrag() const
   {
     return mStretch != 0u;
+  }
+
+  const griff::lasso::Line* SelectionDragger2D::Lasso() const
+  {
+    return mLine != nullptr && mLine->Loops() ? mLine.get() : nullptr;
   }
 
   /** Chains the `SelectionDragger` base constructor, installs this class's own vtable. */
@@ -764,7 +837,15 @@ namespace moho
     auto* const spatialDb = dragger.mSess->GetEntitySpatialDbStorage();
     (void)spatialDb->CollectInVolume(collectedEntities, ENTITYTYPE_Unit, &selectionSolid);
 
-    outSelection.Add(collectedEntities.begin(), collectedEntities.end());
+    if (const griff::lasso::Line* const lasso = dragger.Lasso(); lasso != nullptr) {
+      for (UserEntity* const entity : collectedEntities) {
+        if (LassoTakes(*lasso, *entity, dragger)) {
+          (void)outSelection.Add(entity);
+        }
+      }
+    } else {
+      outSelection.Add(collectedEntities.begin(), collectedEntities.end());
+    }
     PruneDraggedSelectionToSelectableUnits(outSelection, *dragger.mSess);
   }
 } // namespace moho

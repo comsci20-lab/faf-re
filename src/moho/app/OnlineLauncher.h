@@ -40,6 +40,8 @@ namespace moho
   /** Where the launcher keeps its files: %LOCALAPPDATA%, $XDG_DATA_HOME or ~/.local/share, then scfa-re/online
    * (scfa-re/online before 2026-12-08, moved over). */
   [[nodiscard]] std::filesystem::path ONLINE_DataFolder();
+  /** Where it keeps what it can download or make again: the app's cache on Android, else ONLINE_DataFolder(). */
+  [[nodiscard]] std::filesystem::path ONLINE_CacheFolder();
   /** FAF's API (https://api.faforever.com, the test server's, or a test stack's). */
   [[nodiscard]] std::string ONLINE_ApiBase();
   /** The chosen FAF server's content server (mods, map pictures): https://content.faforever.com or the test one. */
@@ -54,6 +56,9 @@ namespace moho
   [[nodiscard]] std::filesystem::path ONLINE_InitFile();
   /** That file, and while the game runs on a replay's own game files also the one it goes back to. */
   [[nodiscard]] std::vector<std::filesystem::path> ONLINE_InitFiles();
+
+  /** Mounts the maps that are in the app's cache (Android, FetchedFiles.h), which FAF's init file doesn't know. */
+  void LIBRARY_MountFetchedMaps();
 
   /** Stops the library's downloads and searches (LauncherLibrary.cpp), before the service they sign in with goes. */
   void LIBRARY_Shutdown();

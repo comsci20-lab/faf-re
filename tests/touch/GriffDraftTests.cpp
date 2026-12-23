@@ -1,10 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Added in our engine implementation (issue #480): the touch scheme Griff's draft (src/moho/ui/GriffDraft.h): where a
-// plan lands, the ground plans take, the line from the newest plan, the move of the whole draft and its limit, and
-// the pixel a building's click goes to. Buildings as FAF's UEF ones: the power generator (a cell, its skirt 2 by 2
-// about it), the mass extractor (the same, on a mass deposit), the land factory (5 cells, its skirt 8 by 8), the wall
-// (a cell, its skirt the cell); FAF drags each (DRAGBUILD).
+// plan lands and is ordered, the ground plans take, the line from the newest plan, the move of the whole draft and its
+// limit. Buildings as FAF's UEF ones: the power generator (a cell, its skirt 2 by 2 about it), the mass extractor (the
+// same, on a mass deposit), the land factory (5 cells, its skirt 8 by 8), the wall (a cell, its skirt the cell).
 
 #include <algorithm>
 #include <cmath>
@@ -27,61 +26,22 @@ namespace
 
   Building Generator()
   {
-    return Building{"ueb1101", 1, 1, -0.5f, -0.5f, 2, 2, Deposit::kNone, true};
+    return Building{"ueb1101", 1, 1, -0.5f, -0.5f, 2, 2, Deposit::kNone};
   }
 
   Building Extractor()
   {
-    return Building{"ueb1103", 1, 1, -0.5f, -0.5f, 2, 2, Deposit::kMass, true};
+    return Building{"ueb1103", 1, 1, -0.5f, -0.5f, 2, 2, Deposit::kMass};
   }
 
   Building Factory()
   {
-    return Building{"ueb0101", 5, 5, -1.5f, -1.5f, 8, 8, Deposit::kNone, true};
+    return Building{"ueb0101", 5, 5, -1.5f, -1.5f, 8, 8, Deposit::kNone};
   }
 
   Building Wall()
   {
-    return Building{"ueb5101", 1, 1, 0, 0, 1, 1, Deposit::kNone, true};
-  }
-
-  /// A camera that shows the world evenly: `unitsPerPixel` world units a pixel across and down, a place at `shownX`,
-  /// `shownY` on the picture, and down the picture `skew` world units of x a pixel of y as well (a camera turned and
-  /// pitched).
-  struct Camera
-  {
-    float unitsPerPixel = 1;
-    Place place;
-    float shownX = 0;
-    float shownY = 0;
-    float skew = 0;
-
-    [[nodiscard]] Place Under(
-      const int pixelX,
-      const int pixelY
-    ) const
-    {
-      const float across = static_cast<float>(pixelX) - shownX;
-      const float down = static_cast<float>(pixelY) - shownY;
-      return Place{place.x + unitsPerPixel * across, place.z + unitsPerPixel * down + skew * across};
-    }
-  };
-
-  /// The pixel ClickPixel picks for a building at `camera.place`, by where FAF's click at each pixel builds it under
-  /// this camera; false where none builds it there.
-  bool ClickFor(
-    const Building& building,
-    const std::vector<Candidate>& deposits,
-    const Camera& camera,
-    int& clickX,
-    int& clickY
-  )
-  {
-    const auto lands = [&](const int pixelX, const int pixelY) {
-      const Place under = camera.Under(pixelX, pixelY);
-      return moho::griff::draft::LandsAt(building, deposits, camera.place, under.x, under.z);
-    };
-    return moho::griff::draft::ClickPixel(camera.shownX, camera.shownY, lands, clickX, clickY);
+    return Building{"ueb5101", 1, 1, 0, 0, 1, 1, Deposit::kNone};
   }
 
   /// FAF's own check, as the game asks it: everything free, or nothing.
@@ -126,42 +86,6 @@ namespace
       EXPECT_TRUE(draft.PlaceAt(at.x, at.z, Anywhere) == Placed::kPlaced);
     }
     return draft;
-  }
-
-  /// The places FAF's build drag goes through for a click (src/moho/ui/CUIWorldViewEvents.cpp).
-  std::vector<Place> FafDrag(
-    const Building& building,
-    const Place& ghost,
-    const Place& under
-  )
-  {
-    const float halfX = static_cast<float>(building.footprintX) * 0.5f;
-    const float halfZ = static_cast<float>(building.footprintZ) * 0.5f;
-    const float startX = static_cast<float>(std::lrintf(ghost.x - halfX));
-    const float startZ = static_cast<float>(std::lrintf(ghost.z - halfZ));
-    const float deltaX = static_cast<float>(std::lrintf(under.x - halfX)) - startX;
-    const float deltaZ = static_cast<float>(std::lrintf(under.z - halfZ)) - startZ;
-    const float stride = (std::max)(building.skirtSizeX, building.skirtSizeZ);
-    const float most = (std::max)(std::fabs(deltaX), std::fabs(deltaZ));
-    float stepX = 0;
-    float stepZ = 0;
-    int count = 1;
-    if (most != 0) {
-      stepX = deltaX / most * stride;
-      stepZ = deltaZ / most * stride;
-      const float raw = most / stride;
-      const float rounded = std::nearbyintf(raw);
-      count = static_cast<int>(rounded) + (raw < rounded ? -1 : 0) + 1;
-    }
-    std::vector<Place> places;
-    float x = startX;
-    float z = startZ;
-    for (int step = 0; step < count; ++step) {
-      places.push_back(Place{static_cast<float>(std::lrintf(x)) + halfX, static_cast<float>(std::lrintf(z)) + halfZ});
-      x += stepX;
-      z += stepZ;
-    }
-    return places;
   }
 } // namespace
 
@@ -463,157 +387,21 @@ TEST(
   }
 }
 
-// FAF places a building by the world point under the click's whole pixel (IssueBuildDragOrders: its first cell by
-// Snap). Zoomed far out on a 20 km map (1024 world units on a 768-line picture) a pixel spans about 1.3 world units:
-// the pixel nearest a generator's middle at 100.5 (its cell 100), which the camera shows at 640.45, has its world point
-// at 99.915, in cell 99, and the one across at 101.215, in cell 101. No pixel builds it there: none is clicked, and the
-// camera comes closer for it first. Where the middle is shown nearer a pixel, that pixel builds it there.
+// A plan is ordered where it stands. On a deposit that is where FAF's cursor snaps, the middle of the deposit's middle
+// cell, also where the deposit's middle is a cell's corner.
 TEST(
   GriffDraft,
-  ATicksClickLandsInItsPlansCellWhenAPixelSpansMoreThanAUnit
+  APlanIsOrderedWhereItStandsOrOnItsDepositsMiddleCell
 )
 {
-  int clickX = -1;
-  int clickY = -1;
-  EXPECT_FALSE(ClickFor(Generator(), {}, Camera{1.3f, {100.5f, 50.5f}, 640.45f, 300.45f}, clickX, clickY));
-  EXPECT_TRUE(ClickFor(Generator(), {}, Camera{1.3f, {100.5f, 50.5f}, 640.2f, 300.3f}, clickX, clickY));
-  EXPECT_EQ(clickX, 640);
-  EXPECT_EQ(clickY, 300);
-  // The camera at half the zoom: the nearest pixel.
-  EXPECT_TRUE(ClickFor(Generator(), {}, Camera{0.65f, {100.5f, 50.5f}, 640.45f, 300.45f}, clickX, clickY));
-  EXPECT_EQ(clickX, 640);
-  EXPECT_EQ(clickY, 300);
-  // A factory's middle is no more forgiving: its cells are as wide.
-  EXPECT_FALSE(ClickFor(Factory(), {}, Camera{1.3f, {102.5f, 52.5f}, 640.45f, 300.45f}, clickX, clickY));
-}
-
-// A pitched or turned camera: down the picture the world's z moves by a pixel's x too. The pixel nearest the middle
-// lands a cell off on z; the one across the middle on y lands in the plan's cell, and is clicked.
-TEST(
-  GriffDraft,
-  AClickGoesAcrossTheMiddleWhereTheNearestPixelLandsOff
-)
-{
-  int clickX = -1;
-  int clickY = -1;
-  const Camera turned{0.9f, {100.5f, 50.5f}, 640.4f, 300.45f, 0.3f};
-  const Place nearest = turned.Under(640, 300);
-  EXPECT_EQ(moho::griff::draft::Snap(nearest.z, 1), 49.5f);
-  EXPECT_TRUE(ClickFor(Generator(), {}, turned, clickX, clickY));
-  EXPECT_EQ(clickX, 640);
-  EXPECT_EQ(clickY, 301);
-}
-
-// An extractor's click lands on the deposit FAF's ghost snaps to: from its first cell under the cursor, floored, the
-// deposit whose middle cell is nearest, the first of the nearest (FindClosestDeposit). Two mass deposits 2 apart, as
-// adjacent ones, the neighbour first in FAF's list; zoomed out to 1.6 world units a pixel. The pixel nearest the plan's
-// deposit is as near the neighbour, which wins; the one across the middle snaps to the plan's.
-TEST(
-  GriffDraft,
-  AnExtractorsClickLandsOnItsPlansDepositNotItsNeighbours
-)
-{
-  const std::vector<Candidate> deposits{{0, 0, {99.5f, 51.5f}}, {0, 0, {101.5f, 51.5f}}};
-  EXPECT_EQ(moho::griff::draft::SnappedDeposit(deposits, Extractor(), 101.02f, 51.5f), 0);
-  EXPECT_EQ(moho::griff::draft::SnappedDeposit(deposits, Extractor(), 102.62f, 51.5f), 1);
-  EXPECT_EQ(moho::griff::draft::SnappedDeposit({}, Extractor(), 102.62f, 51.5f), -1);
-  int clickX = -1;
-  int clickY = -1;
-  EXPECT_TRUE(ClickFor(Extractor(), deposits, Camera{1.6f, {101.5f, 51.5f}, 640.3f, 300.0f}, clickX, clickY));
-  EXPECT_EQ(clickX, 641);
-  EXPECT_EQ(clickY, 300);
-  // The neighbour's plan, from the same place on the picture: its own deposit.
-  EXPECT_TRUE(ClickFor(Extractor(), deposits, Camera{1.6f, {99.5f, 51.5f}, 640.3f, 300.0f}, clickX, clickY));
-  EXPECT_EQ(clickX, 640);
-}
-
-// An extractor's click must make FAF's drag build its plan's deposit alone. Mass deposits A, B and C in a row 2 apart,
-// A first in FAF's list, the plan on B, zoomed out to 1.6 world units a pixel with B's middle shown at 640.05: the
-// nearest pixel ties A and B and snaps to A, so ClickPixel takes the one across the middle, which snaps to B. But its
-// world point is in cell 103: FAF's drag from B's cell (101) to there has two steps, and the second is C, a free
-// deposit, where FAF orders an extractor that no plan asked for. No pixel about B's middle builds B alone here: the
-// camera comes closer, and there one does.
-TEST(
-  GriffDraft,
-  AnExtractorsClickBuildsOnlyItsPlansDepositAlsoInARowOfThem
-)
-{
-  const std::vector<Candidate> deposits{{0, 0, {99.5f, 51.5f}}, {0, 0, {101.5f, 51.5f}}, {0, 0, {103.5f, 51.5f}}};
-  const Place b{101.5f, 51.5f};
-  const Camera far{1.6f, b, 640.05f, 300.0f};
-  const Place across = far.Under(641, 300);
-  EXPECT_EQ(moho::griff::draft::SnappedDeposit(deposits, Extractor(), across.x, across.z), 1);
-  CheckPlaces(FafDrag(Extractor(), b, across), {b, {103.5f, 51.5f}});
-  EXPECT_FALSE(moho::griff::draft::DragsOnePlace(Extractor(), b, across.x, across.z));
-  int clickX = -1;
-  int clickY = -1;
-  EXPECT_FALSE(ClickFor(Extractor(), deposits, far, clickX, clickY));
-  const Camera closer{0.25f, b, 640.05f, 300.0f};
-  EXPECT_TRUE(ClickFor(Extractor(), deposits, closer, clickX, clickY));
-  const Place under = closer.Under(clickX, clickY);
-  EXPECT_EQ(moho::griff::draft::SnappedDeposit(deposits, Extractor(), under.x, under.z), 1);
-  CheckPlaces(FafDrag(Extractor(), b, under), {b});
-}
-
-// The rule FAF's drag sets is one step, not the deposit's own cell: with A and B only (...NotItsNeighbours above), the
-// pixel across B's middle at 640.3 lands in cell 102, one from B's: FAF's drag from B has one step, B alone, and that
-// pixel is still the click. A rule that wanted the raw point in B's cell would refuse it and move the camera for
-// nothing.
-TEST(
-  GriffDraft,
-  AnExtractorsClickMayLandACellBesideItsDepositWhereFafsDragHasOneStep
-)
-{
-  const std::vector<Candidate> deposits{{0, 0, {99.5f, 51.5f}}, {0, 0, {101.5f, 51.5f}}};
-  const Place b{101.5f, 51.5f};
-  const Camera far{1.6f, b, 640.3f, 300.0f};
-  int clickX = -1;
-  int clickY = -1;
-  EXPECT_TRUE(ClickFor(Extractor(), deposits, far, clickX, clickY));
-  EXPECT_EQ(clickX, 641);
-  EXPECT_EQ(clickY, 300);
-  CheckPlaces(FafDrag(Extractor(), b, far.Under(clickX, clickY)), {b});
-}
-
-// FAF drags only a building of its DRAGBUILD category: one it does not drag, as a mod's extractor without it, builds
-// where its ghost snapped at the press, wherever the release's world point is. Its click in the row above lands across
-// the middle.
-TEST(
-  GriffDraft,
-  OnlyABuildingFafDragsIsKeptToOneStep
-)
-{
-  const std::vector<Candidate> deposits{{0, 0, {99.5f, 51.5f}}, {0, 0, {101.5f, 51.5f}}, {0, 0, {103.5f, 51.5f}}};
-  const Place b{101.5f, 51.5f};
-  Building undragged = Extractor();
-  undragged.drags = false;
-  int clickX = -1;
-  int clickY = -1;
-  EXPECT_TRUE(ClickFor(undragged, deposits, Camera{1.6f, b, 640.05f, 300.0f}, clickX, clickY));
-  EXPECT_EQ(clickX, 641);
-}
-
-// FAF's drag steps by the larger skirt along the axis the drag goes furthest on, either one: two cells down a column of
-// deposits are a second step as two across a row are. With no skirt to step by, a drag that goes anywhere orders
-// nothing.
-TEST(
-  GriffDraft,
-  ADragStepsByTheLargerSkirtOnEitherAxis
-)
-{
-  const Place b{101.5f, 51.5f};
-  EXPECT_TRUE(moho::griff::draft::DragsOnePlace(Extractor(), b, 102.4f, 52.4f));
-  EXPECT_FALSE(moho::griff::draft::DragsOnePlace(Extractor(), b, 101.5f, 53.6f));
-  EXPECT_FALSE(moho::griff::draft::DragsOnePlace(Extractor(), b, 99.4f, 51.5f));
-  Building oblong = Extractor();
-  oblong.skirtSizeZ = 4;
-  EXPECT_TRUE(moho::griff::draft::DragsOnePlace(oblong, b, 104.6f, 51.5f));
-  EXPECT_FALSE(moho::griff::draft::DragsOnePlace(oblong, b, 105.6f, 51.5f));
-  Building bare = Extractor();
-  bare.skirtSizeX = 0;
-  bare.skirtSizeZ = 0;
-  EXPECT_TRUE(moho::griff::draft::DragsOnePlace(bare, b, 101.7f, 51.2f));
-  EXPECT_FALSE(moho::griff::draft::DragsOnePlace(bare, b, 102.6f, 51.5f));
+  using moho::griff::draft::OrderPlace;
+  CheckPlaces(
+    {OrderPlace(Factory(), {102.5f, 52.5f}),
+     OrderPlace(Building{"xsb2401", 2, 2}, {100, 50}),
+     OrderPlace(Extractor(), {101.5f, 51.5f}),
+     OrderPlace(Extractor(), {102, 52})},
+    {{102.5f, 52.5f}, {100, 50}, {101.5f, 51.5f}, {102.5f, 52.5f}}
+  );
 }
 
 TEST(

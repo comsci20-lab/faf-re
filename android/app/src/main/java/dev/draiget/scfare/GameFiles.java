@@ -32,8 +32,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * from the folder the player chooses, unpacked from a zip, rar or 7z of it or taken from a computer's share (PcShare),
  * go into fa/ there, FAF's, downloaded from FAF (FafFiles), into .faforever/, with a fa_path.lua naming fa/. Each
  * import fills a ".part" folder beside the one it is for, and what is there already stays as it is until the new files
- * are all in (put). The engine's own files (the scfa folder, scfa-lua.nx2), which it finds next to its executable, come
- * from the app's assets into engine/ of the app's private files, beside the program path the game names.
+ * are all in (put). The engine's own files (the scfa folder, scfa-lua.nx2, scfa-ui.nx2), which it finds next to its
+ * executable, come from the app's assets into engine/ of the app's private files, beside the program path the game
+ * names.
  */
 final class GameFiles {
     /** Forged Alliance's folders the game reads (FAF's init_faf.lua mounts them from fa_path); its bin is Windows'. */

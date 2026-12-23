@@ -79,39 +79,83 @@ local function ScfaMsaaEntry(video)
     end
 end
 
--- The Advanced section of Options > Video. The original game's entries (FAF's file) come first, as they were; this
--- engine's graphics additions follow under one header, the Visual preset first, as it sets most of them at once.
--- An addition is a render feature of the registry or an options.lua block marked `advanced`. The registry entries
--- that cost no frames stay with the original ones: each is listed after the entry named here.
-local scfaAdvancedTitle = 'Advanced: added by this engine, some lower the frame rate'
+-- Options > Video, easy to read: first the screen rows (graphics card, display, frame rate, render resolution) and the
+-- Graphics preset, which sets everything below it; then every other row under a named group, in the order listed
+-- here. A row in no group (a new render feature or an options.lua block marked `advanced`) goes under More. FAF's
+-- Fidelity presets row is left out: the Graphics preset sets its rows too (options.lua), so one choice sets them all.
 local scfaVisualPresetKey = 'scfa_visual_preset'
-local scfaBasicFeatures = { fps_limit = 'vsync' }
+local scfaFafPresetKey = 'fidelity_presets'
+local scfaFafPresetDropped = false
+-- render features that stay with the screen rows, each moved after the row named, in this order
+local scfaBasicOrder = { { 'fps_limit', 'vsync' }, { 'render_scale', 'fps_limit' } }
+local scfaBasicFeatures = {}
+for _, pair in scfaBasicOrder do
+    scfaBasicFeatures[pair[1]] = pair[2]
+end
+local scfaVideoGroups = {
+    { name = 'detail', keys = { 'fidelity', 'texture_level', 'texture_anisotropy', 'level_of_detail',
+        'splat_budget_tier' } },
+    { name = 'lighting', keys = { 'modern_lighting', 'hdr', 'hdr_auto_exposure', 'ambient_occlusion',
+        'ray_traced_ao_optin', 'ray_bounce_optin', 'atmosphere' } },
+    { name = 'glow', keys = { 'hdr_bloom', 'bloom_render', 'bloom_intensity', 'bloom_wide_level', 'grade_on' } },
+    { name = 'effects', keys = { 'dynamic_lights_optin', 'dynlights_quality', 'particle_quality', 'soft_particles',
+        'splat_stack' } },
+    { name = 'shadows', keys = { 'shadow_quality', 'shadow_resolution', 'shadow_render_distance', 'shadow_filtering',
+        'shadow_cascades', 'hill_shadows', 'cloud_shadows' } },
+    { name = 'water', keys = { 'water_quality', 'water_reflections', 'ray_water_optin', 'water_detail',
+        'water_caustics', 'water_sim', 'water_sim_foam', 'water_sim_wakes' } },
+    { name = 'world', keys = { 'render_skydome', 'sky_sim', 'world_border', 'grass_tufts', 'weather' } },
+    { name = 'image', keys = { 'antialiasing', 'fxaa_on', 'taa', 'sharpen_level', 'render_scale_fast' } },
+}
+local scfaGroupTitles = {
+    screen = 'Screen and performance', detail = 'Detail', lighting = 'Lighting', glow = 'Glow and colour',
+    effects = 'Effects', shadows = 'Shadows', water = 'Water', world = 'Sky, grass and weather',
+    image = 'Edges and sharpness', more = 'More',
+}
+-- key -> { group name, rank in the group }
+local scfaGroupOf = {}
+for _, group in scfaVideoGroups do
+    for rank, key in group.keys do
+        scfaGroupOf[key] = { group.name, rank }
+    end
+end
 
--- The header in the player's language (the launcher's optionhelp.lua), English when it isn't there.
-local function ScfaAdvancedTitle()
+-- A group's header in the player's language (the launcher's optionhelp.lua), English when it isn't there.
+local function ScfaGroupTitle(name)
     local ok, help = pcall(import, '/scfa/modules/lua/ui/launcher/optionhelp.lua')
-    local title = ok and help and help.Header and help.Header('advanced')
-    return title or scfaAdvancedTitle
+    local title = ok and help and help.Header and help.Header(name)
+    return title or scfaGroupTitles[name]
 end
 
 -- Global for tests/lua/LuaOptionsAdvancedTests.cpp.
 function ScfaGroupAdvanced(video)
     local basic = {}
-    local advanced = {}
+    local grouped = { more = {} }
+    for _, group in scfaVideoGroups do
+        grouped[group.name] = {}
+    end
+    local preset = nil
     for _, item in video.items do
+        local group = scfaGroupOf[item.key]
         if item.scfaAdvancedHeader then
-            -- the header of an earlier sync: added again below
-        elseif (item.renderFeature and not scfaBasicFeatures[item.key]) or item.advanced then
-            if item.key == scfaVisualPresetKey then
-                table.insert(advanced, 1, item)
-            else
-                table.insert(advanced, item)
+            -- a header of an earlier sync: added again below
+        elseif item.key == scfaFafPresetKey then
+            if optionItemMap then
+                optionItemMap[item.key] = nil
             end
+            scfaFafPresetDropped = true
+        elseif item.key == scfaVisualPresetKey then
+            preset = item
+        elseif group then
+            table.insert(grouped[group[1]], item)
+        elseif (item.renderFeature and not scfaBasicFeatures[item.key]) or item.advanced then
+            table.insert(grouped.more, item)
         else
             table.insert(basic, item)
         end
     end
-    for key, afterKey in scfaBasicFeatures do
+    for _, pair in scfaBasicOrder do
+        local key, afterKey = pair[1], pair[2]
         local moving, from, anchor = nil, nil, nil
         for index, item in basic do
             if item.key == key then
@@ -128,12 +172,36 @@ function ScfaGroupAdvanced(video)
             table.insert(basic, anchor or (from <= table.getn(basic) and from or table.getn(basic) + 1), moving)
         end
     end
-    if table.getn(advanced) > 0 then
-        -- FAF's headers carry an empty key and default: the screens store and look items up by key.
-        table.insert(basic, { title = ScfaAdvancedTitle(), type = 'header', key = '', default = '',
-            scfaAdvancedHeader = true })
-        for _, item in advanced do
-            table.insert(basic, item)
+    -- the preset first, as most players need only it; the screen rows under a header of their own after it
+    local screen = basic
+    basic = {}
+    if preset then
+        table.insert(basic, preset)
+    end
+    if preset and table.getn(screen) > 0 then
+        table.insert(basic, { title = ScfaGroupTitle('screen'), type = 'header', key = '', default = '',
+            scfaAdvancedHeader = true, scfaGroup = 'screen' })
+    end
+    for _, item in screen do
+        table.insert(basic, item)
+    end
+    local order = {}
+    for _, group in scfaVideoGroups do
+        table.insert(order, group.name)
+    end
+    table.insert(order, 'more')
+    for _, name in order do
+        local rows = grouped[name]
+        if name ~= 'more' then
+            table.sort(rows, function(a, b) return scfaGroupOf[a.key][2] < scfaGroupOf[b.key][2] end)
+        end
+        if table.getn(rows) > 0 then
+            -- FAF's headers carry an empty key and default: the screens store and look items up by key.
+            table.insert(basic, { title = ScfaGroupTitle(name), type = 'header', key = '', default = '',
+                scfaAdvancedHeader = true, scfaGroup = name })
+            for _, item in rows do
+                table.insert(basic, item)
+            end
         end
     end
     video.items = basic
@@ -213,6 +281,21 @@ do
                     local kept = {}
                     for _, item in video.items do
                         if item.requiresRayTracing then
+                            optionItemMap[item.key] = nil
+                        else
+                            table.insert(kept, item)
+                        end
+                    end
+                    video.items = kept
+                end
+            end
+            -- Options marked requiresGpuPasses draw with passes only Direct3D 12 and Vulkan have (grass): left out elsewhere.
+            if info.api ~= '' and info.api ~= 'd3d12' and info.api ~= 'vulkan' then
+                local video = data and data.video
+                if video and video.items then
+                    local kept = {}
+                    for _, item in video.items do
+                        if item.requiresGpuPasses then
                             optionItemMap[item.key] = nil
                         else
                             table.insert(kept, item)
@@ -437,6 +520,10 @@ do
             if scfaMsaaDropped then
                 return
             end
+        end
+        -- FAF's quality rows show Custom on its Fidelity presets row, which the Graphics preset replaces
+        if optionKey == scfaFafPresetKey and scfaFafPresetDropped then
+            return
         end
         return baseSetValue(optionKey, value, skipUpdate)
     end

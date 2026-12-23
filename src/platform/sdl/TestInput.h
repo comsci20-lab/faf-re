@@ -37,6 +37,6 @@ namespace platform::window::sdl
   // WindowSdl.cpp, for the script: the SDL key code and scan code a Windows virtual-key code comes
   // from on this keyboard layout; false when no key gives it.
   [[nodiscard]] bool KeyOfVirtualKey(int virtualKey, unsigned int& keycode, int& scancode);
-  // The next PickFolder answers this without showing the system's dialog: the folder, or a cancel.
+  // The next PickFolder or PickFile answers this without showing the system's dialog: the path, or a cancel.
   void AnswerNextFolderPick(bool chosen, const char* utf8Path);
 } // namespace platform::window::sdl

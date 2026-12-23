@@ -59,6 +59,8 @@ do
         end
         local UiScale = import('/scfa/modules/lua/ui/uiscale.lua')
         UiScale.BeginScreen(true)
+        -- back from a replay the remastered look's "In replays" no longer turns smooth interface text on
+        pcall(function() import('/scfa/modules/lua/ui/interfacetext.lua').Apply() end)
         local loaded, Launcher = pcall(import, '/scfa/modules/lua/ui/launcher/launcher.lua')
         if loaded and Launcher.Wanted() then
             local ok, err = pcall(Launcher.CreateUI, CreateFafMenu)

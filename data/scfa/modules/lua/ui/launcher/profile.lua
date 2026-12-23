@@ -13,6 +13,7 @@ local T = Lang.T
 local N = Lang.N
 local Mark = Lang.Mark
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
+local UI = import('/scfa/modules/lua/ui/core/ui.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
 local Kit = import('/scfa/modules/lua/ui/launcher/kit.lua') -- the launcher's shared pieces (stat boxes, the chart)
@@ -145,89 +146,67 @@ local function Build(launcher)
     local low = Theme.Low()
     local at = low and kLowLines or kRoomy
     local around = low and 16 or 40
-    local cover = Widgets.Modal(launcher.root, math.min(1200, frameW - around), math.min(820, frameH - around))
-    cover.Depth:Set(function() return launcher.root.Depth() + 600 end)
-    local panel = cover.panel
-    local profile = { cover = cover, panel = panel, launcher = launcher, jobs = {}, errors = {}, generation = 0 }
-    cover.Close = function() profile:Close() end
+    local profile = { launcher = launcher, jobs = {}, errors = {}, generation = 0 }
     for name, fn in Profile do
         profile[name] = fn
     end
 
-    -- Head: flag, [clan] name, YOU; online, country, global rating and games; another player; close.
-    local head = Group(panel)
-    head:DisableHitTest()
-    LayoutHelpers.AtLeftTopIn(head, panel, 0, 0)
-    head.Right:Set(panel.Right)
-    LayoutHelpers.SetHeight(head, at.head)
-    profile.flag = Bitmap(head)
-    profile.flag:DisableHitTest()
-    -- The flag after the name, near the size FAF's flag pictures are drawn at (larger they blur).
-    LayoutHelpers.SetDimensions(profile.flag, 24, 16)
-    profile.clanTag = Theme.Text(head, '', 24, C.accent, true)
-    profile.name = Theme.Text(head, '', 24, C.text, true)
-    LayoutHelpers.AtTopIn(profile.clanTag, head, at.name)
-    LayoutHelpers.AtTopIn(profile.name, head, at.name)
-    profile.you = Theme.Tag(head, T('You'), C.accent)
-    profile.flag.Left:Set(function() return profile.name.Right() + Scale(12) end)
-    profile.flag.Top:Set(function() return profile.name.Top() + Scale(9) end)
-    profile.you.Left:Set(function() return profile.name.Right() + Scale(12) end)
-    profile.you.Top:Set(function() return profile.name.Top() + Scale(8) end)
-    profile.dot = Theme.Dot(head, 8, C.good)
-    profile.dot.Left:Set(profile.clanTag.Left)
-    LayoutHelpers.AtTopIn(profile.dot, head, at.facts)
-    profile.facts = Theme.Text(head, '', 13, C.muted)
-    profile.facts.Left:Set(function() return profile.dot.Right() + Scale(6) end)
-    LayoutHelpers.AtVerticalCenterIn(profile.facts, profile.dot)
-
-    local close = Theme.Button(head, '', function() profile:Close() end, 'secondary', { icon = 'close', width = 40 })
-    LayoutHelpers.AtRightTopIn(close, head, 24, at.fields)
-    -- A report to FAF's moderators (report.lua), on another player's profile.
-    profile.report = Theme.Button(head, T('Report'), function() profile:Report() end, 'ghost', { icon = 'flag', width = 110 })
-    LayoutHelpers.AtTopIn(profile.report, head, at.fields)
-    profile.another = Theme.TextField(head, 280, T('View another player...'), 'search', 40)
-    -- TextField places itself at its parent's left: its Left is what moves it.
-    profile.another.Left:Set(function() return close.Left() - Scale(12) - profile.another.Width() end)
-    profile.report.Right:Set(function() return profile.another.Left() - Scale(12) end)
-    LayoutHelpers.AtTopIn(profile.another, head, at.fields)
-    profile.another.edit.OnEnterPressed = function(self, text)
-        if text and text ~= '' then
-            profile:Load(text)
-        end
-        return true
-    end
-    local headLine = Theme.Rect(panel, C.line)
-    headLine.Left:Set(panel.Left)
-    headLine.Right:Set(panel.Right)
-    headLine.Top:Set(head.Bottom)
-    headLine.Height:Set(1)
-    headLine.Width:Set(function() return headLine.Right() - headLine.Left() end)
-    headLine:DisableHitTest()
-
-    profile.tabs = Widgets.Tabs(panel, {
-        { 'overview', T('Overview') }, { 'history', T('Rating history') }, { 'maps', T('Maps') },
-        { 'stats', T('Statistics') }, { 'names', T('Previous names') }, { 'clan', T('Clan') },
-    }, function(key) profile:ShowTab(key) end)
-    profile.tabs.Left:Set(function() return panel.Left() + Scale(28) end)
-    profile.tabs.Right:Set(function() return panel.Right() - Scale(28) end)
-    profile.tabs.Top:Set(function() return head.Bottom() + Scale(at.overTabs) end)
-
-    local body = Group(panel)
-    body.Left:Set(function() return panel.Left() + Scale(28) end)
-    body.Right:Set(function() return panel.Right() - Scale(28) end)
-    body.Top:Set(function() return profile.tabs.Bottom() + Scale(at.underTabs) end)
-    body.Bottom:Set(function() return panel.Bottom() - Scale(at.bottom) end)
-    Theme.SizeFromEdges(body)
+    -- Head: flag, [clan] name, YOU; online, country, global rating and games; another player; close. Under it the
+    -- tabs and the body the pages fill, with what is still on its way or why it failed in the body's middle.
+    local cover, dialog = UI.Dialog(launcher.root, { width = math.min(1200, frameW - around),
+        height = math.min(820, frameH - around), children = {
+        { 'group', id = 'head', at = { left = 0, top = 0, right = 0, height = at.head }, children = {
+            -- the flag after the name, near the size FAF's flag pictures are drawn at (larger they blur)
+            { 'custom', id = 'flag', make = function(head)
+                local flag = Bitmap(head)
+                flag:DisableHitTest()
+                return flag
+            end, at = { rightOf = { 'name', 12 }, alignTop = { 'name', 9 }, width = 24, height = 16 } },
+            { 'label', id = 'clanTag', text = '', size = 24, color = C.accent, bold = true, at = { top = at.name } },
+            { 'label', id = 'name', text = '', size = 24, color = C.text, bold = true, at = { top = at.name } },
+            { 'custom', id = 'you', make = function(head) return Theme.Tag(head, T('You'), C.accent) end,
+                at = { rightOf = { 'name', 12 }, alignTop = { 'name', 8 } } },
+            { 'custom', id = 'dot', make = function(head) return Theme.Dot(head, 8, C.good) end,
+                at = { alignLeft = 'clanTag', top = at.facts } },
+            { 'label', id = 'facts', text = '', style = 'muted', at = { rightOf = { 'dot', 6 }, centerYOn = 'dot' } },
+            { 'button', id = 'close', label = '', kind = 'secondary', icon = 'close', width = 40,
+                at = { right = 24, top = at.fields }, onClick = function() profile:Close() end },
+            -- a report to FAF's moderators (report.lua), on another player's profile
+            { 'button', id = 'report', label = T('Report'), kind = 'ghost', icon = 'flag', width = 110,
+                at = { top = at.fields, leftOf = { 'another', 12 } }, onClick = function() profile:Report() end },
+            { 'field', id = 'another', width = 280, hint = T('View another player...'), icon = 'search', maxChars = 40,
+                at = { top = at.fields }, onEnter = function(_, text)
+                    if text and text ~= '' then
+                        profile:Load(text)
+                    end
+                end },
+        } },
+        { 'rule', at = { left = 0, right = 0, below = 'head' } },
+        { 'tabs', id = 'tabs', tabs = {
+            { 'overview', T('Overview') }, { 'history', T('Rating history') }, { 'maps', T('Maps') },
+            { 'stats', T('Statistics') }, { 'names', T('Previous names') }, { 'clan', T('Clan') },
+        }, onPick = function(key) profile:ShowTab(key) end,
+            at = { left = 28, right = 28, below = { 'head', at.overTabs } } },
+        { 'group', id = 'body', hit = true, fill = true,
+            at = { left = 28, right = 28, below = { 'tabs', at.underTabs }, bottom = at.bottom } },
+        { 'loader', id = 'loader', at = { centerIn = 'body' } },
+        { 'paragraph', id = 'message', size = 13, color = C.subtle,
+            at = { alignLeft = { 'body', 60 }, alignRight = { 'body', 60 }, alignTop = { 'body', 120 } } },
+    } })
+    cover.Depth:Set(function() return launcher.root.Depth() + 600 end)
+    local nodes = dialog.nodes
+    local panel = cover.panel
+    local body = nodes.body
+    profile.cover = cover
+    profile.panel = panel
     profile.body = body
-
-    -- What is still on its way, or why it failed.
-    profile.loader = Theme.Loader(panel)
-    LayoutHelpers.AtCenterIn(profile.loader, body)
-    profile.message = Theme.Paragraph(panel, 13, C.subtle)
+    cover.Close = function() profile:Close() end
+    for _, name in { 'flag', 'clanTag', 'name', 'you', 'dot', 'facts', 'report', 'another', 'tabs', 'loader', 'message' } do
+        profile[name] = nodes[name]
+    end
     profile.message.centered = true
-    profile.message.Left:Set(function() return body.Left() + Scale(60) end)
-    profile.message.Right:Set(function() return body.Right() - Scale(60) end)
-    profile.message.Top:Set(function() return body.Top() + Scale(120) end)
+    -- TextField places itself at its parent's left: its Left is what moves it.
+    profile.another.Left:Set(function() return nodes.close.Left() - Scale(12) - profile.another.Width() end)
 
     profile.pages = {}
     profile:BuildOverview(body)
@@ -760,8 +739,8 @@ function Profile:BuildOverview(body)
     page.noRatings.Top:Set(function() return page.cardArea.Top() + Scale(10) end)
 
     -- Account facts on the left, previous names and clan in short on the right.
-    local box = Theme.Panel(page, 'ff08121a', C.line)
-    local aboutBox = Theme.Panel(page, 'ff08121a', C.line)
+    local box = Theme.Panel(page, C.field, C.line)
+    local aboutBox = Theme.Panel(page, C.field, C.line)
     box.Left:Set(page.Left)
     box.Right:Set(function() return page.Left() + math.floor(page.Width() / 2) - Scale(12) end)
     aboutBox.Left:Set(function() return page.Left() + math.floor(page.Width() / 2) + Scale(12) end)
@@ -853,7 +832,7 @@ function Profile:BuildMaps(body)
         return function() return page.Left() + math.floor(share * page.Width()) + Scale(16) end,
             function() return page.Left() + math.floor((share + width) * page.Width()) - Scale(16) end
     end
-    local header = Theme.Panel(page, 'ff08121a', C.line)
+    local header = Theme.Panel(page, C.field, C.line)
     header.Left:Set(page.Left)
     header.Right:Set(page.Right)
     header.Top:Set(function() return page.heading.Bottom() + Scale(low and 8 or 14) end)
@@ -902,7 +881,7 @@ function Profile:BuildMaps(body)
         line.Width:Set(function() return line.Right() - line.Left() end)
         line:DisableHitTest()
         -- The map's picture: its own preview when it is on this computer, FAF's thumbnail otherwise.
-        row.frame = Theme.Panel(row, 'ff08121a', C.line)
+        row.frame = Theme.Panel(row, C.field, C.line)
         LayoutHelpers.SetDimensions(row.frame, kRow - (low and 8 or 16), kRow - (low and 8 or 16))
         LayoutHelpers.AtLeftIn(row.frame, row, 14)
         LayoutHelpers.AtVerticalCenterIn(row.frame, row)
@@ -988,7 +967,7 @@ function Profile:BuildClan(body)
     local low = Theme.Low()
     local heading = Heading(page, T('Clan'))
     LayoutHelpers.AtLeftTopIn(heading, page, 0, 0)
-    local box = Theme.Panel(page, 'ff08121a', C.line)
+    local box = Theme.Panel(page, C.field, C.line)
     box.Left:Set(page.Left)
     box.Right:Set(page.Right)
     box.Top:Set(function() return heading.Bottom() + Scale(low and 6 or 12) end)

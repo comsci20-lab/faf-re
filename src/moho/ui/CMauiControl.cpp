@@ -3,6 +3,7 @@
 #include "moho/ui/UiPrivate.h"
 #include "moho/ui/UiTransition.h"
 #include "moho/ui/UiShownList.h"
+#include "moho/misc/WeakPtr.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -122,6 +123,42 @@ namespace
     return ControlFromParentListNode(siblingNode);
   }
 
+  // Added in our engine implementation (ui_DepthDirty): the controls whose layout Lua changed since their root's last
+  // depth refresh; and per root, whether a full refresh read its current shown list, and the shown controls whose
+  // layout can't be cached (read every frame, as the full refresh reads them). A full refresh stands only while the
+  // epoch it saw is current: a full queue moves the epoch, so the queue's change hook never frees state in use.
+  struct DepthQueued
+  {
+    moho::WeakPtr<moho::CMauiControl> control;
+    std::uint64_t queuedAt = 0;
+  };
+  struct DepthClean
+  {
+    std::uint64_t shownGeneration = 0;
+    std::uint64_t epoch = 0;
+    bool clean = false;
+    std::vector<moho::CMauiControl*> uncached; // from the shown list, so they live as long as it stays current
+  };
+  [[clang::no_destroy]] std::vector<DepthQueued> gDepthQueue;
+  [[clang::no_destroy]] std::unordered_map<const moho::CMauiControl*, DepthClean> gDepthClean;
+  std::uint64_t gDepthEpoch = 1;
+  std::uint64_t gDepthRefreshes = 0; // depth refreshes of any root so far
+  std::uint64_t gLayoutUncachedReads = 0;
+  std::uint32_t gDepthMissedWarnings = 0;
+  constexpr std::size_t kDepthQueueMax = 4096;
+  constexpr std::uint64_t kDepthQueueKeep = 16; // refreshes an entry of a root that isn't refreshed is kept for
+
+  // The frame at the top of `control`'s parents, the root whose refresh reads it (a control can move to another root).
+  [[nodiscard]] const moho::CMauiControl* DepthRootOf(
+    const moho::CMauiControl* control
+  ) noexcept
+  {
+    while (control->mParent != nullptr) {
+      control = control->mParent;
+    }
+    return control;
+  }
+
   /**
    * Resolves one control's `Depth` lazy-var lane into the cached depth scalar
    * and reports whether the cached value changed.
@@ -141,6 +178,39 @@ namespace
 
     control->mDepth = resolvedDepth;
     return true;
+  }
+
+  // The queued controls now under `root`, taken off the queue. Destroyed ones are dropped, and so are those waiting
+  // for a root that hasn't refreshed for a while: that root reads every control at its next refresh.
+  void TakeQueued(
+    const moho::CMauiControl* const root,
+    std::vector<moho::CMauiControl*>* const out
+  )
+  {
+    auto keep = gDepthQueue.begin();
+    for (auto it = gDepthQueue.begin(); it != gDepthQueue.end(); ++it) {
+      moho::CMauiControl* const control = it->control.GetObjectPtr();
+      if (control == nullptr) {
+        continue;
+      }
+      if (DepthRootOf(control) == root) {
+        if (out != nullptr) {
+          out->push_back(control);
+        }
+        continue;
+      }
+      if (gDepthRefreshes - it->queuedAt > kDepthQueueKeep) {
+        if (const auto found = gDepthClean.find(DepthRootOf(control)); found != gDepthClean.end()) {
+          found->second.clean = false; // a lookup, never an insert, so the caller's state stays where it is
+        }
+        continue;
+      }
+      if (keep != it) {
+        *keep = std::move(*it);
+      }
+      ++keep;
+    }
+    gDepthQueue.erase(keep, gDepthQueue.end());
   }
 
   struct CMauiDepthTraversalCursor
@@ -2065,6 +2135,13 @@ void moho::CMauiControl::ClearChildren()
  */
 void moho::CMauiControl::Render()
 {
+  // Added in our engine implementation (ui_DepthDirty): it needs the layout cache, whose change hook queues the
+  // controls; changes made while either was off were not queued, so every root reads all its controls once
+  const bool depthDirty = ui_DepthDirty && ui_LayoutCache;
+  if (!depthDirty && !gDepthClean.empty()) {
+    gDepthClean.clear();
+    gDepthQueue.clear();
+  }
   if (mInvisible) {
     return;
   }
@@ -2073,12 +2150,79 @@ void moho::CMauiControl::Render()
   bool depthChanged = false;
   const bool walkAll = UI_ShownListTakeWalk(this);
   if (const std::vector<CMauiControl*>* const shown = walkAll ? nullptr : UI_ShownList(this); shown != nullptr) {
-    for (CMauiControl* const control : *shown) {
-      if (RefreshDepthLaneForControl(control)) {
-        depthChanged = true;
+    // Added in our engine implementation (ui_DepthDirty): while the shown list is the one the last full refresh read,
+    // only the shown controls whose layout Lua changed since, and those whose layout can't be cached, are read again.
+    DepthClean* const clean = depthDirty ? &gDepthClean[this] : nullptr;
+    const std::uint64_t generation = UI_ShownListGeneration(this);
+    const std::uint64_t epoch = gDepthEpoch;
+    ++gDepthRefreshes;
+    if (clean != nullptr && clean->clean && clean->shownGeneration == generation && clean->epoch == epoch) {
+      thread_local std::vector<CMauiControl*> queued;
+      queued.clear();
+      TakeQueued(this, &queued);
+      SCFA_PROFILE_COUNT("ui.depth.queued", queued.size());
+      SCFA_PROFILE_COUNT("ui.depth.uncached", clean->uncached.size());
+      // the shown controls whose layout can't be cached are read every frame, as the full walk reads them
+      for (CMauiControl* const control : clean->uncached) {
+        if (RefreshDepthLaneForControl(control)) {
+          depthChanged = true;
+        }
+      }
+      for (CMauiControl* const control : queued) {
+        if (control->IsHidden()) {
+          continue;
+        }
+        const std::uint64_t uncachedBefore = gLayoutUncachedReads;
+        if (RefreshDepthLaneForControl(control)) {
+          depthChanged = true;
+        }
+        if (
+          gLayoutUncachedReads != uncachedBefore &&
+          std::find(clean->uncached.begin(), clean->uncached.end(), control) == clean->uncached.end()
+        ) {
+          clean->uncached.push_back(control);
+        }
+      }
+      if (ui_DepthDirtyVerify) {
+        // the check: every shown control read as the full walk reads it; none may differ from the refresh above
+        for (CMauiControl* const control : *shown) {
+          if (const float depth = control->Layout(kLayoutDepth); depth != control->mDepth) {
+            SCFA_PROFILE_COUNT("ui.depth.missed", 1);
+            if (gDepthMissedWarnings < 20) {
+              ++gDepthMissedWarnings;
+              scfa::Warnf("ui_DepthDirtyVerify: a control's depth %f was kept as %f", depth, control->mDepth);
+            }
+          }
+        }
+      }
+    } else {
+      TakeQueued(this, nullptr);
+      SCFA_PROFILE_COUNT("ui.depth.full", 1);
+      if (clean != nullptr) {
+        clean->uncached.clear();
+      }
+      for (CMauiControl* const control : *shown) {
+        const std::uint64_t uncachedBefore = gLayoutUncachedReads;
+        if (RefreshDepthLaneForControl(control)) {
+          depthChanged = true;
+        }
+        if (clean != nullptr && gLayoutUncachedReads != uncachedBefore) {
+          clean->uncached.push_back(control);
+        }
+      }
+      if (clean != nullptr) {
+        clean->clean = true;
+        clean->shownGeneration = generation;
+        clean->epoch = epoch; // a queue that filled up during the walk lost changes: the next refresh reads all again
       }
     }
   } else {
+    if (depthDirty) {
+      DepthClean& clean = gDepthClean[this];
+      clean.clean = false;
+      clean.uncached.clear();
+      TakeQueued(this, nullptr);
+    }
     depthChanged = RefreshDepthLaneForSubtree(this);
   }
   if (!depthChanged && !mInvalidated) {
@@ -2343,7 +2487,21 @@ namespace
     lua_pop(L, 1);
     moho::CScriptObject** const slot = moho::SCR_ScriptObjectSlot(object);
     if (slot != nullptr && *slot != nullptr) {
-      static_cast<moho::CMauiControl*>(*slot)->mLayoutValid = false;
+      moho::CMauiControl* const control = static_cast<moho::CMauiControl*>(*slot);
+      // Added in our engine implementation (ui_DepthDirty): its root's next depth refresh reads it again
+      if (control->mLayoutValid && moho::ui_DepthDirty && moho::ui_LayoutCache) {
+        if (gDepthQueue.size() >= kDepthQueueMax) {
+          // every root reads all its controls again; the per-root states stay, as a refresh may be using one now
+          gDepthQueue.clear();
+          ++gDepthEpoch;
+        } else {
+          DepthQueued queued;
+          queued.control.ResetFromObject(control);
+          queued.queuedAt = gDepthRefreshes;
+          gDepthQueue.push_back(std::move(queued));
+        }
+      }
+      control->mLayoutValid = false;
     }
     return 0;
   }
@@ -2365,6 +2523,25 @@ namespace
 
 namespace moho
 {
+  bool ui_DepthDirty = true;
+
+  TConVar<bool> gTConVar_ui_DepthDirty(
+    "ui_DepthDirty",
+    "Interface: 1 (default) reads again, each frame, the depth of only the shown controls whose layout Lua changed "
+    "(and of those whose layout can't be kept), while the shown controls stay the same; 0 reads every shown "
+    "control's depth each frame.",
+    &ui_DepthDirty
+  );
+
+  bool ui_DepthDirtyVerify = false;
+
+  TConVar<bool> gTConVar_ui_DepthDirtyVerify(
+    "ui_DepthDirtyVerify",
+    "Interface check, slower: 1 also reads every shown control's depth each frame while ui_DepthDirty reads only the "
+    "changed ones, and warns (and counts ui.depth.missed) when one differs; 0 (default) doesn't.",
+    &ui_DepthDirtyVerify
+  );
+
   bool ui_LayoutCache = true;
 
   TConVar<bool> gTConVar_ui_LayoutCache(
@@ -2444,11 +2621,12 @@ bool moho::CMauiControl::WatchLayout()
   return ok;
 }
 
-float moho::CMauiControl::Layout(
+float moho::CMauiControl::LayoutRead(
   const LayoutField field
 )
 {
   if (!ui_LayoutCache || mLayoutObserverFailed) {
+    ++gLayoutUncachedReads;
     return CScriptLazyVar_float::GetValue(&LayoutVar(field));
   }
   if (!mLayoutValid) {
@@ -2459,6 +2637,7 @@ float moho::CMauiControl::Layout(
     constexpr std::uint16_t kLayoutRetryMax = 256;
     if (mLayoutRetryIn > 0) {
       --mLayoutRetryIn;
+      ++gLayoutUncachedReads;
       return CScriptLazyVar_float::GetValue(&LayoutVar(field));
     }
     bool watched = false;
@@ -2476,6 +2655,7 @@ float moho::CMauiControl::Layout(
         static_cast<std::uint16_t>((std::min)(mLayoutRetryWait * 2, static_cast<int>(kLayoutRetryMax)));
     }
     if (!watched) {
+      ++gLayoutUncachedReads;
       // One of the seven cannot be worked out (a control nobody placed): only the one asked for is read, as without
       // the copy, so asking a control's depth never evaluates (and warns about) its edges.
       return CScriptLazyVar_float::GetValue(&LayoutVar(field));
@@ -2633,6 +2813,14 @@ namespace moho
     if (std::find(gShownWalkRoots.begin(), gShownWalkRoots.end(), root) == gShownWalkRoots.end()) {
       gShownWalkRoots.push_back(root);
     }
+  }
+
+  std::uint64_t UI_ShownListGeneration(
+    const CMauiControl* const root
+  ) noexcept
+  {
+    const auto found = gShownLists.find(root);
+    return found != gShownLists.end() ? found->second.generation : 0u;
   }
 
   bool UI_ShownListTakeWalk(

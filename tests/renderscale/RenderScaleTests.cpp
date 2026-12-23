@@ -167,6 +167,7 @@ namespace
     ComPtr<ID3D11DeviceContext> context;
     ComPtr<ID3D11VertexShader> vertexShader;
     ComPtr<ID3D11PixelShader> upscale;
+    ComPtr<ID3D11PixelShader> fast;
     ComPtr<ID3D11PixelShader> sharpen;
     ComPtr<ID3D11BlendState> blend;
     ComPtr<ID3D11RasterizerState> raster;
@@ -183,7 +184,7 @@ namespace
         std::printf("no WARP device\n");
         return false;
       }
-      const std::string source = RenderScaleSource();
+      const std::string source = RenderScaleSource() + kFastScaleSource;
       const auto compile = [&](const char* const entry, const char* const profile, ComPtr<ID3DBlob>& code) {
         ComPtr<ID3DBlob> errors;
         const HRESULT result = D3DCompile(
@@ -196,16 +197,17 @@ namespace
         }
         return SUCCEEDED(result);
       };
-      ComPtr<ID3DBlob> vs, ps0, ps1;
+      ComPtr<ID3DBlob> vs, ps0, ps1, ps2;
       if (
         !compile("ScaleVS", "vs_5_0", vs) || !compile("UpscalePS", "ps_5_0", ps0) ||
-        !compile("SharpenPS", "ps_5_0", ps1)
+        !compile("SharpenPS", "ps_5_0", ps1) || !compile("FastScalePS", "ps_5_0", ps2)
       ) {
         return false;
       }
       device->CreateVertexShader(vs->GetBufferPointer(), vs->GetBufferSize(), nullptr, &vertexShader);
       device->CreatePixelShader(ps0->GetBufferPointer(), ps0->GetBufferSize(), nullptr, &upscale);
       device->CreatePixelShader(ps1->GetBufferPointer(), ps1->GetBufferSize(), nullptr, &sharpen);
+      device->CreatePixelShader(ps2->GetBufferPointer(), ps2->GetBufferSize(), nullptr, &fast);
       D3D11_BLEND_DESC blendDesc{};
       blendDesc.RenderTarget[0].RenderTargetWriteMask = 0x07;
       device->CreateBlendState(&blendDesc, &blend);
@@ -734,6 +736,24 @@ TEST(
   EXPECT_FLOAT_EQ(RenderScaleFactorFor(REN_BackdropScaleFor(true, 1.0f, 0.5f)), 0.5f);
 }
 
+// Fast scaling stands in only for the light settings it replaces: FXAA or none, Sharpening Low or off, no TAA, no
+// grading, the automatic scale, and not the diagnostic sharpness.
+TEST(
+  RenderScale,
+  FastScaleOnlyOverTheAutomaticScaleAndLightPostSettings
+)
+{
+  EXPECT_TRUE(CanUseFastScale(true, 0, 0, 1, 0, 0.25f, 0.6f));
+  EXPECT_TRUE(CanUseFastScale(true, 0, 0, 0, 0, 0, 0));
+  EXPECT_FALSE(CanUseFastScale(false, 0, 0, 1, 0, 0.25f, 0.6f));
+  EXPECT_FALSE(CanUseFastScale(true, 0.5f, 0, 1, 0, 0.25f, 0.6f));
+  EXPECT_FALSE(CanUseFastScale(true, 0, 1, 1, 0, 0.25f, 0.6f));
+  EXPECT_FALSE(CanUseFastScale(true, 0, 0, 2, 0, 0.25f, 0.6f));
+  EXPECT_FALSE(CanUseFastScale(true, 0, 0, 1, 1, 0.25f, 0.6f));
+  EXPECT_FALSE(CanUseFastScale(true, 0, 0, 1, 0, 0.5f, 0.6f));
+  EXPECT_FALSE(CanUseFastScale(true, 0, 0, 1, 0, 0.25f, -1.0f));
+}
+
 class RenderScaleShaders : public ::testing::Test
 {
 protected:
@@ -785,4 +805,45 @@ TEST_F(
 )
 {
   TestSharpen(runner);
+}
+
+// The pass reads only its own view's texels: an edge at the view's border keeps out the grey around it.
+TEST_F(
+  RenderScaleShaders,
+  FastScaleStaysInItsView
+)
+{
+  ASSERT_TRUE(runner.fast);
+  D3D11_SAMPLER_DESC desc{};
+  desc.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+  desc.AddressU = desc.AddressV = desc.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+  desc.MaxLOD = D3D11_FLOAT32_MAX;
+  ComPtr<ID3D11SamplerState> sampler;
+  ASSERT_TRUE(SUCCEEDED(runner.device->CreateSamplerState(&desc, &sampler)));
+  runner.context->PSSetSamplers(0, 1, sampler.GetAddressOf());
+
+  // A black/white edge inside an unrelated grey view. The outer pixels must not mix in grey.
+  Image in = MakeImage(8, 4, 0.5f);
+  for (int c = 0; c < 3; ++c) {
+    in.At(2, 1, c) = 0.0f;
+    in.At(3, 1, c) = 1.0f;
+  }
+  auto input = runner.Upload(in);
+  auto output = runner.Upload(MakeImage(10, 6, 0.75f));
+  const RenderScaleRect dest{3, 2, 4, 2};
+  auto block = BuildRenderScaleConstants({2, 1, 2, 1}, dest, 0.25f);
+  block.params[1] = 1.0f / in.width;
+  block.params[2] = 1.0f / in.height;
+  runner.Draw(runner.fast.Get(), input, output, block, dest);
+  const Image result = runner.Read(output);
+  for (int y : {2, 3}) {
+    for (int c = 0; c < 3; ++c) {
+      EXPECT_NEAR(result.At(2, y, c), 0.75f, 0.005f);
+      EXPECT_NEAR(result.At(3, y, c), 0.0f, 0.005f);
+      EXPECT_NEAR(result.At(4, y, c), 0.203125f, 0.005f);
+      EXPECT_NEAR(result.At(5, y, c), 0.796875f, 0.005f);
+      EXPECT_NEAR(result.At(6, y, c), 1.0f, 0.005f);
+      EXPECT_NEAR(result.At(7, y, c), 0.75f, 0.005f);
+    }
+  }
 }

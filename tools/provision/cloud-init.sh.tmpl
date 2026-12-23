@@ -1,0 +1,48 @@
+#!/bin/sh
+# First boot of a game host a control plane made (docs/PROVISIONING.md). The plane fills in .Name, .Region, .Token,
+# .Control and .Games; the image already holds server-host, the server binary and the game data under /opt/scfa. Change the
+# paths and the pool to your image.
+set -eu
+umask 077
+mkdir -p /etc/scfa /var/lib/scfa
+printf '%s\n' '{{.Token}}' > /etc/scfa/register.token
+head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' > /etc/scfa/host.token
+PUBLIC_IP=$(curl -fsS --max-time 5 https://api.ipify.org || hostname -I | cut -d' ' -f1)
+cat > /etc/scfa/host.env <<EOF
+SCFA_NAME={{.Name}}
+SCFA_REGION={{.Region}}
+SCFA_CONTROL={{.Control}}
+SCFA_PUBLIC_IP=$PUBLIC_IP
+EOF
+cat > /etc/systemd/system/scfa-host.service <<'EOF'
+[Unit]
+Description=scfa-re game host
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=/etc/scfa/host.env
+WorkingDirectory=/var/lib/scfa
+ExecStart=/opt/scfa/server-host --listen 0.0.0.0:27180 --token-file /etc/scfa/host.token \
+  --server /opt/scfa/server --runs /var/lib/scfa/runs --public-host ${SCFA_PUBLIC_IP} \
+  --rtt-echo 0.0.0.0:27182 --map-cache /var/lib/scfa/maps \
+  --control ${SCFA_CONTROL} --control-key-file /etc/scfa/register.token --control-name ${SCFA_NAME} \
+  --control-url http://${SCFA_PUBLIC_IP}:27180 --control-region ${SCFA_REGION}
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl daemon-reload
+systemctl enable --now scfa-host.service
+# Player hosting on, on every CPU of NUMA node 0: the plane only gives a host games through its pool. max_games is
+# the region's games_per_host, which the plane counts on when it decides how many machines a region needs.
+for i in $(seq 1 30); do
+  if curl -fsS -o /dev/null -H "Authorization: Bearer $(cat /etc/scfa/host.token)" http://127.0.0.1:27180/api/v1/pool; then
+    break
+  fi
+  sleep 2
+done
+curl -fsS -X PUT -H "Authorization: Bearer $(cat /etc/scfa/host.token)" -H 'Content-Type: application/json' \
+  -d '{"enabled":true,"nodes":[0],"max_games":{{.Games}},"access":"open"}' http://127.0.0.1:27180/api/v1/pool

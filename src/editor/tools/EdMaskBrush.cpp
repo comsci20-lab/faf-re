@@ -2,6 +2,8 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "editor/tools/EdMaskBrush.h"
 
+#include "moho/terrain/StratumMaskRange.h"
+
 #include <cctype>
 #include <string>
 
@@ -685,33 +687,10 @@ namespace scfa::editor
   }
 
   std::uint8_t RemappedStrata(
-    std::string_view shader
+    const std::string_view shader
   )
   {
-    std::string name(shader);
-    for (char& c : name) {
-      c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    }
-    // From effects/terrain.fx: the original shaders read every mask through saturate(2m - 1); the numbered ones pass
-    // a `halfRange` flag to their pixel shader, set exactly when the name's middle digit is 5 (Terrain050, Terrain151,
-    // Terrain252B ...), and the 1xx / 2xx shaders leave stratum 8 (the second mask's alpha, their roughness multiplier)
-    // out of it; Terrain301 passes it set; TerrainPBR reads the masks as they are.
-    if (name == "terrainpbr") {
-      return 0;
-    }
-    if (name == "terrain301") {
-      return 0xFF;
-    }
-    if (
-      name.size() >= 10 && name.starts_with("terrain") && std::isdigit(static_cast<unsigned char>(name[7])) != 0 &&
-      std::isdigit(static_cast<unsigned char>(name[8])) != 0 && std::isdigit(static_cast<unsigned char>(name[9])) != 0
-    ) {
-      if (name[8] != '5') {
-        return 0; // full range
-      }
-      return name[7] == '1' || name[7] == '2' ? std::uint8_t{0x7F} : std::uint8_t{0xFF};
-    }
-    return 0xFF; // TTerrain, TTerrainXP, TTerrainGlow, TTerrainXPExt, and a shader the table doesn't know
+    return moho::TERRAIN_RemappedStrata(shader);
   }
 
   MaskRangeReport CheckMaskRange(

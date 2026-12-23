@@ -484,4 +484,73 @@ namespace
     )");
     EXPECT_TRUE(Bool("return Slots(room.rows)"));
   }
+
+  // A skirmish's maps on a tablet (780 units high, the panel 173): the filters took the whole panel, and the list under
+  // them had no row.
+  TEST_F(
+    LuaLobbyRoom,
+    ALowMapsPanelHasItsListBesideTheFilters
+  )
+  {
+    Run(kRatedRoom);
+    Run(R"(
+      -- A control's edges as values that are worked out when they are read, as FA's lazy variables are.
+      local function Var(value)
+        return setmetatable({ Set = function(self, to) value = to end },
+          { __call = function() return type(value) == 'function' and value() or value end })
+      end
+      local function Control(width, height)
+        local control = { Left = Var(0), Top = Var(0), Width = Var(width or 0), Height = Var(height or 0) }
+        control.Right = Var(function() return control.Left() + control.Width() end)
+        control.Bottom = Var(function() return control.Top() + control.Height() end)
+        for _, name in { 'SetNeedsFrameUpdate', 'OnChange', 'SetItems', 'ResetScroll', 'IndexOf', 'Set', 'Paint' } do
+          control[name] = function() end
+        end
+        return control
+      end
+      local Room = getmetatable(MakeRoom({}))
+      local parts = {}
+      for i = 1, 100 do
+        local name, value = debug.getupvalue(Room.BuildMapList, i)
+        if name then parts[name] = value end
+      end
+      local field, list, chips
+      parts.Theme.Caption = function() return Control(40, 16) end
+      parts.Theme.Loader = function() return Control(20, 6) end
+      parts.Theme.Text = function() return Control(44, 14) end
+      parts.Theme.TextField = function(_, width)
+        field = Control(width, 34)
+        field.edit = { GetText = function() return '' end }
+        return field
+      end
+      parts.LayoutHelpers.AtLeftTopIn = function(control, parent, left, top)
+        control.Left:Set(function() return parent.Left() + left end)
+        control.Top:Set(function() return parent.Top() + top end)
+      end
+      parts.Widgets.VirtualList = function()
+        list = Control()
+        list.header = Control(0, 22)
+        return list
+      end
+      parts.Widgets.Chips = function(_, entries)
+        table.insert(chips, Control(table.getn(entries) == 5 and 181 or 234, 24))
+        return chips[table.getn(chips)]
+      end
+      function DiskFindFiles() return {} end
+      function Places(width, height, rowHeight)
+        parts.Theme.RowHeight = function() return rowHeight end
+        chips = {}
+        local panel = Control(width, height)
+        panel.Left:Set(100)
+        panel.Top:Set(500)
+        local room = setmetatable({ api = { GameInfo = function() return { GameOptions = {} } end } }, Room)
+        room:BuildMapList(panel)
+        return field.Left() .. '-' .. field.Right() .. ' ' .. list.Left() .. '-' .. list.Right() .. ' ' ..
+          list.Top() .. '-' .. list.Bottom()
+      end
+    )");
+    EXPECT_EQ(Str("return Places(517, 400, 28)"), "110-607 106-611 642-892") << "room for rows under the filters";
+    EXPECT_EQ(Str("return Places(517, 173, 36)"), "110-412 422-611 510-665") << "a tablet: 155 high, over three rows";
+    EXPECT_EQ(Str("return Places(400, 173, 36)"), "110-490 106-494 642-665") << "too narrow for a list beside them";
+  }
 } // namespace

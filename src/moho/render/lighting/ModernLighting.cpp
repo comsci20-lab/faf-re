@@ -12,10 +12,12 @@
 #include "scfa/gal/EffectVariable.hpp"
 #include "moho/console/CConCommand.h"
 #include "moho/render/HdrRenderer.h"
+#include "moho/render/Weather.h"
 #include "moho/render/d3d/CD3DDevice.h"
 #include "moho/render/d3d/CD3DDeviceResources.h"
 #include "moho/render/d3d/ShaderVar.h"
 #include "moho/misc/FileWaitHandleSet.h"
+#include "moho/render/lighting/MapGroundColour.h"
 #include "moho/render/lighting/ModernLightingPatch.h"
 #include "moho/render/lighting/SkyIrradiance.h"
 #include "moho/sim/CWldMap.h"
@@ -36,6 +38,7 @@ namespace moho::lighting
   static float ren_ModernAmbient = 0.5f;
   static float ren_ModernSkyMip = 7.0f;
   static float ren_ModernGroundSky = 1.0f;
+  static float ren_ModernGroundBounce = 1.0f;
 
   static TConVar<int> gTConVar_ren_ModernLighting(
     "ren_ModernLighting",
@@ -82,6 +85,12 @@ namespace moho::lighting
     "leaves the ground the map's fill and ambient colours only).",
     &ren_ModernGroundSky
   );
+  static TConVar<float> gTConVar_ren_ModernGroundBounce(
+    "ren_ModernGroundBounce",
+    "Modern lighting: strength of the light the ground throws up onto the undersides of units, from the colour of "
+    "the map's preview (and white while snow lies) (1; 0 leaves them the environment cube's floor).",
+    &ren_ModernGroundBounce
+  );
   static TConVar<float> gTConVar_ren_ModernSkyMip(
     "ren_ModernSkyMip",
     "Modern lighting: the environment cube's level that lights units from all sides (7; the rough mirror goes up to "
@@ -122,6 +131,12 @@ namespace moho::lighting
     {
       EffectVars mesh{"mesh"};
       EffectVars terrain{"terrain"};
+      ShaderVar ground{};
+
+      State()
+      {
+        RegisterShaderVar(kGroundParameter, &ground, "mesh");
+      }
     };
 
     State& GetState()
@@ -302,5 +317,18 @@ namespace moho::lighting
     State& state = GetState();
     Bind(state.mesh, light, light2, sky);
     Bind(state.terrain, light, light2, sky);
+    float groundRgb[3] = {0.0f, 0.0f, 0.0f};
+    const bool groundKnown = ActiveMapGroundColour(groundRgb);
+    float ground[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    const float bounce = std::clamp(ren_ModernGroundBounce, 0.0f, 4.0f);
+    GroundBounceLight(groundRgb, groundKnown, Weather::Get().SnowCover(), light[2], bounce, ground);
+    SetVec(state.ground, ground);
+    static float logged[3] = {-1.0f, -1.0f, -1.0f};
+    if (groundKnown && (groundRgb[0] != logged[0] || groundRgb[1] != logged[1] || groundRgb[2] != logged[2])) {
+      std::copy(groundRgb, groundRgb + 3, logged);
+      scfa::Logf(
+        "Modern lighting: the ground's colour from the map preview: %.3f %.3f %.3f", logged[0], logged[1], logged[2]
+      );
+    }
   }
 } // namespace moho::lighting

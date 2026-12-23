@@ -44,6 +44,7 @@ namespace moho
   {
     bool active = false;  ///< a scaled frame is in progress (between Begin and the end of the world loop)
     bool swapped = false; ///< the engine's lanes currently hold the scaled targets
+    bool fast = false;    ///< ren_RenderScaleFast: one pass stands in for the upscale, sharpening, FXAA and Post
     float factor = 1.0f;
     int head = 0;
     int width = 0; ///< scaled target size

@@ -213,6 +213,10 @@ func (s *server) pickHosts(ctx context.Context, b *createBody) ([]candidate, []s
 			skip(row, "not reachable")
 			continue
 		}
+		if s.draining(name) {
+			skip(row, "being removed")
+			continue
+		}
 		maps, err := p.mapList(ctx)
 		if err != nil {
 			skip(row, strings.TrimPrefix(err.Error(), "host "+name+": "))

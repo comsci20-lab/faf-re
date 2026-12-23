@@ -70,7 +70,7 @@ namespace moho
   )
   {
     queue = false;
-    if (w <= 0 || h <= 0 || w > kMaxSide || h > kMaxSide || w * h > kMaxArea) {
+    if (!Fits(w, h)) {
       return false;
     }
     auto found = mEntries.find(key);
@@ -95,7 +95,8 @@ namespace moho
       }
       return true;
     }
-    queue = !entry.queued && entry.seenBefore != 0u && mFrame - entry.seenBefore <= kSeenWithin && mFrame >= mRestUntil;
+    queue = !entry.queued && entry.seenBefore != 0u && mFrame - entry.seenBefore <= kSeenWithin &&
+      (mPlaceWhileResting || mFrame >= mRestUntil);
     return false;
   }
 
@@ -144,7 +145,7 @@ namespace moho
     const int cellW = w + 1;
     const int cellH = ShelfHeight(h + 1);
     for (Shelf& shelf : mShelves) {
-      if (shelf.h == cellH && shelf.x + cellW <= kSize) {
+      if (shelf.h == cellH && shelf.x + cellW <= mSide) {
         slot.x = shelf.x;
         slot.y = shelf.y;
         shelf.x += cellW;
@@ -152,7 +153,7 @@ namespace moho
       }
     }
     const int top = mShelves.empty() ? 1 : mNextShelfY;
-    if (top + cellH > kSize || 1 + cellW > kSize) {
+    if (top + cellH > mSide || 1 + cellW > mSide) {
       return false;
     }
     mShelves.push_back(Shelf{top, cellH, 1 + cellW});
@@ -173,17 +174,21 @@ namespace moho
       if (Allocate(slot.w, slot.h, slot)) {
         continue;
       }
-      if (startedOver || keepWhatFits) {
-        slot.w = 0; // drawn directly
+      if (startedOver || keepWhatFits || mFrame < mRestUntil) {
+        slot.w = 0; // drawn directly; resting, it waits for space rather than starting over
         continue;
       }
       if (mLastStartOver != 0u && mFrame - mLastStartOver < kThrashWithin) {
-        // full again so soon: the pieces don't fit together; what is in it stays, the rest is drawn directly, and
-        // nothing new is queued for a while rather than the texture being drawn anew every frame
-        keepWhatFits = true;
-        mRestUntil = mFrame + kRestAfterThrash;
-        slot.w = 0;
-        continue;
+        if (!mGrow || mSide >= kLargeSize) {
+          // full again so soon: the pieces don't fit together; what is in it stays, the rest is drawn directly,
+          // and it doesn't start over for a while rather than being drawn anew every frame (new pieces still take
+          // free space)
+          keepWhatFits = true;
+          mRestUntil = mFrame + kRestAfterThrash;
+          slot.w = 0;
+          continue;
+        }
+        mSide = kLargeSize; // the pieces in use don't fit the smaller texture: once, a larger one
       }
       // full: every piece is placed again from the start, the queued ones first
       startedOver = true;
@@ -231,6 +236,20 @@ namespace moho
         }
       }
     }
+  }
+
+  UiRasterCache::Usage UiRasterCache::Measure() const
+  {
+    Usage usage;
+    usage.rows = mNextShelfY;
+    for (const auto& [key, entry] : mEntries) {
+      if (mFrame - entry.lastSeen <= kSeenWithin) {
+        ++usage.live;
+        usage.liveArea += static_cast<std::int64_t>(entry.slot.w) * entry.slot.h;
+        usage.liveCells += static_cast<std::int64_t>(entry.slot.w + 1) * ShelfHeight(entry.slot.h + 1);
+      }
+    }
+    return usage;
   }
 
   void UiRasterCache::Clear()

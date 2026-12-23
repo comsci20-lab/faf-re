@@ -10,6 +10,8 @@
 #include <string_view>
 #include <vector>
 
+#include "remote/wire/OrdinalTable.h"
+
 // Added in our engine implementation, server mode (plan WP2.6, WP1.4): what a player's game reports of its content
 // once it has loaded the launch's rules, and the server's verdict on it. Server and client hash the same two things
 // from the rules each loaded on its own: the blueprint tables a view frame names its entities by (ContentTables.h:
@@ -69,6 +71,17 @@ namespace scfa::remote
   [[nodiscard]] std::vector<std::uint8_t> EncodeContentReport(const SContentReport& report);
   /** False unless `message` is a whole `ContentReport`. */
   [[nodiscard]] bool DecodeContentReport(std::span<const std::uint8_t> message, SContentReport& out);
+
+  /**
+   * The `ContentNames` message (net/GameLinks.h): `tables`' blueprint and mesh names in ordinal order, each as the
+   * bytes it shares with the name before it and the rest, so a client reads the server's ordinals by name.
+   */
+  [[nodiscard]] std::vector<std::uint8_t> EncodeContentNames(const wire::SContentTables& tables);
+  /**
+   * False unless `message` is a whole `ContentNames` whose names are in table order (each table built from them keeps
+   * their order, so the ordinals are the sender's).
+   */
+  [[nodiscard]] bool DecodeContentNames(std::span<const std::uint8_t> message, wire::SContentTables& out);
 
   /** What the match says to do with a player whose content differs (the match file's `MatchContentCheck`). */
   enum class EContentCheck : std::uint8_t

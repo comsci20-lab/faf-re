@@ -39,4 +39,5 @@ namespace moho::lighting
   inline constexpr const char* kLightParameter = "scfaModernLight";
   inline constexpr const char* kLightParameter2 = "scfaModernLight2";
   inline constexpr const char* kSkyParameter = "scfaSkyLight";
+  inline constexpr const char* kGroundParameter = "scfaGroundLight"; // mesh.fx only
 } // namespace moho::lighting

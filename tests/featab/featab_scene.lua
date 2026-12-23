@@ -48,17 +48,20 @@ ForkThread(function()
     end
 
     if AB_SCENE == 'deepscan' then
-        -- the deepest water within 150 units of the start position
+        -- the deepest water within AB_SPAN (150) units of the start position, and the water closest to 6 deep
         local bx, bz, bd = 0, 0, 0
-        for r = 0, 150, 5 do
+        local sx, sz, sd = 0, 0, 0
+        for r = 0, rawget(_G, 'AB_SPAN') or 150, 5 do
             for i = 0, 35 do
                 local ang = i * math.pi / 18
                 local x, z = x0 + r * math.cos(ang), z0 + r * math.sin(ang)
                 local d = GetSurfaceHeight(x, z) - GetTerrainHeight(x, z)
                 if d > bd then bx, bz, bd = x, z, d end
+                if math.abs(d - 6) < math.abs(sd - 6) then sx, sz, sd = x, z, d end
             end
         end
-        Say(string.format('deepest water at %.1f %.1f depth %.2f', bx, bz, bd))
+        Say(string.format('water 6 deep at %.1f %.1f depth %.2f surface %.2f', sx, sz, sd, GetSurfaceHeight(sx, sz)))
+        Say(string.format('deepest water at %.1f %.1f depth %.2f surface %.2f', bx, bz, bd, GetSurfaceHeight(bx, bz)))
         return
     end
     if AB_SCENE == 'waterlight' then
@@ -295,6 +298,19 @@ ForkThread(function()
     end
     brainA:GiveResource('Energy', 100000)
     brainA:GiveResource('Mass', 100000)
+    if AB_SCENE == 'seabed' then
+        -- land units standing on the sea bed at (AB_TX, AB_TZ): their shadows under the water
+        WaitUntil(4)
+        local ids = { 'uel0001', 'uel0201', 'url0402' }
+        for i = 1, 3 do
+            local ux, uz = AB_TX - 12 + (i - 1) * 12, AB_TZ
+            if __blueprints[ids[i]] then
+                CreateUnitHPR(ids[i], brainA.Name, ux, GetTerrainHeight(ux, uz), uz, 0, 0.6 * i, 0)
+            end
+        end
+        Say('seabed scene created')
+        return
+    end
     if AB_SCENE == 'static' then
         WaitUntil(4)
         for fi, prefix in FACTIONS do
@@ -455,6 +471,27 @@ ForkThread(function()
             IssueAggressiveMove(red, Vector(x0 - 30, GetTerrainHeight(x0 - 30, z0), z0))
         end
         Say(string.format('battle scene: %d against %d', table.getn(blue), table.getn(red)))
+        if rawget(_G, 'AB_TREADPROBE') then
+            -- Which units lay tread marks while they stand still: moving state, tread threads and their suspension.
+            ForkThread(function()
+                for pass = 1, 6 do
+                    WaitSeconds(4)
+                    local laying, moving = 0, 0
+                    for _, u in blue do
+                        if u and not u.Dead then
+                            if u:IsUnitState('Moving') then moving = moving + 1 end
+                            if u.TreadThreads and not u.TreadSuspend then
+                                laying = laying + 1
+                                if pass == 2 then
+                                    Say(string.format('treadprobe %s moving %s', u.Blueprint.BlueprintId, tostring(u:IsUnitState('Moving'))))
+                                end
+                            end
+                        end
+                    end
+                    Say(string.format('treadprobe pass %d: %d of %d blue units laying treads, %d moving', pass, laying, table.getn(blue), moving))
+                end
+            end)
+        end
         return
     end
     if AB_SCENE == 'ring' then

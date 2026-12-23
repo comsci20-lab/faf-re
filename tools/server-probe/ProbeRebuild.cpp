@@ -4,6 +4,7 @@
 
 #include <cstdio>
 #include <fstream>
+#include <optional>
 #include <print>
 #include <sstream>
 #include <vector>
@@ -31,6 +32,7 @@
 #include "moho/sim/SimDriver.h"
 #include "moho/sim/STIMap.h"
 #include "moho/sim/WldSessionInfo.h"
+#include "remote/ContentCheck.h"
 #include "remote/ContentTables.h"
 #include "remote/client/PredictMotion.h"
 #include "moho/entity/SSTIEntityVariableData.h"
@@ -71,6 +73,9 @@ namespace scfa::probe
     std::unique_ptr<remote::client::CServerViewClient> client;
     bool seeded = false;
     std::uint64_t tablesBad = 0;
+    std::optional<remote::wire::SContentTables> serverContent; // `ContentNames` before `GameInfo`
+    bool serverContentUsed = false;                            // the server's tables differed and are in use
+    std::uint64_t contentNamesBad = 0;
     std::string gameMods; // the launch's `GameMods`, in its byte form
   };
 
@@ -243,6 +248,10 @@ namespace scfa::probe
     info.mapSizeZ = mapSizeZ;
     info.army = army;
     mState->client = std::make_unique<remote::client::CServerViewClient>(*mState->rules, info);
+    if (mState->serverContent) {
+      mState->serverContentUsed |= mState->client->UseServerContent(*mState->rules, *mState->serverContent);
+      mState->serverContent.reset();
+    }
     if (mHostEffects) {
       // Plan WP9.3: the game client's hosting, with one camera that sees everything: no frustum plane, and a viewport
       // that puts every point at depth 0, inside every LOD cutoff.
@@ -267,6 +276,25 @@ namespace scfa::probe
     ) {
       mState->client->SeedTerrain(*mState->map->mTerrainRes->mMap->mHeightField);
       mState->seeded = true;
+    }
+  }
+
+  void CProbeRebuild::OnContentNames(
+    const std::span<const std::uint8_t> message
+  )
+  {
+    if (!mState) {
+      return;
+    }
+    remote::wire::SContentTables tables;
+    if (!remote::DecodeContentNames(message, tables)) {
+      ++mState->contentNamesBad;
+      return;
+    }
+    if (mState->client && mState->rules) {
+      mState->serverContentUsed |= mState->client->UseServerContent(*mState->rules, tables);
+    } else {
+      mState->serverContent = std::move(tables);
     }
   }
 
@@ -447,6 +475,16 @@ namespace scfa::probe
       static_cast<unsigned long long>(s.noBlueprint),
       static_cast<unsigned long long>(s.unknownTableIds),
       static_cast<unsigned long long>(s.unitUpdates)
+    );
+    std::println(
+      "probe {}: rebuild: content: {}; {} server blueprints and {} meshes this probe's rules lack, {} units not made, "
+      "{} bad ContentNames",
+      uid,
+      mState->serverContentUsed ? "read through the server's names (the rules differ)" : "the probe's own tables",
+      static_cast<unsigned long long>(v.blueprintsMissing),
+      static_cast<unsigned long long>(v.meshesMissing),
+      static_cast<unsigned long long>(s.unitsWithoutBlueprint),
+      static_cast<unsigned long long>(mState->contentNamesBad)
     );
     const remote::wire::CSessionTableReaders& tables = client.Tables();
     std::println(

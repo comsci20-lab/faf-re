@@ -7,6 +7,7 @@
 // control (the launcher keeps some 10,000, most on hidden pages). Any shown/hidden change and any rebuild of a draw
 // list make every kept list stale; a root changed since its list was sorted (invalidated) has none.
 
+#include <cstdint>
 #include <vector>
 
 namespace moho
@@ -15,6 +16,18 @@ namespace moho
 
   /** `ui_ShownList`: 1 (the default) walks the kept list of shown controls, 0 every control. */
   extern int ui_ShownList;
+
+  /** `ui_DepthDirty`: 1 (the default) refreshes the depth of only the shown controls whose layout changed. */
+  extern bool ui_DepthDirty;
+
+  /** `ui_LayoutCache`: 1 (the default) keeps each control's layout values; ui_DepthDirty works only with it on. */
+  extern bool ui_LayoutCache;
+
+  /** `ui_DepthDirtyVerify`: 1 checks each such refresh against a read of every shown control (slower). */
+  extern bool ui_DepthDirtyVerify;
+
+  /** The generation `root`'s kept list was last built at; 0 when it has none. */
+  [[nodiscard]] std::uint64_t UI_ShownListGeneration(const CMauiControl* root) noexcept;
 
   /** A control's hidden flag changed, or a draw list was rebuilt: kept lists are stale. */
   void UI_ShownListStale() noexcept;

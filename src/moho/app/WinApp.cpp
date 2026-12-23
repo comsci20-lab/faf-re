@@ -1139,6 +1139,10 @@ namespace
   // CSimDriver::PerformNextEvent (moho/sim/SimDriver.cpp) ran before the move.
   void AppPumpEvents()
   {
+    // The game's windowless replay player (/replaykeyframes) has no shell: nothing to pump.
+    if (gShellApp == nullptr) {
+      return;
+    }
     bool keepIdle = true;
     for (;;) {
       if (gShellApp->Pending()) {

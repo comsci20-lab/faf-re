@@ -417,6 +417,24 @@ namespace
 #if SCFA_SERVER_MODE
   std::unique_ptr<scfa::online::HostedGame> gHostedGame;
   bool gHostedJoinPending = false;
+
+  // Issue #802: how other players reach a game hosted here.
+  bool net_PortMapping = true;
+  moho::TConVar<bool> gTConVar_net_PortMapping(
+    "net_PortMapping",
+    "1 (default): a server game hosted on this computer asks the router to forward its UDP port (UPnP, NAT-PMP or "
+    "PCP) and removes the forward when it ends; 0: the forward is made by hand. Read when hosting starts.",
+    &net_PortMapping
+  );
+  bool net_StunCheck = true;
+  moho::TConVar<bool> gTConVar_net_StunCheck(
+    "net_StunCheck",
+    "1 (default): a server game hosted on this computer asks two public STUN servers (Google's and Cloudflare's) "
+    "which outside address it has, to list that address and to tell a second router or the provider's shared address "
+    "from a forwarded port; 0: not asked, the master server fills in the address. Read when hosting starts.",
+    &net_StunCheck
+  );
+  constexpr const char* kStunServers[] = {"stun.l.google.com:19302", "stun.cloudflare.com:3478"};
   std::chrono::steady_clock::time_point gHostedJoinSince;
 
   /**
@@ -684,7 +702,7 @@ namespace
         // bin folder beside it (DISK_SetupDataAndSearchPaths), and every featured mod's init file, fa_path.lua and
         // the replays folder are looked up from there (#518).
         const std::filesystem::path loaded = moho::DISK_GetDataPathScriptFile();
-        realInit = loaded.empty() ? std::string(init[0].c_str()) : moho::PathToUtf8(loaded);
+        realInit = moho::PathToUtf8(loaded.empty() ? moho::CFG_GetArgPath("/init") : loaded);
       } else {
         // Started without /init (the exe run directly): the init file the default data-path script ran.
         realInit = InitFromDataPathScript();
@@ -741,7 +759,12 @@ namespace
           gShellApp->ExitMainLoop();
         }
       } else if (fixedToken.empty()) {
-        auth.Resume(); // a kept sign-in signs in again; without one, nothing goes out
+        if (moho::CFG_FafClientStart()) {
+          // FAF's client keeps its own lobby session on this account, and FAF ends the older of two sessions.
+          LogLine("started by FAF's client: no automatic sign-in");
+        } else {
+          auth.Resume(); // a kept sign-in signs in again; without one, nothing goes out
+        }
       }
     }
 
@@ -1526,8 +1549,15 @@ namespace
     }
     SetField(L, "secondsLeft", static_cast<double>(s.auth.SecondsLeft()));
     SetField(L, "login", s.haveMe ? s.me.login : s.auth.UserName());
-    SetField(L, "lobby", LobbyStateName(s.lobby.GetState()));
-    SetField(L, "lobbyMessage", s.lobby.Message());
+    // A game FAF's client started never opens FAF's lobby (ONLINE_Frame): a sign-in by hand says why, not "connecting".
+    const bool lobbyKeptByFafClient = s.SignedIn() && !s.lobbyStarted && moho::CFG_FafClientStart();
+    SetField(L, "lobby", lobbyKeptByFafClient ? "failed" : LobbyStateName(s.lobby.GetState()));
+    SetField(
+      L,
+      "lobbyMessage",
+      lobbyKeptByFafClient ? std::string("FAF's client started this game and keeps its lobby session")
+                           : s.lobby.Message()
+    );
     SetField(L, "server", CurrentServer().name);
     SetField(L, "serverTitle", CurrentServer().title);
     SetBool(L, "lobbyKicked", s.lobby.Kicked());
@@ -2790,7 +2820,8 @@ namespace
     const std::string init = lua_isstring(L, 1) ? lua_tostring(L, 1) : "";
     const std::string replay = lua_isstring(L, 2) ? lua_tostring(L, 2) : "";
     std::error_code error;
-    const std::filesystem::path folder = std::filesystem::weakly_canonical(DataFolder() / "gamefiles", error);
+    const std::filesystem::path folder =
+      std::filesystem::weakly_canonical(moho::ONLINE_CacheFolder() / "gamefiles", error);
     const std::filesystem::path wanted = std::filesystem::weakly_canonical(moho::PathFromUtf8(init), error);
     const auto [end, at] = std::mismatch(folder.begin(), folder.end(), wanted.begin(), wanted.end());
     if (init.empty() || end != folder.end() || !std::filesystem::is_regular_file(wanted, error)) {
@@ -3302,6 +3333,22 @@ namespace
       }
       return;
     }
+    // Issue #802: the host joins once the game knows how others reach it, so the launcher's line has said it; a warning
+    // stays up 5 s. The address is decided within about 10 s of the start, so this adds nothing on most machines.
+    const auto decided = gHostedGame->ReachDecidedAt();
+    const auto now = std::chrono::steady_clock::now();
+    if (now - gHostedJoinSince < std::chrono::seconds(20)) {
+      if (!decided) {
+        return;
+      }
+      const auto reach = gHostedGame->Reach();
+      const bool warn = reach.cause == scfa::online::EReachCause::ForwardedCarrierNat ||
+        reach.cause == scfa::online::EReachCause::ForwardedDoubleNat ||
+        reach.cause == scfa::online::EReachCause::NotForwarded || reach.cause == scfa::online::EReachCause::NotYet;
+      if (warn && now - *decided < std::chrono::seconds(5)) {
+        return;
+      }
+    }
     gHostedJoinPending = false;
     if (auto joined = BeginServerJoin(s, std::string(kPlayerGameKey) + "own", gHostedGame->HostJoinLine()); !joined) {
       Fail(s, joined.error());
@@ -3797,17 +3844,27 @@ namespace
       PushResult(L, std::unexpected(program.error()));
       return 2;
     }
-    spec.serverProgram = (std::filesystem::path(*program).parent_path() / kServerProgram).string();
+    spec.serverProgram = moho::PathToUtf8(moho::PathFromUtf8(*program).parent_path() / kServerProgram);
     if (!s.realInit.empty()) {
       spec.engineArgs = {"/init", s.realInit};
     }
-    spec.folder = (DataFolder() / "hosted").string();
+    spec.folder = moho::PathToUtf8(DataFolder() / "hosted");
     if (moho::gSessionSaveFolder != nullptr) {
       spec.saveFolder = moho::gSessionSaveFolder(); // issue #577: the host's lobby may restore one of these saves
     }
     spec.version = scfa::diag::BuildVersion();
-    // The master fills in the address the listing comes from (a game behind a router doesn't know its own).
+    // The address comes from the STUN check, else the master fills in the one the listing comes from.
     spec.publicHost.clear();
+    spec.portMapping = net_PortMapping;
+    if (net_StunCheck) {
+      spec.stunServers.assign(std::begin(kStunServers), std::end(kStunServers));
+    }
+    spec.log = [](const char* const line) {
+      LogLine((std::string("hosted game: ") + line).c_str());
+    };
+    scfa::online::SetPortMappingLog([](const char* const line) {
+      LogLine((std::string("port mapping: ") + line).c_str());
+    });
     ControlServiceClient* control = nullptr;
     for (const auto& candidate : s.controls) {
       if (candidate->GetState() == ControlServiceClient::State::Live) {
@@ -3852,6 +3909,17 @@ namespace
     lua_newtable(L);
     SetBool(L, "running", gHostedGame->Running());
     SetField(L, "status", gHostedGame->Status());
+    // Issue #802: whether other players can reach the server ("open", "closed", "behind" or "unknown") and why.
+    const scfa::online::SHostReach reach = gHostedGame->Reach();
+    static constexpr const char* kReach[] = {"unknown", "open", "closed", "behind"};
+    static constexpr const char* kCause[] = {
+      "", "direct", "forwarded", "carriernat", "doublenat", "notforwarded", "notyet", "off"
+    };
+    SetField(L, "reach", kReach[static_cast<int>(reach.reach)]);
+    SetField(L, "reachCause", kCause[static_cast<int>(reach.cause)]);
+    SetField(L, "reachPort", static_cast<double>(reach.port));
+    SetField(L, "reachProtocol", reach.protocol);
+    SetField(L, "reachText", reach.text);
     SetBool(L, "listed", !gHostedGame->ListingId().empty());
     SetBool(L, "joining", gHostedJoinPending);
 #else
@@ -4910,7 +4978,8 @@ void moho::ONLINE_Frame()
     }
   }
   // Signed in: into FAF's lobby and our control services' event streams; signed out: out of them.
-  if (s.SignedIn() && !s.lobbyStarted) {
+  // Not in a game FAF's client started: its lobby session is on the same account, and a second one would end it.
+  if (s.SignedIn() && !s.lobbyStarted && !moho::CFG_FafClientStart()) {
     s.lobby.Connect(s.Tokens());
     s.lobbyStarted = true;
     for (const std::string& address : ControlServiceAddresses()) {
@@ -5359,6 +5428,11 @@ bool moho::ONLINE_ReturnToLauncherInsteadOfQuitting()
 std::filesystem::path moho::ONLINE_DataFolder()
 {
   return DataFolder();
+}
+
+std::filesystem::path moho::ONLINE_CacheFolder()
+{
+  return scfa::update::GameCacheFolder();
 }
 
 std::string moho::ONLINE_ApiBase()

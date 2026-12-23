@@ -12,6 +12,7 @@
 #include "scfa/core/utils/SharedPtrUtils.h"
 #include "moho/math/Vector3f.h"
 #include "moho/misc/WeakPtr.h"
+#include "moho/ui/GriffLasso.h"
 #include "moho/ui/UiRuntimeTypes.h"
 
 namespace moho
@@ -87,6 +88,15 @@ namespace moho
 
     [[nodiscard]] virtual bool HasActiveSelectionDrag() const = 0;
 
+    /**
+     * Added in our engine implementation (issue #480): the line that selects what it goes around, in the camera's
+     * screen, in place of the box around it (Griff Enhanced's lasso); null while the drag is a box's.
+     */
+    [[nodiscard]] virtual const griff::lasso::Line* Lasso() const
+    {
+      return nullptr;
+    }
+
   public:
     // The `ISelectionDragger`/`IMauiDragger` bases hold the vptr and
     // `WeakObject::weakLinkHead_`; this class's own members start here.
@@ -145,10 +155,14 @@ namespace moho
      */
     [[nodiscard]] bool HasActiveSelectionDrag() const override;
 
+    [[nodiscard]] const griff::lasso::Line* Lasso() const override;
+
   public:
     std::uint8_t mStretch;
     float mX1;
     float mY1;
+    /// Added in our engine implementation (issue #480): the way the drag went; null where every drag is a box's.
+    std::unique_ptr<griff::lasso::Line> mLine;
   };
 
   /**

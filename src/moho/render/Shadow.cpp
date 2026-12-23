@@ -695,13 +695,18 @@ namespace moho
     );
   } // namespace
 
+  bool ShadowGroundCasts()
+  {
+    return ren_ShadowGround && ren_Shadows && sGroundCasts;
+  }
+
   ShadowCasterRegion ShadowGroundRegion(
     const GeomCamera3& camera,
     const CHeightField& heightField,
     const moho::math::Vector3f& sunDirection
   )
   {
-    if (!ren_ShadowGround || !ren_Shadows || !sGroundCasts) {
+    if (!ShadowGroundCasts()) {
       return {};
     }
     const moho::math::AxisAlignedBox3f ground = heightField.ConvexIntersection(camera.solid2);
@@ -712,6 +717,50 @@ namespace moho
       camera.solid2, moho::math::Vector3f(-sunDirection.X(), -sunDirection.Y(), -sunDirection.Z()), ground.Min.Y()
     );
   }
+
+  namespace
+  {
+    /** Added in our engine implementation: the share of the shadow distance over which shadows fade out before it. */
+    constexpr float kShadowFadeShare = 0.15f;
+
+    /**
+     * Added in our engine implementation: the lookup's fade (shadowfilter::SetShadowFade) for this light camera: 0
+     * short of the last kShadowFadeShare of the way from the eye to the far plane of the shadowed view, 1 at it and
+     * past it.
+     */
+    void PublishShadowFade(
+      const GeomCamera3& light,
+      const moho::math::Plane3f& farPlane,
+      const Vector4f& eye
+    )
+    {
+      float fade[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+      const auto inside = [&](const float x, const float y, const float z) {
+        return farPlane.Constant - (farPlane.Normal.x * x + farPlane.Normal.y * y + farPlane.Normal.z * z);
+      };
+      const float eyeSide = inside(eye.x, eye.y, eye.z);
+      const float span = std::fabs(eyeSide) * kShadowFadeShare;
+      if (span > 1.0e-3f) {
+        // The point at shadow coordinates (u, v, depth), as far inside the plane as the eye is, in units of the span.
+        const scfa::gal::Matrix& m = light.inverseViewProjection;
+        const auto amount = [&](const float u, const float v, const float depth) {
+          const float c[4] = {2.0f * u - 1.0f, 1.0f - 2.0f * v, depth, 1.0f};
+          const float x = c[0] * m.r[0].x + c[1] * m.r[1].x + c[2] * m.r[2].x + c[3] * m.r[3].x;
+          const float y = c[0] * m.r[0].y + c[1] * m.r[1].y + c[2] * m.r[2].y + c[3] * m.r[3].y;
+          const float z = c[0] * m.r[0].z + c[1] * m.r[1].z + c[2] * m.r[2].z + c[3] * m.r[3].z;
+          const float w = c[0] * m.r[0].w + c[1] * m.r[1].w + c[2] * m.r[2].w + c[3] * m.r[3].w;
+          const float side = std::fabs(w) > 1.0e-12f ? inside(x / w, y / w, z / w) : 0.0f;
+          return 1.0f - (eyeSide > 0.0f ? side : -side) / span;
+        };
+        // An orthographic light makes this affine in (u, v, depth).
+        fade[3] = amount(0.0f, 0.0f, 0.0f);
+        fade[0] = amount(1.0f, 0.0f, 0.0f) - fade[3];
+        fade[1] = amount(0.0f, 1.0f, 0.0f) - fade[3];
+        fade[2] = amount(0.0f, 0.0f, 1.0f) - fade[3];
+      }
+      shadowfilter::SetShadowFade(fade);
+    }
+  } // namespace
 
   bool Shadow::PrepareLightCamera(
     const GeomCamera3& viewCamera,
@@ -872,6 +921,7 @@ namespace moho
     // Orthographic projection fitted to the light-space volume, built by hand
     // rather than through a helper.
     BuildShadowLightCamera(lightView, nearDepth, farDepth, box, mCamera);
+    PublishShadowFade(mCamera, shadowFrustum.planes_[5], viewCamera.inverseView.r[3]);
 
     // The blur and the filter reach past the region's edge.
     const float texel = std::max(box.maxX - box.minX, box.maxY - box.minY) / static_cast<float>(content);
@@ -1131,8 +1181,9 @@ namespace moho
       RayScene::PublishOff();
     }
     // Added in our engine implementation: a height field whose surface isn't drawn (the editor's mesh terrain
-    // shown alone) casts nothing; its depth would shadow the ground drawn as models over it.
-    const bool terrainInMap = ren_TerrainSurface;
+    // shown alone) casts nothing; its depth would shadow the ground drawn as models over it. Nor do hills without
+    // Hill Shadows (ren_ShadowHills).
+    const bool terrainInMap = ren_TerrainSurface && shadowfilter::GroundInMap();
     const auto submitRays = [&]() {
       if (rays) {
         (void)RayScene::Instance().Submit(*meshRenderer, meshRenderer->meshes, rayHeightField);

@@ -19,7 +19,7 @@ PRESETS = {
 PRESET = {'lake': 'lake', 'battle': 'wide', 'nuke': 'wide', 'river': 'fall', 'strategic': 'strat'}[scene]
 # every feature of ours at its off value, plus the shared ones at the same value as the baseline build
 OFF = ['sc_FrameTimeClamp 0', 'ren_MaxFps 0', 'ren_FpsLimit 0', 'ren_DynLights 0', 'ren_ShadowFilter 0', 'ren_AmbientOcclusion 0', 'ren_Fxaa 0', 'ren_Sharpen 0',
-       'ren_Grade 0', 'ren_Taa 0', 'ren_RenderScale 1', 'ren_SoftParticles 0', 'ren_ParticleLowRes 0', 'ren_WaterQuality 0', 'ren_WaterSSR 0', 'ren_WaterCaustics 0',
+       'ren_Grade 0', 'ren_Taa 0', 'ren_RenderScale 1', 'ren_SoftParticles 0', 'ren_ParticleLowRes 0', 'ren_ParticleDiscard 0', 'ren_WaterQuality 0', 'ren_WaterSSR 0', 'ren_WaterCaustics 0',
        'ren_WaterAbsorb 0', 'ren_WaterSheen 0', 'ren_WaterUnitShadows 0', 'ren_WaterBanks 0', 'ren_River 0', 'ren_Waterfalls 0', 'ren_TerrainWaterLevels 0',
        'ren_DynLightsWaterLevels 0', 'ren_ShoreTessCoeff 0', 'ren_Atmosphere 0', 'ren_BloomWide 0', 'ren_RayAo 0', 'ren_RayBounce 0',
        'ren_RayWaterReflections 0', 'ren_ShadowCascades 3', 'ren_TextureAnisotropy 8']
@@ -40,7 +40,7 @@ feat('cascades', ['ren_ShadowCascades 3'], [('c1', ['ren_ShadowCascades 1']), ('
 feat('ao', ['ren_AmbientOcclusion 0'], [('Standard', ['ren_AmbientOcclusion 1']), ('Low', ['ren_AmbientOcclusion 2']), ('Medium', ['ren_AmbientOcclusion 3']), ('High', ['ren_AmbientOcclusion 4'])], {'lake', 'battle', 'nuke', 'strategic'})
 feat('aa', ['ren_Fxaa 0'], [('FXAA', ['ren_Fxaa 1']), ('SMAA', ['ren_Fxaa 2'])], {'lake', 'battle', 'nuke', 'strategic'})
 feat('sharpen', ['ren_Sharpen 0'], [('Low', ['ren_Sharpen 0.25']), ('Medium', ['ren_Sharpen 0.5']), ('High', ['ren_Sharpen 1'])], {'lake', 'battle'})
-feat('grade', ['ren_Grade 0'], [('On', ['ren_Grade 1'])], {'lake', 'battle'})
+feat('grade', ['ren_Grade 0'], [('On', ['ren_Grade 1']), ('Film', ['ren_Grade 2'])], {'lake', 'battle'})
 feat('aastack', ['ren_Fxaa 0', 'ren_Sharpen 0', 'ren_Grade 0'], [('fxaa+sharp+grade', ['ren_Fxaa 1', 'ren_Sharpen 0.5', 'ren_Grade 1']), ('smaa+sharp+grade', ['ren_Fxaa 2', 'ren_Sharpen 1', 'ren_Grade 1'])], {'lake', 'battle', 'strategic'})
 feat('taa', ['ren_Taa 0'], [('On', ['ren_Taa 1'])], {'lake', 'battle'}, ('d3d12', 'vulkan'))
 feat('rscale', ['ren_RenderScale 1'], [('85', ['ren_RenderScale 0.85']), ('75', ['ren_RenderScale 0.75']), ('50', ['ren_RenderScale 0.5'])], {'lake', 'battle'})
@@ -69,7 +69,7 @@ RAYS = [('ao', ['ren_RayAo 1']), ('bounce', ['ren_RayBounce 1']), ('water', ['re
 feat('rays', ['ren_RayAo 0', 'ren_RayBounce 0', 'ren_RayWaterReflections 0'], RAYS, {'lake', 'battle'}, ('d3d12', 'vulkan'))
 DEFAULT_ON = ['ren_Fxaa 1', 'ren_Sharpen 0.5', 'ren_Grade 1', 'ren_AmbientOcclusion 1', 'ren_ParticleLowRes 1', 'ren_SoftParticles 1', 'ren_WaterQuality 1', 'ren_WaterSSR 1', 'ren_WaterCaustics 50',
               'ren_WaterAbsorb 1', 'ren_WaterSheen 55', 'ren_WaterUnitShadows 45', 'ren_WaterBanks 2', 'ren_River 1', 'ren_Waterfalls 2', 'ren_TerrainWaterLevels 1', 'ren_ShoreTessCoeff 0.1', 'ren_DynLightsWaterLevels 1']
-ULTRA = ['ren_DynLights 4', 'ren_ShadowFilter 4', 'ren_AmbientOcclusion 4', 'ren_Fxaa 2', 'ren_Sharpen 1', 'ren_Grade 1', 'ren_SoftParticles 2', 'ren_ParticleLowRes 1', 'ren_WaterQuality 3', 'ren_WaterSSR 1',
+ULTRA = ['ren_DynLights 4', 'ren_ShadowFilter 4', 'ren_AmbientOcclusion 4', 'ren_Fxaa 2', 'ren_Sharpen 1', 'ren_Grade 2', 'ren_SoftParticles 2', 'ren_ParticleLowRes 1', 'ren_WaterQuality 3', 'ren_WaterSSR 1',
          'ren_WaterCaustics 100', 'ren_WaterAbsorb 1', 'ren_WaterSheen 55', 'ren_WaterUnitShadows 45', 'ren_WaterBanks 2', 'ren_River 1', 'ren_Waterfalls 3', 'ren_TerrainWaterLevels 1', 'ren_ShoreTessCoeff 0.1',
          'ren_DynLightsWaterLevels 1', 'ren_BloomWide 2']
 if RT:

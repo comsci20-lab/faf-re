@@ -15,6 +15,8 @@ namespace moho
     constexpr float kNotchSlope = 1.7f;
     // The tube's inner halo is this much wider than its core, unblurred (the design's `w + 1.8` stroke).
     constexpr float kInnerHalo = 1.8f;
+    // From this argument on Erf is exactly 1 in float: the exp term is under 1e-9, far below 1.0f's half step (3e-8).
+    constexpr float kErfWhole = 4.5f;
 
     float Saturate(
       const float v
@@ -162,9 +164,25 @@ namespace moho
   )
   {
     out.clear();
+    if (!(width > 0.0f) || !(height > 0.0f)) {
+      return;
+    }
+    for (const UiPlot::Bar& bar : plot.mBars) {
+      if (!(bar.mWidth > 0.0f) || !(bar.mHeight > 0.0f) || (bar.mColor >> 24u) == 0u) {
+        continue;
+      }
+      UiShapeLayer box;
+      box.mInset[0] = bar.mLeft;
+      box.mInset[1] = bar.mTop;
+      box.mInset[2] = width - (bar.mLeft + bar.mWidth);
+      box.mInset[3] = height - (bar.mTop + bar.mHeight);
+      box.mFillTop = bar.mColor;
+      box.mFillBottom = bar.mColor;
+      out.push_back(box);
+    }
     const int count = static_cast<int>(plot.mValues.size());
     const int slots = std::max(plot.mSlots, count);
-    if (count < 2 || slots < 2 || !(width > 0.0f) || !(height > 0.0f)) {
+    if (count < 2 || slots < 2) {
       return;
     }
     const int first = slots - count; // the values fill the last places
@@ -225,6 +243,7 @@ namespace moho
     s = UiShapeGpu{};
     out.mOriented = false;
     out.mHasHole = false;
+    out.mHasInterior = false;
     const float k = scale > 0.0f ? scale : 1.0f;
     for (int i = 0; i < 4; ++i) {
       s.mCorners[i] = layer.mCorners[i] * k;
@@ -308,6 +327,42 @@ namespace moho
         if (hole[2] - hole[0] >= 4.0f && hole[3] - hole[1] >= 4.0f) {
           std::copy(std::begin(hole), std::end(hole), out.mHole);
           out.mHasHole = true;
+        }
+      } else {
+        // A filled box: how deep inside its outline a band, halo or the shadow's edge can still add anything. A sharp
+        // band ends half a pixel past its width; a blurred one where both its erf terms are exactly -1 and 1
+        // (kErfWhole standard deviations times the square root of two); the shadow moves at most its drop.
+        const auto Blurred = [](const float half, const float sigma) {
+          return sigma < 0.05f ? half + 0.5f : half + kErfWhole * 1.41421356f * sigma;
+        };
+        float depth = 0.5f; // the fill's own anti-aliased edge
+        const float half = s.mCoreWidth * 0.5f;
+        if (s.mCoreWidth > 0.0f) {
+          depth = std::max(depth, half + 0.5f);
+        }
+        if (s.mGlow > 0.0f && s.mHaloWidth > 0.0f) {
+          depth = std::max(depth, Blurred(half + s.mHaloWidth * 0.5f, s.mHaloBlur));
+          depth = std::max(depth, half + kInnerHalo * 0.5f + 0.5f);
+        }
+        if ((s.mEdgeColor >> 24u) != 0u && s.mEdgeWidth > 0.0f) {
+          depth = std::max(depth, s.mEdgeWidth * 0.5f + 0.5f);
+        }
+        if ((s.mWashColor >> 24u) != 0u && s.mWashWidth > 0.0f) {
+          depth = std::max(depth, Blurred(s.mWashWidth * 0.5f, s.mWashBlur));
+        }
+        if (s.mShadowAlpha > 0.0f && s.mShadowBlur > 0.0f) {
+          depth = std::max(depth, std::fabs(s.mShadowDrop) + kErfWhole * 1.41421356f * s.mShadowBlur);
+        }
+        float corner = 0.0f;
+        for (const float c : s.mCorners) {
+          corner = std::max(corner, std::fabs(c));
+        }
+        const float insetX = std::ceil(depth + 2.0f + corner);
+        const float insetY = std::ceil(depth + 2.0f + corner + std::max(0.0f, s.mNotchDepth));
+        const float middle[4] = {bx0 + insetX, by0 + insetY, bx1 - insetX, by1 - insetY};
+        if (middle[2] - middle[0] >= 4.0f && middle[3] - middle[1] >= 4.0f) {
+          std::copy(std::begin(middle), std::end(middle), out.mInterior);
+          out.mHasInterior = true;
         }
       }
     } else {
@@ -402,26 +457,17 @@ namespace moho
     return d;
   }
 
-  void UiShapeShade(
-    const UiShapeGpu& s,
-    const float x,
-    const float y,
-    float rgba[4]
-  )
+  namespace
   {
-    constexpr float aa = 1.0f;
-    const auto kind = static_cast<UiShapeKind>(s.mKind & 255u);
-    const float d = UiShapeDistance(s, x, y);
-    float acc[4] = {};
-    float edge = d;
-    if (kind != UiShapeKind::Line) {
-      if (s.mShadowAlpha > 0.0f && s.mShadowBlur > 0.0f) {
-        // a Gaussian-blurred copy of the shape: half covered on the outline
-        const float ds = UiShapeDistance(s, x, y - s.mShadowDrop);
-        const float black[3] = {};
-        Over(acc, black, s.mShadowAlpha * 0.5f * (1.0f - Erf(ds / (s.mShadowBlur * 1.41421356f))));
-      }
-      const float inside = Coverage(d, aa);
+    // The fill's gradient and the scan lines over `acc`, `inside` the outline's coverage (UiShapeFillAndScan).
+    void FillAndScan(
+      const UiShapeGpu& s,
+      const float y,
+      const float inside,
+      float acc[4]
+    )
+    {
+      const auto kind = static_cast<UiShapeKind>(s.mKind & 255u);
       float top[4];
       float mid[4];
       float bottom[4];
@@ -451,6 +497,30 @@ namespace moho
         const float line = (phase - std::floor(phase)) * s.mScanPeriod < 1.0f ? 1.0f : 0.0f;
         Over(acc, scan, scan[3] * line * inside);
       }
+    }
+  } // namespace
+
+  void UiShapeShade(
+    const UiShapeGpu& s,
+    const float x,
+    const float y,
+    float rgba[4]
+  )
+  {
+    constexpr float aa = 1.0f;
+    const auto kind = static_cast<UiShapeKind>(s.mKind & 255u);
+    const float d = UiShapeDistance(s, x, y);
+    float acc[4] = {};
+    float edge = d;
+    if (kind != UiShapeKind::Line) {
+      if (s.mShadowAlpha > 0.0f && s.mShadowBlur > 0.0f) {
+        // a Gaussian-blurred copy of the shape: half covered on the outline
+        const float ds = UiShapeDistance(s, x, y - s.mShadowDrop);
+        const float black[3] = {};
+        Over(acc, black, s.mShadowAlpha * 0.5f * (1.0f - Erf(ds / (s.mShadowBlur * 1.41421356f))));
+      }
+      const float inside = Coverage(d, aa);
+      FillAndScan(s, y, inside, acc);
       const float rim = std::fabs(d);
       float edgeColor[4];
       Unpack(s.mEdgeColor, edgeColor);
@@ -483,6 +553,59 @@ namespace moho
     for (int i = 0; i < 3; ++i) {
       rgba[i] = acc[3] > 0.0f ? acc[i] / acc[3] : 0.0f;
     }
+  }
+
+  void UiShapeInteriorShade(
+    const UiShapeGpu& s,
+    const float x,
+    const float y,
+    float rgba[4]
+  )
+  {
+    (void)x;
+    float acc[4] = {};
+    if (s.mShadowAlpha > 0.0f && s.mShadowBlur > 0.0f) {
+      // deep inside, the lowered copy's erf is exactly -1
+      const float black[3] = {};
+      Over(acc, black, s.mShadowAlpha * 0.5f * (1.0f - -1.0f));
+    }
+    FillAndScan(s, y, 1.0f, acc); // the outline's coverage is whole here
+    rgba[3] = acc[3];
+    for (int i = 0; i < 3; ++i) {
+      rgba[i] = acc[3] > 0.0f ? acc[i] / acc[3] : 0.0f;
+    }
+  }
+
+  bool UiShapeMergeMiddle(
+    const UiShapeQuad& lower,
+    const UiShapeQuad* const between,
+    const std::size_t betweenCount,
+    const UiShapeQuad& upper,
+    float rect[4]
+  )
+  {
+    const auto filled = [](const UiShapeQuad& quad) {
+      return quad.mHasInterior && !quad.mOriented && !quad.mHasHole;
+    };
+    if (!filled(lower) || !filled(upper)) {
+      return false;
+    }
+    const auto cut = [rect](const float* other) {
+      rect[0] = std::max(rect[0], other[0]);
+      rect[1] = std::max(rect[1], other[1]);
+      rect[2] = std::min(rect[2], other[2]);
+      rect[3] = std::min(rect[3], other[3]);
+    };
+    std::copy(std::begin(lower.mInterior), std::end(lower.mInterior), rect);
+    cut(upper.mInterior);
+    for (std::size_t i = 0; i < betweenCount; ++i) {
+      if (!between[i].mHasHole) {
+        return false;
+      }
+      cut(between[i].mHole);
+    }
+    constexpr float kMinSide = 64.0f;
+    return rect[2] - rect[0] >= kMinSide && rect[3] - rect[1] >= kMinSide;
   }
 
   // The same arithmetic as UiShapeDistance and UiShapeShade above; the pixel's size in shape units is `aa`.
@@ -617,6 +740,53 @@ float UiShapeDistance(UiShape s, float2 p)
     return d;
 }
 
+// The fill's gradient and the scan lines over acc, inside the outline's coverage (the CPU's FillAndScan)
+void UiShapeFillAndScan(UiShape s, float2 p, float inside, inout float4 acc)
+{
+    uint kind = s.kind & 255u;
+    float4 top = UiShapeUnpack(s.fillTop);
+    float4 mid = UiShapeUnpack(s.fillMid);
+    float4 bottom = UiShapeUnpack(s.fillBottom);
+    if (top.a > 0.0 || mid.a > 0.0 || bottom.a > 0.0)
+    {
+        float t = (kind == 0u && s.size.y > 0.0) ? saturate((p.y - s.origin.y) / s.size.y) : 0.0;
+        float at = s.fillMidAt;
+        float4 fill;
+        if (at <= 0.0 || at >= 1.0)
+        {
+            fill = lerp(top, bottom, t);
+        }
+        else if (t < at)
+        {
+            fill = lerp(top, mid, t / at);
+        }
+        else
+        {
+            fill = lerp(mid, bottom, (t - at) / (1.0 - at));
+        }
+        UiShapeOver(acc, fill.rgb, fill.a * inside);
+    }
+    float4 scan = UiShapeUnpack(s.scanColor);
+    if (scan.a > 0.0 && s.scanPeriod > 0.0)
+    {
+        float scanLine = frac((p.y - s.origin.y) / s.scanPeriod) * s.scanPeriod < 1.0 ? 1.0 : 0.0;
+        UiShapeOver(acc, scan.rgb, scan.a * scanLine * inside);
+    }
+}
+
+// UiShapeShade inside a box's middle (UiShapeQuad::mInterior): every band, halo and the shadow's edge add exactly
+// nothing there, the outline's coverage is whole and the lowered copy's erf is exactly -1
+float4 UiShapeInteriorShade(UiShape s, float2 p)
+{
+    float4 acc = 0.0;
+    if (s.shadowAlpha > 0.0 && s.shadowBlur > 0.0)
+    {
+        UiShapeOver(acc, float3(0.0, 0.0, 0.0), s.shadowAlpha * 0.5 * (1.0 - -1.0));
+    }
+    UiShapeFillAndScan(s, p, 1.0, acc);
+    return float4(acc.a > 0.0 ? acc.rgb / acc.a : float3(0.0, 0.0, 0.0), acc.a);
+}
+
 float4 UiShapeShade(UiShape s, float2 p, float aa)
 {
     uint kind = s.kind & 255u;
@@ -631,34 +801,7 @@ float4 UiShapeShade(UiShape s, float2 p, float aa)
             UiShapeOver(acc, float3(0.0, 0.0, 0.0), s.shadowAlpha * 0.5 * (1.0 - UiShapeErf(ds / (s.shadowBlur * 1.41421356))));
         }
         float inside = UiShapeCoverage(d, aa);
-        float4 top = UiShapeUnpack(s.fillTop);
-        float4 mid = UiShapeUnpack(s.fillMid);
-        float4 bottom = UiShapeUnpack(s.fillBottom);
-        if (top.a > 0.0 || mid.a > 0.0 || bottom.a > 0.0)
-        {
-            float t = (kind == 0u && s.size.y > 0.0) ? saturate((p.y - s.origin.y) / s.size.y) : 0.0;
-            float at = s.fillMidAt;
-            float4 fill;
-            if (at <= 0.0 || at >= 1.0)
-            {
-                fill = lerp(top, bottom, t);
-            }
-            else if (t < at)
-            {
-                fill = lerp(top, mid, t / at);
-            }
-            else
-            {
-                fill = lerp(mid, bottom, (t - at) / (1.0 - at));
-            }
-            UiShapeOver(acc, fill.rgb, fill.a * inside);
-        }
-        float4 scan = UiShapeUnpack(s.scanColor);
-        if (scan.a > 0.0 && s.scanPeriod > 0.0)
-        {
-            float scanLine = frac((p.y - s.origin.y) / s.scanPeriod) * s.scanPeriod < 1.0 ? 1.0 : 0.0;
-            UiShapeOver(acc, scan.rgb, scan.a * scanLine * inside);
-        }
+        UiShapeFillAndScan(s, p, inside, acc);
         float rim = abs(d);
         float4 edgeColor = UiShapeUnpack(s.edgeColor);
         if (edgeColor.a > 0.0 && s.edgeWidth > 0.0)

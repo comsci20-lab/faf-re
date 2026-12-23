@@ -1,8 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// scfa-re-setup on Linux (Setup.h): FAF's data folder from the client's prefs, Steam's libraries in the home folder,
-// glibc and the Vulkan loader, the running engine from /proc, and a menu entry that starts scfa-launch. Releases carry
-// no macOS package yet, so there setup says so and stops.
+// scfa-re-setup on Linux and macOS (Setup.h): FAF's data folder from the client's prefs, Steam's libraries in the home
+// folder, glibc and the Vulkan loader, the running engine from /proc, and a menu entry that starts scfa-launch.
+// Releases carry no macOS package: there setup brings FAF's game files only, for the app built on the Mac
+// (cmake/ScfaMacosApp.cmake), and also looks for Forged Alliance in CrossOver's and Whisky's Windows bottles.
 
 #include "platform/PlatformDefines.h"
 
@@ -28,9 +29,11 @@ namespace scfa::setup
 {
   namespace
   {
+#if SCFA_PLATFORM_LINUX // _LINUX: the package is built for glibc
     /** The package's programs need glibc 2.34 or newer (tools/release/linux/package.sh checks the build). */
     constexpr int kMinGlibcMajor = 2;
     constexpr int kMinGlibcMinor = 34;
+#endif
 
     std::filesystem::path Home()
     {
@@ -52,6 +55,7 @@ namespace scfa::setup
       return std::filesystem::is_directory(path, error);
     }
 
+#if SCFA_PLATFORM_LINUX // _LINUX: ldd and ldconfig, for glibc and libvulkan.so.1
     /** `name` in a folder of PATH (or one of `extra`), as a shell finds a program; empty when it isn't there. */
     std::string FindProgram(
       const std::string& name,
@@ -74,6 +78,7 @@ namespace scfa::setup
       }
       return {};
     }
+#endif
 
     /** The first string member named `key` anywhere in the JSON. */
     std::string FindJsonString(
@@ -167,6 +172,7 @@ namespace scfa::setup
       return out + "\"";
     }
 
+#if SCFA_PLATFORM_LINUX // _LINUX: glibc and libvulkan.so.1
     /** glibc's version from `ldd --version` (musl's ldd exits 1 and prints to stderr: both outputs are read). */
     std::expected<std::string, std::string> GlibcVersion()
     {
@@ -196,6 +202,26 @@ namespace scfa::setup
       const auto output = platform::process::Run(ldconfig, {"-p"}, std::chrono::seconds(10));
       return output && output->out.contains("libvulkan.so.1");
     }
+#endif
+
+#if SCFA_PLATFORM_MACOS // _MACOS: CrossOver and Whisky keep Windows programs in bottles under ~/Library
+    /** The C: drive of every CrossOver and Whisky bottle, where a Windows Steam or GOG copy of the game sits. */
+    std::vector<std::filesystem::path> BottleDrives()
+    {
+      std::vector<std::filesystem::path> drives;
+      for (const std::filesystem::path& bottles :
+           {Home() / "Library" / "Application Support" / "CrossOver" / "Bottles",
+            Home() / "Library" / "Containers" / "com.isaacmarovitz.Whisky" / "Bottles"}) {
+        std::error_code error;
+        for (std::filesystem::directory_iterator it(bottles, error), end; !error && it != end; it.increment(error)) {
+          if (IsDir(it->path() / "drive_c")) {
+            drives.push_back(it->path() / "drive_c");
+          }
+        }
+      }
+      return drives;
+    }
+#endif
   } // namespace
 
   std::expected<System, std::string> NewSystem(
@@ -230,9 +256,40 @@ namespace scfa::setup
       return std::unexpected(error.message());
     }
     return s;
+#elif SCFA_PLATFORM_MACOS // _MACOS: no release package; the app is built on the Mac and holds setup
+    if (o.x86) {
+      return std::unexpected(std::string("--x86 is for Windows; the macOS engine is 64-bit only"));
+    }
+    if (!o.dir.empty() || !o.tag.empty() || !o.package.empty() || o.uninstall) {
+      return std::unexpected(
+        std::string(
+          "releases carry no macOS package: on a Mac setup brings FAF's game files only, and the app is built "
+          "from the source (docs/MACOS.md)"
+        )
+      );
+    }
+    const std::filesystem::path home = Home();
+    std::filesystem::path faf = moho::PathFromUtf8(o.fafData);
+    if (faf.empty()) {
+      faf = FafDataFromPrefs(home);
+    }
+    if (faf.empty()) {
+      faf = home / ".faforever";
+    }
+    std::error_code error;
+    System s;
+    s.arch = "arm64";
+    s.fafData = std::filesystem::absolute(faf, error);
+    s.fafDataSet = !o.fafData.empty();
+    s.exeName = "scfa_client";
+    s.gameFilesOnly = true;
+    if (error) {
+      return std::unexpected(error.message());
+    }
+    return s;
 #else
     (void)o;
-    return std::unexpected(std::string("setup supports Windows and Linux; this system has no release package yet"));
+    return std::unexpected(std::string("setup supports Windows, Linux and macOS; this system has no release package"));
 #endif
   }
 
@@ -241,6 +298,7 @@ namespace scfa::setup
   )
   {
     std::vector<Check> out;
+#if SCFA_PLATFORM_LINUX // _LINUX: glibc and libvulkan.so.1; the macOS app carries its Vulkan (MoltenVK)
     if (const auto version = GlibcVersion(); !version) {
       out.push_back(
         {"glibc",
@@ -272,6 +330,7 @@ namespace scfa::setup
          {"Install your distribution's Vulkan loader and driver (e.g. libvulkan1 and mesa-vulkan-drivers)."}}
       );
     }
+#endif
     return out;
   }
 
@@ -285,21 +344,44 @@ namespace scfa::setup
   std::vector<std::filesystem::path> SteamRoots()
   {
     const std::filesystem::path home = Home();
+#if SCFA_PLATFORM_MACOS // _MACOS: Steam's folder on a Mac, and Windows Steam in a CrossOver or Whisky bottle
+    std::vector<std::filesystem::path> roots = {home / "Library" / "Application Support" / "Steam"};
+    for (const std::filesystem::path& drive : BottleDrives()) {
+      roots.push_back(drive / "Program Files (x86)" / "Steam");
+    }
+    return roots;
+#else
     return {
       home / ".steam" / "steam",
       home / ".local" / "share" / "Steam",
       home / ".var" / "app" / "com.valvesoftware.Steam" / ".local" / "share" / "Steam",
     };
+#endif
   }
 
   std::filesystem::path FindFaInGog()
   {
+#if SCFA_PLATFORM_MACOS // _MACOS: GOG's Windows copy in a CrossOver or Whisky bottle
+    for (const std::filesystem::path& drive : BottleDrives()) {
+      for (const std::filesystem::path& dir :
+           {drive / "GOG Games" / "Supreme Commander Forged Alliance",
+            drive / "Program Files (x86)" / "GOG Galaxy" / "Games" / "Supreme Commander Forged Alliance"}) {
+        if (IsFaInstall(dir)) {
+          return dir;
+        }
+      }
+    }
+#endif
     return {}; // GOG has no Linux build of Forged Alliance; a Wine prefix's copy is named with --fa-dir
   }
 
   std::filesystem::path DocumentsFolder()
   {
+#if SCFA_PLATFORM_MACOS // _MACOS: the engine's Documents folder on a Mac (platform/posix/Win32Shim.cpp)
+    return Home() / "Documents";
+#else
     return {}; // no vault line on Linux; FAF's init file then looks in its own backup places
+#endif
   }
 
   std::expected<std::uint64_t, std::string> FreeBytes(

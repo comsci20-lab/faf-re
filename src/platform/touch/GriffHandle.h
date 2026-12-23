@@ -51,6 +51,13 @@ namespace platform::touch
       return true;
     }
 
+    /// The selection the handle was for is another one now, before a frame of the game's says so: there is none, also
+    /// for a stroke that begins at once.
+    void Drop()
+    {
+      mShown = false;
+    }
+
     [[nodiscard]] bool Shown() const
     {
       return mShown;

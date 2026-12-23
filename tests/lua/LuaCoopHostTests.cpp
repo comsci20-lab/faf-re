@@ -1,7 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
 // The launcher's Co-op page (data/scfa/modules/lua/ui/launcher/coop.lua) without a launcher: a mission whose map isn't
-// on this computer gets its map before it is hosted, from the mission's own download or else FAF's map vault.
+// on this computer gets its map before it is hosted, from the mission's own download or else FAF's map vault, and the
+// two buttons that start a mission share the card's width by their labels.
 
 #include <fstream>
 #include <iterator>
@@ -186,5 +187,38 @@ namespace
       "| "
       "downloading false"
     );
+  }
+
+  TEST_F(
+    LuaCoopHost,
+    PlayAloneAndHostShareTheWidthOrStack
+  )
+  {
+    // `alone` and `host` are the labels' widths; the card is 320 wide from 1000, Host's top is at 700.
+    Run(R"(
+      local function Var(value)
+        local var = { value = value }
+        function var:Set(v) self.value = v end
+        return setmetatable(var, { __call = function(self)
+          if type(self.value) == 'function' then return self.value() end
+          return self.value
+        end })
+      end
+      local function Button(label)
+        return { Left = Var(0), Right = Var(0), Top = Var(700), Height = Var(40), icon = { Width = Var(16) },
+                 text = { Width = Var(label) } }
+      end
+      function Place(alone, host)
+        alone, host = Button(alone), Button(host)
+        PlaceActions({ Left = Var(1000), Right = Var(1320), Width = Var(320) }, alone, host)
+        return string.format('alone %d-%d at %d, host %d-%d at %d', alone.Left(), alone.Right(), alone.Top(),
+          host.Left(), host.Right(), host.Top())
+      end
+    )");
+    // 84 and 154 wide with their icons, 34 to share: 17 more each.
+    EXPECT_EQ(Str("return Place(60, 130)"), "alone 1020-1121 at 700, host 1129-1300 at 700");
+    // One unit short of 8 beside each label: over each other, 8 apart.
+    EXPECT_EQ(Str("return Place(60, 132)"), "alone 1020-1120 at 700, host 1128-1300 at 700");
+    EXPECT_EQ(Str("return Place(60, 133)"), "alone 1020-1300 at 652, host 1020-1300 at 700");
   }
 } // namespace

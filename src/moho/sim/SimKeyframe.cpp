@@ -30,7 +30,7 @@ namespace moho
   namespace
   {
     constexpr std::uint32_t kHeaderMagic = 0x4B465246u; // "FRFK"
-    constexpr std::uint32_t kHeaderVersion = 5u;
+    constexpr std::uint32_t kHeaderVersion = 6u;
 
     // A keyframe's header is read from a file; a length past this is not one.
     constexpr std::uint32_t kMaxListLength = 64u * 1024u * 1024u;

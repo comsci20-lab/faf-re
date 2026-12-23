@@ -40,6 +40,66 @@ TEST(
   EXPECT_EQ(mesh.poseStill, 0u);
 }
 
+// Added in our engine implementation (issue #783): after a sync the unit's spatial box also holds the box the screen
+// shows until the next render, so the hover pick finds a moving unit where it is drawn; a box many stances old doesn't.
+TEST(
+  MeshPose,
+  SpatialBoxHoldsTheDrawnBoxWhileItIsAFewStancesOld
+)
+{
+  moho::SpatialDB<moho::MeshInstance> db;
+  moho::MeshInstance mesh({1.0f, 1.0f, 1.0f}, &db, 0, 0, true, {});
+  // The swept box of the stance the sync applies (the mesh has no resource to build it from).
+  const auto sweptIs = [&mesh] {
+    mesh.boundsValid = 0u;
+    mesh.renderMinX = 10.0f;
+    mesh.renderMinY = 0.0f;
+    mesh.renderMinZ = 0.0f;
+    mesh.renderMaxX = 11.0f;
+    mesh.renderMaxY = 1.0f;
+    mesh.renderMaxZ = 1.0f;
+  };
+  // A box never drawn (NaN) gives the swept box alone.
+  ASSERT_TRUE(mesh.ApplyStance(mesh.startTransform, mesh.endTransform, true, nullptr, nullptr));
+  sweptIs();
+  moho::math::AxisAlignedBox3f box = mesh.GetSweptAndDrawnBox();
+  EXPECT_EQ(box.Min.x, 10.0f);
+  EXPECT_EQ(box.Max.x, 11.0f);
+
+  // Drawn, then a tick's stance: both, where the screen shows it and where the stance goes.
+  mesh.xMin = 8.0f;
+  mesh.yMin = 0.0f;
+  mesh.zMin = 0.0f;
+  mesh.xMax = 9.0f;
+  mesh.yMax = 1.0f;
+  mesh.zMax = 1.0f;
+  mesh.stancesSinceDrawn = 0u;
+  ASSERT_TRUE(mesh.ApplyStance(mesh.startTransform, mesh.endTransform, true, nullptr, nullptr));
+  sweptIs();
+  box = mesh.GetSweptAndDrawnBox();
+  EXPECT_EQ(box.Min.x, 8.0f);
+  EXPECT_EQ(box.Max.x, 11.0f);
+  EXPECT_EQ(box.Max.y, 1.0f);
+
+  // Still with as many stances as a slow frame at the highest speed brings; not after more without a draw (off screen,
+  // a replay's fast-forward), whose box would reach back to where the unit was long ago.
+  while (mesh.stancesSinceDrawn < moho::MeshInstance::kDrawnBoxStances) {
+    ASSERT_TRUE(mesh.ApplyStance(mesh.startTransform, mesh.endTransform, true, nullptr, nullptr));
+  }
+  sweptIs();
+  EXPECT_EQ(mesh.GetSweptAndDrawnBox().Min.x, 8.0f);
+  ASSERT_TRUE(mesh.ApplyStance(mesh.startTransform, mesh.endTransform, true, nullptr, nullptr));
+  sweptIs();
+  box = mesh.GetSweptAndDrawnBox();
+  EXPECT_EQ(box.Min.x, 10.0f);
+  EXPECT_EQ(box.Max.x, 11.0f);
+  // The count stops at its top, not wrapping round to a fresh one.
+  for (int i = 0; i < 300; ++i) {
+    (void)mesh.ApplyStance(mesh.startTransform, mesh.endTransform, true, nullptr, nullptr);
+  }
+  EXPECT_EQ(mesh.stancesSinceDrawn, 0xFFu);
+}
+
 TEST(
   MeshPose,
   MeshRebuildRestoresOnlyAPoseTheEntityOwns

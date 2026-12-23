@@ -55,6 +55,7 @@ namespace moho
     int sim_FixFlowFieldPathing = -1;
     int sim_FixRivers = -1;
     int sim_FixInstantAssist = -1;
+    int sim_FixPerWeaponBusy = -1;
 
     /**
      * Added in our engine implementation (experimental flow-field pathing): the player's choice for the next game
@@ -130,6 +131,12 @@ namespace moho
       "with another value than it was recorded with desyncs.",
       &sim_FixInstantAssist
     );
+    TConVar<int> gTConVar_sim_FixPerWeaponBusy(
+      "sim_FixPerWeaponBusy",
+      "FA-Binary-Patches #179: a weapon fires unless its own fire lock (UnitWeapon:SetWeaponBusy) is set, instead of "
+      "while its unit is not busy (-1 game version: no release has it yet, 0 off, 1 on).",
+      &sim_FixPerWeaponBusy
+    );
 
     struct SScfaSimFixInfo
     {
@@ -162,6 +169,7 @@ namespace moho
       {"sim_FixRivers", "WaterRivers", kFafGameVersionUnreleased, &sim_FixRivers},
       // On by the launch's lobby option, below, never by a game version.
       {"sim_FixInstantAssist", "InstantAssist", kFafGameVersionUnreleased, &sim_FixInstantAssist},
+      {"sim_FixPerWeaponBusy", "PerWeaponBusy", kFafGameVersionUnreleased, &sim_FixPerWeaponBusy},
     }};
 
     /// What a game's fixes follow when its launch doesn't name them.

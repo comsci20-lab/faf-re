@@ -37,7 +37,8 @@ usage: scfa-re-setup [options]
                    sits next to it)
   --x86            (Windows) install the 32-bit engine into FAF's bin folder instead
   --faf-data DIR   FAF's data folder (default: C:\ProgramData\FAForever on Windows; on Linux
-                   the client's data folder from ~/.faforever/client.prefs, else ~/.faforever)
+                   and macOS the client's data folder from ~/.faforever/client.prefs, else
+                   ~/.faforever)
   --fa-dir DIR     the Forged Alliance folder, when setup doesn't find it in FAF's fa_path.lua,
                    Steam or GOG
   --game-files     sign in to FAF and bring FAF's game files to the latest version even when
@@ -48,6 +49,9 @@ usage: scfa-re-setup [options]
   --no-shortcut    don't add a desktop or menu shortcut
   --uninstall      remove what an earlier run installed, and its shortcuts
   -y, --yes        don't ask; on Windows, don't wait for Enter at the end
+
+On macOS, where releases carry no package, setup only checks and brings FAF's game files: the
+app is built on the Mac (docs/MACOS.md) and runs setup itself on its first start.
 
 Used by the game's updater, which starts setup and then quits:
 
@@ -260,6 +264,15 @@ Used by the game's updater, which starts setup and then quits:
     }
     if (o.check) {
       std::printf("\nAll checks passed. Run setup without --check to install.\n");
+      return 0;
+    }
+    if (system.gameFilesOnly) {
+      // No release package for this system (macOS): FAF's game files are what setup brings.
+      if (const auto files = GameFilesStep(system, o.gameFiles); !files) {
+        Fail(outcome, files.error());
+        return 1;
+      }
+      std::printf("\nFAF's game files are in %s.\n", moho::PathToUtf8(system.fafData).c_str());
       return 0;
     }
 

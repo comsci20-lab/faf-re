@@ -1,17 +1,21 @@
 -- The launcher's Options page: FAF's options (/lua/options/options.lua, with the engine's own merged in by
--- scfa's hook), drawn in the launcher's look. A tab per section and a search over all of them; toggles as
--- dropdowns of their states, sliders with their value. Changes wait for Apply, which goes through FAF's options logic
+-- scfa's hook), drawn in the launcher's look. A tab per section and a search over all of them; toggles as their two
+-- or three states side by side, or a dropdown of more, sliders with their value. Changes wait for Apply, which goes
+-- through FAF's options logic
 -- (optionsLogic.SetCurrent), so an option that needs a restart or a check ("keep these settings?") asks as in FAF's own
--- screen. A Profile tab switches profiles (each profile has its own options).
+-- screen. A Profile tab switches profiles (each profile has its own options) and takes one to another device as a file
+-- (profilefile.lua).
 
 local UIUtil = import('/lua/ui/uiutil.lua')
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local Group = import('/lua/maui/group.lua').Group
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
+local Look = import('/scfa/modules/lua/ui/launcher/look.lua')
 local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
 local T, N = Lang.T, Lang.N
 local Anim = import('/scfa/modules/lua/ui/launcher/anim.lua')
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
+local ProfileFile = import('/scfa/modules/lua/ui/launcher/profilefile.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
 
@@ -62,6 +66,19 @@ end
 
 --- `text` cut to fit `control`'s width (or `width` pixels), whole characters (UTF-8) and "..." when cut: the row's one
 --- line of help; the whole text shows under the list while the mouse is on the row.
+--- Why `item` can't be changed while `pending` holds the values being edited (an option's `locked`, such as Interface
+--- text under the remastered look), and the value it shows meanwhile; nil when it can.
+function Locked(item, pending)
+    if not item or not item.locked then
+        return nil
+    end
+    local ok, why, value = pcall(item.locked, pending or {})
+    if ok and why then
+        return why, value
+    end
+    return nil
+end
+
 function FitLine(control, text, width)
     width = width or control.Right() - control.Left()
     if width <= 0 or control:GetStringAdvance(text) <= width then
@@ -109,10 +126,19 @@ local function SliderText(item, value)
     return tostring(math.floor((value or 0) + 0.5))
 end
 
+--- Whether a toggle's state `key` is `value`. Names compare without case: FAF lists the languages in capitals
+--- (userInit.lua) while the language in use, and so the option's value, is the folder's name in lower case.
+function SameState(key, value)
+    if type(key) == 'string' and type(value) == 'string' then
+        return string.lower(key) == string.lower(value)
+    end
+    return key == value
+end
+
 --- A toggle's state text for `value`.
 local function StateText(item, value)
     for _, state in item.custom and item.custom.states or {} do
-        if state.key == value then
+        if SameState(state.key, value) then
             return Text(state.text)
         end
     end
@@ -200,6 +226,18 @@ function Model(view)
         return count
     end
 
+    --- The changed options as `key=value`, in the keys' order: what the log says an apply changed.
+    function view:ChangedNames()
+        local names = {}
+        for key, value in self.pending do
+            if self.current[key] ~= value then
+                table.insert(names, tostring(key) .. '=' .. (type(value) == 'table' and 'table' or tostring(value)))
+            end
+        end
+        table.sort(names)
+        return names
+    end
+
     function view:Set(item, value)
         if self.Hush then
             self:Hush()
@@ -268,6 +306,7 @@ function Model(view)
             end)
         end)
         local changed = self:Changed()
+        local names = self:ChangedNames()
         local done, why = pcall(function()
             self:MergeSaved()
             logic.SetCurrent(CopyTable(self.pending), self.current)
@@ -277,7 +316,8 @@ function Model(view)
             self:Paint()
             return false
         end
-        LOG('LAUNCHER: options applied (' .. changed .. ' changed)')
+        LOG('LAUNCHER: options applied (' .. changed .. ' changed' ..
+            (changed > 0 and ': ' .. table.concat(names, ', ') or '') .. ')')
         self:Load()
         if self.launcher and self.launcher.movie then
             self.launcher:SyncMovieSound(true)
@@ -311,6 +351,7 @@ end
 -- The page is built again (a profile switch, a new text size) while open; it comes back on the same tab.
 local lastTab
 
+--- `launcher.only`, a tab's key, makes the page show that tab alone (the game's Key bindings window: only 'keys').
 function Build(launcher, page)
     -- view.launcher: the game's options window has none, and a restart there is never refused.
     local view = { tab = nil, rows = {}, top = 1, entries = {}, lines = {}, launcher = launcher }
@@ -318,13 +359,49 @@ function Build(launcher, page)
     local low = Theme.Low()
     local size = low and kLow or kRoomy
 
+    -- A toggle's states side by side in its dropdown's place (the cells of Row), when it has two or three and each name
+    -- fits its cell; `shown` is marked, a locked toggle's cells are greyed. Returns whether they show.
+    local function PaintSegments(row, item, shown, lockedWhy)
+        local states = item.custom and item.custom.states or {}
+        local count = table.getn(states)
+        local gap = 4
+        local width = count > 0 and math.floor((size.choice - gap * (count - 1)) / count) or 0
+        local fits = count >= 2 and count <= 3
+        for s = 1, count do
+            local cell = row.segments[s]
+            if not fits or not cell or cell.text:GetStringAdvance(Text(states[s].text)) > Scale(width - 12) then
+                fits = false
+            end
+        end
+        Theme.SetVisible(row.choice, not fits)
+        for s, cell in row.segments do
+            local state = fits and states[s]
+            Theme.SetVisible(cell, state and true or false)
+            if state then
+                -- the closures keep copies: FA's Lua gives them the loop's own variables as nil once it is over
+                local at, this = s, cell
+                cell.key = state.key
+                Theme.SetText(cell.text, Text(state.text))
+                cell.Width:Set(Scale(width))
+                cell.Height:Set(Scale(32))
+                cell.Right:Set(function() return row.RightEdge() - Scale(size.right) - (count - at) * Scale(width + gap) end)
+                cell.Left:Set(function() return this.Right() - this.Width() end)
+                cell.Top:Set(function() return row.TopEdge() + Scale(size.button) + Scale(1) end)
+                cell.selected = SameState(state.key, shown)
+                cell.enabled = not lockedWhy
+                cell:Paint(false)
+            end
+        end
+        return fits
+    end
+
     view.sections = {}
     local tabs = {}
     local ok, data = pcall(Logic().GetOptionsData)
     view.data = LauncherSections(ok and data or {})
     local ordered = import('/lua/options/options.lua').optionsOrder or {}
     for _, key in ordered do
-        if view.data[key] then
+        if view.data[key] and not launcher.only then
             table.insert(tabs, { key, Text(view.data[key].title) })
             table.insert(view.sections, key)
             if key == 'ui' and view.data.menu then
@@ -335,15 +412,17 @@ function Build(launcher, page)
     end
     table.insert(tabs, { 'keys', T('Key bindings') })
     local PhonePage = import('/scfa/modules/lua/ui/launcher/phonepage.lua')
-    local sharing = PhonePage.Available()
+    local sharing = not launcher.only and PhonePage.Available()
     if sharing then
         table.insert(tabs, { 'phone', T('Share to phone') })
     end
-    table.insert(tabs, { 'profile', T('Profile') })
+    if not launcher.only then
+        table.insert(tabs, { 'profile', T('Profile') })
+    end
     -- The tab last shown, while it still exists (Menu Settings is there only when its options are).
     local known = lastTab == 'keys' or lastTab == 'profile' or (lastTab == 'phone' and sharing) or
         (lastTab and view.data[lastTab] ~= nil)
-    view.tab = known and lastTab or view.sections[1] or 'profile'
+    view.tab = launcher.only or known and lastTab or view.sections[1] or 'profile'
     view.tabs = Widgets.Tabs(page, tabs, function(key)
         lastTab = key
         view.tab = key
@@ -358,6 +437,11 @@ function Build(launcher, page)
         title:Destroy()
         title = nil
         view.tabs.Left:Set(page.Left)
+    end
+    -- One tab alone needs no strip: the host's title names it.
+    if launcher.only then
+        view.tabs.Height:Set(1)
+        Theme.SetVisible(view.tabs, false)
     end
     -- Keep every tab reachable with a large text scale or a narrow window. Give the
     -- tabs the title's space first, then reduce only their font if still necessary.
@@ -383,7 +467,8 @@ function Build(launcher, page)
         end
     end
 
-    view.search = Theme.TextField(page, low and 200 or 320, T('Search all options'), 'search', 60)
+    view.search = Theme.TextField(page, low and 200 or 320, launcher.only and T('Search') or T('Search all options'),
+        'search', 60)
     LayoutHelpers.AtLeftIn(view.search, page, 0)
     view.search.Top:Set(top)
     view.search:OnChange(function()
@@ -486,8 +571,8 @@ function Build(launcher, page)
     view.help.Left:Set(page.Left)
     view.help.Right:Set(page.Right)
     view.help.Top:Set(function() return panel.Bottom() + Scale(12) end)
-    local tip = low and Theme.Tip(page, 380) or nil
     local taps = low and Theme.Touch()
+    local tip = low and Theme.Tip(page, 380, taps) or nil
     --- The whole help of the option in `row`; nil: none any more (under the rows the last one stays to be read).
     local function ShowHelp(row)
         local item = row and row.entry and row.entry.item
@@ -600,6 +685,15 @@ function Build(launcher, page)
                     current = index == current })
             end
             table.insert(entries, { kind = 'manage', title = T('Create, rename or delete profiles') })
+            -- The launcher's alone: a game's options window has no vault to get mods from, and a game's profile stays.
+            if launcher.FetchMod and ProfileFile.Available() then
+                table.insert(entries, { kind = 'header', title = T('Profile file: for another device or a new install') })
+                table.insert(entries, { kind = 'export', title = T('Export this profile'), button = T('Export'),
+                    about = T('Its options, keys and the list of its UI mods that are on, as one file. ' ..
+                        'Nothing of the FAF sign-in.') })
+                table.insert(entries, { kind = 'import', title = T('Import a profile'), button = T('Import'),
+                    about = T("It becomes a new profile. UI mods that aren't here download from FAF's vault.") })
+            end
             return entries
         end
         if filter ~= '' then
@@ -664,13 +758,13 @@ function Build(launcher, page)
         -- Made with a label: a button made without one has no text to change later.
         row.choice = Theme.Button(area, T('Off'), function()
             local item = row.entry and row.entry.item
-            if not item then
+            if not item or Locked(item, view.pending) then
                 return
             end
             local items = {}
             for _, state in item.custom and item.custom.states or {} do
                 table.insert(items, { Text(state.text), key = state.key,
-                    color = state.key == view.pending[item.key] and C.accent or C.text })
+                    color = SameState(state.key, view.pending[item.key]) and C.accent or C.text })
             end
             Widgets.Dropdown(row.choice, items, function(picked)
                 view:Set(item, picked.key)
@@ -678,6 +772,20 @@ function Build(launcher, page)
         end, 'secondary', { width = size.choice, icon = 'chevronDown', caps = false })
         row.choice.Right:Set(function() return Right() - Scale(size.right) end)
         row.choice.Top:Set(function() return top() + Scale(size.button) end)
+        -- A toggle of two or three states whose names fit: the states side by side in the dropdown's place, the one
+        -- in use marked (Paint places and names them).
+        row.segments = {}
+        for s = 1, 3 do
+            row.segments[s] = Theme.Choice(area, '', 10, function(cell)
+                local item = row.entry and row.entry.item
+                if item and cell.key ~= nil and not Locked(item, view.pending) then
+                    view:Set(item, cell.key)
+                end
+            end)
+            Theme.SetVisible(row.segments[s], false)
+        end
+        row.RightEdge = Right
+        row.TopEdge = top
         -- A slider: its track (a click sets the value), its fill and its value; the wheel over it steps.
         row.track = Theme.Rect(area, C.line)
         row.track.Right:Set(function() return Right() - Scale(size.trackRight) end)
@@ -815,7 +923,7 @@ function Build(launcher, page)
                 prevSliderDestroy(self)
             end
         end
-        -- A profile: Use; the manager: FAF's profile dialog.
+        -- A profile: Use; the manager: FAF's profile dialog; a profile's file: its export and import.
         row.use = Theme.Button(area, T('Use'), function()
             local entry = row.entry
             if entry and entry.kind == 'profile' then
@@ -824,6 +932,7 @@ function Build(launcher, page)
                 LOG('LAUNCHER: profile ' .. entry.title .. ' in use')
                 view:Load()
                 view:Refresh()
+                Look.FollowProfile()
             elseif entry and entry.kind == 'manage' then
                 launcher:OpenScreen('Profiles', function(host, back)
                     import('/lua/ui/dialogs/profile.lua').CreateDialog(function()
@@ -831,9 +940,28 @@ function Build(launcher, page)
                             back()
                             view:Load()
                             view:Refresh()
+                            Look.FollowProfile()
                         end)
                     end)
                 end)
+            elseif entry and (entry.kind == 'export' or entry.kind == 'import') then
+                -- How far it is stands in the entry's line of help. The page may be gone when it ends.
+                local function Say(text, bad)
+                    view.fileSaid = { kind = entry.kind, text = text, bad = bad }
+                    if launcher.optionsView == view then
+                        view:Paint()
+                    end
+                end
+                if entry.kind == 'export' then
+                    ProfileFile.Export(Say)
+                else
+                    ProfileFile.Import(launcher, Say, function()
+                        if launcher.optionsView == view then
+                            view:Load()
+                            view:Refresh()
+                        end
+                    end)
+                end
             end
         end, 'secondary', { width = size.use })
         row.use.Right:Set(function() return Right() - Scale(size.right) end)
@@ -877,13 +1005,19 @@ function Build(launcher, page)
             row.entry = entry
             local kind = entry and entry.kind
             local item = entry and entry.item
-            Theme.SetVisible(row.back, kind == 'item' or kind == 'profile' or kind == 'manage')
-            Theme.SetVisible(row.title, kind == 'item' or kind == 'profile' or kind == 'manage')
-            Theme.SetVisible(row.about, kind == 'item')
+            local isFile = kind == 'export' or kind == 'import'
+            Theme.SetVisible(row.back, kind == 'item' or kind == 'profile' or kind == 'manage' or isFile)
+            Theme.SetVisible(row.title, kind == 'item' or kind == 'profile' or kind == 'manage' or isFile)
+            Theme.SetVisible(row.about, kind == 'item' or isFile)
             Theme.SetVisible(row.heading, kind == 'header')
             local isToggle = kind == 'item' and item.type == 'toggle'
             local isSlider = kind == 'item' and item.type == 'slider'
             Theme.SetVisible(row.choice, isToggle)
+            if not isToggle then
+                for _, cell in row.segments do
+                    Theme.SetVisible(cell, false)
+                end
+            end
             Theme.SetVisible(row.track, isSlider)
             Theme.SetVisible(row.fill, isSlider)
             Theme.SetVisible(row.knob, isSlider)
@@ -894,19 +1028,25 @@ function Build(launcher, page)
             end
             Theme.SetVisible(row.value, isSlider)
             Theme.SetVisible(row.sliderArea, isSlider)
-            Theme.SetVisible(row.use, kind == 'profile' or kind == 'manage')
+            Theme.SetVisible(row.use, kind == 'profile' or kind == 'manage' or isFile)
             if kind == 'header' then
                 Theme.SetText(row.heading, Theme.Upper(entry.title))
             elseif kind == 'item' then
                 local value = self.pending[item.key]
                 local changed = value ~= self.current[item.key]
+                -- Another option decides this one for now: it shows the value that applies, dimmed, and why.
+                local lockedWhy, lockedValue = Locked(item, self.pending)
                 Theme.SetText(row.title, Text(item.title))
-                local help = Help(item)
+                local help = lockedWhy and T(lockedWhy) or Help(item)
                 Theme.SetText(row.about, FitLine(row.about, help ~= '' and help or T('No description yet.')))
-                Theme.SetColor(row.title, changed and C.accent or C.text)
-                row.back:SetSolidColor(changed and Theme.WithAlpha(C.accent, 0.06) or C.clear)
+                Theme.SetColor(row.about, C.subtle)
+                Theme.SetColor(row.title, lockedWhy and C.muted or (changed and C.accent or C.text))
+                row.back:SetSolidColor((changed and not lockedWhy) and Theme.WithAlpha(C.accent, 0.06) or C.clear)
                 if isToggle then
-                    row.choice:SetLabel(FitLine(row.choice.text, StateText(item, value), Scale(size.choice - 32)))
+                    local shown = lockedWhy and lockedValue or value
+                    row.choice:SetLabel(FitLine(row.choice.text, StateText(item, shown), Scale(size.choice - 32)))
+                    row.choice:SetEnabled(not lockedWhy)
+                    PaintSegments(row, item, shown, lockedWhy)
                 elseif isSlider then
                     local custom = item.custom or { min = 0, max = 1 }
                     local share = (custom.max > custom.min) and ((value or custom.min) - custom.min) / (custom.max - custom.min) or 0
@@ -929,13 +1069,22 @@ function Build(launcher, page)
                 row.back:SetSolidColor(C.clear)
                 row.use:SetLabel(T('Manage profiles'))
                 row.use:SetEnabled(not launcher.hosted)
+            elseif isFile then
+                local said = self.fileSaid and self.fileSaid.kind == kind and self.fileSaid
+                Theme.SetText(row.title, entry.title)
+                Theme.SetColor(row.title, C.text)
+                Theme.SetText(row.about, FitLine(row.about, said and said.text or entry.about))
+                Theme.SetColor(row.about, said and (said.bad and C.bad or C.accent) or C.subtle)
+                row.back:SetSolidColor(C.clear)
+                row.use:SetLabel(entry.button)
+                row.use:SetEnabled(not launcher.hosted)
             end
         end
         for i = shown + 1, table.getn(self.rows) do
             local row = self.rows[i]
             row.entry = nil
             for _, control in { row.back, row.title, row.about, row.heading, row.choice, row.track, row.fill, row.halo, row.knob, row.value,
-                row.sliderArea, row.use } do
+                row.sliderArea, row.use, row.segments[1], row.segments[2], row.segments[3] } do
                 Theme.SetVisible(control, false)
             end
         end

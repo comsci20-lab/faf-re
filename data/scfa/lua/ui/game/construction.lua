@@ -8,12 +8,17 @@ do
     local fafOnClickHandler = OnClickHandler
     local warned = false
     function OnClickHandler(button, modifiers)
+        -- The icon's item is taken before FAF's handler runs: its RefreshUI puts the panel's grid back on its first page
+        -- and gives each button the item of its slot there, so on a page further on (the T1 engineer's radar and sonar
+        -- are its last icons) the button no longer holds the building whose build mode it armed, and the draft would
+        -- never open.
+        local item = button.Data
         fafOnClickHandler(button, modifiers)
         if not rawget(_G, 'Griff_Wanted') or not Griff_Wanted() then
             return
         end
         local ok, why = pcall(function()
-            import('/scfa/modules/lua/ui/griff/griff.lua').BuildIconClicked(button.Data, modifiers)
+            import('/scfa/modules/lua/ui/griff/griff.lua').BuildIconClicked(item, modifiers)
         end)
         if not ok and not warned then
             warned = true

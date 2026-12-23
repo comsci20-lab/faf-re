@@ -95,13 +95,16 @@ namespace scfa::diag
       if (at == commandLine.size()) {
         break;
       }
-      // A word runs to the next space outside quotes, as Windows splits a command line.
+      // A word runs to the next space outside quotes, as Windows splits a command line: a quote after an odd number of
+      // backslashes is part of the word (platform/CommandLineQuote.h writes an argument's quote that way).
       const std::size_t wordStart = at;
       bool quoted = false;
+      std::size_t backslashes = 0;
       while (at < commandLine.size() && (quoted || !IsSpace(commandLine[at]))) {
-        if (commandLine[at] == '"') {
+        if (commandLine[at] == '"' && backslashes % 2 == 0) {
           quoted = !quoted;
         }
+        backslashes = commandLine[at] == '\\' ? backslashes + 1 : 0;
         ++at;
       }
       const std::string_view word = commandLine.substr(wordStart, at - wordStart);

@@ -50,6 +50,8 @@
 #include "moho/terrain/water/RiverFlowBind.h"
 #include "moho/terrain/water/WaterBanks.h"
 #include "moho/terrain/water/WaterBanksBind.h"
+#include "moho/terrain/TerrainDecalEarlyOut.h"
+#include "moho/terrain/TerrainDecalPatch.h"
 #include "moho/terrain/water/TerrainWaterLevelPatch.h"
 #include "moho/terrain/water/TerrainWaterLevels.h"
 #include "moho/terrain/water/WaterEffectPatch.h"
@@ -1320,6 +1322,40 @@ technique EditorMeshFill
           }
         }
       }
+      // Added in our engine implementation (ren_DecalEarlyOut, TerrainDecalPatch.h): the albedo decal shaders stop
+      // before their lighting in the 2 x 2 blocks they leave as they are. First in the terrain chain, on the shipped
+      // text; the patches after it find their anchors as before. Direct3D 12 and Vulkan (shader model 6 derivatives).
+      if (std::strcmp(effectBaseName.c_str(), "terrain") == 0) {
+        terrain::SetDecalEarlyOutBuilt(terrain::DecalEarlyOutWanted());
+        if (
+          deviceContext != nullptr &&
+          (deviceContext->mDeviceType == scfa::gal::DeviceApi::Direct3D12 ||
+           deviceContext->mDeviceType == scfa::gal::DeviceApi::Vulkan) &&
+          effectByteCount > 0U && !water::TerrainWaterLevelsAdditionsDisabled() && terrain::DecalEarlyOutWanted()
+        ) {
+          std::string text(effectSourceBuffer.GetPtr(0U, 0U), effectByteCount);
+          const terrain::TerrainDecalPatchResult patch = terrain::PatchTerrainDecalEarlyOut(text);
+          if (patch.patched) {
+            effectSourceBuffer = scfa::CopyMemBuffer(text.data(), text.size());
+            effectByteCount = text.size();
+            mergedBuffer = scfa::AllocMemBuffer(compatByteCount + effectByteCount);
+            if (compatByteCount > 0U) {
+              std::copy_n(compatStateBuffer.GetPtr(0U, 0U), compatByteCount, mergedBuffer.GetPtr(0U, 0U));
+            }
+            std::copy_n(text.data(), text.size(), mergedBuffer.GetPtr(compatByteCount, 0U));
+            terrainLevelVariant += ".decalq1";
+            scfa::Logf(
+              "Decals: %s patched, %d albedo decal shaders skip the blocks they leave as they are%s%s",
+              effectBaseName.c_str(),
+              patch.sites,
+              patch.error.empty() ? "" : "; skipped: ",
+              patch.error.c_str()
+            );
+          } else {
+            scfa::Warnf("Decals: %s not patched with the early-out: %s", effectBaseName.c_str(), patch.error.c_str());
+          }
+        }
+      }
       if (std::strcmp(effectBaseName.c_str(), "terrain") == 0) {
         water::SetTerrainWaterLevelsPatched(false);
         if (
@@ -1336,7 +1372,7 @@ technique EditorMeshFill
               std::copy_n(compatStateBuffer.GetPtr(0U, 0U), compatByteCount, mergedBuffer.GetPtr(0U, 0U));
             }
             std::copy_n(text.data(), text.size(), mergedBuffer.GetPtr(compatByteCount, 0U));
-            terrainLevelVariant = ".wlev1";
+            terrainLevelVariant += ".wlev1";
             water::SetTerrainWaterLevelsPatched(true);
             scfa::Logf(
               "Water: %s patched, the tint under water bodies is computed per pixel (%d reads)",
@@ -1478,10 +1514,10 @@ technique EditorMeshFill
 
       // Added in our engine implementation (ParticleEffectPatch.h): particle.fx gets the low-resolution twins of its
       // large-particle techniques and the soft-particle pixel shaders on the Direct3D 10 dialect backends, while the
-      // soft particles or the large-particle quality are on (particlelowres::PatchWanted; the live switch builds it
-      // again when that changes). With both off, with a viewport too small for the low-resolution path, with
-      // /noparticlelowres or SCFA_NO_RENDER_ADDITIONS=1 the effect is the file's own; if the patched effect does not
-      // build, the original does (below).
+      // soft particles, the large-particle quality or ren_ParticleDiscard above 0 are on (particlelowres::PatchWanted;
+      // the live switch builds it again when that changes). With all off, with a viewport too small for the
+      // low-resolution path, with /noparticlelowres or SCFA_NO_RENDER_ADDITIONS=1 the effect is the file's own; if the
+      // patched effect does not build, the original does (below).
       bool patchedParticles = false;
       const scfa::MemBuffer<char> unpatchedBuffer = mergedBuffer;
       if (
@@ -1566,11 +1602,18 @@ technique EditorMeshFill
           (void)std::snprintf(
             outlineVariant, sizeof(outlineVariant), d3d9Water ? ".water9%08x." : ".waterhd%08x.", fnv1a(waterDetailText)
           );
+        } else if (withTerrainTess) {
+          // terrain_tess.fx is another file than the one whose date the cache checks: its hash names its cache.
+          (void)std::snprintf(
+            outlineVariant,
+            sizeof(outlineVariant),
+            ".tess%08x.",
+            fnv1a(std::string_view(terrainTess.GetPtr(0U, 0U), terrainTess.Size()))
+          );
         }
         const char* const variant = boneTexture
           ? ".bonetex."
-          : (msdfText ? ".msdf."
-                      : (withTerrainTess ? ".tess." : ((editorOutline || withWaterDetail) ? outlineVariant : ".")));
+          : (msdfText ? ".msdf." : ((editorOutline || withWaterDetail || withTerrainTess) ? outlineVariant : "."));
         char weatherVariant[24]{};
         if (!weatherSource.empty()) {
           (void)std::snprintf(weatherVariant, sizeof(weatherVariant), ".weather9%08x", fnv1a(weatherSource));
@@ -1581,9 +1624,15 @@ technique EditorMeshFill
           : editorOutline   ? AppendSource(mergedBuffer, kEditorOutlineSource, sizeof(kEditorOutlineSource) - 1u)
           : withWaterDetail ? waterMerged
                             : mergedBuffer;
+        bool snowTessAppended = false;
         if (snowAppend) {
           if (WeatherSnowFits(std::string_view(source.data(), source.Size()))) {
             source = AppendSource(source, kWeatherSnowSource, sizeof(kWeatherSnowSource) - 1u);
+            // the tessellated build also gets the snow's tessellated twin, when terrain_tess.fx has what it reads
+            if (withTerrainTess && WeatherSnowTessFits(std::string_view(source.data(), source.Size()))) {
+              source = AppendSource(source, kWeatherSnowTessSource, sizeof(kWeatherSnowTessSource) - 1u);
+              snowTessAppended = true;
+            }
           } else {
             snowAppend = false; // a patch took a name the pass reads; the compute pass snows the ground
             scfa::Warnf("Weather: the patched %s lacks what the snow pass reads; no ground snow pass", effectFilePath);
@@ -1596,7 +1645,9 @@ technique EditorMeshFill
             snowVariant,
             sizeof(snowVariant),
             ".snow%08x",
-            fnv1a(std::string_view(kWeatherSnowSource, sizeof(kWeatherSnowSource) - 1u))
+            fnv1a(std::string_view(kWeatherSnowSource, sizeof(kWeatherSnowSource) - 1u)) ^
+              (snowTessAppended ? fnv1a(std::string_view(kWeatherSnowTessSource, sizeof(kWeatherSnowTessSource) - 1u))
+                                : 0U)
           );
         }
         const fa::string cachePath = cacheDirectory + "/" + mName + terrainLevelVariant.c_str() +
@@ -1613,6 +1664,10 @@ technique EditorMeshFill
           effectMacros.push_back(scfa::gal::EffectMacro("FAF_BONE_TEXTURE", "1"));
         } else if (withWaterDetail && d3d9Water) {
           effectMacros.push_back(scfa::gal::EffectMacro("SCFA_D3D9_WATER", "1"));
+        } else if (!weatherSource.empty()) {
+          // Added in our engine implementation: the Direct3D 9 weather passes build without dynamic branches, which
+          // the legacy compiler otherwise weighs for minutes in the snow pass.
+          effectMacros.push_back(scfa::gal::EffectMacro("SCFA_D3D9_WEATHER", "1"));
         }
         const scfa::gal::EffectContext context(useCachePayload, mFile.c_str(), cachePath.c_str(), source, effectMacros);
         mEffect = scfa::gal::Effect::Create(context);

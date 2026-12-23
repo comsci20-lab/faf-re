@@ -516,6 +516,8 @@ end
 --- tick, and those of the draft that ended last, which the undo's button may bring back; the selection the tick
 --- replaced; the camera as it was before the tick moved it to a plan.
 local draft = {builders = false, ended = false, before = false, camera = false}
+--- How often the frame asks whether the tick with Plus's + shows (PlansCanFollow), in seconds.
+local QUEUES_EVERY = 0.25
 
 --- Whether two lists hold the same units.
 local function SameUnits(units, others)
@@ -629,12 +631,9 @@ local function DraftAnchors()
     return {top = top, left = left}
 end
 
---- The tick begins (the engine's DraftCommitTask): its builders are the selected engineers, or else the draft's that
---- still live, and they are selected for FAF's build clicks; the selection the player had comes back at CommitEnd.
---- Answers whether there are any. Everything the tick orders comes between this and CommitEnd.
-function CommitBegin()
-    local units = GetSelectedUnits() or {}
-    local builders = EntityCategoryFilterDown(categories.ENGINEER, units)
+--- The units the tick orders: the selected engineers, or else the draft's that still live.
+function TickBuilders()
+    local builders = EntityCategoryFilterDown(categories.ENGINEER, GetSelectedUnits() or {})
     if table.empty(builders) then
         builders = {}
         for _, unit in draft.builders or {} do
@@ -643,6 +642,40 @@ function CommitBegin()
             end
         end
     end
+    return builders
+end
+
+--- Orders that end only when the player gives another, a drone pod's assist of its commander being an AssistCommander:
+--- a plan queued behind one is never built. An engineer's assist, FAF's Guard, is none of them: with an order behind it,
+--- the engineer leaves once it has helped with what is being built and nothing else there is to help with (the sim's
+--- CUnitGuardTask::ShouldAbortGuardForBuilderContext).
+local ENDLESS = {Patrol = true, FormPatrol = true, AssistCommander = true}
+
+--- Whether plans queued after these builders' orders, as the tick with Plus queues them, get built: one of them has no
+--- order that never ends, and one without orders builds them at once, as with the tick. It is what the tick with Plus's
+--- + shows by (griffhud.lua), and not whether a builder has orders: a builder that finishes them would take the button
+--- from under the finger that taps it, and give the tap to the map.
+function PlansCanFollow(builders)
+    for _, unit in builders do
+        local follows = true
+        for _, order in unit:GetCommandQueue() or {} do
+            if ENDLESS[order.type] then
+                follows = false
+            end
+        end
+        if follows then
+            return true
+        end
+    end
+    return false
+end
+
+--- The tick begins (the engine's DraftCommitTask): its builders (TickBuilders) are selected for FAF's build clicks; the
+--- selection the player had comes back at CommitEnd. Answers whether there are any. Everything the tick orders comes
+--- between this and CommitEnd.
+function CommitBegin()
+    local units = GetSelectedUnits() or {}
+    local builders = TickBuilders()
     if table.empty(builders) then
         Griff_Answer(No)
         return
@@ -674,10 +707,9 @@ function CommitEnd()
     end
 end
 
---- The camera of the engine's clicks, the tick's or the undo's, to a place the free map does not show, as high and
---- turned as it is; with `closer` under 1, that much of its zoom as well (not past FAF's nearest), for a building whose
---- cell no pixel of the picture lands in. LookBack puts it where it was.
-function LookAt(x, y, z, closer)
+--- The camera of the engine's clicks, the undo's, to a place the free map does not show, as high and turned as it is.
+--- LookBack puts it where it was.
+function LookAt(x, y, z)
     StopCamera()
     local camera = Camera()
     if not draft.camera then
@@ -685,9 +717,6 @@ function LookAt(x, y, z, closer)
     end
     local settings = camera:SaveSettings()
     settings.Focus = Vector(x, y, z)
-    if closer and closer < 1 then
-        settings.Zoom = math.max(camera:GetMinZoom(), settings.Zoom * closer)
-    end
     camera:RestoreSettings(settings)
 end
 
@@ -744,6 +773,9 @@ function Start(parent)
     local anchoring, opening, showing, grouping, mapping = true, true, true, true, true
     local viewSaid = false
     local anchors = {top = -1, left = -1}
+    -- Whether the plans the tick with Plus queues get built (PlansCanFollow), asked every QUEUES_EVERY seconds while
+    -- the draft is open (each GetCommandQueue makes a table of the unit's orders).
+    local queuing, queues, queuesAge = true, false, QUEUES_EVERY
     local colour = false
     -- Griff's pieces in FAF's UI, on the map's group as FAF's own panels: in the game Griff plays only.
     if Griff_Wanted() then
@@ -784,6 +816,21 @@ function Start(parent)
                 anchoring = false
             end
         end
+        if Griff_DraftPlans() < 0 then
+            queues, queuesAge = false, QUEUES_EVERY
+        elseif queuing then
+            queuesAge = queuesAge + delta
+            if queuesAge >= QUEUES_EVERY then
+                queuesAge = 0
+                local ok, found = pcall(function() return PlansCanFollow(TickBuilders()) end)
+                if ok then
+                    queues = found
+                else
+                    WARN('Griff: queues: ' .. tostring(found))
+                    queues, queuing = false, false
+                end
+            end
+        end
         if opening then
             local ok, problem = pcall(ReportOpened)
             if not ok then
@@ -794,7 +841,7 @@ function Start(parent)
             end
         end
         if showing then
-            local ok, problem = pcall(Hud.Frame, openedSaid, delta, anchors, hidden, colour)
+            local ok, problem = pcall(Hud.Frame, openedSaid, delta, anchors, hidden, colour, queues)
             if not ok then
                 WARN('Griff: hud: ' .. tostring(problem))
                 showing = false
@@ -979,6 +1026,29 @@ function Troops()
     Griff_Answer(units and HasTroops(units) and Yes or No)
 end
 
+--- What a finger beside it means, for the pull of Griff Enhanced (moho::UI_SetCursorPull): 1 an enemy's unit, 2 a
+--- wreck, 3 either, 0 neither. By FAF's order for it: the one armed; else those FAF offers the selection, whose right
+--- click is an attack or a reclaim there. Not of factories alone, whose right click sets their rally point.
+function Pulls()
+    local mode = CommandMode.GetCommandMode()
+    local units = GetSelectedUnits()
+    local orders = {}
+    if mode[1] then
+        orders = { mode[2] and mode[2].name }
+    elseif units and not table.empty(EntityCategoryFilterDown(categories.MOBILE, units)) then
+        orders = GetUnitCommandData(units)
+    end
+    local pulls = 0
+    for _, order in orders do
+        if order == 'RULEUCC_Attack' then
+            pulls = pulls + 1
+        elseif order == 'RULEUCC_Reclaim' then
+            pulls = pulls + 2
+        end
+    end
+    Griff_Answer(pulls)
+end
+
 --- Whether the command mode armed is FAF's attack-move, as its orders panel's button arms it.
 local function IsAttackMoveArmed()
     local mode = CommandMode.GetCommandMode()
@@ -1067,8 +1137,12 @@ function SelectTypeInView()
     end
 end
 
+--- What two fingers' tap let go, for a second one right after it (ZoomPop).
+local letGo = false
+
 function EndCommandMode()
     CommandMode.EndCommandMode(true)
+    letGo = false
 end
 
 --- Griff's Shift went up: FAF's check of each beat, at once, which ends a command mode that an order with Shift used
@@ -1078,5 +1152,30 @@ function ShiftLetGo()
 end
 
 function Deselect()
+    letGo = GetSelectedUnits()
     SelectUnits(nil)
+end
+
+--- Griff Enhanced: two fingers' second tap, between them at this place (the picture's pixels) of the view `which`:
+--- the selection the first one let go is back, and FAF's own zoom-pop (its key action zoom_pop), out to the whole
+--- map or in on this place, by the distance in the player's options. FAF's function pops at the mouse, which a
+--- finger has none of, so for this call the mouse is here. Not while the game holds the main view's input.
+function ZoomPop(x, y, which)
+    if letGo and not GetSelectedUnits() then
+        SelectUnits(letGo)
+    end
+    letGo = false
+    local view = ViewOf(which)
+    local place = view and UnProject(view, {x, y})
+    if not Valid(place) or not ViewOf(MainView) then
+        return
+    end
+    StopCamera()
+    local popper = import('/lua/ui/game/zoompopper.lua')
+    popper.GetMouseWorldPos = function() return Vector(place[1], place[2], place[3]) end
+    local ok, message = pcall(popper.ToggleZoomPop)
+    popper.GetMouseWorldPos = nil
+    if not ok then
+        WARN('Griff: the camera did not pop: ' .. tostring(message))
+    end
 end

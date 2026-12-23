@@ -431,9 +431,11 @@ namespace moho
       // stance OBBs over the scaled resource bounds), so it is finite from the
       // very first sync. Without a mesh the entry collapses to the current
       // position.
+      // Added in our engine implementation (issue #783): also the box the screen shows until the next render, which the
+      // hover and drag picks test after the sync; at high sim speed it lags the new stance by more than the unit.
       moho::math::AxisAlignedBox3f spatialBounds{};
       if (mMeshInstance != nullptr) {
-        spatialBounds = mMeshInstance->GetSweptAlignedBox();
+        spatialBounds = mMeshInstance->GetSweptAndDrawnBox();
       } else {
         spatialBounds.Min = variableData.mCurTransform.pos_;
         spatialBounds.Max = variableData.mCurTransform.pos_;
@@ -671,7 +673,7 @@ namespace moho
       mVariableData.mCurTransform, mVariableData.mLastTransform, forceRefresh, mPosePrimary, mPoseSecondary
     );
 
-    const moho::math::AxisAlignedBox3f sweptBounds = mMeshInstance->GetSweptAlignedBox();
+    const moho::math::AxisAlignedBox3f sweptBounds = mMeshInstance->GetSweptAndDrawnBox(); // issue #783, as above
     mSpatialDbEntry.UpdateBounds(sweptBounds);
   }
 

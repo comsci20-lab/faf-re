@@ -522,15 +522,23 @@ do
     end
 end
 
--- The High visual preset (scfa_visual_preset) also puts FAF's own quality rows at their top: units take the shaders
--- modern lighting reaches only at High fidelity. The other presets leave these rows as the player set them.
+-- The Graphics preset (scfa_visual_preset; its keys original, balanced, enhanced, high show as Low, Medium, High,
+-- Ultra) sets FAF's own quality rows too, so one choice sets the whole tab and FAF's Fidelity presets row can go
+-- (optionslogic.lua). Each level takes the rows FAF's preset of the same name set (Low, Medium, High, Ultra); units
+-- take the shaders modern lighting reaches only at High fidelity. Texture detail counts down (0 is the sharpest).
 do
     local video = options and options.video
-    local high = { fidelity = 2, shadow_quality = 3, texture_level = 0, level_of_detail = 2 }
+    local levels = {
+        fidelity = { original = 0, balanced = 1, enhanced = 2, high = 2 },
+        shadow_quality = { original = 0, balanced = 1, enhanced = 2, high = 3 },
+        texture_level = { original = 2, balanced = 1, enhanced = 0, high = 0 },
+        level_of_detail = { original = 0, balanced = 1, enhanced = 2, high = 2 },
+        render_skydome = { original = 0, balanced = 1, enhanced = 1, high = 1 },
+    }
     if video and video.items then
         for _, item in video.items do
-            if high[item.key] ~= nil and not item.presetKeys then
-                item.presetKeys = { high = high[item.key] }
+            if levels[item.key] ~= nil and not item.presetKeys then
+                item.presetKeys = levels[item.key]
             end
         end
     end
@@ -614,6 +622,52 @@ do
                 },
             })
         end
+    end
+end
+
+-- Fast scaling (ren_RenderScaleFast), on Android: with Render resolution on Automatic, one pass brings the world to the
+-- screen in place of the upscale, sharpening, FXAA and Post passes. On until the player turns it off.
+do
+    local function Supported(command)
+        -- The engine's Lua reports C functions as 'cfunction'.
+        local kind = type(ConTextMatches)
+        if kind ~= 'function' and kind ~= 'cfunction' then
+            return false
+        end
+        local ok, matches = pcall(ConTextMatches, command)
+        if not ok or type(matches) ~= 'table' then
+            return false
+        end
+        for _, name in ipairs(matches) do
+            if name == command then
+                return true
+            end
+        end
+        return false
+    end
+
+    local video = options and options.video
+    if video and video.items and Supported('ren_RenderScaleFast') then
+        table.insert(video.items, {
+            title = 'Fast scaling',
+            key = 'render_scale_fast',
+            follows = 'render_scale',
+            type = 'toggle',
+            default = 1,
+            tip = 'With Render resolution on Automatic: one pass brings the world to the screen in place of the '
+                .. 'upscale, its sharpening and FXAA, much faster on a large screen such as a tablet\'s. The picture '
+                .. 'is a little softer and FXAA is left out; the interface stays sharp. SMAA, temporal anti-aliasing, '
+                .. 'colour grading or Sharpening above Low keep the usual passes.',
+            set = function(key, value, startup)
+                ConExecute('ren_RenderScaleFast ' .. (tonumber(value) == 1 and '1' or '0'))
+            end,
+            custom = {
+                states = {
+                    { text = '<LOC _On>', key = 1 },
+                    { text = '<LOC _Off>', key = 0 },
+                },
+            },
+        })
     end
 end
 
@@ -755,6 +809,30 @@ do
             })
             nextPosition = nextPosition + 1
         end
+        -- Grass tufts near the camera: off by default and left alone by the visual presets, as the cloud shadows.
+        if Supported('ren_Grass') then
+            table.insert(video.items, nextPosition, {
+                title = 'Grass',
+                key = 'grass_tufts',
+                advanced = true,
+                requiresGpuPasses = true,
+                type = 'toggle',
+                default = 0,
+                tip = 'Direct3D 12 and Vulkan: tufts of grass on grassy ground when the camera is close, coloured from '
+                    .. 'the ground and swaying in the wind; farther off, the grassy ground is shaded as a meadow of lush '
+                    .. 'and dry patches, so grass reads from high up. None on decals, cliffs, water or under units.',
+                set = function(key, value, startup)
+                    ConExecute('ren_Grass ' .. ((tonumber(value) or 0) == 1 and '1' or '0'))
+                end,
+                custom = {
+                    states = {
+                        { text = '<LOC _On>', key = 1 },
+                        { text = '<LOC _Off>', key = 0 },
+                    },
+                },
+            })
+            nextPosition = nextPosition + 1
+        end
         if Supported('ren_Weather') then
             table.insert(video.items, nextPosition, {
                 title = 'Weather',
@@ -797,60 +875,52 @@ end
 -- occlusion kernel: Off, Standard (ren_Ao's own, the old On), and the GTAO levels Low, Medium and High. The keys of
 -- Off ("0") and Standard ("-1") are the values the old On / Off toggle stored.
 
--- Interface text (ren_MsdfText, ren_MsdfTextMinSize), on every renderer: smooth text from MSDF atlases, smooth text
--- with the small sizes on the original Windows (GDI) glyphs, or the original glyphs everywhere. A mod's own font has
--- no GDI version and keeps its atlas either way. Shown only by an engine that has the commands.
+-- Interface text (ren_MsdfText), on every renderer: MSDF fonts (multi-channel signed distance fields: one atlas per
+-- font, sharp at any size and scale) or the original Windows (GDI) glyphs. A mod's own font has no GDI version and keeps
+-- its atlas either way. Shown only by an engine that has the commands. While the remastered UI look is on, text uses
+-- MSDF fonts whatever is chosen here (/scfa/modules/lua/ui/interfacetext.lua): with the look On the options screens
+-- show the row as MSDF fonts and locked; with In replays, replays use them.
+-- Built here, among the Video entries FAF's own copy sits with, and moved to Interface after the look below.
 do
-    local function Supported(command)
-        -- The engine's Lua reports C functions as 'cfunction'.
-        local kind = type(ConTextMatches)
-        if kind ~= 'function' and kind ~= 'cfunction' then
-            return false
-        end
-        local ok, matches = pcall(ConTextMatches, command)
-        if not ok or type(matches) ~= 'table' then
-            return false
-        end
-        for _, name in ipairs(matches) do
-            if name == command then
-                return true
+    local InterfaceText = import('/scfa/modules/lua/ui/interfacetext.lua')
+
+    local video = options and options.video
+    if video and video.items and InterfaceText.Supported('ren_MsdfText')
+        and InterfaceText.Supported('ren_MsdfTextMinSize') then
+        -- FAF's options.lua carries this entry too (FAForever/fa#7372), with a third choice, Small text original: the
+        -- entry is taken over here with the two choices and the remastered look's rule.
+        -- found in Video, where FAF puts it, or in Interface, should FAF move it there
+        local item = nil
+        for _, tab in { video, options.ui } do
+            for _, existing in tab and tab.items or {} do
+                if existing.key == 'interface_text' then
+                    item = existing
+                    break
+                end
+            end
+            if item then
+                break
             end
         end
-        return false
-    end
-
-    -- FAF's options.lua may carry this entry too (FAForever/fa#7372); then it shows once, with FAF's text.
-    local video = options and options.video
-    if video and video.items and not HasOptionKey(video.items, 'interface_text')
-        and Supported('ren_MsdfText') and Supported('ren_MsdfTextMinSize') then
-        -- Option values are levels, so a saved preference never reaches the commands as text.
-        -- 13: the GDI glyphs' hinting matters most below about 13 px, where MSDF text is softer and dimmer.
-        local modes = {
-            [0] = { on = '0', minSize = '1' },
-            [1] = { on = '1', minSize = '13' },
-            [2] = { on = '1', minSize = '1' },
-        }
-        table.insert(video.items, {
-            title = 'Interface text',
-            key = 'interface_text',
-            type = 'toggle',
-            default = 2,
-            tip = 'Smooth draws interface text from distance-field atlases, sharp at any size. Original draws it with '
-                .. 'the Windows glyphs, as the original game does. Small text original keeps text with a font size under 13 '
-                .. 'on the Windows glyphs.',
-            set = function(key, value, startup)
-                local mode = modes[value] or modes[2]
-                ConExecute('ren_MsdfTextMinSize ' .. mode.minSize)
-                ConExecute('ren_MsdfText ' .. mode.on)
-            end,
-            custom = {
-                states = {
-                    { text = '<LOC OPTIONS_INTERFACE_TEXT_SMOOTH>Smooth', key = 2 },
-                    { text = '<LOC OPTIONS_INTERFACE_TEXT_SMALL_ORIGINAL>Small text original', key = 1 },
-                    { text = '<LOC OPTIONS_INTERFACE_TEXT_ORIGINAL>Original', key = 0 },
-                },
+        if not item then
+            item = { title = 'Interface text', key = 'interface_text', type = 'toggle' }
+            table.insert(video.items, item)
+        end
+        item.default = 2
+        item.tip = 'MSDF fonts is a modern scalable font renderer built on multi-channel signed distance fields: text '
+            .. 'stays sharp at any size and interface scale. Original draws text with the Windows glyphs, as the original '
+            .. 'game does. The remastered UI look always uses MSDF fonts.'
+        -- Original first: the game's options window draws two choices as a switch, the second one lit.
+        item.custom = {
+            states = {
+                { text = '<LOC OPTIONS_INTERFACE_TEXT_ORIGINAL>Original', key = 0 },
+                { text = '<LOC OPTIONS_INTERFACE_TEXT_MSDF>MSDF fonts', key = 2 },
             },
-        })
+        }
+        item.set = function(key, value, startup)
+            InterfaceText.Apply(value)
+        end
+        item.locked = InterfaceText.Locked
     end
 end
 
@@ -983,7 +1053,7 @@ do
                     title = "Remastered UI look",
                     key = 'scfa_ui_remaster',
                     type = 'toggle',
-                    default = false,
+                    default = import('/scfa/modules/lua/ui/remaster/remaster.lua').Default(),
                     set = function(key, value, startup)
                         import('/scfa/modules/lua/ui/remaster/remaster.lua').OnChosen(value, startup)
                     end,
@@ -997,6 +1067,36 @@ do
                 })
                 break
             end
+        end
+    end
+end
+
+-- Interface text goes to Interface, after Remastered UI look, which decides it while on (FAF's copy of the entry sits in
+-- Video or Interface; the option's key, and so the saved choice, stays the same).
+do
+    local video = options and options.video
+    local ui = options and options.ui
+    if video and video.items and ui and ui.items then
+        local item = nil
+        for _, tab in { video, ui } do
+            for index, existing in tab.items do
+                if existing.key == 'interface_text' then
+                    item = table.remove(tab.items, index)
+                    break
+                end
+            end
+            if item then
+                break
+            end
+        end
+        if item then
+            local at = table.getn(ui.items)
+            for index, existing in ui.items do
+                if existing.key == 'scfa_ui_remaster' then
+                    at = index
+                end
+            end
+            table.insert(ui.items, at + 1, item)
         end
     end
 end
@@ -1066,6 +1166,45 @@ do
                             { text = "<LOC _Off>", key = false },
                             { text = "Auto", key = 'auto' },
                             { text = "<LOC _On>", key = true },
+                        },
+                    },
+                })
+                break
+            end
+        end
+    end
+end
+
+-- Launcher look (/scfa/modules/lua/ui/launcher/look.lua): Metal, the remastered interface's glass and light, or Modern,
+-- rounded translucent panels; Auto (the default) is Metal. The menus are built again in the look chosen; after
+-- Launcher-style menus. Not in the Android app, whose menus are always Modern.
+do
+    for _, tab in options do
+        local items = type(tab) == 'table' and tab.items
+        if items and not HasOptionKey(items, 'scfa_launcher_look') then
+            local at = nil
+            for index, item in items do
+                if item.key == 'scfa_launcher_menus' then
+                    at = index
+                end
+            end
+            if at and import('/scfa/modules/lua/ui/launcher/look.lua').Choosable() then
+                table.insert(items, at + 1, {
+                    title = "Launcher look",
+                    key = 'scfa_launcher_look',
+                    type = 'toggle',
+                    default = 'auto',
+                    set = function(key, value, startup)
+                        if startup then
+                            return
+                        end
+                        import('/scfa/modules/lua/ui/launcher/look.lua').Choose(value)
+                    end,
+                    custom = {
+                        states = {
+                            { text = "Auto", key = 'auto' },
+                            { text = "Metal", key = 'metal' },
+                            { text = "Modern", key = 'modern' },
                         },
                     },
                 })
@@ -1247,6 +1386,39 @@ do
                 end
             end
         end
+    end
+end
+
+-- Life bars only on units that need one (ui_LifebarOnlyDamaged), after FAF's own two life bar options; off, as the
+-- original shows a bar on every unit.
+do
+    local items = options.ui and options.ui.items
+    if items and not HasOptionKey(items, 'gui_lifebar_only_damaged') then
+        local entry = {
+            title = "Show Lifebars Only When Damaged",
+            key = 'gui_lifebar_only_damaged',
+            type = 'toggle',
+            default = 0,
+            tip = "Units at full health show no bars under them. Damage, a damaged or recharging shield, work "
+                .. "in progress and low fuel still show, and so do the names of units.",
+            set = function(key, value, startup)
+                -- A missing or malformed preference takes the default (off).
+                ConExecute("ui_LifebarOnlyDamaged " .. (value == 1 and '1' or '0'))
+            end,
+            custom = {
+                states = {
+                    { text = "<LOC _Off>", key = 0 },
+                    { text = "<LOC _On>", key = 1 },
+                },
+            },
+        }
+        local position = table.getn(items) + 1
+        for index, item in ipairs(items) do
+            if item.key == 'show_attached_unit_lifebars' or item.key == 'gui_render_enemy_lifebars' then
+                position = index + 1
+            end
+        end
+        table.insert(items, position, entry)
     end
 end
 
@@ -1438,8 +1610,9 @@ do
 end
 
 -- Touch screens (issue #480, docs/TOUCH_CONTROLS.md): how the fingers play where the game takes a touch screen's fingers
--- itself (Touch_Screen), first on the Gameplay tab: the touch scheme Griff, a finger as the mouse, or SDL's own mouse of
--- the first finger. A change holds at once; Griff's pieces in FAF's UI come with the next game.
+-- itself (Touch_Screen), first on the Gameplay tab: the touch scheme Griff, Griff with what is being tried out in it, a
+-- finger as the mouse, or SDL's own mouse of the first finger. A change holds at once; Griff's pieces in FAF's UI come
+-- with the next game.
 do
     local items = options.gameplay and options.gameplay.items
     if items and not HasOptionKey(items, 'touch_scheme') and rawget(_G, 'Touch_Screen') and Touch_Screen() then
@@ -1449,15 +1622,18 @@ do
             type = 'toggle',
             default = 'griff',
             tip = "How the fingers play. Griff: a drag from the handle beside the selection gives it a route, a tap "
-                .. "selects or orders, and the rail at the top left has Box and Plus. A finger as the mouse: a tap "
-                .. "clicks, a held finger is the right button, two fingers move the camera. Off: the first finger is a "
-                .. "plain mouse.",
+                .. "selects or orders, and the rail at the top left has Box and Plus. Griff Enhanced: Griff with what "
+                .. "is still being tried out: a drag from a group's circle gives that group a route, a building's plan "
+                .. "shows above the finger that rests, a rested finger drags a waypoint, and a tap beside an enemy or "
+                .. "a wreck means it. A finger as the mouse: a tap clicks, a held finger is the right button, two "
+                .. "fingers move the camera. Off: the first finger is a plain mouse.",
             set = function(key, value, startup)
                 Touch_SetScheme(value)
             end,
             custom = {
                 states = {
                     { text = "Griff", key = 'griff' },
+                    { text = "Griff Enhanced", key = 'griff_enhanced' },
                     { text = "A finger as the mouse", key = 'mouse' },
                     { text = "<LOC _Off>", key = 'off' },
                 },

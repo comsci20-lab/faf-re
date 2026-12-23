@@ -22,6 +22,7 @@
 #include "moho/misc/StartupHelpers.h"
 #include "moho/net/LauncherLink.h"
 #include "moho/net/NetConVars.h"
+#include "moho/net/NetGameChannel.h"
 #include "moho/net/NetPeerTransport.h"
 #include "netlink/EngineLinks.h"
 #include "netlink/GameCounters.h"
@@ -34,6 +35,13 @@ namespace moho
   namespace
   {
     namespace nl = scfa::netlink;
+
+    // Issue #799: the clock the game packets' round trips are timed with.
+    std::int64_t SteadyMicros()
+    {
+      return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch())
+        .count();
+    }
 
     // Issue #322: the game protocol's counts on one link, for the network panel.
     // Sends count on the game's thread, arrivals on libjuice's.
@@ -56,7 +64,7 @@ namespace moho
       {
         {
           std::lock_guard lock(counters->mutex);
-          counters->counts.OnSent(static_cast<const unsigned char*>(data), size);
+          counters->counts.OnSent(static_cast<const unsigned char*>(data), size, SteadyMicros());
         }
         link->Send(data, size);
       }
@@ -178,6 +186,7 @@ namespace moho
           std::string login;
           std::shared_ptr<nl::Link> link;
           std::shared_ptr<PeerCounters> counters;
+          nl::EngineAddress address;
         };
         std::vector<Entry> entries;
         {
@@ -188,7 +197,7 @@ namespace moho
             (s.kind == nl::IceServer::Kind::Turn ? out.turnServers : out.stunServers).push_back(nl::IceServerName(s));
           }
           for (const auto& [id, peer] : mPeers) {
-            entries.push_back({id, peer->login, peer->link, peer->counters});
+            entries.push_back({id, peer->login, peer->link, peer->counters, peer->address});
           }
         }
         for (const Entry& e : entries) {
@@ -200,8 +209,12 @@ namespace moho
           info.connected = e.link->IsConnected();
           info.localType = stats.localType;
           info.remoteType = stats.remoteType;
-          // The offerer's echo, else the lane's own RTT (the answerer sends no echo).
+          // The offerer's echo, else the lane's own RTT (the answerer sends no echo), else the game channel's, else the
+          // game packets' own (issue #799: an answerer off the lane had none).
           info.rttMs = stats.lastRttMs >= 0 ? stats.lastRttMs : stats.onLane ? stats.laneRttMs : -1;
+          if (info.rttMs < 0 && stats.gameChannel) {
+            info.rttMs = NET_GameChannelRoundTripMs(e.address.addrHost, e.address.portHost);
+          }
           info.onLane = stats.onLane;
           info.laneEncrypted = stats.laneEncrypted;
           info.gameChannel = stats.gameChannel;
@@ -217,6 +230,9 @@ namespace moho
             info.received = c.received;
             info.lost = c.lost;
             info.lossPercent = c.LossPercent();
+            if (info.rttMs < 0) {
+              info.rttMs = c.RoundTripMs();
+            }
           }
           out.peers.push_back(std::move(info));
         }
@@ -343,7 +359,7 @@ namespace moho
         cb.onData = [address, counters](const std::uint8_t* data, const std::size_t size) {
           {
             std::lock_guard lock(counters->mutex);
-            counters->counts.OnReceived(data, size);
+            counters->counts.OnReceived(data, size, SteadyMicros());
           }
           NET_DeliverFromPeerTransport(nullptr, address.addrHost, address.portHost, data, size);
         };

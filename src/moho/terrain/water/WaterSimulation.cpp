@@ -2071,9 +2071,12 @@ float4 SimCopyPS(float4 position : SV_Position) : SV_Target
       // the bend grows with the slope up to a cap (a gain of 20 reached the cap at a slope of 0.015: every wave of a
       // ship was bent as far as every other)
       const float strength = 0.05f * static_cast<float>(ren_WaterSimStrength);
-      const float params[4] = {
-        1.0f / (static_cast<float>(kN) * kCell), centreX, centreZ, 0.5f * static_cast<float>(kN) * kCell
-      };
+      // The window of the last step, which the texture holds: while paused no step runs, and the window the camera
+      // moved to would show the old waves with a hard line where the old window ended.
+      const float half = 0.5f * static_cast<float>(kN) * kCell;
+      const float heldX = s.hasHistory ? static_cast<float>(s.originX) * kCell + half : centreX;
+      const float heldZ = s.hasHistory ? static_cast<float>(s.originZ) * kCell + half : centreZ;
+      const float params[4] = {1.0f / (static_cast<float>(kN) * kCell), heldX, heldZ, half};
       // The same gain gates the extra crest colour and the foam layer, including the ocean's whitecaps.
       const float crest = ren_WaterSimShowFoam != 0 ? 0.12f : 0.0f;
       const float params2[4] = {1.0f, strength, crest, 0.01f * static_cast<float>(ren_WaterSolid)};

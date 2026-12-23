@@ -178,7 +178,8 @@ namespace scfa::gal
         return VK_NULL_HANDLE;
       }
       // A compute program's work group must fit the device: Vulkan promises 128 threads, CompactIconsCS has
-      // 1024, which desktop GPUs run and a phone's GPU need not. Without the program its path does without.
+      // 1024, which desktop GPUs run and a phone's GPU need not (StrategicIconRenderer then builds it with fewer).
+      // Without the program its path does without.
       std::uint32_t group[3]{};
       if (effects::ReflectSpirvComputeGroupSize(compiled.code, group) && !vulkan::WorkGroupFits(limits, group)) {
         scfa::Warnf(
@@ -665,17 +666,19 @@ namespace scfa::gal
     }
     VkPipelineColorBlendAttachmentState attachment{};
     attachment.blendEnable = (state.blend != GpuBlend::Opaque) ? VK_TRUE : VK_FALSE;
-    attachment.srcColorBlendFactor = (state.blend == GpuBlend::Opaque) ? VK_BLEND_FACTOR_ONE
-      : (state.blend == GpuBlend::Multiply)                            ? VK_BLEND_FACTOR_ZERO
-      : (state.blend == GpuBlend::Brighten)                            ? VK_BLEND_FACTOR_DST_COLOR
-                                                                       : VK_BLEND_FACTOR_SRC_ALPHA;
-    attachment.dstColorBlendFactor = (state.blend == GpuBlend::AlphaBlend)       ? VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA
+    const bool premultiplied = state.blend == GpuBlend::PremultipliedOver;
+    attachment.srcColorBlendFactor = (state.blend == GpuBlend::Opaque || premultiplied) ? VK_BLEND_FACTOR_ONE
+      : (state.blend == GpuBlend::Multiply)                                             ? VK_BLEND_FACTOR_ZERO
+      : (state.blend == GpuBlend::Brighten)                                             ? VK_BLEND_FACTOR_DST_COLOR
+                                                                                        : VK_BLEND_FACTOR_SRC_ALPHA;
+    attachment.dstColorBlendFactor = (state.blend == GpuBlend::AlphaBlend || premultiplied)
+      ? VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA
       : (state.blend == GpuBlend::Additive || state.blend == GpuBlend::Brighten) ? VK_BLEND_FACTOR_ONE
       : (state.blend == GpuBlend::Multiply)                                      ? VK_BLEND_FACTOR_SRC_COLOR
                                                                                  : VK_BLEND_FACTOR_ZERO;
     attachment.colorBlendOp = VK_BLEND_OP_ADD;
     attachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
-    attachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+    attachment.dstAlphaBlendFactor = premultiplied ? VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA : VK_BLEND_FACTOR_ZERO;
     attachment.alphaBlendOp = VK_BLEND_OP_ADD;
     attachment.colorWriteMask = state.colorWriteMask;
     VkPipelineColorBlendStateCreateInfo colorBlend{};

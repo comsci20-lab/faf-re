@@ -1,5 +1,5 @@
 # The unit zoo (tests/replay/zoo/lua/simInit.lua) on replay 26930624: the sim's checksum at every beat the
-# replay recorded one, as `beat md5`. Headless prints them as "Checksum for beat N mismatched: <md5> (sim)" because
+# replay recorded one, as `beat md5`. Headless prints them as "Beat N checksum does not match: <md5> (sim)" because
 # the zoo changes the game; ReplayPlayback.UnitZooRunsEveryUnitAndCall compares them with this file.
 # Beats up to 5050 are the original game's (ForgedAlliance.exe playing the same zoo, 2026-11-09): the waves and the
 # scenarios. It stops for good in the getter sweeps and the method fuzz that follow, so the later beats are this engine's own, kept to

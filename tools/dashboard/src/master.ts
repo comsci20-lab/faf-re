@@ -93,6 +93,31 @@ interface Point {
   player_players: number;
 }
 
+interface Demand {
+  region: string;
+  rooms: number;
+  seats: number;
+}
+
+interface MasterLinkState {
+  url: string;
+  name: string;
+  status: string;
+  level: string;
+  error: string;
+  demand: Demand[] | null;
+}
+
+interface ProvisionRegion {
+  region: string;
+  provider: string;
+  machines: string[] | null;
+  pending: number;
+  max_hosts: number;
+  warm_spare: number;
+  error: string;
+}
+
 interface Overview {
   now: string;
   started: string;
@@ -107,6 +132,8 @@ interface Overview {
   hosts: Host[];
   player_games: PlayerGame[];
   history: Point[];
+  master?: MasterLinkState;
+  provision?: ProvisionRegion[];
 }
 
 // ---------------------------------------------------------------- small parts
@@ -213,6 +240,8 @@ const hostsBox = h("div", {});
 const lobbiesBox = h("div", {});
 const gamesBox = h("div", {});
 const countsBox = h("div", {});
+const planeBox = h("div", {});
+const planeMeta = h("span", {});
 const hostsMeta = h("span", {});
 const lobbiesMeta = h("span", {});
 const gamesMeta = h("span", {});
@@ -222,6 +251,7 @@ main.append(
   h("div", { class: "master-stack" },
     kpis,
     h("div", { class: "grid-halves" }, card("Servers", "last day, sampled every 30 s", serverChart.root), card("Games on players' PCs", "last day, sampled every 30 s", playerChart.root)),
+    card("Master server and machines", planeMeta, planeBox),
     card("Servers", hostsMeta, hostsBox),
     card("Lobbies on the servers", lobbiesMeta, lobbiesBox),
     card("Games on players' PCs", gamesMeta, gamesBox),
@@ -276,6 +306,29 @@ function render(o: Overview): void {
     "No server is followed: none is configured and none registered itself.",
   ));
 
+  const link = o.master;
+  const regions = o.provision ?? [];
+  planeMeta.textContent = link ? `under ${link.url} as ${link.name}` : "no master server: this plane works on its own";
+  const demandOf = (region: string): Demand | undefined => (link?.demand ?? []).find((d) => d.region === region);
+  planeBox.replaceChildren(
+    link
+      ? h("p", {}, chip(link.status || "not heard yet", link.status === "active" ? "ok" : link.status ? "bad" : "neutral"), " ",
+        link.level ? chip(`level ${link.level}`, "neutral") : null, link.error ? h("br") : null, link.error ? dim(link.error) : null)
+      : "",
+    table(
+      ["Region", "Provider", "Machines", "Booting", "Rooms waiting", "Limits"],
+      regions.map((r) => row(
+        h("strong", {}, r.region),
+        r.provider,
+        lines(String((r.machines ?? []).length), (r.machines ?? []).length > 0 ? h("br") : null, dim((r.machines ?? []).join(", "))),
+        String(r.pending),
+        String(demandOf(r.region)?.rooms ?? 0),
+        lines(`at most ${r.max_hosts}`, h("br"), dim(`${r.warm_spare} kept ready`), r.error ? h("br") : null, r.error ? chip(r.error, "bad") : null),
+      )),
+      "This plane makes no machines (no provision regions configured).",
+    ),
+  );
+
   const lobbies = o.hosts.flatMap((host) => host.lobby_list.map((lobby) => ({ host, lobby })));
   lobbiesMeta.textContent = `${lobbies.length} running`;
   lobbiesBox.replaceChildren(table(
@@ -311,6 +364,7 @@ function render(o: Overview): void {
     ["hosts_registered", "servers registered"], ["hosts_left", "servers left"], ["hosts_expired", "servers dropped (no heartbeat)"],
     ["games_listed", "games listed by players"], ["games_ended", "games taken off by their host"], ["games_expired", "games dropped (no heartbeat)"],
     ["seats_claimed", "seats claimed"], ["claims_refused", "claims refused (code or full)"],
+    ["machines_made", "machines made"], ["machines_removed", "machines removed"],
   ];
   countsMeta.textContent = `started ${new Date(o.started).toLocaleString()}`;
   countsBox.replaceChildren(h("dl", { class: "master-counts" }, ...labels.map(([key, label]) => h("div", {}, h("dt", {}, label), h("dd", {}, String(o.counts[key] ?? 0))))));

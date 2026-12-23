@@ -324,8 +324,9 @@ CDiskDirWatch::CDiskDirWatch(
 
   const char* const watchPath = mDirectoryPath.c_str();
 #if SCFA_PLATFORM_WINDOWS
-  const HANDLE watchHandle = ::CreateFileA(
-    watchPath,
+  // The folder is a mount's, the engine's UTF-8 text (issue #833).
+  const HANDLE watchHandle = ::CreateFileW(
+    scfa::STR_PathTextToWide(watchPath).c_str(),
     FILE_READ_DATA,
     FILE_SHARE_READ | FILE_SHARE_WRITE,
     nullptr,

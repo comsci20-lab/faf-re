@@ -187,7 +187,8 @@ TEST(
   // MODULATE and TLight keep their shaders; the soft shaders are defined before the first technique that uses them.
   EXPECT_TRUE(Count(text, "WorldPSSoft()") == 2U);
   EXPECT_TRUE(Count(text, "WorldPSSoftPremod()") == 1U);
-  EXPECT_TRUE(Count(text, "WorldPS()") == 3U); // MODULATEINVERSE, and the flat ADD technique with its twin
+  EXPECT_TRUE(Count(text, "WorldPS()") == 1U);      // MODULATEINVERSE
+  EXPECT_TRUE(Count(text, "WorldPSFaint()") == 2U); // the flat ADD technique and its twin: no soft edge, the discard
   EXPECT_TRUE(Count(text, "LightPS()") == 1U);
   EXPECT_TRUE(Count(text, "float4 SoftParams") == 1U);
   EXPECT_TRUE(text.find("PS_OUTPUT WorldPSSoft(") < text.find("technique TRamp_ADD"));
@@ -195,6 +196,17 @@ TEST(
   EXPECT_TRUE(text.find("PS_OUTPUT WorldPS(") < text.find("PS_OUTPUT WorldPSSoft("));
   EXPECT_TRUE(text.find("float SoftFade(") < text.find("PS_OUTPUT WorldPSSoft("));
   EXPECT_TRUE(text.find("float4 SoftParams") < text.find("float SoftFade("));
+
+  // Faint texels: the five softened shaders (two at full resolution, three twins), the two flat ones and the flat
+  // ALPHABLEND twin discard below SoftParams.z, before the fade; the helper comes before its first use.
+  EXPECT_TRUE(Count(text, "void FaintDiscard(") == 1U);
+  EXPECT_TRUE(Count(text, "FaintDiscard(color.a)") + Count(text, "FaintDiscard(max(") == 8U);
+  EXPECT_TRUE(text.find("strength < SoftParams.z") != std::string::npos);
+  EXPECT_TRUE(text.find("void FaintDiscard(") < text.find("PS_OUTPUT WorldPSSoft("));
+  EXPECT_TRUE(
+    text.find("FaintDiscard(", text.find("PS_OUTPUT WorldPSSoft(")) <
+    text.find("SoftFade(", text.find("PS_OUTPUT WorldPSSoft("))
+  );
 
   // The vertex shader hooks sit where the quad is still the particle's centre.
   EXPECT_TRUE(text.find("LRCull") < text.find("WORLD_OUTPUT WorldVS("));
@@ -250,6 +262,10 @@ TEST(
   EXPECT_TRUE(result.techniques == 24);
   EXPECT_TRUE(result.softened == 18); // not the Flat and AnimateFlat tags
   EXPECT_TRUE(Count(text, "WorldPSSoft()") + Count(text, "WorldPSSoftPremod()") == 18U);
+  // The 6 flat techniques and their ADD and PREMODALPHA twins skip faint texels (the ALPHABLEND twins do it in
+  // WorldPSLRPremultiplied).
+  EXPECT_TRUE(Count(text, "WorldPSFaint()") == 6U);
+  EXPECT_TRUE(Count(text, "WorldPSFaintPremod()") == 4U);
   EXPECT_TRUE(Braces(text) == Braces(original));
   EXPECT_TRUE(Count(text, "_LR\n") + Count(text, "_LR\r\n") == 24U);
 }

@@ -2,6 +2,7 @@ package dev.draiget.scfare;
 
 import android.app.GameManager;
 import android.content.Context;
+import android.content.Intent;
 import android.os.Bundle;
 import android.os.PowerManager;
 import android.provider.Settings;
@@ -26,6 +27,7 @@ import org.libsdl.app.SDLSurface;
 public class GameActivity extends SDLActivity {
     // The launcher status query runs on a Binder thread. Publish SDL's state after creation.
     private static volatile boolean running;
+    private volatile String saveName;
 
     /** Whether the game runs: it ends with the process it was started in (onDestroy). */
     static boolean runs() {
@@ -91,6 +93,22 @@ public class GameActivity extends SDLActivity {
     /** What goes on once the player has left the app (src/platform/Background.h, from the engine's thread). */
     public void keepRunning(int need) {
         runOnUiThread(() -> KeepRunning.need(this, KeepRunning.Need.values()[need]));
+    }
+
+    /** The name the save dialog opened next starts with (WindowSdlPosix.cpp, from the engine's thread). */
+    public void nameNextSave(String name) {
+        saveName = name;
+    }
+
+    /** SDL's save dialog has no name for the file (SDL 3.4 leaves it out on Android): the player would type one. */
+    @Override
+    public void startActivityForResult(Intent intent, int requestCode, Bundle options) {
+        // Once: a later save dialog that didn't name its file (the log window's, say) starts empty.
+        if (Intent.ACTION_CREATE_DOCUMENT.equals(intent.getAction()) && saveName != null) {
+            intent.putExtra(Intent.EXTRA_TITLE, saveName);
+            saveName = null;
+        }
+        super.startActivityForResult(intent, requestCode, options);
     }
 
     /** The touch layer's buzz (WindowSdlPosix.cpp, from the engine's thread): a hold, a rest, a group stored. */

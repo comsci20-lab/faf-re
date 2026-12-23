@@ -871,6 +871,7 @@ namespace moho
     // The prim batcher draws the world's overlays as well as the interface, so these aren't UI-only. Vertices, not
     // quads: a line batch has 2 indices per primitive, a quad batch 6.
     scfa::gal::CpuProfileScope profileFlush("PrimFlush");
+    const scfa::gal::RenderProfileScope profileFlushGpu("PrimDraws");
     SCFA_PROFILE_COUNT("prim.vertices", runtime->mVertices.size());
     SCFA_PROFILE_COUNT(
       "prim.uploadbytes",

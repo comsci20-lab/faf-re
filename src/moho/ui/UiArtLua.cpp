@@ -5,6 +5,7 @@
 // for Bitmap:SetTexture.
 
 #include <algorithm>
+#include <iterator>
 #include <cctype>
 #include <cmath>
 #include <cstdint>
@@ -17,22 +18,28 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <type_traits>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
 #include "lua/LuaObject.h"
+#include "moho/console/CConCommand.h"
 #include "moho/lua/CScrLuaBinder.h"
 #include "moho/lua/CScrLuaInitForm.h"
+#include "moho/misc/WeakPtr.h"
 #include "moho/misc/FileWaitHandleSet.h"
 #include "moho/render/UiBackdrop.h"
 #include "moho/render/font/MsdfTextGpuRenderer.h"
 #include "moho/render/textures/BatchTextureStats.h"
 #include "moho/ui/UiPrivate.h"
 #include "moho/ui/UiShape.h"
+#include "moho/ui/UiShownList.h"
 #include "moho/ui/UiArt.h"
 #include "moho/ui/UiVecLuaPictures.h"
 #include "moho/ui/UiVecRaster.h"
 #include "moho/ui/UiVecSvg.h"
+#include "scfa/core/utils/Logging.h"
 #include "scfa/gal/RenderProfiler.h"
 #include "scfa/gal/backends/common/ImageCodec.h"
 
@@ -652,12 +659,76 @@ namespace
     return ok;
   }
 
+  // Added in our engine implementation: the control each entry of a list (by the list's table) was found to be last
+  // call, so a list read every frame skips the `_c_object` lookup and type checks for an entry still on the same table.
+  bool ui_EdgesMemo = true;
+  moho::TConVar<bool> gTConVar_ui_EdgesMemo(
+    "ui_EdgesMemo",
+    "Interface: 1 remembers which control each entry of a list ScfaUi_Edges reads was (the default); 0 looks each one "
+    "up again every call and checks each entry's owner field. Same results.",
+    &ui_EdgesMemo
+  );
+
+  // Added in our engine implementation (ui_EdgesKeep): 1 keeps the values a list's call last wrote to `out` and
+  // writes only those that differ, instead of reading every one back from `out`.
+  bool ui_EdgesKeep = true;
+  moho::TConVar<bool> gTConVar_ui_EdgesKeep(
+    "ui_EdgesKeep",
+    "Interface: 1 (the default, with ui_EdgesMemo) keeps the values ScfaUi_Edges last wrote for a list and compares "
+    "with those, writing only what differs; 0 reads every value back from the caller's table. Same results.",
+    &ui_EdgesKeep
+  );
+
+  // ui_EdgesCopy hands Lua a control's float layout copy where it read the lazy var's number: the two must be one type
+  static_assert(std::is_same_v<lua_Number, float>, "ui_EdgesCopy needs Lua numbers to be floats");
+
+  // Added in our engine implementation (ui_EdgesCopy): 1 reads a control's edges and depth from its own copy of its
+  // layout while that copy is current, instead of from the five lazy vars' tables.
+  bool ui_EdgesCopy = true;
+  moho::TConVar<bool> gTConVar_ui_EdgesCopy(
+    "ui_EdgesCopy",
+    "Interface: 1 (the default, with ui_LayoutCache) has ScfaUi_Edges read a control's edges and depth from the "
+    "control's own copy of its layout while Lua has changed none of them; 0 reads each from its lazy var. Same "
+    "results.",
+    &ui_EdgesCopy
+  );
+
+  // Added in our engine implementation: the check for ui_EdgesKeep
+  bool ui_EdgesKeepVerify = false;
+  int gEdgesKeepWarnings = 0;
+  moho::TConVar<bool> gTConVar_ui_EdgesKeepVerify(
+    "ui_EdgesKeepVerify",
+    "Interface check: 1 reads back from the caller's table every value ui_EdgesKeep skips and warns (and counts "
+    "ui.edges.missed) when one differs, then writes it, and compares each layout value ui_EdgesCopy takes from a "
+    "control's copy with its lazy var; 0 (default) doesn't.",
+    &ui_EdgesKeepVerify
+  );
+
+  struct EdgesMemo
+  {
+    std::vector<const void*> items;
+    std::vector<moho::WeakPtr<moho::CMauiControl>> controls;
+    std::uint64_t used = 0;
+    // ui_EdgesKeep: the `out` table last written, the call that wrote it and, per shown entry, its item table and six
+    // numbers as written there
+    const void* out = nullptr;
+    std::uint64_t stamp = 0;
+    std::vector<const void*> keptItems;
+    std::vector<lua_Number> keptValues;
+  };
+  [[clang::no_destroy]] std::unordered_map<const void*, EdgesMemo> gEdgesMemos;
+  std::uint64_t gEdgesCalls = 0;
+  // every call's number by the `out` table it wrote, whatever the switches: a list's kept values hold only while no
+  // other call (another list on the same table, or one with the switches off) wrote that table since
+  [[clang::no_destroy]] std::unordered_map<const void*, std::uint64_t> gEdgesOutStamps;
+  std::uint64_t gEdgesStamp = 0;
+
   /**
    * changed, shown, gone = ScfaUi_Edges(controls, out[, ownerKey, owner]): for each control of the list that shows
    * (alpha over 0.01, no hidden control above it) and whose layout reads, seven entries in `out` from the start:
    * control, left, top, right, bottom, depth, alpha. `changed` says whether any differ from what `out` held; `gone`
-   * counts controls destroyed or (with ownerKey) whose field ownerKey is no longer `owner`. Added in our engine
-   * implementation: what Lua read control by control each frame, in one call.
+   * counts controls destroyed or (with ownerKey, under ui_EdgesMemo 0) whose field ownerKey is no longer `owner`; with
+   * the memo on, the caller marks a list whose controls left it. Added in our engine implementation.
    */
   int EdgesBody(
     lua_State* const L
@@ -666,7 +737,7 @@ namespace
     if (!lua_istable(L, 1) || !lua_istable(L, 2)) {
       luaL_error(L, "ScfaUi_Edges(controls, out[, ownerKey, owner]) takes two tables");
     }
-    const bool owned = lua_gettop(L) >= 4 && lua_isstring(L, 3);
+    const bool owned = !ui_EdgesMemo && lua_gettop(L) >= 4 && lua_isstring(L, 3);
     LuaPlus::LuaState* const state = moho::SCR_ResolveBindingState(L);
     const int count = lua_getn(L, 1);
     int shown = 0;
@@ -684,6 +755,40 @@ namespace
         lua_pop(L, 2);
       }
     };
+    EdgesMemo* memo = nullptr;
+    if (ui_EdgesMemo) {
+      ++gEdgesCalls;
+      if ((gEdgesCalls & 1023u) == 0) {
+        std::erase_if(gEdgesMemos, [](const auto& entry) {
+          return entry.second.used + 1024u < gEdgesCalls;
+        });
+      }
+      memo = &gEdgesMemos[lua_topointer(L, 1)];
+      memo->used = gEdgesCalls;
+      if (memo->items.size() != static_cast<std::size_t>(count)) {
+        memo->items.assign(static_cast<std::size_t>(count), nullptr);
+        memo->controls.assign(static_cast<std::size_t>(count), moho::WeakPtr<moho::CMauiControl>{});
+      }
+    }
+    // ui_EdgesKeep: what `out` holds is known while it is the table this list's last call wrote and left as written
+    // (the caller only clears entries past the shown ones, which the copy drops too)
+    EdgesMemo* const kept = memo != nullptr && ui_EdgesKeep ? memo : nullptr;
+    const void* const outTable = lua_topointer(L, 2);
+    const std::uint64_t stamp = ++gEdgesStamp;
+    if ((stamp & 1023u) == 0) {
+      std::erase_if(gEdgesOutStamps, [stamp](const auto& entry) {
+        return entry.second + 1024u < stamp;
+      });
+    }
+    std::uint64_t& outStamp = gEdgesOutStamps[outTable];
+    bool keptValid = kept != nullptr && kept->out == outTable && kept->stamp == outStamp;
+    if (keptValid && !kept->keptItems.empty()) {
+      // a table made at a freed one's address holds something else
+      lua_rawgeti(L, 2, 1);
+      keptValid = lua_topointer(L, -1) == kept->keptItems.front();
+      lua_pop(L, 1);
+    }
+    outStamp = stamp;
     for (int i = 1; i <= count; ++i) {
       lua_rawgeti(L, 1, i);
       const int item = lua_gettop(L);
@@ -691,21 +796,34 @@ namespace
         lua_pop(L, 1);
         continue;
       }
-      LuaPlus::LuaObject object(LuaPlus::LuaStackObject(state, item));
-      moho::CScriptObject** const slot = moho::SCR_ScriptObjectSlot(object);
-      bool alive = slot != nullptr && *slot != nullptr;
-      if (alive && owned) {
-        lua_pushvalue(L, 3);
-        lua_rawget(L, item);
-        alive = lua_rawequal(L, -1, 4) != 0;
-        lua_pop(L, 1);
+      // While the control remembered for this entry lives, its own table can't have been freed, so a table at the
+      // same address is that table.
+      const void* const itemTable = lua_topointer(L, item);
+      moho::CMauiControl* control = nullptr;
+      if (memo != nullptr && memo->items[i - 1] == itemTable) {
+        control = memo->controls[i - 1].GetObjectPtr();
       }
-      if (!alive) {
-        ++gone;
-        lua_pop(L, 1);
-        continue;
+      if (control == nullptr) {
+        LuaPlus::LuaObject object(LuaPlus::LuaStackObject(state, item));
+        moho::CScriptObject** const slot = moho::SCR_ScriptObjectSlot(object);
+        bool alive = slot != nullptr && *slot != nullptr;
+        if (alive && owned) {
+          lua_pushvalue(L, 3);
+          lua_rawget(L, item);
+          alive = lua_rawequal(L, -1, 4) != 0;
+          lua_pop(L, 1);
+        }
+        if (!alive) {
+          ++gone;
+          lua_pop(L, 1);
+          continue;
+        }
+        control = moho::SCR_FromLua_CMauiControl(object, state);
+        if (memo != nullptr) {
+          memo->items[i - 1] = itemTable;
+          memo->controls[i - 1].ResetFromObject(control);
+        }
       }
-      moho::CMauiControl* const control = moho::SCR_FromLua_CMauiControl(object, state);
       bool hidden = false;
       for (moho::CMauiControl* at = control; at != nullptr; at = at->GetParent()) {
         if (at->IsHidden()) {
@@ -714,13 +832,72 @@ namespace
         }
       }
       lua_Number edges[5] = {};
-      const bool laid = !hidden && ReadLayoutValue(state, control->mLeftLV, edges[0]) &&
-        ReadLayoutValue(state, control->mTopLV, edges[1]) && ReadLayoutValue(state, control->mRightLV, edges[2]) &&
-        ReadLayoutValue(state, control->mBottomLV, edges[3]) && ReadLayoutValue(state, control->mDepthLV, edges[4]);
+      bool laid = false;
+      if (!hidden && ui_EdgesCopy && moho::ui_LayoutCache && control->mLayoutValid && !control->mLayoutObserverFailed) {
+        // the copy holds what the lazy vars hold until Lua changes one, which clears mLayoutValid
+        edges[0] = control->mLayout[moho::CMauiControl::kLayoutLeft];
+        edges[1] = control->mLayout[moho::CMauiControl::kLayoutTop];
+        edges[2] = control->mLayout[moho::CMauiControl::kLayoutRight];
+        edges[3] = control->mLayout[moho::CMauiControl::kLayoutBottom];
+        edges[4] = control->mLayout[moho::CMauiControl::kLayoutDepth];
+        laid = true;
+        if (ui_EdgesKeepVerify) {
+          lua_Number read[5] = {};
+          const bool readOk = ReadLayoutValue(state, control->mLeftLV, read[0]) &&
+            ReadLayoutValue(state, control->mTopLV, read[1]) && ReadLayoutValue(state, control->mRightLV, read[2]) &&
+            ReadLayoutValue(state, control->mBottomLV, read[3]) && ReadLayoutValue(state, control->mDepthLV, read[4]);
+          if (!readOk || !std::equal(std::begin(read), std::end(read), std::begin(edges))) {
+            SCFA_PROFILE_COUNT("ui.edges.missed", 1);
+            if (gEdgesKeepWarnings < 20) {
+              ++gEdgesKeepWarnings;
+              scfa::Warnf("ui_EdgesKeepVerify: a control's layout copy differs from its lazy vars");
+            }
+          }
+        }
+      } else {
+        laid = !hidden && ReadLayoutValue(state, control->mLeftLV, edges[0]) &&
+          ReadLayoutValue(state, control->mTopLV, edges[1]) && ReadLayoutValue(state, control->mRightLV, edges[2]) &&
+          ReadLayoutValue(state, control->mBottomLV, edges[3]) && ReadLayoutValue(state, control->mDepthLV, edges[4]);
+      }
       const lua_Number alpha = laid ? static_cast<lua_Number>(control->GetAlpha()) : 0;
       if (alpha > static_cast<lua_Number>(0.01)) {
         const int at = shown * 7;
         ++shown;
+        if (kept != nullptr) {
+          const auto slot = static_cast<std::size_t>(shown - 1);
+          const lua_Number values[6] = {edges[0], edges[1], edges[2], edges[3], edges[4], alpha};
+          if (kept->keptItems.size() <= slot) {
+            kept->keptItems.resize(slot + 1u, nullptr);
+            kept->keptValues.resize((slot + 1u) * 6u, 0);
+          }
+          lua_Number* const old = &kept->keptValues[slot * 6u];
+          bool same = keptValid && kept->keptItems[slot] == itemTable && old[0] == values[0] && old[1] == values[1] &&
+            old[2] == values[2] && old[3] == values[3] && old[4] == values[4] && old[5] == values[5];
+          if (same && ui_EdgesKeepVerify) {
+            // the check: the table must hold what the copy says
+            lua_rawgeti(L, 2, at + 1);
+            same = lua_rawequal(L, -1, item) != 0;
+            lua_pop(L, 1);
+            for (int k = 0; k < 6 && same; ++k) {
+              lua_rawgeti(L, 2, at + 2 + k);
+              same = lua_isnumber(L, -1) && lua_tonumber(L, -1) == values[k];
+              lua_pop(L, 1);
+            }
+            if (!same) {
+              SCFA_PROFILE_COUNT("ui.edges.missed", 1);
+              if (gEdgesKeepWarnings < 20) {
+                ++gEdgesKeepWarnings;
+                scfa::Warnf("ui_EdgesKeepVerify: entry %d of a list was kept but the table differs", shown);
+              }
+            }
+          }
+          if (same) {
+            lua_pop(L, 1);
+            continue;
+          }
+          kept->keptItems[slot] = itemTable;
+          std::copy(std::begin(values), std::end(values), old);
+        }
         Put(at + 1, [&] {
           lua_pushvalue(L, item);
         });
@@ -735,6 +912,12 @@ namespace
       }
       lua_pop(L, 1);
     }
+    if (kept != nullptr) {
+      kept->out = outTable;
+      kept->stamp = stamp;
+      kept->keptItems.resize(static_cast<std::size_t>(shown));
+      kept->keptValues.resize(static_cast<std::size_t>(shown) * 6u);
+    }
     lua_pushboolean(L, changed ? 1 : 0);
     lua_pushnumber(L, static_cast<lua_Number>(shown));
     lua_pushnumber(L, static_cast<lua_Number>(gone));
@@ -742,6 +925,25 @@ namespace
   }
 
   /** bool = ScfaUi_ShapesActive(): Bitmap:SetShapes layers are drawn by the GPU on this renderer. */
+  // Added in our engine implementation: the net graph's bars as one GPU shape list per lane (Bitmap:SetBars)
+  bool ui_GraphBars = true;
+
+  moho::TConVar<bool> gTConVar_ui_GraphBars(
+    "ui_GraphBars",
+    "Interface: 1 draws the net graph's bars as one GPU shape list per lane where the renderer draws shapes (the "
+    "default); 0 keeps a bitmap per bar. Taken when the graph is next built (open it again).",
+    &ui_GraphBars
+  );
+
+  /** bool ScfaUi_GraphBars(): whether ui_GraphBars is on. */
+  int GraphBarsBody(
+    lua_State* const L
+  )
+  {
+    lua_pushboolean(L, ui_GraphBars ? 1 : 0);
+    return 1;
+  }
+
   int ShapesActiveBody(
     lua_State* const L
   )
@@ -828,6 +1030,15 @@ namespace
       "<global>",
       "bool ScfaUi_ShapesActive() - whether Bitmap:SetShapes layers are drawn on this renderer; without it a bitmap "
       "draws its texture instead."
+    );
+    static CScrLuaBinder graphBars(
+      moho::SCR_UserLuaInitSet(),
+      "ScfaUi_GraphBars",
+      &Binding<&GraphBarsBody>,
+      nullptr,
+      "<global>",
+      "bool ScfaUi_GraphBars() - whether ui_GraphBars is on: the net graph draws its bars as one GPU shape list per "
+      "lane."
     );
     static CScrLuaBinder shapeScale(
       moho::SCR_UserLuaInitSet(),

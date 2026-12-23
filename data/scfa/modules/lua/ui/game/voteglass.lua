@@ -9,6 +9,7 @@ local UIUtil = import('/lua/ui/uiutil.lua')
 local Frame = import('/scfa/modules/lua/ui/remaster/frame.lua')
 local Vector = import('/scfa/modules/lua/ui/remaster/vector.lua')
 local Glass = import('/scfa/modules/lua/ui/remaster/glass.lua')
+local UI = import('/scfa/modules/lua/ui/core/ui.lua')
 
 local P = Vector.Parts
 local N = P.N
@@ -96,19 +97,26 @@ function Show(kind, spec)
         shown.save.Place()
     end
 
-    canvas.Glass(W, H, 10)
-    canvas.Picture(list, -12, -12, W + 24, H + 24, 1, 'vframe', function()
-        local d = P.Box(0, 0, W, H, 10)
-        return P.Glass(d, 0.92) .. '<path d="' .. d .. '" fill="#05090b" opacity=".42"/>' .. P.Wash(T, d, 18, 0.18) ..
-            P.Tube(T, d, 1.3, 0.8)
-    end)
-    canvas.Area(list, 0, 0, W, H, 2, function(event) return event.Type == 'ButtonPress' end)
-    canvas.Text(list, W / 2, 34, spec.title or '', 21, 'fff4fbfc', 'title', 'middle')
+    -- the window as nodes of the interface layer's glass look (ui.lua Glass), in drawing order
+    local nodes = {
+        { 'glass', w = W, h = H, cut = 10 },
+        { 'picture', key = 'vframe', depth = 1, at = { x = -12, y = -12, w = W + 24, h = H + 24 }, body = function()
+            local d = P.Box(0, 0, W, H, 10)
+            return P.Glass(d, 0.92) .. '<path d="' .. d .. '" fill="#05090b" opacity=".42"/>' .. P.Wash(T, d, 18, 0.18) ..
+                P.Tube(T, d, 1.3, 0.8)
+        end },
+        { 'area', depth = 2, at = { x = 0, y = 0, w = W, h = H }, on = function(event) return event.Type == 'ButtonPress' end },
+        { 'text', text = spec.title or '', size = 21, color = 'fff4fbfc', face = 'title', align = 'middle',
+            at = { x = W / 2, y = 34 } },
+    }
+    local function Add(node)
+        table.insert(nodes, node)
+    end
     local tw = string.len(spec.title or '') * 21 * 0.3 + 30
-    canvas.Picture(list, 18, 20, W - 36, 16, 5, 'vtitle', function()
+    Add({ 'picture', key = 'vtitle', depth = 5, at = { x = 18, y = 20, w = W - 36, h = 16 }, body = function()
         return P.HoloTitle(T, W / 2, 34 - 21 * 0.34, W - 60, tw)
-    end)
-    canvas.Text(list, W / 2, 70, spec.line or '', 14, Argb(T.text), false, 'middle')
+    end })
+    Add({ 'text', text = spec.line or '', size = 14, color = Argb(T.text), align = 'middle', at = { x = W / 2, y = 70 } })
 
     local yy = 86
     if spec.blocks then
@@ -116,29 +124,31 @@ function Show(kind, spec)
         local yes, no = spec.blocks.yes or 0, spec.blocks.no or 0
         local gap = 6
         local bw = (Rr - L - (count - 1) * gap) / count
-        canvas.Picture(list, L - 1, yy - 1, Rr - L + 2, 16, 6, 'vblocks', function()
+        local by = yy
+        Add({ 'picture', key = 'vblocks', depth = 6, at = { x = L - 1, y = by - 1, w = Rr - L + 2, h = 16 }, body = function()
             local s = ''
             for i = 0, count - 1 do
                 local k = i < yes and 'y' or (i < yes + no and 'n' or '')
-                s = s .. '<path d="' .. P.Box(L + i * (bw + gap), yy, bw, 14, 3) .. '" fill="#' ..
+                s = s .. '<path d="' .. P.Box(L + i * (bw + gap), by, bw, 14, 3) .. '" fill="#' ..
                     (k == 'y' and T.glow or (k == 'n' and 'ff5a4a' or '04080a')) .. '" fill-opacity="' ..
                     (k ~= '' and '.8' or '.6') .. '" stroke="#' .. (k == 'y' and T.core or (k == 'n' and 'ffb0a6' or T.dim)) ..
                     '"/>'
             end
             return s
-        end)
-        canvas.Text(list, W / 2, yy + 36, string.format(LOC('<LOC scfa_vote_0001>%d yes · %d no · %d to answer'), yes, no,
-            math.max(0, count - yes - no)), 12.5, Argb(T.soft), false, 'middle')
+        end })
+        Add({ 'text', text = string.format(LOC('<LOC scfa_vote_0001>%d yes · %d no · %d to answer'), yes, no,
+            math.max(0, count - yes - no)), size = 12.5, color = Argb(T.soft), align = 'middle', at = { x = W / 2, y = yy + 36 } })
         yy = yy + 50
     end
     if rows > 0 then
         yy = yy + 14
         for _, row in spec.rows do
             local answer = row.answer or ''
-            canvas.Text(list, L, yy + 4, row.name or '', 14.5, 'fff1f6f7', true)
-            canvas.Text(list, Rr, yy + 4, answer == 'yes' and LOC('<LOC scfa_vote_0002>agreed') or
-                (answer == 'no' and LOC('<LOC scfa_vote_0003>said no') or LOC('<LOC scfa_vote_0004>waiting')), 13,
-                answer == 'yes' and Argb(T.glow) or (answer == 'no' and 'ffff7a6a' or Argb(T.soft)), true, 'end')
+            Add({ 'text', text = row.name or '', size = 14.5, color = 'fff1f6f7', face = true, at = { x = L, y = yy + 4 } })
+            Add({ 'text', text = answer == 'yes' and LOC('<LOC scfa_vote_0002>agreed') or
+                (answer == 'no' and LOC('<LOC scfa_vote_0003>said no') or LOC('<LOC scfa_vote_0004>waiting')), size = 13,
+                color = answer == 'yes' and Argb(T.glow) or (answer == 'no' and 'ffff7a6a' or Argb(T.soft)), face = true,
+                align = 'end', at = { x = Rr, y = yy + 4 } })
             yy = yy + 28
         end
         yy = yy - 10
@@ -152,24 +162,29 @@ function Show(kind, spec)
         for _, button in spec.buttons do
             local b = button
             local bw = b.width or 120
-            canvas.Button(list, x, yy, bw, 40, b.label, 17, function() b.onClick() end,
-                { rim = b.red and 'ff5a4a' or nil, c = 8, inset = 6, color = b.red and 'ffffd2cb' or 'ffeef8fa' })
+            Add({ 'button', label = b.label, size = 17, onClick = function() b.onClick() end,
+                look = { rim = b.red and 'ff5a4a' or nil, c = 8, inset = 6, color = b.red and 'ffffd2cb' or 'ffeef8fa' },
+                at = { x = x, y = yy, w = bw, h = 40 } })
             x = x + bw + 20
         end
         yy = yy + 56
     end
+    local tx0, tx1, ty, pad = L, Rr, yy + 12, 8
     if spec.timer then
-        local y = yy + 12
-        local tx0, tx1 = L, Rr
-        canvas.Picture(list, tx0 - 1, y - 1, tx1 - tx0 + 2, 3, 5, 'vtrack', function()
-            return '<path d="M' .. N(tx0) .. ' ' .. N(y) .. 'H' .. N(tx1) .. '" stroke="#' .. T.dim ..
+        Add({ 'picture', key = 'vtrack', depth = 5, at = { x = tx0 - 1, y = ty - 1, w = tx1 - tx0 + 2, h = 3 }, body = function()
+            return '<path d="M' .. N(tx0) .. ' ' .. N(ty) .. 'H' .. N(tx1) .. '" stroke="#' .. T.dim ..
                 '" stroke-width="1.6" opacity=".6"/>'
-        end)
+        end })
         -- the light, drawn once at full width; the part shown shrinks to the middle
-        local pad = 8
-        local light = canvas.Picture(list, tx0 - pad, y - pad, tx1 - tx0 + 2 * pad, 2 * pad, 6, 'vlight', function()
-            return P.Tube(T, 'M' .. N(tx0) .. ' ' .. N(y) .. 'H' .. N(tx1), 2, 1)
-        end)
+        Add({ 'picture', id = 'light', key = 'vlight', depth = 6,
+            at = { x = tx0 - pad, y = ty - pad, w = tx1 - tx0 + 2 * pad, h = 2 * pad }, body = function()
+            return P.Tube(T, 'M' .. N(tx0) .. ' ' .. N(ty) .. 'H' .. N(tx1), 2, 1)
+        end })
+    end
+    local made = UI.Glass(canvas, list, nodes)
+
+    if spec.timer then
+        local light = made.light
         local full = tx1 - tx0 + 2 * pad
         local start, duration = spec.timer.start or 0, math.max(1, spec.timer.duration or 1)
         local Now = spec.timer.system and GetSystemTimeSeconds or GetGameTimeSeconds

@@ -88,7 +88,7 @@ kLowCard = 92 -- a compact rating card's height
 --- One leaderboard's card: name, rating, mean and deviation, games, wins, win rate, and a link to its history. compact:
 --- kLowCard units high, the games and the win rate in one line and the link a mark in the corner.
 function RatingCard(parent, onHistory, compact)
-    local card = Theme.Panel(parent, 'ff08121a', C.line)
+    local card = Theme.Panel(parent, C.field, C.line)
     LayoutHelpers.SetHeight(card, compact and kLowCard or 212)
     card.name = Theme.Text(card, '', 11, C.muted, true)
     LayoutHelpers.AtLeftTopIn(card.name, card, compact and 10 or 14, compact and 9 or 14)
@@ -129,10 +129,10 @@ function RatingCard(parent, onHistory, compact)
             return false
         end
         if event.Type == 'MouseEnter' then
-            card:SetColors('ff0c1a24', C.lineStrong)
+            card:SetColors(C.hover, C.lineStrong)
             Theme.SetColor(card.link, C.text)
         elseif event.Type == 'MouseExit' then
-            card:SetColors('ff08121a', C.line)
+            card:SetColors(C.field, C.line)
             Theme.SetColor(card.link, C.accent)
         elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
             Theme.ClickSound()
@@ -161,7 +161,7 @@ end
 --- A number over a caption, for the history's summary and the clan's head.
 --- compact: 60 units high, no note line (for a side panel). The value's text shrinks to fit the box's width.
 function StatBox(parent, caption, compact)
-    local box = Theme.Panel(parent, 'ff08121a', C.line)
+    local box = Theme.Panel(parent, C.field, C.line)
     LayoutHelpers.SetHeight(box, compact and 60 or 84)
     box.caption = Theme.Text(box, Theme.Upper(caption), 10, C.muted, true)
     LayoutHelpers.AtLeftTopIn(box.caption, box, compact and 12 or 14, compact and 9 or 12)
@@ -209,7 +209,7 @@ end
 local kMinSpan = 10 -- the fewest games a zoom shows
 
 function Chart(parent)
-    local chart = Theme.Panel(parent, 'ff060d13', C.line)
+    local chart = Theme.Panel(parent, C.field, C.line)
     chart.marks = {}
     chart.labels = {}
     chart.used = 0
@@ -291,7 +291,7 @@ function Chart(parent)
     over.line = Above(Theme.Rect(chart, Theme.WithAlpha(C.text, 0.3)), 20)
     over.rating = Above(Theme.Dot(chart, 9, C.gold), 21)
     over.mean = Above(Theme.Dot(chart, 9, C.accent), 21)
-    over.tip = Above(Theme.Panel(chart, 'ff0a141c', C.lineStrong), 22)
+    over.tip = Above(Theme.Panel(chart, C.panel, C.lineStrong), 22)
     LayoutHelpers.SetDimensions(over.tip, 236, 112)
     over.lines = {}
     for i, style in { { 11, C.subtle }, { 18, C.gold, true }, { 12, C.muted }, { 12, C.text } } do

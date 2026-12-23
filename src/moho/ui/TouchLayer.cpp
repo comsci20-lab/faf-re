@@ -4,12 +4,12 @@
 // a mouse", "Griff"). It works in the window's pixels; Griff measures its gestures in millimetres of the glass, from
 // the screen's short side the system gives (platform::window::touch::ScreenMillimetres).
 //
-// A finger on one of the pieces of Griff's that FAF's UI draws (Box, Plus, the undo's button, the draft's tick and
-// cross) is the piece's, never the map's: their boxes as FAF's UI placed them are the hit tests here. The engine's
-// words for the layer (moho::griff::input::TakeSaid) and the menus' (moho::touch::menus) come in a task of their own
-// after the task that had them, and the handle and the draft are read after each frame of the session's UI (Griff.cpp
-// PlaceTask). The layer's timers are SDL's, whose callbacks put an event of the layer's in SDL's queue: they come on
-// the main thread, in order with the fingers.
+// A finger on one of the pieces of Griff's that FAF's UI draws (Box, Plus, the undo's button, the draft's tick, its
+// cross and the tick with Plus's +) is the piece's, never the map's: their boxes as FAF's UI placed them are the hit
+// tests here. The engine's words for the layer (moho::griff::input::TakeSaid) and the menus' (moho::touch::menus) come
+// in a task of their own after the task that had them, and the handle and the draft are read after each frame of the
+// session's UI (Griff.cpp PlaceTask). The layer's timers are SDL's, whose callbacks put an event of the layer's in
+// SDL's queue: they come on the main thread, in order with the fingers.
 
 #include "moho/ui/TouchLayer.h"
 
@@ -83,6 +83,23 @@ namespace
   constexpr double kGlideStopMm = 0.7;
   /// The draft: an extractor takes the free deposit within this of the finger.
   constexpr double kDepositMm = 5;
+  /// Griff Enhanced: how far above a finger that rests in the draft its plan stands, clear of the fingertip; and how
+  /// far beside an enemy or a wreck a finger is still on it, as far as beside one's own unit with no troops selected,
+  /// which is also how far around it a further tap finds a unit of another kind.
+  constexpr double kAimLiftMm = 12;
+  constexpr double kPullMm = 3.5;
+  constexpr double kCrowdMm = kNearMm;
+  /// Griff Enhanced: how wide a lasso is at least; a narrower loop of the finger is a box's drag.
+  constexpr double kLassoMm = 6;
+
+  /// Whether the scheme is Griff, with or without what is being tried out in it.
+  [[nodiscard]] constexpr bool IsGriff(
+    const moho::touch::Scheme scheme
+  )
+  {
+    return scheme == moho::touch::Scheme::kGriff || scheme == moho::touch::Scheme::kGriffEnhanced;
+  }
+
   /// How long the undo's button's place stays covered after it went (Covers::Lingering), up to the game's check of a
   /// tap there: a finger meant for the button that comes down up to 400 ms late, and the tap's click a settle after its
   /// down.
@@ -93,6 +110,7 @@ namespace
   constexpr int kUndoPiece = 2;
   constexpr int kTickPiece = 3;
   constexpr int kCrossPiece = 4;
+  constexpr int kTickPlusPiece = 5;
   /// A stroke's numbers for FAF's UI (moho::griff::shown::kStroke): what lifting it gives, whether FAF's attack-move is
   /// armed, the label's place, how many places follow; then its start and its waypoints.
   constexpr int kStrokeHead = 5;
@@ -261,6 +279,7 @@ namespace
 
     void Move(float x, float y) override;
     void Button(int button, bool down, float x, float y) override;
+    void RestPress(float x, float y) override;
     void Tap(float x, float y) override;
     void TapNearGhost(float fingerX, float fingerY, float ghostX, float ghostY) override;
     void StartLine(float x, float y) override;
@@ -276,7 +295,10 @@ namespace
     void SmartTap(float x, float y, int rail, int step, float baseX, float baseY, int tap) override;
     void Ring(bool shown, float x, float y) override;
     void Deselect() override;
+    void TwoAgain(float x, float y) override;
     bool OnGriff(float x, float y) override;
+    std::uint64_t OnCircle(float x, float y) override;
+    void TakeCircle(std::uint64_t circle) override;
     void GriffTap() override;
     void HandleRest(int rest) override;
     void Distribute() override;
@@ -356,10 +378,11 @@ namespace
       const int pictureWidth,
       const int pictureHeight,
       const float screenMm,
-      const bool griff
+      const moho::touch::Scheme scheme
     )
       : mScreenMm(screenMm)
-      , mGriff(griff)
+      , mGriff(IsGriff(scheme))
+      , mEnhanced(scheme == moho::touch::Scheme::kGriffEnhanced)
       , mPictureWidth(pictureWidth)
       , mPictureHeight(pictureHeight)
       , mGameMouse(*this)
@@ -367,11 +390,11 @@ namespace
       , mTouch(mGameMouse, kSlopMm * Millimetre())
       , mPage(mPageMouse, kSlopMm * Millimetre())
     {
-      mTouch.SetGriff(griff);
+      mTouch.SetGriff(mGriff);
       mTouch.SetMillimetre(Millimetre());
       mTouch.SetScreen(static_cast<float>(pictureWidth), static_cast<float>(pictureHeight));
       mTimers.Start(kPollTimer, kPollMilliseconds);
-      if (griff) {
+      if (mGriff) {
         // Griff on from the start: Griff's Lua makes its pieces in FAF's UI only where Griff is wanted as the game's UI
         // is made. A game's start sets the sizes anew, at its HUD's factor (PollGriff).
         SetGriff();
@@ -514,6 +537,7 @@ namespace
       const Millis time
     )
     {
+      mLiftedAt = time;
       FlushMove();
       Finger* const found = Find(sdl);
       if (found == nullptr) {
@@ -543,6 +567,7 @@ namespace
       const Millis time
     )
     {
+      mLiftedAt = time;
       Finger* const found = Find(sdl);
       if (found == nullptr) {
         return;
@@ -619,7 +644,7 @@ namespace
         mPage.Timer();
         break;
       case kLeaveTimer:
-        moho::touch::mouse::PointerLeave();
+        moho::touch::mouse::PointerLeaveAfterLift(mLiftedAt);
         break;
       case kPollTimer:
         FollowGame();
@@ -722,6 +747,11 @@ namespace
       ShowRail();
     }
 
+    [[nodiscard]] bool Enhanced() const
+    {
+      return mEnhanced;
+    }
+
     /// Griff: whether the handle over the selection is under this place, as the last frame placed it. With Box the
     /// handle steps aside, for a box that starts under it.
     [[nodiscard]] bool OnHandle(
@@ -732,6 +762,25 @@ namespace
       ReadGriff();
       return mHandle.Shown() && (RailCounting() & TouchInput::kRailBox) == 0 &&
         platform::touch::Hypot(x - mHandle.X(), y - mHandle.Y()) <= HandleRadius() + kHandleTouchMm * Millimetre();
+    }
+
+    /// Griff Enhanced: the group whose circle is under this place, 0 for none.
+    [[nodiscard]] std::uint64_t CircleAt(
+      const float x,
+      const float y
+    ) const
+    {
+      return mGriffPolling ? moho::griff::input::CircleAt(PictureX(x), PictureY(y)) : 0;
+    }
+
+    /// Griff Enhanced: this group is the selection; the handle of the one before goes now, as a stroke would keep it.
+    void TakeCircle(
+      const std::uint64_t circle
+    )
+    {
+      mHandle.Drop();
+      ShowHandle();
+      moho::griff::input::TakeCircle(circle);
     }
 
     /// Griff: a stroke is drawn (count > 0) or gone, for FAF's UI to draw.
@@ -836,6 +885,14 @@ namespace
       sizes.nearReachWithTroops = static_cast<float>(kNearTroopsMm * pixels);
       sizes.glideStop = static_cast<float>(kGlideStopMm * pixels);
       sizes.depositReach = static_cast<float>(kDepositMm * pixels);
+      if (mEnhanced) {
+        sizes.aimLift = static_cast<float>(kAimLiftMm * pixels);
+        sizes.pull = static_cast<float>(kPullMm * pixels);
+        sizes.lasso = static_cast<float>(kLassoMm * pixels);
+        sizes.dragsWaypoints = true;
+        sizes.drawsFromGroups = true;
+        sizes.crowdReach = static_cast<float>(kCrowdMm * pixels);
+      }
       moho::griff::input::SetGriff(true, sizes);
     }
 
@@ -887,7 +944,9 @@ namespace
     }
 
     /// Wanted in a game: the rail always, the undo's button while its time runs or its undo waits, the tick while the
-    /// draft is open, the cross also while Griff's Esc has something to put away.
+    /// draft is open, the cross also while Griff's Esc has something to put away. The tick with Plus's + while the
+    /// draft is open, where griffhud.lua shows it: it says the piece aside where it does not, as only it knows the
+    /// builders' orders.
     [[nodiscard]] bool PieceWanted(
       const int piece,
       const Millis time
@@ -903,6 +962,7 @@ namespace
       case kUndoPiece:
         return mUndo.Showing(time);
       case kTickPiece:
+      case kTickPlusPiece:
         return mDraft.Open();
       case kCrossPiece:
         return mDraft.Open() || moho::griff::input::Escapes();
@@ -1051,6 +1111,10 @@ namespace
         // used.
         moho::griff::input::DraftCommit((mRail.Counting(time) & TouchInput::kRailQueue) != 0);
         break;
+      case kTickPlusPiece:
+        // The tick with Plus, in one tap: every plan is appended to what the builders do.
+        moho::griff::input::DraftCommit(true);
+        break;
       case kCrossPiece:
         // Griff's Esc: the draft, else the armed command mode, else the selection goes.
         moho::griff::input::Escape();
@@ -1100,7 +1164,8 @@ namespace
       }
       const int held = (PiecePressed(kTickPiece) ? moho::griff::input::kHudHeldTick : 0) |
         (PiecePressed(kCrossPiece) ? moho::griff::input::kHudHeldCross : 0) |
-        (PiecePressed(kUndoPiece) ? moho::griff::input::kHudHeldUndo : 0);
+        (PiecePressed(kUndoPiece) ? moho::griff::input::kHudHeldUndo : 0) |
+        (PiecePressed(kTickPlusPiece) ? moho::griff::input::kHudHeldTickPlus : 0);
       moho::griff::input::SetHud(
         mRail.Look(TouchInput::kRailBox) | mRail.Look(TouchInput::kRailQueue) << 2 | held, undo, mUndo.Left(now)
       );
@@ -1401,9 +1466,13 @@ namespace
 
     float mScreenMm;
     bool mGriff;
+    /// Griff Enhanced.
+    bool mEnhanced;
     int mPictureWidth;
     int mPictureHeight;
     Timers mTimers;
+    /// When a finger last lifted, by its event.
+    Millis mLiftedAt = 0;
     GameMouse mGameMouse;
     PageMouse mPageMouse;
     TouchInput mTouch;
@@ -1468,6 +1537,14 @@ namespace
   )
   {
     moho::touch::mouse::TouchButton(button, down, mLayer.FingerX(x), mLayer.FingerY(y));
+  }
+
+  void GameMouse::RestPress(
+    const float x,
+    const float y
+  )
+  {
+    moho::touch::mouse::RestPress(mLayer.FingerX(x), mLayer.FingerY(y));
   }
 
   void GameMouse::Tap(
@@ -1584,12 +1661,39 @@ namespace
     moho::griff::input::Deselect();
   }
 
+  void GameMouse::TwoAgain(
+    const float x,
+    const float y
+  )
+  {
+    if (mLayer.Enhanced()) {
+      moho::griff::input::ZoomPop(mLayer.FingerX(x), mLayer.FingerY(y));
+    } else {
+      Deselect();
+    }
+  }
+
   bool GameMouse::OnGriff(
     const float x,
     const float y
   )
   {
     return mLayer.OnHandle(x, y);
+  }
+
+  std::uint64_t GameMouse::OnCircle(
+    const float x,
+    const float y
+  )
+  {
+    return mLayer.CircleAt(x, y);
+  }
+
+  void GameMouse::TakeCircle(
+    const std::uint64_t circle
+  )
+  {
+    mLayer.TakeCircle(circle);
   }
 
   void GameMouse::GriffTap()
@@ -2007,10 +2111,12 @@ namespace
       return nullptr;
     }
     if (gLayer == nullptr) {
-      gLayer = std::make_unique<Layer>(width, height, ScreenMm(), gScheme == moho::touch::Scheme::kGriff);
+      gLayer = std::make_unique<Layer>(width, height, ScreenMm(), gScheme);
       scfa::Logf(
         "Touch: the touch layer takes the fingers, %s, on a picture of %dx%d, %.2f of its pixels a mm",
-        gScheme == moho::touch::Scheme::kGriff ? "Griff" : "as a mouse",
+        gScheme == moho::touch::Scheme::kGriffEnhanced ? "Griff Enhanced"
+          : IsGriff(gScheme)                           ? "Griff"
+                                                       : "as a mouse",
         width,
         height,
         static_cast<double>(gLayer->Millimetre())
@@ -2051,10 +2157,20 @@ namespace
     const char* const scheme = lua_tostring(lua, 1);
     const std::string name = scheme != nullptr ? scheme : "";
     moho::touch::SetScheme(
-      name == "griff"     ? moho::touch::Scheme::kGriff
-        : name == "mouse" ? moho::touch::Scheme::kMouse
-                          : moho::touch::Scheme::kOff
+      name == "griff"              ? moho::touch::Scheme::kGriff
+        : name == "griff_enhanced" ? moho::touch::Scheme::kGriffEnhanced
+        : name == "mouse"          ? moho::touch::Scheme::kMouse
+                                   : moho::touch::Scheme::kOff
     );
+    return 0;
+  }
+
+  /// FAF's UI says whether a hover tip shows, and of which control (/scfa/modules/lua/ui/core/touchtips.lua).
+  int TouchTipShown(
+    lua_State* const lua
+  )
+  {
+    moho::touch::mouse::TipShown(lua_toboolean(lua, 1) != 0, lua_toboolean(lua, 2) != 0, Now());
     return 0;
   }
 
@@ -2077,6 +2193,18 @@ namespace
     "(Touch_SetScheme) apply. Engine addition (issue #480)."
   );
 
+  moho::CScrLuaBinder gTouchTipShownBinder(
+    moho::SCR_UserLuaInitSet(),
+    "Touch_TipShown",
+    &TouchTipShown,
+    nullptr,
+    "<global>",
+    "Touch_TipShown(shown, rightClicks) - whether a hover tip shows, FAF's tooltip or the launcher's tip: one that a "
+    "finger held on the screen stays after the lift until the next finger comes, and the rest that read it clicks "
+    "nothing, unless the right click of the tip's control does something of its own (rightClicks). Engine addition "
+    "(issue #480)."
+  );
+
   moho::CScrLuaBinder gSetTouchSchemeBinder(
     moho::SCR_UserLuaInitSet(),
     "Touch_SetScheme",
@@ -2084,8 +2212,8 @@ namespace
     nullptr,
     "<global>",
     "Touch_SetScheme(scheme) - how a touch screen's fingers play from now on: 'griff' (the touch scheme Griff), "
-    "'mouse' (a finger as the mouse) or 'off' (SDL's mouse, as on a desktop). Griff's pieces in FAF's UI come with the "
-    "next game's UI. Engine addition (issue #480)."
+    "'griff_enhanced' (Griff with what is being tried out in it), 'mouse' (a finger as the mouse) or 'off' (SDL's "
+    "mouse, as on a desktop). Griff's pieces in FAF's UI come with the next game's UI. Engine addition (issue #480)."
   );
 
   /// The listeners, once: before the first finger, on the main thread.

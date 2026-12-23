@@ -449,12 +449,14 @@ func TestPoolRequestsRunAndQueue(t *testing.T) {
 	if q := m.listQueue(); len(q) != 1 || q[0].WaitingFor != "cores" {
 		t.Fatalf("queue %+v", q)
 	}
-	// The operator's Auto lobby goes to CPU 0, off the pool; a second one waits in the operator queue.
-	op, _, code, err := m.createOrQueue(CreateRequest{Map: "scmp_009", Seats: []Seat{{Kind: "human"}}, Kind: "tournament", Cores: 1})
+	// The operator's Auto lobby goes to CPU 0, off the pool; a second one waits in the operator queue. Three players on
+	// a 20 km map is too big to share a CPU with another small game.
+	three := []Seat{{Kind: "human"}, {Kind: "human"}, {Kind: "human"}}
+	op, _, code, err := m.createOrQueue(CreateRequest{Map: "scmp_009", Seats: three, Kind: "tournament", Cores: 1})
 	if err != nil || op == nil || op.CPUs[0] != 0 || op.Kind != "tournament" || op.Control != "organiser" || op.Side != "operator" {
 		t.Fatalf("operator lobby: %d %v %+v", code, err, op)
 	}
-	_, opq, code, err := m.createOrQueue(CreateRequest{Map: "scmp_009", Seats: []Seat{{Kind: "human"}}, Kind: "tournament", Cores: 1, Queue: true})
+	_, opq, code, err := m.createOrQueue(CreateRequest{Map: "scmp_009", Seats: three, Kind: "tournament", Cores: 1, Queue: true})
 	if err != nil || code != http.StatusAccepted || opq == nil || opq.WaitingFor != "cores" || opq.Position != 1 {
 		t.Fatalf("operator queue: %d %v %+v", code, err, opq)
 	}

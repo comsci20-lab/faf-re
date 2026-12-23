@@ -28,7 +28,7 @@ namespace moho
     bool connected = false;
     std::string localType; // the selected pair's candidate types ("host", "srflx", "prflx", "relay")
     std::string remoteType;
-    double rttMs = -1;          // the offerer's echo, else the lane's RTT; -1 when neither has a sample
+    double rttMs = -1; // the offerer's echo, else the lane's RTT, the game channel's or the game packets'; -1: none
     bool onLane = false;        // the redundant lane (#240)
     bool laneEncrypted = false; // #289
     bool gameChannel = false;   // net_GameChannel: connections to this peer use the game channel

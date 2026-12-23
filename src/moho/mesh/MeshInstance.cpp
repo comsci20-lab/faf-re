@@ -3,6 +3,7 @@
 #include "moho/mesh/MeshPrivate.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 
 #include "moho/console/CConCommand.h"
@@ -379,6 +380,7 @@ namespace moho
     frameCounter = sFrameCounter;
     currInterpolant = -1.0f;
     boundsValid = 1;
+    stancesSinceDrawn = static_cast<std::uint8_t>(std::min(stancesSinceDrawn + 1, 0xFF));
     return true;
   }
 
@@ -463,6 +465,7 @@ namespace moho
     endTransform = endTransformArg;
     startTransform = startTransformArg;
     boundsValid = 1;
+    stancesSinceDrawn = static_cast<std::uint8_t>(std::min(stancesSinceDrawn + 1, 0xFF));
     return true;
   }
 
@@ -618,6 +621,7 @@ namespace moho
     xMax = fromOrientedBox.Max.x;
     yMax = fromOrientedBox.Max.y;
     zMax = fromOrientedBox.Max.z;
+    stancesSinceDrawn = 0;
   }
 
   /**
@@ -709,5 +713,21 @@ namespace moho
     result.Max.y = self.renderMaxY;
     result.Max.z = self.renderMaxZ;
     return result;
+  }
+
+  moho::math::AxisAlignedBox3f MeshInstance::GetSweptAndDrawnBox() const
+  {
+    const moho::math::AxisAlignedBox3f swept = GetSweptAlignedBox();
+    const moho::math::AxisAlignedBox3f drawn{{xMin, yMin, zMin}, {xMax, yMax, zMax}};
+    const auto finite = [](const moho::math::AxisAlignedBox3f& bounds) {
+      return std::isfinite(bounds.Min.x) && std::isfinite(bounds.Min.y) && std::isfinite(bounds.Min.z) &&
+        std::isfinite(bounds.Max.x) && std::isfinite(bounds.Max.y) && std::isfinite(bounds.Max.z);
+    };
+    // A box many stances old (not drawn: off screen, a replay's fast-forward) isn't what the screen shows, and one
+    // never built holds NaN.
+    if (stancesSinceDrawn > kDrawnBoxStances || !finite(drawn) || !finite(swept)) {
+      return swept;
+    }
+    return MergeAxisAlignedBounds(swept, drawn);
   }
 } // namespace moho

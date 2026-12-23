@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "remote/client/NetworkSimDriver.h"
+#include "remote/ContentCheck.h"
 #include "remote/FocusAndCameras.h"
 #include "remote/SaveVoteMessages.h"
 #include "moho/net/SessionSave.h"
@@ -730,6 +731,28 @@ namespace scfa::remote::client
     }
   }
 
+  bool CNetworkSimDriver::EffectLead(
+    const std::uint32_t id,
+    const std::uint32_t beat,
+    moho::VTransform& last,
+    moho::VTransform& cur
+  ) const
+  {
+    // The beat this view will be shown at, with the lead the screen draws own units at now.
+    if (mPredictArmy < 0 || !IsArmyUnitId(id, mPredictArmy)) {
+      return false;
+    }
+    const std::int32_t at = static_cast<std::int32_t>(beat) + mPredict.ShownLead();
+    SSynthTransform before;
+    SSynthTransform then;
+    if (!mPredict.LeadAt(id, at - 1, before) || !mPredict.LeadAt(id, at, then)) {
+      return false;
+    }
+    FromSynth(before, last);
+    FromSynth(then, cur);
+    return true;
+  }
+
   void CNetworkSimDriver::GuessRoute(
     const std::uint32_t id,
     const float fromX,
@@ -885,7 +908,8 @@ namespace scfa::remote::client
         "server driver: own units: %llu moves predicted of %llu commands (%llu refused), lead %d beats (orders start "
         "%d beats after they go in, %llu measured), %llu of "
         "%llu places ahead (%llu past the newest view), %llu corrections (mean %.3f, most %.3f), %llu snapped, "
-        "%llu answers unpaired; %llu poses placed with them (%llu with a view's bones ahead of the display), %llu "
+        "%llu steps held to the facing, %llu answers unpaired; %llu poses placed with them (%llu with a view's bones "
+        "ahead of the display), %llu "
         "with their walk led (%llu while the data still stood); %llu own shots started at a led unit; %llu led poses "
         "a step on, %llu of them with the bones unchanged; %llu routes from the server (%llu for units not held, %llu "
         "lanes bad); routes guessed: %llu straight, %llu round something, %llu to the nearest reachable, %llu boxed "
@@ -904,6 +928,7 @@ namespace scfa::remote::client
         stats.corrections != 0u ? stats.correctionSum / static_cast<double>(stats.corrections) : 0.0,
         stats.correctionMost,
         static_cast<unsigned long long>(stats.snaps),
+        static_cast<unsigned long long>(stats.slidesHeld),
         static_cast<unsigned long long>(stats.answerOrderLost),
         static_cast<unsigned long long>(mPosesLed),
         static_cast<unsigned long long>(mPosesAhead),
@@ -1403,8 +1428,8 @@ namespace scfa::remote::client
       const SHostedEffectCounts& drawn = hosted->Counts();
       scfa::Logf(
         "server driver hosted effects %s: %llu beats, %llu made (%llu not: blueprint or entity), %llu ended by "
-        "themselves, %zu alive now (most %llu), %zu entities followed (most %llu); to the session: %llu particles, "
-        "%llu trail segments, %llu beams, %llu lights; %zu cameras",
+        "themselves, %zu alive now (most %llu), %zu entities followed (most %llu, own units where drawn %llu times); "
+        "to the session: %llu particles, %llu trail segments, %llu beams, %llu lights; %zu cameras",
         when,
         static_cast<unsigned long long>(drawn.beats),
         static_cast<unsigned long long>(drawn.created),
@@ -1414,6 +1439,7 @@ namespace scfa::remote::client
         static_cast<unsigned long long>(drawn.mostAlive),
         hosted->Targets(),
         static_cast<unsigned long long>(drawn.mostTargets),
+        static_cast<unsigned long long>(drawn.ledTargets),
         static_cast<unsigned long long>(drawn.particles),
         static_cast<unsigned long long>(drawn.trails),
         static_cast<unsigned long long>(drawn.beams),
@@ -1501,10 +1527,24 @@ namespace scfa::remote::client
           return session->mWldMap->mTerrainRes->mMap;
         };
         mViews->HostEffects(mRules, std::move(world));
+        // The predictor takes each view's own units before its effects tick, so the effects that follow a led unit go
+        // where the screen draws it (the server's place is beats behind), as its tread marks and footprints do.
+        mViews->SetFrameAppliedHandler([this](const SViewMessage& applied, const moho::SSyncData& packet) {
+          FeedPredictor(packet, applied.paths); // before the buffer eases its transforms: the server's own
+        });
+        mViews->SetEffectLead(
+          [this](const std::uint32_t id, const std::uint32_t beat, moho::VTransform& last, moho::VTransform& cur) {
+          return EffectLead(id, beat, last, cur);
+        }
+        );
         if (mSeedHeights != nullptr) {
           mViews->SeedTerrain(
             *mSeedHeights
           ); // no edit has reached the session's field yet: none is applied before a view
+        }
+        if (mServerContent) {
+          UseServerContent(*mServerContent);
+          mServerContent.reset();
         }
         scfa::Logf(
           "server driver: map %.0f x %.0f, army %d, source %u, %llu blueprints known",
@@ -1514,6 +1554,19 @@ namespace scfa::remote::client
           info.source,
           static_cast<unsigned long long>(mViews->Stats().blueprintsKnown)
         );
+      }
+      return;
+    }
+    case net::ESeatMessage::ContentNames: {
+      wire::SContentTables tables;
+      if (!DecodeContentNames(message, tables)) {
+        scfa::Warnf("server driver: a malformed ContentNames");
+        return;
+      }
+      if (mViews) {
+        UseServerContent(tables);
+      } else {
+        mServerContent = std::move(tables);
       }
       return;
     }
@@ -1681,6 +1734,24 @@ namespace scfa::remote::client
     }
   }
 
+  void CNetworkSimDriver::UseServerContent(
+    const wire::SContentTables& tables
+  )
+  {
+    if (!mViews->UseServerContent(mRules, tables)) {
+      return; // the tables in use: the client's own are the server's, or a reconnect sent them again
+    }
+    const SServerViewStats& stats = mViews->Stats();
+    scfa::Logf(
+      "server driver: this game's data differs from the server's; its views are read through the server's tables: "
+      "%llu blueprints known, %llu blueprints and %llu meshes this game doesn't have (units of those aren't shown: %s)",
+      static_cast<unsigned long long>(stats.blueprintsKnown),
+      static_cast<unsigned long long>(stats.blueprintsMissing),
+      static_cast<unsigned long long>(stats.meshesMissing),
+      stats.missingExamples.empty() ? "none" : stats.missingExamples.c_str()
+    );
+  }
+
   void CNetworkSimDriver::ReleaseViews()
   {
     // In order: a view waits for its beat's `LuaSync`, unless the next beat's view is here (none is coming then).
@@ -1820,7 +1891,6 @@ namespace scfa::remote::client
     auto* const stream = new scfa::MemBufferStream(static_cast<unsigned int>(sync.size() + 16u));
     stream->Write(sync.data(), sync.size());
     packet->mStream = stream;
-    FeedPredictor(*packet, view.paths); // before the buffer eases its transforms: the server's own
     StampView(view, *packet); // plan WP10.9: its display tick, with its stamp queued beside it
     mLastBeat = packet->mCurBeat;
     mPackets.push_back(std::move(packet));

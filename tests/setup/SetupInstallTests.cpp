@@ -645,3 +645,38 @@ TEST_F(
   ASSERT_TRUE(Uninstall(s, Quiet()).has_value());
   EXPECT_TRUE(ReadAll(s.installDir).empty());
 }
+
+// A system without a release package (macOS) gets FAF's game files only: setup checks those files and the game's
+// folder, and nothing about an install folder, its room or an engine running there.
+TEST_F(
+  SetupInstallTest,
+  AGameFilesOnlySystemChecksNoInstallFolder
+)
+{
+  Write(mFaf / "bin/init_faf.lua", "-- init");
+  Write(mFaf / "gamedata/faf.nx2", "nx2");
+  TempDir fa;
+  std::filesystem::create_directories(fa / "gamedata");
+  const auto names = [](const std::vector<Check>& checks) {
+    std::vector<std::string> out;
+    for (const Check& c : checks) {
+      out.push_back(c.name);
+    }
+    return out;
+  };
+
+  System s = FakeSystem("", "scfa_client");
+  s.faDir = fa.Path();
+  s.gameFilesOnly = true;
+  const std::vector<std::string> only = names(RunChecks(s));
+  EXPECT_TRUE(Contains(only, "FAF's game files"));
+  EXPECT_TRUE(Contains(only, "Forged Alliance"));
+  for (const char* name : {"Install folder", "Free space", "Engine not running"}) {
+    EXPECT_FALSE(Contains(only, name)) << name;
+  }
+
+  // A system that installs keeps them.
+  System full = FakeSystem("-x64.zip", "main_x64.exe");
+  full.faDir = fa.Path();
+  EXPECT_TRUE(Contains(names(RunChecks(full)), "Install folder"));
+}

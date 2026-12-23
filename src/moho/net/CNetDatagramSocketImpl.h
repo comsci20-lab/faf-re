@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 #include "INetDatagramSocket.h"
+#include "platform/Net.h"
 
 namespace moho
 {

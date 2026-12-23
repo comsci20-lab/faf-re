@@ -12,12 +12,14 @@ With modern lighting on, units (`PBR()` of mesh.fx, all four factions' high-fide
 |---|---|---|
 | Albedo | as stored | decoded (power 2.2) |
 | Sun | `sunDiffuse * lightMultiplier`, gamma | decoded sun colour times the multiplier times `ren_ModernSun`; Lambert plus a GGX highlight (Smith visibility, Schlick fresnel) |
-| Shadow side, units | env cube level 5 dimmed by the shadow correction, plus half the ambient | env cube at `ren_ModernSkyMip` (decoded) plus the map's fill and ambient colours, times `ren_ModernSky` and the occlusion |
+| Shadow side, units | env cube level 5 dimmed by the shadow correction, plus half the ambient | env cube at `ren_ModernSkyMip` (decoded) plus the map's fill and ambient colours, times `ren_ModernSky` and the occlusion; what faces down takes the ground's light (`scfaGroundLight`) in place of the cube's floor |
 | Shadow side, ground | `ShadowFillColor * (1 - light)` | the map's fill and ambient colours (decoded, brighter on what faces up) plus the sky's light from the map's environment cube (`scfaSkyLight`), times `ren_ModernSky` and the occlusion |
 | Reflection, units | env cube at the roughness level, halved, plus 0.15 of the ambient | env cube at `roughness * ren_ModernSkyMip`, weighted by an analytic environment response, times `ren_ModernReflection` |
 | Output | as computed, 8-bit | times `ren_ModernExposure`, a filmic curve (the ACES fit) unless the HDR frame's own curve follows, encoded again |
 
 The ground's effect has no environment cube (it is at its 16-sampler limit). The engine reads the cube the terrain's `<default>` environment names once per map (`SkyIrradiance.cpp`: of each of the six faces the smallest level of at most 16 texels, or a 32x32 grid of the full level for a cube without a mip chain, as most stock cubes are (about 20 ms once per map for a 512 DXT cube), decoded to linear light, the upper half-sphere weighted by the cosine to level ground and by each texel's solid angle) and sets it as `scfaSkyLight`, times `ren_ModernGroundSky`; the log says "Modern lighting: the sky's light on the ground from ...". A cube the reader can't decode (DX10 header, BC4-7) leaves the ground the map's colours only, with a warning.
+
+The ground's light under units comes from the map's preview picture, read as the map loads (`MapGroundColour.cpp`): the mean colour of its land texels in linear light (water left out), divided by the exposure, since the preview shows the ground as lit and exposed. While snow lies it turns toward snow white (`Weather::SnowCover`). A normal facing straight down takes all of it, a side face half (as a wall sees half ground), an upward face none. Metal mirrors it too where its reflection points below the horizon, with an edge that is softer the rougher the surface; `ren_ModernGroundBounce` scales it, 0 keeps the cube's floor. A map without a preview keeps the cube.
 
 What is not changed: props and trees (`NormalMappedPS`, see `ren_PropsGgx`), wrecks, the medium and low fidelity shaders, water, particles and the sky. Dynamic lights keep working: on units they are their own pass; on the ground the dynamic lights patch puts its lights over the modern result, as it does over the classic one.
 
@@ -38,15 +40,16 @@ What is not changed: props and trees (`NormalMappedPS`, see `ren_PropsGgx`), wre
 | `ren_ModernAmbient` | 0.5 | share of the map's ambient colour (times its multiplier) |
 | `ren_ModernSkyMip` | 7 | the env cube's level that lights units from all sides |
 | `ren_ModernGroundSky` | 1 | share of the environment cube's sky light in the ground's shadow side |
+| `ren_ModernGroundBounce` | 1 | strength of the ground's light on what faces down (units); 0 keeps the environment cube's floor |
 
 All but the first are live (effect parameters `scfaModernLight`, `scfaModernLight2`, set once a frame).
 
-## The High visual preset
+## The Ultra level of the Graphics preset
 
-Options > Video > Visual preset > High turns every addition on at its best look, short of the two costliest levels:
+Options > Video > Graphics preset > Ultra turns every addition on at its best look, short of the two costliest levels:
 modern lighting, ambient occlusion High, the wave simulation with foam and wakes, water quality High with
 reflections, caustics and detailed water, the near shadow cascades, shadow filtering High (not Ultra's 4096 map),
-TAA with medium sharpening (FXAA off), the colour grade, 16x texture filtering, soft particles High, atmosphere,
+TAA with medium sharpening (FXAA off), the film colour grade (`ren_Grade 2`), 16x texture filtering, soft particles High, atmosphere,
 wide bloom, dynamic lights High (not Ultra), and on a card that traces rays the ray-traced water reflections and
 bounce light. The rows options.lua adds outside the engine's table follow it too: HDR (Film), ray-traced ambient
 light and the computed sky with clouds. Balanced stays the preset a new profile starts on

@@ -35,9 +35,9 @@ namespace moho
 
   TConVar<bool> gTConVar_ui_TexturePrefetch(
     "ui_TexturePrefetch",
-    "Interface: 1 (default) reads and decodes the images the battle interface loaded in the last games while the "
-    "next game loads (Direct3D 11 and 12 and Vulkan, with 4 or more CPUs); 0 leaves them to the main thread as the "
-    "interface asks for them.",
+    "Interface: 1 (default) reads and decodes the images the interface loaded in the last games and menu visits ahead "
+    "of time: the battle interface's while the next game loads, the menus' as they start (Direct3D 11 and 12 and "
+    "Vulkan, with 4 or more CPUs); 0 leaves them to the main thread as the interface asks for them.",
     &ui_TexturePrefetch
   );
 
@@ -45,16 +45,26 @@ namespace moho
   {
     using ImageList = ui_texture_prefetch::ImageList;
 
-    struct PrefetchState
+    /** One list: its file, what it was given to prefetch and what its interface loaded. */
+    struct Scene
     {
-      std::mutex lock;
-      std::vector<PrefetchHandleBase> handles; // what the prefetch worker was given for this game
+      const char* file;
+      const char* name;
+      std::vector<PrefetchHandleBase> handles; // what the prefetch worker was given
       std::unordered_set<std::string> queued;  // their paths
-      std::vector<std::string> recorded;       // this game's images, in the order it loaded them
+      std::vector<std::string> recorded;       // what was loaded, in the order it was first asked for
       std::unordered_set<std::string> recordedSet;
       std::size_t prefetchedHits = 0U; // recorded images that had been queued
       bool recording = false;
-      std::atomic<bool> recordingFlag{false}; // `recording`, read without the lock once a frame
+    };
+
+    struct PrefetchState
+    {
+      std::mutex lock;
+      Scene game{"ui-textures.txt", "battle interface, first seconds"};
+      Scene late{"ui-textures-late.txt", "battle interface, later"};
+      Scene menu{"ui-textures-menu.txt", "menus"};
+      std::atomic<bool> timing{false}; // the battle interface's first seconds are being recorded
       std::chrono::steady_clock::time_point since;
     };
 
@@ -65,10 +75,12 @@ namespace moho
       return *state;
     }
 
-    [[nodiscard]] std::string ListPath()
+    [[nodiscard]] std::string ListPath(
+      const Scene& scene
+    )
     {
       const std::string& directory = scfa::LocalCacheDirectory();
-      return directory.empty() ? std::string() : directory + "ui-textures.txt";
+      return directory.empty() ? std::string() : directory + scene.file;
     }
 
     [[nodiscard]] std::string Lowered(
@@ -118,59 +130,21 @@ namespace moho
       return SBatchTextureData::sType;
     }
 
-    /** Ends this game's recording: hands the list to a writer thread and lets go of the prefetched images. */
-    void Finish()
+    /** Whether this machine and renderer prefetch at all. */
+    [[nodiscard]] bool Allowed()
     {
-      PrefetchState& state = State();
-      std::vector<PrefetchHandleBase> released;
-      std::vector<std::string> recorded;
-      std::size_t queued = 0U;
-      std::size_t hits = 0U;
-      bool wasRecording = false;
-      {
-        const std::lock_guard<std::mutex> guard(state.lock);
-        wasRecording = state.recording;
-        state.recording = false;
-        state.recordingFlag.store(false, std::memory_order_relaxed);
-        recorded.swap(state.recorded);
-        state.recordedSet.clear();
-        released.swap(state.handles);
-        queued = state.queued.size();
-        state.queued.clear();
-        hits = std::exchange(state.prefetchedHits, 0U);
-      }
-      if (wasRecording && !recorded.empty()) {
-        scfa::Logf(
-          "ui_TexturePrefetch: the interface loaded %zu images in its first %d s, %zu of them prefetched (%zu queued)",
-          recorded.size(),
-          ui_texture_prefetch::kRecordSeconds,
-          hits,
-          queued
-        );
-        if (std::string path = ListPath(); !path.empty()) {
-          std::thread([path = std::move(path), recorded = std::move(recorded)] {
-            WriteList(path, recorded);
-          }).detach();
-        }
-      }
-      released.clear(); // images nobody asked for are freed here
-    }
-  } // namespace
-
-  namespace ui_texture_prefetch
-  {
-    void OnLoadingStarted()
-    {
-      Finish(); // a game that never built or destroyed its interface
       scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
-      if (
-        !ui_TexturePrefetch || device == nullptr ||
-        (device->GetGpuDrivenFeatures() & scfa::gal::kGpuFeatureThreadedImageDecode) == 0U ||
-        UsableProcessCpus() < kMinCpus
-      ) {
-        return;
-      }
-      const std::string path = ListPath();
+      return ui_TexturePrefetch && device != nullptr &&
+        (device->GetGpuDrivenFeatures() & scfa::gal::kGpuFeatureThreadedImageDecode) != 0U &&
+        UsableProcessCpus() >= ui_texture_prefetch::kMinCpus;
+    }
+
+    /** Hands `scene`'s list to the prefetch worker, in its order (main thread). */
+    void Queue(
+      Scene& scene
+    )
+    {
+      const std::string path = ListPath(scene);
       if (path.empty()) {
         return;
       }
@@ -187,13 +161,99 @@ namespace moho
         handles.push_back(manager->PrefetchResourceSoon(image.c_str(), type));
         queued.insert(image);
       }
+      {
+        const std::lock_guard<std::mutex> guard(State().lock);
+        scene.handles = std::move(handles);
+        scene.queued = std::move(queued);
+      }
+      scfa::Logf("ui_TexturePrefetch: %zu images queued for the %s", list.size(), scene.name);
+    }
+
+    /** Ends `scene`'s recording: hands its list to a writer thread (or writes it now, `now`) and lets go of what was
+     *  prefetched for it. */
+    void Finish(
+      Scene& scene,
+      const bool now = false
+    )
+    {
       PrefetchState& state = State();
+      std::vector<PrefetchHandleBase> released;
+      std::vector<std::string> recorded;
+      std::size_t queued = 0U;
+      std::size_t hits = 0U;
+      bool wasRecording = false;
       {
         const std::lock_guard<std::mutex> guard(state.lock);
-        state.handles = std::move(handles);
-        state.queued = std::move(queued);
+        wasRecording = scene.recording;
+        scene.recording = false;
+        recorded.swap(scene.recorded);
+        scene.recordedSet.clear();
+        released.swap(scene.handles);
+        queued = scene.queued.size();
+        scene.queued.clear();
+        hits = std::exchange(scene.prefetchedHits, 0U);
       }
-      scfa::Logf("ui_TexturePrefetch: %zu interface images queued from the last games' list", list.size());
+      if (wasRecording && !recorded.empty()) {
+        scfa::Logf(
+          "ui_TexturePrefetch: the %s loaded %zu images, %zu of them prefetched (%zu queued)",
+          scene.name,
+          recorded.size(),
+          hits,
+          queued
+        );
+        if (std::string path = ListPath(scene); !path.empty()) {
+          if (now) {
+            WriteList(path, recorded);
+          } else {
+            std::thread([path = std::move(path), recorded = std::move(recorded)] {
+              WriteList(path, recorded);
+            }).detach();
+          }
+        }
+      }
+      released.clear(); // images nobody asked for are freed here
+    }
+
+    /** The battle interface's first seconds are over: their list is written, and what it loads from now on goes to
+     *  the later list (whose prefetched images stay until the interface goes). */
+    void EndFirstSeconds()
+    {
+      PrefetchState& state = State();
+      bool wasTiming = state.timing.exchange(false, std::memory_order_relaxed);
+      if (!wasTiming) {
+        return;
+      }
+      Finish(state.game);
+      const std::lock_guard<std::mutex> guard(state.lock);
+      state.late.recording = true;
+    }
+
+    /** Under the lock: `image` (lowered) goes to `scene` if it records. */
+    void Record(
+      Scene& scene,
+      std::string&& image
+    )
+    {
+      if (scene.recordedSet.insert(image).second) {
+        scene.prefetchedHits += scene.queued.contains(image) ? 1U : 0U;
+        scene.recorded.push_back(std::move(image));
+      }
+    }
+  } // namespace
+
+  namespace ui_texture_prefetch
+  {
+    void OnLoadingStarted()
+    {
+      PrefetchState& state = State();
+      state.timing.store(false, std::memory_order_relaxed);
+      Finish(state.game); // a game that never built or destroyed its interface
+      Finish(state.late);
+      if (!Allowed()) {
+        return;
+      }
+      Queue(state.game);
+      Queue(state.late);
     }
 
     void OnInterfaceCreating()
@@ -202,14 +262,14 @@ namespace moho
       std::vector<PrefetchHandleBase> handles;
       {
         const std::lock_guard<std::mutex> guard(state.lock);
-        state.recording = true;
-        state.recordingFlag.store(true, std::memory_order_relaxed);
+        state.game.recording = true;
+        state.game.recorded.clear();
+        state.game.recordedSet.clear();
+        state.game.prefetchedHits = 0U;
         state.since = std::chrono::steady_clock::now();
-        state.recorded.clear();
-        state.recordedSet.clear();
-        state.prefetchedHits = 0U;
-        handles = state.handles;
+        handles = state.game.handles;
       }
+      state.timing.store(true, std::memory_order_relaxed);
       if (!handles.empty()) { // outside the lock above: IsPrefetched takes the resource manager's
         ResourceManager* const manager = RES_GetResourceManager();
         const auto ready = std::count_if(handles.begin(), handles.end(), [manager](const PrefetchHandleBase& handle) {
@@ -227,47 +287,79 @@ namespace moho
       const std::string_view path
     )
     {
+      if (path.empty() || path.front() != '/') {
+        return;
+      }
       PrefetchState& state = State();
       bool expired = false;
       {
         const std::lock_guard<std::mutex> guard(state.lock);
-        if (!state.recording || path.empty() || path.front() != '/') {
-          return;
-        }
-        expired = std::chrono::steady_clock::now() - state.since > std::chrono::seconds(kRecordSeconds);
-        if (!expired) {
-          std::string image = Lowered(path);
-          if (state.recordedSet.insert(image).second) {
-            state.prefetchedHits += state.queued.contains(image) ? 1U : 0U;
-            state.recorded.push_back(std::move(image));
+        if (state.game.recording) {
+          expired = std::chrono::steady_clock::now() - state.since > std::chrono::seconds(kRecordSeconds);
+          if (!expired) {
+            Record(state.game, Lowered(path));
           }
+        } else if (state.late.recording) {
+          Record(state.late, Lowered(path));
+        }
+        if (state.menu.recording) {
+          Record(state.menu, Lowered(path));
         }
       }
       if (expired) {
-        Finish();
+        EndFirstSeconds();
+        const std::lock_guard<std::mutex> guard(state.lock);
+        Record(state.late, Lowered(path));
       }
     }
 
     void OnFrame()
     {
       PrefetchState& state = State();
-      if (!state.recordingFlag.load(std::memory_order_relaxed)) {
+      if (!state.timing.load(std::memory_order_relaxed)) {
         return;
       }
       bool expired = false;
       {
         const std::lock_guard<std::mutex> guard(state.lock);
-        expired =
-          state.recording && std::chrono::steady_clock::now() - state.since > std::chrono::seconds(kRecordSeconds);
+        expired = std::chrono::steady_clock::now() - state.since > std::chrono::seconds(kRecordSeconds);
       }
       if (expired) {
-        Finish();
+        EndFirstSeconds();
       }
     }
 
     void OnInterfaceDestroyed()
     {
-      Finish();
+      PrefetchState& state = State();
+      state.timing.store(false, std::memory_order_relaxed);
+      Finish(state.game);
+      Finish(state.late);
+    }
+
+    void OnFrontEndStarting()
+    {
+      PrefetchState& state = State();
+      Finish(state.menu); // the last visit's, if it never ended
+      if (Allowed()) {
+        Queue(state.menu);
+      }
+      const std::lock_guard<std::mutex> guard(state.lock);
+      state.menu.recording = true;
+    }
+
+    void OnFrontEndEnded()
+    {
+      Finish(State().menu);
+    }
+
+    void OnExit()
+    {
+      PrefetchState& state = State();
+      state.timing.store(false, std::memory_order_relaxed);
+      Finish(state.menu, true);
+      Finish(state.game, true);
+      Finish(state.late, true);
     }
   } // namespace ui_texture_prefetch
 } // namespace moho

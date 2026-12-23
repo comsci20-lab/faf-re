@@ -70,6 +70,8 @@ namespace platform::window::sdl
   void QueueFingerMove(SDL_Window* window, int x, int y, std::uint32_t buttonsDown, std::uint32_t modifiers);
   // For the touch host: whether the fingers are its own, SDL making no mouse of them (OnInit's hint).
   [[nodiscard]] bool TouchHosted();
+  // The save dialog opened next starts as this file name, where SDL's own dialog takes none (Android).
+  void NameNextSave(const char* utf8Name);
   // For the touch host: a short buzz where the device can (a phone's vibration); nothing elsewhere.
   void Buzz();
   // For the touch host: the screen's short side in millimetres; 0 where the system can't say.

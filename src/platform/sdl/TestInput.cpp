@@ -26,7 +26,7 @@
 //   clipsave                       keeps the desktop's clipboard text, put back when the script ends
 //   clip <utf-8>                   the clipboard's text becomes this (keeping the old text first)
 //   getclip                        logs "TESTINPUT clip: <the clipboard's text>"
-//   pick <folder> | pick cancel    the next folder picker answers this without a dialog
+//   pick <path> | pick cancel      the next folder or file dialog answers this without showing
 //   frames <label> <count>         logs frame-interval statistics over the next <count> frames
 //   close [<win>]                  a window's close button (the main window's by default)
 //   log <text>                     logs "TESTINPUT note: <text>"

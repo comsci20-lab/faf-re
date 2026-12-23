@@ -60,9 +60,10 @@ namespace moho::water
     const float hump = std::min(std::max(0.03f * s, 0.03f), 0.5f) * scale * strength;
     const float push = hump * 90.0f * 0.05f *
       2.0f; // (twice the first model: its lumps had volume and the waves they left were weaker than the mound)
-    // the foam of the whole splash (the foam value of the cells it covers goes above 1 at the middle and the rim:
-    // white, not a haze; the visible threshold of the water shader is about 0.6)
-    const float foam = std::min(0.9f + 0.14f * s, 2.6f);
+    // the foam of the whole splash: white at the middle and the rim at first, then a milky patch. It fades as a wake
+    // does (about ten seconds), so it starts lower than a wake's: at 0.9 to 2.6 every shell left a white disc that
+    // lingered, and a fight covered the sea in them.
+    const float foam = std::min(0.5f + 0.07f * s, 1.3f);
     const float spread =
       0.04f + 0.006f * std::min(s, 20.0f); // seconds the crater takes to open (bigger shells take longer)
 

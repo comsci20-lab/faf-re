@@ -7,8 +7,8 @@ zstd frame ("compression": "zstd", newer files; needs `pip install zstandard`).
 
 The engine only loads a replay whose first string equals "Supreme Commander v1.50.<GameVersion>" of
 the running game (SessionStartup.cpp VCR_SetupReplaySession). --as-version rewrites that string so
-a replay from a nearby FAF version loads. It will then desync (the engine logs "Checksum for beat N
-mismatched") unless the local gamedata really is that version - fine for load profiling, useless for
+a replay from a nearby FAF version loads. It will then desync (the engine logs "Beat N checksum does
+not match") unless the local gamedata really is that version - fine for load profiling, useless for
 determinism checks.
 """
 import argparse

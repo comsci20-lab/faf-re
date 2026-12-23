@@ -102,7 +102,7 @@ function Build(launcher, page)
     Theme.SizeFromEdges(detail)
     local x = low and 16 or 24
     local side = low and 96 or 170
-    view.picture = Theme.Panel(detail, 'ff08121a', C.line)
+    view.picture = Theme.Panel(detail, C.field, C.line)
     LayoutHelpers.SetDimensions(view.picture, side, side)
     LayoutHelpers.AtLeftTopIn(view.picture, detail, x, x)
     view.pictureMap = Bitmap(view.picture)
@@ -226,6 +226,7 @@ function Build(launcher, page)
         local tutorial = self.chosen
         local plan, why = self:Plan(tutorial)
         if plan == 'download' then
+            -- Among the player's maps, not in the app's cache (no forGame), as a mission's (coop.lua).
             local id, failure = FafLibrary_InstallMap({ url = tutorial.mapUrl, name = tutorial.title })
             if not id then
                 self.statusText = T("The map didn't download: %s", tostring(failure))

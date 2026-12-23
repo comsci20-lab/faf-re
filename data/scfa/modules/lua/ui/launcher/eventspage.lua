@@ -380,7 +380,7 @@ end
 -- The page.
 
 local function Chip(parent, view)
-    local chip = Theme.Panel(parent, 'ff0d2130', C.line)
+    local chip = Theme.Panel(parent, C.raised, C.line)
     LayoutHelpers.SetHeight(chip, 20)
     chip.bar = Theme.Rect(chip, C.accent)
     chip.bar.Left:Set(chip.Left)
@@ -412,7 +412,7 @@ local function Chip(parent, view)
             Theme.SetVisible(self.name, view.twoLines)
             self.bar.Width:Set(function() return view.marks and self.Width() or Scale(3) end)
             local chosen = view.chosen and view.chosen.key == occurrence.key
-            self:SetColors(chosen and C.selected or 'ff0d2130', chosen and C.accent or Theme.WithAlpha(color, 0.35))
+            self:SetColors(chosen and C.selected or C.raised, chosen and C.accent or Theme.WithAlpha(color, 0.35))
         end
     end
     Theme.HitArea(chip, function(self, event)
@@ -574,7 +574,7 @@ function Build(launcher, page)
     end
     view.cells = {}
     local function DayCell(index)
-        local cell = Theme.Panel(view.grid, 'ff0a1620', C.line)
+        local cell = Theme.Panel(view.grid, C.panel, C.line)
         local column = math.mod(index - 1, 7)
         cell.Left:Set(function() return view.grid.Left() + math.floor(column * view.grid.Width() / 7) end)
         cell.Width:Set(function() return math.floor(view.grid.Width() / 7) - Scale(4) end)
@@ -848,7 +848,7 @@ function Build(launcher, page)
                     Theme.SetText(cell.number, tostring(cd))
                     local inMonth = self.mode ~= 'month' or cm == m
                     Theme.SetColor(cell.number, day == self.today and C.accent or (inMonth and C.text or C.subtle))
-                    cell:SetColors(day == self.day and 'ff10222f' or (inMonth and 'ff0a1620' or 'ff070f16'),
+                    cell:SetColors(day == self.day and C.hover or (inMonth and C.panel or C.page),
                         day == self.today and C.accent or (day == self.day and Theme.WithAlpha(C.accent, 0.5) or C.line))
                     local list = byDay[day]
                     local total = list and table.getn(list) or 0

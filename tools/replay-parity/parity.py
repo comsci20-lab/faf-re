@@ -65,7 +65,7 @@ import zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from replayfile import (HL_ENDED_RE, HL_LOADED_RE, HL_PROGRESS_RE, HL_SUMMARY_RE, HL_TROUBLE_RE,
                         HL_VERDICT_RE, MISMATCH_RE, decode_fafreplay, extract_map, has_scenario, header_summary,
-                        live_client_desync, replay_beats, replay_body_info, replay_checksums)
+                        live_client_desync, mismatch_fields, replay_beats, replay_body_info, replay_checksums)
 
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -823,7 +823,8 @@ HEARTBEAT_RE = re.compile(r"PARITY heartbeat tick=(-?\d+) time=([\d.]+) over=(\w
 # FATAL as the whole upper-case word only: player names land in the log too (26892082's
 # "vvfatalis" matched a case-blind "fatal" and was taken for a crash).
 TROUBLE_RE = re.compile(r"(?-i:\bFATAL\b)|access violation|Assertion failed|Unable to load game replay|"
-                        r"Failed to setup initial search path|Unhandled exception", re.I)
+                        r"Failed to setup initial search path|Could not set up the initial search path|"
+                        r"Unhandled exception|Unhandled C\+\+ error", re.I)
 
 
 def new_game(row, build, exe, cfg):
@@ -889,8 +890,8 @@ class Game:
             self.paused_total_at_progress = self.paused_total
 
     def note_mismatch(self, m):
-        """A "Checksum for beat N mismatched" line: ours, or the live game's (see below)."""
-        beat, sim, theirs, client = int(m.group(1)), m.group(2), m.group(3), m.group(4)
+        """A checksum mismatch line (MISMATCH_RE): ours, or the live game's (see below)."""
+        beat, sim, theirs, client = mismatch_fields(m)
         if client in self.desynced_clients:
             return  # desynced in the live game earlier; stays wrong for the rest of it
         if self.live_client_desync(beat, sim, theirs):
@@ -1032,8 +1033,8 @@ class Game:
 class HeadlessGame(Game):
     """One replay played by headless_x64.exe: no window and no console. It plays the replay
     flat out and exits; what it prints goes to logs/<build>/<id>.out, the engine log to
-    <id>.log. Mismatch lines are the engine's own ("DESYNC-LINE Checksum for beat N
-    mismatched: ..."), so the live-client vote below works as for the game."""
+    <id>.log. Mismatch lines are the engine's own ("DESYNC-LINE Beat N checksum
+    does not match: ..."), so the live-client vote below works as for the game."""
 
     def launch(self, exe, exe_dir, init, cfg):
         self.out = os.path.splitext(self.log)[0] + ".out"

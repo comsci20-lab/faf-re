@@ -56,6 +56,7 @@ namespace
           function control:DisableHitTest() self.noHits = true end
           function control:Destroy() self.destroyed = true end
           function control:SetSolidColor(color) self.color = color end
+          function control:SetColors(fill, line) self.fill, self.line = fill, line end
           function control:SetClip(clip) self.clipped = clip end
           function control:SetText(text) self.text = text end
           function control:GetStringAdvance(text) return string.len(text) * 6 end
@@ -85,7 +86,7 @@ namespace
                      RowHeight = function() return 28 end, Scale = function(n) return n end, Low = function() return low end,
                      SetVisible = function(control, visible) control.visible = visible end,
                      Rect = function(parent, color) local rect = Control() rect.color = color return rect end,
-                     Panel = function() return Control() end, Title = function() return Control() end,
+                     Panel = function() return Control() end, Title = function() return Control() end, HitArea = Noop,
                      SizeFromEdges = function() end, Brackets = function() end, WheelArea = function() end,
                      WheelNotches = function(event) return event.WheelRotation > 0 and -1 or 1 end }
           elseif path == '/lua/user/prefs.lua' then
@@ -1120,6 +1121,8 @@ namespace
           return { Edit = Control }
         elseif path == '/scfa/modules/lua/ui/launcher/icons.lua' then
           return { Icons = {} }
+        elseif path == '/scfa/modules/lua/ui/launcher/look.lua' and RealLook then
+          return RealLook
         end
         return origImport(path)
       end
@@ -1133,6 +1136,7 @@ namespace
       end
     )");
 
+    Run("RealLook = LoadModule(\"" + readAndEscape("look.lua") + "\")");
     Run("RealTheme = LoadModule(\"" + readAndEscape("theme.lua") + "\")");
     Run("RealAnim = LoadModule(\"" + readAndEscape("anim.lua") + "\")");
     Run(R"(
@@ -1410,5 +1414,208 @@ namespace
       function FafOnline_Games() return {} end
       assert(OpenGames(launcher) ~= OpenGames(launcher) and not launcher.openGames)
     )");
+  }
+
+  TEST_F(
+    LuaLauncherWidgets,
+    ChipsWrapAtTheirRightEdgeAndGrowUpFromTheirBottom
+  )
+  {
+    // The room's spawn chips beside a large map picture, as on a tablet: four in a row passed the card's edge.
+    Run(R"(
+      local function Make(wrapRight)
+          local chips = Chips(Control(), { { 'fixed', 'Fixed' }, { 'random', 'Random' },
+              { 'balanced_flex', 'Balanced' }, { 'balanced', 'Optimal' } }, function() end, nil, wrapRight)
+          for i, width in { 30, 44, 54, 46 } do
+              chips.items[i].label.Width:Set(width) -- the chips are 50, 64, 74 and 66 wide
+          end
+          chips.Left:Set(100)
+          return chips
+      end
+      local function Places(chips)
+          local text = ''
+          for _, chip in chips.items do
+              text = text .. chip.Left() .. ',' .. chip.Top() .. ' '
+          end
+          return text .. chips.Width() .. 'x' .. chips.Height()
+      end
+      -- Without an edge, as the map list's filters: one row, whatever its width.
+      local row = Make()
+      row.Top:Set(50)
+      assert(Places(row) == '100,50 156,50 226,50 306,50 272x24', Places(row))
+      -- Hung from their bottom, as over Change map: room for all four.
+      local edge = Var(1000)
+      local spawn = Make(edge)
+      spawn.Bottom:Set(200)
+      spawn.Top:Set(function() return spawn.Bottom() - spawn.Height() end)
+      assert(Places(spawn) == '100,176 156,176 226,176 306,176 272x24', Places(spawn))
+      -- Balanced would pass the edge: it and Optimal go on a row below, and the rows grow up.
+      edge:Set(290)
+      assert(Places(spawn) == '100,146 156,146 100,176 180,176 146x54', Places(spawn))
+      -- Room for one a row; the first stays on the first row however narrow.
+      edge:Set(170)
+      assert(Places(spawn) == '100,86 100,116 100,146 100,176 74x114', Places(spawn))
+      -- What they need in one row, for a caller that places them by whether they fit: the same on any number of rows.
+      assert(spawn:RowWidth() == 272 and row:RowWidth() == 272, spawn:RowWidth())
+    )");
+  }
+
+  // `source` as a quoted Lua string.
+  std::string QuotedLua(
+    const std::string& source
+  )
+  {
+    std::string out = "\"";
+    for (const char c : source) {
+      if (c == '\\' || c == '"') {
+        out.push_back('\\');
+      } else if (c == '\n') {
+        out += "\\n";
+        continue;
+      } else if (c == '\r') {
+        continue;
+      }
+      out.push_back(c);
+    }
+    return out + "\"";
+  }
+
+  // look.lua: Metal on a desktop, Modern on Android; the player's choice, then /launcherlook, decide over that.
+  TEST_F(
+    LuaLauncherWidgets,
+    TheLauncherLookFollowsThePlatformThenThePlayersChoiceThenTheFlag
+  )
+  {
+    const std::string path = std::string(SCFA_LAUNCHER_LUA_DIR) + "/look.lua";
+    std::ifstream in(path, std::ios::binary);
+    ASSERT_TRUE(in.good()) << path;
+    const std::string source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    Run("lookSource = " + QuotedLua(source));
+    Run(R"(
+      platform, chosenLook, args = 'windows', nil, {}
+      function ScfaProfile_Platform() return platform end
+      function GetCommandLineArg(name, count) return args[name] end
+      function import(path)
+        if path == '/lua/user/prefs.lua' then
+          return { GetOption = function(key) return key == 'scfa_launcher_look' and chosenLook or nil end }
+        end
+        return {}
+      end
+      -- a module loaded afresh: it keeps the look it found first
+      function Fresh()
+        local env = setmetatable({}, { __index = _G })
+        local fn = assert(loadstring(lookSource))
+        setfenv(fn, env)
+        fn()
+        return env
+      end
+    )");
+    EXPECT_EQ(Str("return Fresh().Name()"), "metal");
+    EXPECT_EQ(Str("platform = 'android' return Fresh().Name()"), "modern");
+    EXPECT_EQ(Str("chosenLook = 'auto' return Fresh().Name()"), "modern");
+    // the Android app has the one look, whatever its profile (or one brought from a PC) holds
+    EXPECT_EQ(Str("chosenLook = 'metal' return Fresh().Name()"), "modern");
+    EXPECT_FALSE(Bool("local look = Fresh() return look.Choosable() or look.OnChosen('metal') or look.Metal()"));
+    EXPECT_EQ(Str("platform, chosenLook = 'windows', 'modern' return Fresh().Name()"), "modern");
+    EXPECT_TRUE(Bool("return Fresh().Choosable()"));
+    EXPECT_EQ(Str("chosenLook = 'nonsense' return Fresh().Name()"), "metal");
+    EXPECT_EQ(Str("args['/launcherlook'] = { 'MODERN' } return Fresh().Name()"), "modern");
+    EXPECT_EQ(Str("args = { ['/lookplatform'] = { 'android' } } chosenLook = nil return Fresh().Name()"), "modern");
+    // a choice made in the options: true when the look changes, the system's look for Auto
+    EXPECT_TRUE(Bool("args = {} local look = Fresh() return look.Name() == 'metal' and look.OnChosen('modern')"));
+    EXPECT_FALSE(Bool("local look = Fresh() return look.OnChosen('auto')"));
+    // over a game Metal takes the interface skin's light, and nil gives the launcher's own back; Modern has one accent
+    Run(R"(
+      local palettes = { uef = { core = 'f2fdff', glow = '8ed3de', dim = '6a98a2' },
+        seraphim = { core = 'fff8da', glow = 'eebf3a', dim = 'a88f4a' } }
+      local plainImport = import
+      function import(path)
+        if path == '/scfa/modules/lua/ui/remaster/vector.lua' then
+          return { Palette = function(skin) return palettes[skin] end }
+        end
+        return plainImport(path)
+      end
+      function Accents(platformName)
+        platform, chosenLook, args = platformName, nil, {}
+        local look = Fresh()
+        local before = look.Colors().accent
+        look.UseSkin('seraphim')
+        local over, skin = look.Colors().accent, look.Skin()
+        look.UseSkin(nil)
+        return before .. ' ' .. over .. ' ' .. skin .. ' ' .. look.Colors().accent
+      end
+    )");
+    EXPECT_EQ(Str("return Accents('windows')"), "ff8ed3de ffeebf3a seraphim ff8ed3de");
+    EXPECT_EQ(Str("return Accents('android')"), "ff8ed3de ff8ed3de seraphim ff8ed3de");
+    Run("platform, chosenLook, args = 'windows', nil, {}");
+    // without a command line or the files (a host such as these tests), the system's look and Arial
+    EXPECT_EQ(
+      Str("GetCommandLineArg = nil local look = Fresh() return look.Name() .. ' ' .. look.BodyFont()"), "metal Arial"
+    );
+    // a switch to a profile that chose another look: the look follows and the menus are built again, once
+    Run(R"(
+      threads, applied, rebuilt = {}, 0, 0
+      function ForkThread(fn) table.insert(threads, fn) end
+      function WaitSeconds() end
+      local baseImport = import
+      function import(path)
+        if path == '/scfa/modules/lua/ui/launcher/theme.lua' then
+          return { ApplyLook = function() applied = applied + 1 end }
+        end
+        if path == '/scfa/modules/lua/ui/uiscale.lua' then
+          return { CanRebuildMenus = function() return true end, RebuildMenus = function() rebuilt = rebuilt + 1 end }
+        end
+        return baseImport(path)
+      end
+    )");
+    EXPECT_EQ(
+      Str(
+        "chosenLook = 'metal' local look = Fresh() look.Name() chosenLook = 'modern' look.FollowProfile() "
+        "threads[1]() look.FollowProfile() threads[2]() return look.Name() .. ' ' .. applied .. ' ' .. rebuilt"
+      ),
+      "modern 1 1"
+    );
+  }
+
+  // gamemenu.lua OwnOptions: ours with the remastered look on or off; the game's own Options and Key bindings only
+  // where the game menu is the game's own too (Launcher-style menus) and with /fafmenu.
+  TEST_F(
+    LuaLauncherWidgets,
+    GameOptionsAreOursUnlessTheMenusAreTheGamesOwn
+  )
+  {
+    const std::string path = std::string(SCFA_LAUNCHER_LUA_DIR) + "/../game/gamemenu.lua";
+    std::ifstream in(path, std::ios::binary);
+    ASSERT_TRUE(in.good()) << path;
+    const std::string source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    Run("menuSource = " + QuotedLua(source));
+    Run(R"(
+      platform, remastered, fafmenu, ownMenus = 'windows', false, false, true
+      function HasCommandLineArg(name) return name == '/fafmenu' and fafmenu end
+      local baseImport = import
+      function import(path)
+        if path == '/scfa/modules/lua/ui/launcher/theme.lua' then
+          local theme = baseImport(path)
+          theme.Platform = function() return platform end
+          return theme
+        elseif path == '/scfa/modules/lua/ui/remaster/remaster.lua' then
+          return { Enabled = function() return remastered end }
+        elseif path == '/scfa/modules/lua/ui/fafstart.lua' then
+          return { On = function(key) return key == 'scfa_launcher_menus' and ownMenus end }
+        end
+        return baseImport(path)
+      end
+      local env = setmetatable({}, { __index = _G })
+      local fn = assert(loadstring(menuSource))
+      setfenv(fn, env)
+      fn()
+      menu = env
+    )");
+    EXPECT_TRUE(Bool("return menu.OwnOptions()"));
+    // a game FAF's client started, or Launcher-style menus off
+    EXPECT_FALSE(Bool("ownMenus = false return menu.OwnOptions()"));
+    EXPECT_TRUE(Bool("remastered = true return menu.OwnOptions()"));
+    EXPECT_TRUE(Bool("platform, remastered = 'android', false return menu.OwnOptions()"));
+    EXPECT_FALSE(Bool("fafmenu = true return menu.OwnOptions()"));
   }
 } // namespace

@@ -10,7 +10,6 @@
 #include "platform/EnvNames.h"
 #include <atomic>
 #include <cctype>
-#include <cerrno>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -34,6 +33,7 @@
 #include "scfa/core/diagnostics/BuildInfo.h"
 #include "scfa/core/utils/Logging.h"
 #include "lua/LuaObject.h"
+#include "moho/app/FetchedFiles.h"
 #include "moho/app/LauncherPaths.h"
 #include "moho/app/MapGenerator.h"
 #include "moho/app/OnlineLauncher.h"
@@ -44,6 +44,7 @@
 #include "moho/lua/CScrLuaInitForm.h"
 #include "moho/misc/FileWaitHandleSet.h"
 #include "moho/misc/StartupHelpers.h"
+#include "moho/sim/CWldSession.h"
 #include "online/FafReplay.h"
 #include "online/FafVault.h"
 #include "online/Zip.h"
@@ -54,6 +55,8 @@
 namespace
 {
   using namespace scfa::online;
+  using moho::fetched::StreamFailure;
+  using moho::fetched::Unwritable;
 
   void LogLine(
     const std::string& line
@@ -88,7 +91,7 @@ namespace
 
   std::filesystem::path DownloadsFolder()
   {
-    return moho::ONLINE_DataFolder() / "replays";
+    return moho::ONLINE_CacheFolder() / "replays";
   }
 
   /** A file's last change in seconds since 1970. */
@@ -114,22 +117,6 @@ namespace
     in.read(bytes.data(), static_cast<std::streamsize>(limit));
     bytes.resize(static_cast<std::size_t>(in.gcount()));
     return bytes;
-  }
-
-  /** Why the stream just failed, read at once: the C runtime's errno for its open or write. */
-  std::string StreamFailure()
-  {
-    const int code = errno;
-    return code != 0 ? std::generic_category().message(code) : std::string();
-  }
-
-  /** "unwritable: <path> (<why>)", so a blocked folder (access denied) reads differently from a full disk. */
-  std::string Unwritable(
-    const std::filesystem::path& path,
-    const std::string& why
-  )
-  {
-    return "unwritable: " + moho::PathToUtf8(path) + (why.empty() ? std::string() : " (" + why + ")");
   }
 
   /** Writes `bytes` beside `path` and renames it there, so a half-written file is never seen under its name. */
@@ -266,7 +253,7 @@ namespace
     bool failed = false;
     std::string message;
     std::string path;     ///< a download's file (a mod's folder)
-    bool mounted = false; ///< a mod's folder is in the game's file system
+    bool mounted = false; ///< a map or mod is where the game finds it (MountFinishedJob)
     std::string name;     ///< a download's name for the player (the map's or mod's, the replay's game)
     std::string waitWhy;  ///< a download waiting for the network: why, and when it goes again
     std::string step;     ///< a generated map's job: "java", "generator" (their downloads) or "making"
@@ -366,7 +353,7 @@ namespace
     std::snprintf(hash, sizeof(hash), "%016llx", static_cast<unsigned long long>(std::hash<std::string>{}(call.url)));
     // The part of a link another job downloads now (the map a replay needs, fetched from the maps page as well) is
     // that job's: this one takes a part of its own, so two never write one file.
-    const std::filesystem::path partial = moho::ONLINE_DataFolder() / "partial";
+    const std::filesystem::path partial = moho::ONLINE_CacheFolder() / "partial";
     std::call_once(gPartsPruned, [&partial] {
       // A download given up long ago that nobody asked for again: its part isn't kept for ever.
       std::error_code error;
@@ -945,6 +932,14 @@ namespace
     return VaultFolder() / "mods";
   }
 
+  /** The player's mods, and those the game fetched for a replay (FetchedFiles.h). */
+  moho::fetched::Folders ModFolders()
+  {
+    const std::filesystem::path cache = moho::ONLINE_CacheFolder();
+    const std::filesystem::path own = ModsFolder();
+    return {own, cache == moho::ONLINE_DataFolder() ? own : cache / "mods"};
+  }
+
   /** Where mods may download from: the FAF server's content server (the FAF clients' rule), or a test stack's. */
   bool AllowedModUrl(
     const std::string& url
@@ -1410,13 +1405,14 @@ namespace
   }
 
   /**
-   * The mod archive's files written into `modsFolder/<its one top folder>`, replacing what an older version left there;
-   * the folder's name, or why not: not exactly one top folder, a path that would leave it, no mod_info.lua.
+   * The mod archive's files unpacked (fetched::Install) into its one top folder: that folder, or why not: not exactly
+   * one top folder, a path that would leave it, no mod_info.lua.
    */
-  std::expected<std::string, std::string> InstallModZip(
+  std::expected<std::filesystem::path, std::string> InstallModZip(
     const std::string& zip,
     const std::string& uid,
-    const std::filesystem::path& modsFolder
+    const moho::fetched::Folders& folders,
+    const bool forGame
   )
   {
     auto entries = ReadZip(zip);
@@ -1457,40 +1453,13 @@ namespace
     if (const std::string found = ModInfoUid(info->data); !uid.empty() && found != uid) {
       return std::unexpected("the archive is another version of the mod (uid " + found + ", wanted " + uid + ")");
     }
-    std::error_code error;
-    std::filesystem::create_directories(modsFolder, error);
-    const std::filesystem::path part = modsFolder / moho::PathFromUtf8(root + ".part");
-    std::filesystem::remove_all(part, error);
-    for (const ZipEntry& entry : *entries) {
-      std::string name = entry.name;
-      for (char& c : name) {
-        c = c == '\\' ? '/' : c;
-      }
-      if (name.ends_with("/")) {
-        continue; // a folder
-      }
-      const std::filesystem::path file = part / moho::PathFromUtf8(name.substr(root.size() + 1));
-      std::filesystem::create_directories(file.parent_path(), error);
-      std::ofstream out(file, std::ios::binary | std::ios::trunc);
-      out.write(entry.data.data(), static_cast<std::streamsize>(entry.data.size()));
-      if (!out) {
-        const std::string why = StreamFailure(); // before the cleanup below can change it
-        std::filesystem::remove_all(part, error);
-        return std::unexpected(Unwritable(file, why));
-      }
-    }
-    const std::filesystem::path target = modsFolder / moho::PathFromUtf8(root);
-    std::filesystem::remove_all(target, error); // an older version
-    std::filesystem::rename(part, target, error);
-    if (error) {
-      const std::string why = error.message(); // before the cleanup below can change it
-      std::filesystem::remove_all(part, error);
-      return std::unexpected(Unwritable(target, why));
-    }
-    return root;
+    return moho::fetched::Install(*entries, root, folders, forGame);
   }
 
-  /** id = FafLibrary_InstallMod{url=, uid=}: the mod into the vault's mods folder, usable at once (mounted). */
+  /**
+   * id = FafLibrary_InstallMod{url=, uid=, forGame=}: the mod into the vault's mods folder, usable at once (mounted);
+   * on Android one that only a replay needs (forGame) into the app's cache, for FafLibrary_UseFetchedMods.
+   */
   int InstallModBody(
     lua_State* const L
   )
@@ -1502,9 +1471,10 @@ namespace
       lua_pushstring(L, "mods download only from FAF's content server");
       return 2;
     }
-    const std::filesystem::path mods = ModsFolder();
+    const moho::fetched::Folders folders = ModFolders();
+    const bool forGame = TableBool(L, 1, "forGame");
     const std::string name = TableString(L, 1, "name");
-    lua_pushnumber(L, static_cast<lua_Number>(StartJob("mod", [url, uid, mods](Job& job) {
+    lua_pushnumber(L, static_cast<lua_Number>(StartJob("mod", [url, uid, folders, forGame](Job& job) {
       platform::http::Call call;
       call.url = url;
       call.userAgent = UserAgent();
@@ -1514,16 +1484,16 @@ namespace
         return;
       }
       std::unique_lock<std::mutex> installing(gInstallLock); // one unpacks at a time (they share <root>.part)
-      const auto installed = InstallModZip(body, uid, mods);
+      const auto installed = InstallModZip(body, uid, folders, forGame);
       installing.unlock();
       if (!installed) {
         job.Fail(installed.error());
         return;
       }
-      LogLine("installed the mod " + *installed + " into " + moho::PathToUtf8(mods));
+      LogLine("installed the mod " + moho::PathToUtf8(*installed));
       std::lock_guard<std::mutex> guard(job.lock);
-      job.path = moho::PathToUtf8(mods / moho::PathFromUtf8(*installed));
-      job.message = *installed;
+      job.path = moho::PathToUtf8(*installed);
+      job.message = moho::PathToUtf8(installed->filename());
     }, name.empty() ? LinkFileName(url) : name)));
     return 1;
   }
@@ -1543,6 +1513,119 @@ namespace
       return;
     }
     lua_call(L, 0, 0); // it only empties a table (this Lua has no lua_pcall: errors throw)
+  }
+
+  /** The mod with that uid that an earlier replay left in the app's cache, or nothing. */
+  std::filesystem::path FetchedMod(
+    const std::string& uid
+  )
+  {
+    const moho::fetched::Folders folders = ModFolders();
+    std::error_code error;
+    if (!uid.empty() && folders.cache != folders.own) {
+      for (const auto& entry : std::filesystem::directory_iterator(folders.cache, error)) {
+        const std::filesystem::path& folder = entry.path();
+        if (
+          folder.extension() != ".part" && ModInfoUid(ReadFile(folder / "mod_info.lua", 64 * 1024)) == uid &&
+          moho::fetched::Whole(folder)
+        ) {
+          return folder;
+        }
+      }
+    }
+    return {};
+  }
+
+  /** has = FafLibrary_HasFetchedMod(uid): whether FafLibrary_UseFetchedMods finds that mod, so it needn't download. */
+  int HasFetchedModBody(
+    lua_State* const L
+  )
+  {
+    lua_pushboolean(L, lua_isstring(L, 1) && !FetchedMod(lua_tostring(L, 1)).empty());
+    return 1;
+  }
+
+  /**
+   * The mods from the app's cache that the replay under way plays with. A replay names its mods by their folder, so
+   * each is in its own at /mods. Another version the player has there stays in sight under another name meanwhile: FAF
+   * turns a chosen mod off that it doesn't find (mods.lua, GetSelectedMods), which every game asks as it starts.
+   */
+  class ReplayMods final : public moho::ISessionListener
+  {
+  public:
+    /** From before the replay loads until it is over (Detach). On the main thread, which owns the mounts. */
+    void Use(
+      const std::vector<std::filesystem::path>& mods
+    )
+    {
+      Release();
+      for (const std::filesystem::path& mod : mods) {
+        const std::string mount = "/mods/" + moho::PathToUtf8(mod.filename());
+        (void)moho::DISK_MoveMountNow(mount.c_str(), (mount + kInstalled).c_str());
+        const bool mounted = moho::DISK_MountDirectoryNow(mod, mount.c_str());
+        LogLine((mounted ? "the replay plays with the mod " : "the game can't read the mod ") + moho::PathToUtf8(mod));
+        mMounts.push_back(mount);
+      }
+    }
+
+    void AttachToSessionListenerLane(
+      moho::CWldSession*
+    ) override
+    {}
+
+    /** The replay is over or didn't load, ahead of the front end's Lua. The game before it goes this way as it loads.
+     */
+    void DetachFromSessionListenerLane(
+      moho::CWldSession*
+    ) override
+    {
+      if (moho::WLD_GetFrameAction() == moho::EWldFrameAction::Exit) {
+        Release();
+      }
+    }
+
+  private:
+    void Release()
+    {
+      for (const std::string& mount : mMounts) {
+        (void)moho::DISK_UnmountNow(mount.c_str());
+        (void)moho::DISK_MoveMountNow((mount + kInstalled).c_str(), mount.c_str());
+      }
+      mMounts.clear();
+    }
+
+    static constexpr const char* kInstalled = ".installed";
+    std::vector<std::string> mMounts;
+  };
+
+  /**
+   * FafLibrary_UseFetchedMods(uids): the ones of these mods that are in the app's cache into the game's file system,
+   * for the replay that was just launched (LaunchReplaySession) and is still to load; they go when it is over.
+   */
+  int UseFetchedModsBody(
+    lua_State* const L
+  )
+  {
+    std::vector<std::filesystem::path> mods;
+    for (int i = 1; lua_istable(L, 1); ++i) {
+      lua_rawgeti(L, 1, i);
+      const std::string uid = lua_isstring(L, -1) ? lua_tostring(L, -1) : "";
+      lua_pop(L, 1);
+      if (uid.empty()) {
+        break;
+      }
+      if (std::filesystem::path mod = FetchedMod(uid); !mod.empty()) {
+        mods.push_back(std::move(mod));
+      }
+    }
+    static ReplayMods* const replayMods = [] {
+      auto* const listener = new ReplayMods; // for as long as the game runs, as the list of listeners has it
+      (void)moho::WLD_AddOnTeardownCallback(listener);
+      return listener;
+    }();
+    replayMods->Use(mods);
+    ForgetFileInfo(L);
+    return 0;
   }
 
   /**
@@ -1589,10 +1672,19 @@ namespace
     return VaultFolder() / "maps";
   }
 
-  /** The map archive `zip` unpacked into `mapsFolder` (an older copy replaced): its folder's name, or why not. */
-  std::expected<std::string, std::string> InstallMapZip(
+  /** The player's maps, and those the game made or fetched for a replay or a match (FetchedFiles.h). */
+  moho::fetched::Folders MapFolders()
+  {
+    const std::filesystem::path cache = moho::ONLINE_CacheFolder();
+    const std::filesystem::path own = MapsFolder();
+    return {own, cache == moho::ONLINE_DataFolder() ? own : cache / "maps"};
+  }
+
+  /** The map archive `zip` unpacked (fetched::Install; an older copy replaced): its folder, or why not. */
+  std::expected<std::filesystem::path, std::string> InstallMapZip(
     const std::string& zip,
-    const std::filesystem::path& mapsFolder
+    const moho::fetched::Folders& folders,
+    const bool forGame
   )
   {
     auto entries = ReadZip(zip);
@@ -1626,47 +1718,24 @@ namespace
     if (!scenario) {
       return std::unexpected("the archive has no " + root + "/<name>_scenario.lua");
     }
+    // A map's folder name holds its version. One the player has and the game still asked for is broken, and mended
+    // there.
     std::error_code error;
-    std::filesystem::create_directories(mapsFolder, error);
-    const std::filesystem::path part = mapsFolder / moho::PathFromUtf8(root + ".part");
-    std::filesystem::remove_all(part, error);
-    for (const ZipEntry& entry : *entries) {
-      std::string name = entry.name;
-      for (char& c : name) {
-        c = c == '\\' ? '/' : c;
-      }
-      if (name.ends_with("/")) {
-        continue;
-      }
-      const std::filesystem::path file = part / moho::PathFromUtf8(name.substr(root.size() + 1));
-      std::filesystem::create_directories(file.parent_path(), error);
-      std::ofstream out(file, std::ios::binary | std::ios::trunc);
-      out.write(entry.data.data(), static_cast<std::streamsize>(entry.data.size()));
-      if (!out) {
-        const std::string why = StreamFailure(); // before the cleanup below can change it
-        std::filesystem::remove_all(part, error);
-        return std::unexpected(Unwritable(file, why));
-      }
-    }
-    const std::filesystem::path target = mapsFolder / moho::PathFromUtf8(root);
-    std::filesystem::remove_all(target, error);
-    std::filesystem::rename(part, target, error);
-    if (error) {
-      const std::string why = error.message(); // before the cleanup below can change it
-      std::filesystem::remove_all(part, error);
-      return std::unexpected(Unwritable(target, why));
-    }
-    return root;
+    const bool theirs = std::filesystem::is_directory(folders.own / moho::PathFromUtf8(root), error);
+    return moho::fetched::Install(*entries, root, folders, forGame && !theirs);
   }
 
-  /** A "map" job: the map archive at `url` (FAF's content server) unpacked into the vault's maps folder. */
+  /**
+   * A "map" job: the map archive at `url` (FAF's content server) unpacked into the vault's maps folder, or into the
+   * app's cache when only a replay or a match needs it (`forGame`).
+   */
   int StartMapInstall(
     const std::string& url,
-    const std::string& name
+    const std::string& name,
+    const bool forGame
   )
   {
-    const std::filesystem::path maps = MapsFolder();
-    return StartJob("map", [url, maps](Job& job) {
+    return StartJob("map", [url, forGame, folders = MapFolders()](Job& job) {
       platform::http::Call call;
       call.url = url;
       call.userAgent = UserAgent();
@@ -1676,20 +1745,23 @@ namespace
         return;
       }
       std::unique_lock<std::mutex> installing(gInstallLock); // one unpacks at a time (they share <root>.part)
-      const auto installed = InstallMapZip(body, maps);
+      const auto installed = InstallMapZip(body, folders, forGame);
       installing.unlock();
       if (!installed) {
         job.Fail(installed.error());
         return;
       }
-      LogLine("installed the map " + *installed + " into " + moho::PathToUtf8(maps));
+      LogLine("installed the map " + moho::PathToUtf8(*installed));
       std::lock_guard<std::mutex> guard(job.lock);
-      job.path = moho::PathToUtf8(maps / moho::PathFromUtf8(*installed));
-      job.message = *installed;
+      job.path = moho::PathToUtf8(*installed);
+      job.message = moho::PathToUtf8(installed->filename());
     }, name.empty() ? LinkFileName(url) : name);
   }
 
-  /** id = FafLibrary_InstallMap{url=}: a map from FAF's content server into the vault's maps folder, usable at once. */
+  /**
+   * id = FafLibrary_InstallMap{url=, forGame=}: a map from FAF's content server into the vault's maps folder, usable at
+   * once; one that only a replay or a match needs (forGame) into the app's cache on Android.
+   */
   int InstallMapBody(
     lua_State* const L
   )
@@ -1700,7 +1772,9 @@ namespace
       lua_pushstring(L, "maps download only from FAF's content server");
       return 2;
     }
-    lua_pushnumber(L, static_cast<lua_Number>(StartMapInstall(url, TableString(L, 1, "name"))));
+    lua_pushnumber(
+      L, static_cast<lua_Number>(StartMapInstall(url, TableString(L, 1, "name"), TableBool(L, 1, "forGame")))
+    );
     return 1;
   }
 
@@ -1709,7 +1783,7 @@ namespace
   // folder (downloaded there once from its GitHub release), run with a Java runtime in the maps folder. This does the
   // same.
 
-#if !SCFA_PLATFORM_ANDROID // Android keeps its verified generators in the app's private data
+#if !SCFA_PLATFORM_ANDROID // Android keeps its verified generators in the app's private cache
   /** The generator of `version`: one FAF's client or an earlier run left (`present`), else where a download goes. */
   std::filesystem::path GeneratorFile(
     const std::string& version,
@@ -1976,7 +2050,7 @@ namespace
         "the map was made by FAF's map generator " + map->version + ", and this game runs only its 1.x versions"
       );
     }
-    const std::filesystem::path maps = MapsFolder();
+    const std::filesystem::path maps = MapFolders().cache;
     const std::string version = map->version;
     return StartJob("map", [name, version, maps](Job& job) {
       // A "map" job: once done, FafLibrary_Job mounts its folder at /maps/<folder> as for a vault download.
@@ -2003,7 +2077,7 @@ namespace
         job.Fail("this app has no verified map generator for " + version);
         return;
       }
-      const auto generator = moho::ONLINE_DataFolder() / "map_generator" / moho::mapgen::GeneratorFileName(version);
+      const auto generator = moho::ONLINE_CacheFolder() / "map_generator" / moho::mapgen::GeneratorFileName(version);
       const bool present = scfa::update::FileSha256(generator) == digest;
 #else
       bool present = false;
@@ -2073,8 +2147,8 @@ namespace
         std::lock_guard<std::mutex> guard(job.lock);
         job.step = "making";
       }
-      std::filesystem::create_directories(moho::ONLINE_DataFolder(), error);
-      const std::string log = moho::PathToUtf8(moho::ONLINE_DataFolder() / "map_generator.log");
+      std::filesystem::create_directories(moho::ONLINE_CacheFolder(), error);
+      const std::string log = moho::PathToUtf8(moho::ONLINE_CacheFolder() / "map_generator.log");
 #if SCFA_PLATFORM_ANDROID // the app's private Java runtime, started by GameActivity
       LogLine("generating the map " + name + " with the app's Java runtime");
       const auto installed = moho::mapgen::InstallGeneratedMap(
@@ -2095,6 +2169,7 @@ namespace
         job.Fail(installed.error() + " (see " + log + ")");
         return;
       }
+      moho::fetched::KeepWhole(folder);
 #else
       LogLine(
         "generating the map " + name + " with " + moho::PathToUtf8(*java) + " -jar " + moho::PathToUtf8(generator) +
@@ -2171,7 +2246,8 @@ namespace
       lua_pushstring(L, "not a map's folder");
       return 2;
     }
-    const std::filesystem::path path = MapsFolder() / moho::PathFromUtf8(folder);
+    const moho::fetched::Folders folders = MapFolders();
+    const std::filesystem::path path = moho::fetched::Find(folders, folder);
     std::error_code error;
     if (!std::filesystem::is_directory(path, error)) {
       lua_pushboolean(L, 0);
@@ -2186,6 +2262,8 @@ namespace
       lua_pushstring(L, ("cannot remove " + moho::PathToUtf8(path) + ": " + error.message()).c_str());
       return 2;
     }
+    // Beside one the player copied in by hand the cache may have the map too, and the next start would mount that one.
+    std::filesystem::remove_all(folders.cache / moho::PathFromUtf8(folder), error);
     LogLine("removed the map " + moho::PathToUtf8(path));
     lua_pushboolean(L, 1);
     lua_pushnil(L);
@@ -2346,7 +2424,8 @@ namespace
       lua_pop(L, 1);
     }
     std::error_code error;
-    const std::filesystem::path path = (kind == "map" ? MapsFolder() : ModsFolder()) / moho::PathFromUtf8(folder);
+    const std::filesystem::path path =
+      kind == "map" ? moho::fetched::Find(MapFolders(), folder) : ModsFolder() / moho::PathFromUtf8(folder);
     if ((kind != "map" && kind != "mod") || !SafeFolderName(folder) || !std::filesystem::is_directory(path, error)) {
       lua_pushnil(L);
       lua_pushstring(L, ("no " + kind + " folder " + folder + " in the vault").c_str());
@@ -2472,7 +2551,7 @@ namespace
 
   std::filesystem::path ThumbnailFolder()
   {
-    return moho::ONLINE_DataFolder() / "thumbnails";
+    return moho::ONLINE_CacheFolder() / "thumbnails";
   }
 
   /** A picture's file name: a hash of its address, with the address's own extension (.png when it has none). */
@@ -2839,7 +2918,8 @@ namespace
 
   /**
    * A finished map or mod job's folder into the game's file system (/maps/<folder>, /mods/<folder>), once; on the main
-   * thread, which owns the mounts. `L` (may be null) has its Lua file-info cache emptied after the change.
+   * thread, which owns the mounts. `L` (may be null) has its Lua file-info cache emptied after the change. A mod in the
+   * cache waits for its replay (ReplayMods).
    */
   void MountFinishedJob(
     Job& job,
@@ -2850,6 +2930,9 @@ namespace
       return;
     }
     job.mounted = true;
+    if (job.kind == "mod" && moho::fetched::Cached(ModFolders(), moho::PathFromUtf8(job.path))) {
+      return;
+    }
     const std::string root = job.kind == "map" ? "/maps/" : "/mods/";
     const std::string folder = job.message;
     (void)moho::DISK_UnmountNow((root + folder).c_str()); // an older version's
@@ -3124,7 +3207,25 @@ namespace
       &Binding<&InstallModBody>,
       nullptr,
       "<global>",
-      "number FafLibrary_InstallMod{url=, uid=, name=} - downloads a mod from FAF's vault and makes it usable at once."
+      "number FafLibrary_InstallMod{url=, uid=, name=, forGame=} - downloads a mod from FAF's vault and makes it "
+      "usable at once."
+    );
+    static moho::CScrLuaBinder hasFetchedMod(
+      moho::SCR_UserLuaInitSet(),
+      "FafLibrary_HasFetchedMod",
+      &Binding<&HasFetchedModBody>,
+      nullptr,
+      "<global>",
+      "bool FafLibrary_HasFetchedMod(uid) - whether an earlier replay left that mod in the app's cache."
+    );
+    static moho::CScrLuaBinder useFetchedMods(
+      moho::SCR_UserLuaInitSet(),
+      "FafLibrary_UseFetchedMods",
+      &Binding<&UseFetchedModsBody>,
+      nullptr,
+      "<global>",
+      "FafLibrary_UseFetchedMods(uids) - the mods in the app's cache that the replay just launched needs, until it "
+      "ends."
     );
     static moho::CScrLuaBinder removeMod(
       moho::SCR_UserLuaInitSet(),
@@ -3140,8 +3241,8 @@ namespace
       &Binding<&InstallMapBody>,
       nullptr,
       "<global>",
-      "number FafLibrary_InstallMap{url=, name=} - downloads a map from FAF's vault into the maps folder, mounted at "
-      "once."
+      "number FafLibrary_InstallMap{url=, name=, forGame=} - downloads a map from FAF's vault into the maps folder, "
+      "mounted at once."
     );
     static moho::CScrLuaBinder hasMap(
       moho::SCR_UserLuaInitSet(),
@@ -3298,6 +3399,30 @@ std::expected<std::string, std::string> moho::LIBRARY_PlayableReplay(
   return moho::PathToUtf8(play);
 }
 
+void moho::LIBRARY_MountFetchedMaps()
+{
+  const fetched::Folders maps = MapFolders();
+  if (maps.cache == maps.own) {
+    return; // FAF's init file mounts them with the vault's
+  }
+  std::vector<std::pair<std::filesystem::path, std::string>> folders;
+  std::error_code error;
+  for (const auto& entry : std::filesystem::directory_iterator(maps.cache, error)) {
+    const std::string name = moho::PathToUtf8(entry.path().filename());
+    // Not a download's or a generation's work folder, nor a map the system took a file of: the launcher fetches or
+    // makes that one again.
+    const bool whole = mapgen::ParseGeneratedMapName(name)
+      ? mapgen::HasGeneratedMap(maps.cache, name)
+      : entry.path().extension() != ".part" && fetched::Whole(entry.path());
+    if (whole && fetched::Find(maps, name) == entry.path()) {
+      folders.emplace_back(entry.path(), "/maps/" + name);
+    }
+  }
+  if (!folders.empty() && DISK_MountDirectoriesNow(folders)) {
+    LogLine("mounted " + std::to_string(folders.size()) + " map(s) from " + moho::PathToUtf8(maps.cache));
+  }
+}
+
 bool moho::LIBRARY_HasMap(
   const std::string& folder
 )
@@ -3345,7 +3470,7 @@ std::expected<int, std::string> moho::LIBRARY_FetchMap(
     return std::unexpected("the map " + folder + " has no address on FAF's content server");
   }
   LogLine("the match's map " + folder + " isn't here; downloading " + url);
-  return StartMapInstall(url, folder);
+  return StartMapInstall(url, folder, true);
 }
 
 moho::LibraryJobState moho::LIBRARY_PollJob(

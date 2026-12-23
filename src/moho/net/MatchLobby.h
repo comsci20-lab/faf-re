@@ -8,6 +8,7 @@
 #include <memory>
 
 #include "Common.h"
+#include "platform/Net.h"
 #include "scfa/core/containers/String.h"
 #include "IMessageReceiver.h"
 #include "INetDatagramHandler.h"

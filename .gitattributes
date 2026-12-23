@@ -7,9 +7,15 @@ dependencies/patches/*.patch -text
 cmake/pgo/*.profdata binary
 tools/pgo/*.sh text eol=lf
 
+# The macOS app's scripts (cmake/ScfaMacosApp.cmake), run by macOS's bash wherever the checkout was made.
+tools/release/macos/*.sh text eol=lf
+
 # Stored call hashes (tests/replay_sets): binary, and the list keeps its LF.
 tests/replay_sets/*.sets binary
 tests/replay_sets/*.tsv text eol=lf
 
 # FAF Lua that scfa-re ships (tools/fa-lua/refresh.py): kept byte for byte as FAF has it (LF).
 data/fa-lua/** -text
+
+# A game host's first-boot script (docs/PROVISIONING.md), run by the machine's Linux shell.
+tools/provision/*.tmpl text eol=lf

@@ -159,6 +159,16 @@ namespace moho
    */
   void ExecuteConsoleCommandText(const char* commandText);
 
+  /// Added in our engine implementation: asked, on the main thread only, about a line whose first word is no command;
+  /// true when it took the line.
+  using UnknownCommandHandler = bool (*)(const fa::vector<fa::string>& tokens);
+
+  /// Added in our engine implementation: sets the handler (client code, at static initialisation).
+  void CON_SetUnknownCommandHandler(UnknownCommandHandler handler);
+
+  /// Added in our engine implementation: the handler set, or nullptr.
+  [[nodiscard]] UnknownCommandHandler CON_GetUnknownCommandHandler();
+
   /**
    * Public console-execution entry point; forwards to command tokenizer/dispatcher.
    */

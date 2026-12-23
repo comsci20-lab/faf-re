@@ -137,7 +137,13 @@ namespace
       function import(path)
           if path == '/scfa/modules/lua/ui/launcher/lang.lua' then return launcherLang end
           if string.find(path, 'gamecards.lua', 1, true) then
-              return { WhyNotJoinable = function(g) if g.full then return 'Full' end end }
+              return {
+                  WhyNotJoinable = function(g) if g.started then return 'Started' end end,
+                  JoinAsObserver = function(g) return g.full end,
+              }
+          end
+          if string.find(path, 'joinobserve.lua', 1, true) then
+              return { Request = function(uid) observing = uid end }
           end
           return { Low = function() return false end, Message = function(_, title) said = title end }
       end
@@ -165,15 +171,18 @@ namespace
       assert(not menu:PlayCoopAlone('coop_mission') and said == 'In a lobby')
       said = nil
       assert(not menu:RestartOn('coop', 'join') and said == 'In a lobby')
-      -- A full game neither switches nor returns.
-      menu:JoinGame({ uid = '3', full = true })
+      -- A started game neither switches nor returns.
+      menu:JoinGame({ uid = '3', started = true })
       assert(switched == 0 and returned == 0)
       -- A listed FAF game (through the list's Join, password and all) and a game on our servers both ask to switch.
       menu.online.selected = FindListedGame('2', false)
       assert(menu.online.selected.password)
       menu:JoinSelected()
       menu:JoinGame(FindListedGame('2', true))
-      assert(switched == 2 and returned == 0)
+      assert(switched == 2 and returned == 0 and not observing)
+      -- A full lobby uses the observer path and still asks to switch.
+      menu:JoinGame({ uid = '2', full = true })
+      assert(switched == 3 and returned == 0 and observing == '2')
       -- The player's own game returns to the room.
       menu:JoinGame({ uid = '1' })
       assert(returned == 1)

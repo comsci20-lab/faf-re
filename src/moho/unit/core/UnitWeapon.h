@@ -401,6 +401,7 @@ namespace moho
     std::int32_t mBone;
     CFireWeaponTask* mFireWeaponTask;
     std::uint8_t mCanFire;
+    std::uint8_t mWeaponBusy; // FAF: per-weapon fire lock (`UnitWeapon:SetWeaponBusy`, FA-Binary-Patches#179)
     EntityCategorySet mCat2;
     fa::vector<EntityCategorySet> mTargetPriorities;
     fa::vector<SBlackListInfo> mBlacklist;
@@ -441,6 +442,14 @@ namespace moho
    * Updates enabled state and unstages the fire task thread when re-enabled.
    */
   int cfunc_UnitWeaponSetEnabledL(LuaPlus::LuaState* state);
+
+  /**
+   * FAF addition (FA-Binary-Patches#179): `UnitWeapon:SetWeaponBusy(busy)` sets the
+   * per-weapon fire lock that `UnitWeapon::CanFire` checks instead of the unit busy state.
+   */
+  int cfunc_UnitWeaponSetWeaponBusy(lua_State* luaContext);
+  int cfunc_UnitWeaponSetWeaponBusyL(LuaPlus::LuaState* state);
+  CScrLuaInitForm* func_UnitWeaponSetWeaponBusy_LuaFuncDef();
 
   /**
    * Publishes `UnitWeapon:SetTargetEntity(entity)` Lua binder definition.

@@ -232,7 +232,15 @@ def live_client_desync(recorded, beat, sim, theirs):
     return theirs != sim and len(recorded.get(beat, {}).get(sim, [])) > 0
 
 
-MISMATCH_RE = re.compile(r"Checksum for beat (\d+) mismatched: ([0-9a-f]{32}) \(sim\) != ([0-9a-f]{32}) \((.*)\)\.")
+# A recorded checksum that differs from the sim's: our engine's wording (src/moho/sim/SimChecksumMessage.h)
+# or the original game's, which the parity runner's reference exe and older logs still write.
+MISMATCH_RE = re.compile(r"(?:Beat (\d+) checksum does not match|Checksum for beat (\d+) mismatched): "
+                         r"(?P<sim>[0-9a-f]{32}) \(sim\) != (?P<theirs>[0-9a-f]{32}) \((?P<client>.*)\)\.")
+
+
+def mismatch_fields(m):
+    """(beat, sim md5, recorded md5, client) of a MISMATCH_RE match, whichever wording it was."""
+    return int(m.group(1) or m.group(2)), m.group("sim"), m.group("theirs"), m.group("client")
 
 # headless_x64.exe's output (src/headless/ReplayRunner.cpp, HeadlessMain.cpp), every line
 # prefixed with "[<label>] ".

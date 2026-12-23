@@ -23,6 +23,7 @@
 #include <memory>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "GalTestSupport.h"
@@ -34,6 +35,7 @@
 #include "scfa/gal/effects/ShadowCascades.h"
 #include "scfa/gal/effects/ShaderCompiler.h"
 #include "scfa/gal/effects/SpirvReflect.h"
+#include "moho/render/StrategicIconClassifyShader.h"
 
 using namespace scfa::gal::effects;
 
@@ -552,6 +554,36 @@ TEST(
   EXPECT_TRUE(spirv.succeeded) << spirv.messages;
   EXPECT_TRUE(IsSpirv(spirv.code));
   EXPECT_FALSE(compiler.CompileRaw(compute, "Main", L"cs_9_9", {}).succeeded);
+}
+
+// Added in our engine implementation (ren_GpuIconClassify): the strategic icons' compaction runs as one group of 1024
+// threads, which a phone's GPU may refuse (a Mali-G77 runs 512, Vulkan promises 128). The renderer then builds it in a
+// group of kIconCompactFewerThreads, which compiles for both targets and gives that group.
+TEST(
+  GalShaderCompiler,
+  TheIconCompactionCompilesInAGroupOfFewerThreads
+)
+{
+  if (Compiler() == nullptr) {
+    GTEST_SKIP() << Unavailable();
+  }
+  const ShaderCompiler& compiler = *Compiler();
+  const std::string fewer = moho::StrategicIconClassifySourceCompacting(moho::kIconCompactFewerThreads);
+  for (const auto& [source, threads] :
+       {std::pair<std::string, std::uint32_t>{moho::kStrategicIconClassifyShaderSource, moho::kIconCompactThreads},
+        std::pair<std::string, std::uint32_t>{fewer, moho::kIconCompactFewerThreads}}) {
+    SCOPED_TRACE(threads);
+    const CompiledShader dxil = compiler.CompileRaw(source, "CompactIconsCS", L"cs_6_0", {});
+    EXPECT_TRUE(dxil.succeeded) << dxil.messages;
+    const CompiledShader spirv = compiler.CompileRaw(source, "CompactIconsCS", L"cs_6_0", {L"-spirv"});
+    ASSERT_TRUE(spirv.succeeded) << spirv.messages;
+    std::uint32_t size[3]{};
+    ASSERT_TRUE(ReflectSpirvComputeGroupSize(spirv.code, size));
+    EXPECT_EQ(size[0], threads);
+    EXPECT_EQ(size[1], 1U);
+    EXPECT_EQ(size[2], 1U);
+  }
+  EXPECT_LE(moho::kIconCompactFewerThreads, 128U) << "beyond what Vulkan promises";
 }
 
 TEST(

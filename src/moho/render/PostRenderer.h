@@ -17,6 +17,7 @@ namespace moho
   extern int ren_Grade;
   extern float ren_GradeVibrance;
   extern float ren_GradeContrast;
+  extern float ren_GradeColour;
 
   /**
    * Added in our engine implementation (`ren_Sharpen`, `ren_Grade`): contrast-adaptive sharpening and a

@@ -81,7 +81,7 @@ function Notifier:Toast(notice)
     if not root then
         return
     end
-    local toast = Theme.Panel(root, 'f20b161e', C.lineStrong)
+    local toast = Theme.Panel(root, C.panel, C.lineStrong, 'pop')
     Theme.Brackets(toast, C.accent)
     toast.Depth:Set(function() return root.Depth() + 300 end)
     LayoutHelpers.SetDimensions(toast, 360, 74)

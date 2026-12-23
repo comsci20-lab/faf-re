@@ -48,7 +48,8 @@ function Open(preview)
     local bp = __blueprints[preview.unit]
     local plan = bp and Shared.Plan(preview, bp) or {}
 
-    panel = Theme.Panel(root, 'f00a141c', C.line)
+    Theme.UseGameSkin()
+    panel = Theme.Panel(root, C.panel, C.line, 'pop')
     Theme.Brackets(panel, C.accent)
     panel.Depth:Set(function() return root.Depth() + 500 end)
     -- On the left under the game's economy and menu bars: the scene stays in sight on the right.
@@ -130,10 +131,17 @@ function Open(preview)
                 table.insert(lines, item.label .. ' ' .. (item.shown and 'shown' or ('not shown: ' .. tostring(item.why))))
             end
             LOG('UNIT PREVIEW TEST: ' .. table.concat(lines, '; '))
-            -- /launchergamemenutest: the game's menu (Esc's tab) in the launcher's look, its Options as the
-            -- launcher's options page, the Key bindings tab, closed again.
+            -- /launchergamemenutest: the game's menu (Esc's tab) in the launcher's look, its Options (the game's own
+            -- dialog with the remastered look off, ours with it on or on a phone), the Key bindings tab, closed again.
             if GetCommandLineArg('/launchergamemenutest', 0) then
                 local GameMenu = import('/scfa/modules/lua/ui/game/gamemenu.lua')
+                local FafOptions = import('/lua/ui/dialogs/options.lua')
+                local fafCreate = FafOptions.CreateDialog
+                local fafOpened = false
+                FafOptions.CreateDialog = function(...)
+                    fafOpened = true
+                    return fafCreate(unpack(arg))
+                end
                 import('/lua/ui/game/tabs.lua').ToggleTab('main')
                 WaitSeconds(1.5)
                 local menu = GameMenu.Current()
@@ -143,19 +151,44 @@ function Open(preview)
                 end
                 LOG('GAME MENU TEST: menu ' .. (menu and 'open' or 'not open') .. ': ' .. table.concat(labels, ', '))
                 WaitSeconds(2)
+                -- /launchergamemenuaction <action>: that entry instead of Options (KeyBindings)
+                local press = GetCommandLineArg('/launchergamemenuaction', 1)
+                press = press and press[1] or 'Options'
+                -- KeyOverOptions: Options, then the key-bindings hotkey twice over it
+                local overOptions = press == 'KeyOverOptions'
+                if overOptions then
+                    press = 'Options'
+                end
+                if press == 'KeyHotkey' then -- the key-bindings hotkey (FAF's keyactions.lua), with the menu closed
+                    menu:Close()
+                    import('/lua/ui/dialogs/keybindings.lua').CreateUI()
+                end
                 for _, button in (menu and menu.buttons or {}) do
-                    if button.action == 'Options' then
+                    if button.action == press then
                         button.onClick(button)
                     end
                 end
                 WaitSeconds(2)
+                if overOptions then
+                    local Keys = import('/lua/ui/dialogs/keybindings.lua')
+                    for pass = 1, 2 do
+                        Keys.CreateUI()
+                        WaitSeconds(1.5)
+                        local over = GameMenu.CurrentOptions()
+                        LOG('GAME MENU TEST: hotkey over options ' .. pass .. ': ' ..
+                            (over and ('open, tab ' .. tostring(over.view and over.view.tab)) or 'closed'))
+                    end
+                end
                 local dialog = GameMenu.CurrentOptions()
                 local view = dialog and dialog.view
+                LOG('GAME MENU TEST: options window ' .. (dialog and 'ours' or (fafOpened and "the game's own" or 'none')) ..
+                    ', remastered look ' .. tostring(import('/scfa/modules/lua/ui/remaster/remaster.lua').Enabled()) ..
+                    ', launcher look ' .. import('/scfa/modules/lua/ui/launcher/look.lua').Name())
                 LOG('GAME MENU TEST: options ' .. (dialog and 'open' or 'not open') .. ', menu closed ' ..
                     tostring(GameMenu.Current() == false) .. ', tab ' .. tostring(view and view.tab) .. ', rows ' ..
                     tostring(view and view.Shown and view:Shown()))
                 WaitSeconds(2)
-                if view then
+                if view and view.Refresh then -- the launcher's page (the remastered window has no Key bindings tab)
                     view.tab = 'keys'
                     view.top = 1
                     view:Refresh()
@@ -167,6 +200,10 @@ function Open(preview)
                 if dialog then
                     dialog:Close()
                 end
+                if fafOpened then
+                    FafOptions.OnNISBegin() -- its Cancel
+                end
+                FafOptions.CreateDialog = fafCreate
                 WaitSeconds(1)
                 LOG('GAME MENU TEST: closed, options ' .. tostring(GameMenu.CurrentOptions() == false))
             end

@@ -344,14 +344,15 @@ namespace moho::griff::undo
   }
 
   /// What a record of the undo's holds (the game's Record): a gesture's orders, which its undo takes back by FAF's
-  /// clicks once the sim took them; or what a gesture of Griff's own threw away that ordered nothing, which its undo
-  /// puts back at the tap: the draft the cross or two fingers' tap dropped, the units of a control group a rest stored
-  /// over.
+  /// clicks once the sim took them; or what a gesture of Griff's own changed that gave no order, which its undo puts
+  /// back at the tap: the draft the cross or two fingers' tap dropped, the units of a control group a rest stored over,
+  /// the target of an order whose waypoint a finger dragged.
   enum class Kept
   {
     kOrders,
     kDraft,
     kGroup,
+    kWaypoint,
   };
 
   /// Whether the undo's button offers to bring back a draft that the cross or two fingers' tap dropped, a record of
@@ -419,6 +420,44 @@ namespace moho::griff::undo
     std::sort(after.begin(), after.end());
     return kept == Kept::kGroup && recordGroup == group && before != after ? StoreOutcome::kEnd : StoreOutcome::kKeep;
   }
+
+  /// What an order is aimed at (the game's UserTarget): an entity by its id, or a place on the ground.
+  struct Aim
+  {
+    int entity = kNoTarget;
+    /// The entity it was on lives no more.
+    bool gone = false;
+    float x = 0;
+    float z = 0;
+
+    [[nodiscard]] bool operator==(const Aim&) const = default;
+  };
+
+  /// Whether the undo's button offers to aim an order again at what it was on `before` a finger dragged its waypoint, a
+  /// record of Griff's own that orders nothing: where the drag aimed it elsewhere and that can be aimed at still.
+  [[nodiscard]] inline bool DragSavesWork(
+    const Aim& before,
+    const Aim& now
+  )
+  {
+    return !before.gone && !(before == now);
+  }
+
+  /// Whether order `command` aimed again, by a drag that is no record itself, ends the undo's record, which holds
+  /// `kept`: where that is a drag of the same order's waypoint, `recordCommand`, whose undo would go back past this
+  /// one.
+  [[nodiscard]] constexpr bool AimingEndsRecord(
+    const Kept kept,
+    const int recordCommand,
+    const int command
+  )
+  {
+    return kept == Kept::kWaypoint && recordCommand == command;
+  }
+
+  /// What Griff does as FAF's own drag of a waypoint, a mouse's or a finger's, aimed order `command` again, on the
+  /// game's thread.
+  inline void (*gAimed)(int command) = nullptr;
 
   /// Whether an order is the script FAF's attack-move button gives (commandmode.lua's OnScriptIssued then asks the
   /// sim's AttackMove callback for an AggressiveMove at its place).
@@ -513,59 +552,19 @@ namespace moho::griff::undo
     });
   }
 
-  /// What decides where an aimed click lands, the undo's, which goes a frame after FAF's cursor went to its place (the
-  /// aim), once FAF's cursor is found right there (the game's CursorAt): FAF's hover at the aim, which CursorAt
-  /// checked (a removal: the command its release takes out; a click on a unit: that unit, which may walk on, as may a
-  /// waypoint on it); the cell of a building under the press, which this frame's pixel was checked to land in
-  /// (moho::griff::draft::ClickPixel); or the ground under the press, where CursorAt checked at the aim what FAF's
-  /// cursor picks (for a move, no waypoint whose move FAF's move mode would restart as a patrol).
-  enum class Landing
-  {
-    kHover,
-    kBuilding,
-    kGround,
-  };
-
-  [[nodiscard]] inline Landing LandingOf(
-    const bool removal,
-    const bool onUnit,
-    const bool builds
-  )
-  {
-    if (removal || onUnit) {
-      return Landing::kHover;
-    }
-    return builds ? Landing::kBuilding : Landing::kGround;
-  }
-
-  /// Where an aimed click goes: at the aim, where FAF's cursor is; at this frame's pixel of its place; or nowhere yet,
-  /// as the cursor goes to its place again, which the camera has moved off the aim (within the step's frames).
-  enum class Aim
-  {
-    kAtAim,
-    kHere,
-    kAgain,
-  };
-
-  /// The pixel of an aimed click (Aim), by what decides where it lands (Landing), from the aim and this frame's pixel
-  /// of its place: a hover at the aim, which FAF's press picks there, also where what it picked walked on since.
-  [[nodiscard]] inline Aim AimedClick(
-    const Landing landing,
+  /// Whether an aimed click, the undo's, goes at the aim, where FAF's cursor went a frame ago and was found right (the
+  /// game's CursorAt). What it `hovers` there (a removal's command, the unit a click targets) FAF's press picks at the
+  /// aim, also where that walked on since. A click on the ground goes there only while this frame shows its place
+  /// (`x`, `y`) at the aim still; else the cursor goes to the place again (within the step's frames).
+  [[nodiscard]] inline bool ClicksAtAim(
+    const bool hovers,
     const int aimX,
     const int aimY,
     const int x,
     const int y
   )
   {
-    switch (landing) {
-    case Landing::kHover:
-      return Aim::kAtAim;
-    case Landing::kBuilding:
-      return Aim::kHere;
-    case Landing::kGround:
-      break;
-    }
-    return x == aimX && y == aimY ? Aim::kAtAim : Aim::kAgain;
+    return hovers || (x == aimX && y == aimY);
   }
 
   namespace detail

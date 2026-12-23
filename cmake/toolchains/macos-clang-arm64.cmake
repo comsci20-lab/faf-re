@@ -28,13 +28,28 @@ set(SCFA_MACOS_PINNED_CLANG_VERSION "17.0.0")
 option(SCFA_MACOS_ALLOW_UNPINNED_TOOLCHAIN "Accept an Apple clang release other than the pinned one" OFF)
 list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES SCFA_MACOS_ALLOW_UNPINNED_TOOLCHAIN)
 
-execute_process(COMMAND xcrun --find clang OUTPUT_VARIABLE _scfa_clang OUTPUT_STRIP_TRAILING_WHITESPACE)
-execute_process(COMMAND xcrun --find clang++ OUTPUT_VARIABLE _scfa_clangxx OUTPUT_STRIP_TRAILING_WHITESPACE)
+# SDKROOT is left out of these queries: one left in the environment by another tool can name another Xcode's SDK.
+set(_scfa_xcrun "${CMAKE_COMMAND}" -E env --unset=SDKROOT xcrun)
+execute_process(COMMAND ${_scfa_xcrun} --find clang OUTPUT_VARIABLE _scfa_clang OUTPUT_STRIP_TRAILING_WHITESPACE)
+execute_process(COMMAND ${_scfa_xcrun} --find clang++ OUTPUT_VARIABLE _scfa_clangxx OUTPUT_STRIP_TRAILING_WHITESPACE)
 if(NOT _scfa_clangxx)
   message(FATAL_ERROR "xcrun found no clang++: install Xcode or the Command Line Tools (xcode-select --install)")
 endif()
 set(CMAKE_C_COMPILER "${_scfa_clang}")
 set(CMAKE_CXX_COMPILER "${_scfa_clangxx}")
+
+# The SDK of the same Xcode or Command Line Tools as the compiler and its linker. A newer SDK beside an older linker
+# fails the link ("tapi error: malformed file ... unknown architecture arm64e"), as after a macOS update brings newer
+# Command Line Tools. The name without a version (MacOSX.sdk) stays valid when that Xcode updates. -D
+# CMAKE_OSX_SYSROOT=<path> names another.
+if(NOT CMAKE_OSX_SYSROOT)
+  execute_process(COMMAND ${_scfa_xcrun} --show-sdk-path OUTPUT_VARIABLE _scfa_sdk OUTPUT_STRIP_TRAILING_WHITESPACE)
+  if(NOT IS_DIRECTORY "${_scfa_sdk}")
+    message(FATAL_ERROR "xcrun names no macOS SDK beside ${_scfa_clangxx}: reinstall that Xcode or the Command Line "
+                        "Tools, or name one with -DCMAKE_OSX_SYSROOT=<path>")
+  endif()
+  set(CMAKE_OSX_SYSROOT "${_scfa_sdk}" CACHE PATH "The macOS SDK, from the compiler's Xcode or Command Line Tools")
+endif()
 
 execute_process(COMMAND "${_scfa_clangxx}" --version OUTPUT_VARIABLE _scfa_clang_banner OUTPUT_STRIP_TRAILING_WHITESPACE)
 string(REGEX MATCH "Apple clang version ([0-9]+\\.[0-9]+\\.[0-9]+)" _scfa_clang_match "${_scfa_clang_banner}")

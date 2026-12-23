@@ -3,8 +3,7 @@
 -- player's own review (a score of 1 to 5 and a text) written, changed or taken off (FafLibrary_SaveReview and
 -- FafLibrary_DeleteReview, on the latest version, as the FAF client writes them).
 
-local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
-local Group = import('/lua/maui/group.lua').Group
+local UI = import('/scfa/modules/lua/ui/core/ui.lua')
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
 local T = Lang.T
@@ -59,73 +58,62 @@ function Open(launcher, subject)
         current.cover:Destroy()
         current = false
     end
-    local cover = Widgets.Modal(launcher.root, 900, Widgets.DialogHeight(680))
-    local panel = cover.panel
-    local view = { launcher = launcher, subject = subject, cover = cover, jobs = {}, score = 0 }
+    local view = { launcher = launcher, subject = subject, jobs = {}, score = 0 }
     current = view
-    cover.Close = function() view:Close() end
 
+    -- The dialog as a table (ui.lua): the title and summary at the top, your review along the bottom (the score, the
+    -- text, Save and Delete, the status under them), the reviews in between.
     local x = 26
-    local title = Theme.Title(panel, T('Reviews: %s', tostring(subject.name or subject.id)), 18, C.text)
-    LayoutHelpers.AtLeftTopIn(title, panel, x + (subject.icon and 36 or 0), 22)
-    if subject.icon then
-        local icon = Widgets.Thumbnail(panel, 28, function() return panel.Left() + Scale(x) end,
-            function() return panel.Top() + Scale(19) end)
-        icon:ShowPath(subject.icon)
-    end
-    view.summary = Theme.Text(panel, '', 13, C.muted)
-    view.summary.Left:Set(title.Left)
-    view.summary.Top:Set(function() return title.Bottom() + Scale(8) end)
-    local close = Theme.Button(panel, '', function() view:Close() end, 'ghost', { icon = 'close', width = 40 })
-    LayoutHelpers.AtRightTopIn(close, panel, 16, 16)
-
-    -- Your review along the bottom: the score, the text, Save and Delete.
-    view.status = Theme.Cell(panel, 12, C.subtle)
-    view.status.Left:Set(title.Left)
-    view.status.Right:Set(function() return panel.Right() - Scale(x) end)
-    view.status.Bottom:Set(function() return panel.Bottom() - Scale(16) end)
-    view.text = Theme.TextField(panel, 560, T('What you think of it (optional)'), 'edit', 2000)
-    view.text.Left:Set(title.Left)
-    -- Placed by its top: the field keeps its own height (Theme.TextField).
-    view.text.Top:Set(function() return view.status.Top() - Scale(10 + 34) end)
-    view.save = Theme.Button(panel, T('Save review'), function() view:Save() end, 'primary', { icon = 'check', width = 150 })
-    view.save.Left:Set(function() return view.text.Right() + Scale(10) end)
-    view.save.Top:Set(view.text.Top)
-    view.delete = Theme.Button(panel, T('Delete'), function() view:Delete() end, 'secondary', { icon = 'trash', width = 120 })
-    view.delete.Left:Set(function() return view.save.Right() + Scale(10) end)
-    view.delete.Top:Set(view.text.Top)
-    view.scores = {}
-    local before = nil
-    local yours = Theme.Text(panel, Theme.Upper(T('Your review')), 10, C.accent, true)
-    yours.Left:Set(title.Left)
+    local children = {
+        { 'title', id = 'title', text = T('Reviews: %s', tostring(subject.name or subject.id)), size = 18, color = C.text,
+            at = { left = x + (subject.icon and 36 or 0), top = 22 } },
+        { 'custom', make = function(panel)
+            if subject.icon then
+                local icon = Widgets.Thumbnail(panel, 28, function() return panel.Left() + Scale(x) end,
+                    function() return panel.Top() + Scale(19) end)
+                icon:ShowPath(subject.icon)
+            end
+        end },
+        { 'label', id = 'summary', text = '', style = 'muted', at = { alignLeft = 'title', below = { 'title', 8 } } },
+        { 'button', label = '', kind = 'ghost', icon = 'close', width = 40, at = { right = 16, top = 16 },
+            onClick = function() view:Close() end },
+        { 'text', id = 'status', size = 12, color = C.subtle, at = { alignLeft = 'title', right = x, bottom = 16 } },
+        -- placed by its top: the field keeps its own height (Theme.TextField)
+        { 'field', id = 'text', width = 560, hint = T('What you think of it (optional)'), icon = 'edit', maxChars = 2000,
+            at = { alignLeft = 'title', topAbove = { 'status', 10 + 34 } } },
+        { 'button', id = 'save', label = T('Save review'), kind = 'primary', icon = 'check', width = 150,
+            at = { rightOf = { 'text', 10 }, alignTop = 'text' }, onClick = function() view:Save() end },
+        { 'button', id = 'delete', label = T('Delete'), kind = 'secondary', icon = 'trash', width = 120,
+            at = { rightOf = { 'save', 10 }, alignTop = 'text' }, onClick = function() view:Delete() end },
+        { 'label', id = 'yours', text = Theme.Upper(T('Your review')), size = 10, color = C.accent, bold = true,
+            at = { alignLeft = 'title', centerYOn = 's1' } },
+    }
     for score = 1, 5 do
         local value = score
-        local choice = Theme.Choice(panel, N(value, '%d star', '%d stars'), 96, function()
-            view.score = value
-            view:Paint()
-        end)
-        choice.score = value
-        local after = before
-        choice.Left:Set(function() return after and (after.Right() + Scale(6)) or (yours.Right() + Scale(16)) end)
-        choice.Bottom:Set(function() return view.text.Top() - Scale(10) end)
-        table.insert(view.scores, choice)
-        before = choice
+        table.insert(children, { 'custom', id = 's' .. score, make = function(panel)
+            local choice = Theme.Choice(panel, N(value, '%d star', '%d stars'), 96, function()
+                view.score = value
+                view:Paint()
+            end)
+            choice.score = value
+            return choice
+        end, at = { rightOf = score == 1 and { 'yours', 16 } or { 's' .. (score - 1), 6 }, bottomAbove = { 'text', 10 } } })
     end
-    LayoutHelpers.AtVerticalCenterIn(yours, view.scores[1])
-    local line = Theme.Rect(panel, C.line)
-    line.Left:Set(function() return panel.Left() + Scale(x) end)
-    line.Right:Set(function() return panel.Right() - Scale(x) end)
-    line.Bottom:Set(function() return view.scores[1].Top() - Scale(14) end)
-    line.Height:Set(1)
-    line.Width:Set(function() return line.Right() - line.Left() end)
+    table.insert(children, { 'rule', id = 'line', at = { left = x, right = x, bottomAbove = { 's1', 14 } } })
+    table.insert(children, { 'document', id = 'document',
+        at = { alignLeft = 'title', right = 16, below = { 'summary', 16 }, bottomAbove = { 'line', 10 } } })
 
-    view.document = Widgets.TextView(panel)
-    view.document.Left:Set(title.Left)
-    view.document.Right:Set(function() return panel.Right() - Scale(16) end)
-    view.document.Top:Set(function() return view.summary.Bottom() + Scale(16) end)
-    view.document.Bottom:Set(function() return line.Top() - Scale(10) end)
-    view.document.Width:Set(function() return view.document.Right() - view.document.Left() end)
-    view.document.Height:Set(function() return view.document.Bottom() - view.document.Top() end)
+    local cover, dialog = UI.Dialog(launcher.root, { width = 900, height = Widgets.DialogHeight(680), children = children })
+    local nodes = dialog.nodes
+    view.cover = cover
+    cover.Close = function() view:Close() end
+    view.summary = nodes.summary
+    view.status = nodes.status
+    view.text = nodes.text
+    view.save = nodes.save
+    view.delete = nodes.delete
+    view.document = nodes.document
+    view.scores = { nodes.s1, nodes.s2, nodes.s3, nodes.s4, nodes.s5 }
 
     ----------------------------------------------------------------------------------------------------------------
 

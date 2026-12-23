@@ -16,8 +16,8 @@
 // An unexpected source (a FAF update that moved something this patch relies on) leaves the text untouched and says why
 // in `error`.
 //
-// Effect parameters the patched text declares: mesh.fx `shadowFilter`, `shadowFilter2`; terrain.fx `ShadowFilter`,
-// `ShadowFilter2` (both float4, set by ShadowFilter.cpp every frame):
+// Effect parameters the patched text declares: mesh.fx `shadowFilter`, `shadowFilter2`, `shadowFilter3`; terrain.fx
+// `ShadowFilter`, `ShadowFilter2`, `ShadowFilter3` (all float4, set by ShadowFilter.cpp every frame):
 //   filter.x   tap count; 0 selects the shipped lookup (the patched shader then behaves as the original one)
 //   filter.y   kernel radius in shadow texels (the smallest radius when the penumbra estimate is on); texels of the
 //   cascade tile that holds
@@ -27,6 +27,7 @@
 //   filter2.x  scale of the constant depth bias (the effect's own for meshes, 0.0003 for the ground), filter2.y scale
 //   of the receiver-plane
 //              (slope) bias, filter2.z how far (depth units) the terrain in the map is moved from the light as a caster
+//   filter3    the fade before the shadow distance: a shadow keeps 1 - saturate(dot(filter3, (u, v, depth, 1)))
 //
 // PatchTerrainEffect also repairs the terrain depth the shipped TerrainDepthPS writes (1/128 of the depth, see
 // docs/SHADOW_FILTERING.md), so the ground is a caster like a mesh: hills shade the ground.

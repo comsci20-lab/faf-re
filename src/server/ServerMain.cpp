@@ -18,6 +18,7 @@
 #if SCFA_PLATFORM_WINDOWS
 #include <io.h>
 #include <psapi.h>
+#include <shellapi.h>
 #else
 #include <unistd.h>
 #endif
@@ -119,6 +120,7 @@
 #include "remote/SyncRouting.h"
 #include "server/LinkSpeed.h"
 #include "server/SpeedWatch.h"
+#include "update/Utf8Path.h"
 
 namespace
 {
@@ -195,11 +197,42 @@ namespace
     return std::chrono::duration<double>(Clock::now() - start).count();
   }
 
+#if SCFA_PLATFORM_WINDOWS
+  /** The command line as UTF-8 text: the C runtime's `__argv` has it in the code page, which may lack a path's letters.
+   */
+  [[nodiscard]] const std::vector<std::string>& Utf8Args()
+  {
+    static const std::vector<std::string> sArgs = [] {
+      std::vector<std::string> args;
+      int count = 0;
+      LPWSTR* const list = ::CommandLineToArgvW(::GetCommandLineW(), &count);
+      if (list != nullptr) {
+        for (int i = 0; i < count; ++i) {
+          args.emplace_back(scfa::STR_WideToUtf8(list[i]).c_str());
+        }
+        ::LocalFree(list);
+      }
+      return args;
+    }();
+    return sArgs;
+  }
+#endif
+
+  /** An option's value as UTF-8 text (a path goes through moho::PathFromUtf8 before a file is opened). */
   [[nodiscard]] bool ReadOption(
     const char* const name,
     std::string& value
   )
   {
+#if SCFA_PLATFORM_WINDOWS
+    const std::vector<std::string>& utf8 = Utf8Args();
+    for (std::size_t i = 1; i + 1 < utf8.size(); ++i) {
+      if (scfa::STR_CompareNoCase(utf8[i].c_str(), name) == 0) {
+        value = utf8[i + 1];
+        return true;
+      }
+    }
+#endif
     fa::vector<fa::string> args;
     if (!moho::CFG_GetArgOption(name, 1, &args) || args.empty()) {
       return false;
@@ -383,7 +416,7 @@ namespace
     std::int32_t& seed
   )
   {
-    std::ifstream file(path, std::ios::binary);
+    std::ifstream file(moho::PathFromUtf8(path), std::ios::binary);
     if (!file) {
       return std::unexpected("unreadable: " + path);
     }
@@ -1288,7 +1321,7 @@ namespace
     // isn't always mounted under /maps/); else derived from a mounted scenario path.
     std::string text;
     if (!mapOptions.empty()) {
-      std::ifstream file(mapOptions, std::ios::binary);
+      std::ifstream file(moho::PathFromUtf8(mapOptions), std::ios::binary);
       text.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
     }
     LuaPlus::LuaObject mapTable(state);
@@ -1310,7 +1343,7 @@ namespace
       json += "null";
     }
     json += "}\n";
-    std::ofstream out(outPath, std::ios::binary | std::ios::trunc);
+    std::ofstream out(moho::PathFromUtf8(outPath), std::ios::binary | std::ios::trunc);
     out << json;
     if (!out) {
       std::println("--describe-settings: cannot write {}", outPath);
@@ -1325,7 +1358,7 @@ namespace
     const SMatchEnd& end
   )
   {
-    std::ofstream file(path, std::ios::trunc);
+    std::ofstream file(moho::PathFromUtf8(path), std::ios::trunc);
     file << "{\"name\": \"" << JsonText(end.title) << "\", \"map\": \"" << JsonText(end.map)
          << "\", \"ended\": " << (end.ended ? "true" : "false") << ", \"beats\": " << end.beats
          << ", \"lastBeat\": " << end.lastBeat << ", \"seconds\": " << static_cast<int>(end.seconds)
@@ -1475,7 +1508,7 @@ namespace
     std::vector<std::uint8_t> recoverReplay;
     if (recovering) {
       const std::string oldReplay = recoverDir + "/game.scfareplay";
-      if (std::ifstream in(oldReplay, std::ios::binary); in) {
+      if (std::ifstream in(moho::PathFromUtf8(oldReplay), std::ios::binary); in) {
         recoverReplay.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
       }
       if (recoverReplay.empty()) {
@@ -1508,7 +1541,11 @@ namespace
     const auto openDigests = [&end](const std::string& path) -> std::unique_ptr<std::FILE, int (*)(std::FILE*)> {
       std::unique_ptr<std::FILE, int (*)(std::FILE*)> file(nullptr, &std::fclose);
       if (!path.empty()) {
+#if SCFA_PLATFORM_WINDOWS
+        file.reset(::_wfopen(moho::PathFromUtf8(path).c_str(), L"w"));
+#else
         file.reset(std::fopen(path.c_str(), "w"));
+#endif
         if (!file) {
           end.error = "unwritable: " + path;
         }
@@ -1639,7 +1676,7 @@ namespace
       nft.unlistedTotalPps = ReadOption("--unlisted-total-pps", text)
         ? static_cast<std::uint32_t>(std::max(0, std::atoi(text.c_str())))
         : 2000u;
-      std::ofstream file(nftablesPath, std::ios::binary | std::ios::trunc);
+      std::ofstream file(moho::PathFromUtf8(nftablesPath), std::ios::binary | std::ios::trunc);
       file << scfa::server::MakeNftablesRuleset(nft);
       if (!file.good()) {
         end.error = "the nftables ruleset couldn't be written to " + nftablesPath;
@@ -1825,7 +1862,7 @@ namespace
       } else if (!ReadOption("--control-key", keyPath)) {
         controlError = "--control needs --control-key <file>: 64 hex digits";
       } else {
-        std::ifstream keyFile(keyPath);
+        std::ifstream keyFile(moho::PathFromUtf8(keyPath));
         std::stringstream keyText;
         keyText << keyFile.rdbuf();
         if (!keyFile || !scfa::server::ReadControlKey(keyText.str(), controlKey)) {
@@ -1859,7 +1896,7 @@ namespace
       } else if (!ReadOption("--rest-token-file", tokenPath)) {
         restError = "--rest needs --rest-token-file <file>: the admin token, at least 16 characters";
       } else {
-        std::ifstream tokenFile(tokenPath);
+        std::ifstream tokenFile(moho::PathFromUtf8(tokenPath));
         std::stringstream tokenText;
         tokenText << tokenFile.rdbuf();
         token = tokenText.str();
@@ -2756,6 +2793,8 @@ namespace
         WriteResult(resultPath, end);
         return kExitBadInput;
       }
+      // The tables by name, so a client whose game data differs reads the views' blueprints and meshes by them.
+      const std::vector<std::uint8_t> contentNames = scfa::remote::EncodeContentNames(contentTables);
       std::map<std::size_t, std::int32_t> viewPlayers;
       const auto& armies = sessionInfo->mLaunchInfo->mArmyLaunchInfo;
       // As each army decides it (CArmyImpl): fog unless the game option
@@ -2772,6 +2811,7 @@ namespace
           }
         }
         net->QueueView(client.uid, launchInfo);
+        net->QueueView(client.uid, contentNames);
         net->QueueView(
           client.uid, scfa::server::MakeGameInfo(mapSizeX, mapSizeZ, playerArmy, client.commandSource, fogOfWar)
         );
@@ -2867,14 +2907,16 @@ namespace
         Say("Can't host: %s", end.error.c_str());
         return kExitBadInput;
       }
-      for (const std::filesystem::path& candidate : scfa::server::AutosavesNewestFirst(recoverDir + "/autosave")) {
+      for (const std::filesystem::path& candidate :
+           scfa::server::AutosavesNewestFirst(moho::PathFromUtf8(recoverDir) / "autosave")) {
         std::shared_ptr<std::FILE> game;
         std::string why;
-        if (moho::SESSIONSAVE_OpenGame(candidate.string(), game, recoverKeyframe, why)) {
-          recoverSave = candidate.string();
+        const std::string candidateText = moho::PathToUtf8(candidate);
+        if (moho::SESSIONSAVE_OpenGame(candidateText, game, recoverKeyframe, why)) {
+          recoverSave = candidateText;
           break;
         }
-        Say("The autosave %s doesn't open: %s", candidate.string().c_str(), why.c_str());
+        Say("The autosave %s doesn't open: %s", candidateText.c_str(), why.c_str());
       }
       if (recoverSave.empty()) {
         end.error = "--recover: no autosave in " + recoverDir +
@@ -3169,7 +3211,7 @@ namespace
         [saveVote, voted, autosave, autosaving, autosaveDir](const bool ok, const std::string& pathOrWhy) {
         if (autosave) {
           if (ok) {
-            scfa::server::KeepNewestAutosaves(autosaveDir, scfa::server::kAutosavesKept);
+            scfa::server::KeepNewestAutosaves(moho::PathFromUtf8(autosaveDir), scfa::server::kAutosavesKept);
           } else {
             Say("The autosave failed: %s", pathOrWhy.c_str());
           }
@@ -3182,7 +3224,7 @@ namespace
           Say("The save failed: %s", pathOrWhy.c_str());
         }
         if (voted) {
-          saveVote->Saved(ok, ok ? std::filesystem::path(pathOrWhy).filename().string() : pathOrWhy);
+          saveVote->Saved(ok, ok ? moho::PathToUtf8(moho::PathFromUtf8(pathOrWhy).filename()) : pathOrWhy);
         }
       },
         &why
@@ -4340,7 +4382,7 @@ int main(
   std::string describePath;
   const bool describe = ReadOption("--describe-settings", describePath);
   if (describe && !ReadOption("--out", outDir)) {
-    outDir = std::filesystem::path(describePath).parent_path().string();
+    outDir = moho::PathToUtf8(moho::PathFromUtf8(describePath).parent_path());
     if (outDir.empty()) {
       outDir = ".";
     }
@@ -4351,26 +4393,15 @@ int main(
   }
   // Plan WP0.7: `--data <dir>`, the game data a deployment ships in one folder (fa/, faf/, vault/, as the server's
   // images and runs lay it out): without `/init`, its `faf/bin/init_replay.lua` is the init file. The engine reads
-  // the command line from `__argv` on every lookup (`CFG_GetArgOption`), so the option joins it before anything reads
-  // it.
+  // the switches set here as if they were on the command line, as UTF-8 text (CFG_SetLaunchArgs, issue #833).
   if (std::string dataDir; ReadOption("--data", dataDir) && !moho::CFG_GetArgOption("/init", 1, nullptr)) {
-    const std::filesystem::path init = std::filesystem::path(dataDir) / "faf" / "bin" / "init_replay.lua";
+    const std::filesystem::path init = moho::PathFromUtf8(dataDir) / "faf" / "bin" / "init_replay.lua";
     std::error_code initError;
     if (!std::filesystem::is_regular_file(init, initError)) {
-      std::println("--data {}: no {}", dataDir, init.string());
+      std::println("--data {}: no {}", dataDir, moho::PathToUtf8(init));
       return kExitBadInput;
     }
-    static std::vector<std::string> sDataArgs{"/init", init.string()};
-    static std::vector<char*> sArgv;
-    for (int i = 0; i < __argc; ++i) {
-      sArgv.push_back(__argv[i]);
-    }
-    for (std::string& arg : sDataArgs) {
-      sArgv.push_back(arg.data());
-    }
-    sArgv.push_back(nullptr);
-    __argv = sArgv.data();
-    __argc = static_cast<int>(sArgv.size()) - 1;
+    moho::CFG_SetLaunchArgs({"/init", moho::PathToUtf8(init)});
   }
   // Plan WP17.13: a server started on chosen CPUs (server-host pins each lobby's process before it starts, or
   // `--cpus`) keeps them. Without the lock FAF's init script moves the process onto its own CPU range through
@@ -4405,13 +4436,13 @@ int main(
   // `--full-effects` keeps them (an A/B, or a later WP9 step that needs them).
   moho::EFFECT_SetLifetimeOnly(!moho::CFG_GetArgOption("--full-effects", 0, nullptr));
   std::error_code directoryError;
-  std::filesystem::create_directories(outDir, directoryError);
+  std::filesystem::create_directories(moho::PathFromUtf8(outDir), directoryError);
 
   // Without `/log`, the engine's log goes next to the replay. A target here sees all of startup.
   static CLogWarningCounter warnings;
   std::string logOption;
   if (!ReadOption("/log", logOption)) {
-    static std::ofstream logFile(outDir + "/server.log", std::ios::out | std::ios::trunc);
+    static std::ofstream logFile(moho::PathFromUtf8(outDir) / "server.log", std::ios::out | std::ios::trunc);
     if (logFile) {
       static scfa::StreamLogTarget logTarget(logFile, 3U);
     }

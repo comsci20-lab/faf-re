@@ -67,10 +67,10 @@ end
 
 local function Card(view, parent, link)
     local low = Theme.Low()
-    local card = Theme.Panel(parent, 'ff0b1822', C.line)
+    local card = Theme.Panel(parent, C.panel, C.line)
     LayoutHelpers.SetHeight(card, CardHeight())
     card.link = link
-    local plate = Theme.Panel(card, 'ff08121a', C.line)
+    local plate = Theme.Panel(card, C.field, C.line)
     LayoutHelpers.SetDimensions(plate, low and 36 or 48, low and 36 or 48)
     LayoutHelpers.AtLeftIn(plate, card, low and 10 or 16)
     LayoutHelpers.AtVerticalCenterIn(plate, card)
@@ -107,11 +107,11 @@ local function Card(view, parent, link)
     Theme.HitArea(card, function(self, event)
         if event.Type == 'MouseEnter' then
             Theme.HoverSound()
-            card:SetColors('ff10222f', C.accent)
+            card:SetColors(C.hover, C.accent)
             card.open:SetIcon('external', C.accent)
             return true
         elseif event.Type == 'MouseExit' then
-            card:SetColors('ff0b1822', C.line)
+            card:SetColors(C.panel, C.line)
             card.open:SetIcon('external', C.subtle)
             return true
         elseif event.Type == 'ButtonPress' and event.Modifiers.Left then

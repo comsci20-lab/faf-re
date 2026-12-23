@@ -5,6 +5,7 @@
 #include <cstdint>
 
 #include "Common.h"
+#include "platform/Net.h"
 #include "scfa/core/containers/String.h"
 #include "legacy/containers/Set.h"
 #include "lua/LuaObject.h"

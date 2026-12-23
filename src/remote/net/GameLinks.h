@@ -174,6 +174,13 @@ namespace scfa::remote::net
      * know it ignores it.
      */
     EndingGame = 25,
+    /**
+     * Server to player, reliable, after `LaunchInfo` and before `GameInfo`, and again with them after a reconnect: the
+     * server's blueprint and mesh tables by name (remote/ContentCheck.h `EncodeContentNames`). A view frame names
+     * blueprints and meshes by their place in these tables, so a player whose game data differs reads them through
+     * the names. A game that doesn't know it ignores it and reads them through its own tables.
+     */
+    ContentNames = 26,
   };
 
   /** What became of a player's command. */

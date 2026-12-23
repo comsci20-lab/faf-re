@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "platform/Net.h"
 #include "scfa/core/time/Timer.h"
 #include "legacy/containers/Vector.h"
 #include "moho/lua/CScrLuaObjectFactory.h"

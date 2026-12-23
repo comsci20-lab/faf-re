@@ -1,0 +1,165 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Added in our engine implementation: which maps and mods the launcher puts into the app's cache on Android
+// (moho/app/FetchedFiles.h).
+
+#include <gtest/gtest.h>
+
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <vector>
+
+#include "moho/app/FetchedFiles.h"
+
+namespace
+{
+  class FetchedFiles : public ::testing::Test
+  {
+  protected:
+    void SetUp() override
+    {
+      mRoot = std::filesystem::path(::testing::TempDir()) / "scfa_fetched_files";
+      std::filesystem::remove_all(mRoot);
+      mFolders = {mRoot / "vault", mRoot / "cache"};
+      std::filesystem::create_directories(mFolders.own);
+      std::filesystem::create_directories(mFolders.cache);
+    }
+
+    void TearDown() override
+    {
+      std::error_code error;
+      std::filesystem::remove_all(mRoot, error);
+    }
+
+    [[nodiscard]] std::filesystem::path Place(
+      const std::vector<std::string>& files,
+      const bool forGame = true
+    ) const
+    {
+      return moho::fetched::Place(mFolders, files, forGame);
+    }
+
+    /** A map's archive of one version, unpacked; its folder. */
+    [[nodiscard]] std::filesystem::path Install(
+      const std::string& terrain,
+      const bool forGame
+    ) const
+    {
+      const auto folder = moho::fetched::Install(
+        {{"seton/", ""}, {"seton/seton_scenario.lua", "scenario"}, {"seton\\env\\seton.scmap", terrain}},
+        "seton",
+        mFolders,
+        forGame
+      );
+      EXPECT_TRUE(folder) << folder.error();
+      return folder.value_or(std::filesystem::path());
+    }
+
+    [[nodiscard]] static std::string Read(
+      const std::filesystem::path& file
+    )
+    {
+      std::ifstream in(file, std::ios::binary);
+      return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    }
+
+    std::filesystem::path mRoot;
+    moho::fetched::Folders mFolders;
+  };
+
+  TEST_F(
+    FetchedFiles,
+    OnlyWhatAGameNeedsGoesIntoTheCache
+  )
+  {
+    const std::vector<std::string> files{"mod_info.lua", "hook/lua/sim/unit.lua", ""};
+    EXPECT_EQ(Place(files), mFolders.cache);
+    EXPECT_EQ(Place(files, false), mFolders.own) << "the player chose it";
+  }
+
+  // FAF's init file mounts these for the maps and mods in the player's folders, and knows no other folder.
+  TEST_F(
+    FetchedFiles,
+    WhatTheInitFileMountsOnTheSideStaysWithThePlayer
+  )
+  {
+    EXPECT_EQ(Place({"mod_info.lua", "Sounds/Units.xwb"}), mFolders.own);
+    EXPECT_EQ(Place({"Mission_scenario.lua", "movies/intro.sfd"}), mFolders.own);
+    EXPECT_EQ(Place({"mod_info.lua", "custom-strategic-icons\\a.dds"}), mFolders.own);
+    EXPECT_EQ(Place({"mod_info.lua", "custom-strategic-icons.scd"}), mFolders.own);
+    EXPECT_EQ(Place({"mod_info.lua", "lua/sounds/list.lua", "sounds.lua"}), mFolders.cache);
+  }
+
+  TEST_F(
+    FetchedFiles,
+    AMapIsFoundInEitherFolderAndThePlayersFirst
+  )
+  {
+    std::filesystem::create_directories(mFolders.cache / "seton");
+    EXPECT_EQ(moho::fetched::Find(mFolders, "seton"), mFolders.cache / "seton");
+    std::filesystem::create_directories(mFolders.own / "seton");
+    EXPECT_EQ(moho::fetched::Find(mFolders, "seton"), mFolders.own / "seton");
+    EXPECT_EQ(moho::fetched::Find(mFolders, "nowhere"), mFolders.own / "nowhere");
+  }
+
+  TEST_F(
+    FetchedFiles,
+    WhatTheGameFetchedReplacesOnlyItsOwnOlderCopy
+  )
+  {
+    const std::filesystem::path theirs = Install("the player's", false);
+    EXPECT_EQ(theirs, mFolders.own / "seton");
+    EXPECT_FALSE(moho::fetched::Cached(mFolders, theirs));
+    (void)Install("older", true);
+    const std::filesystem::path cached = Install("newer", true);
+    EXPECT_EQ(cached, mFolders.cache / "seton");
+    EXPECT_TRUE(moho::fetched::Cached(mFolders, cached));
+    EXPECT_EQ(Read(cached / "env" / "seton.scmap"), "newer");
+    EXPECT_EQ(Read(theirs / "env" / "seton.scmap"), "the player's");
+    EXPECT_FALSE(std::filesystem::exists(mFolders.cache / "seton.part"));
+  }
+
+  // The player chose it now: a copy in the cache would only take room, and come back once theirs is removed.
+  TEST_F(
+    FetchedFiles,
+    WhatThePlayerGetsTakesTheCachedCopyAway
+  )
+  {
+    ASSERT_TRUE(std::filesystem::is_directory(Install("fetched", true)));
+    const std::filesystem::path theirs = Install("chosen", false);
+    EXPECT_EQ(Read(theirs / "env" / "seton.scmap"), "chosen");
+    EXPECT_FALSE(std::filesystem::exists(mFolders.cache / "seton"));
+  }
+
+  TEST_F(
+    FetchedFiles,
+    ACachedFolderIsWholeUntilAFileOfItGoes
+  )
+  {
+    const std::filesystem::path cached = Install("terrain", true);
+    EXPECT_TRUE(moho::fetched::Whole(cached));
+    std::filesystem::remove(cached / "env" / "seton.scmap");
+    EXPECT_FALSE(moho::fetched::Whole(cached)) << "its scenario is still there";
+    (void)Install("terrain", true);
+    std::filesystem::remove(cached / ".whole");
+    EXPECT_FALSE(moho::fetched::Whole(cached));
+    EXPECT_FALSE(moho::fetched::Whole(mFolders.cache / "nowhere"));
+  }
+
+  // Windows, Linux and macOS have one folder for both.
+  TEST_F(
+    FetchedFiles,
+    WithoutACacheAllIsThePlayers
+  )
+  {
+    mFolders.cache = mFolders.own;
+    EXPECT_EQ(Place({"mod_info.lua"}), mFolders.own);
+    EXPECT_EQ(moho::fetched::Find(mFolders, "Balance"), mFolders.own / "Balance");
+    const std::filesystem::path folder = Install("terrain", true);
+    EXPECT_FALSE(moho::fetched::Cached(mFolders, folder));
+    EXPECT_TRUE(std::filesystem::exists(folder / "seton_scenario.lua"));
+    EXPECT_FALSE(std::filesystem::exists(folder / ".whole")) << "FAF's client reads this folder too";
+  }
+} // namespace

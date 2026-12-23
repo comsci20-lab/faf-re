@@ -8,7 +8,6 @@
 // budget - and as allocation does through luaC_checkGC.
 
 #include <utility>
-#include <cstdint>
 #include <memory>
 #include <string>
 #include <gtest/gtest.h>
@@ -407,6 +406,56 @@ namespace
     EXPECT_TRUE(Bool("local ok, v = coroutine.resume(co) return ok and v == 100 and coroutine.status(co) == 'dead'"));
   }
 
+  // lua_replace moves a table while the sweep is under way and has already passed it (the lobby's peer styles move
+  // its GUI table so on every slot refresh). The table must end the cycle white, so the next cycle scans what it holds.
+  TEST_F(
+    LuaIncrementalGc,
+    ReplaceDuringSweepKeepsTheTableScanned
+  )
+  {
+    Run(R"(
+      for i = 1, 2000 do local t = {i} end
+      child = {v = 'kept'}
+      seen = setmetatable({}, {__mode = 'v'})
+      seen[1] = child
+      gui = {child = child}
+      child = nil)");
+    const auto pushGui = [this] {
+      lua_pushstring(L(), "gui");
+      lua_gettable(L(), LUA_GLOBALSINDEX);
+    };
+    pushGui();
+    const auto* const gui = static_cast<const Table*>(lua_topointer(L(), -1));
+    lua_pop(L(), 1);
+    ASSERT_NE(gui, nullptr);
+
+    const moho::lua_incremental::SState* const collector = moho::lua_incremental::Find(G());
+    ASSERT_NE(collector, nullptr);
+    (void)FinishCycle(1 << 20); // from a pause, so the cycle below marks the table first
+    bool done = scfa_lua51_gc_slice(L(), 1, true);
+    bool marked = false;
+    bool replaced = false;
+    while (!done && !replaced) {
+      const bool white = (gui->marked & moho::lua_incremental::kWhiteBits) != 0;
+      marked = marked || (collector->state == moho::lua_incremental::EState::SweepObjects && !white);
+      if (marked && white && collector->state == moho::lua_incremental::EState::SweepObjects) {
+        pushGui();
+        lua_pushvalue(L(), -1);
+        lua_replace(L(), -2);
+        lua_pop(L(), 1);
+        replaced = true;
+      } else {
+        done = scfa_lua51_gc_slice(L(), 1, false);
+      }
+    }
+    ASSERT_TRUE(replaced) << "the sweep never passed the marked table";
+    while (!scfa_lua51_gc_slice(L(), 1, false)) {}
+    EXPECT_NE(gui->marked & moho::lua_incremental::kWhiteBits, 0) << "left gray into the next cycle";
+
+    (void)FinishCycle(1 << 20);
+    EXPECT_TRUE(Bool("return seen[1] ~= nil and gui.child.v == 'kept'"));
+  }
+
   // A C++ root held across incremental cycles stays alive.
   TEST_F(
     LuaIncrementalGc,
@@ -447,7 +496,7 @@ namespace
   }
 
   // lua_FastTableLength on the incremental collector: churn keeps a cycle under way, so the collection checks inside
-  // table.insert take steps; lengths, contents and the heap must match the original path step for step.
+  // table.insert take steps; lengths and contents must match the original path.
   TEST_F(
     LuaIncrementalGc,
     InsertFastLengthSameWithStepsAtTheChecks
@@ -473,13 +522,9 @@ namespace
         LuaState::LIB_BASE, std::to_underlying(moho::lua_incremental::ELuaVmRole::FrontendUi)
       );
       const LuaObject result = Run(script);
-      std::string text = result.IsString() ? result.GetString() : "?";
-#if INTPTR_MAX != INT32_MAX
-      // Exact heap counters only where Lua objects sit at the same arena offsets in every state: with the real
-      // addresses of 32-bit builds two fresh states can step differently whatever the switch.
-      text += "|" + std::to_string(G()->nblocks) + "|" + std::to_string(G()->GCthreshold);
-#endif
-      return text;
+      // Contents only: the heap size and threshold of a fresh state depend on what ran before it in the process, so
+      // two runs with the switch off can differ as much as an off and an on run.
+      return std::string(result.IsString() ? result.GetString() : "?");
     };
     // One pair only: later fresh incremental states in the same test start a few bytes apart whatever the switch.
     const bool saved = moho::lua_FastTableLength;

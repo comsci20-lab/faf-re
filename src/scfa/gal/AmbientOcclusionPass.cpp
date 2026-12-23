@@ -3,11 +3,13 @@
 #include "scfa/gal/AmbientOcclusionPass.h"
 
 #include <algorithm>
+#include <optional>
 #include <string>
 
 #include "scfa/core/utils/Logging.h"
 #include "scfa/gal/Device.hpp"
 #include "scfa/gal/OutputContext.hpp"
+#include "scfa/gal/RenderProfiler.h"
 #include "scfa/gal/RenderTargetContext.hpp"
 #include "scfa/gal/DepthStencilTargetContext.hpp"
 
@@ -137,6 +139,7 @@ namespace scfa::gal
       }
       return false;
     };
+    mResultReady = false;
     if (params.level <= 0 || params.rectWidth < 1.0f || params.rectHeight < 1.0f || mFailed) {
       return false;
     }
@@ -200,7 +203,11 @@ namespace scfa::gal
     const bool smooth = constants.shape[2] > 0.0f;
     constants.blur[0] = 0.0f;
     constants.blur[1] = 0.0f;
-    draw(mCompute.get(), mTargetA, aoViewport, nullptr);
+    {
+      const RenderProfileScope scope("AoSearch");
+      draw(mCompute.get(), mTargetA, aoViewport, nullptr);
+    }
+    std::optional<RenderProfileScope> blurScope(std::in_place, "AoBlur");
     constants.blur[0] = 1.0f;
     constants.blur[1] = 0.0f;
     draw(mBlur.get(), mTargetB, aoViewport, mTargetA.get());
@@ -212,15 +219,25 @@ namespace scfa::gal
       constants.blur[1] = 0.0f;
       draw(mWide.get(), mTargetB, aoViewport, mTargetA.get());
     }
+    blurScope.reset();
+    const RenderProfileScope lastScope("AoLast");
     constants.blur[0] = 0.0f;
     constants.blur[1] = 1.0f;
     constants.blur[3] = smooth ? 1.0f : 0.0f;
-    draw(
-      mComposite.get(),
-      back,
-      MakeViewport(params.rectX, params.rectY, params.rectWidth, params.rectHeight),
-      mTargetB.get()
-    );
+    if (params.leaveResult) {
+      // Added in our engine implementation: the vertical blur back into A, for the caller to apply.
+      draw(mBlur.get(), mTargetA, aoViewport, mTargetB.get());
+      mResultReady = true;
+      mResultScale = constants.size[0];
+      mResultIntensity = constants.quality[1];
+    } else {
+      draw(
+        mComposite.get(),
+        back,
+        MakeViewport(params.rectX, params.rectY, params.rectWidth, params.rectHeight),
+        mTargetB.get()
+      );
+    }
 
     device.ClearTarget(&saved);
     device.SetViewport(&savedViewport);

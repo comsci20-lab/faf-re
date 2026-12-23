@@ -52,6 +52,17 @@ namespace scfa::update
   [[nodiscard]] std::filesystem::path GameDataFolder();
 
   /**
+   * Where the game keeps what it can get again: replays and other versions' game files it downloaded, the map generator
+   * and its maps, pictures. On Android the app's cache ($XDG_CACHE_HOME, set by ClientMainPosix.cpp), which the player
+   * empties in the system's settings and the system itself when the storage runs low; elsewhere GameDataFolder().
+   */
+  [[nodiscard]] std::filesystem::path GameCacheFolder();
+
+  /** scfa-re/online in `cache`, with what an earlier build kept of it in `data` moved over. */
+  [[nodiscard]] std::filesystem::path
+  CacheFolderIn(const std::filesystem::path& cache, const std::filesystem::path& data);
+
+  /**
    * How the game signs in to `server`: its addresses, the FAF client's id, the lobby and mod upload scopes, and the
    * label its token is sealed under.
    */

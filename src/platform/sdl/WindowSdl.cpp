@@ -11,8 +11,11 @@
 #include <cstdint>
 #include <cstdio>
 #include <deque>
+#include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <SDL3/SDL.h>
@@ -1356,9 +1359,131 @@ namespace platform::window
     std::mutex gFolderPickAnswerMutex;
     FolderPickAnswer gFolderPickAnswer;
 
+    // The test script's answer, once: the path, or nothing for a cancel. No value: the dialog is to ask.
+    std::optional<std::string> TakeTestAnswer(
+      const char* const dialog
+    )
+    {
+      std::lock_guard<std::mutex> lock(gFolderPickAnswerMutex);
+      if (!gFolderPickAnswer.pending) {
+        return std::nullopt;
+      }
+      gFolderPickAnswer.pending = false;
+      const std::string path = gFolderPickAnswer.chosen ? gFolderPickAnswer.path : std::string();
+      scfa::Logf("%s answered by the test script: %s", dialog, path.empty() ? "cancel" : path.c_str());
+      return path;
+    }
+
+    // One file dialog in flight: SDL reads the filter until it answers.
+    struct FilePick
+    {
+      std::string filterName;
+      std::string extension;
+      SDL_DialogFileFilter filter{};
+      FileAnswered answered;
+    };
+
+    void SDLCALL OnFilePicked(
+      void* const userdata,
+      const char* const* const fileList,
+      const int filter
+    )
+    {
+      (void)filter;
+      const std::unique_ptr<FilePick> pick(static_cast<FilePick*>(userdata));
+      if (fileList == nullptr) {
+        pick->answered(std::unexpected(std::string(SDL_GetError())));
+      } else {
+        pick->answered(std::string(fileList[0] != nullptr ? fileList[0] : ""));
+      }
+    }
+
     SDL_Window* gSplashWindow = nullptr;
     SDL_Renderer* gSplashRenderer = nullptr;
   } // namespace
+
+  bool PickFile(
+    const FileDialog dialog,
+    const char* const utf8Name,
+    const char* const utf8FilterName,
+    const char* const extension,
+    FileAnswered answered
+  )
+  {
+    if (!gInitialized) {
+      return false;
+    }
+    if (const auto file = TakeTestAnswer("File dialog"); file) {
+      answered(*file);
+      return true;
+    }
+    auto pick = std::make_unique<FilePick>();
+    pick->filterName = utf8FilterName;
+    pick->extension = extension;
+    pick->filter = {pick->filterName.c_str(), pick->extension.c_str()};
+    pick->answered = std::move(answered);
+    const SDL_PropertiesID properties = SDL_CreateProperties();
+    // Over the window the player pressed the button in, which waits for it: a click there doesn't hide the dialog.
+    (void)SDL_SetPointerProperty(properties, SDL_PROP_FILE_DIALOG_WINDOW_POINTER, SDL_GetKeyboardFocus());
+    const bool save = dialog == FileDialog::kSave;
+    // An open on Android shows every file: phones name the types of files in many ways.
+    if (save || !SCFA_PLATFORM_ANDROID) {
+      (void)SDL_SetPointerProperty(properties, SDL_PROP_FILE_DIALOG_FILTERS_POINTER, &pick->filter);
+      (void)SDL_SetNumberProperty(properties, SDL_PROP_FILE_DIALOG_NFILTERS_NUMBER, 1);
+    }
+    if (save) {
+      const char* const documents = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS); // ends with a separator
+      const std::string location = std::string(documents != nullptr ? documents : "") + utf8Name;
+      (void)SDL_SetStringProperty(properties, SDL_PROP_FILE_DIALOG_LOCATION_STRING, location.c_str());
+      sdl::NameNextSave(utf8Name);
+    }
+    SDL_ShowFileDialogWithProperties(
+      save ? SDL_FILEDIALOG_SAVEFILE : SDL_FILEDIALOG_OPENFILE, &OnFilePicked, pick.release(), properties
+    );
+    SDL_DestroyProperties(properties);
+    return true;
+  }
+
+  std::expected<std::string, std::string> ReadPickedFile(
+    const std::string& file,
+    const std::size_t most
+  )
+  {
+    SDL_IOStream* const stream = SDL_IOFromFile(file.c_str(), "rb");
+    if (stream == nullptr) {
+      return std::unexpected(std::string(SDL_GetError()));
+    }
+    // By parts: a document from another app may not say its size.
+    std::string text;
+    std::vector<char> part(64 * 1024);
+    while (const std::size_t got = SDL_ReadIO(stream, part.data(), part.size())) {
+      text.append(part.data(), got);
+      if (text.size() > most) {
+        break;
+      }
+    }
+    const bool whole = SDL_GetIOStatus(stream) == SDL_IO_STATUS_EOF;
+    const std::string why = whole ? std::string() : std::string(SDL_GetError());
+    (void)SDL_CloseIO(stream);
+    if (text.size() > most) {
+      return std::unexpected(std::string("the file is too large"));
+    }
+    if (!whole) {
+      return std::unexpected("the file couldn't be read: " + why);
+    }
+    return text;
+  }
+
+  std::expected<void, std::string> WritePickedFile(
+    const std::string& file,
+    const std::string& text
+  )
+  {
+    if (!SDL_SaveFile(file.c_str(), text.data(), text.size())) {
+      return std::unexpected(std::string(SDL_GetError()));
+    }
+    return {};
+  }
 
   bool PickFolder(
     const char* const utf8Title,
@@ -1368,21 +1493,12 @@ namespace platform::window
     if (!gInitialized) {
       return false; // headless: no dialog, the path stays as it is
     }
-    {
-      std::lock_guard<std::mutex> lock(gFolderPickAnswerMutex);
-      if (gFolderPickAnswer.pending) {
-        gFolderPickAnswer.pending = false;
-        scfa::Logf(
-          "Folder picker '%s' answered by the test script: %s",
-          utf8Title != nullptr ? utf8Title : "",
-          gFolderPickAnswer.chosen ? gFolderPickAnswer.path.c_str() : "cancel"
-        );
-        if (!gFolderPickAnswer.chosen) {
-          return false;
-        }
-        utf8Path = gFolderPickAnswer.path;
-        return true;
+    if (const auto folder = TakeTestAnswer("Folder picker"); folder) {
+      if (folder->empty()) {
+        return false;
       }
+      utf8Path = *folder;
+      return true;
     }
     FolderPick pick;
     pick.title = utf8Title != nullptr ? utf8Title : "";

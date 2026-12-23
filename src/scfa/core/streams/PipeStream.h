@@ -89,6 +89,12 @@ namespace scfa
     size_t GetLength();
 
     /**
+     * Added in our engine implementation: the published bytes the chunks hold, counting what was read of the first one
+     * (at most 4 KiB too many); any thread may ask, as it leaves the read cursor alone.
+     */
+    size_t GetHeldLength();
+
+    /**
      * Internal read loop that drains current buffers and optionally waits for new committed bytes.
      */
     size_t DoRead(char* dst, size_t len, bool doWait);

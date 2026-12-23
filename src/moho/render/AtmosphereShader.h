@@ -18,6 +18,9 @@
 //  - `AtmosphereCompositeVS`/`PS` blur those over 4x4 samples, weighted by how close their distance is, and blend
 //    them over the colour (alpha blending: colour * (1 - opacity) + scattered light; alpha untouched).
 // The opacity is capped (Ambient.w), so the fog never hides units.
+// Both write their terms through `WriteTerms`, which adds the distance haze: land well beyond the camera's focus
+// fades towards the computed sky's colour just over the horizon in its direction (`HorizonLight`, SkySim.h), behind
+// the fog, up to Haze.w; the sky itself is left alone.
 //
 // With `ren_AtmosphereVolume` the per-pixel march is replaced by a fog volume: a grid of cells aligned with the view
 // (Volume.xyz cells across, down and deep; depth slices spaced by the square of their index from where the fog starts
@@ -49,6 +52,10 @@ cbuffer AtmosphereConstants : register(b0)
     float4 GridSize;   // sun-height cells across and down, water surface height (-1e9: none), steps per pixel
     float4 Range;      // distance from the camera where the fog starts, the distance over which it comes in, time (s), drift
     float4 Volume;     // fog volume: cells across, down, deep, then the number of lights
+    float4 Haze;       // distance haze: density per world unit past its start, 1 when HorizonLight holds the sky,
+                       // the distance it starts at (the camera's focus), the most it takes
+    float4 HazeColor;  // the haze's colour (display values) when the computed sky is off; w: the brightest light the
+                       // composite writes (1, or more when the view is HDR and keeps values over 1)
     float4 Lights[64]; // per light: position and radius, then colour
 };
 
@@ -57,10 +64,40 @@ RWStructuredBuffer<float> SunHeightOut : register(u1);
 StructuredBuffer<float4> AtmosphereInput : register(t0);
 StructuredBuffer<uint> TerrainHeights : register(t1); // two 16-bit samples per element, row by row
 StructuredBuffer<float> SunHeight : register(t2);
+StructuredBuffer<float4> HorizonLight : register(t3); // the sky just over the horizon in 32 directions (SkySim.h)
 #ifdef __spirv__
 [[vk::binding(10, 0)]]
 #endif
 Texture2D<float> SceneDepth : register(t6);
+
+// The sky's colour just over the horizon in the direction `dir` looks (SkySim's ring: the first of 32 along +x,
+// turning towards +z), blended between the two nearest.
+float3 HorizonAt(float3 dir)
+{
+    const float turn = frac(atan2(dir.z, dir.x) / 6.28318531 + 1.0) * 32.0 - 0.5;
+    const float first = floor(turn);
+    const uint a = (uint)((int)first + 32) % 32u;
+    const uint b = (a + 1u) % 32u;
+    return lerp(HorizonLight[a].rgb, HorizonLight[b].rgb, turn - first);
+}
+
+// Writes a sample's terms with the distance haze added: land farther than the camera's focus fades towards the
+// sky's colour at the horizon in its direction (aerial perspective), behind the low fog. The sky itself is left.
+void WriteTerms(uint index, float3 light, float opacity, float3 dir, float distance, bool sky, float3 glow)
+{
+    if (Haze.x > 0.0 && !sky) {
+        const float haze = (1.0 - exp(-max(distance - Haze.z, 0.0) * Haze.x)) * Haze.w;
+        float3 colour = HazeColor.rgb;
+        [branch]
+        if (Haze.y > 0.5) {
+            colour = HorizonAt(dir);
+        }
+        light += (1.0 - opacity) * haze * colour;
+        opacity = 1.0 - (1.0 - opacity) * (1.0 - haze);
+    }
+    AtmosphereTerms[index * 2] = float4(light, opacity);
+    AtmosphereTerms[index * 2 + 1] = float4(distance, glow);
+}
 
 float3 WorldPosition(int2 pixel, float depth)
 {
@@ -155,8 +192,7 @@ void AtmosphereCS(uint3 id : SV_DispatchThreadID)
     tStart = max(tStart, Range.x);
     const float distance = sky ? 1.0e9 : length(toTarget);
     if (tStart >= tEnd) {
-        AtmosphereTerms[index * 2] = float4(0.0, 0.0, 0.0, 0.0);
-        AtmosphereTerms[index * 2 + 1] = float4(distance, 0.0, 0.0, 0.0);
+        WriteTerms(index, 0.0, 0.0, dir, distance, sky, 0.0);
         return;
     }
 
@@ -186,8 +222,7 @@ void AtmosphereCS(uint3 id : SV_DispatchThreadID)
     const float opacity = 1.0 - transmittance;
     const float capped = min(opacity, Ambient.w);
     light *= (opacity > 1.0e-5) ? capped / opacity : 0.0;
-    AtmosphereTerms[index * 2] = float4(light, capped);
-    AtmosphereTerms[index * 2 + 1] = float4(distance, 0.0, 0.0, 0.0);
+    WriteTerms(index, light, capped, dir, distance, sky, 0.0);
 }
 
 float VolumeHash(int3 c)
@@ -317,8 +352,7 @@ void FroxelApplyCS(uint3 id : SV_DispatchThreadID)
     // Nearer than the fog starts there is no fog (the slice below is -1), but the lights still glow: leaving here cut
     // their glow off along a hard line.
     if (tEnd <= Range.x && Volume.w < 0.5) {
-        AtmosphereTerms[index * 2] = float4(0.0, 0.0, 0.0, 0.0);
-        AtmosphereTerms[index * 2 + 1] = float4(distance, 0.0, 0.0, 0.0);
+        WriteTerms(index, 0.0, 0.0, dir, distance, sky, 0.0);
         return;
     }
     // Slice position of tEnd: the inverse of SliceDistance.
@@ -368,8 +402,7 @@ void FroxelApplyCS(uint3 id : SV_DispatchThreadID)
             }
         }
     }
-    AtmosphereTerms[index * 2] = float4(light, capped);
-    AtmosphereTerms[index * 2 + 1] = float4(distance, glow);
+    WriteTerms(index, light, capped, dir, distance, sky, glow);
 }
 
 // ren_AtmosphereVolume: the glow of FroxelApplyCS's second terms, blurred as the composite blurs the fog and added.
@@ -437,7 +470,7 @@ float4 AtmosphereCompositePS(float4 position : SV_Position) : SV_Target
         discard;
     }
     // Alpha blending gives colour * (1 - a) + rgb * a: the scattered light is rgb * a.
-    return float4(saturate(sum.rgb / sum.a), sum.a);
+    return float4(clamp(sum.rgb / sum.a, 0.0, HazeColor.w), sum.a);
 }
 )hlsl";
 } // namespace moho

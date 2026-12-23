@@ -6,9 +6,12 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdint>
+#include <cstring>
 #include <unordered_map>
 #include <vector>
 
+#include "lua/LuaMemAccounting.h"
 #include "moho/render/d3d/CD3DPrimBatcher.h"
 #include "scfa/gal/RenderProfiler.h"
 
@@ -26,6 +29,8 @@ namespace
     std::string name;
     std::int64_t ticks = 0;
     std::uint64_t calls = 0U;
+    std::uint64_t allocBlocks = 0U; // the UI Lua state's allocations during its calls
+    std::uint64_t allocBytes = 0U;
   };
 
   struct OnFrameSiteKey
@@ -69,15 +74,19 @@ namespace
     for (std::size_t index = 0; index < sorted.size() && index < kLogged; ++index) {
       const OnFrameSite& site = *sorted[index];
       scfa::Logf(
-        "  onframe %-72s %7.2f calls %8.4f ms per frame",
+        "  onframe %-72s %7.2f calls %8.4f ms per frame %7.1f allocs %8.0f bytes",
         site.name.c_str(),
         static_cast<double>(site.calls) / frames,
-        scfa::gal::RenderProfiler::TicksToMilliseconds(site.ticks) / frames
+        scfa::gal::RenderProfiler::TicksToMilliseconds(site.ticks) / frames,
+        static_cast<double>(site.allocBlocks) / frames,
+        static_cast<double>(site.allocBytes) / frames
       );
     }
     for (OnFrameSite* const site : sorted) {
       site->ticks = 0;
       site->calls = 0U;
+      site->allocBlocks = 0U;
+      site->allocBytes = 0U;
     }
   }
 
@@ -145,10 +154,13 @@ namespace
   )
   {
     OnFrameSite& site = FindOnFrameSite(control);
+    const lua::ProfiledAllocationsSince allocations;
     const std::int64_t start = scfa::gal::RenderProfiler::NowTicks();
     control->Frame(deltaSeconds);
     site.ticks += scfa::gal::RenderProfiler::NowTicks() - start;
     ++site.calls;
+    site.allocBlocks += allocations.Blocks();
+    site.allocBytes += allocations.Bytes();
   }
 
   constexpr const char* kCMauiFrameGetTopmostDepthHelpText = "float GetTopmostDepth()";
@@ -390,6 +402,65 @@ int moho::cfunc_InternalCreateFrameL(
   return 1;
 }
 
+namespace moho
+{
+  bool ui_CoverCull = true;
+
+  TConVar<bool> gTConVar_ui_CoverCull(
+    "ui_CoverCull",
+    "Interface: 1 (default) draws nothing under the last control of a pass that paints the whole screen one opaque "
+    "colour, as none of it can show; 0 draws every shown control.",
+    &ui_CoverCull
+  );
+
+  bool ui_CoverMemo = true;
+
+  TConVar<bool> gTConVar_ui_CoverMemo(
+    "ui_CoverMemo",
+    "Interface: 1 (default) has ui_CoverCull look for a covering bitmap through every shown control only when the "
+    "shown list or the frame changed, or every 30 frames, and else check again the one it found; 0 looks every frame. "
+    "Covers found later only draw controls nothing shows; no pixel changes.",
+    &ui_CoverMemo
+  );
+
+  namespace
+  {
+    constexpr std::uint32_t kCoverRescanFrames = 30u;
+
+    // The last cover search of a pass: the shown list's generation and the frame it ran on, how many frames since,
+    // and the index of the cover it found (none: npos). Only the index is kept, so a destroyed control is never read.
+    struct CoverMemo
+    {
+      const void* root = nullptr;
+      std::int32_t drawMask = 0;
+      std::uint64_t generation = 0;
+      scfa::Rect2f frame{};
+      std::uint32_t age = 0;
+      std::size_t index = static_cast<std::size_t>(-1);
+    };
+
+    CoverMemo& FindCoverMemo(
+      const void* const root,
+      const std::int32_t drawMask
+    )
+    {
+      thread_local std::array<CoverMemo, 8> memos{};
+      thread_local std::size_t next = 0uz;
+      for (CoverMemo& memo : memos) {
+        if (memo.root == root && memo.drawMask == drawMask) {
+          return memo;
+        }
+      }
+      CoverMemo& memo = memos[next];
+      next = (next + 1uz) % memos.size();
+      memo = CoverMemo{};
+      memo.root = root;
+      memo.drawMask = drawMask;
+      return memo;
+    }
+  } // namespace
+} // namespace moho
+
 /**
  * Walks the rendered-child lane and dispatches `DoRender` for each visible
  * child whose render-pass mask intersects the requested draw mask.
@@ -457,6 +528,54 @@ void moho::CMauiFrame::RenderChildControls(
     }
   } const shownCopyRelease{useShown};
 
+  // Added in our engine implementation (ui_CoverCull): what lies under the last control that paints the whole frame
+  // one opaque colour in this pass can't show, so it isn't drawn; a world view still is, as its draw sets its camera.
+  std::size_t firstShown = 0uz;
+  if (ui_CoverCull && useShown) {
+    const scfa::Rect2f frame = GetBoundsRect();
+    const auto covers = [&](CMauiControl* const control) {
+      if (control == nullptr || control->IsHidden() || (drawMask & control->mRenderPass) == 0) {
+        return false;
+      }
+      if (const scfa::RType* const type = control->GetClass(); type != CMauiBitmap::sType) {
+        return false;
+      }
+      bool clipped = false;
+      for (const CMauiControl* parent = control->GetParent(); anyClipped && parent != nullptr && !clipped;
+           parent = parent->mParent) {
+        clipped = parent->mClipChildren;
+      }
+      return !clipped && static_cast<CMauiBitmap*>(control)->CoversOpaquely(frame.x0, frame.z0, frame.x1, frame.z1);
+    };
+    // Added in our engine implementation (ui_CoverMemo): the search again only when what it read may have changed;
+    // a cover it found is checked every frame, as drawing less than shows would be wrong.
+    constexpr std::size_t kNone = static_cast<std::size_t>(-1);
+    CoverMemo& memo = FindCoverMemo(this, drawMask);
+    const std::uint64_t generation = UI_ShownListGeneration(this);
+    bool search = !ui_CoverMemo || memo.generation != generation || ++memo.age >= kCoverRescanFrames ||
+      std::memcmp(&memo.frame, &frame, sizeof(frame)) != 0;
+    if (!search && memo.index != kNone) {
+      if (memo.index < shownCopy.size() && covers(shownCopy[memo.index])) {
+        firstShown = memo.index;
+      } else {
+        search = true;
+      }
+    }
+    if (search) {
+      memo.generation = generation;
+      memo.frame = frame;
+      memo.age = 0u;
+      memo.index = kNone;
+      for (std::size_t i = shownCopy.size(); i-- > 0uz;) {
+        if (covers(shownCopy[i])) {
+          firstShown = i;
+          memo.index = i;
+          break;
+        }
+      }
+    }
+  }
+
   for (std::uint32_t childIndex = 0;; ++childIndex) {
     CMauiControl* const* const renderedBegin = useShown ? shownCopy.data() : mRenderedChildren.begin();
     if (renderedBegin == nullptr) {
@@ -475,6 +594,11 @@ void moho::CMauiFrame::RenderChildControls(
     }
 
     if ((drawMask & childControl->mRenderPass) == 0) {
+      continue;
+    }
+
+    if (childIndex < firstShown && childControl->GetClass() != CUIWorldView::StaticGetClass()) {
+      SCFA_PROFILE_COUNT("ui.covered", 1);
       continue;
     }
 

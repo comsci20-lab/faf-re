@@ -583,17 +583,18 @@ namespace scfa::gal
     desc.PS = {program.mPixelCode.data(), program.mPixelCode.size()};
     D3D12_RENDER_TARGET_BLEND_DESC& target = desc.BlendState.RenderTarget[0];
     target.BlendEnable = (state.blend != GpuBlend::Opaque) ? TRUE : FALSE;
-    target.SrcBlend = (state.blend == GpuBlend::Opaque) ? D3D12_BLEND_ONE
-      : (state.blend == GpuBlend::Multiply)             ? D3D12_BLEND_ZERO
-      : (state.blend == GpuBlend::Brighten)             ? D3D12_BLEND_DEST_COLOR
-                                                        : D3D12_BLEND_SRC_ALPHA;
-    target.DestBlend = (state.blend == GpuBlend::AlphaBlend)                     ? D3D12_BLEND_INV_SRC_ALPHA
+    const bool premultiplied = state.blend == GpuBlend::PremultipliedOver;
+    target.SrcBlend = (state.blend == GpuBlend::Opaque || premultiplied) ? D3D12_BLEND_ONE
+      : (state.blend == GpuBlend::Multiply)                              ? D3D12_BLEND_ZERO
+      : (state.blend == GpuBlend::Brighten)                              ? D3D12_BLEND_DEST_COLOR
+                                                                         : D3D12_BLEND_SRC_ALPHA;
+    target.DestBlend = (state.blend == GpuBlend::AlphaBlend || premultiplied)    ? D3D12_BLEND_INV_SRC_ALPHA
       : (state.blend == GpuBlend::Additive || state.blend == GpuBlend::Brighten) ? D3D12_BLEND_ONE
       : (state.blend == GpuBlend::Multiply)                                      ? D3D12_BLEND_SRC_COLOR
                                                                                  : D3D12_BLEND_ZERO;
     target.BlendOp = D3D12_BLEND_OP_ADD;
     target.SrcBlendAlpha = D3D12_BLEND_ONE;
-    target.DestBlendAlpha = D3D12_BLEND_ZERO;
+    target.DestBlendAlpha = premultiplied ? D3D12_BLEND_INV_SRC_ALPHA : D3D12_BLEND_ZERO;
     target.BlendOpAlpha = D3D12_BLEND_OP_ADD;
     target.LogicOp = D3D12_LOGIC_OP_NOOP;
     target.RenderTargetWriteMask = state.colorWriteMask;

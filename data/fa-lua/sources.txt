@@ -9,7 +9,9 @@
 7416 # off-screen marker arrow layout loop when it points east
 7417 # map ping markers, unit view and cursor depth thread stop redoing work every frame
 7418 # unit view sets textures, texts and shown states only when they change
+7492 # overcharge button looked at once a game tick, not the economy table every frame
 patch:ui-orders-keep # orders panel keeps its common order buttons across selection changes (#462)
 patch:ui-reclaim-labels # reclaim labels move from one frame update, in whole pixels (#463)
 patch:ui-construction-memo # a build button sets its unit textures, tooltip and sizes only when it shows another unit (#462)
 patch:ui-unitview-option-read # unit view reads its two per-update options at most once a second, not the whole options table every frame
+patch:ui-specialgrid-holes # build menu: a button that doesn't fit no longer leaves a hole among the grid's buttons, which stopped the selection change and threw off scrolling

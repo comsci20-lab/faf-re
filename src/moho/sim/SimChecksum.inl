@@ -213,13 +213,7 @@ void Sim::VerifyChecksum(
   const fa::string incomingHash = checksum.ToString();
   const fa::string simHash = expected->ToString();
 
-  scfa::Warnf(
-    "Beat %d checksum does not match: %s (sim) != %s (%s).",
-    beat,
-    simHash.c_str(),
-    incomingHash.c_str(),
-    GetCurrentCommandSourceName()
-  );
+  scfa::Warnf(kChecksumMismatchFormat, beat, simHash.c_str(), incomingHash.c_str(), GetCurrentCommandSourceName());
 
   mIsDesyncFree = false;
   mDesyncLogLines.clear();

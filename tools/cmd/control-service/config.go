@@ -42,6 +42,11 @@ type Config struct {
 	KeyPrefix    string             `yaml:"key_prefix"` // Redis key prefix
 	// FafAPI is FAF's API root for players' profiles (profiles.go); empty: https://api.faforever.com.
 	FafAPI string `yaml:"faf_api"`
+	// Master links this service to a master server as one operator's control plane (masterlink.go): it reports its
+	// regions' capacity, takes the rooms the master gives it and makes their lobbies on its hosts.
+	Master MasterConfig `yaml:"master"`
+	// Provision makes and removes the hosts' machines at cloud providers as the demand asks (provision.go).
+	Provision ProvisionConfig `yaml:"provision"`
 
 	dir          string // the config file's folder: relative file names are read from there
 	adminToken   string
@@ -268,6 +273,12 @@ func (c *Config) check() error {
 		if h.token, err = readSecret(c.file(h.TokenFile), 16); err != nil {
 			return fmt.Errorf("host %s: %w", h.Name, err)
 		}
+	}
+	if err := c.Master.check(c); err != nil {
+		return fmt.Errorf("master: %w", err)
+	}
+	if err := c.Provision.check(c); err != nil {
+		return fmt.Errorf("provision: %w", err)
 	}
 	return nil
 }

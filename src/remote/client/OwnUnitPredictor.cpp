@@ -55,6 +55,13 @@ namespace scfa::remote::client
     constexpr float kLeastFlooredStep = 0.01f;
     // Issue #795: a drawn step at least this share of the unit's full-speed step turns its drawn facing with it.
     constexpr float kFacingStepShare = 0.3f;
+    // Issue #795: the most a drawn step on the move may point off the drawn facing (radians, 10 degrees), unless the
+    // prediction's own step points further off its own facing; the server's units keep within 5 while they turn.
+    constexpr float kMostSlide = 0.1745329f;
+    // Issue #795: what a held step leaves in the correction stays within this many seconds of the unit's full-speed
+    // travel; the rest of the step is drawn as it comes (a unit pushed far off, a correction it would take long to turn
+    // to).
+    constexpr float kMostHeldSeconds = 1.0f;
     // Issue #795: a unit this close to a corner of the server's route steers at the next one.
     constexpr float kCornerReached = 1.5f;
     // The most corners of a route kept (as many as the path lane carries).
@@ -528,7 +535,7 @@ namespace scfa::remote::client
     const std::int32_t beat,
     const SSynthTransform& raw,
     SSynthTransform& shown
-  ) const
+  )
   {
     // Issue #795: a correction fades as an offset of the place alone, so while it faded the unit was drawn moving
     // across its facing, sliding sideways. On the move, the drawn facing keeps to the drawn step the angle the
@@ -544,6 +551,8 @@ namespace scfa::remote::client
     // The prediction's facing against its own step, both from what the client holds now (the last tick's place as
     // shown then can hold data since corrected, a step that isn't the unit's).
     float offset = 0.0f;
+    float slideMost = kMostSlide; // the data's own slide, when it shows more (a unit pushed in a crowd)
+    bool moving = false;          // the prediction moves the unit this tick: only then is its step held
     SSynthTransform before;
     if (Raw(unit, unit.rawBeat, before)) {
       const float rx = raw.px - before.px;
@@ -554,7 +563,10 @@ namespace scfa::remote::client
           return;
         }
         // A land unit drives forward or reverses: an angle in between is data that jumped, not the unit's motion.
-        offset = std::abs(WrapAngle(YawOf(QuatOf(raw)) - std::atan2(rx, rz))) > kPi * 0.5f ? kPi : 0.0f;
+        moving = true;
+        const float off = std::abs(WrapAngle(YawOf(QuatOf(raw)) - std::atan2(rx, rz)));
+        offset = off > kPi * 0.5f ? kPi : 0.0f;
+        slideMost = std::max(slideMost, off > kPi * 0.5f ? kPi - off : off);
       }
     }
     const float drawnYaw = YawOf(QuatOf(unit.shownAt));
@@ -564,6 +576,43 @@ namespace scfa::remote::client
       turn = std::clamp(turn, -most, most);
     }
     const float wanted = WrapAngle(drawnYaw + turn);
+    // The step keeps to the facing as the unit turns: a new view can turn the drawn path faster than the unit turns,
+    // and it then moved across its facing, sliding sideways. What it may not draw yet stays in the correction, drawn
+    // once it faces that way.
+    const float travel = wanted - offset;
+    const float fx = std::sin(travel);
+    const float fz = std::cos(travel);
+    const float along = sx * fx + sz * fz;
+    const float side = sx * fz - sz * fx; // across the facing, to its right
+    // A step that goes back past the unit's side is left alone: held, the unit stood turning on the spot while what it
+    // held grew, then went the whole way at once.
+    const float sideMost = along * std::tan(std::min(slideMost, kPi * 0.49f));
+    if (mConfig.stepKeepsFacing && moving && along > 0.0f && std::abs(side) > sideMost) {
+      // The share of the side past `sideMost` held back: all of it, or what keeps the correction within its most.
+      const float excess = side - std::clamp(side, -sideMost, sideMost);
+      const float heldMost = kMostHeldSeconds * unit.motion.maxSpeed;
+      const auto heldWith = [&](const float share) {
+        return PlaneLength(unit.ex - share * excess * fz, unit.ez + share * excess * fx);
+      };
+      float share = 1.0f;
+      if (heldWith(1.0f) > heldMost) {
+        float low = 0.0f;
+        float high = 1.0f;
+        for (int i = 0; i < 12; ++i) {
+          const float mid = 0.5f * (low + high);
+          (heldWith(mid) > heldMost ? high : low) = mid;
+        }
+        share = heldWith(low) <= heldMost ? low : 0.0f;
+      }
+      if (share > 0.0f) {
+        // The step loses that much of its side; the correction keeps it (the place is the data's plus the correction).
+        unit.ex -= share * excess * fz;
+        unit.ez += share * excess * fx;
+        shown.px -= share * excess * fz;
+        shown.pz += share * excess * fx;
+        ++mStats.slidesHeld;
+      }
+    }
     SetQuat(shown, Normalized(Multiply(AboutUp(WrapAngle(wanted - YawOf(QuatOf(shown)))), QuatOf(shown))));
     SetQuat(unit.eq, Normalized(Multiply(QuatOf(shown), Conjugate(QuatOf(raw)))));
   }
@@ -730,6 +779,32 @@ namespace scfa::remote::client
   {
     const auto found = mUnits.find(id);
     return found != mUnits.end() && Raw(found->second, beat, out);
+  }
+
+  bool COwnUnitPredictor::LeadAt(
+    const std::uint32_t id,
+    const std::int32_t beat,
+    SSynthTransform& out
+  ) const
+  {
+    const auto found = mUnits.find(id);
+    if (found == mUnits.end() || !mConfig.enabled) {
+      return false;
+    }
+    const SUnit& unit = found->second;
+    if (!unit.motion.leads || !unit.shown) {
+      return false;
+    }
+    SSynthTransform raw;
+    if (!Raw(unit, beat, raw)) {
+      return false;
+    }
+    out = raw;
+    out.px += unit.ex;
+    out.py += unit.ey;
+    out.pz += unit.ez;
+    SetQuat(out, Normalized(Multiply(QuatOf(unit.eq), QuatOf(raw))));
+    return true;
   }
 
   bool COwnUnitPredictor::AuthAt(

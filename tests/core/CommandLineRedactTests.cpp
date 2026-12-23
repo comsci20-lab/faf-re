@@ -3,13 +3,16 @@
 // The command line as crash reports and the desync dump show it (src/scfa/core/diagnostics/CommandLineRedact.cpp):
 // the values of /telemetrytoken, /servertoken and the nonce of /scfahandoff become [redact], the rest stays as given.
 
+#include <algorithm>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <gtest/gtest.h>
 
+#include "platform/CommandLineQuote.h"
 #include "platform/PlatformDefines.h"
 #include "scfa/core/diagnostics/CommandLineRedact.h"
 #include "scfa/core/diagnostics/CrashReport.h"
@@ -32,12 +35,18 @@ namespace
     std::ifstream in("/proc/self/cmdline", std::ios::binary);
     std::stringstream raw;
     raw << in.rdbuf();
-    std::string line = raw.str();
-    while (!line.empty() && line.back() == '\0') {
-      line.pop_back();
-    }
-    for (char& c : line) {
-      c = c == '\0' ? ' ' : c;
+    const std::string args = raw.str();
+    // Each argument quoted as the report quotes it (platform/CommandLineQuote.h).
+    std::string line;
+    for (std::size_t at = 0; at < args.size();) {
+      const std::size_t end = std::min(args.find('\0', at), args.size());
+      if (at != 0) {
+        line += ' ';
+      }
+      platform::AppendQuotedArgument(std::string_view(args).substr(at, end - at), [&line](const char c) {
+        line += c;
+      });
+      at = end + 1;
     }
     return line;
 #endif
@@ -78,6 +87,10 @@ TEST(
     RedactedCommandLine("\"C:\\Program Files\\g.exe\" /log \"C:\\a b\\game.log\""),
     "\"C:\\Program Files\\g.exe\" /log \"C:\\a b\\game.log\""
   );
+  // An argument's own quote, written as \" (platform/CommandLineQuote.h), neither opens nor closes a quoted part, so
+  // the secret after it is still found; doubled backslashes before a closing quote don't escape it.
+  EXPECT_EQ(RedactedCommandLine(R"(g "a\"b" /servertoken SECRET)"), R"(g "a\"b" /servertoken [redact])");
+  EXPECT_EQ(RedactedCommandLine(R"(g "C:\my dir\\" /servertoken SECRET)"), R"(g "C:\my dir\\" /servertoken [redact])");
 }
 
 TEST(

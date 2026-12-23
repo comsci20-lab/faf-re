@@ -2119,6 +2119,11 @@ namespace
     EXPECT_EQ(unknown, "");
     EXPECT_EQ(SCFA_ParseSimFixNames("ShieldRepair,FutureFix,,Bogus", unknown), bit(EScfaSimFix::ShieldRepair));
     EXPECT_EQ(unknown, "FutureFix,Bogus");
+    // The eleventh fix: a record with it names it, so another build plays the game with each weapon's fire lock.
+    EXPECT_EQ(SCFA_SimFixNames(bit(EScfaSimFix::PerWeaponBusy)), "PerWeaponBusy");
+    std::string unknownAlone;
+    EXPECT_EQ(SCFA_ParseSimFixNames("PerWeaponBusy", unknownAlone), bit(EScfaSimFix::PerWeaponBusy));
+    EXPECT_EQ(unknownAlone, "");
 
     const SScfaSessionState saved = SCFA_SaveSessionState();
     LuaPlus::LuaState& state = TestLuaState();

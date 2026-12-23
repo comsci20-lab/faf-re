@@ -157,3 +157,91 @@ TEST(
   EXPECT_EQ(c.dataResends, 0u);
   EXPECT_EQ(c.dataCopies, 1u);
 }
+
+namespace
+{
+  // A packet from the peer that answers `answers` (+7).
+  std::array<unsigned char, 15> Answer(
+    const std::uint16_t serial,
+    const std::uint16_t answers
+  )
+  {
+    auto p = Packet(kAck, serial, 0);
+    p[7] = static_cast<unsigned char>(answers & 0xFF);
+    p[8] = static_cast<unsigned char>(answers >> 8);
+    return p;
+  }
+} // namespace
+
+TEST(
+  GameCounters,
+  APacketFromThePeerTimesTheRoundTripOfTheSerialItAnswers
+)
+{
+  // Issue #799: a link answering every peer, off the lane, showed no round trip; the game packets give one.
+  scfa::netlink::GameCounters c;
+  EXPECT_LT(c.RoundTripMs(), 0.0);
+  const auto first = Packet(kData, 1, 1);
+  c.OnSent(first.data(), first.size(), 1'000'000);
+  const auto second = Packet(kData, 2, 2);
+  c.OnSent(second.data(), second.size(), 1'010'000);
+  const auto a = Answer(1, 1);
+  c.OnReceived(a.data(), a.size(), 1'080'000); // 80 ms after the first went
+  EXPECT_DOUBLE_EQ(c.RoundTripMs(), 80.0);
+  const auto b = Answer(2, 2);
+  c.OnReceived(b.data(), b.size(), 1'100'000); // 90 ms after the second
+  EXPECT_DOUBLE_EQ(c.RoundTripMs(), 90.0);     // the median of two: the upper one
+}
+
+TEST(
+  GameCounters,
+  ACopyKeepsTheFirstSendsTimeAndASecondAnswerIsNotTimedAgain
+)
+{
+  scfa::netlink::GameCounters c;
+  const auto p = Packet(kData, 1, 1);
+  c.OnSent(p.data(), p.size(), 1'000'000);
+  c.OnSent(p.data(), p.size(), 1'050'000); // a copy, 50 ms on: same serial
+  const auto a = Answer(1, 1);
+  c.OnReceived(a.data(), a.size(), 1'070'000);
+  EXPECT_DOUBLE_EQ(c.RoundTripMs(), 70.0); // from the first send, not the copy
+  const auto late = Answer(2, 1);
+  c.OnReceived(late.data(), late.size(), 1'500'000); // the copy's late answer
+  EXPECT_DOUBLE_EQ(c.RoundTripMs(), 70.0);
+}
+
+TEST(
+  GameCounters,
+  AnswersToSerialsNotTimedLeaveItAlone
+)
+{
+  scfa::netlink::GameCounters c;
+  const auto p = Packet(kData, 1, 1);
+  c.OnSent(p.data(), p.size()); // no clock: not timed
+  const auto a = Answer(1, 1);
+  c.OnReceived(a.data(), a.size(), 1'070'000);
+  const auto stray = Answer(2, 300); // answers a serial never sent
+  c.OnReceived(stray.data(), stray.size(), 1'080'000);
+  const auto none = Answer(3, 0); // answers nothing
+  c.OnReceived(none.data(), none.size(), 1'090'000);
+  EXPECT_LT(c.RoundTripMs(), 0.0);
+  EXPECT_EQ(c.received, 3u);
+}
+
+TEST(
+  GameCounters,
+  TheRoundTripIsTheMedianOfTheLastNine
+)
+{
+  scfa::netlink::GameCounters c;
+  std::int64_t now = 0;
+  // Nine answers at 50 ms, then one slow one at 900 ms: the median stays at 50.
+  for (std::uint16_t serial = 1; serial <= 10; ++serial) {
+    const auto p = Packet(kData, serial, serial);
+    c.OnSent(p.data(), p.size(), now);
+    const auto a = Answer(serial, serial);
+    now += serial == 10 ? 900'000 : 50'000;
+    c.OnReceived(a.data(), a.size(), now);
+  }
+  EXPECT_DOUBLE_EQ(c.RoundTripMs(), 50.0);
+}

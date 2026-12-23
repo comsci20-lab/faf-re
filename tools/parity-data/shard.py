@@ -54,7 +54,7 @@ import time
 from common import (MOD_URL, REPLAY_URL, check_replay, clock, extract_map, fetch, find_mod_info, has_scenario, map_url,
                     speed)
 from replayfile import (HL_ENDED_RE, HL_LOADED_RE, HL_PROGRESS_RE, HL_SUMMARY_RE, HL_TROUBLE_RE, HL_VERDICT_RE,
-                        MISMATCH_RE, live_client_desync, replay_checksums)
+                        MISMATCH_RE, live_client_desync, mismatch_fields, replay_checksums)
 
 VAULT_LINE_RE = re.compile(r"^custom_vault_path = .*$", re.M)
 # FAF's init mounts the user's preferences folder at /preferences. Blueprints.lua loads a map's own
@@ -408,7 +408,7 @@ class Shard:
                 game["notes"].append(line.strip()[:200])
 
     def note_mismatch(self, game, m):
-        beat, sim, theirs, client = int(m.group(1)), m.group(2), m.group(3), m.group(4)
+        beat, sim, theirs, client = mismatch_fields(m)
         if client in game["outvoted"]:
             return  # desynced in the live game earlier; stays wrong for the rest of it
         if game["recorded"] is None:

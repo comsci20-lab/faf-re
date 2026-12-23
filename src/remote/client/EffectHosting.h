@@ -77,6 +77,7 @@ namespace scfa::remote::client
       const moho::REntityBlueprint* blueprint = nullptr;
       std::shared_ptr<moho::CAniPose> pose; // a unit's client pose this beat (its world at `pending`)
       bool isUnit = false;
+      bool led = false; // an own unit the screen draws ahead of the data: `current` and `pending` are where it is drawn
     };
 
     /**
@@ -140,6 +141,7 @@ namespace scfa::remote::client
     std::uint64_t mostAlive = 0;
     std::uint64_t mostTargets = 0;
     std::uint64_t untickedBeats = 0; // beats the sim didn't tick, held as it held them (plan WP9.5)
+    std::uint64_t ledTargets = 0;    // a followed own unit read where the screen draws it, per beat (`SetLead`)
   };
 
   class CClientEffects final : public moho::IEffectHost, public IEffectLaneTarget
@@ -166,6 +168,19 @@ namespace scfa::remote::client
     )
     {
       mEnded = std::move(ended);
+    }
+
+    /**
+     * Added in our engine implementation (docs/CLIENT_SERVER.md "Own units on the client"): `lead(id, beat, last, cur)`
+     * says where the screen will draw an own unit when `beat` is shown, the tick before and then; false for any other
+     * entity. The effects that follow such a unit read those transforms, so they stay on the unit drawn.
+     */
+    using LeadFn = std::function<bool(std::uint32_t, std::uint32_t, moho::VTransform&, moho::VTransform&)>;
+    void SetLead(
+      LeadFn lead
+    )
+    {
+      mLead = std::move(lead);
     }
 
     /**
@@ -258,6 +273,7 @@ namespace scfa::remote::client
     SEffectHostWorld mWorld;
     std::unique_ptr<moho::CHostedEffectManager> mManager;
     std::function<void(std::uint32_t)> mEnded;
+    LeadFn mLead;
     // By server id and back; looked up only (their order reaches nothing).
     std::unordered_map<std::uint32_t, moho::IEffect*> mEffects;
     std::unordered_map<const moho::IEffect*, std::uint32_t> mIds;

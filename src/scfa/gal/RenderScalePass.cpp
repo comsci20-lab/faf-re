@@ -55,6 +55,8 @@ namespace scfa::gal
     ReleaseTargets();
     mUpscale.reset();
     mSharpen.reset();
+    mFast.reset();
+    mFastTried = false;
     mDevice = nullptr;
     mFailed = false;
     mLoggedRefusal = false;
@@ -94,6 +96,36 @@ namespace scfa::gal
       return false;
     }
     return true;
+  }
+
+  bool RenderScalePass::PrepareFastScale(
+    Device& device
+  )
+  {
+    if (
+      (device.GetGpuDrivenFeatures() & kGpuFeatureVertexPulling) == 0U || (mFailed && mDevice == &device) ||
+      !EnsureProgram(device)
+    ) {
+      return false;
+    }
+    if (!mFastTried) {
+      mFastTried = true;
+      const std::string source = RenderScaleSource() + kFastScaleSource;
+      GpuProgramDesc desc;
+      desc.name = "RenderScaleFast";
+      desc.source = source.c_str();
+      desc.sourceBytes = source.size();
+      desc.vertexEntry = "ScaleVS";
+      desc.pixelEntry = "FastScalePS";
+      desc.sampler = GpuSampler::LinearClamp;
+      desc.blend = GpuBlend::Opaque;
+      desc.colorWriteMask = 0x07U;
+      mFast = device.CreateGpuProgram(desc);
+      if (!mFast) {
+        scfa::Warnf("Render scale: no program for Fast scaling, the usual passes stay");
+      }
+    }
+    return mFast != nullptr;
   }
 
   bool RenderScalePass::Prepare(
@@ -166,7 +198,8 @@ namespace scfa::gal
     const std::uint32_t head,
     const RenderScaleRect& source,
     const RenderScaleRect& dest,
-    const float sharpness
+    const float sharpness,
+    const bool fast
   )
   {
     if (
@@ -180,7 +213,8 @@ namespace scfa::gal
       return false;
     }
     const std::shared_ptr<RenderTarget> back = headContext->surface;
-    const bool sharpen = sharpness > 0.001f;
+    const bool useFast = fast && mFast != nullptr;
+    const bool sharpen = !useFast && sharpness > 0.001f;
 
     OutputContext saved;
     device.GetContext(&saved);
@@ -205,7 +239,11 @@ namespace scfa::gal
     }
 
     const std::shared_ptr<DepthStencilTarget> noDepth;
-    const RenderScaleConstants constants = BuildRenderScaleConstants(source, dest, sharpness);
+    RenderScaleConstants constants = BuildRenderScaleConstants(source, dest, sharpness);
+    if (useFast) {
+      constants.params[1] = 1.0f / static_cast<float>(mWidth);
+      constants.params[2] = 1.0f / static_cast<float>(mHeight);
+    }
     const bool twoPasses = sharpen && mMiddle != nullptr;
 
     const auto draw =
@@ -224,7 +262,7 @@ namespace scfa::gal
       device.DrawGpuProgram(call);
     };
 
-    draw(mUpscale.get(), twoPasses ? mMiddle : back, mColor.get());
+    draw(useFast ? mFast.get() : mUpscale.get(), twoPasses ? mMiddle : back, mColor.get());
     if (twoPasses) {
       draw(mSharpen.get(), back, mMiddle.get());
     }

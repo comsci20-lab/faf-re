@@ -1,0 +1,57 @@
+name: Game hosting services
+
+# The Go side of game hosting: the control service (an operator's control plane, its master link and provisioning),
+# server-host and the signed-request package. They need no engine build; the tests run against fake hosts, a fake
+# master and fake cloud APIs. The control service's tests run twice: on the in-memory cache, and on Redis, which is
+# what it runs on wherever it provisions machines.
+on:
+  push:
+    branches: [master]
+    paths: &paths
+      - "tools/cmd/control-service/**"
+      - "tools/cmd/server-host/**"
+      - "tools/opsig/**"
+      - "tools/provision/**"
+      - "tools/oidcmock/**"
+      - "tools/go.mod"
+      - "tools/go.sum"
+      - ".github/workflows/game-hosting.yml"
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: game-hosting-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    if: github.repository == 'Draiget/scfa-re'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 3s --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: tools/go.mod
+          cache-dependency-path: tools/go.sum
+      - name: Vet
+        working-directory: tools
+        run: go vet ./cmd/control-service/ ./cmd/server-host/ ./opsig/
+      - name: Tests
+        working-directory: tools
+        run: go test -count=1 ./cmd/control-service/ ./cmd/server-host/ ./opsig/
+      - name: Control service tests on Redis
+        working-directory: tools
+        env:
+          CONTROL_TEST_REDIS: 127.0.0.1:6379
+        run: go test -count=1 ./cmd/control-service/

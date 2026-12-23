@@ -48,6 +48,7 @@
 #include "moho/misc/StartupHelpers.h"
 #include "moho/sim/CWldSession.h"
 #include "moho/sim/ISTIDriver.h"
+#include "moho/sim/ReplayKeyframePacing.h"
 #include "moho/sim/Sim.h"
 #include "moho/sim/SimArchiveMode.h"
 #include "moho/sim/SimDriver.h"
@@ -64,7 +65,7 @@ namespace moho
     TConVar<int> gTConVar_replay_KeyframeEvery(
       "replay_KeyframeEvery",
       "Ticks of a replay between the keyframes the viewer keeps to move back to (300: 30 seconds of game time), more "
-      "when saves get slow. 0: none, "
+      "when saves get slow, and on Android when the replay plays faster than normal. 0: none, "
       "and moving back starts from the replay's beginning.",
       &replay_KeyframeEvery
     );
@@ -102,9 +103,6 @@ namespace moho
     constexpr std::size_t kMaxHeldBeats = 3000;
     // Beats that can't come for this long mean the replay has ended before its target.
     constexpr double kFastForwardStallSeconds = 10.0;
-    // A save stops the sim, so the next keyframe waits this many ticks per second the last save took:
-    // at normal speed, saving takes at most 5% of the time however big the game gets.
-    constexpr double kKeyframeTicksPerSaveSecond = 200.0;
     // The first keyframe comes this early: loading it is quicker than starting the replay over, and thinning keeps it.
     constexpr std::int32_t kFirstKeyframeTick = 20;
     // Keyframes this close are the same place as far as a move is concerned.
@@ -126,7 +124,7 @@ namespace moho
     std::uint64_t sKeyframeBytes = 0;
     std::int32_t sLastKeyframeTick = 0;
     bool sKeyframePending = false;
-    double sLastSaveSeconds = 0.0;
+    SReplayKeyframePacing sLastSave;
 
     std::int32_t sTargetTick = -1;
     std::int32_t sStartTick = 0;
@@ -645,11 +643,8 @@ namespace moho
       return;
 #endif
       wchar_t exePath[MAX_PATH] = {};
-      fa::vector<fa::string> initArgs;
-      if (
-        ::GetModuleFileNameW(nullptr, exePath, MAX_PATH) == 0 || !CFG_GetArgOption("/init", 1u, &initArgs) ||
-        initArgs.empty()
-      ) {
+      const std::filesystem::path init = CFG_GetArgPath("/init");
+      if (::GetModuleFileNameW(nullptr, exePath, MAX_PATH) == 0 || init.empty()) {
         scfa::Logf("Replay timeline: no keyframes prepared ahead: no /init to give the hidden process");
         return;
       }
@@ -662,16 +657,23 @@ namespace moho
       std::snprintf(every, sizeof(every), "%d", replay_KeyframeEvery);
       char first[16];
       std::snprintf(first, sizeof(first), "%d", kFirstKeyframeTick);
-      const std::string command = "\"" + self.string() +
-        "\" /replaykeyframes --keep-client-data --label prepare --replay \"" + sReplayPath + "\" /init \"" +
-        initArgs[0].c_str() + "\" /nobugreport /nosound /log \"" + (directory / "prepare.log").string() +
-        "\" --keyframe-every " + every + " --keyframe-first " + first + " --keyframe-dir \"" + directory.string() +
-        "\" --keyframe-prepare" + (replay_KeyframeQuietDisk ? " --keyframe-quiet" : "");
+#if SCFA_PLATFORM_WINDOWS
+      // Wide, each part read as its own text: the replay's path may be the code page's while the others are UTF-8.
+      const auto ascii = [](const char* const text) {
+        return std::wstring(text, text + std::strlen(text));
+      };
+      const std::wstring command = L"\"" + self.wstring() +
+        L"\" /replaykeyframes --keep-client-data --label prepare --replay \"" +
+        scfa::STR_PathTextToWide(sReplayPath.c_str()) + L"\" /init \"" + init.wstring() +
+        L"\" /nobugreport /nosound /log \"" + (directory / "prepare.log").wstring() + L"\" --keyframe-every " +
+        ascii(every) + L" --keyframe-first " + ascii(first) + L" --keyframe-dir \"" + directory.wstring() +
+        L"\" --keyframe-prepare" + (replay_KeyframeQuietDisk ? L" --keyframe-quiet" : L"");
+#endif
 
 #if !SCFA_PLATFORM_WINDOWS
-      // The same arguments as the command line above, without a shell in between, so the death signal
+      // The same arguments as the Windows command line, without a shell in between, so the death signal
       // reaches this exe itself. Lower priority, as BELOW_NORMAL_PRIORITY_CLASS.
-      (void)command;
+      const std::string initText = DISK_PathText(init);
       const std::string logPath = (directory / "prepare.log").string();
       const std::string directoryText = directory.string();
       const std::string selfText = self.string();
@@ -685,7 +687,7 @@ namespace moho
         "--replay",
         sReplayPath,
         "/init",
-        initArgs[0].c_str(),
+        initText,
         "/nobugreport",
         "/nosound",
         "/log",
@@ -725,12 +727,12 @@ namespace moho
       }
       sPreparePid = child;
 #else
-      STARTUPINFOA startup{};
+      STARTUPINFOW startup{};
       startup.cb = sizeof(startup);
       PROCESS_INFORMATION process{};
-      std::string mutableCommand = command;
-      const std::string folder = self.parent_path().string();
-      if (!::CreateProcessA(
+      std::wstring mutableCommand = command;
+      const std::wstring folder = self.parent_path().wstring();
+      if (!::CreateProcessW(
             nullptr,
             mutableCommand.data(),
             nullptr,
@@ -743,7 +745,9 @@ namespace moho
             &process
           )) {
         scfa::Warnf(
-          "Replay timeline: no keyframes prepared ahead: can't start %s (%lu)", self.string().c_str(), ::GetLastError()
+          "Replay timeline: no keyframes prepared ahead: can't start %s (%lu)",
+          DISK_PathText(self).c_str(),
+          ::GetLastError()
         );
         return;
       }
@@ -823,7 +827,7 @@ namespace moho
       sMomentLines.clear();
       sKeyframeBytes = 0;
       sLastKeyframeTick = 0;
-      sLastSaveSeconds = 0.0;
+      sLastSave = {};
     }
 
     /** Past the budget: every second one of the older half goes, oldest first, so the newest stay close together. */
@@ -962,13 +966,13 @@ namespace moho
         mArchive = nullptr;
         mFile.reset();
         sKeyframePending = false;
-        sLastSaveSeconds = std::chrono::duration<double>(Clock::now() - mAsked).count();
+        sLastSave = {mAsked, std::chrono::duration<double>(Clock::now() - mAsked).count()};
         if (data.useSuggestedName) {
           std::error_code ignored;
           const std::uintmax_t size = std::filesystem::file_size(mPath, ignored);
           sKeyframeBytes += ignored ? 0u : size;
           sKeyframes[mTick] = SKeyframeFile{mPath, ignored ? 0u : static_cast<std::uint64_t>(size)};
-          scfa::Logf("Replay timeline: keyframe of tick %d saved in %.2f s", mTick, sLastSaveSeconds);
+          scfa::Logf("Replay timeline: keyframe of tick %d saved in %.2f s", mTick, sLastSave.seconds);
           QueueKeyframeCompression(mTick, mPath);
         } else {
           scfa::Warnf("Replay timeline: a keyframe failed at tick %d: %s", mTick, data.saveName.c_str());
@@ -1240,11 +1244,17 @@ namespace moho
       return;
     }
     const std::int32_t tick = session.mGameTick;
-    const std::int32_t spacing =
-      std::max(replay_KeyframeEvery, static_cast<std::int32_t>(sLastSaveSeconds * kKeyframeTicksPerSaveSecond));
+    const std::int32_t spacing = sLastSave.MinimumTicks(replay_KeyframeEvery);
     if (tick < (sLastKeyframeTick == 0 ? kFirstKeyframeTick : sLastKeyframeTick + spacing)) {
       return;
     }
+#if SCFA_PLATFORM_ANDROID // no hidden process (StartKeyframePreparation): the viewer saves every keyframe itself
+    // At +10 the same ticks pass in a tenth of the time, and saving would stop the game far more than 5% of it. A move
+    // back still finds a keyframe within kMaxHeldBeats.
+    if (sLastSave.TooSoon(Clock::now(), tick - sLastKeyframeTick, kMaxHeldBeats)) {
+      return;
+    }
+#endif
     sLastKeyframeTick = tick;
     // The hidden process is past here: this sim needn't stop to save.
     if (sPreparedTick >= tick) {

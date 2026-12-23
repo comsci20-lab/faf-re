@@ -281,6 +281,8 @@ cmake --build build/macos-client --target scfa_client   # scfa_client, libMolten
 
 The client runs on the game's files (Forged Alliance's `gamedata`, `fonts`, `sounds`, `movies` and `maps`, and FAF's data folder with `bin/init_faf.lua` and a `fa_path.lua` naming the game folder): `scfa_client /init <FAF data>/bin/init_faf.lua /windowed 2048 1280`. Window sizes are in pixels, as on Windows: on a Retina display, 2048×1280 is a 1024×640 window.
 
+To play, build the Mac app instead: `tools/release/macos/build.sh` builds the target `scfa_macos_app` in `build/macos-client` and copies **Forged Alliance (scfa-re).app** into Applications. The app finds Forged Alliance, downloads FAF's game files after a FAF sign-in, and starts the game. [docs/MACOS.md](docs/MACOS.md) is the guide for players.
+
 Apple silicon has no x87 unit, so the simulation's x87 routines run in software there (`src/legacy/math/X87Soft.cpp`), checked against the x87 unit on x86-64 by `tools/x87-oracle`. A NaN made by an invalid operation has a positive sign on ARM and a negative one on x86; `tests/sim_math/known_macos-arm64.txt` lists the golden cases where that is the only difference.
 
 ### Android
@@ -343,6 +345,7 @@ CMake configure fetches all of them at the exact version below and applies the p
 | FFmpeg | 7.1.3 (LGPL) | [Draiget/ffmpeg-mirror](https://github.com/Draiget/ffmpeg-mirror) (submodule) | none; linked statically, for SFD movies in place of CRI Sofdec/ADX. Configuration and licence: [SFD compatibility](docs/SCFA_SFD_COMPATIBILITY.md#ffmpeg-dependency-and-build) |
 | FX11 | bec3b8fc (MIT) | [microsoft/FX11](https://github.com/microsoft/FX11) (submodule) | none |
 | Vulkan headers | 1.4.304 (Apache-2.0 or MIT) | [KhronosGroup/Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers) (submodule) | none |
+| libplum | 0.6.0 (MPL-2.0) | [v0.6.0 source archive](https://github.com/paullouisageneau/libplum/archive/refs/tags/v0.6.0.tar.gz) | one patch (`dependencies/patches/libplum_0_6_0_scfa_permanent_lease.patch`); its own functions renamed (`cmake/deps/libplum/scfa_plum_names.h`); built by `cmake/deps/libplum` to forward the port of a game hosted on the player's PC (UPnP-IGD, NAT-PMP, PCP) |
 | libjuice | 1.7.6 (MPL-2.0) | [v1.7.6 source archive](https://github.com/paullouisageneau/libjuice/archive/refs/tags/v1.7.6.tar.gz) | three patches (`dependencies/patches/libjuice_1_7_6_scfa_*`); built by `cmake/deps/libjuice` as the ICE agent of `src/netlink` |
 | libdatachannel | 0.24.6 (MPL-2.0) | [v0.24.6 source archive](https://github.com/paullouisageneau/libdatachannel/archive/refs/tags/v0.24.6.tar.gz) | `libdatachannel_0_24_6_scfa_algorithm_include`; built by `cmake/deps/libdatachannel` without media and WebSocket, on `scfa_juice`, for WebRTC data channels (#238) |
 | usrsctp | commit fec583d5, the one libdatachannel 0.24.6 pins (BSD-3-Clause) | [commit archive](https://github.com/sctplab/usrsctp/archive/fec583d54493f879d2ae44a743423bf8a04371ab.tar.gz) | none; SCTP for libdatachannel, without IPv4/IPv6 sockets |

@@ -224,7 +224,10 @@ namespace moho
   )
     : CD3DBatchTexture(kSolidTextureWidth, kSolidTextureHeight, kSolidTextureBorder)
     , mColor(rgba)
-  {}
+  {
+    mSolid = true;
+    mSolidColor = rgba;
+  }
 
   /**
    * Removes this solid-color texture from the global color cache and then

@@ -40,6 +40,8 @@ function OnFirstUpdate()
         -- The UI stays up: hiding it races the pause and changes the world view's size, so
         -- screenshots from different runs would not line up. analyze.ps1 masks what animates.
         SessionRequestPause()
+        -- The pause's screen glow darkens the world to 0.73: screenshots are of the game as played.
+        ForkThread(function() WaitSeconds(1) import('/lua/ui/game/tabs.lua').HideScreenGlow() end)
 
         local function Ids(units)
             local ids = {}

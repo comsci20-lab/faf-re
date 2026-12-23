@@ -29,6 +29,7 @@
 // same source for D3D12 (DXIL) and Vulkan (SPIR-V).
 
 #include <cstdint>
+#include <string>
 
 namespace moho
 {
@@ -59,7 +60,8 @@ namespace moho
     std::int32_t mUnderlaySlotOrNone = -1;  ///< atlas slot of the identified underlay, -1 for none
     std::int32_t mLastFocusDamageTick = 0;  ///< `mLastFocusDamageGameTick`
     std::uint32_t mHoveredIconSlots = 0xFFFFFFFFU; ///< the hovered icon (low 16 bits) and hovered selected icon (high)
-    std::uint32_t mUnused[2] = {};
+    float mLift = 0.0f; ///< how far above the position the icon sits with kIconsOnBody (`StrategicIconLift`)
+    std::uint32_t mUnused = 0U;
   };
   static_assert(sizeof(StrategicIconSourceRecord) == 64, "StrategicIconSourceRecord must match IconSource");
 
@@ -73,6 +75,7 @@ namespace moho
       kAlwaysRenderIcons = 1U << 2U,
       kBlinkHidden = 1U << 3U, ///< the shared blink phase is in its hidden half
       kHasPlayableRect = 1U << 4U,
+      kIconsOnBody = 1U << 5U, ///< `ui_StrategicIconsOnBody`
     };
 
     float mViewProjection[16] = {}; ///< `GeomCamera3::viewProjection`, rows r[0]..r[3]
@@ -92,9 +95,11 @@ namespace moho
   };
   static_assert(sizeof(StrategicIconClassifyConstants) % 16 == 0, "constant blocks are whole float4s");
 
-  /** Threads per group of `ClassifyIconsCS`, and of the single `CompactIconsCS` group. */
+  /** Threads per group of `ClassifyIconsCS`, and of the single `CompactIconsCS` group (its ICON_COMPACT_THREADS). */
   inline constexpr std::uint32_t kIconClassifyGroupSize = 64U;
   inline constexpr std::uint32_t kIconCompactThreads = 1024U;
+  /** The `CompactIconsCS` group where a device runs fewer threads in a group: as many as Vulkan promises. */
+  inline constexpr std::uint32_t kIconCompactFewerThreads = 128U;
   /** `runOf` value of the hovered source (drawn after the four runs) and of a source that gets no icon. */
   inline constexpr std::uint32_t kIconHoveredRun = 4U;
   inline constexpr std::uint32_t kIconNoRun = 5U;
@@ -134,6 +139,7 @@ static const uint kRenderIcons = 1u << 1;
 static const uint kAlwaysRenderIcons = 1u << 2;
 static const uint kBlinkHidden = 1u << 3;
 static const uint kHasPlayableRect = 1u << 4;
+static const uint kIconsOnBody = 1u << 5;
 
 static const uint kNoSlot = 0xFFFFu;
 static const uint kHoveredRun = 4u;
@@ -151,7 +157,8 @@ struct IconSource
     int underlaySlot;   // -1: none
     int lastFocusDamageTick;
     uint hoveredIconSlots; // hovered icon (low), hovered selected icon (high)
-    uint2 unused;
+    float lift;
+    uint unused;
 };
 
 struct IconInstance
@@ -296,6 +303,8 @@ void ClassifyIconsCS(uint3 thread : SV_DispatchThreadID)
     }
     if (!blinkedOut)
     {
+        position.y = position.y + ((FrameFlags & kIconsOnBody) != 0u ? source.lift : 0.0);
+
         // GeomCamera3::Project, operation by operation.
         precise float w = ((ViewProjection[0].w * position.x) + (ViewProjection[1].w * position.y) +
                            (ViewProjection[2].w * position.z)) + ViewProjection[3].w;
@@ -324,12 +333,19 @@ StructuredBuffer<uint> RunIn : register(t1);
 RWStructuredBuffer<IconInstance> Output : register(u0);
 RWByteAddressBuffer DrawArgs : register(u1);
 
-groupshared uint4 sOffsets[1024];
+// The one group's threads: 1024, or fewer where StrategicIconRenderer builds the program for a device that runs fewer
+// in a group. The records and their order are the same for any number.
+#ifndef ICON_COMPACT_THREADS
+#define ICON_COMPACT_THREADS 1024
+#endif
+static const uint kCompactThreads = ICON_COMPACT_THREADS;
 
-[numthreads(1024, 1, 1)]
+groupshared uint4 sOffsets[ICON_COMPACT_THREADS];
+
+[numthreads(ICON_COMPACT_THREADS, 1, 1)]
 void CompactIconsCS(uint thread : SV_GroupIndex)
 {
-    uint chunk = (Count + 1023u) / 1024u;
+    uint chunk = (Count + kCompactThreads - 1u) / kCompactThreads;
     uint begin = min(thread * chunk, Count);
     uint end = min(begin + chunk, Count);
 
@@ -343,7 +359,7 @@ void CompactIconsCS(uint thread : SV_GroupIndex)
     GroupMemoryBarrierWithGroupSync();
 
     // Inclusive scan over the threads (Hillis-Steele), all four runs at once.
-    [unroll] for (uint stride = 1u; stride < 1024u; stride <<= 1)
+    [unroll] for (uint stride = 1u; stride < kCompactThreads; stride <<= 1)
     {
         // HLSL may evaluate both arms of ?:, so the index itself stays inside the array: a thread
         // below the stride reads its own slot and adds nothing (a negative index faults on a
@@ -356,7 +372,7 @@ void CompactIconsCS(uint thread : SV_GroupIndex)
         GroupMemoryBarrierWithGroupSync();
     }
 
-    uint4 totals = sOffsets[1023];
+    uint4 totals = sOffsets[kCompactThreads - 1u];
     uint4 runBase = uint4(0u, totals.x, totals.x + totals.y, totals.x + totals.y + totals.z);
     uint4 cursor = runBase + sOffsets[thread] - counts;
     for (uint j = begin; j < end; ++j)
@@ -377,16 +393,25 @@ void CompactIconsCS(uint thread : SV_GroupIndex)
         // The hovered slot after the four runs, then the DrawInstanced arguments: 24 vertices per
         // icon, one instance per record.
         uint total = totals.x + totals.y + totals.z + totals.w;
-        // Hovered is 0xFFFFFFFF with nothing hovered, and HLSL evaluates both sides of &&: the read
-        // is clamped into the buffer (Count is at least 1 here) so it never goes past its end.
-        uint hoveredRun = RunIn[min(Hovered, Count - 1u)];
-        if (Hovered < Count && hoveredRun == kHoveredRun)
+        // Hovered is 0xFFFFFFFF with nothing hovered, HLSL evaluates both sides of &&, and a driver may read
+        // a branch's record before it knows the branch: both reads are clamped into the buffer (Count is at
+        // least 1 here), so that neither ever goes past its end.
+        uint hovered = min(Hovered, Count - 1u);
+        if (Hovered < Count && RunIn[hovered] == kHoveredRun)
         {
-            Output[total] = StagedIn[Hovered];
+            Output[total] = StagedIn[hovered];
             total += 1u;
         }
         DrawArgs.Store4(0, uint4(24u, total, 0u, 0u));
     }
 }
 )hlsl";
+
+  /** The source with `CompactIconsCS` in a group of `threads` (ICON_COMPACT_THREADS), for a device that runs fewer. */
+  [[nodiscard]] inline std::string StrategicIconClassifySourceCompacting(
+    const std::uint32_t threads
+  )
+  {
+    return "#define ICON_COMPACT_THREADS " + std::to_string(threads) + "\n" + kStrategicIconClassifyShaderSource;
+  }
 } // namespace moho

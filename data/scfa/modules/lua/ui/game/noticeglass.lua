@@ -8,6 +8,7 @@ local UIUtil = import('/lua/ui/uiutil.lua')
 local Frame = import('/scfa/modules/lua/ui/remaster/frame.lua')
 local Vector = import('/scfa/modules/lua/ui/remaster/vector.lua')
 local Glass = import('/scfa/modules/lua/ui/remaster/glass.lua')
+local UI = import('/scfa/modules/lua/ui/core/ui.lua')
 
 local P = Vector.Parts
 local N = P.N
@@ -75,7 +76,11 @@ function Notice(title, body, hold, onComplete)
     local T = canvas.T
     local list = {}
     local hasBody = body ~= nil and body ~= ''
-    local text = canvas.Text(list, 0, 42, title or '', 22, 'fff4fbfc', 'title', 'middle')
+    -- the title first: the bar is as wide as it needs (ui.lua Glass nodes, in drawing order)
+    local text = UI.Glass(canvas, list, {
+        { 'text', id = 'title', text = title or '', size = 22, color = 'fff4fbfc', face = 'title', align = 'middle',
+            at = { x = 0, y = 42 } },
+    }).title
     local tw = text.Width() / Glass.Px()
     local w = math.max(hasBody and 620 or 600, math.ceil(tw + 220))
     local h = hasBody and 104 or 66
@@ -83,19 +88,20 @@ function Notice(title, body, hold, onComplete)
     local px = Glass.Px()
     local ox = math.floor(w / 2 * px)
     text.Left:Set(function() return panel.Left() + ox - math.floor(text.Width() / 2) end)
-    canvas.Glass(w, h, 12)
-    canvas.Picture(list, -12, -12, w + 24, h + 24, 1, 'nframe', function()
-        local d = P.Box(0, 0, w, h, 12)
-        return P.Glass(d, 0.92) .. '<path d="' .. d .. '" fill="#05090b" opacity=".45"/>' .. P.Wash(T, d, 18, 0.2) ..
-            P.Tube(T, d, 1.3, 0.9)
-    end)
-    canvas.Picture(list, 18, 28, w - 36, 16, 5, 'ntitle', function()
-        return P.HoloTitle(T, w / 2, 42 - 22 * 0.34, w - 60, tw / 2 + 24)
-    end)
-    if hasBody then
-        canvas.Text(list, w / 2, 78, body, 15, Argb(T.text), false, 'middle')
-    end
-    local entry = { panel = panel }
+    UI.Glass(canvas, list, {
+        { 'glass', w = w, h = h, cut = 12 },
+        { 'picture', key = 'nframe', depth = 1, at = { x = -12, y = -12, w = w + 24, h = h + 24 }, body = function()
+            local d = P.Box(0, 0, w, h, 12)
+            return P.Glass(d, 0.92) .. '<path d="' .. d .. '" fill="#05090b" opacity=".45"/>' .. P.Wash(T, d, 18, 0.2) ..
+                P.Tube(T, d, 1.3, 0.9)
+        end },
+        { 'picture', key = 'ntitle', depth = 5, at = { x = 18, y = 28, w = w - 36, h = 16 }, body = function()
+            return P.HoloTitle(T, w / 2, 42 - 22 * 0.34, w - 60, tw / 2 + 24)
+        end },
+        hasBody and { 'text', text = body, size = 15, color = Argb(T.text), align = 'middle', at = { x = w / 2, y = 78 } }
+            or { 'custom', make = function() end },
+    })
+    local entry = { panel = panel, list = list }
     notice = entry
     panel:SetAlpha(0, true)
     if hidden then
@@ -133,28 +139,32 @@ function Result(won, onScore, hold)
     local list = {}
     local w, h = 640, 176
     Place(panel, 960, 400, w, h)
-    canvas.Glass(w, h, 'menuwin')
-    canvas.Picture(list, -22, -14, w + 44, h + 28, 1, 'rframe', function()
-        local d = P.Notched(0, 0, w, h, 18, 110, 6)
-        return '<path d="' .. d .. '" fill="#000" opacity=".6" filter="blur(9)"/>' .. P.Glass(d, 0.9, 0) ..
-            '<path d="' .. d .. '" fill="#05090b" opacity=".4"/>' .. P.Wash(T, d, 30, 0.3) .. P.Tube(L, d, 1.5, 1) ..
-            P.Bracket(L, -8, 28, h - 56, -1, 16) .. P.Bracket(L, w + 8, 28, h - 56, 1, 16)
-    end)
-    canvas.Area(list, 0, 0, w, h, 2, function(event) return event.Type == 'ButtonPress' end)
-    canvas.Text(list, w / 2, 70, won and LOC('<LOC scfa_note_0001>Victory!') or LOC('<LOC scfa_note_0002>Defeat'), 46,
-        'ff' .. L.core, 'title', 'middle')
-    canvas.Text(list, w / 2, 102, won and LOC('<LOC scfa_note_0003>You have won the battle') or
-        LOC('<LOC scfa_note_0004>You have been defeated'), 16, Argb(T.text), false, 'middle')
-    canvas.Button(list, w / 2 - 90, 118, 180, 44, LOC('<LOC _Score>Score'), 18, function()
-        if banner then
-            Remove(banner)
-            banner = false
-        end
-        if onScore then
-            onScore()
-        end
-    end, { rim = not won and 'ff5a4a' or nil, c = 8, inset = 6, color = 'ffeef8fa' })
-    local entry = { panel = panel }
+    UI.Glass(canvas, list, {
+        { 'glass', w = w, h = h, cut = 'menuwin' },
+        { 'picture', key = 'rframe', depth = 1, at = { x = -22, y = -14, w = w + 44, h = h + 28 }, body = function()
+            local d = P.Notched(0, 0, w, h, 18, 110, 6)
+            return '<path d="' .. d .. '" fill="#000" opacity=".6" filter="blur(9)"/>' .. P.Glass(d, 0.9, 0) ..
+                '<path d="' .. d .. '" fill="#05090b" opacity=".4"/>' .. P.Wash(T, d, 30, 0.3) .. P.Tube(L, d, 1.5, 1) ..
+                P.Bracket(L, -8, 28, h - 56, -1, 16) .. P.Bracket(L, w + 8, 28, h - 56, 1, 16)
+        end },
+        { 'area', depth = 2, at = { x = 0, y = 0, w = w, h = h }, on = function(event) return event.Type == 'ButtonPress' end },
+        { 'text', text = won and LOC('<LOC scfa_note_0001>Victory!') or LOC('<LOC scfa_note_0002>Defeat'), size = 46,
+            color = 'ff' .. L.core, face = 'title', align = 'middle', at = { x = w / 2, y = 70 } },
+        { 'text', text = won and LOC('<LOC scfa_note_0003>You have won the battle') or
+            LOC('<LOC scfa_note_0004>You have been defeated'), size = 16, color = Argb(T.text), align = 'middle',
+            at = { x = w / 2, y = 102 } },
+        { 'button', label = LOC('<LOC _Score>Score'), size = 18, at = { x = w / 2 - 90, y = 118, w = 180, h = 44 },
+            look = { rim = not won and 'ff5a4a' or nil, c = 8, inset = 6, color = 'ffeef8fa' }, onClick = function()
+                if banner then
+                    Remove(banner)
+                    banner = false
+                end
+                if onScore then
+                    onScore()
+                end
+            end },
+    })
+    local entry = { panel = panel, list = list }
     banner = entry
     panel:SetAlpha(0, true)
     if hidden then

@@ -26,6 +26,7 @@
 #include <format>
 #include <memory>
 #include <map>
+#include <tuple>
 #include <optional>
 #include <print>
 #include <random>
@@ -282,6 +283,9 @@ namespace
     std::string spawn;     // issue #795: <blueprint>:<count>,... spawned beside the probe's commander (needs cheats on)
     double spawnAt = -1.0; // when (default 3 s with --spawn)
     double damageAt = -1.0; // changes a kept record on purpose (WPR.31), which the server's next check should catch
+    std::vector<double> scalesAt; // times (s, comma-separated) to list the scale of each non-unit entity in the view
+    bool scalesUnits = false;     // `--scales-units`: units too
+    double selfDestructAt = -1.0; // FAF's SelfDestruct of every own unit but the commander, to leave wrecks
     std::int32_t breakWith = -1; // the army index to stop being allied with, as FAF's diplomacy screen asks
 
     double beatMs = 0.0;            // the game's beat, to tell how late views come; 0: no telling
@@ -302,8 +306,9 @@ namespace
     bool orderDetour = false; // issue #795: the single order goes to a nearby point whose way bends at once
     int orderGroup = 1;       // issue #795: the single order moves up to this many of the player's own land units
     // Issue #795: several predictions of the same game side by side, comma-separated, each a name of letters: p the
-    // server's routes, g the guessed route, f routes only while followed (SPredictConfig::routeWhileFollowed), n
-    // none of them. Empty: one, by --predict-paths and --predict-guess.
+    // server's routes, g the guessed route, f routes only while followed (SPredictConfig::routeWhileFollowed), h steps
+    // held to the facing (SPredictConfig::stepKeepsFacing), n none of them. Empty: one, by --predict-paths and
+    // --predict-guess.
     std::string predictVariants;
     // Issue #795: <s>:<dx>:<dz>,... further moves of the first order's units, that many seconds after it, to the
     // commander's place then plus (dx, dz): quick re-orders as a player gives them.
@@ -410,6 +415,10 @@ namespace
   {
     for (int i = 1; i < argc; ++i) {
       const std::string name = argv[i];
+      if (name == "--scales-units") {
+        out.scalesUnits = true;
+        continue;
+      }
       if (name == "--no-load") {
         out.noLoad = true;
         continue;
@@ -471,6 +480,15 @@ namespace
         out.pauseEvery = Argument(value);
       } else if (name == "--damage-at") {
         out.damageAt = Argument(value);
+      } else if (name == "--scales-at") {
+        const std::string list = value;
+        for (std::size_t start = 0; start < list.size();) {
+          const std::size_t end = std::min(list.find(',', start), list.size());
+          out.scalesAt.push_back(Argument(list.substr(start, end - start).c_str()));
+          start = end + 1u;
+        }
+      } else if (name == "--self-destruct-at") {
+        out.selfDestructAt = Argument(value);
       } else if (name == "--lobby-name") {
         out.lobbyName = value;
       } else if (name == "--lobby-say-to") {
@@ -719,6 +737,23 @@ namespace
     putNumber(0.0f);
     out.push_back(5u); // its end
     PutU32(out, 0u);   // no entities
+    return out;
+  }
+
+  /** `SimCallback({Func = 'SelfDestruct', Args = {}}, units)`: FAF kills the units at once, wrecks left. */
+  [[nodiscard]] std::vector<std::uint8_t> SelfDestructPayload(
+    const std::vector<std::uint32_t>& units
+  )
+  {
+    std::vector<std::uint8_t> out;
+    const char* const name = "SelfDestruct";
+    out.insert(out.end(), name, name + std::strlen(name) + 1u);
+    out.push_back(4u); // an empty table
+    out.push_back(5u);
+    PutU32(out, static_cast<std::uint32_t>(units.size()));
+    for (const std::uint32_t id : units) {
+      PutU32(out, id);
+    }
     return out;
   }
 
@@ -1018,6 +1053,12 @@ namespace
         } else {
           std::println("probe {}: {:.1f} s: rebuild: {}", out.uid, elapsed, loaded.error());
         }
+      }
+      return;
+    }
+    if (message[0] == static_cast<std::uint8_t>(ESeatMessage::ContentNames)) {
+      if (out.rebuild != nullptr) {
+        out.rebuild->OnContentNames(message);
       }
       return;
     }
@@ -1598,7 +1639,7 @@ int main(
       "<s>] [--lua-keys] [--bandwidth-kbps <kbit/s> [--buffer-ms <ms>]] [--rebuild <match.lua> /init <init.lua> "
       "[--host-effects]] [--orders <schedule> [--order-log <csv>] [--beat-log <csv>]] [--predict <csv> "
       "[--predict-depth <beats>] [--predict-paths 0|1] [--predict-guess 0|1] [--order-detour 0|1] [--order-group <n>] "
-      "[--predict-variants <p|g|f|n>,...] [--reorders <s>:<dx>:<dz>,...] "
+      "[--predict-variants <p|g|f|h|n>,...] [--reorders <s>:<dx>:<dz>,...] "
       "[--spawn <bp>:<n>,... [--spawn-at <s>]]]"
     );
     return 3;
@@ -1728,6 +1769,7 @@ int main(
       variant.guess = variant.name.find('g') != std::string::npos;
       scfa::remote::client::SPredictConfig config;
       config.routeWhileFollowed = variant.name.find('f') != std::string::npos;
+      config.stepKeepsFacing = variant.name.find('h') != std::string::npos;
       variant.predictor->SetConfig(config);
       variants.push_back(std::move(variant));
       start = end + 1u;
@@ -2630,9 +2672,14 @@ int main(
             scfa::remote::client::SSynthTransform data;
             const bool led = predictor.Display(id, last, shown);
             if (predictor.RawAt(id, predictShown, data)) {
+              // Issue #795: the facing shown and the data's, as yaw (radians from +z towards +x), so a slide (motion
+              // the unit doesn't face) can be told from the places.
+              const auto yawOf = [](const scfa::remote::client::SSynthTransform& t) {
+                return std::atan2(2.0f * (t.qx * t.qz + t.qw * t.qy), 1.0f - 2.0f * (t.qx * t.qx + t.qy * t.qy));
+              };
               std::fprintf(
                 predictLog,
-                "D,%.3f,%d,%d,%d,%.4f,%.4f,%.4f,%.4f,%d,%u,%s\n",
+                "D,%.3f,%d,%d,%d,%.4f,%.4f,%.4f,%.4f,%d,%u,%s,%.4f,%.4f\n",
                 elapsed,
                 predictShown,
                 lead,
@@ -2643,7 +2690,9 @@ int main(
                 data.pz,
                 led ? 1 : 0,
                 id,
-                variant.name.c_str()
+                variant.name.c_str(),
+                led ? yawOf(shown) : yawOf(data),
+                yawOf(data)
               );
             }
           }
@@ -2682,6 +2731,74 @@ int main(
         elapsed,
         static_cast<unsigned long long>(lastBeat)
       );
+    }
+    if (views.haveFrame && views.haveInfo && Due(options.selfDestructAt, elapsed)) {
+      // The units --spawn asked for (by blueprint, which needs --rebuild); without it every own unit but one.
+      const scfa::remote::client::CSyncRebuilder* const rebuilder =
+        views.rebuild != nullptr ? views.rebuild->Rebuilder() : nullptr;
+      const scfa::remote::wire::SViewFrame* const shown =
+        rebuilder != nullptr && rebuilder->Baseline() != nullptr ? rebuilder->Baseline() : &views.frame;
+      const auto* const commander = OwnUnit(views);
+      std::vector<std::uint32_t> units;
+      for (const scfa::remote::wire::SEntityRecord& record : shown->entities) {
+        if (
+          !record.isUnit || (record.id >> 28u) != 0u ||
+          static_cast<std::int32_t>((record.id >> 20u) & 0xFFu) != views.army
+        ) {
+          continue;
+        }
+        if (rebuilder != nullptr) {
+          const std::string name = rebuilder->BlueprintName(record.blueprint);
+          const std::string id = name.substr(name.find_last_of('/') + 1u);
+          if (!id.empty() && options.spawn.find(id.substr(0, id.find('_'))) != std::string::npos) {
+            units.push_back(record.id);
+          }
+        } else if (commander == nullptr || record.id != commander->id) {
+          units.push_back(record.id);
+        }
+      }
+      SendCommand(
+        link, static_cast<std::uint8_t>(moho::ECmdStreamOp::CMDST_LuaSimCallback), SelfDestructPayload(units)
+      );
+      std::println("probe {}: {:.1f} s: asked FAF to self-destruct {} units", options.uid, elapsed, units.size());
+    }
+    if (views.haveFrame && !options.scalesAt.empty() && Due(options.scalesAt.front(), elapsed)) {
+      options.scalesAt.erase(options.scalesAt.begin());
+      // Each blueprint and mesh pair once, with how many entities show it and the scales they are drawn at.
+      // The rebuilder's frame holds every entity; the newest decoded frame holds only the changed ones.
+      const scfa::remote::client::CSyncRebuilder* const rebuilder =
+        views.rebuild != nullptr ? views.rebuild->Rebuilder() : nullptr;
+      const scfa::remote::wire::SViewFrame* const shown =
+        rebuilder != nullptr && rebuilder->Baseline() != nullptr ? rebuilder->Baseline() : &views.frame;
+      std::map<std::tuple<std::uint32_t, std::uint32_t, float, float, float>, std::uint32_t> seen;
+      for (const scfa::remote::wire::SEntityRecord& record : shown->entities) {
+        if (!record.isUnit || options.scalesUnits) {
+          const auto& scale = record.appearance.scale;
+          ++seen[{record.blueprint, record.appearance.mesh, scale[0], scale[1], scale[2]}];
+        }
+      }
+      std::println(
+        "probe {}: {:.1f} s: {} kinds of non-unit entity in view ({} entities)",
+        options.uid,
+        elapsed,
+        seen.size(),
+        shown->entities.size()
+      );
+      for (const auto& [key, count] : seen) {
+        const auto& [blueprint, mesh, x, y, z] = key;
+        std::println(
+          "probe {}: scales: blueprint {} {} mesh {} {} scale ({:.4f}, {:.4f}, {:.4f}) x{}",
+          options.uid,
+          blueprint,
+          rebuilder != nullptr ? rebuilder->BlueprintName(blueprint) : "",
+          mesh,
+          rebuilder != nullptr ? rebuilder->MeshName(mesh) : "",
+          x,
+          y,
+          z,
+          count
+        );
+      }
     }
     if (views.haveFrame && Due(options.damageAt, elapsed)) {
       // Plan WPR.31: a field that never changes, in the frame the next one decodes against, so the damage stays.

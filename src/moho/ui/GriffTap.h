@@ -96,9 +96,9 @@ namespace moho::griff::tap
   /// How a resting finger's ring looks (griffmap.lua's rings go by these numbers), by what a drag from the
   /// rest gives (the game's DragTask): FAF's formation, the right button's drag; the left button's drag from there,
   /// as a mouse's, which is FAF's box on the map, the armed mode's own drag where a command mode is armed (its
-  /// formation, an area command), the minimap's camera and a panel's drag; or nothing: on a waypoint marked for
-  /// deletion, which the lift deletes, and on a Checkbox of FAF's (DragPressesNothing), where the lift is the panel's
-  /// right click all the same.
+  /// formation, an area command), a marked waypoint's with Griff Enhanced, the minimap's camera and a panel's drag; or
+  /// nothing: on a waypoint marked for deletion, which the lift deletes, and on a Checkbox of FAF's
+  /// (DragPressesNothing), where the lift is the panel's right click all the same.
   enum class RestLook
   {
     kFormation = 1,
@@ -106,8 +106,8 @@ namespace moho::griff::tap
     kNothing = 3,
   };
 
-  /// The look of a rest on a Checkbox of FAF's (`checkbox`), or of one that found a waypoint to mark (`waypoint`) or
-  /// the ground for FAF's formation (`formation`).
+  /// The look of a rest on a Checkbox of FAF's (`checkbox`), or of one that found a waypoint which only the lift is for
+  /// (`waypoint`) or the ground for FAF's formation (`formation`).
   [[nodiscard]] constexpr RestLook RestLookOf(
     const bool checkbox,
     const bool waypoint,

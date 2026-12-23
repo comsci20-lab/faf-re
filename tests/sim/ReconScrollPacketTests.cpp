@@ -244,3 +244,52 @@ TEST(
   EXPECT_EQ(retail.mHealth, 0.0f);
   EXPECT_EQ(retail.mFractionComplete, 0.0f);
 }
+
+// A jammer's fake blip stays fake through a save and load (a replay rewind, a rejoin); the blip
+// keeps these fields in another order than the type they are saved as. The bytes after it are
+// what the blip holds next, and must come back as they were.
+TEST(
+  Existing_ReconScrollPacket,
+  SaveAndLoadKeepAFakeBlipsConstantData
+)
+{
+  struct BlipConstDataAndNext
+  {
+    moho::SReconBlipUnitConstData data;
+    std::uint8_t next[16];
+  };
+  BlipConstDataAndNext saved{};
+  saved.data.mBuildStateTag = 1u;
+  saved.data.mFake = 1u;
+  for (std::uint8_t& byte : saved.next) {
+    byte = 0xA5u;
+  }
+
+  std::shared_ptr<std::FILE> file(std::tmpfile(), [](std::FILE* const f) {
+    if (f != nullptr) {
+      std::fclose(f);
+    }
+  });
+  ASSERT_NE(file, nullptr);
+  {
+    std::unique_ptr<scfa::WriteArchive> archive(scfa::CreateBinaryWriteArchive(file));
+    moho::SaveReconBlipConstData(archive.get(), saved.data);
+    archive->Close();
+  }
+  std::rewind(file.get());
+  BlipConstDataAndNext loaded{};
+  for (std::uint8_t& byte : loaded.next) {
+    byte = 0xA5u;
+  }
+  {
+    std::unique_ptr<scfa::ReadArchive> archive(scfa::CreateBinaryReadArchive(file));
+    moho::LoadReconBlipConstData(archive.get(), loaded.data);
+  }
+
+  EXPECT_EQ(loaded.data.mFake, 1u);
+  EXPECT_EQ(loaded.data.mBuildStateTag, 1u);
+  EXPECT_EQ(loaded.data.mStatsRoot, nullptr);
+  for (const std::uint8_t byte : loaded.next) {
+    EXPECT_EQ(byte, 0xA5u);
+  }
+}

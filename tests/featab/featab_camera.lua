@@ -29,6 +29,8 @@ ForkThread(function()
         SessionRequestPause()
         LOG('FEATAB: paused at ' .. GetGameTimeSeconds())
         WaitSeconds(3)
+        -- The pause's screen glow lays a dark fill over the world (0.73 of its brightness): frames are of the game as played.
+        import('/lua/ui/game/tabs.lua').HideScreenGlow()
     end
     local camera = GetCamera('WorldCamera')
     if AB_FOCUS and AB_FOCUS > 0 then SetFocusArmy(AB_FOCUS) end

@@ -3,6 +3,7 @@
 #include "moho/sim/CWldSessionPrivate.h"
 #include "platform/EnvNames.h"
 #include "moho/sim/PlannedFactoryProxy.h"
+#include "moho/ui/UnitBars.h"
 #include <ranges>
 
 /**
@@ -72,6 +73,8 @@ namespace moho
   std::uint32_t ui_ProgressBarColor = 0xFFFF9900u;
   fa::string ui_CustomNameFont("Arial");
   bool ui_ForceLifbarsOnEnemy = false;
+  // Added in our engine implementation: bars only on units that have something to tell (moho/ui/UnitBars.h).
+  bool ui_LifebarOnlyDamaged = false;
   bool ui_AlwaysRenderStrategicIcons = false;
 
   // FAF FA-Binary-Patches #147 (Scale projectile/deposit/strategic icons): screen-size multipliers
@@ -96,6 +99,17 @@ namespace moho
     "ui_ProjectileIconScale",
     "Size multiplier of projectile icons, textured or the plain squares (1 = the original size).",
     &ui_ProjectileIconScale
+  );
+
+  // Added in our engine implementation: the original draws a unit's strategic icon at its feet. A body leans away from
+  // the view's middle in perspective, so there the icon slides off it while the map is dragged.
+  bool ui_StrategicIconsOnBody = true;
+
+  TConVar<bool> gTConVar_ui_StrategicIconsOnBody(
+    "ui_StrategicIconsOnBody",
+    "Strategic icons sit on the middle of their unit's body, so they stay on it across the view. 0 puts them at its "
+    "feet, as in the original game.",
+    &ui_StrategicIconsOnBody
   );
 
   // Per-army team-color palette, distinct from `StrategicIconAux`'s own
@@ -147,6 +161,8 @@ namespace moho
       bool mSuppressBaseIcon = false;
       /// Formation-preview ghost rather than a live unit.
       bool mIsFormationGhost = false;
+      /// Added in our engine implementation: how far the bars and labels go up with the icon (`BarLift`).
+      float mBarLift = 0.0f;
       // Is alignment padding, not a member: neither the copy
       // constructor nor `operator=` copies it.
     };
@@ -993,6 +1009,20 @@ namespace moho
     }
 
     /**
+     * Added in our engine implementation (`ui_LifebarOnlyDamaged`): whether a factory's next order is a unit to build.
+     */
+    [[nodiscard]] bool HasUnitsToBuild(
+      UserEntity& entity
+    )
+    {
+      UserUnit* const unit = entity.IsUserUnit();
+      const UserCommandIssueHelper* const next =
+        unit != nullptr ? ResolveUserUnitFrontCommandIssueHelper(unit->GetCommandQueue()) : nullptr;
+      return next != nullptr &&
+        ResolveCommandIssueHelperCommandType(*next) == EUnitCommandType::UNITCOMMAND_BuildFactory;
+    }
+
+    /**
      * Draws one unit's stacked status bars in the strategic view and reports where a text label under them would start.
      * Row one is always the health bar.
      */
@@ -1007,7 +1037,7 @@ namespace moho
 
       const GeomCamera3& camera = *aux.mCamera;
       const REntityBlueprint& blueprint = *icon.mBlueprint;
-      const moho::math::Vector3f worldPosition{icon.mWorldX, icon.mWorldY, icon.mWorldZ};
+      const moho::math::Vector3f worldPosition{icon.mWorldX, icon.mWorldY + icon.mBarLift, icon.mWorldZ};
 
       // Row 2 of the viewport matrix is the perspective-correct width factor;
       // dividing by it keeps the bar a constant on-screen size as the camera
@@ -1090,6 +1120,16 @@ namespace moho
         // -1 is the "this unit has no fuel lane" sentinel, distinct from an
         // empty tank at 0.
         constexpr float kNoFuelLaneSentinel = -1.0f;
+
+        // Added in our engine implementation (`ui_LifebarOnlyDamaged`): the bars are left out here and not where they
+        // are collected, as the unit's names are drawn under them and stay.
+        if (
+          ui_LifebarOnlyDamaged &&
+          !UnitBarsTellSomething(healthFraction, shieldRatio, fuelRatio, workProgress, HasUnitsToBuild(*icon.mUnit))
+        ) {
+          labelCursor = moho::math::Vector2f(barLeft + halfBarWidth, barTop + barHeight);
+          return;
+        }
 
         if (shieldRatio > 0.0f) {
           secondRowColor = ui_ShieldBarColor;
@@ -1230,7 +1270,7 @@ namespace moho
         textBaseline = labelCursor.Y();
       } else {
         const moho::math::Vector2f projected = aux.mCamera->Project(
-          moho::math::Vector3f(icon.mWorldX, icon.mWorldY, icon.mWorldZ),
+          moho::math::Vector3f(icon.mWorldX, icon.mWorldY + icon.mBarLift, icon.mWorldZ),
           0.0f,
           aux.mViewportWidth,
           aux.mViewportHeight,
@@ -1299,7 +1339,7 @@ namespace moho
         textBaseline = labelCursor.Y();
       } else {
         const moho::math::Vector2f projected = aux.mCamera->Project(
-          moho::math::Vector3f(icon.mWorldX, icon.mWorldY, icon.mWorldZ),
+          moho::math::Vector3f(icon.mWorldX, icon.mWorldY + icon.mBarLift, icon.mWorldZ),
           0.0f,
           aux.mViewportWidth,
           aux.mViewportHeight,
@@ -1379,6 +1419,23 @@ namespace moho
       const std::shared_ptr<CD3DBatchTexture>* mUnderlay = nullptr;
     };
 
+    /**
+     * Added in our engine implementation (`ui_StrategicIconsOnBody`): how high the middle of a unit's collision box is
+     * above its feet (where weapons aim). 0 for a radar contact that isn't identified: no body is drawn.
+     */
+    [[nodiscard]] float BodyMiddle(
+      const UserEntity& entity,
+      const REntityBlueprint& blueprint
+    )
+    {
+      const UserUnit* const asUnit = entity.IsUserUnit();
+      constexpr std::uint32_t kHasBlueprintIconDataMask = 0x10u;
+      if (asUnit != nullptr && (asUnit->mIntelStateFlags & kHasBlueprintIconDataMask) == 0u) {
+        return 0.0f;
+      }
+      return std::max(blueprint.mCollisionOffsetY + (blueprint.mSizeY * 0.5f), 0.0f);
+    }
+
     [[nodiscard]] UnitIconPlacement PlaceUnitIcon(
       const UnitIconData& icon,
       const StrategicIconAux& aux
@@ -1386,8 +1443,10 @@ namespace moho
     {
       UnitIconPlacement placement{};
 
+      // A formation ghost's height already is its icon's (DrawFormationPreviews).
+      const float lift = icon.mIsFormationGhost ? 0.0f : StrategicIconLift(*icon.mUnit, *icon.mBlueprint);
       const moho::math::Vector2f screenPoint = aux.mCamera->Project(
-        moho::math::Vector3f(icon.mWorldX, icon.mWorldY, icon.mWorldZ),
+        moho::math::Vector3f(icon.mWorldX, icon.mWorldY + lift, icon.mWorldZ),
         0.0f,
         aux.mViewportWidth,
         aux.mViewportHeight,
@@ -1693,14 +1752,14 @@ namespace moho
       {
         EStrategicIconRun mRun;
         const UserEntity* mUnit;
-        float mX, mY, mZ;
+        float mX, mY, mZ, mBarLift;
         std::uint8_t mFlags;
         const CD3DBatchTexture* mTexture;
         [[nodiscard]] bool operator==(
           const Stored& other
         ) const noexcept
         {
-          return mRun == other.mRun && mUnit == other.mUnit && std::memcmp(&mX, &other.mX, sizeof(float) * 3u) == 0 &&
+          return mRun == other.mRun && mUnit == other.mUnit && std::memcmp(&mX, &other.mX, sizeof(float) * 4u) == 0 &&
             mFlags == other.mFlags && mTexture == other.mTexture;
         }
       };
@@ -1722,6 +1781,7 @@ namespace moho
               data.mWorldX,
               data.mWorldY,
               data.mWorldZ,
+              data.mBarLift,
               static_cast<std::uint8_t>(
                 data.mIsFriendly | (data.mShowPausedOverlay << 1) | (data.mShowStunnedOverlay << 2) |
                 (data.mSuppressBaseIcon << 3)
@@ -1743,7 +1803,7 @@ namespace moho
             ++sReported;
             scfa::Warnf(
               "icon record check: entry %zu differs (units stored %zu, records stored %zu; first run %d/%d, pos "
-              "%g,%g,%g / %g,%g,%g)",
+              "%g,%g,%g / %g,%g,%g, bar lift %g / %g)",
               i,
               sA.size(),
               sB.size(),
@@ -1754,7 +1814,9 @@ namespace moho
               sA.empty() ? 0.0 : sA[0].mZ,
               sB.empty() ? 0.0 : sB[0].mX,
               sB.empty() ? 0.0 : sB[0].mY,
-              sB.empty() ? 0.0 : sB[0].mZ
+              sB.empty() ? 0.0 : sB[0].mZ,
+              sA.empty() ? 0.0 : sA[0].mBarLift,
+              sB.empty() ? 0.0 : sB[0].mBarLift
             );
           }
         }
@@ -1848,6 +1910,121 @@ namespace moho
     }
   } // namespace
 
+  float StrategicIconLift(
+    const UserEntity& entity,
+    const REntityBlueprint& blueprint
+  )
+  {
+    return ui_StrategicIconsOnBody ? BodyMiddle(entity, blueprint) : 0.0f;
+  }
+
+  namespace
+  {
+    /**
+     * "Current zoom" scalar, the comparison baseline of the meshes' fade-in: the camera target position projected
+     * through row 1 of the viewport matrix.
+     */
+    [[nodiscard]] float IconZoom(
+      const CameraImpl& camera
+    )
+    {
+      const moho::math::Vector3f target = camera.GetTargetPosition();
+      const auto& row = camera.CameraGetView().viewport.r[1];
+      return (row.x * target.x) + (row.y * target.y) + (row.z * target.z) + row.w;
+    }
+
+    /** The furthest zoom at which a mesh may still be drawn without its icon. */
+    [[nodiscard]] float MaxZoomFade(
+      const CameraImpl& camera
+    )
+    {
+      return camera.GetMaxZoom() * 0.89f;
+    }
+
+    /**
+     * Added in our engine implementation (`ui_StrategicIconsOnBody`): whether units with this mesh have their strategic
+     * icons at this zoom, not only the paused and stunned overlays.
+     */
+    [[nodiscard]] bool IconDraws(
+      const RMeshBlueprint* const mesh,
+      const float zoom,
+      const float maxZoomFade
+    )
+    {
+      return ui_NisRenderIcons && ui_RenderIcons &&
+        (mesh == nullptr || ui_AlwaysRenderStrategicIcons || std::min(mesh->mIconFadeInZoom, maxZoomFade) <= zoom);
+    }
+
+    /**
+     * `mIntelStateFlags` bit 0x08 ("health-valid") and bit 0x10 ("has-data").
+     */
+    constexpr std::uint32_t kIntelHealthValidMask = 0x08u;
+    constexpr std::uint32_t kHasBlueprintIconDataMask = 0x10u;
+
+    /** Whether the player sees the mesh of what has this icon: it is in sight now, or a building seen before. */
+    [[nodiscard]] bool MeshStandsForIcon(
+      const UserUnit* const unit,
+      const REntityBlueprint& blueprint
+    )
+    {
+      return unit == nullptr || (unit->mIntelStateFlags & kIntelHealthValidMask) != 0u ||
+        ((unit->mIntelStateFlags & kHasBlueprintIconDataMask) != 0u && !blueprint.IsMobile());
+    }
+
+    /** Whether a friendly unit has the paused overlay: it is paused, or one of its toggles is off. */
+    [[nodiscard]] bool ShowsPausedOverlay(
+      const UserUnit& unit
+    )
+    {
+      const std::uint32_t toggleCaps = unit.GetAttributes().toggleCapsMask;
+      // Shield uses the opposite polarity; weapon and special toggles are
+      // excluded.
+      return ((toggleCaps & RULEUTC_ShieldToggle) != 0u && !unit.HasScriptBit(0)) ||
+        ((toggleCaps & RULEUTC_JammingToggle) != 0u && unit.HasScriptBit(2)) ||
+        ((toggleCaps & RULEUTC_IntelToggle) != 0u && unit.HasScriptBit(3)) ||
+        ((toggleCaps & RULEUTC_ProductionToggle) != 0u && unit.HasScriptBit(4)) ||
+        ((toggleCaps & RULEUTC_StealthToggle) != 0u && unit.HasScriptBit(5)) ||
+        ((toggleCaps & RULEUTC_GenericToggle) != 0u && unit.HasScriptBit(6)) ||
+        ((toggleCaps & RULEUTC_CloakToggle) != 0u && unit.HasScriptBit(8)) || unit.mUnitVarDat.mIsPaused;
+    }
+
+    /**
+     * Added in our engine implementation (`ui_StrategicIconsOnBody`): whether a unit keeps its icon, or the paused or
+     * stunned overlay in its place, zoomed in to where its mesh stands for it.
+     */
+    [[nodiscard]] bool IconStaysCloseUp(
+      const UserEntity& entity,
+      const REntityBlueprint& blueprint
+    )
+    {
+      const CWldSession* const session = WLD_GetActiveSession();
+      const UserUnit* const unit = entity.IsUserUnit();
+      if (session == nullptr || unit == nullptr || !ui_NisRenderIcons) {
+        return false;
+      }
+      const UserArmy* const focusArmy = session->GetFocusUserArmy();
+      const bool friendly =
+        focusArmy == nullptr || focusArmy->IsAlly(static_cast<std::uint32_t>(entity.mArmy->mArmyIndex));
+      // The paused overlay draws with `ui_RenderIcons` 0 too.
+      return (friendly && ShowsPausedOverlay(*unit)) ||
+        (ui_RenderIcons && (unit->mUnitVarDat.mStunTicks != 0 || !MeshStandsForIcon(unit, blueprint)));
+    }
+  } // namespace
+
+  float ShownIconLift(
+    const UserEntity& entity,
+    const CameraImpl& camera
+  )
+  {
+    const REntityBlueprint* const blueprint = entity.mParams.mBlueprint;
+    if (blueprint == nullptr || blueprint->mStrategicIconName.empty() || entity.IsBeingBuilt()) {
+      return 0.0f;
+    }
+    const bool drawn = IconDraws(entity.mVariableData.mMeshBlueprint, IconZoom(camera), MaxZoomFade(camera)) ||
+      IconStaysCloseUp(entity, *blueprint);
+    return drawn ? StrategicIconLift(entity, *blueprint) : 0.0f;
+  }
+
   namespace
   {
     /**
@@ -1873,6 +2050,24 @@ namespace moho
       const bool classifyOnGpu;
       const StrategicIconSource* iconSources = nullptr;
       StrategicIconSourceSet* activeSourceSet = nullptr;
+
+      /**
+       * Added in our engine implementation (`ui_StrategicIconsOnBody`): how far a unit's bars and labels go up, as far
+       * as its icon where it has one, or as the paused or stunned overlay that stays without the icon zoomed in, so
+       * they keep the original's distance to it. With the unit's mesh alone they are below its feet as in the original.
+       */
+      [[nodiscard]] float BarLift(
+        const UnitIconData& icon,
+        const RMeshBlueprint* const mesh,
+        const bool beingBuilt
+      ) const
+      {
+        // The paused overlay draws with `ui_RenderIcons` 0 too.
+        const bool overlay =
+          ui_NisRenderIcons && (icon.mShowPausedOverlay || (ui_RenderIcons && icon.mShowStunnedOverlay));
+        const bool drawn = !beingBuilt && (overlay || IconDraws(mesh, currentZoomValue, maxZoomFade));
+        return drawn ? StrategicIconLift(*icon.mUnit, *icon.mBlueprint) : 0.0f;
+      }
 
       // Added in our engine implementation (`ui_ParallelIcons`): the classification below reads each entity and writes
       // only that entity's interpolation cache and its own icon record.
@@ -1911,31 +2106,15 @@ namespace moho
         iconData.mWorldY = interpolated.pos_.y;
         iconData.mWorldZ = interpolated.pos_.z;
 
-        // `mIntelStateFlags` bit 0x08 ("health-valid") / bit 0x10 ("has-data"):
-        // both default true for non-`UserUnit` entities (wrecks, props, ...).
-        constexpr std::uint32_t kIntelHealthValidMask = 0x08u;
-        constexpr std::uint32_t kHasBlueprintIconDataMask = 0x10u;
+        // True for non-`UserUnit` entities (wrecks, props, ...).
         const bool selectedVariantEligible =
           asUnit == nullptr || (asUnit->mIntelStateFlags & kIntelHealthValidMask) != 0u;
-        const bool hasFullBlueprintIconData =
-          asUnit == nullptr || (asUnit->mIntelStateFlags & kHasBlueprintIconDataMask) != 0u;
 
         iconData.mIsFriendly =
           focusArmy == nullptr || focusArmy->IsAlly(static_cast<std::uint32_t>(entity->mArmy->mArmyIndex));
 
         iconData.mShowStunnedOverlay = asUnit != nullptr && asUnit->mUnitVarDat.mStunTicks != 0;
-        if (iconData.mIsFriendly && asUnit != nullptr) {
-          const std::uint32_t toggleCaps = asUnit->GetAttributes().toggleCapsMask;
-          // Shield uses the opposite polarity; weapon and special toggles are
-          // excluded.
-          iconData.mShowPausedOverlay = ((toggleCaps & RULEUTC_ShieldToggle) != 0u && !asUnit->HasScriptBit(0)) ||
-            ((toggleCaps & RULEUTC_JammingToggle) != 0u && asUnit->HasScriptBit(2)) ||
-            ((toggleCaps & RULEUTC_IntelToggle) != 0u && asUnit->HasScriptBit(3)) ||
-            ((toggleCaps & RULEUTC_ProductionToggle) != 0u && asUnit->HasScriptBit(4)) ||
-            ((toggleCaps & RULEUTC_StealthToggle) != 0u && asUnit->HasScriptBit(5)) ||
-            ((toggleCaps & RULEUTC_GenericToggle) != 0u && asUnit->HasScriptBit(6)) ||
-            ((toggleCaps & RULEUTC_CloakToggle) != 0u && asUnit->HasScriptBit(8)) || asUnit->mUnitVarDat.mIsPaused;
-        }
+        iconData.mShowPausedOverlay = iconData.mIsFriendly && asUnit != nullptr && ShowsPausedOverlay(*asUnit);
 
         if (focusArmy == nullptr || entity->mArmy == focusArmy) {
           if (
@@ -1979,6 +2158,7 @@ namespace moho
               !unitBridge->IsUnitState(UNITSTATE_BeingUpgraded) && !attachedAndHidden &&
               unitBridge->GetBlueprint()->Display.HideLifebars == 0
             ) {
+              iconData.mBarLift = BarLift(iconData, entity->mVariableData.mMeshBlueprint, entity->IsBeingBuilt());
               store(EStrategicIconRun::Lifebar, iconData, nullptr);
             }
           }
@@ -1993,8 +2173,7 @@ namespace moho
         // stunned. A radar contact out of sight has no mesh, so it keeps its icon at every
         // zoom.
         const bool skipWhenMeshVisible =
-          (selectedVariantEligible || (hasFullBlueprintIconData && !blueprint->IsMobile())) &&
-          !iconData.mShowPausedOverlay && !iconData.mShowStunnedOverlay;
+          MeshStandsForIcon(asUnit, *blueprint) && !iconData.mShowPausedOverlay && !iconData.mShowStunnedOverlay;
 
         const RMeshBlueprint* const mesh = entity->mVariableData.mMeshBlueprint;
         if (mesh != nullptr && !ui_AlwaysRenderStrategicIcons) {
@@ -2063,12 +2242,8 @@ namespace moho
           return;
         }
 
-        constexpr std::uint32_t kIntelHealthValidMask = 0x08u;
-        constexpr std::uint32_t kHasBlueprintIconDataMask = 0x10u;
         const bool selectedVariantEligible =
           asUnit == nullptr || (asUnit->mIntelStateFlags & kIntelHealthValidMask) != 0u;
-        const bool hasFullBlueprintIconData =
-          asUnit == nullptr || (asUnit->mIntelStateFlags & kHasBlueprintIconDataMask) != 0u;
         const bool friendly =
           focusArmy == nullptr || focusArmy->IsAlly(static_cast<std::uint32_t>(entity->mArmy->mArmyIndex));
 
@@ -2082,17 +2257,7 @@ namespace moho
           return;
         }
 
-        bool paused = false;
-        if (friendly && asUnit != nullptr) {
-          const std::uint32_t toggleCaps = asUnit->GetAttributes().toggleCapsMask;
-          paused = ((toggleCaps & RULEUTC_ShieldToggle) != 0u && !asUnit->HasScriptBit(0)) ||
-            ((toggleCaps & RULEUTC_JammingToggle) != 0u && asUnit->HasScriptBit(2)) ||
-            ((toggleCaps & RULEUTC_IntelToggle) != 0u && asUnit->HasScriptBit(3)) ||
-            ((toggleCaps & RULEUTC_ProductionToggle) != 0u && asUnit->HasScriptBit(4)) ||
-            ((toggleCaps & RULEUTC_StealthToggle) != 0u && asUnit->HasScriptBit(5)) ||
-            ((toggleCaps & RULEUTC_GenericToggle) != 0u && asUnit->HasScriptBit(6)) ||
-            ((toggleCaps & RULEUTC_CloakToggle) != 0u && asUnit->HasScriptBit(8)) || asUnit->mUnitVarDat.mIsPaused;
-        }
+        const bool paused = friendly && asUnit != nullptr && ShowsPausedOverlay(*asUnit);
 
         std::uint16_t flags = 0U;
         const auto set = [&flags](const bool condition, const StrategicIconSource::Flags flag) {
@@ -2118,10 +2283,7 @@ namespace moho
         set(entity->IsBeingBuilt(), StrategicIconSource::kBeingBuilt);
         // `classify`'s skip test.
         const bool stunned = asUnit != nullptr && asUnit->mUnitVarDat.mStunTicks != 0;
-        set(
-          (selectedVariantEligible || (hasFullBlueprintIconData && !blueprint->IsMobile())) && !paused && !stunned,
-          StrategicIconSource::kSkipWhenMeshVisible
-        );
+        set(MeshStandsForIcon(asUnit, *blueprint) && !paused && !stunned, StrategicIconSource::kSkipWhenMeshVisible);
         set(blueprint->mStrategicIconSortPriority < static_cast<std::uint8_t>('A'), StrategicIconSource::kHighPriority);
 
         source.mEntity = entity;
@@ -2188,6 +2350,7 @@ namespace moho
         record.mCurrentPosition[1] = source.mCurrentPosition.y;
         record.mCurrentPosition[2] = source.mCurrentPosition.z;
         record.mImpact = source.mImpact;
+        record.mLift = BodyMiddle(*entity, *source.mBlueprint);
 
         // `PlaceUnitIcon`'s colour, everything before its blink test.
         const UserUnit* const asUnit = entity->IsUserUnit();
@@ -2284,6 +2447,7 @@ namespace moho
           if (eligible && source.Has(StrategicIconSource::kLifebarUnit)) {
             const bool attachedAndHidden = !showAttachedUnitLifebars && source.Has(StrategicIconSource::kBusy);
             if (!attachedAndHidden) {
+              iconData.mBarLift = BarLift(iconData, source.mMesh, source.Has(StrategicIconSource::kBeingBuilt));
               store(EStrategicIconRun::Lifebar, iconData, nullptr);
             }
           }
@@ -2580,6 +2744,9 @@ namespace moho
         }
         if (ui_AlwaysRenderStrategicIcons) {
           frameFlags |= Constants::kAlwaysRenderIcons;
+        }
+        if (ui_StrategicIconsOnBody) {
+          frameFlags |= Constants::kIconsOnBody;
         }
         constants.mFlags = frameFlags;
         constants.mHovered = sourceSet.mHoveredIndex;
@@ -2883,8 +3050,12 @@ namespace moho
             instance->GetFormationPosition(&slot, bridge, nullptr);
             const RUnitBlueprint* const blueprint = bridge->GetBlueprint();
             iconData.mWorldX = slot.x;
+            // Changed in our engine implementation (`ui_StrategicIconsOnBody`): the original puts the ghost's icon a
+            // body's height above the slot. The unit's own icon will be at the middle of its body there.
+            const float aboveSlot =
+              ui_StrategicIconsOnBody ? BodyMiddle(*iconData.mUnit, *blueprint) : blueprint->mSizeY;
             iconData.mWorldY =
-              (blueprint->mSizeY + session.GetSTIMap()->GetSurface(slot.x, slot.z)) + blueprint->Physics.Elevation;
+              (aboveSlot + session.GetSTIMap()->GetSurface(slot.x, slot.z)) + blueprint->Physics.Elevation;
             iconData.mWorldZ = slot.z;
 
             // The camera-distance test of the main pass, without its
@@ -2960,12 +3131,7 @@ namespace moho
     primBatcher->SetProjectionMatrix(MakeViewportPixelProjection(view));
     primBatcher->SetViewMatrix(VMatrix4::Identity());
 
-    // "Current zoom" scalar used below as the mesh-fade-in comparison baseline:
-    // the camera target position projected through row 1 of the viewport
-    // matrix.
-    const moho::math::Vector3f targetPosition = camera->GetTargetPosition();
-    const float currentZoomValue = (view.viewport.r[1].x * targetPosition.x) +
-      (view.viewport.r[1].y * targetPosition.y) + (view.viewport.r[1].z * targetPosition.z) + view.viewport.r[1].w;
+    const float currentZoomValue = IconZoom(*camera);
 
     // --- Phase 3: classify every unit in frustum ------------------------
     UserArmy* const focusArmy = GetFocusArmy();
@@ -2973,7 +3139,7 @@ namespace moho
     const std::size_t frustumUnitCount = frustumUnits.size();
     StrategicIconRenderer& gpuIcons = StrategicIconRenderer::Get();
     const UserEntity* const hoveredEntity = GetHoveredUserEntity();
-    const float maxZoomFade = camera->GetMaxZoom() * 0.89f;
+    const float maxZoomFade = MaxZoomFade(*camera);
     // Added in our engine implementation (`ren_GpuIconClassify`): classify on the
     // GPU, from the records.
     const bool classifyOnGpu = ui_IconRecords && gpuIcons.IsClassifyActive();

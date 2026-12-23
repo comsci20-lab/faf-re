@@ -399,6 +399,11 @@ CNetUDPConnection::~CNetUDPConnection()
     gReadyCarriers.end()
   );
 
+  // Added in our engine implementation (issue #805): most failed joins end here, the lobby dropping the peer before
+  // the connection's own timeout, so the channel's counts go to the log when it ends too.
+  if (const std::string channel = GameChannelReceiveSummary(); !channel.empty()) {
+    scfa::Logf("NET: %s game channel ends: %s", ToString().c_str(), channel.c_str());
+  }
   NET_ForgetGameChannel(this); // Added in our engine implementation (net_GameChannel)
   {
     SDuplicateTable& t = Duplicates(); // Added in our engine implementation (net_DuplicateGapMs)
@@ -1171,6 +1176,11 @@ int CNetUDPConnection::SendData()
         scfa::Logf(
           "CNetUDPConnection<%u,%s>::SendData(): connection timed out.", mConnector->GetLocalPort(), ToString().c_str()
         );
+      }
+      // Added in our engine implementation (issue #805): on the game channel, whether the peer's datagrams stopped
+      // coming or came and were turned away, whatever net_DebugLevel is.
+      if (const std::string channel = GameChannelReceiveSummary(); !channel.empty()) {
+        scfa::Logf("NET: %s timed out on the game channel: %s", ToString().c_str(), channel.c_str());
       }
       mState = kNetStateTimedOut;
     } else if (InGameChannel()) {
@@ -2024,8 +2034,9 @@ void CNetUDPConnection::ConsumeInputBytes(
   }
 
   // The game thread has fallen this far behind, or a small deflate stream
-  // has expanded this far: either way the peer is not playing.
-  if (!mReceivedEndOfInput && mInputBuffer.GetLength() > kMaxBufferedInputBytes) {
+  // has expanded this far: either way the peer is not playing. The held count,
+  // as the game thread moves the read cursor without the pipe's lock.
+  if (!mReceivedEndOfInput && mInputBuffer.GetHeldLength() > kMaxBufferedInputBytes) {
     scfa::Logf(
       "CNetUDPConnection<%u,%s>: over %u bytes received and not yet dispatched, dropping input.",
       mConnector->GetLocalPort(),

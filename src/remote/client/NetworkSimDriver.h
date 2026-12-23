@@ -32,6 +32,7 @@
 #include "remote/client/ServerLaneMeter.h"
 #include "remote/client/ServerViewClient.h"
 #include "remote/client/ShotLead.h"
+#include "remote/wire/OrdinalTable.h"
 
 // Added in our engine implementation, server mode (plan WP2.8, WP11; research/WP11-network-client-map.md "Session
 // start and the sim assumptions"): the driver of a game client in a server session, which has no sim. Every beat's
@@ -163,6 +164,8 @@ namespace scfa::remote::client
     void QueueView(const SViewMessage& view, std::span<const std::uint8_t> lua);
     /** Views whose beat's `LuaSync` has come, or that the next beat's view proves won't come, become packets. */
     void ReleaseViews();
+    /** The server's tables by name (`ContentNames`) into the views; said once when they differ from the client's. */
+    void UseServerContent(const wire::SContentTables& tables);
     /** Sends one command message (`CMarshaller` built it) as a `Command` frame. */
     void SendCommandFrame(moho::CMessage& message);
     /** The beat a command just sent will be applied at, as best this side knows: the newest shown plus one. */
@@ -181,6 +184,12 @@ namespace scfa::remote::client
      * units gone from the view are forgotten; issue #795: the view's path lane (wire/PathLane.h), their routes.
      */
     void FeedPredictor(const moho::SSyncData& packet, std::span<const std::uint8_t> paths);
+    /**
+     * Where the screen will draw own unit `id` when `beat` is shown, the tick before and then (the hosted effects that
+     * follow it read these, `CClientEffects::SetLead`); false for any other entity or a unit not led.
+     */
+    [[nodiscard]] bool
+    EffectLead(std::uint32_t id, std::uint32_t beat, moho::VTransform& last, moho::VTransform& cur) const;
     /**
      * Issue #795: the route an own unit takes round what this client knows stands in the way, from the map's blocking
      * terrain and the structures it holds (PredictRoute.h), for the predictor's `RoutePlanner`.
@@ -244,6 +253,8 @@ namespace scfa::remote::client
     moho::CMarshaller mMarshaller;
     std::int32_t mPausedByLogged = -1; // the last pause state logged
     std::unique_ptr<CServerViewClient> mViews;
+    std::optional<wire::SContentTables> mServerContent; // `ContentNames` before `GameInfo`: taken when the views start
+
     CSpeedMeter mSpeedMeter; // plan WP10.7: what applying a view costs
     static constexpr int kNoFocusGranted = -1000;
     std::int32_t mUid = 0; // the server's uid for this player (issue #577: which save voter is this one)

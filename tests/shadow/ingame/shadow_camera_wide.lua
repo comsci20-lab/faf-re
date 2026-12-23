@@ -25,6 +25,8 @@ ForkThread(function()
     end
     while GetGameTimeSeconds() < 8 do WaitSeconds(0.1) end
     SessionRequestPause()
+    -- The pause's screen glow darkens the world to 0.73: frames are of the game as played.
+    ForkThread(function() WaitSeconds(1) import('/lua/ui/game/tabs.lua').HideScreenGlow() end)
     LOG('SHADOW-TEST: paused at ' .. GetGameTimeSeconds())
     WaitSeconds(4)
     for i, mode in MODES do

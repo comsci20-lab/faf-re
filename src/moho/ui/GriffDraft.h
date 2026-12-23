@@ -3,19 +3,16 @@
 #pragma once
 
 // Added in our engine implementation (issue #480): the draft of the touch scheme Griff (docs/TOUCH_CONTROLS.md, "The
-// draft"): buildings planned on the map before anything is ordered, each a plan at a world place, ordered by FAF's
-// build mode and a click per plan when the player ticks them (src/moho/ui/Griff.cpp). Here the rules alone, for their
-// tests (tests/touch/GriffDraftTests.cpp): where a plan lands, which ground a plan takes, the line from the newest
-// plan, the move of the whole draft, the limit, and the pixel a building's click goes to. What FAF itself says of a
-// place (its own build check: structures it sees, queued buildings, the ground) the caller gives as `Free`, a callable
-// of (const Building&, float x, float z). World places are FAF's x and z.
+// draft"): buildings planned on the map before anything is ordered, each a plan at a world place, ordered as FAF's
+// build mode orders a click there when the player ticks them (src/moho/ui/Griff.cpp). Here the rules alone, for their
+// tests (tests/touch/GriffDraftTests.cpp): where a plan lands and is ordered, which ground a plan takes, the line from
+// the newest plan, the move of the whole draft and the limit. What FAF itself says of a place (its own build check:
+// structures it sees, queued buildings, the ground) the caller gives as `Free`, a callable of (const Building&, float
+// x, float z). World places are FAF's x and z.
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstddef>
-#include <cstdlib>
-#include <limits>
 #include <string>
 #include <utility>
 #include <vector>
@@ -35,9 +32,7 @@ namespace moho::griff::draft
 
   /// What the draft takes of a building's blueprint: its footprint in whole cells and its skirt (FAF's
   /// Physics.SkirtOffset and SkirtSize; a size of 0 is the footprint's, as FAF's GetSkirtRect has it), the ground no
-  /// other building may take; and whether FAF's click drags it (its DRAGBUILD category, as every extractor has): the
-  /// click orders a line of it from where its ghost was at the press to the world point under the release
-  /// (UIBuildDragger::ReleaseDrag).
+  /// other building may take.
   struct Building
   {
     std::string id;
@@ -48,7 +43,6 @@ namespace moho::griff::draft
     float skirtSizeX = 0;
     float skirtSizeZ = 0;
     Deposit deposit = Deposit::kNone;
-    bool drags = false;
 
     /// The skirt's breadth along x and z: a line of these buildings steps by it, so that their skirts touch, as FAF's
     /// own drag line puts them for its adjacency.
@@ -174,119 +168,17 @@ namespace moho::griff::draft
     Place place;
   };
 
-  /// The deposit FAF's ghost puts a deposit's building on for the world point under the cursor
-  /// (CUIWorldView::UpdateSelection, CSimResources::FindClosestDeposit): from the building's first cell there, floored.
-  [[nodiscard]] inline int SnappedDeposit(
-    const std::vector<Candidate>& deposits,
+  /// The world place a plan is ordered at: its own, or on a deposit the middle of the deposit's middle cell, where
+  /// FAF's cursor snaps for a deposit's building (CUIWorldView::UpdateSelection).
+  [[nodiscard]] inline Place OrderPlace(
     const Building& building,
-    const float x,
-    const float z
+    const Place& plan
   )
   {
-    const float fromX = std::floor(x - static_cast<float>(building.footprintX) * 0.5f);
-    const float fromZ = std::floor(z - static_cast<float>(building.footprintZ) * 0.5f);
-    int nearest = -1;
-    float best = (std::numeric_limits<float>::max)();
-    for (std::size_t at = 0; at < deposits.size(); ++at) {
-      const float dx = fromX - std::floor(deposits[at].place.x);
-      const float dz = fromZ - std::floor(deposits[at].place.z);
-      const float distance = std::sqrt(dx * dx + dz * dz);
-      if (distance < best) {
-        best = distance;
-        nearest = static_cast<int>(at);
-      }
+    if (building.deposit == Deposit::kNone) {
+      return plan;
     }
-    return nearest;
-  }
-
-  /// Whether FAF's drag of a building that its ghost snapped to `deposit` at the press, to the world point under the
-  /// release, orders that one place only (IssueBuildDragOrders): it rounds both ends to the footprint's first cell.
-  [[nodiscard]] inline bool DragsOnePlace(
-    const Building& building,
-    const Place& deposit,
-    const float x,
-    const float z
-  )
-  {
-    const float halfX = static_cast<float>(building.footprintX) * 0.5f;
-    const float halfZ = static_cast<float>(building.footprintZ) * 0.5f;
-    const long startX = std::lrintf(std::floor(deposit.x) + 0.5f - halfX);
-    const long startZ = std::lrintf(std::floor(deposit.z) + 0.5f - halfZ);
-    const long apart =
-      (std::max)(std::labs(std::lrintf(x - halfX) - startX), std::labs(std::lrintf(z - halfZ) - startZ));
-    return apart == 0 || static_cast<float>(apart) < (std::max)(building.skirtSizeX, building.skirtSizeZ);
-  }
-
-  /// Whether FAF's click at this world point under the cursor builds `building` at `place` (a plan's, or an order's
-  /// given again): its first cell there by Snap on both axes, as FAF's build click places it (IssueBuildDragOrders).
-  [[nodiscard]] inline bool LandsAt(
-    const Building& building,
-    const std::vector<Candidate>& deposits,
-    const Place& place,
-    const float x,
-    const float z
-  )
-  {
-    if (building.deposit != Deposit::kNone && !deposits.empty()) {
-      int at = -1;
-      float best = (std::numeric_limits<float>::max)();
-      for (std::size_t candidate = 0; candidate < deposits.size(); ++candidate) {
-        // sqrt, not std::hypot (here and below): glibc 2.35 versioned hypot anew, and the Linux package must run on
-        // glibc 2.34 (#394).
-        const float dx = deposits[candidate].place.x - place.x;
-        const float dz = deposits[candidate].place.z - place.z;
-        const float distance = std::sqrt(dx * dx + dz * dz);
-        if (distance < best) {
-          best = distance;
-          at = static_cast<int>(candidate);
-        }
-      }
-      return at >= 0 && SnappedDeposit(deposits, building, x, z) == at &&
-        (!building.drags || DragsOnePlace(building, deposits[static_cast<std::size_t>(at)].place, x, z));
-    }
-    return Snap(x, building.footprintX) == place.x && Snap(z, building.footprintZ) == place.z;
-  }
-
-  /// The pixel a building's click goes to, whose middle the camera shows at `x`, `y` on the picture: of the four pixels
-  /// about it, the nearest first.
-  template <typename Lands>
-  [[nodiscard]] bool ClickPixel(
-    const float x,
-    const float y,
-    Lands&& lands,
-    int& clickX,
-    int& clickY
-  )
-  {
-    if (!std::isfinite(x) || !std::isfinite(y)) {
-      return false;
-    }
-    struct Pixel
-    {
-      float x;
-      float y;
-      float away;
-    };
-    std::array<Pixel, 4> pixels{};
-    std::size_t count = 0;
-    for (const float pixelX : {std::floor(x), std::floor(x) + 1}) {
-      for (const float pixelY : {std::floor(y), std::floor(y) + 1}) {
-        pixels[count++] = Pixel{pixelX, pixelY, std::sqrt((pixelX - x) * (pixelX - x) + (pixelY - y) * (pixelY - y))};
-      }
-    }
-    std::stable_sort(pixels.begin(), pixels.end(), [](const Pixel& one, const Pixel& other) {
-      return one.away < other.away;
-    });
-    for (const Pixel& pixel : pixels) {
-      const int pixelX = static_cast<int>(pixel.x);
-      const int pixelY = static_cast<int>(pixel.y);
-      if (lands(pixelX, pixelY)) {
-        clickX = pixelX;
-        clickY = pixelY;
-        return true;
-      }
-    }
-    return false;
+    return Place{std::floor(plan.x) + 0.5f, std::floor(plan.z) + 0.5f};
   }
 
   enum class Placed

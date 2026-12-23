@@ -62,20 +62,20 @@ namespace moho::render
       {
         Feature feature;
         feature.key = "scfa_visual_preset";
-        feature.title = "Visual preset";
-        feature.tip = "Sets this engine's graphics additions together. Original: the shipped look, every addition "
-                      "off. Balanced: the shipped look made cleaner (anti-aliasing, sharpening, texture filtering, "
-                      "filtered shadows, light water reflections); the game starts on it. Enhanced: all of them at "
-                      "their defaults. High: every addition on at its best look, with modern lighting and HDR; for a "
-                      "strong graphics card. Custom: changed one by one.";
+        feature.title = "Graphics preset";
+        feature.tip = "One choice for every graphics row below it. Low: the original game's look, lightest on the "
+                      "graphics card. Medium: the same look with smoother edges and sharper textures. High: adds the "
+                      "new lighting, water and effects. Ultra: everything at its best, for a strong graphics card. "
+                      "Custom: you changed a row by hand. At the first start the game picks one for this computer.";
         feature.after = "graphics_api";
         feature.visualPreset = true;
+        // the keys stay as profiles store them; the names are the game's own, translated
         feature.states = {
-          {"Original (shipped look)", "original"},
-          {"Balanced", "balanced"},
-          {"Enhanced", "enhanced"},
-          {"High", "high"},
-          {"Custom", "custom"}
+          {"<LOC _Low>Low", "original"},
+          {"<LOC _Medium>Medium", "balanced"},
+          {"<LOC _High>High", "enhanced"},
+          {"<LOC _Ultra>Ultra", "high"},
+          {"<LOC _Custom>Custom", "custom"}
         };
         feature.defaultLevel = 2;
         SupportOn(feature, true, true, true, true, "");
@@ -165,6 +165,36 @@ namespace moho::render
         feature.states = {{"<LOC _On>", "1", "1"}, {"<LOC _Off>", "0", "0"}};
         feature.defaultLevel = 1;
         SupportOn(feature, false, true, true, true, "needs Direct3D 11, 12 or Vulkan");
+        RegisterFeature(feature);
+      }
+      {
+        Feature feature;
+        feature.key = "hdr_auto_exposure";
+        feature.title = "Automatic exposure";
+        feature.tip = "Direct3D 11, 12 and Vulkan, with HDR lighting on: the picture brightens over about a second "
+                      "when the view turns murky (under cloud, in a dark map), as an eye does; bright views keep the "
+                      "map's own brightness. Off keeps the map's brightness everywhere.";
+        feature.console = "ren_HdrAutoExposure";
+        feature.after = "modern_lighting";
+        feature.numericKeys = true;
+        feature.states = {{"<LOC _On>", "1", "1"}, {"<LOC _Off>", "0", "0"}};
+        feature.defaultLevel = 1;
+        SupportOn(feature, false, true, true, true, "needs Direct3D 11, 12 or Vulkan");
+        RegisterFeature(feature);
+      }
+      {
+        Feature feature;
+        feature.key = "hdr_bloom";
+        feature.title = "HDR bloom";
+        feature.tip =
+          "Direct3D 12 and Vulkan, with HDR lighting and the wide bloom on: explosions, beams and other light "
+          "brighter than white glow softly around their brightest parts. Off keeps the bloom as it was.";
+        feature.console = "ren_HdrBloom";
+        feature.after = "hdr_auto_exposure";
+        feature.numericKeys = true;
+        feature.states = {{"<LOC _On>", "1", "0.4"}, {"<LOC _Off>", "0", "0"}};
+        feature.defaultLevel = 1;
+        SupportOn(feature, false, false, true, true, "needs Direct3D 12 or Vulkan");
         RegisterFeature(feature);
       }
       {

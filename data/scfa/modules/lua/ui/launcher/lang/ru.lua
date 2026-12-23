@@ -33,8 +33,8 @@ Strings = {
     ['OK'] = 'ОК',
     ['Some of these changes take effect only after the game starts again.'] =
         'Некоторые изменения вступят в силу только после перезапуска игры.',
-    ['Restart the game now'] = 'Перезапустить игру',
-    ['Quit the game now'] = 'Выйти из игры',
+    ['Restart now'] = 'Перезапустить',
+    ['Quit now'] = 'Выйти',
     ['Keep playing'] = 'Продолжить игру',
     ['Keep these display settings? They go back in 15 seconds.'] =
         'Оставить эти настройки экрана? Через 15 секунд вернутся прежние.',
@@ -58,6 +58,36 @@ Strings = {
     ['Manage profiles'] = 'Управление',
     ['%d changes not applied'] = { '%d изменение не применено', '%d изменения не применены',
         '%d изменений не применено' },
+
+    -- Options > Profile: a profile's file (optionspage.lua, profilefile.lua)
+    ['Profile file: for another device or a new install'] = 'Файл профиля: для другого устройства или новой установки',
+    ['Export this profile'] = 'Экспорт этого профиля',
+    ['Export'] = 'Экспорт',
+    ['Its options, keys and the list of its UI mods that are on, as one file. Nothing of the FAF sign-in.'] =
+        'Его настройки, клавиши и список включённых модов интерфейса одним файлом. Без данных входа в FAF.',
+    ['Import a profile'] = 'Импорт профиля',
+    ['Import'] = 'Импорт',
+    ["It becomes a new profile. UI mods that aren't here download from FAF's vault."] =
+        'Станет новым профилем. Недостающие моды интерфейса загрузятся из хранилища FAF.',
+    ['This file is not a profile.'] = 'Это не файл профиля.',
+    ['A newer version of the game made this profile file.'] = 'Этот файл профиля создан более новой версией игры.',
+    ['%d more'] = 'ещё %d',
+    ["Can't export it: %s"] = 'Не удалось сохранить: %s',
+    ["Can't import it: %s"] = 'Не удалось импортировать: %s',
+    ['Saved, with %d UI mods in the list.'] = { 'Сохранено, в списке %d мод интерфейса.',
+        'Сохранено, в списке %d мода интерфейса.', 'Сохранено, в списке %d модов интерфейса.' },
+    ["Getting %s from FAF's mod vault (%d of %d)..."] = 'Загрузка %s из хранилища модов FAF (%d из %d)...',
+    ['Imported as the profile %s.'] = 'Импортирован как профиль %s.',
+    ['The one before is now %s.'] = 'Прежний теперь называется %s.',
+    ['%d UI mods are on.'] = { 'Включён %d мод интерфейса.', 'Включены %d мода интерфейса.',
+        'Включено %d модов интерфейса.' },
+    ['Not on: %s.'] = 'Не включены: %s.',
+    ['it is no UI mod'] = 'это не мод интерфейса',
+    ['Its options hold after the game starts again.'] = 'Его настройки вступят в силу после перезапуска игры.',
+    ['Import the profile %s? The profiles that are here stay.'] =
+        'Импортировать профиль %s? Имеющиеся профили сохранятся.',
+    ['UI mods it turns on: %s.'] = 'Будут включены моды интерфейса: %s.',
+    ['UI mods only'] = 'Только моды',
 
     -- Options > Key bindings (keyspage.lua)
     ['GPG default'] = 'Стандартная GPG',
@@ -330,6 +360,20 @@ Strings = {
     ['The game is ready on our server'] = 'Игра готова на нашем сервере',
     ['Your game on our server is running'] = 'Ваша игра на нашем сервере идёт',
     ['Starting the game server on this PC'] = 'Запуск игрового сервера на этом ПК',
+    ['this PC has a public address: players should be able to join on UDP port %d'] =
+        'у этого ПК публичный адрес: игроки должны подключиться по UDP-порту %d',
+    ['the router forwards UDP port %d (%s): players should be able to join'] =
+        'роутер пробросил UDP-порт %d (%s): игроки должны подключиться',
+    ["the router forwards UDP port %d, but your provider shares one outside address between customers: players can't join; host the game on our servers instead"] =
+        'роутер пробросил UDP-порт %d, но провайдер делит один внешний адрес между клиентами: игроки не подключатся; создайте игру на наших серверах',
+    ['the router forwards UDP port %d, but another router stands in front of it: forward the port there too, or host the game on our servers'] =
+        'роутер пробросил UDP-порт %d, но перед ним стоит ещё один роутер: пробросьте порт и на нём или создайте игру на наших серверах',
+    ["the router didn't open UDP port %d by itself: unless you forwarded it to this PC, players can't join"] =
+        'роутер сам не открыл UDP-порт %d: если вы не пробросили его на этот ПК, игроки не подключатся',
+    ["the router hasn't answered yet: unless UDP port %d is forwarded to this PC, players can't join"] =
+        'роутер ещё не ответил: если UDP-порт %d не проброшен на этот ПК, игроки не подключатся',
+    ['opening the port by the game is off (net_PortMapping 0): forward UDP port %d to this PC'] =
+        'открытие порта игрой выключено (net_PortMapping 0): пробросьте UDP-порт %d на этот ПК',
     ['Your game on our server has ended.'] = 'Ваша игра на нашем сервере закончилась.',
     ['Request cancelled.'] = 'Запрос отменён.',
     ['Our server: %s'] = 'Наш сервер: %s',

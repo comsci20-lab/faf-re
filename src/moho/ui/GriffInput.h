@@ -14,8 +14,9 @@
 namespace moho::griff::input
 {
   /// What the game says to the layer (Said): what a tap was, a group stored, the tick's clicks over, a drag it made a
-  /// pan or a formation of, an order's record for the undo and its end, whether the draft's rest is on FAF's UI,
-  /// whether the handle's rest distributes.
+  /// pan or a formation of (or one that takes a waypoint along, which a second finger gives up as a formation), an
+  /// order's record for the undo and its end, whether the draft's rest is on FAF's UI, whether the handle's rest
+  /// distributes.
   enum Said : int
   {
     kSaidTap = 1,
@@ -36,19 +37,24 @@ namespace moho::griff::input
   constexpr int kHudUndoNone = 0;
   constexpr int kHudUndoOffered = 1;
   constexpr int kHudUndoWaiting = 2;
-  /// With a finger on the draft's tick, its cross and the undo's button: the looks' bits above the rail's two of each
-  /// button.
+  /// With a finger on the draft's tick, its cross, the undo's button and the tick with Plus's +: the looks' bits above
+  /// the rail's two of each button.
   constexpr int kHudHeldTick = 16;
   constexpr int kHudHeldCross = 32;
   constexpr int kHudHeldUndo = 64;
-  /// HudPlaces: five numbers for each of Box, Plus, the undo's button, the draft's tick and its cross.
+  constexpr int kHudHeldTickPlus = 128;
+  /// HudPlaces: five numbers for each of Box, Plus, the undo's button, the draft's tick, its cross and the tick with
+  /// Plus's +.
   constexpr int kHudPiece = 5;
-  constexpr int kHudPieces = 5;
+  constexpr int kHudPieces = 6;
 
   /// Griff's sizes in the picture's pixels: the handle's radius, how far from its middle a finger is on it, its room
   /// from the group's units and how far from its middle its arrow reaches; the tap help's reach and what counts as a
   /// small control; how far beside a unit a tap picks it, without troops and with them; the speed a second under which
-  /// the camera's glide stops; how far from a finger the draft finds a deposit.
+  /// the camera's glide stops; how far from a finger the draft finds a deposit. Then Griff Enhanced's, nothing in plain
+  /// Griff: how far above a resting finger the draft's plan stands, how far beside an enemy or a wreck a finger is on
+  /// it, whether a drag takes the waypoint along that its rest marked, whether a group's circle takes a drag as the
+  /// handle does, and how far around a further tap finds a unit of another kind.
   struct Sizes
   {
     float radius = 0;
@@ -61,6 +67,13 @@ namespace moho::griff::input
     float nearReachWithTroops = 0;
     float glideStop = 0;
     float depositReach = 0;
+    float aimLift = 0;
+    float pull = 0;
+    /// How wide a line is at least that selects what it goes around (moho::griff::lasso); 0: none does.
+    float lasso = 0;
+    bool dragsWaypoints = false;
+    bool drawsFromGroups = false;
+    float crowdReach = 0;
   };
 
   /// The scheme is on or off, with its sizes.
@@ -91,6 +104,10 @@ namespace moho::griff::input
   /// The handle now; `shown` false when there is none, no room for it, or the scheme is off.
   [[nodiscard]] Handle HandleNow();
 
+  /// The number of the group whose circle takes a finger's drag at this place, as the last frame drew them; 0 where
+  /// there is none, and always without Sizes::drawsFromGroups.
+  [[nodiscard]] std::uint64_t CircleAt(int x, int y);
+
   /// What the game said since the last call, three numbers each: a Said, and its two numbers.
   [[nodiscard]] std::vector<std::array<int, 3>> TakeSaid();
 
@@ -103,8 +120,13 @@ namespace moho::griff::input
   void Down(int x, int y, bool box);
   void SmartTap(int x, int y, int rail, int step, int baseX, int baseY, int tap);
   void Deselect();
+  /// Griff Enhanced: two fingers tapped a second time right after a Deselect: the selection is back, and FAF's
+  /// zoom-pop, its key action zoom_pop, at this place of the map.
+  void ZoomPop(int x, int y);
   /// The camera goes to the selection, by a flight or at once.
   void ToGroup(bool fly);
+  /// The group of this number (CircleAt) is the selection, for the route or the rest a finger begins on its circle.
+  void TakeCircle(std::uint64_t circle);
   void HandleRest(int rest);
   void Distribute();
   /// A route's waypoints, `count` places as x, y pairs; `rail`: the kRail bits that count for it; `patrol`: a loop.
@@ -148,8 +170,9 @@ namespace moho::griff::input
   /// How the rail's Box and Plus look (platform::touch::Rail::Look, two bits each, Box's first) with kHudHeld bits, the
   /// undo's button (kHudUndo) and the part of its time left, which griffhud.lua draws.
   void SetHud(int looks, int undo, float undoLeft);
-  /// Where griffhud.lua drew Box, Plus, the undo's button, the draft's tick and its cross: left, top, right, bottom and
-  /// 1 where something the player opened of FAF's lies over it or FAF's UI is hidden, for each.
+  /// Where griffhud.lua drew Box, Plus, the undo's button, the draft's tick, its cross and the tick with Plus's +:
+  /// left, top, right, bottom and 1 where something the player opened of FAF's lies over it, FAF's UI is hidden or (the
+  /// tick with Plus's +) griffhud.lua does not show it, for each.
   [[nodiscard]] std::array<float, kHudPiece * kHudPieces> HudPlaces();
   /// The undo's button was tapped for record `number`.
   void Undo(int number);

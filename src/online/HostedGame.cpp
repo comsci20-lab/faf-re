@@ -11,6 +11,7 @@
 
 #include "online/ControlService.h"
 #include "online/Json.h"
+#include "update/Utf8Path.h"
 
 // Added in our engine implementation: see HostedGame.h.
 
@@ -144,14 +145,16 @@ namespace scfa::online
     const std::string& matchPath
   )
   {
-    const std::filesystem::path out = std::filesystem::path(spec.folder) / "out";
+    const std::filesystem::path out = moho::PathFromUtf8(spec.folder) / "out";
     std::vector<std::string> args{
       "--match",
       matchPath,
       "--out",
-      out.string(),
+      moho::PathToUtf8(out),
       "--listen",
-      "0.0.0.0:" + std::to_string(spec.port),
+      // Both IPv4 and IPv6 (a dual-stack socket, UdpSocket.h): the listing is at an IPv4 address when the STUN check or
+      // the router names one, at the master's view of the listing's sender (IPv6 too) otherwise.
+      "[::]:" + std::to_string(spec.port),
       "--lobby-seconds",
       std::to_string(std::max(1, spec.lobbyMinutes) * 60),
     };
@@ -168,14 +171,16 @@ namespace scfa::online
     ControlServiceClient* const control
   )
   {
-    if (spec.serverProgram.empty() || !std::filesystem::exists(spec.serverProgram)) {
+    const std::filesystem::path program = moho::PathFromUtf8(spec.serverProgram);
+    std::error_code error;
+    if (spec.serverProgram.empty() || !std::filesystem::exists(program, error)) {
       return std::unexpected("no server program at " + spec.serverProgram);
     }
     if (spec.scenarioFile.empty() || spec.hostUid <= 0 || spec.port == 0u) {
       return std::unexpected(std::string("a hosted game needs a map, the player's FAF id and a port"));
     }
-    std::error_code error;
-    std::filesystem::create_directories(std::filesystem::path(spec.folder) / "out", error);
+    const std::filesystem::path folder = moho::PathFromUtf8(spec.folder);
+    std::filesystem::create_directories(folder / "out", error);
     if (error) {
       return std::unexpected("can't make " + spec.folder + ": " + error.message());
     }
@@ -183,31 +188,35 @@ namespace scfa::online
     game->mSpec = spec;
     game->mControl = control;
     game->mSeats = MakeHostedSeats(spec);
-    const std::string matchPath = (std::filesystem::path(spec.folder) / "match.lua").string();
+    const std::filesystem::path matchFile = folder / "match.lua";
+    const std::string matchPath = moho::PathToUtf8(matchFile);
     {
-      std::ofstream file(matchPath, std::ios::binary | std::ios::trunc);
+      std::ofstream file(matchFile, std::ios::binary | std::ios::trunc);
       file << HostedMatchFile(spec, game->mSeats, static_cast<std::uint32_t>(std::random_device{}()));
       if (!file) {
         return std::unexpected("unwritable: " + matchPath);
       }
     }
+    if (spec.portMapping) {
+      // Asked before the server starts: the router answers within seconds, and the first listing waits for it.
+      game->mMapping = PortMapping::Start(spec.port);
+    }
     auto server = platform::process::Child::Spawn(
-      spec.serverProgram,
-      HostedServerArgs(spec, matchPath),
-      std::filesystem::path(spec.serverProgram).parent_path().string(),
-      game->LogFile()
+      spec.serverProgram, HostedServerArgs(spec, matchPath), moho::PathToUtf8(program.parent_path()), game->LogFile()
     );
     if (!server) {
       return std::unexpected(server.error());
     }
     game->mServer = std::move(*server);
     game->mHostJoin = HostedJoinLine("127.0.0.1:" + std::to_string(spec.port), game->mSeats.front());
-    const std::string publicAddress = PublicAddress(spec);
+    game->mListedAddress = PublicAddress(spec);
     for (std::size_t i = 1; i < game->mSeats.size(); ++i) {
-      game->mOpenLines.push_back(HostedJoinLine(publicAddress, game->mSeats[i]));
+      game->mOpenLines.push_back(HostedJoinLine(game->mListedAddress, game->mSeats[i]));
     }
     game->SetStatus("the server starts on port " + std::to_string(spec.port));
-    if (control != nullptr) {
+    if (control == nullptr) {
+      game->mReachDecidedAt = std::chrono::steady_clock::now(); // not listed: nothing to decide
+    } else {
       game->mThread = std::thread([raw = game.get()] {
         raw->Heartbeats();
       });
@@ -218,6 +227,77 @@ namespace scfa::online
   HostedGame::~HostedGame()
   {
     Stop();
+  }
+
+  std::vector<std::string> HostedGame::OpenJoinLines() const
+  {
+    std::lock_guard<std::mutex> lock(mLock);
+    return mOpenLines;
+  }
+
+  SHostReach HostedGame::Reach() const
+  {
+    std::lock_guard<std::mutex> lock(mLock);
+    return mReach;
+  }
+
+  std::optional<std::chrono::steady_clock::time_point> HostedGame::ReachDecidedAt() const
+  {
+    std::lock_guard<std::mutex> lock(mLock);
+    return mReachDecidedAt;
+  }
+
+  void HostedGame::Log(
+    const std::string& line
+  ) const
+  {
+    if (mSpec.log != nullptr) {
+      mSpec.log(line.c_str());
+    }
+  }
+
+  void HostedGame::DecideAddress()
+  {
+    using Clock = std::chrono::steady_clock;
+    // PCP, then UPnP: each up to 3 s to find the router and 3 s to answer (PortMapping.cpp), so a UPnP-only router may
+    // need 9 s.
+    const auto deadline = Clock::now() + std::chrono::seconds(10);
+    // The STUN check runs from a port of its own while the router answers: the server's port is the server's.
+    mStun = RunStunCheck(mSpec.stunServers, std::chrono::milliseconds(2500), &mStop);
+    for (const SStunAnswer& answer : mStun) {
+      Log(
+        "STUN " + answer.server + ": " +
+        (answer.answered ? "outside address " + answer.mapped.host + ":" + std::to_string(answer.mapped.port)
+                         : answer.error)
+      );
+    }
+    SPortMappingResult mapping;
+    if (mMapping) {
+      while (!mStop.load() && Clock::now() < deadline) {
+        mapping = mMapping->WaitAnswer(std::chrono::milliseconds(250));
+        if (mapping.state != EPortMapping::Pending) {
+          break;
+        }
+      }
+      mapping = mMapping->Result();
+      Log(
+        mapping.state == EPortMapping::Mapped ? "the router forwards UDP " + mapping.externalHost + ":" +
+            std::to_string(mapping.externalPort) + " (" + mapping.protocol + ")"
+          : mapping.state == EPortMapping::Direct  ? std::string("this computer has a public address")
+          : mapping.state == EPortMapping::Pending ? std::string("the router hasn't answered the forward request yet")
+                                                   : std::string("no router forwarded the port")
+      );
+    }
+    SHostReach reach = DecideHostReach(mSpec.port, mSpec.publicHost, mSpec.portMapping, mapping, mStun);
+    std::lock_guard<std::mutex> lock(mLock);
+    mListedAddress = reach.host + ":" + std::to_string(reach.port);
+    mOpenLines.clear();
+    for (std::size_t i = 1; i < mSeats.size(); ++i) {
+      mOpenLines.push_back(HostedJoinLine(mListedAddress, mSeats[i]));
+    }
+    Log("listed at " + mListedAddress + ": " + reach.text);
+    mReach = std::move(reach);
+    mReachDecidedAt = Clock::now();
   }
 
   std::string HostedGame::ListingId() const
@@ -239,7 +319,7 @@ namespace scfa::online
     if (!mLobbyOpen && now - mLogReadAt >= std::chrono::milliseconds(250)) {
       mLogReadAt = now;
       // The server says "Lobby open for <n> s, hosted by uid <uid>" once its port takes players (ServerMain.cpp).
-      std::ifstream log(LogFile(), std::ios::binary);
+      std::ifstream log(moho::PathFromUtf8(LogFile()), std::ios::binary);
       for (std::string line; !mLobbyOpen && std::getline(log, line);) {
         mLobbyOpen = line.find("Lobby open for") != std::string::npos;
       }
@@ -249,7 +329,7 @@ namespace scfa::online
 
   std::string HostedGame::LogFile() const
   {
-    return (std::filesystem::path(mSpec.folder) / "server.out").string();
+    return moho::PathToUtf8(moho::PathFromUtf8(mSpec.folder) / "server.out");
   }
 
   std::string HostedGame::Status() const
@@ -268,6 +348,7 @@ namespace scfa::online
 
   void HostedGame::Heartbeats()
   {
+    DecideAddress();
     int beatSeconds = 15;
     while (!mStop.load()) {
       if (!Running()) {
@@ -283,15 +364,37 @@ namespace scfa::online
       listing.id = ListingId();
       listing.name = mSpec.name;
       listing.map = mSpec.mapId;
-      listing.address = PublicAddress(mSpec);
+      SPortMappingResult mapping;
+      if (mMapping) {
+        mapping = mMapping->Result();
+      }
+      // The address and port stay as first listed (claims are matched by their join line); what the player is told
+      // follows the router, which may drop or renew the forward meanwhile.
+      std::uint16_t listedPort = mSpec.port;
+      {
+        std::lock_guard<std::mutex> lock(mLock);
+        listedPort = mReach.port;
+      }
+      if (mapping.state == EPortMapping::Mapped && mapping.externalPort != 0u && mapping.externalPort != listedPort) {
+        mapping = SPortMappingResult{EPortMapping::Failed, {}, {}, 0}; // another port than the listing's: none for it
+      }
+      SHostReach reach = DecideHostReach(listedPort, mSpec.publicHost, mSpec.portMapping, mapping, mStun);
       listing.region = mSpec.region;
       listing.version = mSpec.version;
       listing.maxPlayers = static_cast<int>(mSeats.size());
       listing.state = mPlaying.load() ? "playing" : "lobby";
-      listing.seats = mOpenLines;
       listing.code = mSpec.code;
       {
         std::lock_guard<std::mutex> lock(mLock);
+        if (reach.text != mReach.text) {
+          Log(reach.text);
+        }
+        mReach.reach = reach.reach;
+        mReach.cause = reach.cause;
+        mReach.protocol = std::move(reach.protocol);
+        mReach.text = std::move(reach.text);
+        listing.address = mListedAddress;
+        listing.seats = mOpenLines;
         listing.players = 1 + mClaimed;
       }
       const auto answer = mControl->ListPlayerGame(listing);
@@ -336,9 +439,12 @@ namespace scfa::online
     if (mThread.joinable()) {
       mThread.join();
     }
-    std::lock_guard<std::mutex> lock(mServerLock);
-    if (mServer) {
-      mServer->Stop(std::chrono::milliseconds(3000));
+    {
+      std::lock_guard<std::mutex> lock(mServerLock);
+      if (mServer) {
+        mServer->Stop(std::chrono::milliseconds(3000));
+      }
     }
+    mMapping.reset(); // the router removes the forward
   }
 } // namespace scfa::online

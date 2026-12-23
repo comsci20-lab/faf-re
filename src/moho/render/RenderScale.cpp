@@ -12,6 +12,8 @@
 #include "moho/console/CConCommand.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/render/Backdrop.h"
+#include "moho/render/FxaaRenderer.h"
+#include "moho/render/PostRenderer.h"
 #include "moho/render/ID3DDepthStencil.h"
 #include "moho/render/ID3DRenderTarget.h"
 #include "moho/render/TemporalAA.h"
@@ -31,6 +33,16 @@ namespace moho
     constexpr int kColorFormat = 2;
     constexpr int kDepthFormat = 3;
 
+#if SCFA_PLATFORM_ANDROID // Fast scaling: one pass in place of the upscale, sharpening, FXAA and Post passes
+    bool ren_RenderScaleFast = true;
+    TConVar<bool> gTConVar_ren_RenderScaleFast(
+      "ren_RenderScaleFast",
+      "Render scale on Automatic: one bilinear pass brings the world to the screen in place of the upscale, its "
+      "sharpening, FXAA and Post, while anti-aliasing is FXAA or off, Sharpening Low or off, and TAA and colour "
+      "grading are off. 0: the usual passes.",
+      &ren_RenderScaleFast
+    );
+#endif
     TConVar<float> gTConVar_ren_RenderScaleSharpness(
       "ren_RenderScaleSharpness",
       "Render scale: strength of the sharpening after the upscale, 0 (none) to 1. Default 0.6. Taken as 0 while "
@@ -142,6 +154,13 @@ namespace moho
     }
 
     scfa::gal::RenderScalePass& pass = scfa::gal::RenderScalePass::Instance();
+#if SCFA_PLATFORM_ANDROID // ren_RenderScaleFast, over light post settings only (CanUseFastScale)
+    frame.fast =
+      scfa::gal::CanUseFastScale(
+        ren_RenderScaleFast, ren_RenderScale, ren_Taa, ren_Fxaa, ren_Grade, ren_Sharpen, ren_RenderScaleSharpness
+      ) &&
+      pass.PrepareFastScale(*galDevice);
+#endif
     if (!pass.Prepare(
           *galDevice, static_cast<std::uint32_t>(windowWidth), static_cast<std::uint32_t>(windowHeight), factor
         )) {
@@ -181,6 +200,20 @@ namespace moho
       }
     }
 
+#if SCFA_PLATFORM_ANDROID // Which passes run, in the log at each change: the option, another setting or a fallback
+    static int lastFast = -1;
+    if (lastFast != static_cast<int>(frame.fast)) {
+      lastFast = static_cast<int>(frame.fast);
+      scfa::Logf(
+        "Render scale: %s, world %dx%d, screen %dx%d",
+        frame.fast ? "one pass (Fast scaling)" : "the usual passes",
+        width,
+        height,
+        windowWidth,
+        windowHeight
+      );
+    }
+#endif
     frame.active = true;
     frame.factor = factor;
     frame.head = head;
@@ -286,7 +319,14 @@ namespace moho
     }
     scfa::gal::RenderScalePass& pass = scfa::gal::RenderScalePass::Instance();
     for (const ScaledWorldFrame::View& view : frame.views) {
-      (void)pass.Resolve(device, static_cast<std::uint32_t>(frame.head), view.source, view.dest, sharpness);
+      (void)pass.Resolve(
+        device,
+        static_cast<std::uint32_t>(frame.head),
+        view.source,
+        view.dest,
+        frame.fast ? ren_Sharpen : sharpness,
+        frame.fast
+      );
     }
     frame.views.clear();
   }

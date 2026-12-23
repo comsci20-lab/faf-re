@@ -1,10 +1,11 @@
 # Touch controls
 
-On a phone the game is played with the fingers. Where the game takes a touch screen's fingers itself (on Android, whose window layer turns off SDL's mouse of the first finger), the touch layer (`src/moho/ui/TouchLayer.cpp`) plays them by one of two schemes, or leaves them to SDL. Options → Gameplay → **Touch controls**, the first entry there, chooses; it shows only where the game takes the fingers (`Touch_Screen`), and a change holds at once, Griff's buttons coming with the next game:
+On a phone the game is played with the fingers. Where the game takes a touch screen's fingers itself (on Android, whose window layer turns off SDL's mouse of the first finger), the touch layer (`src/moho/ui/TouchLayer.cpp`) plays them by one of two schemes, Griff with a second setting for what is new in it, or leaves them to SDL. Options → Gameplay → **Touch controls**, the first entry there, chooses; it shows only where the game takes the fingers (`Touch_Screen`), and a change holds at once, Griff's buttons coming with the next game:
 
 | Setting | The fingers in a game |
 |---|---|
 | Griff (default) | The touch scheme [Griff](#griff): a drag from the handle beside the selection gives it a route, a tap selects or orders, and the rail at the top left has Box and Plus |
+| Griff Enhanced | Griff with what is still being tried out in it ([Griff Enhanced](#griff-enhanced)) |
 | A finger as the mouse | [Fingers as a mouse](#fingers-as-a-mouse): a tap clicks, a held finger is the right button, two fingers move the camera |
 | Off | SDL's mouse of the first finger, as on a desktop: the left button alone |
 
@@ -33,7 +34,7 @@ While a building's ghost waits to be placed, a finger would cover the place it c
 - a finger that stays on the ghost and then moves draws a line of buildings from there with the game's own preview, which go up when it lifts; a second finger gives the line up;
 - a quick tap of two fingers is the right button, which cancels.
 
-Fingers beyond the two a gesture uses are ignored. A mouse's pointer goes on being somewhere and the game shows what it is over; a finger's leaves 300 ms after the last finger lifted, so that a rollover does not stay in the way of what it opened.
+Fingers beyond the two a gesture uses are ignored. A mouse's pointer goes on being somewhere and the game shows what it is over; a finger's leaves 300 ms after the last finger lifted, so that a rollover does not stay in the way of what it opened. A tooltip or a launcher's tip that had shown for 300 ms when the finger lifted stays with the pointer until the next finger comes, which then does what it does, or until the tip goes by itself (`src/platform/touch/HeldTip.h`): a finger held on a control to read its tip can lift and go on reading. A tap's tip goes with the pointer, so a tap on a button leaves none. A finger that rested while a tip showed only read it: the right click a rest is does nothing there, as most controls would take it as a tap (Stop would stop the units). Controls whose right click does something of its own keep it, as a finger has no other way to it: the automatic modes of overcharge, missile building, diving, drones and carriers, the attack order's target priorities, assist, dock, transport and the shield toggle, the construction panel's units (a build icon or a stack in a factory's queue takes one out of it, a stack of selected units leaves the selection, a template opens its options), FAF's avatars, the team colours, the Mods Manager's favourites and the lobby's empty slots (`touchtips.lua`). A tooltip counts from when the options' tooltip delay is over and it is drawn. The quick tap of two fingers is the right button whatever tip shows.
 
 ## Menus
 
@@ -106,10 +107,10 @@ On FAF's UI the second tap is the game's double click there, within the game's o
 
 Box and Plus (`src/platform/touch/Rail.h`), at the top left in the look of FAF's order buttons, with Groups, which shows and hides [the groups](#the-groups)' icons, and in a replay Time, which opens the replay's timeline bar and puts it away. Nothing else opens the bar while Griff plays: at the screen's bottom, where it comes up for the mouse, a finger only moves the map.
 
-- **Box** makes the next drag on the map a selection box, and a tap on one's own unit adds it to the selection or takes it out. In the draft, with an extractor picked, its drag is a box over deposits.
+- **Box** makes the next drag on the map a selection box, and a tap on one's own unit adds it to the selection or takes it out. In the draft, with an extractor picked, its drag is a box over deposits. With [Griff Enhanced](#griff-enhanced) the drag can be a lasso too: a finger that goes around units and comes back towards where it began selects what its line goes around, by the middle of each unit, and FAF's box gives way to the line as soon as it counts (`src/moho/ui/GriffLasso.h`).
 - **Plus** is Shift: the next order is queued after the selection's orders, and a rest on a group's slot adds to the group.
 
-A tap lights a button for the next action, which puts it out, as does a second tap. Held, a button counts until it goes up and 150 ms after, as a thumb and a finger often lift together; a thumb may hold Plus while another finger taps. An action that has no use for a button leaves it lit: a pan, the handle's tap, and in the draft its plans, so that a lit Plus waits for the tick. FAF's orders panel has the attack-move, also for factories alone, whose rally point it sets (the `orders.lua` hook), so the rail has no Attack.
+A tap lights a button for the next action, which puts it out, as does a second tap. Held, a button counts until it goes up and 150 ms after, as a thumb and a finger often lift together; a thumb may hold Plus while another finger taps. An action that has no use for a button leaves it lit: a pan, the handle's tap, and in the draft its plans, so that a lit Plus waits for the tick. A finger on a button lights FAF's glow over it at its brightest at once; it pulses while the finger stays, as FAF's does under the mouse, and fades within a third of a second after the lift, and Groups, Keys, its actions and Time light so at each tap, so that a tap shows too. FAF's orders panel has the attack-move, also for factories alone, whose rally point it sets (the `orders.lua` hook), so the rail has no Attack.
 
 Under these stand **Keys** and the key actions the player put beside it (`griffkeys.lua`), as a touch screen has no keyboard. Keys opens a panel of FAF's key actions, with FAF's words for each; it leaves out what FAF's panels have a button for or Griff a gesture, what acts where the mouse is, and what FAF's developers have keys for. A tap runs one, as its key does. A rest puts it beside Keys as a button of its own or takes it out, at most seven of them, which the profile keeps; Distribute orders (the key G, "Spread attack" here) is there from the start, and spreads the orders of the selected unit that has the most.
 
@@ -120,10 +121,11 @@ With Griff a build icon of FAF's construction panel opens Griff's draft instead 
 - A tap places a plan where it came down, or removes the plan it is on. A plan stands only where FAF's own build check lets the building stand; an extractor takes the free deposit within 5 mm of the finger.
 - A drag from the newest plan draws a line of them, in one of eight directions; a drag from another plan moves the whole draft; with Box and an extractor picked, a box over deposits plans one on each free deposit in it. Any other drag pans, and a second finger gives the line, the move or the box up.
 - A finger that rests 400 ms on the map, on no plan, shows the plan its lift will place under it.
-- The tick orders the plans: FAF's build mode and a click per plan, for the builders that were selected. Their queues are replaced, or with Plus the plans are queued after them.
+- The tick orders the plans, for the builders that were selected: each as FAF's build mode orders a click at its place, whether the map shows that place or not, so the camera stays where it is. Their queues are replaced, or with Plus the plans are queued after them.
+- The tick with Plus's + stands above the tick: a tap queues the plans after what the builders do, as the tick with Plus does, so that a building under way is not left; builders without orders build them at once, as with the tick, so it stays when they finish theirs. Builders that assist finish helping with what is being built and then leave for the plans. It does not show while each builder's orders hold one that never ends, a patrol or a drone pod's assist of its commander, as a plan behind it would never be built.
 - The cross, or a quick tap of two fingers, drops the draft.
 
-A draft holds 30 plans at most. Another build icon takes its building for the next plans. Plans show as the ghosts of FAF's build preview, and the map draws the ground each building takes as FAF's build mode does (`src/moho/ui/GriffSkirts.h`): of each plan, of the line a finger draws, of each structure in view, brighter beside a plan that gains adjacency from it. An order armed while the draft has plans is refused with a hint: tick or drop them first.
+A draft holds 30 plans at most. Another build icon takes its building for the next plans. Plans show as the ghosts of FAF's build preview, and the map draws the ground each building takes as FAF's build mode does (`src/moho/ui/GriffSkirts.h`): of each plan, of the line a finger draws, of each structure in view, brighter beside a plan that gains adjacency from it. Each plan, and each building of the line a finger draws, shows the rings FAF's build mode draws around the building under the cursor: how far its weapons and countermeasures reach, what its radar, sonar, omni or counter-intelligence covers, and its build range (`RangeRenderer.cpp` `RenderDraftRings`), unless *Build Preview* is off in FAF's map options. An order armed while the draft has plans is refused with a hint: tick or drop them first.
 
 ### The undo
 
@@ -137,11 +139,22 @@ Supreme Commander 2's groups, as on a console (`src/moho/ui/GriffGroups.h`): the
 
 Griff has no Ctrl to make a control group with, so groups 1, 2 and 3 always show in FAF's own column of control groups, an empty one dimmed (the `controlgroups.lua` hook). A tap on a slot is FAF's click on it, two its double click; a rest stores the selection there, as Ctrl and the number do, and with Plus adds the selection to the group. FAF's other groups stay FAF's.
 
+### Griff Enhanced
+
+A setting of its own beside Griff, for ideas that need a while in real games before they are Griff's: everything above, and
+
+- **a route from a group's circle**: a finger that starts on a group's round icon and moves draws a route for the units of that group, whatever was selected before, and one that rests there is the handle's rest for them. A quick tap selects the group as in Griff. Where the selection is one such group, its circle takes the handle's place and the handle does not show; it comes back where there is no circle to start on: zoomed in, with the group out of view or beside a panel, and for any other selection. With Box lit a drag from a circle is a selection box;
+- **the plan above the finger**: a finger that rests in the draft shows its plan 12 mm above the fingertip instead of under it, and the lift places it there, so that the place is seen as it is chosen. A tap still places a plan where it came down;
+- **a waypoint's drag**: a finger that rests on a waypoint and then moves takes the waypoint along, as FAF's own Shift drag of it does, and the order goes where the finger lifts: a move to that place, a building's order to that ground, an attack to the unit of the same army nearest to it. A second finger puts it back, and so does the Undo button after the lift, while the order still waits, unless the unit it was on has died or a mouse has dragged it on since. Lifting without moving deletes the order as in Griff;
+- **a pull towards targets**: a tap, or a route's end, up to 3.5 mm beside an enemy's unit or a wreck is on it, where nothing is nearer: an enemy where FAF offers the selection an attack, a wreck where it offers a reclaim; an armed attack or reclaim pulls towards its own targets alone. A rest's formation, a route's waypoints before its end and factories alone have no pull. FAF's cursor picks the target (`UI_SetCursorPull` in `src/moho/ui/CUIWorldViewEvents.cpp`), so a route's label says the attack or the reclaim before the lift;
+- **two fingers' double tap**: a second quick tap of two fingers within 350 ms of the first is FAF's zoom-pop, its key action of that name: near the ground the camera goes out to the whole map, from high up it comes down between the fingers, as near as *Zoom Pop Distance* in FAF's options says. The selection that the first tap let go is back. In the draft two fingers' tap drops the draft as in Griff, and a second one is a first;
+- **a tap in a crowd**: where units of several kinds stand under the fingertip, a tap takes the nearest, and a further tap there, later than the ladder's 350 ms, the nearest of a kind that had no turn yet, up to 3.5 mm beside the finger, so that the commander comes out from among its engineers without a zoom. After the last kind it begins again. A double tap still takes all of the type that was selected as it began. The handle stands clear of the place of such a tap. With one kind alone, or with Box or Plus, a tap does what it does in Griff (`src/moho/ui/GriffCrowd.h`).
+
 ### What Griff shows
 
-Everything Griff shows is FAF's UI, in FAF's look and at the HUD's scale:
+Everything Griff shows is FAF's UI, in FAF's look and at the HUD's scale; only its buttons have a frame of their own, a key drawn sharp enough for the screens of phones and tablets (`data/scfa/textures/ui/griff-key.dds`):
 
-- the rail, the Undo button, Keys and its actions, and the draft's tick and cross above the construction panel, made as FAF's orders panel makes its buttons (`griffhud.lua`); its hints where FAF prints its own messages;
+- the rail, the Undo button, Keys and its actions, and the draft's tick, its cross and the tick with Plus's + above the construction panel, made as FAF's orders panel makes its buttons (`griffhud.lua`); its hints where FAF prints its own messages;
 - the panel of key actions, in FAF's popup (`griffkeys.lua`);
 - the handle, a resting finger's ring, a route being drawn as FAF's command graph draws an ordered one with its label in FAF's tooltip, the draft's plans and Box's box over deposits (`griffmap.lua`);
 - the groups' icons (`griffgroups.lua`).
@@ -157,7 +170,7 @@ On a phone's small screen FAF's panels along the view's edges hid the map's edge
 | Function | What it does |
 |---|---|
 | `Touch_Screen()` | Whether the game takes a touch screen's fingers itself, so that the schemes apply |
-| `Touch_SetScheme(scheme)` | `'griff'`, `'mouse'` or `'off'`, from now on: the options' Touch controls |
+| `Touch_SetScheme(scheme)` | `'griff'`, `'griff_enhanced'`, `'mouse'` or `'off'`, from now on: the options' Touch controls |
 | `Touch_SetFingers(menu)` | Whether this game's fingers act as in the menus; `gamemain.lua` says it for each game's UI, `score.lua` for the score screen; after a game's end the fingers stay the game's until then |
 | `Touch_SetHud(factor)` | The session's UI factor, by which Griff sizes its handle |
 

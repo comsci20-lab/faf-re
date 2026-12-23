@@ -1,0 +1,22 @@
+diff -ruN a/src/upnp.c b/src/upnp.c
+--- a/src/upnp.c
++++ b/src/upnp.c
+@@ -155,7 +155,7 @@
+ 			output->state = PROTOCOL_MAP_STATE_SUCCESS;
+ 			output->mapping_protocol = PLUM_MAPPING_PROTOCOL_UPNP;
+ 			output->refresh_timestamp =
+-			    current_timestamp() + (lifetime / 2) * 1000; // halfway expiry time
++			    current_timestamp() + (lifetime > 0 ? lifetime / 2 : 3600) * 1000; // halfway expiry time; a permanent lease hourly (scfa-re)
+ 			addr_set(AF_INET, impl->external_addr_str, external_port, &output->external_addr);
+ 			return PROTOCOL_ERR_SUCCESS;
+ 
+@@ -166,7 +166,8 @@
+ 				external_port = random_port();
+ 				break;
+ 			case 725: // The NAT implementation only supports permanent lease times on port mapping
+-				duration = 0;
++				// scfa-re (issue #802): ask again for a permanent lease (0); `duration` here only shortened the wait.
++				lifetime = 0;
+ 				break;
+ 			case 729: // Attempted port mapping is not allowed due to conflict with other mechanisms
+ 				// NAT port mapping rules can be created by other mechanisms besides UPnP IGD.

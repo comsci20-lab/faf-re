@@ -57,7 +57,11 @@ namespace moho
     /// where it stands: no walk to a spot by a factory first, and none while there is nothing to assist. On for a
     /// session whose launch says so (`kScfaInstantAssistOption`); `sim_FixInstantAssist` forces it for tests.
     InstantAssist = 9,
-    Count = 10,
+    /// FA-Binary-Patches #179: `UnitWeapon::CanFire` checks the weapon's own fire lock (`UnitWeapon:SetWeaponBusy`)
+    /// instead of the unit's busy state, so one weapon's firing cycle no longer holds its siblings. In no release yet:
+    /// on only by `sim_FixPerWeaponBusy`.
+    PerWeaponBusy = 10,
+    Count = 11,
   };
 
   /// `SScfaSimFixInfo::mFirstGameVersion` of a fix no FAF release carries yet: on only by its switch.

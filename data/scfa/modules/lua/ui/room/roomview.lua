@@ -263,6 +263,10 @@ local kLayouts = {
         team = { right = 132, width = 80 },
     },
 }
+-- A roomy skirmish this many units wide or wider takes the three columns (Build); under the map's picture its column
+-- keeps this many units for the name and its lines, spawn, Change map and the mods.
+local kColumnsWidth = 1500
+local kColumnsUnderMap = 400
 -- Where a name starts: after the slot number and the flag's place.
 local kNameLeft = 68
 -- How far below a row's middle the line under a name stands.
@@ -993,6 +997,7 @@ function LobbyView:GlassButton(button, red, size, label)
     end
     button.brackets = nil
     button:SetColors(rest, button.line)
+    button:OnGlass()
     if button.text then
         button.text:SetFont(Glass.TitleFont, size or 18)
         if label then
@@ -1017,17 +1022,26 @@ function LobbyView:BuildMap(parent)
         LayoutHelpers.AtLeftTopIn(caption, card, 16, 14)
     end
     local size = self.mapSize
+    -- The three columns' map: the picture across the card, the name and its lines under it (stacked).
+    local stacked = self.columns
     -- About how many characters of the description fit on a line beside the picture (11 px text).
-    self.descriptionChars = math.max(28, math.floor((LayoutHelpers.InvScaleNumber(parent.Width()) - size - 48) / 6.2))
+    self.descriptionChars = math.max(28, math.floor((LayoutHelpers.InvScaleNumber(parent.Width()) -
+        (stacked and 0 or size) - 48) / 6.2))
     local ResourceMapPreview = import('/lua/ui/controls/resmappreview.lua').ResourceMapPreview
     local frame = Theme.Panel(card, C.field, C.line)
     LayoutHelpers.SetDimensions(frame, size + 2, size + 2)
-    LayoutHelpers.AtLeftTopIn(frame, card, inset, top)
+    if stacked then
+        LayoutHelpers.AtHorizontalCenterIn(frame, card)
+        LayoutHelpers.AtTopIn(frame, card, top)
+    else
+        LayoutHelpers.AtLeftTopIn(frame, card, inset, top)
+    end
     local preview = ResourceMapPreview(frame, size, 3, 5)
     LayoutHelpers.AtLeftTopIn(preview, frame, 1, 1)
     preview.Depth:Set(function() return frame.Depth() + 1 end)
     self.preview = preview
-    local left = function() return frame.Right() + Scale(inset) end
+    local left = stacked and function() return card.Left() + Scale(inset) end or
+        function() return frame.Right() + Scale(inset) end
     local right = function() return card.Right() - Scale(inset) end
     local function Line(size, color, bold, below, gap)
         local cell = Theme.Cell(card, size, color, bold)
@@ -1039,7 +1053,11 @@ function LobbyView:BuildMap(parent)
     self.mapName = Theme.Cell(card, 16, C.text, true)
     self.mapName.Left:Set(left)
     self.mapName.Right:Set(right)
-    self.mapName.Top:Set(frame.Top)
+    if stacked then
+        self.mapName.Top:Set(function() return frame.Bottom() + Scale(12) end)
+    else
+        self.mapName.Top:Set(frame.Top)
+    end
     self.mapSizeText = Line(12, C.muted, false, self.mapName, 6)
     self.mapPlayers = Line(12, C.muted, false, self.mapSizeText, 2)
     self.mapVersion = Line(12, C.subtle, false, self.mapPlayers, 2)
@@ -1055,28 +1073,52 @@ function LobbyView:BuildMap(parent)
         view:OpenMapPicker()
     end, 'secondary', { icon = 'maps', width = 150 })
     self.changeMap.Left:Set(left)
-    self.changeMap.Bottom:Set(frame.Bottom)
+    if stacked then
+        -- under the spawn chips, which come after the description
+        self.changeMap.Top:Set(function() return view.spawnChips.Bottom() + Scale(12) end)
+    else
+        self.changeMap.Bottom:Set(frame.Bottom)
+    end
     if self.low then
         self.changeMap.Width:Set(function() return right() - left() end)
     end
     -- Where everyone starts, as the mockup's skirmish shows it over Change map: four of FAF's spawn settings (the
-    -- others stay in All options, and with one of them set no chip is marked). The host's, on a roomy card.
+    -- others stay in All options, and with one of them set no chip is marked). The host's, on a roomy card. Beside the
+    -- large picture of a tall window (a tablet's) the column is too narrow for all four in a row beside the label: it
+    -- goes above them, and the chips that would pass the card's edge go on a row below, growing up from Change map.
     if not self.low then
         local api = self.api
         self.spawnChips = Widgets.Chips(card, { { 'fixed', 'Fixed' }, { 'random', 'Random' },
             { 'balanced_flex', 'Balanced' }, { 'balanced', 'Optimal' } }, function(key)
             api.SetOption('TeamSpawn', key)
-        end)
+        end, nil, right)
         self.spawnLabel = Theme.Text(card, 'Spawn', 12, C.muted, true)
         self.spawnLabel.Left:Set(left)
-        self.spawnChips.Left:Set(function() return self.spawnLabel.Right() + Scale(10) end)
-        self.spawnChips.Bottom:Set(function() return self.changeMap.Top() - Scale(10) end)
-        self.spawnChips.Top:Set(function() return self.spawnChips.Bottom() - Scale(24) end)
+        local function Beside()
+            return self.spawnLabel.Right() + Scale(10) + self.spawnChips:RowWidth() <= right()
+        end
+        self.spawnChips.Left:Set(function() return Beside() and self.spawnLabel.Right() + Scale(10) or left() end)
+        if stacked then
+            -- under the description, with the label over them when they don't fit beside it
+            self.spawnChips.Top:Set(function()
+                return above.Bottom() + Scale(14) + (Beside() and 0 or (self.spawnLabel.Height() + Scale(6)))
+            end)
+            self.spawnChips.Bottom:Set(function() return self.spawnChips.Top() + self.spawnChips.Height() end)
+        else
+            self.spawnChips.Bottom:Set(function() return self.changeMap.Top() - Scale(10) end)
+            self.spawnChips.Top:Set(function() return self.spawnChips.Bottom() - self.spawnChips.Height() end)
+        end
+        -- Beside the first row, or over the chips.
         self.spawnLabel.Top:Set(function()
-            return self.spawnChips.Top() + math.floor((self.spawnChips.Height() - self.spawnLabel.Height()) / 2)
+            if not Beside() then
+                return self.spawnChips.Top() - Scale(6) - self.spawnLabel.Height()
+            end
+            local first = self.spawnChips.items[1]
+            return first.Top() + math.floor((first.Height() - self.spawnLabel.Height()) / 2)
         end)
     end
-    card.Height:Set(function() return frame.Bottom() - card.Top() + Scale(inset) end)
+    local last = stacked and self.changeMap or frame
+    card.Height:Set(function() return last.Bottom() - card.Top() + Scale(inset) end)
 end
 
 --- A description cut into at most `count` lines of about `width` characters.
@@ -1234,8 +1276,6 @@ function LobbyView:BuildMapList(panel)
     loader:SetNeedsFrameUpdate(false)
     local search = Theme.TextField(panel, 300, 'Search maps', 'search', 40)
     search.Left:Set(function() return panel.Left() + Scale(10) end)
-    search.Right:Set(function() return panel.Right() - Scale(10) end)
-    search.Width:Set(function() return search.Right() - search.Left() end)
     search.Top:Set(function() return caption.Bottom() + Scale(10) end)
     local facts = {}
     local function Facts(path)
@@ -1253,11 +1293,11 @@ function LobbyView:BuildMapList(panel)
         return facts[path]
     end
     local list = Widgets.VirtualList(panel, {
-        { 'Map', 0.64, function(item) return Facts(item.path).name end },
+        { 'Map', 0.64, function(item) return Facts(item.path).name end, least = 110 },
         { 'Size', 0.18, function(item)
             local km = Facts(item.path).km
             return km > 0 and (km .. ' km') or ''
-        end, C.muted },
+        end, C.muted, least = 56 },
         { 'Players', 0.18, function(item)
             local players = Facts(item.path).players
             return players > 0 and tostring(players) or ''
@@ -1286,9 +1326,21 @@ function LobbyView:BuildMapList(panel)
         'players', search)
     local sizeChips = FilterRow('Size', { { 'any', 'Any' }, { 5, '5' }, { 10, '10' }, { 20, '20' }, { 40, '40' },
         { 80, '80' } }, 'size', playerChips)
-    list.Left:Set(function() return panel.Left() + Scale(6) end)
+    -- The list is under the filters where it has three rows there. In a lower panel (a tablet, a window of 1280x720) it
+    -- is beside them, from the panel's top, unless that leaves the maps' names too little width.
+    local function FiltersRight()
+        return math.max(playerChips.Left() + playerChips.Width(), sizeChips.Left() + sizeChips.Width())
+    end
+    local function Beside()
+        local rows = list.header.Height() + Scale(4 + 3 * Theme.RowHeight())
+        return sizeChips.Bottom() + Scale(8) + rows > panel.Bottom() - Scale(8) and
+            panel.Right() - FiltersRight() >= Scale(160)
+    end
+    search.Right:Set(function() return Beside() and FiltersRight() or panel.Right() - Scale(10) end)
+    search.Width:Set(function() return search.Right() - search.Left() end)
+    list.Left:Set(function() return Beside() and FiltersRight() + Scale(10) or panel.Left() + Scale(6) end)
     list.Right:Set(function() return panel.Right() - Scale(6) end)
-    list.Top:Set(function() return sizeChips.Bottom() + Scale(8) end)
+    list.Top:Set(function() return Beside() and panel.Top() + Scale(10) or sizeChips.Bottom() + Scale(8) end)
     self.mapChips = { players = playerChips, size = sizeChips }
     list.Bottom:Set(function() return panel.Bottom() - Scale(8) end)
     --- A row clicked: that map, unless it is the one the game has. FAF's lobby reads the map on this thread, so the
@@ -1866,9 +1918,12 @@ function LobbyView:Build()
         return true
     end
     -- The redesign's glass (the remastered interface, Options > Interface) in a roomy window: the notched window
-    -- around the screen here, a glass card on each panel (GlassCard). The faction is the player's skin.
+    -- around the screen here, a glass card on each panel (GlassCard). The faction is the player's skin. Not in the
+    -- Modern look (the Android app), whose panels stay plain.
     local skin = UIUtil.GetCurrentSkinName and UIUtil.GetCurrentSkinName() or 'uef'
-    self.glass = not low and Remaster.Enabled() and rawget(_G, 'ScfaUi_Svg') and Frame.Has('holo', skin) and skin or nil
+    local modern = import('/scfa/modules/lua/ui/launcher/look.lua').Modern()
+    self.glass = not low and not modern and Remaster.Enabled() and rawget(_G, 'ScfaUi_Svg') and
+        Frame.Has('holo', skin) and skin or nil
     if self.glass then
         local shell = Group(root)
         shell:DisableHitTest()
@@ -2049,6 +2104,17 @@ function LobbyView:Build()
     rightCol.Bottom:Set(leftCol.Bottom)
     rightCol.Width:Set(function() return rightCol.Right() - rightCol.Left() end)
     rightCol.Height:Set(function() return rightCol.Bottom() - rightCol.Top() end)
+    -- A skirmish in a wide, roomy window: the mockup's three columns. The maps on the left, the map large in the
+    -- middle with the mods under it, the players on the right with the options under them.
+    local columns = not low and api.IsSinglePlayer() and LayoutHelpers.InvScaleNumber(root.Width()) >= kColumnsWidth
+    self.columns = columns
+    local mapsRight = function() return root.Left() + math.floor(root.Width() * 0.25) end
+    if columns then
+        leftCol.Left:Set(function() return root.Left() + math.floor(root.Width() * 0.60) end)
+        leftCol.Right:Set(function() return root.Right() - Scale(at.sides) end)
+        rightCol.Left:Set(function() return mapsRight() + Scale(14) end)
+        rightCol.Right:Set(function() return leftCol.Left() - Scale(14) end)
+    end
 
     -- Players: a heading with the teams' figures, the column names, then one row a start position.
     local playersCaption = Theme.Caption(leftCol, 'Players', C.accent)
@@ -2208,10 +2274,10 @@ function LobbyView:Build()
         self.observerText.Top:Set(function() return observersCaption.Top() - Scale(2) end)
     end
 
-    -- The right column's bottom: ready and launch.
+    -- The right column's bottom: ready and launch (the players' column in the three columns, at the screen's right).
     local actions = Group(rightCol)
-    actions.Left:Set(rightCol.Left)
-    actions.Right:Set(rightCol.Right)
+    actions.Left:Set(columns and leftCol.Left or rightCol.Left)
+    actions.Right:Set(columns and leftCol.Right or rightCol.Right)
     actions.Bottom:Set(rightCol.Bottom)
     actions.Height:Set(Scale(44))
     actions.Width:Set(function() return actions.Right() - actions.Left() end)
@@ -2368,10 +2434,17 @@ function LobbyView:Build()
     -- A skirmish in a roomy window has nobody to chat with: its band holds the maps instead (the mockup's skirmish).
     if not low and not withOthers then
         local maps = Theme.Panel(root, C.panel, C.line)
-        maps.Left:Set(chat.Left)
-        maps.Right:Set(chat.Right)
-        maps.Top:Set(chat.Top)
-        maps.Bottom:Set(chat.Bottom)
+        if columns then
+            maps.Left:Set(function() return root.Left() + Scale(at.sides) end)
+            maps.Right:Set(mapsRight)
+            maps.Top:Set(leftCol.Top)
+            maps.Bottom:Set(BandBottom)
+        else
+            maps.Left:Set(chat.Left)
+            maps.Right:Set(chat.Right)
+            maps.Top:Set(chat.Top)
+            maps.Bottom:Set(chat.Bottom)
+        end
         Theme.SizeFromEdges(maps)
         self:GlassCard(maps)
         Theme.SetVisible(chat, false)
@@ -2384,6 +2457,11 @@ function LobbyView:Build()
     if low then
         self.mapSize = math.max(60, math.min(math.floor(LayoutHelpers.InvScaleNumber(mapSide.Width()) * 0.44),
             math.floor(LayoutHelpers.InvScaleNumber(mapSide.Height())) - modsHeight - 8 - 22))
+    elseif columns then
+        -- as wide as the column, leaving its height room for the name, the lines, spawn, Change map and the mods
+        local high = math.floor(LayoutHelpers.InvScaleNumber(BandBottom() - rightCol.Top()))
+        self.mapSize = math.max(220, math.min(math.floor(LayoutHelpers.InvScaleNumber(rightCol.Width())) - 34,
+            high - kColumnsUnderMap))
     else
         local rowsHigh = math.floor(LayoutHelpers.InvScaleNumber(self.rowsEnd.Top() - rightCol.Top()))
         self.mapSize = math.max(220, math.min(400, rowsHigh - 52,
@@ -2406,6 +2484,12 @@ function LobbyView:Build()
         mods.Right:Set(mapSide.Right)
         mods.Top:Set(function() return view.mapCard.Bottom() + Scale(8) end)
         mods.Height:Set(Scale(modsHeight))
+    elseif columns then
+        mods.Left:Set(rightCol.Left)
+        mods.Right:Set(rightCol.Right)
+        mods.Top:Set(function() return view.mapCard.Bottom() + Scale(12) end)
+        mods.Bottom:Set(BandBottom)
+        mods.Height:Set(function() return mods.Bottom() - mods.Top() end)
     else
         mods.Left:Set(function() return view.chatRight() + Scale(14) end)
         mods.Right:Set(leftCol.Right)
@@ -2451,6 +2535,11 @@ function LobbyView:Build()
         self.modsButton.Bottom:Set(function() return mods.Bottom() - Scale(12) end)
         self.restrictButton.Right:Set(function() return view.modsButton.Left() - Scale(8) end)
         self.restrictButton.Bottom:Set(self.modsButton.Bottom)
+        -- on a tablet the panel is narrower than the two buttons
+        local wide = self.restrictButton.Width()
+        self.restrictButton.Width:Set(function()
+            return math.min(wide, view.restrictButton.Right() - mods.Left() - Scale(12))
+        end)
     end
     -- The sim mods' names, and the restrictions' count: one line in a low window, two lines in a roomy one.
     self.restrictText = Theme.Text(mods, '', 11, C.muted)
@@ -2472,9 +2561,16 @@ function LobbyView:Build()
     local optionsPanel = nil
     if not low then
         optionsPanel = Theme.Panel(rightCol, C.panel, C.line)
-        optionsPanel.Left:Set(rightCol.Left)
-        optionsPanel.Right:Set(rightCol.Right)
-        optionsPanel.Top:Set(BandTop)
+        if columns then
+            -- under the players
+            optionsPanel.Left:Set(leftCol.Left)
+            optionsPanel.Right:Set(leftCol.Right)
+            optionsPanel.Top:Set(function() return view.rowsEnd.Top() + Scale(16) end)
+        else
+            optionsPanel.Left:Set(rightCol.Left)
+            optionsPanel.Right:Set(rightCol.Right)
+            optionsPanel.Top:Set(BandTop)
+        end
         optionsPanel.Bottom:Set(BandBottom)
         Theme.SizeFromEdges(optionsPanel)
         optionsPanel.Depth:Set(rightCol.Depth) -- under the options' own controls, which are the column's

@@ -6,6 +6,7 @@
 #include "moho/render/lights/SimLights.h"
 #include "moho/entity/EntityMemoryManager.h"
 #include "moho/sim/SimBlockLane.h"
+#include "moho/sim/SimChecksumMessage.h"
 
 #include <utility>
 #include <mutex>

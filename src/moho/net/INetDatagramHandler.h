@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
+#include "platform/Net.h"
 #include "platform/Platform.h"
 
 namespace moho

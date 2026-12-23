@@ -551,6 +551,29 @@ func TestHostedLobbyClaimsLapseAndStayWithTheirLobby(t *testing.T) {
 	}
 	// C joins: the claim outlives the hold. Then C leaves: the seat opens again.
 	h.setStatus("l1", status(true, false))
+	eventually(t, "the service read C's join", func() bool {
+		p := e.s.reg.get("h")
+		p.refreshSoon()
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		st := p.lobbies["h/l1"]
+		if st == nil {
+			return false
+		}
+		var s struct {
+			Seats []struct {
+				UID    int  `json:"uid"`
+				Joined bool `json:"joined"`
+			} `json:"seats"`
+		}
+		_ = json.Unmarshal(st.Status, &s)
+		for _, seat := range s.Seats {
+			if seat.UID == 1001 && seat.Joined {
+				return true
+			}
+		}
+		return false
+	})
 	time.Sleep(2 * claimHold)
 	e.s.reg.get("h").refreshSoon()
 	time.Sleep(200 * time.Millisecond)

@@ -12,10 +12,13 @@
 #include "remote/net/NetChannel.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -43,9 +46,17 @@ namespace moho
       {}
 
       rn::NetChannel channel;
+      // Issue #799: the peer's address and the channel's smoothed round trip (-1: no sample), read by the network panel
+      // under the table's lock.
+      std::uint32_t addr = 0;
+      std::uint16_t port = 0;
+      std::int64_t roundTripUs = -1;
       std::uint64_t datagramsSent = 0;
       std::uint32_t loggedBackoff = 0; // net_DebugLevel >= 2: the last resend backoff logged
       std::uint64_t nextStatsUs = 0;   // net_GameChannelStatsSec: when the next CHANSTATS line is due
+      // Issue #805: each datagram from the peer by what the channel made of it (rn::ReceiveResult). The channel's own
+      // counts leave out what it turned away once closed.
+      std::array<std::uint64_t, 6> received{};
     };
 
     // Keyed by connection. Every use but the destructor's holds the connector lock; the destructor may run on the
@@ -104,9 +115,69 @@ namespace moho
     t.channels.erase(connection);
   }
 
+  double NET_GameChannelRoundTripMs(
+    const std::uint32_t addr,
+    const std::uint16_t port
+  )
+  {
+    Table& t = Channels();
+    std::scoped_lock lock(t.lock);
+    for (const auto& [connection, channel] : t.channels) {
+      (void)connection;
+      if (channel->addr == addr && channel->port == port && channel->roundTripUs >= 0) {
+        return static_cast<double>(channel->roundTripUs) / 1000.0;
+      }
+    }
+    return -1.0;
+  }
+
   bool CNetUDPConnection::InGameChannel() const
   {
     return Find(this) != nullptr;
+  }
+
+  std::string CNetUDPConnection::GameChannelReceiveSummary() const
+  {
+    const GameChannel* const gc = Find(this);
+    if (gc == nullptr) {
+      return {};
+    }
+    const auto& n = gc->received;
+    const auto at = [&n](const rn::ReceiveResult r) {
+      return static_cast<unsigned long long>(n[static_cast<std::size_t>(r)]);
+    };
+    const char* state = "connecting";
+    switch (gc->channel.State()) {
+    case rn::ChannelState::Connecting:
+      break;
+    case rn::ChannelState::Connected:
+      state = "connected";
+      break;
+    case rn::ChannelState::TimedOut:
+      state = "timed out";
+      break;
+    case rn::ChannelState::Failed:
+      state = "closed: the peer broke the protocol";
+      break;
+    }
+    char text[320];
+    std::snprintf(
+      text,
+      sizeof(text),
+      "%llu datagrams from the peer: %llu taken; turned away: %llu duplicate, %llu too old, %llu malformed, %llu "
+      "unauthenticated, %llu after the channel closed; channel %s, %llu datagrams sent",
+      at(rn::ReceiveResult::Accepted) + at(rn::ReceiveResult::Duplicate) + at(rn::ReceiveResult::TooOld) +
+        at(rn::ReceiveResult::Malformed) + at(rn::ReceiveResult::Unauthenticated) + at(rn::ReceiveResult::Closed),
+      at(rn::ReceiveResult::Accepted),
+      at(rn::ReceiveResult::Duplicate),
+      at(rn::ReceiveResult::TooOld),
+      at(rn::ReceiveResult::Malformed),
+      at(rn::ReceiveResult::Unauthenticated),
+      at(rn::ReceiveResult::Closed),
+      state,
+      static_cast<unsigned long long>(gc->datagramsSent)
+    );
+    return text;
   }
 
   bool CNetUDPConnection::StartGameChannel()
@@ -123,6 +194,8 @@ namespace moho
       return false;
     }
     auto channel = std::make_unique<GameChannel>(GameChannelConfig());
+    channel->addr = GetAddr();
+    channel->port = GetPort();
     if (keyed) {
       keyed = channel->channel.SetKeys(keys);
     }
@@ -146,6 +219,11 @@ namespace moho
     GameChannel* const gc = Find(this);
     rn::NetChannel& channel = gc->channel;
     const auto now = static_cast<std::uint64_t>(nowUs);
+    if (const rn::ChannelStats& stats = channel.Stats(); stats.rttSamples > 0) {
+      Table& t = Channels();
+      std::scoped_lock lock(t.lock);
+      gc->roundTripUs = static_cast<std::int64_t>(stats.rttSmoothedUs);
+    }
 
     // The stream: held, as DATA packets are, until it is flushed, net_SendDelay has passed or a packet's worth waits
     // (HasPacketWaiting); then all of it goes into the channel at once.
@@ -282,7 +360,12 @@ namespace moho
       return;
     }
     const std::int64_t nowUs = mConnector->GetTime();
-    if (gc->channel.Receive(data, size, static_cast<std::uint64_t>(nowUs)) != rn::ReceiveResult::Accepted) {
+    const rn::ReceiveResult result = gc->channel.Receive(data, size, static_cast<std::uint64_t>(nowUs));
+    const auto reason = static_cast<std::size_t>(result);
+    if (reason < gc->received.size()) {
+      ++gc->received[reason];
+    }
+    if (result != rn::ReceiveResult::Accepted) {
       return;
     }
     mLastRecv = nowUs;

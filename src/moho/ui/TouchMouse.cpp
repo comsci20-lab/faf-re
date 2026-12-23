@@ -20,6 +20,7 @@
 #include "moho/ui/TouchTaskPlaces.h"
 #include "moho/ui/TouchWorldView.h"
 #include "platform/sdl/TouchSdl.h"
+#include "platform/touch/HeldTip.h"
 
 // The window system's touch host (src/platform/sdl/TouchSdl.h).
 namespace host = platform::window::touch;
@@ -50,6 +51,10 @@ namespace
     host::MouseButton(Coordinate(press, 2), Coordinate(press, 3) != 0, Coordinate(press, 0), Coordinate(press, 1));
   }
 
+  /// A hover tip that a finger held on the screen, which keeps the pointer where it is until the next finger, and whose
+  /// reading clicks nothing (on the game's thread).
+  platform::touch::HeldTip gTip;
+
   void PressTouchButton(
     const Argument press
   )
@@ -57,7 +62,23 @@ namespace
     if (moho::touch::clicks::GriffClicking()) {
       return;
     }
-    host::TouchButton(Coordinate(press, 2), Coordinate(press, 3) != 0, Coordinate(press, 0), Coordinate(press, 1));
+    const int button = Coordinate(press, 2);
+    const bool down = Coordinate(press, 3) != 0;
+    if (button != host::kButtonRight || gTip.RightButtonGoes(down)) {
+      host::TouchButton(button, down, Coordinate(press, 0), Coordinate(press, 1));
+    }
+  }
+
+  void PressRested(
+    const Argument place
+  )
+  {
+    if (moho::touch::clicks::GriffClicking()) {
+      return;
+    }
+    if (gTip.RestPresses()) {
+      host::TouchButton(host::kButtonRight, true, Coordinate(place, 0), Coordinate(place, 1));
+    }
   }
 
   void TurnWheel(
@@ -131,7 +152,9 @@ namespace
     const Argument places
   )
   {
-    ClickNear(places, host::kButtonRight);
+    if (!gTip.ReadsTip()) {
+      ClickNear(places, host::kButtonRight);
+    }
   }
 
   /// On the game's thread: a finger's press that starts a drag goes where a tap's click would. Where a tap would click
@@ -180,20 +203,49 @@ namespace
     }
   }
 
-  /// On the game's thread, unless a finger has come since: the pointer leaves (LeaveNow). It stays with the cursor
-  /// Griff's own clicks aim with while they run, which a finger lifted before they began would take away.
+  /// On the game's thread, unless a finger has come since: whether the pointer leaves. It stays with the cursor Griff's
+  /// own clicks aim with while they run, which a finger lifted before they began would take away.
+  [[nodiscard]] bool LeaveAsked(
+    const Argument fingersDownThen
+  )
+  {
+    return gLeave.Asked(
+      fingersDownThen,
+      gFingersDown.load(),
+      moho::touch::clicks::GriffClicking(),
+      moho::touch::clicks::GriffHoldsCursor()
+    );
+  }
+
   void PointerLeave(
     const Argument fingersDownThen
   )
   {
-    if (
-      gLeave.Asked(
-        fingersDownThen,
-        gFingersDown.load(),
-        moho::touch::clicks::GriffClicking(),
-        moho::touch::clicks::GriffHoldsCursor()
-      )
-    ) {
+    if (LeaveAsked(fingersDownThen)) {
+      LeaveNow();
+    }
+  }
+
+  /// When the last finger lifted, for the leave that its lift asked for.
+  std::atomic<platform::touch::Millis> gLiftedAt{0};
+
+  /// The leave the last finger's lift asked for (PointerLeave), which a tip the finger held keeps back.
+  void PointerLeaveAfterLift(
+    const Argument fingersDownThen
+  )
+  {
+    if (LeaveAsked(fingersDownThen) && !gTip.KeepsPointer(gLiftedAt.load())) {
+      LeaveNow();
+    }
+  }
+
+  /// A finger came: the pointer that stayed for a tip leaves first, ahead of what the finger sends. Griff's own clicks
+  /// move it themselves.
+  void LetTipGo(
+    const Argument /*unused*/
+  )
+  {
+    if (gTip.FingerCame() && !moho::touch::clicks::GriffClicking()) {
       LeaveNow();
     }
   }
@@ -249,6 +301,14 @@ void moho::touch::mouse::TouchButton(
 )
 {
   host::RunOnGameThread(&PressTouchButton, Places(x, y, button, down ? 1 : 0));
+}
+
+void moho::touch::mouse::RestPress(
+  const int x,
+  const int y
+)
+{
+  host::RunOnGameThread(&PressRested, Places(x, y));
 }
 
 void moho::touch::mouse::MouseWheel(
@@ -315,7 +375,32 @@ void moho::touch::mouse::PointerLeave()
   host::RunOnGameThread(&::PointerLeave, gFingersDown.load());
 }
 
+void moho::touch::mouse::PointerLeaveAfterLift(
+  const platform::touch::Millis lift
+)
+{
+  gLiftedAt.store(lift);
+  host::RunOnGameThread(&::PointerLeaveAfterLift, gFingersDown.load());
+}
+
 void moho::touch::mouse::PointerStay()
 {
   gFingersDown.fetch_add(1);
+  host::RunOnGameThread(&::LetTipGo, 0);
+}
+
+void moho::touch::mouse::TipShown(
+  const bool shown,
+  const bool rightClicks,
+  const platform::touch::Millis time
+)
+{
+  if (gTip.Shown(shown, rightClicks, time) && !moho::touch::clicks::GriffClicking()) {
+    LeaveNow();
+  }
+}
+
+bool moho::touch::mouse::RestReadsTip()
+{
+  return gTip.ReadsTip();
 }

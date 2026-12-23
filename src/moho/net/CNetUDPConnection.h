@@ -4,6 +4,8 @@
 #include <cstddef>
 
 #include <memory>
+#include <string>
+#include "platform/Net.h"
 #include "scfa/core/algorithms/MD5.h"
 #include "scfa/core/containers/DList.h"
 #include "scfa/core/streams/PipeStream.h"
@@ -167,6 +169,11 @@ namespace moho
     [[nodiscard]] bool InGameChannel() const;
     /** One game channel datagram from this connection's peer. Caller holds the connector lock. */
     void ProcessGameChannelDatagram(const std::uint8_t* data, std::size_t size);
+    /**
+     * Issue #805: what the game channel took from the peer and what it turned away, by reason, and its state; empty
+     * when the connection isn't on the channel. Caller holds the connector lock, or is the connection's destructor.
+     */
+    [[nodiscard]] std::string GameChannelReceiveSummary() const;
 
   private:
     /**

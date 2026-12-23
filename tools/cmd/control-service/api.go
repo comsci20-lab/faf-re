@@ -26,6 +26,8 @@ type server struct {
 	regs    *registrations // self-registered hosts and players' games (registration.go)
 	stats   *overviewStats // counts and sampled totals for the control panel (overview.go)
 	hub     *hub
+	master  *masterLink     // the master server this plane works under (masterlink.go); nil: none
+	prov    *provisioner    // the machines it makes at cloud providers (provision.go); nil: none
 	ctx     context.Context // the service's lifetime
 	// httpClient is used for the OpenID provider (tests swap it).
 	httpClient *http.Client
@@ -77,6 +79,37 @@ func newServer(ctx context.Context, cfg *Config, cfgPath string, store Store) *s
 	go s.expireRegistrations(ctx)
 	go s.sampleOverviews()
 	return s
+}
+
+// startPlane starts the master link and the provisioner the configuration asks for. They take the configuration
+// they started with; a reload doesn't change them.
+func (s *server) startPlane(cfg *Config) error {
+	if cfg.Master.URL != "" {
+		s.master = newMasterLink(s, cfg.Master)
+	}
+	if len(cfg.Provision.Regions) > 0 {
+		// Machine tokens must outlive a restart: with the cache in memory every made host could never register again,
+		// and would be removed as one that never registered.
+		if s.store.Kind() == "memory" {
+			return errors.New("provisioning needs --redis: the machines' registration tokens must outlive a restart")
+		}
+		plane := cfg.Master.Name
+		if plane == "" {
+			plane = "local"
+		}
+		pv, err := newProvisioner(s, cfg.Provision, plane)
+		if err != nil {
+			return err
+		}
+		s.prov = pv
+	}
+	if s.master != nil {
+		go s.master.run(s.ctx)
+	}
+	if s.prov != nil {
+		go s.prov.run(s.ctx)
+	}
+	return nil
 }
 
 // apply makes cfg the configuration in force: roles and tournaments at once, the OpenID client when its settings

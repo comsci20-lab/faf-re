@@ -11,6 +11,7 @@
 
 #include "moho/net/INetConnection.h"
 #include "moho/net/INetConnector.h"
+#include "platform/Net.h"
 #include "remote/net/RoomSignals.h"
 
 // Added in our engine implementation, server mode (plan WP2.12, WP2.13; design research/WP2.13-lobby-relay-design.md):

@@ -10,6 +10,11 @@
 // next loading screen hands that list to the resource manager's prefetch worker in that order, so the interface finds
 // them read and decoded. The list keeps an image for kKeepGames games without it, so both looks and every faction's
 // images stay in it.
+//
+// Two more lists work the same way: `ui-textures-late.txt` holds what the battle interface loads after its first
+// kRecordSeconds (the Options window, the score board, chat), prefetched with the first list and kept until the
+// interface goes; `ui-textures-menu.txt` holds what the menus load (launcher, lobby), prefetched as they start and
+// kept until a game starts.
 
 #include <cstddef>
 #include <string>
@@ -68,5 +73,14 @@ namespace moho
 
     /** The battle interface is going away: write the list and let go of what was prefetched (main thread). */
     void OnInterfaceDestroyed();
+
+    /** The menus are about to be built: queue their list and record what they load (main thread). */
+    void OnFrontEndStarting();
+
+    /** The menus are going away (a game starts): write their list and let go of what was prefetched (main thread). */
+    void OnFrontEndEnded();
+
+    /** The game is closing: write the lists still recording now, on this thread (main thread). */
+    void OnExit();
   } // namespace ui_texture_prefetch
 } // namespace moho

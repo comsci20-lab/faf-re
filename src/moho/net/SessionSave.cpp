@@ -190,7 +190,8 @@ namespace moho
          std::to_string(sCount.fetch_add(1)) + ".bin");
       std::FILE* file = nullptr;
 #if SCFA_PLATFORM_WINDOWS
-      if (fopen_s(&file, path.string().c_str(), "w+bD") != 0) {
+      // The temporary folder is in the user's profile, whose name the code page may not have (issue #833).
+      if (_wfopen_s(&file, path.c_str(), L"w+bD") != 0) {
         file = nullptr;
       }
 #else
@@ -202,7 +203,7 @@ namespace moho
       }
 #endif
       if (file == nullptr) {
-        throw std::runtime_error("cannot write " + path.string());
+        throw std::runtime_error("cannot write " + Utf8FromPath(path));
       }
       return std::shared_ptr<std::FILE>(file, SFileStarCloser{});
     }
@@ -814,7 +815,7 @@ namespace moho
         raw_file = std::fopen(temp.string().c_str(), "wb");
 #endif
         if (raw_file == nullptr) {
-          throw std::runtime_error("cannot write " + temp.string());
+          throw std::runtime_error("cannot write " + Utf8FromPath(temp));
         }
         std::shared_ptr<std::FILE> file(raw_file, SFileStarCloser{});
 
@@ -833,7 +834,7 @@ namespace moho
           std::fwrite(head.data(), head.size(), 1u, file.get()) != 1u ||
           std::fwrite(packedGame.data(), packedGame.size(), 1u, file.get()) != 1u
         ) {
-          throw std::runtime_error("cannot write " + temp.string());
+          throw std::runtime_error("cannot write " + Utf8FromPath(temp));
         }
         // Issue #608: the replay so far, after the game. A save without it ends here, and its restored game isn't
         // recorded.
@@ -850,7 +851,7 @@ namespace moho
             std::fwrite(replayHead.Bytes().data(), replayHead.Bytes().size(), 1u, file.get()) != 1u ||
             std::fwrite(packedReplay.data(), packedReplay.size(), 1u, file.get()) != 1u
           ) {
-            throw std::runtime_error("cannot write " + temp.string());
+            throw std::runtime_error("cannot write " + Utf8FromPath(temp));
           }
           scfa::Logf(
             "SAVE: the save keeps the replay so far: %u beats, %zu bytes, %zu packed",
@@ -860,14 +861,14 @@ namespace moho
           );
         }
         if (std::fflush(file.get()) != 0) {
-          throw std::runtime_error("cannot write " + temp.string());
+          throw std::runtime_error("cannot write " + Utf8FromPath(temp));
         }
         file.reset();
 
         std::error_code renamed;
         std::filesystem::rename(temp, target, renamed);
         if (renamed) {
-          throw std::runtime_error("failed rename " + temp.string() + ": " + renamed.message());
+          throw std::runtime_error("failed rename " + Utf8FromPath(temp) + ": " + renamed.message());
         }
         DISK_InvalidateFileLookups();
 

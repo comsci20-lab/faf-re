@@ -43,7 +43,7 @@ namespace
 
         -- The controls Griff makes: what it does in a frame is their OnFrame.
         controls = {}
-        local files = {
+        files = {
           ['/lua/maui/group.lua'] = {
             Group = function()
               table.insert(controls, New())
@@ -107,6 +107,41 @@ namespace
     Run("view.locked = false Frame() Pinch(70, 0, 300)");
     EXPECT_TRUE(Bool("return camera.moves == 0"));
     EXPECT_TRUE(Bool("return warned == nil")) << Str("return tostring(warned)");
+  }
+
+  // Griff Enhanced: two fingers' second tap brings the selection back and runs FAF's zoom-pop at the fingers' place.
+  TEST_F(
+    LuaGriffCamera,
+    TwoFingersSecondTapPopsAtTheirPlaceWithTheSelectionBack
+  )
+  {
+    Run(R"(
+      selected = {'tank'}
+      function GetSelectedUnits() return selected end
+      function SelectUnits(units) selected = units end
+      -- FAF's module, whose functions take what it lacks from the globals.
+      popper = setmetatable({}, {__index = _G})
+      function popper.ToggleZoomPop() popped = (popped or 0) + 1 at = popper.GetMouseWorldPos() end
+      files['/lua/ui/game/zoompopper.lua'] = popper
+      function GetMouseWorldPos() return 'the mouse' end)");
+    Run("Deselect()");
+    EXPECT_TRUE(Bool("return selected == nil"));
+    Run("ZoomPop(50, 20, 1)");
+    EXPECT_TRUE(Bool("return selected[1] == 'tank'"));
+    EXPECT_TRUE(Bool("return popped == 1 and at[1] == 50 and at[3] == 20"));
+    EXPECT_TRUE(Bool("return popper.GetMouseWorldPos() == 'the mouse'")) << "the key goes on popping at the mouse";
+    // An order let go in place of the selection, which is there still: nothing older comes back over it.
+    Run("Deselect() selected = {'boat'} EndCommandMode() ZoomPop(0, 0, 1)");
+    EXPECT_TRUE(Bool("return selected[1] == 'boat' and popped == 2"));
+    // Units selected with nothing let go before: the next double tap brings nothing older.
+    Run("selected = nil Deselect() ZoomPop(0, 0, 1)");
+    EXPECT_TRUE(Bool("return selected == nil and popped == 3"));
+    // An error of FAF's leaves the key its mouse.
+    Run("function popper.ToggleZoomPop() error('no camera') end ZoomPop(0, 0, 1)");
+    EXPECT_TRUE(Bool("return popper.GetMouseWorldPos() == 'the mouse'"));
+    // A cutscene's camera is the game's.
+    Run("function popper.ToggleZoomPop() popped = popped + 1 end view.locked = true ZoomPop(0, 0, 1)");
+    EXPECT_TRUE(Bool("return popped == 3"));
   }
 
   // The jump to the selection, the group's double tap, leaves a cutscene's camera alone too.

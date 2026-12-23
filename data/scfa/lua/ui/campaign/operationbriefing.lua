@@ -9,6 +9,8 @@
 --   call with the campaign's faction after it; the briefing starts from the profile's last faction, so that is set to
 --   it first. (The difficulty it also passes can't be preset: FAF's briefing reads 'campaign.difficulty' as a path
 --   into the campaign table, while SetToCurrentProfile stores that name as one key, so the briefing starts at Normal.)
+-- * CreateUI's title is the operation data's opName, which FAF's missions have. Forged Alliance's own operations call it
+--   long_name, as the 2007 briefing does, and the title read "[no text]"; it is taken over here.
 do
     local scfaBriefingCreateUI = CreateUI
 
@@ -19,6 +21,9 @@ do
             end
             parent, scenarioPath = nil, scenarioPath.opMap
         end
+
+        local operation = import((string.gsub(scenarioPath, '_scenario.lua', '_operation.lua'))).operationData
+        operation.opName = operation.opName or operation.long_name
 
         local createButtonStd = UIUtil.CreateButtonStd
         local launchButton = nil

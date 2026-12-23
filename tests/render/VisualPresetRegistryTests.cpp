@@ -145,6 +145,32 @@ namespace
 
   TEST(
     VisualPresetRegistry,
+    HillShadowsAreASwitchOfTheirOwnBesideShadowFiltering
+  )
+  {
+    const auto* const filter = FindFeature("shadow_filtering");
+    const auto* const hills = FindFeature("hill_shadows");
+    ASSERT_NE(filter, nullptr);
+    ASSERT_NE(hills, nullptr);
+    EXPECT_EQ(hills->after, filter->key);
+    EXPECT_EQ(hills->console, "ren_ShadowHills");
+    ASSERT_TRUE(hills->numericKeys);
+    ASSERT_EQ(hills->states.size(), 2U);
+    EXPECT_EQ(hills->states[0].value, "0");
+    EXPECT_EQ(hills->states[1].value, "1");
+    // On, as the hills have cast since Shadow Filtering starts at Low; no preset takes the player's choice back.
+    EXPECT_EQ(hills->defaultLevel, 1);
+    EXPECT_EQ(PresetStateKey("hill_shadows", VisualPreset::Balanced), nullptr);
+    for (const auto api : {Api::D3D9, Api::D3D10, Api::D3D11, Api::D3D12, Api::Vulkan}) {
+      EXPECT_EQ(Supported(*hills, api), Supported(*filter, api));
+    }
+    const auto* const occlusion = FindFeature("ambient_occlusion");
+    ASSERT_NE(occlusion, nullptr);
+    EXPECT_EQ(occlusion->after, hills->key);
+  }
+
+  TEST(
+    VisualPresetRegistry,
     ThePresetEntryAndTheWaterSimulationAreListed
   )
   {

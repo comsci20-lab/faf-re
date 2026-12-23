@@ -1172,8 +1172,9 @@ extern "C" void scfa_lua51_gc_mark_object(global_State* const g, GCObject* const
 		return;
 	}
 	SState* const state = Find(g);
-	if (state == nullptr || !state->initialized || state->state == EState::Pause ||
-		state->state == EState::Finalize) {
+	// Only the mark phase scans what it marks. Marked during a sweep, an object the sweep has passed stays gray into the
+	// next cycle, which then never scans it and frees what only it holds.
+	if (state == nullptr || !state->initialized || state->state != EState::Propagate) {
 		return;
 	}
 	IncrMarkObject(*state, object);

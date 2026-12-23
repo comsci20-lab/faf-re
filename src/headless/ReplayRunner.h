@@ -139,7 +139,7 @@ namespace scfa::headless
     bool crashed = false;
     int beats = 0; // packets taken off the queue
     int lastBeat = -1;
-    int mismatches = 0;    // "Checksum for beat N mismatched" warnings
+    int mismatches = 0;    // "Beat N checksum does not match" warnings
     int desyncReports = 0; // entries in the packets' desync runs
     std::uint64_t digestsWritten = 0;
     double loadSeconds = 0.0;

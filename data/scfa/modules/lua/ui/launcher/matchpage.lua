@@ -182,7 +182,7 @@ function FetchPool(name, onDone)
                 end
                 nextMap = nextMap + 1
                 if not HasMap(map.folder) and not Downloading(map.folder) then -- got, or being got, meanwhile
-                    local job, err = FafLibrary_InstallMap({ url = map.url, name = map.folder })
+                    local job, err = FafLibrary_InstallMap({ url = map.url, name = map.folder, forGame = true })
                     local state = job and WaitJob(job)
                     if not state or state.state ~= 'done' then
                         pool.failed = pool.failed + 1
@@ -322,7 +322,7 @@ function Build(launcher, page)
         local before = view.members[slot - 1]
         member.Left:Set(function() return before and (before.Right() + Scale(6)) or (view.party.Left() + Scale(14)) end)
         member.Bottom:Set(view.partyLeave.Bottom)
-        member.back = Theme.Panel(member, 'ff0d2130', C.line)
+        member.back = Theme.Panel(member, C.raised, C.line)
         LayoutHelpers.FillParent(member.back, member)
         member.tag = Widgets.PlayerTag(member, 12)
         member.tag.Left:Set(function() return member.Left() + Scale(8) end)
@@ -401,7 +401,7 @@ function Build(launcher, page)
         if card then
             return card
         end
-        card = Theme.Panel(area, 'ff0d1c27', C.line)
+        card = Theme.Panel(area, C.raised, C.line)
         LayoutHelpers.SetHeight(card, m.height)
         card.Width:Set(function() return m.width and Scale(m.width) or (Pitch() - Scale(m.gap)) end)
         local slot = index - 1
@@ -625,7 +625,7 @@ function Build(launcher, page)
                 end
                 Theme.SetText(member.factions, table.concat(short, ''))
                 Theme.SetVisible(member.kick, party.mine and entry.id ~= myId)
-                member.back:SetColors(entry.id == owner and 'ff1d1a0d' or 'ff0d2130', entry.id == owner and
+                member.back:SetColors(entry.id == owner and Theme.WithAlpha(C.gold, 0.14) or C.raised, entry.id == owner and
                     Theme.WithAlpha(C.gold, 0.5) or C.line)
             end
         end
@@ -749,7 +749,7 @@ function Build(launcher, page)
             local rating = me.ratings and me.ratings[ratingType]
             Theme.SetText(card.rating, rating and tostring(math.floor(rating.rating or 0)) or '-')
             card.edge:SetSolidColor(queue.searching and C.good or C.accent)
-            card:SetColors(queue.searching and 'ff0f2a24' or 'ff0d1c27', queue.searching and C.good or C.line)
+            card:SetColors(queue.searching and Theme.WithAlpha(C.good, 0.14) or C.raised, queue.searching and C.good or C.line)
             card.button:SetLabel(queue.searching and (low and T('Stop') or T('Stop searching')) or
                 (self.pendingSearch == queue.name and T('Cancel') or T('Search')))
             -- In a party only its leader searches (FAF's lobby refuses the others).

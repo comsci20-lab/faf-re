@@ -10,6 +10,7 @@ local Prefs = import('/lua/user/prefs.lua')
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local T = import('/scfa/modules/lua/ui/launcher/lang.lua').T
 local Anim = import('/scfa/modules/lua/ui/launcher/anim.lua')
+local Look = import('/scfa/modules/lua/ui/launcher/look.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
 
@@ -418,27 +419,42 @@ function MapPicture(frame)
 end
 
 --- A row of short choices, one of them chosen (a filter's "Any, 2, 4, 6, 8+"): {key, label} each; onPick(key).
---- :Set(key) marks one. Its width is its chips'; the caller places its left and top.
-function Chips(parent, entries, onPick, height)
+--- :Set(key) marks one. Its width is its chips'; the caller places its left and top. Given `wrapRight`, a function of
+--- the x the chips have to stay left of, those that would pass it go on rows below, and its height counts the rows.
+function Chips(parent, entries, onPick, height, wrapRight)
     local chips = Group(parent)
     chips:DisableHitTest()
-    LayoutHelpers.SetHeight(chips, height or 24)
+    local rowHeight, gap = height or 24, 6
     chips.items = {}
+    -- Each chip's row and its distance from the chips' left, from the widths alone: the places and the height follow
+    -- from these, so the height waits for no place, and a caller may hang the chips from their bottom.
+    local function Flow()
+        local limit = wrapRight and wrapRight() - chips.Left()
+        local places, row, x = {}, 1, 0
+        for i, chip in chips.items do
+            local width = chip.Width()
+            if i > 1 then
+                x = x + Scale(gap)
+                if limit and x + width > limit then
+                    row, x = row + 1, 0
+                end
+            end
+            places[i] = { row = row, x = x }
+            x = x + width
+        end
+        return places, row
+    end
     for i, entry in entries do
+        local index = i -- for the functions below: FA's Lua gives them the loop's own variable as nil once it is over
         local chip = Theme.Panel(chips, C.field, C.line)
         chip.key = entry[1]
         chip.label = Theme.Text(chip, entry[2], 12, C.muted, true)
         LayoutHelpers.AtCenterIn(chip.label, chip)
-        chip.Top:Set(chips.Top)
-        chip.Bottom:Set(chips.Bottom)
-        chip.Height:Set(function() return chip.Bottom() - chip.Top() end)
         chip.Width:Set(function() return chip.label.Width() + Scale(20) end)
-        if i == 1 then
-            chip.Left:Set(chips.Left)
-        else
-            local before = chips.items[i - 1]
-            chip.Left:Set(function() return before.Right() + Scale(6) end)
-        end
+        chip.Height:Set(function() return Scale(rowHeight) end)
+        chip.Left:Set(function() return chips.Left() + Flow()[index].x end)
+        chip.Top:Set(function() return chips.Top() + (Flow()[index].row - 1) * (Scale(rowHeight) + Scale(gap)) end)
+        chip.Bottom:Set(function() return chip.Top() + chip.Height() end)
         Theme.HitArea(chip, function(self, event)
             if event.Type == 'MouseEnter' then
                 chip.over = true
@@ -458,8 +474,25 @@ function Chips(parent, entries, onPick, height)
         end)
         chips.items[i] = chip
     end
-    local last = chips.items[table.getn(chips.items)]
-    chips.Width:Set(function() return last.Right() - chips.Left() end)
+    chips.Width:Set(function()
+        local widest = 0
+        for _, chip in chips.items do
+            widest = math.max(widest, chip.Right() - chips.Left())
+        end
+        return widest
+    end)
+    chips.Height:Set(function()
+        local _, rows = Flow()
+        return rows * Scale(rowHeight) + (rows - 1) * Scale(gap)
+    end)
+    --- The width of all the chips in one row, wherever they stand: for a caller that places them by whether they fit.
+    chips.RowWidth = function(self)
+        local width = 0
+        for i, chip in self.items do
+            width = width + chip.Width() + (i > 1 and Scale(gap) or 0)
+        end
+        return width
+    end
     chips.Paint = function(self)
         for _, chip in self.items do
             local chosen = chip.key == self.chosen
@@ -492,7 +525,8 @@ function Tabs(parent, entries, onPick)
     for i, entry in entries do
         local key = entry[1]
         local tab = Group(tabs)
-        tab.label = Theme.Text(tab, Theme.Upper(entry[2]), 13, C.muted, true)
+        tab.label = Look.Metal() and Theme.TitleText(tab, Theme.Upper(entry[2]), 14, C.muted) or
+            Theme.Text(tab, Look.Modern() and entry[2] or Theme.Upper(entry[2]), 14, C.muted, true)
         tab.count = Theme.Text(tab, '', 11, C.subtle, true)
         LayoutHelpers.AtLeftIn(tab.label, tab, 0)
         LayoutHelpers.AtVerticalCenterIn(tab.label, tab)
@@ -536,9 +570,9 @@ function Tabs(parent, entries, onPick)
         tabs.items[i] = tab
     end
     -- One underline for the strip, sliding from the tab left to the tab chosen (anim.lua); each tab's own stays hidden.
-    local slider = Theme.Rect(tabs, C.accent)
+    -- Metal: a light tube; Modern: a rounded bar of the accent.
+    local slider = Theme.Underline(tabs)
     slider.Bottom:Set(tabs.Bottom)
-    slider.Height:Set(Scale(2))
     slider.Left:Set(tabs.Left)
     slider.Right:Set(tabs.Left)
     slider.Width:Set(function() return slider.Right() - slider.Left() end)
@@ -548,7 +582,7 @@ function Tabs(parent, entries, onPick)
         local chosenTab = nil
         for _, tab in self.items do
             local chosen = tab.key == self.chosen
-            Theme.SetColor(tab.label, chosen and C.accent or (tab.over and C.text or C.muted))
+            Theme.SetColor(tab.label, chosen and Theme.ChosenText() or (tab.over and C.text or C.muted))
             Theme.SetVisible(tab.underline, false)
             if chosen then
                 chosenTab = tab
@@ -853,7 +887,7 @@ function TextView(parent)
         end
         for i = table.getn(pool) + 1, count do
             local cell = {}
-            cell.frame = Theme.Panel(view, 'ff08121a', C.line)
+            cell.frame = Theme.Panel(view, C.field, C.line)
             LayoutHelpers.SetDimensions(cell.frame, kUnitIcon + 2, kUnitIcon + 2)
             cell.frame.Left:Set(view.Left)
             cell.frame.Top:Set(view.Top)
@@ -984,14 +1018,14 @@ function TextView(parent)
         local head = view.headRows[index]
         if not head then
             head = { stats = {} }
-            head.back = Theme.Panel(view, 'ff0d1c27', C.line)
+            head.back = Theme.Panel(view, C.raised, C.line)
             head.accent = Theme.Rect(head.back, C.accent)
             head.accent:DisableHitTest()
             head.accent.Left:Set(head.back.Left)
             head.accent.Top:Set(head.back.Top)
             head.accent.Bottom:Set(head.back.Bottom)
             head.accent.Width:Set(Scale(3))
-            head.frame = Theme.Panel(head.back, 'ff08121a', C.line)
+            head.frame = Theme.Panel(head.back, C.field, C.line)
             LayoutHelpers.SetDimensions(head.frame, 56, 56)
             LayoutHelpers.AtLeftTopIn(head.frame, head.back, 12, 10)
             head.icon = Bitmap(head.frame)
@@ -1369,7 +1403,7 @@ function Modal(root, width, height, opts)
             return true
         end
     end
-    local panel = opts.bare and Group(cover) or Theme.Panel(cover, 'ff0b161e', C.lineStrong)
+    local panel = opts.bare and Group(cover) or Theme.Panel(cover, C.panel, C.lineStrong, 'pop')
     local roomWide, roomHigh = FrameUnits()
     LayoutHelpers.SetDimensions(panel, math.min(width, roomWide - 16), math.min(height, roomHigh - 16))
     LayoutHelpers.AtCenterIn(panel, root)
@@ -2079,7 +2113,7 @@ function VirtualList(parent, columns, onPick, opts)
                 cell.Left:Set(leftEdges[c])
                 cell.Right:Set(rightEdges[c])
                 if c == mapColumn then
-                    local frame = Theme.Panel(row, 'ff060d13', C.line)
+                    local frame = Theme.Panel(row, C.field, C.line)
                     LayoutHelpers.SetDimensions(frame, 32, 32)
                     frame.Left:Set(leftEdges[c])
                     LayoutHelpers.AtVerticalCenterIn(frame, row)
@@ -2446,7 +2480,7 @@ function Dropdown(anchor, items, onPick, opts)
     local count = table.getn(items)
     local frameWidth, frameHeight = FrameUnits()
     local shown = math.min(count, opts.maxRows or 14, math.floor((frameHeight - 8) / rowHeight))
-    local panel = Theme.Panel(catcher, 'ff0b161e', C.lineStrong)
+    local panel = Theme.Panel(catcher, C.panel, C.lineStrong, 'pop')
     panel.Depth:Set(function() return catcher.Depth() + 1 end)
     LayoutHelpers.SetDimensions(panel, math.min(frameWidth, opts.width or
         math.max(120, LayoutHelpers.InvScaleNumber(anchor.Width()))), shown * rowHeight + 8)

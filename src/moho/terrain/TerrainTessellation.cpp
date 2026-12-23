@@ -50,37 +50,37 @@ namespace moho
       return false;
     }
 
-    /** 1 for rock, sand, dirt and the like, 0 for plant layers, 0.5 when the name says neither or both. */
-    [[nodiscard]] float LayerRelief(
-      const fa::string& path
-    )
-    {
-      std::string name(path.c_str());
-      const std::size_t slash = name.find_last_of("/\\");
-      if (slash != std::string::npos) {
-        name.erase(0U, slash + 1U);
-      }
-      if (name.empty()) {
-        return 0.0f;
-      }
-      for (char& character : name) {
-        character = static_cast<char>(std::tolower(static_cast<unsigned char>(character)));
-      }
-      const bool plant =
-        Mentions(name, {"grass", "moss", "leaf", "leaves", "flower", "foliage", "fern", "clover", "lawn", "vine"});
-      const bool hard =
-        Mentions(name, {"rock",    "cliff",  "stone",  "gravel", "pebble",  "sand", "dirt",   "mud",      "soil",
-                        "crack",   "crater", "lava",   "rubble", "boulder", "dune", "desert", "ash",      "slate",
-                        "granite", "basalt", "scorch", "earth",  "ground",  "road", "path",   "concrete", "debris"});
-      if (hard && !plant) {
-        return 1.0f;
-      }
-      if (plant && !hard) {
-        return 0.0f;
-      }
-      return 0.5f;
-    }
   } // namespace
+
+  float TERRAIN_LayerRelief(
+    const fa::string& path
+  )
+  {
+    std::string name(path.c_str());
+    const std::size_t slash = name.find_last_of("/\\");
+    if (slash != std::string::npos) {
+      name.erase(0U, slash + 1U);
+    }
+    if (name.empty()) {
+      return 0.0f;
+    }
+    for (char& character : name) {
+      character = static_cast<char>(std::tolower(static_cast<unsigned char>(character)));
+    }
+    const bool plant =
+      Mentions(name, {"grass", "moss", "leaf", "leaves", "flower", "foliage", "fern", "clover", "lawn", "vine"});
+    const bool hard =
+      Mentions(name, {"rock",    "cliff",  "stone",  "gravel", "pebble",  "sand", "dirt",   "mud",      "soil",
+                      "crack",   "crater", "lava",   "rubble", "boulder", "dune", "desert", "ash",      "slate",
+                      "granite", "basalt", "scorch", "earth",  "ground",  "road", "path",   "concrete", "debris"});
+    if (hard && !plant) {
+      return 1.0f;
+    }
+    if (plant && !hard) {
+      return 0.0f;
+    }
+    return 0.5f;
+  }
 
   void TERRAIN_SetTessellationLayers(
     const StratumMaterial& strata
@@ -103,7 +103,7 @@ namespace moho
     };
     float values[12]{};
     for (std::size_t index = 0U; index < layers.size(); ++index) {
-      values[index] = LayerRelief(layers[index]->mPath);
+      values[index] = TERRAIN_LayerRelief(layers[index]->mPath);
     }
     SetShaderVarMem(vars.layers[0], 4U, values);
     SetShaderVarMem(vars.layers[1], 4U, values + 4);

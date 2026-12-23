@@ -75,11 +75,12 @@ namespace moho::render
         Feature feature;
         feature.key = "grade_on";
         feature.title = "Colour grading";
-        feature.tip = "Livelier dull colours and slightly deeper contrast; team colours stay as they are.";
+        feature.tip = "On: livelier dull colours and slightly deeper contrast; team colours stay as they are. Film: "
+                      "calmer colours like a photograph, softest near black and white.";
         feature.console = "ren_Grade";
         feature.after = "sharpen_level";
         feature.numericKeys = true;
-        feature.states = {{"<LOC _On>", "1", "1"}, {"<LOC _Off>", "0", "0"}};
+        feature.states = {{"<LOC _On>", "1", "1"}, {"<LOC _Off>", "0", "0"}, {"Film", "2", "2"}};
         feature.defaultLevel = 0;
         SupportOn(feature, true, true, true);
         RegisterFeature(feature);
@@ -156,10 +157,26 @@ namespace moho::render
       }
       {
         Feature feature;
+        feature.key = "splat_stack";
+        feature.title = "Fewer piled-up scorch marks";
+        feature.tip = "A unit under fire gets a scorch mark on the ground for every hit, which piles up into a black "
+                      "patch under it. On: at most three are drawn over one another at a spot.";
+        feature.console = "ren_SplatStack";
+        feature.after = "splat_budget_tier";
+        feature.numericKeys = true;
+        feature.states = {{"<LOC _Off>", "0", "0"}, {"<LOC _On>", "3", "3"}};
+        feature.defaultLevel = 0;
+        feature.apis[static_cast<int>(Api::D3D9)].supported = true;
+        SupportOn(feature, true, true, true);
+        RegisterFeature(feature);
+      }
+      {
+        Feature feature;
         feature.key = "atmosphere";
         feature.title = "Sun shafts and height fog";
-        feature.tip = "A light haze over the low ground and water, lit by the sun, darker where hills shade it. Never "
-                      "thick enough to hide units.";
+        feature.tip = "A light haze over the low ground and water, lit by the sun, darker where hills shade it. Far "
+                      "land fades towards the sky near the horizon, but not in the map overview. Never thick enough to "
+                      "hide units.";
         feature.console = "ren_Atmosphere";
         feature.after = "dynamic_lights_optin";
         feature.numericKeys = true;

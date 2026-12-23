@@ -260,6 +260,13 @@ namespace platform::window::sdl
     (void)down;
   }
 
+  void NameNextSave(
+    const char* const utf8Name
+  )
+  {
+    (void)utf8Name; // SDL gives the dialog its name (PickFile)
+  }
+
   void Buzz() {}
 
   float ScreenMillimetres()

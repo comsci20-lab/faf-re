@@ -603,7 +603,7 @@ function Create(keepMoments)
         return (state.ahead and totalTicks > 0) and FormatTicks(totalTicks) or "--:--"
     end
     local total = Text(row, TotalText(), 12, pal.soft)
-    total.Left:Set(function() return row.Right() - Scale(K.GrooveRight) + Scale(8) end)
+    -- placed after the scrubber below: the groove ends where this label still fits before the pin
     LayoutHelpers.AtVerticalCenterIn(total, row)
 
     -- Events is as wide as its label with room on both sides of its arrow, at the bar's right end; the eye sits just
@@ -644,7 +644,11 @@ function Create(keepMoments)
     bar.mScrubber = scrubber -- for tests (ViewState)
     bar.mEye = eye
     scrubber.Left:Set(function() return math.max(row.Left() + Scale(K.GrooveLeft), current.Right() + Scale(8)) end)
-    scrubber.Right:Set(function() return row.Right() - Scale(K.GrooveRight) end)
+    -- an hour-long replay's length (1:01:17) is wider than the room the design keeps for it: the groove gets shorter
+    scrubber.Right:Set(function()
+        return math.min(row.Right() - Scale(K.GrooveRight), pin.Left() - Scale(6) - total.Width() - Scale(8))
+    end)
+    total.Left:Set(function() return scrubber.Right() + Scale(8) end)
     scrubber.Width:Set(function() return scrubber.Right() - scrubber.Left() end)
     scrubber.Top:Set(row.Top)
     scrubber.Bottom:Set(row.Bottom)
@@ -1617,7 +1621,16 @@ function ViewState()
         fading = bar.IsTransitioning and bar:IsTransitioning() or false,
         total = bar.mTotal and bar.mTotal:GetText(), shown = not bar:IsHidden(),
         pin = bar.mPin and { bar.mPin.Left(), bar.mPin.Top(), bar.mPin.Right(), bar.mPin.Bottom() },
+        totalRect = bar.mTotal and { bar.mTotal.Left(), bar.mTotal.Right() },
+        groove = bar.mScrubber and { bar.mScrubber.Left(), bar.mScrubber.Right() },
         concealed = ScrubberState(), near = bar.mState.near, grid = table.concat(grid, ' ') }
+end
+
+--- For tests: shows `text` as the replay's length, to see a long one fit.
+function TestSetTotal(text)
+    if bar and bar.mTotal then
+        bar.mTotal:SetText(text)
+    end
 end
 
 --- For tests: the eye, as a click on it.

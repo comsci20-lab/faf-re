@@ -1180,15 +1180,16 @@ namespace
       //
       // Without them SupComDataPath.lua's `dofile(InitFileDir .. '\\init_faf.lua')`
       // concatenated a nil and the script never ran.
-      const std::string launchDirectoryText = absoluteLaunchDirectory.string();
-      const std::string initFileDirectoryText = absoluteScriptPath.parent_path().string();
+      // UTF-8, as every path the script gets (SHGetFolderPath) and passes on (issue #833).
+      const std::string launchDirectoryText = moho::DISK_PathText(absoluteLaunchDirectory);
+      const std::string initFileDirectoryText = moho::DISK_PathText(absoluteScriptPath.parent_path());
       LuaPlus::LuaObject startupGlobals = startupState->GetGlobals();
       startupGlobals.SetString("LaunchDir", launchDirectoryText.c_str());
       startupGlobals.SetString("InitFileDir", initFileDirectoryText.c_str());
 
       // Run the data-path script before reading anything out of it. Without this its globals were never defined, so the
       // protocol list below came back empty too and the mount table was never there to read.
-      const fa::string scriptPathUtf8(absoluteScriptPath.string().c_str());
+      const fa::string scriptPathUtf8(moho::DISK_PathText(absoluteScriptPath).c_str());
       if (!moho::SCR_LuaDoFile(startupState, scriptPathUtf8.c_str(), nullptr)) {
         return false;
       }
@@ -2111,6 +2112,62 @@ bool moho::CFG_GetArgOption(
   }
 
   return false;
+}
+
+std::filesystem::path moho::DISK_PathFromText(
+  const scfa::StrArg text
+)
+{
+#if SCFA_PLATFORM_WINDOWS
+  return std::filesystem::path(scfa::STR_PathTextToWide(text != nullptr ? text : ""));
+#else
+  return std::filesystem::path(text != nullptr ? text : "");
+#endif
+}
+
+std::string moho::DISK_PathText(
+  const std::filesystem::path& path
+)
+{
+#if SCFA_PLATFORM_WINDOWS
+  return std::string(scfa::STR_WideToUtf8(path.c_str()).c_str());
+#else
+  return path.string();
+#endif
+}
+
+std::filesystem::path moho::CFG_GetArgPath(
+  const scfa::StrArg option
+)
+{
+  fa::vector<fa::string> args;
+  if (!CFG_GetArgOption(option, 1, &args) || args.empty()) {
+    return {};
+  }
+  if (FindLaunchArgOption(option, 1, nullptr)) {
+    return DISK_PathFromText(args[0].c_str()); // the launcher's switches are UTF-8
+  }
+#if SCFA_PLATFORM_WINDOWS
+  // `__argv` holds the command line in the code page: the same option read from the wide one keeps every letter.
+  int count = 0;
+  LPWSTR* const wide = ::CommandLineToArgvW(::GetCommandLineW(), &count);
+  if (wide != nullptr) {
+    std::filesystem::path found;
+    for (int index = 1; index + 1 < count && found.empty(); ++index) {
+      if (scfa::STR_CompareNoCase(scfa::STR_WideToUtf8(wide[index]).c_str(), option) == 0) {
+        found = wide[index + 1];
+      }
+    }
+    ::LocalFree(wide);
+    if (!found.empty()) {
+      return found;
+    }
+  }
+  // Not on the command line: a program put it into `__argv` itself, in the code page.
+  return std::filesystem::path(args[0].c_str());
+#else
+  return std::filesystem::path(args[0].c_str());
+#endif
 }
 
 bool moho::CFG_HasProcessArg(
@@ -3506,6 +3563,18 @@ namespace
  */
 std::filesystem::path moho::DISK_GetLaunchDir()
 {
+#if SCFA_PLATFORM_WINDOWS
+  // Added in our engine implementation (issue #833): argv[0] read wide, as `__argv` loses letters the code page lacks.
+  int count = 0;
+  if (LPWSTR* const wide = ::CommandLineToArgvW(::GetCommandLineW(), &count); wide != nullptr) {
+    std::wstring fullPath(32768, L'\0');
+    const bool resolved = count > 0 && ::_wfullpath(fullPath.data(), wide[0], fullPath.size()) != nullptr;
+    ::LocalFree(wide);
+    if (resolved) {
+      return std::filesystem::path(fullPath.c_str()).parent_path();
+    }
+  }
+#endif
   std::array<char, MAX_PATH> executablePathBuffer{};
   const char* const argv0 = (__argv != nullptr && __argv[0] != nullptr) ? __argv[0] : ".";
   if (_fullpath(executablePathBuffer.data(), argv0, executablePathBuffer.size()) == nullptr) {
@@ -3557,12 +3626,13 @@ bool moho::DISK_SetupDataAndSearchPaths(
   const std::filesystem::path& launchDir
 )
 {
-  // The script name is taken by value and overwritten with the `/init` argument
-  // when one is given.
-  fa::vector<fa::string> initArgs;
-  if (CFG_GetArgOption("/init", 1, &initArgs)) {
-    dataPathScriptName = initArgs[0];
+  // The script name is replaced by the `/init` argument when one is given, read as a path (issue #833: a folder named
+  // with letters the code page lacks).
+  std::filesystem::path requestedScriptPath = CFG_GetArgPath("/init");
+  if (requestedScriptPath.empty()) {
+    requestedScriptPath = DISK_PathFromText(dataPathScriptName.c_str());
   }
+  const std::string requestedScriptText = DISK_PathText(requestedScriptPath);
 
   const std::filesystem::path absoluteLaunchDirectory =
     MakeAbsolutePath(launchDir.empty() ? std::filesystem::current_path() : launchDir);
@@ -3570,7 +3640,6 @@ bool moho::DISK_SetupDataAndSearchPaths(
     return false;
   }
 
-  const std::filesystem::path requestedScriptPath(dataPathScriptName.c_str());
   if (requestedScriptPath.empty()) {
     return false;
   }
@@ -3597,18 +3666,18 @@ bool moho::DISK_SetupDataAndSearchPaths(
     if (fallbackScriptPath.empty() || !std::filesystem::exists(fallbackScriptPath, fallbackEc) || fallbackEc) {
       scfa::Warnf(
         "DISK_SetupDataAndSearchPaths: init script \"%s\" not found at \"%s\"%s%s%s",
-        dataPathScriptName.c_str(),
-        absoluteScriptPath.string().c_str(),
+        requestedScriptText.c_str(),
+        DISK_PathText(absoluteScriptPath).c_str(),
         fallbackScriptPath.empty() ? "" : " or \"",
-        fallbackScriptPath.empty() ? "" : fallbackScriptPath.string().c_str(),
+        fallbackScriptPath.empty() ? "" : DISK_PathText(fallbackScriptPath).c_str(),
         fallbackScriptPath.empty() ? "" : "\""
       );
       return false;
     }
     scfa::Logf(
       "init script \"%s\" is not next to the exe; using \"%s\"",
-      dataPathScriptName.c_str(),
-      fallbackScriptPath.string().c_str()
+      requestedScriptText.c_str(),
+      DISK_PathText(fallbackScriptPath).c_str()
     );
     absoluteScriptPath = fallbackScriptPath;
   }
@@ -3671,6 +3740,20 @@ namespace
     const fa::vector<fa::string> changed = moho::DISK_TakeReplacedArchiveEntries();
     moho::DISK_NotifyChanged(changed);
     return changed.size();
+  }
+
+  /** A mount point as two are compared: case, the kind of slash and one at the end aside. */
+  std::string NormalMountpoint(
+    std::string text
+  )
+  {
+    for (char& c : text) {
+      c = c == '\\' ? '/' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    while (text.size() > 1 && text.back() == '/') {
+      text.pop_back();
+    }
+    return text;
   }
 } // namespace
 
@@ -3762,16 +3845,7 @@ int moho::DISK_UnmountNow(
   const char* const mountpoint
 )
 {
-  const auto normal = [](std::string text) {
-    for (char& c : text) {
-      c = c == '\\' ? '/' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    }
-    while (text.size() > 1 && text.back() == '/') {
-      text.pop_back();
-    }
-    return text;
-  };
-  const std::string wanted = normal(mountpoint != nullptr ? mountpoint : "");
+  const std::string wanted = NormalMountpoint(mountpoint != nullptr ? mountpoint : "");
   fa::vector<moho::SVFSMountPoint> mountPoints;
   std::filesystem::path launchDirectory;
   int removed = 0;
@@ -3782,7 +3856,7 @@ int moho::DISK_UnmountNow(
     }
     fa::vector<moho::SVFSMountPoint> kept;
     for (const moho::SVFSMountPoint& point : gMountedPoints) {
-      if (normal(point.mMountpoint.c_str()) == wanted) {
+      if (NormalMountpoint(point.mMountpoint.c_str()) == wanted) {
         ++removed;
       } else {
         kept.push_back(point);
@@ -3797,6 +3871,33 @@ int moho::DISK_UnmountNow(
   }
   (void)InstallFileSystem(mountPoints, launchDirectory);
   return removed;
+}
+
+int moho::DISK_MoveMountNow(
+  const char* const mountpoint,
+  const char* const target
+)
+{
+  const std::string wanted = NormalMountpoint(mountpoint);
+  fa::vector<moho::SVFSMountPoint> mountPoints;
+  std::filesystem::path launchDirectory;
+  int moved = 0;
+  {
+    std::lock_guard<std::mutex> lock(gDiskPathStateLock);
+    for (moho::SVFSMountPoint& point : gMountedPoints) {
+      if (NormalMountpoint(point.mMountpoint.c_str()) == wanted) {
+        point.mMountpoint = target;
+        ++moved;
+      }
+    }
+    if (moved == 0) {
+      return 0;
+    }
+    mountPoints = gMountedPoints;
+    launchDirectory = gLaunchDirectory;
+  }
+  (void)InstallFileSystem(mountPoints, launchDirectory);
+  return moved;
 }
 
 /**
@@ -3904,7 +4005,7 @@ void moho::USER_LoadPreferences(
   if (!loadedPrimaryPreferences) {
     const std::filesystem::path installedPrefsPath =
       (DISK_GetLaunchDir() / ".." / "Installed.Prefs").lexically_normal();
-    const std::string installedPrefsText = installedPrefsPath.string();
+    const std::string installedPrefsText = DISK_PathText(installedPrefsPath);
 
     LuaPlus::LuaObject* const preferenceRoot = preferences->GetPreferenceTableMutable();
     if (!SCR_LuaDoFile(preferences->GetStateMutable(), installedPrefsText.c_str(), preferenceRoot)) {

@@ -192,7 +192,7 @@ function Build(launcher, page)
 
     -- The card: picture, name, role and what it is; the numbers; weapons; abilities. Closer in a low window.
     local x = low and 14 or 24
-    view.frame = Theme.Panel(detail, 'ff08121a', C.line)
+    view.frame = Theme.Panel(detail, C.field, C.line)
     LayoutHelpers.SetDimensions(view.frame, low and 56 or 84, low and 56 or 84)
     LayoutHelpers.AtLeftTopIn(view.frame, detail, x, low and 12 or 22)
     view.back = Bitmap(view.frame)
@@ -286,7 +286,7 @@ function Build(launcher, page)
         if tile then
             return tile
         end
-        tile = Theme.Panel(area, 'ff0d1c27', C.line)
+        tile = Theme.Panel(area, C.raised, C.line)
         LayoutHelpers.SetDimensions(tile, kTile, kTileHeight)
         tile.frame = Group(tile)
         LayoutHelpers.SetDimensions(tile.frame, 64, 64)
@@ -523,7 +523,7 @@ function Build(launcher, page)
                 Theme.SetText(tile.name, unit.name)
                 local chosen = self.chosen == unit
                 Theme.SetColor(tile.name, chosen and C.accent or (tile.over and C.text or C.muted))
-                tile:SetColors(chosen and 'ff123145' or (tile.over and C.raised or 'ff0d1c27'),
+                tile:SetColors(chosen and C.selected or (tile.over and C.raised or C.raised),
                     chosen and C.accent or (tile.over and C.lineStrong or C.line))
             end
         end

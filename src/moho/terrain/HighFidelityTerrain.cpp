@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/terrain/HighFidelityTerrain.h"
+#include "moho/render/GrassCover.h"
 #include "moho/render/WRenViewport.h"
 #include "moho/terrain/SplatChunkRenderer.h"
 #include "moho/terrain/SplatBudget.h"
@@ -20,6 +21,7 @@
 #include "scfa/core/containers/Rect2.h"
 #include "scfa/gal/Device.hpp"
 #include "scfa/gal/DeviceContext.hpp"
+#include "scfa/gal/RenderProfiler.h"
 #include "moho/console/CConCommand.h"
 #include "moho/misc/ID3DDeviceResources.h"
 #include "moho/misc/Stats.h"
@@ -636,7 +638,7 @@ namespace moho
     // (TerrainHeightsMoved), not every frame.
     bool dirty = terrainRes->IsInEditMode() && TerrainHeightsMoved(this);
     if (!dirty) {
-      dirty = mCamera->tranform.Compare(mTerrainTransform);
+      dirty = mCamera->tranform.Compare(mTerrainTransform) || mTesselator->ShadowGroundChanged();
     }
 
     if (!minimapPass || ren_ForceUpdateMinimapTerrain || dirty) {
@@ -994,11 +996,17 @@ namespace moho
 
     LoadTerrainLighting(nullptr);
     LoadShaderVars({});
-    DrawTriangles();
+    {
+      const scfa::gal::RenderProfileScope profileTriangles("TNormalsGround"); // render profile: the ground's normals
+      DrawTriangles();
+    }
     if (!ren_DecalOverDraw) {
+      const scfa::gal::RenderProfileScope profileDecals("TNormalsDecals"); // render profile: normal decals
       OverDrawDecals(gameTick, deltaSeconds);
     }
 
+    // render profile: the heightmap normals, one draw per normal-map tile
+    const scfa::gal::RenderProfileScope profileTiles("TNormalsTiles");
     device->SelectTechnique(ren_bicubicnormals ? "TTerrainBasisBiCubic" : "TTerrainBasis");
 
     // frame.fx's BasisPS reads all four channels of the normals target: raw.xy
@@ -1241,13 +1249,30 @@ namespace moho
     (void)terrainRes->IsInEditMode();
 
     LoadShaderVars(terrainNormalTexture);
-    DrawTriangles();
+    {
+      const scfa::gal::RenderProfileScope profileStrata("TerrainStrata"); // render profile: the stratum layers
+      DrawTriangles();
+    }
 
-    DrawDecalPass(gameTick, deltaSeconds, WldTerrainDecalType_GlowMask, "TDecalGlowMask");
-    DrawDecalPass(gameTick, deltaSeconds, WldTerrainDecalType_Albedo, "TDecals");
-    DrawDecalPass(gameTick, deltaSeconds, WldTerrainDecalType_AlbedoXp, "TDecalsXP");
-    DrawSplatComposite();
-    DrawGlowingDecals(gameTick, deltaSeconds);
+    // Added in our engine implementation (ren_Grass): the ground before its decals, so the grass can keep off them.
+    {
+      const scfa::gal::RenderProfileScope profileGrass("TerrainGrassCopy"); // render profile: the grass's copy
+      GrassCover::Get().CaptureBeforeDecals();
+    }
+    {
+      const scfa::gal::RenderProfileScope profileDecals("TerrainDecals"); // render profile: albedo decals
+      DrawDecalPass(gameTick, deltaSeconds, WldTerrainDecalType_GlowMask, "TDecalGlowMask");
+      DrawDecalPass(gameTick, deltaSeconds, WldTerrainDecalType_Albedo, "TDecals");
+      DrawDecalPass(gameTick, deltaSeconds, WldTerrainDecalType_AlbedoXp, "TDecalsXP");
+    }
+    {
+      const scfa::gal::RenderProfileScope profileSplat("TerrainSplat"); // render profile: splats
+      DrawSplatComposite();
+    }
+    {
+      const scfa::gal::RenderProfileScope profileGlow("TerrainGlowDecals"); // render profile: glowing decals
+      DrawGlowingDecals(gameTick, deltaSeconds);
+    }
 
     if (ren_DecalOverDraw) {
       OverDrawDecals(gameTick, deltaSeconds);

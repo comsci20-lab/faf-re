@@ -5,6 +5,7 @@
 #include <Windows.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -51,17 +52,23 @@ namespace moho
 
   std::uint32_t DISK_EnumerationOrderFuzzSeed()
   {
-    if (res_EnumOrderFuzz < 0) {
+    // The threads that list folders ask at once: the first to fill the setting in stores and logs it, the others take
+    // its value.
+    std::atomic_ref<int> setting(res_EnumOrderFuzz);
+    int current = setting.load(std::memory_order_acquire);
+    if (current < 0) {
       fa::vector<fa::string> args;
       const int seed = CFG_GetArgOption("/enumorderfuzz", 1u, &args) && !args.empty()
         ? static_cast<int>(std::max(0L, std::strtol(args[0].c_str(), nullptr, 10)))
         : 0;
-      if (seed != 0) {
-        scfa::Logf("res_EnumOrderFuzz: directory listings shuffled with seed %d before they are sorted", seed);
+      if (setting.compare_exchange_strong(current, seed, std::memory_order_acq_rel, std::memory_order_acquire)) {
+        current = seed;
+        if (seed != 0) {
+          scfa::Logf("res_EnumOrderFuzz: directory listings shuffled with seed %d before they are sorted", seed);
+        }
       }
-      res_EnumOrderFuzz = seed;
     }
-    return static_cast<std::uint32_t>(res_EnumOrderFuzz);
+    return static_cast<std::uint32_t>(current);
   }
 } // namespace moho
 
@@ -267,6 +274,44 @@ namespace
     bool mIsDirectory = false;
   };
 
+  struct SFoundEntry
+  {
+    std::string mName;
+    bool mIsDirectory = false;
+  };
+
+  /**
+   * Added in our engine implementation (issue #833): one directory search, in the order the file system lists it. The
+   * pattern and the names are the engine's UTF-8 text; Windows searches wide, so no letter is lost to the code page.
+   */
+  [[nodiscard]] std::vector<SFoundEntry> FindEntries(
+    const char* const pattern
+  )
+  {
+    std::vector<SFoundEntry> found;
+#if SCFA_PLATFORM_WINDOWS
+    _wfinddata64_t data{};
+    const intptr_t handle = ::_wfindfirst64(scfa::STR_PathTextToWide(pattern).c_str(), &data);
+    if (handle == -1) {
+      return found;
+    }
+    do {
+      found.push_back({std::string(scfa::STR_WideToUtf8(data.name).c_str()), (data.attrib & _A_SUBDIR) != 0u});
+    } while (::_wfindnext64(handle, &data) == 0);
+#else
+    __finddata64_t data{};
+    const intptr_t handle = ::_findfirst64(pattern, &data);
+    if (handle == -1) {
+      return found;
+    }
+    do {
+      found.push_back({std::string(data.name), (data.attrib & _A_SUBDIR) != 0u});
+    } while (::_findnext64(handle, &data) == 0);
+#endif
+    (void)::_findclose(handle);
+    return found;
+  }
+
   /**
    * Wildcard-expansion core of `AddMountPoint`.
    */
@@ -280,7 +325,11 @@ namespace
     }
 
     if (!ContainsWildcardCharacters(canonicalPattern)) {
+#if SCFA_PLATFORM_WINDOWS
+      const DWORD attributes = ::GetFileAttributesW(scfa::STR_PathTextToWide(canonicalPattern.c_str()).c_str());
+#else
       const DWORD attributes = ::GetFileAttributesA(canonicalPattern.c_str());
+#endif
       if (attributes == INVALID_FILE_ATTRIBUTES) {
         return candidates;
       }
@@ -292,29 +341,23 @@ namespace
       return candidates;
     }
 
-    __finddata64_t findData{};
-    const intptr_t findHandle = ::_findfirst64(canonicalPattern.c_str(), &findData);
-    if (findHandle == -1) {
+    std::vector<SFoundEntry> matches = FindEntries(canonicalPattern.c_str());
+    if (matches.empty()) {
       return candidates;
     }
-    std::vector<__finddata64_t> matches{};
-    do {
-      matches.push_back(findData);
-    } while (::_findnext64(findHandle, &findData) == 0);
-    (void)::_findclose(findHandle);
-    moho::DISK_FuzzEnumerationOrder(matches.begin(), matches.end(), [](const __finddata64_t& match) {
-      return match.name;
+    moho::DISK_FuzzEnumerationOrder(matches.begin(), matches.end(), [](const SFoundEntry& match) {
+      return match.mName.c_str();
     });
 
     // Added in our engine implementation (dedicated-server plan WPL.15): the matches in NTFS's order on every platform
-    // and file system, as the shipped game sees them on NTFS.
-    std::sort(matches.begin(), matches.end(), [](const __finddata64_t& lhs, const __finddata64_t& rhs) {
-      return scfa::STR_FileNameOrderLess(lhs.name, rhs.name);
+    // and file system, as the shipped game sees them on NTFS. One folder's names are unique, so any sort agrees.
+    std::sort(matches.begin(), matches.end(), [](const SFoundEntry& lhs, const SFoundEntry& rhs) {
+      return scfa::STR_FileNameOrderLess(lhs.mName.c_str(), rhs.mName.c_str());
     });
 
     const fa::string parentDirectory = ParentDirectoryFromPattern(canonicalPattern);
-    for (const __finddata64_t& match : matches) {
-      if (std::strcmp(match.name, ".") == 0 || std::strcmp(match.name, "..") == 0) {
+    for (const SFoundEntry& match : matches) {
+      if (match.mName == "." || match.mName == "..") {
         continue;
       }
 
@@ -325,7 +368,7 @@ namespace
           (void)candidatePath.push_back('\\');
         }
       }
-      (void)candidatePath.append(match.name, std::strlen(match.name));
+      (void)candidatePath.append(match.mName.c_str(), match.mName.size());
 
       fa::string canonicalCandidate{};
       scfa::STR_CanonizeFilename(&canonicalCandidate, candidatePath.c_str());
@@ -335,7 +378,7 @@ namespace
 
       SearchPathCandidate candidate{};
       candidate.mResolvedPath.assign_owned(canonicalCandidate.view());
-      candidate.mIsDirectory = (match.attrib & _A_SUBDIR) != 0;
+      candidate.mIsDirectory = match.mIsDirectory;
       candidates.push_back(std::move(candidate));
     }
     return candidates;
@@ -350,13 +393,14 @@ namespace
       return {};
     }
 
-    std::filesystem::path resolvedPath(sourcePath.c_str());
+    // The mount's folder is the engine's UTF-8 text (issue #833), as the files under it are opened.
+    std::filesystem::path resolvedPath = moho::DISK_PathFromText(sourcePath.c_str());
     if (!resolvedPath.is_absolute() && !launchDir.empty()) {
       resolvedPath = launchDir / resolvedPath;
     }
 
     fa::string canonicalPath{};
-    const std::string resolvedUtf8 = resolvedPath.string();
+    const std::string resolvedUtf8 = moho::DISK_PathText(resolvedPath);
     scfa::STR_CanonizeFilename(&canonicalPath, resolvedUtf8.c_str());
     return canonicalPath;
   }
@@ -545,8 +589,8 @@ namespace
   }
 
   /**
-   * Enumerates disk-backed mounted files recursively (when enabled) and appends wildcard-matching mounted paths. Walks
-   * matches through the CRT find-first/find-next/find-close triad on a `__finddata64_t` record.
+   * Enumerates disk-backed mounted files recursively (when enabled) and appends wildcard-matching mounted paths, in
+   * the order FindEntries lists them.
    */
   void EnumerateDirectoryFiles(
     const fa::string& diskDirectory,
@@ -563,20 +607,13 @@ namespace
     fa::string searchPattern = diskDirectory;
     (void)searchPattern.append("\\*.*", 4u);
 
-    __finddata64_t findData{};
-    const intptr_t findHandle = ::_findfirst64(searchPattern.c_str(), &findData);
-    if (findHandle == -1) {
-      return;
-    }
-
     // Added in our engine implementation (dedicated-server plan WPR.22): the paths this folder
     // adds, in the order the file system lists it; the callers sort them (SortAndUniquePaths).
     const std::size_t firstAdded = outPaths.size();
-    do {
-      fa::string loweredName = scfa::STR_ToLower(findData.name);
-      const bool isDirectory = (findData.attrib & _A_SUBDIR) != 0u;
-      if (isDirectory) {
-        if (!recursive || std::strcmp(findData.name, ".") == 0 || std::strcmp(findData.name, "..") == 0) {
+    for (const SFoundEntry& entry : FindEntries(searchPattern.c_str())) {
+      fa::string loweredName = scfa::STR_ToLower(entry.mName.c_str());
+      if (entry.mIsDirectory) {
+        if (!recursive || entry.mName == "." || entry.mName == "..") {
           continue;
         }
 
@@ -586,7 +623,7 @@ namespace
 
         fa::string childDiskDirectory = diskDirectory;
         (void)childDiskDirectory.push_back('\\');
-        (void)childDiskDirectory.append(findData.name, std::strlen(findData.name));
+        (void)childDiskDirectory.append(entry.mName.c_str(), entry.mName.size());
         EnumerateDirectoryFiles(childDiskDirectory, childMountedDirectory, wildcardPattern, true, outPaths);
         continue;
       }
@@ -598,17 +635,16 @@ namespace
       fa::string mountedPath = mountedDirectory;
       (void)mountedPath.append(loweredName.c_str(), loweredName.size());
       outPaths.push_back(std::move(mountedPath));
-    } while (::_findnext64(findHandle, &findData) == 0);
+    }
 
-    (void)::_findclose(findHandle);
     moho::DISK_FuzzEnumerationOrder(outPaths.begin() + firstAdded, outPaths.end(), [](const fa::string& path) {
       return path.c_str();
     });
   }
 
   /**
-   * Enumerates immediate child directories from one disk-backed mount root and appends normalized mounted paths. Walks
-   * matches through the CRT find-first/find-next/find-close triad on a `__finddata64_t` record.
+   * Enumerates immediate child directories from one disk-backed mount root and appends normalized mounted paths, in the
+   * order FindEntries lists them.
    */
   void EnumerateDirectoryChildren(
     const fa::string& diskDirectory,
@@ -619,26 +655,18 @@ namespace
     fa::string searchPattern = diskDirectory;
     (void)searchPattern.append("\\*.*", 4u);
 
-    __finddata64_t findData{};
-    const intptr_t findHandle = ::_findfirst64(searchPattern.c_str(), &findData);
-    if (findHandle == -1) {
-      return;
-    }
-
     const std::size_t firstAdded = outPaths.size(); // Added in our engine implementation (plan WPR.22), as above
-    do {
-      const bool isDirectory = (findData.attrib & _A_SUBDIR) != 0u;
-      if (!isDirectory || std::strcmp(findData.name, ".") == 0 || std::strcmp(findData.name, "..") == 0) {
+    for (const SFoundEntry& entry : FindEntries(searchPattern.c_str())) {
+      if (!entry.mIsDirectory || entry.mName == "." || entry.mName == "..") {
         continue;
       }
 
-      fa::string loweredName = scfa::STR_ToLower(findData.name);
+      fa::string loweredName = scfa::STR_ToLower(entry.mName.c_str());
       fa::string mountedPath = mountedDirectory;
       (void)mountedPath.append(loweredName.c_str(), loweredName.size());
       outPaths.push_back(std::move(mountedPath));
-    } while (::_findnext64(findHandle, &findData) == 0);
+    }
 
-    (void)::_findclose(findHandle);
     moho::DISK_FuzzEnumerationOrder(outPaths.begin() + firstAdded, outPaths.end(), [](const fa::string& path) {
       return path.c_str();
     });
@@ -801,8 +829,9 @@ namespace moho
     const scfa::StrArg mountpoint
   )
   {
-    const SVFSMountPoint point(directory.string().c_str(), mountpoint);
-    AddSearchPath(point, fa::string(directory.string().c_str()), true);
+    const std::string directoryText = DISK_PathText(directory); // UTF-8, as every mount (issue #833)
+    const SVFSMountPoint point(directoryText.c_str(), mountpoint);
+    AddSearchPath(point, fa::string(directoryText.c_str()), true);
   }
 
   void CVFSImpl::SetFileReplacements(

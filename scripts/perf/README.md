@@ -60,7 +60,7 @@ main.exe /init init.lua /nobugreport /replay C:\full\path\r.scfareplay /replayid
 ```
 
 - **Version check:** the engine checks the replay's version string against the running game version (`VCR_SetupReplaySession`), so the replay must match `lua/version.lua` of the installed gamedata.
-- **Reading mismatches:** the `(sim)` half of every `Checksum for beat N mismatched` warning is the local simulation's MD5 at that beat. Identical values between the x86 and x64 runs mean the two builds simulated the same history, however both differ from the recorded checksums.
+- **Reading mismatches:** the `(sim)` half of every `Beat N checksum does not match` warning (`Checksum for beat N mismatched` in the original game) is the local simulation's MD5 at that beat. Identical values between the x86 and x64 runs mean the two builds simulated the same history, however both differ from the recorded checksums.
 
 ## Finding a replay that plays clean
 

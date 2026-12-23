@@ -10,7 +10,10 @@
 //
 // All calls are made on the main thread, as the window system requires.
 
+#include <cstddef>
 #include <cstdint>
+#include <expected>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -166,6 +169,29 @@ namespace platform::window
   // The system's folder picker (SDL_ShowOpenFolderDialog), titled `utf8Title`, starting in `utf8Path`. Any thread may
   // ask.
   bool PickFolder(const char* utf8Title, std::string& utf8Path);
+
+  // The system's dialog for one file, without waiting for it (SDL_ShowSaveFileDialog, SDL_ShowOpenFileDialog): the
+  // files with `extension`, called `utf8FilterName`; a save starts as `utf8Name` in the player's documents. From the
+  // main thread. `answered` hears the file, empty where the player cancelled, or why there was no dialog, on a thread
+  // of the window system's. False when no window system runs, and then nothing is answered.
+  //
+  // The file is for ReadPickedFile and WritePickedFile: on Android it is a document's link, no path.
+  enum class FileDialog
+  {
+    kOpen,
+    kSave,
+  };
+  using FileAnswered = std::function<void(const std::expected<std::string, std::string>& file)>;
+  bool PickFile(
+    FileDialog dialog,
+    const char* utf8Name,
+    const char* utf8FilterName,
+    const char* extension,
+    FileAnswered answered
+  );
+  // The whole file, an error when it has more than `most` bytes.
+  [[nodiscard]] std::expected<std::string, std::string> ReadPickedFile(const std::string& file, std::size_t most);
+  [[nodiscard]] std::expected<void, std::string> WritePickedFile(const std::string& file, const std::string& text);
 
   // The clipboard's text in UTF-8 (issue #409). Set is false when the window system refused it or
   // isn't running; Get is empty when the clipboard holds no text.

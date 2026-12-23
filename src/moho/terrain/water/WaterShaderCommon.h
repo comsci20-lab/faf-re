@@ -89,11 +89,12 @@ float ScfaFoamAmount(float foam, float2 xz, float sumA)
     float spray = ScfaFoamGrain(ScfaTurn(p - 0.11 * curl), 9.0, pix);
     float bubbles = ScfaFoamGrain(q, 19.0, pix);
 
-    // Dense wash hangs together. As it thins the gaps join up, leaving flecks above a faint milky trail.
-    float broken = density + 0.44 * clumps + 0.62 * threads + 0.84 * spray + 0.65 * bubbles;
-    float patches = smoothstep(0.43, 1.02, broken);
-    float veil = 0.16 * density * density;
-    return lerp(veil, 0.87, patches) * smoothstep(0.01, 0.62, density);
+    // Dense wash hangs together as streaky clumps; as it thins it turns into a milky, streaked veil. The fine spray
+    // and bubble octaves only roughen it: strong, they made every patch a field of hard white flecks.
+    float broken = density + 0.44 * clumps + 0.62 * threads + 0.3 * spray + 0.2 * bubbles;
+    float patches = smoothstep(0.4, 1.25, broken);
+    float veil = 0.3 * density * saturate(0.75 + threads);
+    return lerp(veil, 0.62, patches) * smoothstep(0.01, 0.62, density);
 }
 )HLSL";
 } // namespace moho::water

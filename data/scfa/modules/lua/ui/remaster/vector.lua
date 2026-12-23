@@ -751,9 +751,8 @@ local ShapeKinds = {
         local ins = S.In(0, 0, 0, 0)
         local notch = { math.min(260, W * 0.22), 7 }
         local uef = T.glow == Palettes.uef.glow
-        local shade = S.Fill(ins, 23, '000000', 0, notch)
-        shade.fill, shade.shadow, shade.shadowAlpha = nil, 7, 0.6
-        return { shade, S.Panel(ins, 23, { notch = notch, glass = 0.82, shadow = 0 }),
+        -- the shadow under the glass is the glass layer's own (one shape, not a layer of its own over the window)
+        return { S.Panel(ins, 23, { notch = notch, glass = 0.82, shadow = 0.6 }),
             S.Panel(ins, 23, { notch = notch, glass = 0, shadow = 0, wash = 30, washAlpha = uef and 0.36 or 0.24,
                 tube = 1.5, k = 0.9 }),
             S.Fill(ins, 23, '05090b', 0.3, notch),

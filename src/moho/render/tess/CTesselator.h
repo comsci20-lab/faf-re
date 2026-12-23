@@ -165,6 +165,12 @@ namespace moho
     [[nodiscard]] bool ReturnToTerrainEnd(std::uint64_t revision);
 
     /**
+     * Added in our engine implementation (ren_ShadowGround): the ground outside the view began or ceased to shade it
+     * since the last Rebuild, so the mesh lacks its cells or holds them for nothing, though the camera stands still.
+     */
+    [[nodiscard]] bool ShadowGroundChanged() const;
+
+    /**
      * Added in our engine implementation (shore tessellation vertex budget): number of tile passes the last `Rebuild`
      * ran on this thread.
      */
@@ -300,6 +306,8 @@ namespace moho
     std::uint32_t mActivePlaneMask;
     /** Added in our engine implementation (ren_ShadowGround): the ground outside the view that shades it is kept. */
     ShadowCasterRegion mShadowGround;
+    /** Added in our engine implementation: ShadowGroundCasts() at the last Rebuild. */
+    bool mShadowGroundCasts = false;
     std::uint32_t mCornerSelectionMask;
     float mWaterElevation;
     float mMinY;

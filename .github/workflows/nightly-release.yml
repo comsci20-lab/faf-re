@@ -403,8 +403,15 @@ jobs:
         with:
           path: dependencies/.downloads
           key: deps-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
+      # scfa-ui.nx2's drawing (tools/ui-textures, Pillow and NumPy; Chrome is the runner's own), as Android client.
       - if: *signed
-        run: cmake -DSCFA_DEPENDENCIES_ONLY="zlib-1.2.3;monocypher;zstd;vulkan;ffmpeg" -P cmake/ScfaDependencies.cmake
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - if: *signed
+        run: python -m pip install --disable-pip-version-check pillow numpy
+      - if: *signed
+        run: cmake -DSCFA_DEPENDENCIES_ONLY="zlib-1.2.3;monocypher;zstd;vulkan;ffmpeg;exo2" -P cmake/ScfaDependencies.cmake
       # The tag exists only here until the release creates it: the engine reports it as its version.
       - if: *signed
         env:
@@ -412,7 +419,7 @@ jobs:
           SCFA_FAF_UID_PUBLIC_KEY_PEM: ${{ secrets.FAF_UID_PUBLIC_KEY_PEM }}
         run: |
           git tag "$TAG" HEAD
-          cmake --preset android-arm64-release -DSCFA_POSIX_CLIENT=ON "-DSCFA_FA_LUA_DIR=$PWD/build/fa-lua-refreshed" "-DSCFA_EXPECT_VERSION=$TAG"
+          cmake --preset android-arm64-release -DSCFA_POSIX_CLIENT=ON "-DSCFA_FA_LUA_DIR=$PWD/build/fa-lua-refreshed" "-DSCFA_EXPECT_VERSION=$TAG" -DSCFA_UI_TEXTURES=ON
           cmake --build --preset android-arm64-release --target scfa_client
       # Gradle's downloads, as Android client saves them.
       - if: *signed

@@ -39,7 +39,8 @@ namespace moho
   [[nodiscard]] int REN_GtaoQualityFor(int level, bool legacyAvailable);
 
   // Darkens the colour target that is bound now, from the depth target bound with it, seen through `camera`, inside the
-  // pixel rectangle (x, y, width, height), at GTAO quality `quality` (1..3).
+  // pixel rectangle (x, y, width, height), at GTAO quality `quality` (1..3). With `leaveResult` the colour is left
+  // alone and the occlusion stays in scfa::gal::AmbientOcclusionPass::Result() for the caller to apply.
   bool REN_ApplyAmbientOcclusion(
     scfa::gal::Device* device,
     const GeomCamera3& camera,
@@ -47,6 +48,7 @@ namespace moho
     int y,
     int width,
     int height,
-    int quality
+    int quality,
+    bool leaveResult = false
   );
 } // namespace moho

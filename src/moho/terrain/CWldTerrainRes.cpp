@@ -56,6 +56,7 @@
 #include "moho/render/RCamManager.h"
 #include "moho/render/camera/CameraImpl.h"
 #include "moho/render/SkyDome.h"
+#include "moho/render/lighting/MapGroundColour.h"
 #include "moho/render/d3d/CD3DDevice.h"
 #include "moho/render/d3d/CD3DEffectTechnique.h"
 #include "moho/render/d3d/RD3DTextureResource.h"
@@ -3976,6 +3977,12 @@ namespace
     moho::ID3DDeviceResources* const resources = device->GetResources();
     if (payloadSize != 0U) {
       resources->GetTextureSheet(previewTexture, kPreviewSheetLocation, static_cast<void*>(payload), payloadSize);
+      // Added in our engine implementation: the ground's colour, for the light it throws up onto units.
+      moho::lighting::NoteMapPreviewColour(
+        static_cast<moho::ID3DTextureSheet*>(previewTexture.get()),
+        reinterpret_cast<const std::uint8_t*>(payload),
+        payloadSize
+      );
     } else {
       resources->GetTexture(previewTexture, kFallbackPreviewTexture, 0, true);
     }

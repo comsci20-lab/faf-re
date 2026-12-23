@@ -350,6 +350,36 @@ namespace
     EXPECT_FLOAT_EQ(layers[0].mAnchors[3], 1.0f);
   }
 
+  TEST(
+    UiShape,
+    PlotBarsAreFilledBoxesBeforeTheLine
+  )
+  {
+    moho::UiPlot plot;
+    plot.mBars = {
+      {10.0f, 20.0f, 5.0f, 30.0f, 0xcc00ff00u},
+      {0.0f, 0.0f, 0.0f, 4.0f, 0xffffffffu},
+      {1.0f, 1.0f, 2.0f, 2.0f, 0x00ffffffu}
+    };
+    plot.mValues = {1.0f, 2.0f};
+    plot.mLineColor = 0xffffffffu;
+    std::vector<UiShapeLayer> layers;
+    moho::UiPlotLayers(plot, 100.0f, 50.0f, layers);
+    ASSERT_EQ(layers.size(), 2u); // the empty and the clear bar draw nothing; then the line's one segment
+    const UiShapeLayer& bar = layers[0];
+    EXPECT_EQ(bar.mKind, UiShapeKind::Box);
+    EXPECT_FLOAT_EQ(bar.mInset[0], 10.0f);
+    EXPECT_FLOAT_EQ(bar.mInset[1], 20.0f);
+    EXPECT_FLOAT_EQ(bar.mInset[2], 85.0f);
+    EXPECT_FLOAT_EQ(bar.mInset[3], 0.0f);
+    EXPECT_EQ(bar.mFillTop, 0xcc00ff00u);
+    EXPECT_EQ(bar.mFillBottom, 0xcc00ff00u);
+    EXPECT_EQ(layers[1].mKind, UiShapeKind::Line);
+    plot.mValues.clear(); // bars alone
+    moho::UiPlotLayers(plot, 100.0f, 50.0f, layers);
+    EXPECT_EQ(layers.size(), 1u);
+  }
+
   // The most any pixel centre inside [l, r) x [t, b) (screen) draws, by the CPU mirror of the shader.
   float MostAlphaIn(
     const UiShapeQuad& quad,
@@ -407,6 +437,183 @@ namespace
     layer.mShadowBlur = 4.0f;
     ASSERT_TRUE(UiShapeBuild(layer, 100.0f, 100.0f, 400.0f, 260.0f, 1.0f, quad));
     EXPECT_FALSE(quad.mHasHole);
+  }
+
+  // Every pixel centre of `quad`'s middle shades the same through the short path as through the whole one.
+  int InteriorMismatches(
+    const UiShapeQuad& quad,
+    int& checked
+  )
+  {
+    int mismatches = 0;
+    const float* m = quad.mInterior;
+    for (float y = std::floor(m[1]) + 0.5f; y < m[3]; y += 1.0f) {
+      for (float x = std::floor(m[0]) + 0.5f; x < m[2]; x += 1.0f) {
+        if (x < m[0] || y < m[1]) {
+          continue;
+        }
+        float whole[4];
+        float middle[4];
+        UiShapeShade(quad.mShape, x - quad.mLeft, y - quad.mTop, whole);
+        moho::UiShapeInteriorShade(quad.mShape, x - quad.mLeft, y - quad.mTop, middle);
+        ++checked;
+        for (int i = 0; i < 4; ++i) {
+          if (whole[i] != middle[i]) {
+            ++mismatches;
+            break;
+          }
+        }
+      }
+    }
+    return mismatches;
+  }
+
+  TEST(
+    UiShape,
+    FilledBoxMiddleShadesTheSameThroughTheShortPath
+  )
+  {
+    // the window frame's layers: a shadow alone, a glass gradient with its rim and wash, a flat fill; cut and
+    // rounded corners and the notch
+    UiShapeLayer shade;
+    shade.mCorners[0] = 23.0f;
+    shade.mCorners[2] = -12.0f;
+    shade.mNotchHalf = 200.0f;
+    shade.mNotchDepth = 7.0f;
+    shade.mShadowAlpha = 0.6f;
+    shade.mShadowBlur = 7.0f;
+    shade.mShadowDrop = 4.0f;
+    UiShapeLayer glass = shade;
+    glass.mShadowAlpha = 0.0f;
+    glass.mFillTop = 0xD10A1820u;
+    glass.mFillMid = 0xC8102030u;
+    glass.mFillBottom = 0xE0050A0Cu;
+    glass.mFillMidAt = 0.4f;
+    glass.mEdgeColor = 0x47000000u;
+    glass.mEdgeWidth = 9.0f;
+    glass.mWashColor = 0x5C8ED3DEu;
+    glass.mWashWidth = 30.0f;
+    glass.mWashBlur = 6.0f;
+    glass.mCoreWidth = 1.5f;
+    glass.mCoreColor = 0xFFE9F7FBu;
+    glass.mGlowColor = 0xFF8ED3DEu;
+    glass.mGlow = 0.9f;
+    glass.mHaloWidth = 6.0f;
+    glass.mHaloBlur = 3.4f;
+    glass.mScanColor = 0x10FFFFFFu;
+    glass.mScanPeriod = 3.0f;
+    UiShapeLayer flat;
+    flat.mFillTop = flat.mFillBottom = 0x4D05090Bu;
+    int checked = 0;
+    for (const UiShapeLayer& layer : {shade, glass, flat}) {
+      UiShapeQuad quad;
+      ASSERT_TRUE(UiShapeBuild(layer, 0.5f, 3.25f, 900.5f, 603.25f, 1.25f, quad));
+      ASSERT_TRUE(quad.mHasInterior);
+      ASSERT_FALSE(quad.mHasHole);
+      EXPECT_EQ(InteriorMismatches(quad, checked), 0);
+      // most of the box
+      const float* m = quad.mInterior;
+      EXPECT_GT((m[2] - m[0]) * (m[3] - m[1]), 0.5f * 900.0f * 600.0f);
+    }
+    EXPECT_GT(checked, 3 * 200000);
+
+    // a hollow frame keeps its hole and has no middle to shade
+    UiShapeLayer ring;
+    ring.mCoreWidth = 1.5f;
+    ring.mCoreColor = 0xFFE9F7FBu;
+    UiShapeQuad quad;
+    ASSERT_TRUE(UiShapeBuild(ring, 0.0f, 0.0f, 400.0f, 300.0f, 1.0f, quad));
+    EXPECT_TRUE(quad.mHasHole);
+    EXPECT_FALSE(quad.mHasInterior);
+  }
+
+  // `top` over `bottom`, both straight-alpha RGBA, as two blends would leave them.
+  void Composite(
+    const float top[4],
+    const float bottom[4],
+    float out[4]
+  )
+  {
+    out[3] = top[3] + bottom[3] * (1.0f - top[3]);
+    for (int i = 0; i < 3; ++i) {
+      const float premultiplied = top[i] * top[3] + bottom[i] * bottom[3] * (1.0f - top[3]);
+      out[i] = out[3] > 0.0f ? premultiplied / out[3] : 0.0f;
+    }
+  }
+
+  TEST(
+    UiShape,
+    TwoBoxesShareAMiddleOnlyWhereTheHollowLayersBetweenDrawNothing
+  )
+  {
+    // a lobby window: the glass with its shadow, the rim's light band (hollow), a dark tint; at slightly different
+    // offsets, as a frame's layers are
+    UiShapeLayer glass;
+    glass.mCorners[0] = 23.0f;
+    glass.mNotchHalf = 200.0f;
+    glass.mNotchDepth = 7.0f;
+    glass.mFillTop = 0xD10A1820u;
+    glass.mFillBottom = 0xE0050A0Cu;
+    glass.mScanColor = 0x10FFFFFFu;
+    glass.mScanPeriod = 3.0f;
+    glass.mShadowAlpha = 0.6f;
+    glass.mShadowBlur = 7.0f;
+    glass.mShadowDrop = 4.0f;
+    UiShapeLayer rim;
+    rim.mCorners[0] = 23.0f;
+    rim.mWashColor = 0x5C8ED3DEu;
+    rim.mWashWidth = 30.0f;
+    rim.mWashBlur = 6.0f;
+    rim.mCoreWidth = 1.5f;
+    rim.mCoreColor = 0xFFE9F7FBu;
+    UiShapeLayer tint;
+    tint.mCorners[0] = 23.0f;
+    tint.mFillTop = tint.mFillBottom = 0x4D05090Bu;
+    UiShapeQuad lower;
+    UiShapeQuad between;
+    UiShapeQuad upper;
+    ASSERT_TRUE(UiShapeBuild(glass, 8.5f, 12.25f, 1912.5f, 1066.25f, 1.0f, lower));
+    ASSERT_TRUE(UiShapeBuild(rim, 8.0f, 12.0f, 1912.0f, 1066.0f, 1.0f, between));
+    ASSERT_TRUE(UiShapeBuild(tint, 9.0f, 13.0f, 1911.0f, 1065.0f, 1.0f, upper));
+    ASSERT_TRUE(between.mHasHole);
+    float rect[4];
+    ASSERT_TRUE(moho::UiShapeMergeMiddle(lower, &between, 1, upper, rect));
+    EXPECT_GT((rect[2] - rect[0]) * (rect[3] - rect[1]), 0.7f * 1904.0f * 1054.0f); // inside the rim's band
+    int checked = 0;
+    for (float y = std::floor(rect[1]) + 0.5f; y < rect[3]; y += 7.0f) {
+      for (float x = std::floor(rect[0]) + 0.5f; x < rect[2]; x += 7.0f) {
+        if (x < rect[0] || y < rect[1]) {
+          continue;
+        }
+        // one by one: the glass, the rim over it, the tint over that
+        float g[4];
+        float r[4];
+        float t[4];
+        float two[4];
+        float three[4];
+        UiShapeShade(lower.mShape, x - lower.mLeft, y - lower.mTop, g);
+        UiShapeShade(between.mShape, x - between.mLeft, y - between.mTop, r);
+        UiShapeShade(upper.mShape, x - upper.mLeft, y - upper.mTop, t);
+        EXPECT_EQ(r[3], 0.0f);
+        Composite(r, g, two);
+        Composite(t, two, three);
+        // at once: both middles, the tint over the glass
+        float gm[4];
+        float tm[4];
+        float merged[4];
+        moho::UiShapeInteriorShade(lower.mShape, x - lower.mLeft, y - lower.mTop, gm);
+        moho::UiShapeInteriorShade(upper.mShape, x - upper.mLeft, y - upper.mTop, tm);
+        Composite(tm, gm, merged);
+        for (int i = 0; i < 4; ++i) {
+          ASSERT_NEAR(merged[i], three[i], 1e-5f) << x << "," << y;
+        }
+        ++checked;
+      }
+    }
+    EXPECT_GT(checked, 30000);
+
+    // a filled layer between them: nothing shared
+    EXPECT_FALSE(moho::UiShapeMergeMiddle(lower, &upper, 1, upper, rect));
   }
 
   TEST(

@@ -61,7 +61,7 @@ $p = Start-Process -FilePath "$bin\$Exe.exe" -WorkingDirectory $bin -PassThru -A
 $markers = [ordered]@{}
 $memSamples = @()
 $patterns = [ordered]@{
-  first_log = '^info: Engine build'; renderer_ready = ': ready \('; shaders_compiled = 'SHADERS COMPILED'; blueprints_done = 'Blueprints Loading\.\.\. completed';
+  first_log = '^info: Engine build'; renderer_ready = ': ready \('; shaders_compiled = 'SHADERS COMPILED|ALL SHADERS BUILT'; blueprints_done = 'Blueprints Loading\.\.\. completed';
   sim_init = 'Lua sim environment initialized'; first_profile = 'Render profile over'; ready = 'PERF: ready at'; first_step = 'PERF: step 1 '; done = 'PERF: done'
 }
 $fs = $null; $sr = $null; $lineBuf = New-Object System.Collections.Generic.List[string]

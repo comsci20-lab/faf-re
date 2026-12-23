@@ -108,6 +108,12 @@ namespace scfa::remote::client
     std::uint64_t gridLanes = 0;
     std::uint64_t gridFailures = 0;
     std::uint64_t blueprintsKnown = 0;
+    // The server's tables by name (`ContentNames`), once taken: how many of their blueprints and meshes this client's
+    // rules don't have (entities naming those aren't shown).
+    bool serverContent = false;
+    std::uint64_t blueprintsMissing = 0;
+    std::uint64_t meshesMissing = 0;
+    std::string missingExamples; // the first few of those blueprints, by name
     std::uint64_t tableRecords = 0;
     std::uint64_t tableFailures = 0;
     std::uint64_t tableResets = 0;
@@ -129,6 +135,13 @@ namespace scfa::remote::client
   public:
     /** `rules`: the client's own, from its own load of the match's map and mods; must outlive this. */
     CServerViewClient(moho::RRuleGameRules& rules, const SServerGameInfo& info);
+
+    /**
+     * The server's blueprint and mesh tables (a `ContentNames` message): the views' ordinals are read through their
+     * names from then on, so content that differs from the server's names the same blueprints. False when they are the
+     * tables already in use (a reconnect sends them again).
+     */
+    bool UseServerContent(moho::RRuleGameRules& rules, const wire::SContentTables& tables);
 
     /** One view into `packet`'s entity lanes (a fresh packet: nothing else to start from), and its army and grid lanes.
      */
@@ -214,6 +227,18 @@ namespace scfa::remote::client
     {
       return mHosted.get();
     }
+    /** Where the hosted effects that follow an own unit place it (`CClientEffects::SetLead`). */
+    void SetEffectLead(CClientEffects::LeadFn lead);
+    /**
+     * Added in our engine implementation: `applied(view, packet)` once a view's frame is in `packet`, before its
+     * effects tick, so what the effects ask about own units (`SetEffectLead`) already knows that frame.
+     */
+    void SetFrameAppliedHandler(
+      std::function<void(const SViewMessage&, const moho::SSyncData&)> applied
+    )
+    {
+      mFrameApplied = std::move(applied);
+    }
 
     ~CServerViewClient();
 
@@ -229,6 +254,7 @@ namespace scfa::remote::client
 
     SServerGameInfo mInfo;
     wire::SFrameCodec mCodec{};
+    std::uint64_t mContentHash = 0; // of the blueprint and mesh tables in use (the client's own at first)
     std::unique_ptr<wire::CSessionTableReaders> mTables;
     std::unique_ptr<CSyncRebuilder> mRebuilder;
     CViewFrameMerger mMerger;
@@ -242,6 +268,8 @@ namespace scfa::remote::client
     std::unique_ptr<CClientEffects> mHosted; // `HostEffects`; declared before the applier that drives it
     std::unique_ptr<CEffectLaneApplier> mEffects;
     std::unique_ptr<CCommandLaneApplier> mCommands;
+    CClientEffects::LeadFn mEffectLead; // `SetEffectLead`, kept for `HostEffects`
+    std::function<void(const SViewMessage&, const moho::SSyncData&)> mFrameApplied; // `SetFrameAppliedHandler`
     wire::CDecalLaneReceiver mDecals;
     // The sim's loops as this client plays them: a handle of its own for each (the user side keeps the cue in it).
     std::unordered_map<std::uint32_t, moho::HSound*> mLoops;

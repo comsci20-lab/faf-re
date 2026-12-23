@@ -158,6 +158,14 @@ TEST(
   EXPECT_FALSE((factory1 < gesture9));
   EXPECT_TRUE(factory3 == (Origin{true, 3}));
   EXPECT_FALSE((factory3 == (Origin{false, 3})));
+  // As one number, for what carries no more: never 0, which says none, and another for each.
+  using moho::griff::groups::NumberOf;
+  using moho::griff::groups::OriginOf;
+  for (const Origin& origin : {Origin{false, 0}, Origin{true, 0}, gesture9, factory3, Origin{true, 0xFFFFFFFF}}) {
+    EXPECT_TRUE(NumberOf(origin) != 0);
+    EXPECT_TRUE(OriginOf(NumberOf(origin)) == origin);
+  }
+  EXPECT_TRUE(NumberOf(factory3) != NumberOf(Origin{false, 3}));
 }
 
 TEST(

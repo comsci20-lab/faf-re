@@ -262,6 +262,34 @@ TEST_F(
   EXPECT_FALSE(Exists(mData / "faf-re" / "online"));
 }
 
+// What the game can get again moves to an app's cache, once and whole; the sign-in beside it stays.
+TEST_F(
+  SetupGameFilesTest,
+  CacheFolderTakesOverWhatCanBeHadAgain
+)
+{
+  const std::filesystem::path cache = mData / "cache";
+  const std::filesystem::path data = mData / "scfa-re" / "online";
+  const std::filesystem::path folder = cache / "scfa-re" / "online";
+  Write(data / "game.token", "saved");
+  Write(data / "gamefiles" / "faf-3835" / "bin" / "init_faf.lua", "init");
+  Write(data / "replays" / "1.fafreplay", "replay");
+  EXPECT_EQ(scfa::update::CacheFolderIn(cache, data), folder);
+  EXPECT_EQ(Read(folder / "gamefiles" / "faf-3835" / "bin" / "init_faf.lua"), "init");
+  EXPECT_EQ(Read(folder / "replays" / "1.fafreplay"), "replay");
+  EXPECT_FALSE(Exists(data / "gamefiles"));
+  EXPECT_FALSE(Exists(data / "replays"));
+  EXPECT_EQ(Read(data / "game.token"), "saved");
+
+  // An older build ran once more after that: its copy goes, the cache's stays.
+  Write(data / "replays" / "2.fafreplay", "older");
+  EXPECT_EQ(scfa::update::CacheFolderIn(cache, data), folder);
+  EXPECT_FALSE(Exists(data / "replays"));
+  EXPECT_EQ(Read(folder / "replays" / "1.fafreplay"), "replay");
+
+  EXPECT_EQ(scfa::update::CacheFolderIn({}, data), data) << "no cache: all in one folder, as on a computer";
+}
+
 // A saved sign-in renews without a code, and the new refresh token replaces the spent one.
 TEST_F(
   SetupGameFilesTest,

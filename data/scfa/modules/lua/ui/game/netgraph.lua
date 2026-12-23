@@ -232,7 +232,44 @@ local function Destroy(s)
     s.built = nil
 end
 
+-- Whether the bars are drawn as GPU shapes: one bitmap per depth (a sheet) holds all its bars, sent to the engine in
+-- one call when one changed, where 64 bitmaps a lane were moved edge by edge every sample (the graph's cost each 0.1 s)
+local function SheetsWork(s)
+    return not s.noSheets and rawget(_G, 'ScfaUi_GraphBars') ~= nil and ScfaUi_GraphBars() and
+        rawget(_G, 'ScfaUi_ShapesActive') ~= nil and ScfaUi_ShapesActive() and moho.bitmap_methods.SetBars ~= nil
+end
+
+local function Sheet(s, list, depth)
+    local sheet = s.sheets[depth]
+    if sheet then
+        return sheet
+    end
+    local panel = s.panel
+    sheet = Bitmap(panel)
+    sheet:DisableHitTest()
+    sheet.Left:Set(panel.Left)
+    sheet.Top:Set(panel.Top)
+    sheet.Width:Set(panel.Width)
+    sheet.Height:Set(panel.Height)
+    sheet.Depth:Set(function() return panel.Depth() + depth end)
+    sheet.bars, sheet.flat, sheet.flatN = {}, {}, 0
+    -- the renderer can't draw shapes any more: the panel is built again with a bitmap per bar
+    sheet.OnShapesUnavailable = function(self)
+        s.noSheets = true
+        s.built = nil
+    end
+    table.insert(list, sheet)
+    s.sheets[depth] = sheet
+    return sheet
+end
+
 local function Rect(s, list, color, depth)
+    if s.sheets and depth < 8 then
+        local sheet = Sheet(s, list, depth)
+        local v = { sheet = sheet, x = 0, y = 0, w = 0, h = 0, color = color }
+        table.insert(sheet.bars, v)
+        return v
+    end
     local b = Bitmap(s.panel)
     b:DisableHitTest()
     b:SetSolidColor(color)
@@ -257,6 +294,13 @@ local function Edge(b, key, edge, value)
 end
 
 local function Hide(b)
+    if b.sheet then
+        if b.h ~= 0 then
+            b.h = 0
+            b.sheet.dirty = true
+        end
+        return
+    end
     Edge(b, '_ngH', b.Height, 0)
 end
 
@@ -267,8 +311,16 @@ local function Bar(s, b, x, y, w, h, color)
         Hide(b)
         return
     end
-    local left, top = s.panel.Left(), s.panel.Top()
     local ox, oy = math.floor(x * px), math.floor(y * px)
+    if b.sheet then
+        local w2, h2 = math.max(1, math.floor((x + w) * px) - ox), math.max(1, math.floor((y + h) * px) - oy)
+        if b.x ~= ox or b.y ~= oy or b.w ~= w2 or b.h ~= h2 or b.color ~= color then
+            b.x, b.y, b.w, b.h, b.color = ox, oy, w2, h2, color
+            b.sheet.dirty = true
+        end
+        return
+    end
+    local left, top = s.panel.Left(), s.panel.Top()
     Edge(b, '_ngL', b.Left, left + ox)
     Edge(b, '_ngT', b.Top, top + oy)
     Edge(b, '_ngW', b.Width, math.max(1, math.floor((x + w) * px) - ox))
@@ -418,6 +470,7 @@ local function Build(s, level, mode, rows3)
     panel.Depth:Set(frame:GetTopmostDepth() + 1)
     panel:DisableHitTest()
     s.panel, s.px, s.g, s.parts = panel, px, g, {}
+    s.sheets = SheetsWork(s) and {} or nil
     s.legend = peer and { { K.ok, '2+ beats in hand' }, { K.warn, '1 beat' }, { K.bad, 'none: the sim waits' },
         { K.res, 'resend' }, { 'line', 'sim step' } } or { { K.ok, 'view on time' }, { K.warn, 'late' },
         { K.made, 'made up' }, { K.bad, 'missing: the display waits' }, { K.fast, 'catch-up' }, { K.res, 'correction' } }
@@ -635,7 +688,7 @@ local function Card(s, g)
     end
 end
 
-local function Draw(s)
+local function DrawSamples(s)
     local g, hist = s.g, s.hist
     if not g or not s.panel then
         return
@@ -935,6 +988,32 @@ local function Draw(s)
         end
     end
     Card(s, g)
+end
+
+-- Sends each sheet whose bars changed to the engine: the shown bars, five values each, in the order they were made.
+local function FlushSheets(s)
+    for _, sheet in s.sheets or {} do
+        if sheet.dirty then
+            sheet.dirty = false
+            local flat, n = sheet.flat, 0
+            for _, v in sheet.bars do
+                if v.h > 0 then
+                    flat[n + 1], flat[n + 2], flat[n + 3], flat[n + 4], flat[n + 5] = v.x, v.y, v.w, v.h, v.color
+                    n = n + 5
+                end
+            end
+            for k = n + 1, sheet.flatN do
+                flat[k] = nil
+            end
+            sheet.flatN = n
+            sheet:SetBars(flat)
+        end
+    end
+end
+
+local function Draw(s)
+    DrawSamples(s)
+    FlushSheets(s)
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------

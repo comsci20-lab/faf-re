@@ -40,6 +40,23 @@ namespace scfa::gal
      */
     bool Apply(Device& device, const AmbientOcclusionParams& params);
 
+    /**
+     * Added in our engine implementation: after an `Apply` with `leaveResult`, the target holding (occlusion /
+     * kAmbientOcclusionHeadroom, view depth / far) per occlusion pixel, and how many back buffer pixels one spans.
+     */
+    [[nodiscard]] RenderTarget* Result() const noexcept
+    {
+      return mResultReady ? mTargetA.get() : nullptr;
+    }
+    [[nodiscard]] float ResultScale() const noexcept
+    {
+      return mResultScale;
+    }
+    [[nodiscard]] float ResultIntensity() const noexcept
+    {
+      return mResultIntensity;
+    }
+
     /** Frees the targets and programs (a device reset or exit). */
     void Release();
 
@@ -64,5 +81,8 @@ namespace scfa::gal
     std::uint32_t mFrames = 0U;
     bool mFailed = false;
     bool mLoggedRefusal = false;
+    bool mResultReady = false;
+    float mResultScale = 1.0f;
+    float mResultIntensity = 1.0f;
   };
 } // namespace scfa::gal

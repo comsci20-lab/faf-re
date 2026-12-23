@@ -152,13 +152,21 @@ func (s *server) overview(cfg *Config, now time.Time) map[string]any {
 	copy(history, o.history)
 	started := o.started
 	o.mu.Unlock()
-	return map[string]any{
+	out := map[string]any{
 		"ok": true, "now": now.UTC().Format(time.RFC3339), "started": started.UTC().Format(time.RFC3339),
 		"uptime_seconds": now.Sub(started).Seconds(), "public_url": cfg.PublicURL,
 		"heartbeat_seconds": cfg.Registration.HeartbeatSeconds, "player_games_on": cfg.Registration.PlayerGames,
 		"history_every_seconds": historyEvery.Seconds(),
 		"totals":                totals, "counts": counts, "peaks": peaks, "hosts": hosts, "player_games": games, "history": history,
+		"provision": []map[string]any{},
 	}
+	if s.master != nil {
+		out["master"] = s.master.state()
+	}
+	if s.prov != nil {
+		out["provision"] = s.prov.view()
+	}
+	return out
 }
 
 func (s *server) overviewParts(cfg *Config, now time.Time) ([]overviewHost, []overviewGame, overviewTotals) {

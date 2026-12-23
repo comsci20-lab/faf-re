@@ -854,6 +854,31 @@ namespace scfa::remote::client
     return mUnderlays[id].texture;
   }
 
+  void CSyncRebuilder::SetContent(
+    std::vector<const moho::REntityBlueprint*> blueprints,
+    std::vector<moho::RMeshBlueprint*> meshes
+  )
+  {
+    mBlueprints = std::move(blueprints);
+    mMeshes = std::move(meshes);
+    mMeshResources.assign(mMeshes.size(), SMeshResource{});
+  }
+
+  const char* CSyncRebuilder::BlueprintName(
+    const std::uint32_t ordinal
+  ) const noexcept
+  {
+    return ordinal < mBlueprints.size() && mBlueprints[ordinal] != nullptr ? mBlueprints[ordinal]->mBlueprintId.c_str()
+                                                                           : "";
+  }
+
+  const char* CSyncRebuilder::MeshName(
+    const std::uint32_t ordinal
+  ) const noexcept
+  {
+    return ordinal < mMeshes.size() && mMeshes[ordinal] != nullptr ? mMeshes[ordinal]->mBlueprintId.c_str() : "";
+  }
+
   void CSyncRebuilder::ResolveMesh(
     const std::uint32_t ordinal,
     moho::SSTIEntityVariableData& data
@@ -966,6 +991,14 @@ namespace scfa::remote::client
         record.blueprint < mBlueprints.size() ? mBlueprints[record.blueprint] : nullptr;
       if (blueprint == nullptr) {
         ++mStats.noBlueprint;
+        if (record.isUnit) {
+          // A unit this client's rules have no blueprint for (game data that differs from the server's): the session
+          // can't make it, so the client doesn't show it. Held as not live, its updates and removal pass it by.
+          ++mStats.unitsWithoutBlueprint;
+          mHeld[record.id] = SHeldEntity{};
+          mHeld[record.id].unmade = true;
+          return;
+        }
       }
       SHeldEntity& held = mHeld[record.id];
       held = SHeldEntity{};
@@ -1044,6 +1077,9 @@ namespace scfa::remote::client
       const auto it = mHeld.find(change.record.id);
       const bool live = it != mHeld.end() && it->second.live;
       if (IsOrphaned(change.record)) {
+        if (it != mHeld.end() && it->second.unmade) {
+          it->second = SHeldEntity{}; // its id may come back as another entity
+        }
         if (live) {
           eraseIds.push_back(static_cast<moho::EntId>(change.record.id));
           it->second.live = false;
@@ -1051,7 +1087,7 @@ namespace scfa::remote::client
           ++mStats.erased;
           mStats.eraseMismatches += !packetErased.contains(change.record.id) ? 1u : 0u;
         }
-      } else if (!live) {
+      } else if (!live && (it == mHeld.end() || !it->second.unmade)) {
         create(change.record); // an id reused after an erase
       }
     }

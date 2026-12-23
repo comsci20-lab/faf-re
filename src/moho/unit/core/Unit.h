@@ -204,6 +204,10 @@ namespace moho
      */
     SSTIUnitConstantData();
 
+    /// Added in our engine implementation: holds the given fields and allocates no stats root,
+    /// for saving and loading another type's copy of them.
+    SSTIUnitConstantData(std::uint8_t buildStateTag, std::shared_ptr<Stats<StatItem>> statsRoot, std::uint8_t fake);
+
     /**
      * Loads build-state tag, stats root shared-pointer lane, and fake flag from
      * archive payload.

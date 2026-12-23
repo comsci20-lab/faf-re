@@ -17658,8 +17658,6 @@ namespace scfa::editor
     // Started without arguments (a double click): FAF's game data is found as FAF Studio's start finds it, FAF's
     // init_faf.lua next to the exe or in the FAF client's folders (doc/EdUserFiles), unless the exe's own
     // SupComDataPath.lua (the game's default) is there.
-    static std::vector<std::string> startArgs;
-    static std::vector<char*> startArgv;
     {
       const std::vector<std::string> args(__argv, __argv + __argc);
       wchar_t exePath[MAX_PATH] = {};
@@ -17687,15 +17685,8 @@ namespace scfa::editor
           );
           return 1;
         }
-        startArgs = args;
-        startArgs.emplace_back("/init");
-        startArgs.push_back(found.string());
-        for (std::string& argument : startArgs) {
-          startArgv.push_back(argument.data());
-        }
-        startArgv.push_back(nullptr);
-        __argc = static_cast<int>(startArgs.size());
-        __argv = startArgv.data();
+        // Read as if it were on the command line, as UTF-8 text: a folder the code page has no letters for (#833).
+        moho::CFG_SetLaunchArgs({"/init", moho::DISK_PathText(found)});
         (void)::SetCurrentDirectoryW(found.parent_path().wstring().c_str());
       }
     }

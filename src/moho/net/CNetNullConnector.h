@@ -5,6 +5,7 @@
 #include <cstdint>
 
 #include "INetConnector.h"
+#include "platform/Net.h"
 
 namespace moho
 {

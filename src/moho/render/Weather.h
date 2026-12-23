@@ -25,6 +25,7 @@ namespace scfa::gal
 namespace moho
 {
   struct GeomCamera3;
+  class Shadow;
   class TerrainCommon;
   class CD3DPrimBatcher;
 
@@ -42,6 +43,11 @@ namespace moho
 
     /** `ren_Weather` is on, or wetness or snow from earlier weather is still fading; and the renderer can draw it. */
     [[nodiscard]] bool IsActive();
+    // How much snow lies, 0 to 1 (it builds up and melts over ren_WeatherRampSeconds).
+    [[nodiscard]] float SnowCover() const noexcept
+    {
+      return mSnow;
+    }
 
     /**
      * The snow on the ground (WeatherSnow.h), on the terrain mesh. Call it after the opaque meshes and before the
@@ -52,9 +58,18 @@ namespace moho
 
     /**
      * Wet ground, puddles, snow cover, the flash and the dimmer light, over the bound colour target from the bound
-     * depth. Call it with the view's viewport set, after the opaque meshes and before effects and water.
+     * depth. Call it with the view's viewport set, after the opaque meshes and before effects and water. With
+     * `shadow`, this frame's sun shadow falls on the snow on units.
      */
-    void RenderSurface(const GeomCamera3& camera, int x, int y, int width, int height, TerrainCommon& terrainMesh);
+    void RenderSurface(
+      const GeomCamera3& camera,
+      int x,
+      int y,
+      int width,
+      int height,
+      TerrainCommon& terrainMesh,
+      const Shadow* shadow
+    );
 
     /**
      * The rain on the sea and lakes: ripples up close, glitter further out, added over the water. Call it after the
@@ -90,7 +105,7 @@ namespace moho
     std::shared_ptr<scfa::gal::GpuProgram> mPrecipitation;
     std::shared_ptr<scfa::gal::GpuBuffer> mSurfaceBuffer;
     std::uint32_t mSurfaceCapacity = 0U;
-    alignas(16) std::uint8_t mLastSurface[288]{}; // this frame's surface constants, for RenderWaterRain
+    alignas(16) std::uint8_t mLastSurface[544]{}; // this frame's surface constants, for RenderWaterRain
     bool mLastSurfaceValid = false;
     bool mGroundSnowDrawn = false; // this frame's ground snow pass drew, so RenderSurface leaves the ground to it
     std::shared_ptr<scfa::gal::GpuBuffer> mHeights;

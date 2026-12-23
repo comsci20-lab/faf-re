@@ -41,9 +41,10 @@ namespace moho
 
     /**
      * Fogs the bound colour target over the view at (`x`, `y`), `width` by `height`, from the bound depth. Call it
-     * with the world view's viewport set, after the water. `focus` is the camera's distance to its focus point.
+     * with the world view's viewport set, after the water. `focus` is the camera's distance to its focus point,
+     * `farthest` the most it can zoom out to on this map.
      */
-    void Render(const GeomCamera3& camera, float focus, int x, int y, int width, int height);
+    void Render(const GeomCamera3& camera, float focus, float farthest, int x, int y, int width, int height);
 
   private:
     /** Bakes the sun heights for the map's heightfield and `sun` when either changed; false when it can't. */
@@ -70,6 +71,7 @@ namespace moho
     std::int32_t mFieldWidth = 0;
     std::int32_t mFieldHeight = 0;
     float mBakedSun[3]{};
+    bool mBakedHills = true; // whether hills shade the fog in it (ren_ShadowHills)
     std::shared_ptr<scfa::gal::GpuBuffer> mHeights;
     std::shared_ptr<scfa::gal::GpuBuffer> mSunHeights;
     std::uint32_t mCellSize = 1U;

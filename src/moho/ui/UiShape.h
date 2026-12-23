@@ -120,9 +120,20 @@ namespace moho
     std::uint32_t mLineColor = 0u;
     float mLineWidth = 1.0f;       // design units
     std::uint32_t mFillColor = 0u; // under the line; 0: none
+    // Added in our engine implementation (Bitmap:SetBars): filled rectangles in design units from the control's
+    // top-left, drawn before the line
+    struct Bar
+    {
+      float mLeft = 0.0f;
+      float mTop = 0.0f;
+      float mWidth = 0.0f;
+      float mHeight = 0.0f;
+      std::uint32_t mColor = 0u;
+    };
+    std::vector<Bar> mBars;
   };
 
-  /** The layers of `plot` on a control `width` x `height` design units: the fill strips, then the line's segments. */
+  /** The layers of `plot` on a control `width` x `height` design units: its bars, the fill strips, then the line. */
   void UiPlotLayers(const UiPlot& plot, float width, float height, std::vector<UiShapeLayer>& out);
 
   /** Where one shape's quad goes on screen and what it reads. */
@@ -142,6 +153,10 @@ namespace moho
     // this screen rectangle (left, top, right, bottom) cut out, and is drawn as four strips around it.
     bool mHasHole = false;
     float mHole[4] = {};
+    // Added in our engine implementation: a filled box's middle (screen left, top, right, bottom) where every band,
+    // halo and the shadow's edge add exactly nothing, so UiShapeInteriorShade gives what UiShapeShade gives there.
+    bool mHasInterior = false;
+    float mInterior[4] = {};
   };
 
   /**
@@ -175,6 +190,23 @@ namespace moho
 
   /** Straight-alpha RGBA (0..1) of the shape at local pixel x, y, as the shader draws it with one pixel per unit. */
   void UiShapeShade(const UiShapeGpu& shape, float x, float y, float rgba[4]);
+
+  /** Added in our engine implementation: UiShapeShade inside UiShapeQuad::mInterior, where only the fill, the scan
+   * lines and the shadow under the box are left (the shader's UiShapeInteriorShade). */
+  void UiShapeInteriorShade(const UiShapeGpu& shape, float x, float y, float rgba[4]);
+
+  /**
+   * Added in our engine implementation: the rectangle (screen left, top, right, bottom) where two filled boxes drawn
+   * in that order, with only the `between` hollow ones in between, both shade only their middles and the hollow ones
+   * draw nothing, so one pass may shade both there. False when there is none at least 64 pixels a side.
+   */
+  [[nodiscard]] bool UiShapeMergeMiddle(
+    const UiShapeQuad& lower,
+    const UiShapeQuad* between,
+    std::size_t betweenCount,
+    const UiShapeQuad& upper,
+    float rect[4]
+  );
 
   /** The shader functions `UiShapeDistance` and `UiShapeShade` mirror, for the interface's pixel shader. */
   extern const char kUiShapeHlsl[];

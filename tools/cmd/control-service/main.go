@@ -26,6 +26,10 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "keygen" {
+		keygen(os.Args[2:])
+		return
+	}
 	cfgPath := flag.String("config", "control.yaml", "the configuration file (YAML)")
 	listen := flag.String("listen", "", "address to serve on (default: the configuration's listen, else 127.0.0.1:27190)")
 	redisAddr := flag.String("redis", "", "Redis address (host:port); without it the cache is in memory")
@@ -60,6 +64,9 @@ func main() {
 	defer store.Close()
 
 	s := newServer(ctx, cfg, *cfgPath, store)
+	if err := s.startPlane(cfg); err != nil {
+		log.Fatalf("provisioning: %v", err)
+	}
 	srv := &http.Server{Addr: cfg.Listen, Handler: s, ReadHeaderTimeout: 5 * time.Second, MaxHeaderBytes: 16 << 10,
 		IdleTimeout: 2 * time.Minute}
 

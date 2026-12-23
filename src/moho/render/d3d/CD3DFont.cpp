@@ -530,6 +530,19 @@ namespace moho
     );
 
     /**
+     * Added in our engine implementation: `ren_TextPixelSnap`. A GDI glyph is a bitmap drawn one texel per pixel, but
+     * layout puts text at fractional positions (UI scale, centring), where the linear sampler spreads every texel over
+     * two pixels and the text blurs. Unscaled screen text drawn through GDI glyphs starts on the nearest whole pixel.
+     */
+    bool ren_TextPixelSnap = true;
+    TConVar<bool> gTConVar_ren_TextPixelSnap(
+      "ren_TextPixelSnap",
+      "Start unscaled screen text drawn through GDI glyphs on a whole pixel, so it stays sharp (1, the default), or at "
+      "the layout's fractional position, which blurs it (0).",
+      &ren_TextPixelSnap
+    );
+
+    /**
      * Added in our engine implementation: `ren_MsdfAdvances`. Text MSDF draws is spaced by its outline's own advances
      * (GDI's measured at kPreciseAdvanceScale times the size, so the hinting's rounding to whole pixels is gone), as
      * the atlas draws the unhinted outline: GDI's rounded advances are up to a pixel narrower per character at small
@@ -2269,6 +2282,16 @@ namespace moho
       RenderMsdfText(*this, text, *primBatcher, origin, xAxis, yAxis, color, maxAdvance, cursor)
     ) {
       return cursor;
+    }
+
+    // Added in our engine implementation (ren_TextPixelSnap): glyph corners are whole pixels from the pen, so a whole
+    // starting pixel puts each glyph texel on one screen pixel.
+    if (
+      ren_TextPixelSnap && xAxis.x == 1.0f && xAxis.y == 0.0f && xAxis.z == 0.0f && yAxis.x == 0.0f &&
+      yAxis.y == -1.0f && yAxis.z == 0.0f
+    ) {
+      cursor.x = std::floor(cursor.x + 0.5f);
+      cursor.y = std::floor(cursor.y + 0.5f);
     }
 
     float totalAdvance = 0.0f;

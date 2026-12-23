@@ -224,8 +224,8 @@ namespace moho
   /**
    * Constant unit data slice stored on a `ReconBlip` for `CreateInterface` dispatch.
    *
-   * Binary layout is identical to `SSTIUnitConstantData` and `SCreateUnitConstantData`;
-   * named separately here to tie the ownership to the recon blip copy path.
+   * Holds the fields of `SSTIUnitConstantData` in a different order, so it is saved and
+   * loaded through a copy of that type (ReconBlipSerializer.cpp), never in place.
    */
   struct SReconBlipUnitConstData
   {
@@ -233,6 +233,11 @@ namespace moho
     std::uint8_t mFake = 0;
     std::shared_ptr<Stats<StatItem>> mStatsRoot{};
   };
+
+  /// Added in our engine implementation: saves or loads a blip's constant data in the archive form of
+  /// `SSTIUnitConstantData`.
+  void SaveReconBlipConstData(scfa::WriteArchive* archive, const SReconBlipUnitConstData& data);
+  void LoadReconBlipConstData(scfa::ReadArchive* archive, SReconBlipUnitConstData& data);
 
 #if SCFA_ARCH_64BIT
   /// Added in our engine implementation (ReconBlip.cpp): Refresh rewrites the unit-data flag copies

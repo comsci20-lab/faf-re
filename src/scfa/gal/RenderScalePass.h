@@ -30,6 +30,9 @@ namespace scfa::gal
   public:
     [[nodiscard]] static RenderScalePass& Instance();
 
+    /** ren_RenderScaleFast's program, made once for the device: false when it can't be made (the usual passes stay). */
+    bool PrepareFastScale(Device& device);
+
     /**
      * Makes the scaled targets for a window of `windowWidth` x `windowHeight` pixels at `factor` (recreated when the
      * size changes).
@@ -62,7 +65,8 @@ namespace scfa::gal
       std::uint32_t head,
       const RenderScaleRect& source,
       const RenderScaleRect& dest,
-      float sharpness
+      float sharpness,
+      bool fast = false
     );
 
     /** Frees the targets and programs (a device reset or exit, or the scale turned off). */
@@ -82,6 +86,8 @@ namespace scfa::gal
     Device* mDevice = nullptr;
     std::shared_ptr<GpuProgram> mUpscale;
     std::shared_ptr<GpuProgram> mSharpen;
+    std::shared_ptr<GpuProgram> mFast; ///< ren_RenderScaleFast's one pass
+    bool mFastTried = false;
     std::shared_ptr<RenderTarget> mColor;
     std::shared_ptr<DepthStencilTarget> mDepth;
     std::shared_ptr<RenderTarget> mMiddle; ///< the upscaled image before sharpening, back buffer sized

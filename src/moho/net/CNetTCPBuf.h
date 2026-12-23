@@ -7,6 +7,7 @@
 
 #include "INetTCPSocket.h"
 #include "NetConstants.h"
+#include "platform/Net.h"
 
 namespace moho
 {

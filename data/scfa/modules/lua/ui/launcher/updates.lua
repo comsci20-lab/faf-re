@@ -19,7 +19,7 @@
 -- FAF's game files themselves stay at FAF's latest version without FAF's client (Updates:PollGameFiles), and are
 -- checked again before a host, join or search when the last check is older than a few minutes (Updates:BeforeMatch).
 
-local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
+local UI = import('/scfa/modules/lua/ui/core/ui.lua')
 local Group = import('/lua/maui/group.lua').Group
 local Prefs = import('/lua/user/prefs.lua')
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
@@ -685,37 +685,12 @@ function Updates:Open(list, heading)
         self.dialog = nil
     end
     local launcher = self.launcher
-    local cover = Widgets.Modal(launcher.root, 820, Widgets.DialogHeight(640))
-    self.dialog = cover
-    cover.Close = function() self:Close() end
-    local panel = cover.panel
     local running = self:Running()
     local newest = list[1]
-    local title = Theme.Title(panel, heading or T("What's new"), 18, C.text)
-    LayoutHelpers.AtLeftTopIn(title, panel, 26, 22)
-    local note = Theme.Text(panel, newest and heading == nil and T('You run %s; %s is out.', running, newest.tag_name) or
-        T('You run %s.', running), 13, C.muted)
-    note.Left:Set(title.Left)
-    note.Top:Set(function() return title.Bottom() + Scale(8) end)
-    local close = Theme.Button(panel, '', function() self:Close() end, 'ghost', { icon = 'close', width = 40 })
-    LayoutHelpers.AtRightTopIn(close, panel, 16, 16)
     local address, file
     if newest then
         address, file = self:DownloadAddress(newest)
     end
-    local download = Theme.Button(panel, file and T('Download') or T('Download page'), function()
-        if address then
-            LOG('LAUNCHER: updates: opening ' .. address)
-            OpenURL(address)
-        end
-    end, 'primary', { icon = 'download', width = 200 })
-    LayoutHelpers.AtRightIn(download, panel, 26)
-    LayoutHelpers.AtBottomIn(download, panel, 20)
-    Theme.SetVisible(download, address ~= nil and heading == nil)
-    local later = Theme.Button(panel, heading and T('Close') or T('Later'), function() self:Close() end, 'secondary',
-        { width = 120 })
-    later.Right:Set(function() return (download:IsHidden() and panel.Right() - Scale(26)) or (download.Left() - Scale(10)) end)
-    LayoutHelpers.AtBottomIn(later, panel, 20)
     local hintText = T('Install it the way you installed this build; your settings stay.')
     if self.armed == 'exit' then
         hintText = T('%s is downloaded: it installs when you close the game.', tostring(self.staging)) .. (self.fit or '')
@@ -731,17 +706,35 @@ function Updates:Open(list, heading)
     elseif self.autoWhy then
         hintText = self.autoWhy .. ' ' .. T('Install it the way you installed this build; your settings stay.')
     end
-    local hint = Theme.Text(panel, hintText, 12, C.subtle)
-    hint.Left:Set(title.Left)
-    LayoutHelpers.AtVerticalCenterIn(hint, later)
-    Theme.SetVisible(hint, heading == nil)
-    local document = Widgets.TextView(panel)
-    document.Left:Set(title.Left)
-    document.Right:Set(function() return panel.Right() - Scale(16) end)
-    document.Top:Set(function() return note.Bottom() + Scale(16) end)
-    document.Bottom:Set(function() return later.Top() - Scale(14) end)
-    document.Width:Set(function() return document.Right() - document.Left() end)
-    document.Height:Set(function() return document.Bottom() - document.Top() end)
+    local cover, dialog = UI.Dialog(launcher.root, { width = 820, height = Widgets.DialogHeight(640), children = {
+        { 'title', id = 'title', text = heading or T("What's new"), size = 18, color = C.text, at = { left = 26, top = 22 } },
+        { 'label', id = 'note', style = 'muted', at = { alignLeft = 'title', below = { 'title', 8 } },
+            text = newest and heading == nil and T('You run %s; %s is out.', running, newest.tag_name) or
+                T('You run %s.', running) },
+        { 'button', label = '', kind = 'ghost', icon = 'close', width = 40, at = { right = 16, top = 16 },
+            onClick = function() self:Close() end },
+        { 'button', id = 'download', label = file and T('Download') or T('Download page'), kind = 'primary',
+            icon = 'download', width = 200, at = { right = 26, bottom = 20 }, onClick = function()
+                if address then
+                    LOG('LAUNCHER: updates: opening ' .. address)
+                    OpenURL(address)
+                end
+            end },
+        { 'button', id = 'later', label = heading and T('Close') or T('Later'), kind = 'secondary', width = 120,
+            at = { bottom = 20 }, onClick = function() self:Close() end },
+        { 'label', id = 'hint', text = hintText, size = 12, color = C.subtle,
+            at = { alignLeft = 'title', centerYOn = 'later' } },
+        { 'document', id = 'document', at = { alignLeft = 'title', right = 16, below = { 'note', 16 }, bottomAbove = { 'later', 14 } } },
+    } })
+    self.dialog = cover
+    cover.Close = function() self:Close() end
+    local panel = cover.panel
+    local nodes = dialog.nodes
+    local download, later, document = nodes.download, nodes.later, nodes.document
+    Theme.SetVisible(download, address ~= nil and heading == nil)
+    -- Next to Download, or at the edge when there is none.
+    later.Right:Set(function() return (download:IsHidden() and panel.Right() - Scale(26)) or (download.Left() - Scale(10)) end)
+    Theme.SetVisible(nodes.hint, heading == nil)
     local blocks = {}
     for _, release in list do
         local when = rawget(_G, 'FafLibrary_LocalTime') and release.published_at and

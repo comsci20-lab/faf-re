@@ -9,9 +9,9 @@
 // from the depth of terrain and opaque meshes. Each sample counts by how steeply
 // it rises above the surface (the cosine to the normal) less an allowance.
 // `AoCS` runs at half resolution and writes one {occlusion, distance} pair per
-// sample into a buffer; `AoCompositeVS`/`AoCompositePS` draw one triangle over
-// the view that blurs those pairs, weighting neighbours by how close their
-// distance is, and multiplies the result into the colour (alpha holds the glow
+// sample into a buffer, then the distances of the sample's 2x2 pixels; `AoCompositeVS`/`AoCompositePS` draw one
+// triangle over the view that blurs those pairs, weighting neighbours by how close their distance is to the
+// pixel's own, and multiplies the result into the colour (alpha holds the glow
 // amount and the water mask, so the program doesn't write it).
 //
 // With GTAO as the occlusion kernel (AmbientOcclusion.h) `KernelOff` skips the screen-space samples: the pass then adds
@@ -38,14 +38,16 @@ cbuffer AoConstants : register(b0)
     float FadeStart;   // camera distance where occlusion starts to fade
     float FadeEnd;     // and where it is gone
     float KernelOff;   // 1 when another kernel (GTAO) does the occlusion: this pass only adds the contact and terrain shadows
-    float Unused;
+    float SunShare;    // the sun's share of a sunlit surface's light: occlusion darkens only the rest
     row_major float4x4 ViewProjection;
     float4 Sun;        // direction towards the sun, then the contact shadow strength (0: off)
-    float4 Contact;    // contact ray length and the thickness that counts as a blocker, world units
+    float4 Contact;    // contact ray length and the thickness that counts as a blocker, world units, then how much
+                       // less occlusion rough depth (cut-out foliage) takes, 0..1
     float4 TerrainGrid;   // heightfield width and depth, field cells per terrain-shadow cell, strength (0: off)
     float4 TerrainShadowSize; // terrain-shadow cells across and down, shadow map reach (0: none), unused
     row_major float4x4 ShadowMatrix; // world to the sun's clip space, terrain.fx's ShadowMatrix
-    float4 ShadowParams;  // 1 when ShadowMap holds this frame's sun shadow (contact shadows only where it is sunlit), then unused
+    float4 ShadowParams;  // 1 when ShadowMap holds this frame's sun shadow (contact shadows only where it is sunlit), then
+                          // 1 when GtaoResult holds GTAO's occlusion, back buffer pixels per GTAO pixel, GTAO's intensity
     float4 ShadowCascades[9]; // the effects' scfa_ShadowCascades (ren_ShadowCascades, scfa/gal/effects/ShadowCascades.h)
     float4 RayParams;     // 1 when occlusion is traced (ren_RayAo), rays per point, ray lift per unit of camera distance,
                           // how far under the traced ground a drawn ground point can lie (RayTracedShadows.h [7].y)
@@ -67,6 +69,8 @@ StructuredBuffer<float> TerrainShadow : register(t2);
 Texture2D<float> SceneDepth : register(t6);
 // The sun's shadow texture the terrain samples: green is 1 in sunlight, 0 in shadow (terrain.fx).
 Texture2D<float4> ShadowMap : register(t4);
+// Added in our engine implementation: GTAO's occlusion / 1.25 (its headroom) and depth, when ShadowParams.y is 1.
+Texture2D<float2> GtaoResult : register(t5);
 
 #ifdef SCFA_RAY_QUERY
 // Added in our engine implementation (ren_RayAo): the device's ray-traced scene (scfa/gal/RayTracing.h, moho/render/RayScene.h).
@@ -238,7 +242,28 @@ float3 WorldPositionAt(int2 pixel)
     return WorldPosition(pixel, SceneDepth.Load(int3(pixel, 0)));
 }
 
+// The camera distance of a pixel, 1e9 for the sky (as AoCS stores it).
+float PixelDistance(int2 pixel)
+{
+    pixel = min(pixel, int2(ViewRect.xy) + int2(ViewRect.zw) - 1);
+    const float depth = SceneDepth.Load(int3(pixel, 0));
+    return (depth <= 0.0 || depth >= 1.0) ? 1.0e9 : length(WorldPosition(pixel, depth) - Eye.xyz);
+}
+
 // Of the two neighbours on one axis, the one on the same surface: the smaller step.
+// How far the depth strays from a plane around `pixel`, against the span it is measured over, the smaller of the two
+// axes: near 0 on ground and hulls, one axis only at a crease, both on cut-out foliage whose depth jumps between needles.
+float DepthRoughness(float3 center, int2 pixel)
+{
+    const float3 left = WorldPositionAt(pixel - int2(2, 0));
+    const float3 right = WorldPositionAt(pixel + int2(2, 0));
+    const float3 up = WorldPositionAt(pixel - int2(0, 2));
+    const float3 down = WorldPositionAt(pixel + int2(0, 2));
+    const float bendX = length((left + right) * 0.5 - center) / (length(right - left) + 1.0e-4);
+    const float bendY = length((up + down) * 0.5 - center) / (length(down - up) + 1.0e-4);
+    return saturate((min(bendX, bendY) - 0.15) / 0.25);
+}
+
 float3 Tangent(float3 center, int2 pixel, int2 step)
 {
     const float3 forward = WorldPositionAt(pixel + step) - center;
@@ -306,7 +331,8 @@ float TerrainShadowFactor(float3 world, float distance)
         return 1.0;
     }
     const float reach = TerrainShadowSize.z;
-    const float fadeIn = reach > 0.0 ? saturate((distance - reach) / (0.15 * reach + 1.0)) : 1.0;
+    // over the last 15% of the reach, where the shadow map's shadows fade out (PublishShadowFade in Shadow.cpp)
+    const float fadeIn = reach > 0.0 ? saturate((distance - 0.85 * reach) / (0.15 * reach + 1.0)) : 1.0;
     if (fadeIn <= 0.0) {
         return 1.0;
     }
@@ -333,8 +359,15 @@ void AoCS(uint3 id : SV_DispatchThreadID)
     }
     const uint index = id.y * (uint)BufferSize.x + id.x;
     const int2 pixel = int2(ViewRect.xy) + int2(id.xy) * 2;
+    // The distances of the 2x2 pixels this sample stands for, after the terms: the composite weighs by the pixel's own.
+    const uint count = (uint)BufferSize.x * (uint)BufferSize.y;
+    AoTerms[count + index * 2] = float2(PixelDistance(pixel), PixelDistance(pixel + int2(1, 0)));
+    AoTerms[count + index * 2 + 1] = float2(PixelDistance(pixel + int2(0, 1)), PixelDistance(pixel + int2(1, 1)));
     const float depth = SceneDepth.Load(int3(pixel, 0));
     // Cleared depth is the sky; 0 is what a backend without a readable depth target returns.
+    // After the distances: the sky's share and the foliage factor where GTAO's result went into the term (the
+    // composite redoes it at each pixel's own GTAO value; y -1 where it did not).
+    AoTerms[count * 3 + index] = float2(0.0, -1.0);
     if (depth <= 0.0 || depth >= 1.0) {
         AoTerms[index] = float2(1.0, 1.0e9);
         return;
@@ -345,15 +378,33 @@ void AoCS(uint3 id : SV_DispatchThreadID)
     const float terrain = TerrainShadowFactor(center, distance);
     const float fade = saturate((FadeEnd - distance) / max(FadeEnd - FadeStart, 0.001));
     const float sampleRadius = Radius * ProjScale / max(distance, 0.001);
-    if (fade <= 0.0 || sampleRadius < 1.0) {
-        AoTerms[index] = float2(terrain, distance);
-        return;
-    }
 
     const float3 across = cross(Tangent(center, pixel, int2(2, 0)), Tangent(center, pixel, int2(0, 2)));
     float3 normal = (dot(across, across) > 1.0e-20) ? normalize(across) : float3(0.0, 1.0, 0.0);
     if (dot(normal, Eye.xyz - center) < 0.0) {
         normal = -normal;
+    }
+    // Cut-out foliage: the normal from its depth is noise, and a crown read as a deep crease went black. Its
+    // hemisphere turns up and it takes less occlusion (Contact.z).
+    const float rough = (Contact.z > 0.0) ? DepthRoughness(center, pixel) : 0.0;
+    normal = normalize(lerp(normal, float3(0.0, 1.0, 0.0), rough));
+    const float porous = 1.0 - Contact.z * rough;
+    // Occlusion blocks the sky's light: where the sun reaches, its share of the light is left alone (a sunlit
+    // treetop inside a dense crown stays lit; the shade between the trees takes it all).
+    const float sunlit = SunVisibility(center);
+    const float sky = 1.0 - SunShare * ((ShadowParams.x > 0.0) ? sunlit : 0.0) * saturate(dot(normal, Sun.xyz) * 2.0);
+    float gtao = 1.0;
+    if (ShadowParams.y > 0.0) {
+        const float stored = GtaoResult.Load(int3(int2(float2(pixel) / ShadowParams.z), 0)).x;
+        gtao = 1.0 - saturate((1.0 - stored * 1.25) * ShadowParams.w) * porous;
+    }
+    const bool gtaoInTerm = ShadowParams.y > 0.0 && KernelOff > 0.5;
+    if (fade <= 0.0 || sampleRadius < 1.0) {
+        AoTerms[index] = float2((1.0 - (1.0 - gtao) * sky) * terrain, distance);
+        if (gtaoInTerm) {
+            AoTerms[count * 3 + index] = float2(sky, porous);
+        }
+        return;
     }
 
     // Interleaved gradient noise turns the spiral per sample; the composite blur averages it out.
@@ -361,7 +412,8 @@ void AoCS(uint3 id : SV_DispatchThreadID)
 #ifdef SCFA_RAY_QUERY
     if (RayParams.x > 0.0) {
         // Traced: occlusion by rays with the terrain bake; the screen-space contact shadow is the kernel's alone.
-        AoTerms[index] = float2(lerp(1.0, TracedOcclusion(center, normal, spin, distance), fade) * terrain, distance);
+        const float traced = lerp(1.0, TracedOcclusion(center, normal, spin, distance), fade * porous);
+        AoTerms[index] = float2((1.0 - (1.0 - traced) * sky) * terrain, distance);
         return;
     }
 #endif
@@ -390,14 +442,14 @@ void AoCS(uint3 id : SV_DispatchThreadID)
         sum += max(rise - Bias, 0.0) * saturate(1.0 - vv / radius2);
         taps += 1.0;
     }
-    float occlusion = (taps > 0.0) ? saturate(1.0 - Intensity * 2.0 * sum / (taps * (1.0 - Bias))) : 1.0;
+    const float kernel = (taps > 0.0) ? saturate(1.0 - Intensity * 2.0 * sum / (taps * (1.0 - Bias))) : 1.0;
+    float contact = 1.0;
 
     // Contact shadow: a short ray towards the sun, blocked where the depth in front of it shows a
     // surface closer to the camera within the blocker thickness. It catches the contact the shadow
     // map is too coarse for; surfaces facing away from the sun are the shadow map's alone, and so
     // are points the shadow map already shades: darkening them again turned the ground under trees
     // near-black. Partly lit points (the blurred shadow edge) take the part that is lit.
-    const float sunlit = (Sun.w > 0.0) ? SunVisibility(center) : 0.0;
     if (Sun.w > 0.0 && sunlit > 0.0 && dot(normal, Sun.xyz) > 0.05) {
         const float3 start = center + normal * 0.03;
         [unroll]
@@ -415,12 +467,23 @@ void AoCS(uint3 id : SV_DispatchThreadID)
                 // A blocker further along the ray shades less, so the shadow fades out instead of ending in a
                 // hard rim where the ray stops.
                 const float along = 1.0 - float(s - 1) / CONTACT_STEPS;
-                occlusion *= 1.0 - Sun.w * sunlit * along;
+                contact = 1.0 - Sun.w * sunlit * along;
                 break;
             }
         }
     }
-    AoTerms[index] = float2(lerp(1.0, occlusion, fade) * terrain, distance);
+    const float ambient = lerp(1.0, kernel, fade * porous) * gtao;
+    AoTerms[index] = float2((1.0 - (1.0 - ambient) * sky) * lerp(1.0, contact, fade) * terrain, distance);
+    if (gtaoInTerm) {
+        AoTerms[count * 3 + index] = float2(sky, porous);
+    }
+}
+
+// GTAO's share of a term at its stored value `stored` (GtaoResult), as AoCS put it in: 1 - (1 - G) * sky.
+float GtaoShare(float stored, float sky, float porous)
+{
+    const float g = 1.0 - saturate((1.0 - stored * 1.25) * ShadowParams.w) * porous;
+    return 1.0 - (1.0 - g) * sky;
 }
 
 float4 AoCompositeVS(uint vertexId : SV_VertexID) : SV_Position
@@ -435,7 +498,11 @@ float4 AoCompositePS(float4 position : SV_Position) : SV_Target
     const float2 local = floor(position.xy) - ViewRect.xy;
     const float2 at = local * 0.5;
     const int2 nearest = clamp(int2(at), int2(0, 0), size - 1);
-    const float reference = AoInput[nearest.y * size.x + nearest.x].y;
+    // This pixel's own distance: a sample's distance stands for one pixel of its four, and next to a nearer part's
+    // edge that is the part, whose unshaded value then drew a light line on the surface behind it.
+    const int2 sub = int2(local) - int2(at) * 2;
+    const float2 pair = AoInput[size.x * size.y + (nearest.y * size.x + nearest.x) * 2 + sub.y];
+    const float reference = sub.x == 0 ? pair.x : pair.y;
 
     float total = 0.0;
     float weight = 0.0;
@@ -452,7 +519,15 @@ float4 AoCompositePS(float4 position : SV_Position) : SV_Target
             weight += w;
         }
     }
-    const float occlusion = total / weight;
+    float occlusion = total / weight;
+    // GTAO at full size: the term holds its value at the sample's pixel; each pixel takes its own instead.
+    const float2 handed = AoInput[size.x * size.y * 3 + nearest.y * size.x + nearest.x];
+    if (ShadowParams.y > 0.0 && handed.y >= 0.0) {
+        const int2 own = int2((float2(local) + ViewRect.xy) / ShadowParams.z);
+        const int2 sampled = int2((float2(nearest * 2) + ViewRect.xy) / ShadowParams.z);
+        const float atSample = GtaoShare(GtaoResult.Load(int3(sampled, 0)).x, handed.x, handed.y);
+        occlusion *= GtaoShare(GtaoResult.Load(int3(own, 0)).x, handed.x, handed.y) / max(atSample, 0.05);
+    }
     return float4(occlusion, occlusion, occlusion, 1.0);
 }
 )hlsl";

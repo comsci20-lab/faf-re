@@ -52,6 +52,22 @@ float4 DownPS(float4 position : SV_Position) : SV_Target
     return float4(sum, 1.0);
 }
 
+// HdrRenderer's bloom, the first halving of the floating-point frame (ren_Hdr): the linear light above white
+// (Params.y), ramped in over as much again, spreads; the rest of the frame does not. Light, not the display value.
+float4 DownHdrPS(float4 position : SV_Position) : SV_Target
+{
+    const float2 uv = position.xy * Target.xy;
+    const float2 d = Source.xy;
+    float3 sum = float3(0.0, 0.0, 0.0);
+    [unroll] for (int k = 0; k < 4; ++k) {
+        const float2 at = uv + float2((k & 1) != 0 ? d.x : -d.x, (k & 2) != 0 ? d.y : -d.y);
+        const float3 light = pow(max(Glow.SampleLevel(Linear, at, 0).rgb, 0.0), 2.2);
+        const float peak = max(light.r, max(light.g, light.b));
+        sum += light * saturate((peak - Params.y) / max(Params.y, 1.0e-3));
+    }
+    // a few bright pixels must not flood the screen
+    return float4(min(sum * 0.25, 16.0), 1.0);
+}
 float4 UpPS(float4 position : SV_Position) : SV_Target
 {
     const float2 uv = position.xy * Target.xy;

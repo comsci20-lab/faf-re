@@ -95,7 +95,7 @@ Every replay here plays back on master with every recorded checksum matching, so
 The engine compares its sim checksum with the checksums the players' clients recorded every 50 beats and logs each difference as a warning:
 
 ```
-Checksum for beat 3400 mismatched: <md5> (sim) != <md5> (<player>).
+Beat 3400 checksum does not match: <md5> (sim) != <md5> (<player>).
 ```
 
 - **No such line** in `game.log` from start to the end of the game: report "all checksums match".

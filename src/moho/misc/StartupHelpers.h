@@ -451,6 +451,17 @@ namespace moho
   bool CFG_GetArgOption(scfa::StrArg option, std::uint32_t requiredArgCount, fa::vector<fa::string>* outArgs);
 
   /**
+   * Added in our engine implementation (issue #833): `option`'s value as a path, empty when it isn't given. On Windows
+   * the command line is read wide, so letters the code page lacks keep; the launcher's switches are UTF-8.
+   */
+  [[nodiscard]] std::filesystem::path CFG_GetArgPath(scfa::StrArg option);
+
+  /** Added in our engine implementation (issue #833): a path from the engine's text, UTF-8 as on Linux. */
+  [[nodiscard]] std::filesystem::path DISK_PathFromText(scfa::StrArg text);
+  /** Added in our engine implementation (issue #833): a path as the engine's text, UTF-8. */
+  [[nodiscard]] std::string DISK_PathText(const std::filesystem::path& path);
+
+  /**
    * Added in our engine implementation (issue #633): true when the process's command line (`__argv`) holds `option`,
    * compared without case.
    */
@@ -950,6 +961,12 @@ namespace moho
    * `mountpoint` (as DISK_MountDirectoryNow or the init file mounted it; case and a trailing '/' aside) out of the.
    */
   int DISK_UnmountNow(const char* mountpoint);
+
+  /**
+   * Added in our engine implementation (a replay's mods from the app's cache): every folder mounted at `mountpoint` is
+   * mounted at `target` instead, the rest of the file system as it was. How many there were.
+   */
+  int DISK_MoveMountNow(const char* mountpoint, const char* target);
 
   /**
    * Returns a copy of startup-configured URL protocols allowed by the disk layer.

@@ -71,6 +71,8 @@ float3 ScfaMapFill(float3 fillColor, float3 ambientColor, float multiplier, floa
 
     // mesh.fx: the units' PBR() with linear light, the sky from the environment cube.
     constexpr const char* kMeshCode = R"HLSL(
+float4 scfaGroundLight = float4(0, 0, 0, 0);            // rgb: the light the ground throws up (linear), w: 1 when known
+
 float3 ScfaEnvironment(float3 direction, float mip)
 {
     // (no texCUBElod in this dialect: the gradient picks the mip, as PBR() does)
@@ -94,8 +96,14 @@ float3 ScfaModernMeshPBR(NORMALMAPPED_VERTEX vertex, float3 albedo, float metall
     float3 color = ScfaSunResponse(diffuseColor, f0, roughness, scfaModernLight.w, n, v, sunDirection) * sun * (saturate(dot(n, sunDirection)) * shadow);
 
     float mip = scfaModernLight2.w;
-    float3 skyDiffuse = ScfaLinear(ScfaEnvironment(n, mip)) + ScfaMapFill(shadowFill, sunAmbient, lightMultiplier, n);
-    float3 skyMirror = ScfaLinear(ScfaEnvironment(reflect(-v, n), roughness * mip));
+    // what faces down sees the ground, not the cube's floor
+    float below = saturate(0.5 - 0.5 * n.y);
+    float3 env = lerp(ScfaLinear(ScfaEnvironment(n, mip)), scfaGroundLight.rgb, below * scfaGroundLight.w);
+    float3 skyDiffuse = env + ScfaMapFill(shadowFill, sunAmbient, lightMultiplier, n);
+    // metal sees the ground in what it mirrors below the horizon, the edge softer the rougher it is
+    float3 r = reflect(-v, n);
+    float mirrorBelow = saturate(0.5 - 0.5 * r.y / max(roughness, 0.2)) * scfaGroundLight.w;
+    float3 skyMirror = lerp(ScfaLinear(ScfaEnvironment(r, roughness * mip)), scfaGroundLight.rgb, mirrorBelow);
     float nDotV = abs(dot(n, v)) + 0.001;
     color += (diffuseColor * skyDiffuse + skyMirror * ScfaEnvironmentResponse(f0, roughness, nDotV) * scfaModernLight.w) * (scfaModernLight.y * ao);
     return ScfaToFrame(color);

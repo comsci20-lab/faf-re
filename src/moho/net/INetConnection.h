@@ -7,6 +7,7 @@
 
 #include "IMessageReceiver.h"
 #include "legacy/containers/String.h"
+#include "platform/Net.h"
 
 namespace moho
 {

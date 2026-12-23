@@ -135,6 +135,7 @@ namespace
   )
   {
     UiRasterCache cache;
+    cache.SetGrow(false);
     // 40 pieces of 300 x 300 seen every frame: more than fit, so the texture starts over and over at first
     std::vector<std::string> keys;
     for (int i = 0; i < 40; ++i) {
@@ -166,6 +167,95 @@ namespace
       EXPECT_FALSE(Frame(cache, {"big"}, 600, 600)[0]);
     }
     EXPECT_EQ(cache.Size(), 0u);
+  }
+
+  TEST(
+    UiRasterCache,
+    AWideThinPieceFitsAsLongAsItsAreaDoes
+  )
+  {
+    // a border strip along a window 1422 pixels wide
+    EXPECT_TRUE(UiRasterCache::FitsIn(UiRasterCache::kSize, 1422, 30));
+    EXPECT_FALSE(UiRasterCache::FitsIn(UiRasterCache::kSize, 1422, 200)); // too many pixels
+    EXPECT_FALSE(UiRasterCache::FitsIn(UiRasterCache::kSize, 0, 30));
+    // the grown texture keeps a window's whole frame
+    EXPECT_TRUE(UiRasterCache::FitsIn(UiRasterCache::kLargeSize, 948, 688));
+    EXPECT_FALSE(UiRasterCache::FitsIn(UiRasterCache::kSize, 948, 688));
+    UiRasterCache cache;
+    for (int frame = 0; frame < 2; ++frame) {
+      (void)Frame(cache, {"strip"}, 1422, 30);
+    }
+    EXPECT_TRUE(Frame(cache, {"strip"}, 1422, 30)[0]);
+  }
+
+  // 40 pieces of 300 x 300 seen every frame, more than fit: the texture starts over, fills again and rests.
+  UiRasterCache Thrashed(
+    const bool placeWhileResting
+  )
+  {
+    UiRasterCache cache;
+    cache.SetGrow(false);
+    cache.SetPlaceWhileResting(placeWhileResting);
+    std::vector<std::string> keys;
+    for (int i = 0; i < 40; ++i) {
+      keys.push_back("big " + std::to_string(i));
+    }
+    for (int frame = 0; frame < 10; ++frame) {
+      (void)Frame(cache, keys, 300, 300);
+    }
+    EXPECT_TRUE(cache.Resting());
+    return cache;
+  }
+
+  TEST(
+    UiRasterCache,
+    ARestingTextureStillPlacesNewPiecesWhereItHasRoom
+  )
+  {
+    // 6 rows of 6 big pieces leave a band at the bottom that a 100 x 40 piece fits in
+    UiRasterCache cache = Thrashed(true);
+    for (int frame = 0; frame < 2; ++frame) {
+      (void)Frame(cache, {"late"}, 100, 40);
+    }
+    EXPECT_TRUE(Frame(cache, {"late"}, 100, 40)[0]);
+    EXPECT_TRUE(cache.Resting());
+
+    // switched off, nothing new is queued until the rest ends
+    UiRasterCache waiting = Thrashed(false);
+    for (int frame = 0; frame < 3; ++frame) {
+      EXPECT_FALSE(Frame(waiting, {"late"}, 100, 40)[0]);
+    }
+  }
+
+  TEST(
+    UiRasterCache,
+    PiecesThatDontFitGrowTheTextureOnce
+  )
+  {
+    UiRasterCache cache;
+    ASSERT_EQ(cache.Side(), UiRasterCache::kSize);
+    // 40 pieces of 300 x 300 seen every frame: 36 fit the first texture, all of them the larger one
+    std::vector<std::string> keys;
+    for (int i = 0; i < 40; ++i) {
+      keys.push_back("big " + std::to_string(i));
+    }
+    for (int frame = 0; frame < 10; ++frame) {
+      (void)Frame(cache, keys, 300, 300);
+    }
+    EXPECT_EQ(cache.Side(), UiRasterCache::kLargeSize);
+    EXPECT_FALSE(cache.Resting());
+    int hits = 0;
+    for (const bool hit : Frame(cache, keys, 300, 300)) {
+      hits += hit ? 1 : 0;
+    }
+    EXPECT_EQ(hits, 40);
+    UiRasterCache::Slot slot;
+    bool queue = false;
+    for (const std::string& key : keys) {
+      ASSERT_TRUE(cache.Find(key, 300, 300, slot, queue));
+      EXPECT_LE(slot.x + slot.w, UiRasterCache::kLargeSize);
+      EXPECT_LE(slot.y + slot.h, UiRasterCache::kLargeSize);
+    }
   }
 
   // A piece read from the texture, and its ticket.

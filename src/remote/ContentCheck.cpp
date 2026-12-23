@@ -200,6 +200,101 @@ namespace scfa::remote
     return outside;
   }
 
+  namespace
+  {
+    constexpr std::uint64_t kMaxContentNames = 1u << 20;
+    constexpr std::uint64_t kMaxContentName = 1024u;
+
+    void WriteNames(
+      net::ByteWriter& writer,
+      const wire::COrdinalTable& table
+    )
+    {
+      writer.Varint(table.Size());
+      std::string_view previous;
+      for (std::uint32_t i = 0; i < table.Size(); ++i) {
+        const std::string_view name = table.Name(i);
+        std::size_t shared = 0;
+        while (shared < name.size() && shared < previous.size() && name[shared] == previous[shared]) {
+          ++shared;
+        }
+        writer.Varint(shared);
+        writer.Varint(name.size() - shared);
+        writer.Bytes(reinterpret_cast<const std::uint8_t*>(name.data() + shared), name.size() - shared);
+        previous = name;
+      }
+    }
+
+    [[nodiscard]] bool ReadNames(
+      net::ByteReader& reader,
+      wire::COrdinalTable& out
+    )
+    {
+      const std::uint64_t count = reader.Varint();
+      if (!reader.Ok() || count > kMaxContentNames) {
+        return false;
+      }
+      std::vector<std::string> names;
+      names.reserve(static_cast<std::size_t>(count));
+      std::string previous;
+      for (std::uint64_t i = 0; i < count; ++i) {
+        const std::uint64_t shared = reader.Varint();
+        const std::uint64_t rest = reader.Varint();
+        if (!reader.Ok() || shared > previous.size() || rest > kMaxContentName || shared + rest > kMaxContentName) {
+          return false;
+        }
+        const std::uint8_t* const bytes = reader.Bytes(static_cast<std::size_t>(rest));
+        if (!reader.Ok()) {
+          return false;
+        }
+        std::string name = previous.substr(0, static_cast<std::size_t>(shared));
+        name.append(reinterpret_cast<const char*>(bytes), static_cast<std::size_t>(rest));
+        names.push_back(name);
+        previous = std::move(name);
+      }
+      out = wire::COrdinalTable::Build(names);
+      if (out.Size() != names.size()) {
+        return false;
+      }
+      for (std::uint32_t i = 0; i < out.Size(); ++i) {
+        if (out.Name(i) != names[i]) {
+          return false; // not in table order: the ordinals would be another table's
+        }
+      }
+      return true;
+    }
+  } // namespace
+
+  std::vector<std::uint8_t> EncodeContentNames(
+    const wire::SContentTables& tables
+  )
+  {
+    std::vector<std::uint8_t> message;
+    net::ByteWriter writer(message);
+    writer.Byte(static_cast<std::uint8_t>(net::ESeatMessage::ContentNames));
+    WriteNames(writer, tables.blueprints);
+    WriteNames(writer, tables.meshes);
+    return message;
+  }
+
+  bool DecodeContentNames(
+    const std::span<const std::uint8_t> message,
+    wire::SContentTables& out
+  )
+  {
+    if (message.empty() || message[0] != static_cast<std::uint8_t>(net::ESeatMessage::ContentNames)) {
+      return false;
+    }
+    net::ByteReader reader(message.data() + 1, message.size() - 1u);
+    wire::SContentTables tables;
+    if (!ReadNames(reader, tables.blueprints) || !ReadNames(reader, tables.meshes) || !reader.AtEnd()) {
+      return false;
+    }
+    tables.sounds = wire::COrdinalTable::Build({});
+    out = std::move(tables);
+    return true;
+  }
+
   bool DecodeContentReport(
     const std::span<const std::uint8_t> message,
     SContentReport& out

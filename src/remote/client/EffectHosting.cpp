@@ -186,6 +186,10 @@ namespace scfa::remote::client
           begin != nullptr && end != nullptr && end >= begin &&
           static_cast<std::size_t>(bone) < std::size_t(end - begin)
         ) {
+          // A led unit's pose is the data's: its bone in the unit's space, on where the unit is drawn.
+          if (mState.led) {
+            return moho::VTransform::Compose(BoneLocal(bone), mState.pending);
+          }
           return begin[bone].GetCompositeTransform();
         }
       }
@@ -349,6 +353,16 @@ namespace scfa::remote::client
     out.blueprint = view.blueprint;
     out.pose = view.removed ? std::shared_ptr<moho::CAniPose>() : view.pose;
     out.isUnit = view.isUnit;
+    // An own unit drawn ahead of the data: its effects go where the screen will draw it when this beat is shown.
+    if (mLead && view.isUnit && !view.removed) {
+      moho::VTransform last;
+      moho::VTransform cur;
+      if (mLead(id, mBeat, last, cur)) {
+        out.current = last;
+        out.pending = cur;
+        out.led = true;
+      }
+    }
     return true;
   }
 
@@ -408,6 +422,7 @@ namespace scfa::remote::client
       CClientFollowTarget::SState state;
       if (ReadState(it->first, false, state)) {
         it->second->Update(state);
+        mCounts.ledTargets += state.led ? 1u : 0u;
         ++it;
       } else {
         it->second->MarkGone(); // the effects that follow it end in this beat's tick

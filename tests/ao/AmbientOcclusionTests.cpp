@@ -628,7 +628,7 @@ namespace
       CheckNear(AmbientOcclusionViewDepth(params, depth), z, z * 1.0e-3, "view depth round trip");
     }
     Check(AmbientOcclusionQualityFor(kAmbientOcclusionLow).halfRes, "Low runs at half resolution");
-    Check(!AmbientOcclusionQualityFor(kAmbientOcclusionHigh).halfRes, "High runs at full resolution");
+    Check(AmbientOcclusionQualityFor(kAmbientOcclusionHigh).halfRes, "High runs at half resolution too");
     Check(AmbientOcclusionQualityFor(kAmbientOcclusionOff).slices == 0, "Off has no work");
     Check(
       AmbientOcclusionQualityFor(kAmbientOcclusionLow).steps < AmbientOcclusionQualityFor(kAmbientOcclusionHigh).steps,
@@ -639,8 +639,10 @@ namespace
     AmbientOcclusionParams half = MakeParams(kAmbientOcclusionHigh);
     half.halfResolution = 1;
     Check(AmbientOcclusionHalfRes(half), "halfResolution=1 forces half");
+    half.halfResolution = 0;
+    Check(!AmbientOcclusionHalfRes(half), "halfResolution=0 forces full");
     half.halfResolution = -1;
-    Check(!AmbientOcclusionHalfRes(half), "halfResolution=-1 follows the level");
+    Check(AmbientOcclusionHalfRes(half), "halfResolution=-1 follows the level");
     const AmbientOcclusionConstants block = BuildAmbientOcclusionConstants(MakeParams(kAmbientOcclusionLow));
     CheckNear(block.size[0], 2.0, 1.0e-6, "scale 2 at Low");
     CheckNear(block.aoRect[2], gWidth / 2 - 1, 1.0e-6, "last AO column at half resolution");

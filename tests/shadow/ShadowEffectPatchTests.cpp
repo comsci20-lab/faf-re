@@ -118,6 +118,9 @@ namespace
     CHECK(result.error.empty());
     CHECK(Braces(text) == Braces(stock));
     CHECK(Count(text, "float4 shadowFilter;") == 1);
+    // shadows fade out before the shadow distance: the third parameter scales the result
+    CHECK(Count(text, "float4 shadowFilter3;") == 1);
+    CHECK(Count(text, "saturate(1.0 - dot(shadowFilter3, float4(uv, z, 1.0)))") == 1);
     CHECK(Count(text, "ComputeShadowFiltered(") == 2); // definition + the call in ComputeShadow
     CHECK(
       Count(text, "ComputeShadowPCF(") == Count(stock, "ComputeShadowPCF(")
@@ -140,6 +143,8 @@ namespace
     CHECK(result.lookups >= 5);
     CHECK(Braces(text) == Braces(stock));
     CHECK(Count(text, "float4 ShadowFilter;") == 1);
+    CHECK(Count(text, "float4 ShadowFilter3;") == 1);
+    CHECK(Count(text, "saturate(1.0 - dot(ShadowFilter3, float4(uv, z, 1.0)))") == 1);
     // the only direct lookup of the blurred mask left is the fallback inside ShadowLookup
     CHECK(Count(text, "tex2D( ShadowSampler, coords.xy ).g") == 1);
     CHECK(Count(text, "ShadowLookup(") == static_cast<std::size_t>(result.lookups) + 1);

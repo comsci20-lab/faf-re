@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -198,4 +199,62 @@ TEST(
   std::printf("stock cubes: %d read, +Y brighter than -Y on %d, slowest %.1f ms\n", cubes, upBrighter, slowest);
   EXPECT_GT(cubes, 0);
   EXPECT_LT(slowest, 100.0);
+}
+
+TEST(
+  MapGroundColour,
+  LeavesWaterOutAndAveragesTheLandInLinearLight
+)
+{
+  moho::lights::Rgba8Image image;
+  image.width = 4;
+  image.height = 1;
+  // two land texels (mid grey, black), two water texels (deep blue)
+  image.rgba = {128, 128, 128, 255, 0, 0, 0, 255, 20, 60, 140, 255, 30, 80, 120, 255};
+  float rgb[3] = {-1.0f, -1.0f, -1.0f};
+  ASSERT_TRUE(moho::lighting::MapGroundColourFromImage(image, rgb));
+  const float grey = static_cast<float>(std::pow(128.0 / 255.0, 2.2) / 2.0);
+  for (const float c : rgb) {
+    EXPECT_NEAR(c, grey, 1e-4f);
+  }
+  // all water: nothing to say
+  image.rgba = {20, 60, 140, 255, 20, 60, 140, 255, 30, 80, 120, 255, 30, 80, 120, 255};
+  EXPECT_FALSE(moho::lighting::MapGroundColourFromImage(image, rgb));
+  // snow and grey rock are land
+  image.rgba = {235, 240, 250, 255, 235, 240, 250, 255, 90, 90, 95, 255, 90, 90, 95, 255};
+  EXPECT_TRUE(moho::lighting::MapGroundColourFromImage(image, rgb));
+  // a short buffer is refused
+  image.rgba.resize(8);
+  EXPECT_FALSE(moho::lighting::MapGroundColourFromImage(image, rgb));
+}
+
+TEST(
+  MapGroundColour,
+  BounceUndoesExposureTurnsWhiteUnderSnowAndOffAtZero
+)
+{
+  const float ground[3] = {0.15f, 0.12f, 0.06f};
+  float out[4];
+  moho::lighting::GroundBounceLight(ground, true, 0.0f, 0.75f, 1.0f, out);
+  EXPECT_NEAR(out[0], 0.2f, 1e-5f);
+  EXPECT_NEAR(out[1], 0.16f, 1e-5f);
+  EXPECT_NEAR(out[2], 0.08f, 1e-5f);
+  EXPECT_FLOAT_EQ(out[3], 1.0f);
+
+  float snowy[4];
+  moho::lighting::GroundBounceLight(ground, true, 1.0f, 0.75f, 1.0f, snowy);
+  EXPECT_GT(snowy[1], out[1] * 4.0f); // snow sends back far more
+  EXPECT_GE(snowy[2], snowy[0]);      // a little blue, not yellow like the ground
+  EXPECT_LE(snowy[2], 1.2f);
+
+  float off[4];
+  moho::lighting::GroundBounceLight(ground, true, 0.0f, 0.75f, 0.0f, off);
+  EXPECT_FLOAT_EQ(off[3], 0.0f); // the shader keeps the cube's floor
+  moho::lighting::GroundBounceLight(ground, false, 0.0f, 0.75f, 1.0f, off);
+  EXPECT_FLOAT_EQ(off[3], 0.0f);
+
+  float half[4];
+  moho::lighting::GroundBounceLight(ground, true, 0.0f, 0.75f, 0.5f, half);
+  EXPECT_FLOAT_EQ(half[3], 0.5f);
+  EXPECT_NEAR(half[1], out[1], 1e-5f);
 }

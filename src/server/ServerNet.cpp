@@ -299,7 +299,8 @@ namespace scfa::server
     if (
       !message.empty() &&
       (message[0] == static_cast<std::uint8_t>(remote::net::ESeatMessage::GameInfo) ||
-       message[0] == static_cast<std::uint8_t>(remote::net::ESeatMessage::LaunchInfo))
+       message[0] == static_cast<std::uint8_t>(remote::net::ESeatMessage::LaunchInfo) ||
+       message[0] == static_cast<std::uint8_t>(remote::net::ESeatMessage::ContentNames))
     ) {
       mStartMessages[uid].push_back(message);
     }
@@ -1586,6 +1587,7 @@ namespace scfa::server
     case remote::net::ESeatMessage::View:
     case remote::net::ESeatMessage::GameInfo:
     case remote::net::ESeatMessage::LaunchInfo:
+    case remote::net::ESeatMessage::ContentNames:
     case remote::net::ESeatMessage::LuaSync:
     case remote::net::ESeatMessage::SessionTables:
     case remote::net::ESeatMessage::CommandAnswer:

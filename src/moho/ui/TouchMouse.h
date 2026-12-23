@@ -6,6 +6,8 @@
 // layer (TouchLayer.cpp) gives as a mouse's, in the picture's pixels, as tasks on the main thread in the order it was
 // given (src/platform/sdl/TouchSdl.h). Any thread.
 
+#include "platform/touch/Numbers.h"
+
 namespace moho::touch::mouse
 {
   void MouseMove(int x, int y);
@@ -13,6 +15,9 @@ namespace moho::touch::mouse
   void MouseButton(int button, bool down, int x, int y);
   /// A finger's button (host::TouchButton): where a building's ghost waits, its press does not place the building.
   void TouchButton(int button, bool down, int x, int y);
+  /// A finger rested: the right button goes down until TouchButton lets it go, unless the finger reads a control's tip
+  /// (HeldTip::RestPresses).
+  void RestPress(int x, int y);
   /// `delta` in WHEEL_DELTA units of 120 per notch, positive away from the user; less than 32768 at a time.
   void MouseWheel(int delta, int x, int y);
   /// Whether a building's ghost waits to be placed: fingers then move it (TouchInput). On the main thread.
@@ -31,6 +36,18 @@ namespace moho::touch::mouse
   void RightClickNear(int x, int y, int reach, int smallSide);
   /// No finger is on the glass: the pointer leaves what it is over, unless a finger came since.
   void PointerLeave();
+  /// The same, a while after the last finger lifted (TouchInput::kLeaveMilliseconds): a hover tip the finger held on
+  /// the screen keeps the pointer until the next finger comes or the tip goes (src/platform/touch/HeldTip.h). `lift`
+  /// is when the finger lifted, by the clock TipShown gets: the finger's own time, as a page that loads can bring the
+  /// main thread to the lift and to this much later.
+  void PointerLeaveAfterLift(platform::touch::Millis lift);
   /// A finger came down, ahead of what it sends (PointerLeave).
   void PointerStay();
+  /// FAF's UI says whether a hover tip shows, and whether its control's right click does something of its own
+  /// (Touch_TipShown), at `time`. None shows once the UI went, whatever it said (CUIManager::SetNewLuaState). On the
+  /// main thread.
+  void TipShown(bool shown, bool rightClicks, platform::touch::Millis time);
+  /// Whether a finger that rested on a control only read its tip, and clicks nothing (HeldTip::ReadsTip). On the main
+  /// thread.
+  [[nodiscard]] bool RestReadsTip();
 } // namespace moho::touch::mouse

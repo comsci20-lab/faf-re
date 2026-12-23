@@ -1064,7 +1064,7 @@ when the answer changes: the patch is on while Soft Particles is on, or Large Pa
 the size of the window's head stands in; after that the viewports of the last 600 passes decide (a smaller second view does not
 drop the patch, a resize or fullscreen change to a big viewport takes it, a render scale under 100 % counts the scaled size). So
 at 1600x900 and 2560x1440 with Soft Particles off the effect is upstream's text, upstream's shaders and upstream's cost; the
-default (Soft Particles Low) keeps the patch, which is the feature.
+default (Soft Particles Low) keeps the patch, which is the feature. `ren_ParticleDiscard` (skip texels too faint to show) keeps this rule at its default (-1): it only rides along with a patch the other two want. Set above 0 it patches the effect by itself, which then costs less than upstream's (a 40-unit battle at 1080p on a GTX 1060, Soft Particles off: 3.9 -> 2.9 ms).
 
 80 against 80 firing units (`soak` scene, the `wide` step), every particle option off, Direct3D 12, three runs each, medians
 (`p2_partest`: `perfbase` = upstream, before = the audit's build, after = this build, after with `/noparticlelowres` = the

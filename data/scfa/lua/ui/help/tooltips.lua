@@ -70,6 +70,8 @@ do
     Tooltips.options_scfa_ui_remaster = OwnHelp('scfa_ui_remaster', "Remastered UI look")
     Tooltips.options_scfa_target_priority = OwnHelp('scfa_target_priority', "Target priority panel")
     Tooltips.options_scfa_launcher_menus = OwnHelp('scfa_launcher_menus', "Launcher-style menus")
+    -- FAF's text names three choices; the options hook offers two (MSDF fonts, Original) and the remastered look's rule.
+    Tooltips.options_interface_text = OwnHelp('interface_text', "<LOC OPTIONS_INTERFACE_TEXT_TITLE>Interface text")
     Tooltips.options_menu_scale = {
         title = "Pre-game menu scale",
         description = "Resizes the game browser, menus and lobby. Text follows this size by default.",

@@ -5,7 +5,7 @@ $offs = @{
   pr02 = @('ren_WaterSim 0','ren_WaterQuality 0','ren_WaterGrid 0','ren_WaterDomains 0','ren_ShoreTessCoeff 1','ren_ShoreTessCell 0','ren_ShorelineCutoff 1000','ren_TerrainWaterLevels 0');
   pr03 = @('ren_DynLights 0','ren_DynLightsWaterLevels 0'); pr04 = @('ren_ShadowFilter 0','ren_AmbientOcclusion 0');
   pr05 = @('ren_Atmosphere 0','ren_BloomWide 0','ren_Fxaa 0','ren_Grade 0','ren_Sharpen 0','ren_Taa 0','ren_RenderScale 1','ren_TextureAnisotropy 8');
-  pr06 = @('ren_SoftParticles 0','ren_ParticleLowRes 0','ren_MaxFps 0','ren_FpsLimit 0');
+  pr06 = @('ren_SoftParticles 0','ren_ParticleLowRes 0','ren_ParticleDiscard 0','ren_MaxFps 0','ren_FpsLimit 0');
   pr07 = @('ren_WaterSSR 0','ren_WaterCaustics 0','ren_WaterAbsorb 0','ren_WaterSheen 0','ren_WaterUnitShadows 0');
   pr09 = @('ren_River 0','ren_Waterfalls 0','ren_WaterBanks 0')
 }

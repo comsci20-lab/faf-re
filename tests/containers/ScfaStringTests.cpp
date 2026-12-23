@@ -13,6 +13,10 @@
 
 #include "scfa/core/containers/String.h"
 
+#if SCFA_PLATFORM_WINDOWS
+#include <Windows.h>
+#endif
+
 namespace
 {
   // "a", "é" (2 bytes), "€" (3 bytes), U+1F600 (4 bytes).
@@ -218,6 +222,25 @@ TEST(
   EXPECT_TRUE(scfa::STR_WideToUtf8(nullptr).empty());
   EXPECT_TRUE(scfa::STR_Utf8ToWide(nullptr).empty());
 }
+
+#if SCFA_PLATFORM_WINDOWS
+// Added in our engine implementation (issue #833): a path's text is UTF-8; text that isn't is read in the code page.
+TEST(
+  ScfaString,
+  PathTextReadsUtf8ElseTheCodePage
+)
+{
+  EXPECT_EQ(scfa::STR_PathTextToWide("C:/J\xC3\xBCrgen/\xD1\x8F"), std::wstring(L"C:/J\x00FCrgen/\x044F"));
+  EXPECT_EQ(scfa::STR_PathTextToWide("C:/plain"), std::wstring(L"C:/plain"));
+  EXPECT_TRUE(scfa::STR_PathTextToWide("").empty());
+  EXPECT_TRUE(scfa::STR_PathTextToWide(nullptr).empty());
+  const char* const codePageText = "C:/J\xFCrgen"; // not UTF-8: "ü" as code page 1252 writes it
+  wchar_t expected[32] = {};
+  const int count = ::MultiByteToWideChar(CP_ACP, 0, codePageText, -1, expected, 32);
+  ASSERT_GT(count, 0);
+  EXPECT_EQ(scfa::STR_PathTextToWide(codePageText), std::wstring(expected));
+}
+#endif
 
 TEST(
   ScfaString,

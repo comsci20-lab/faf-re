@@ -3,6 +3,7 @@
 #pragma once
 
 #include "INetTCPServer.h"
+#include "platform/Net.h"
 
 namespace moho
 {

@@ -57,6 +57,25 @@ namespace scfa::gal
     return pixels > kAutomaticRenderPixels ? std::sqrt(kAutomaticRenderPixels / pixels) : 1.0f;
   }
 
+  /**
+   * Whether ren_RenderScaleFast's one pass may stand in for the upscale, its sharpening, FXAA and Post: switched on,
+   * the automatic scale (`requested` 0), no TAA, FXAA or no post-process anti-aliasing (not SMAA), no grading,
+   * Sharpening Low (0.25) or off, and not the diagnostic sharpness (< 0).
+   */
+  [[nodiscard]] inline bool CanUseFastScale(
+    bool enabled,
+    float requested,
+    int taa,
+    int aa,
+    int grade,
+    float sharpen,
+    float scaleSharpness
+  ) noexcept
+  {
+    return enabled && requested == 0.0f && taa == 0 && (aa == 0 || aa == 1) && grade == 0 && sharpen >= 0.0f &&
+      sharpen <= 0.25f && scaleSharpness >= 0.0f;
+  }
+
   /** Size of the scaled target for a window extent: rounded up, at least 1. */
   [[nodiscard]] inline std::uint32_t RenderScaleExtent(
     const std::uint32_t extent,
@@ -110,7 +129,7 @@ namespace scfa::gal
   {
     float source[4]; ///< texels of the scaled target: x, y, width, height of the region that is upscaled
     float dest[4];   ///< pixels of the back buffer: x, y, width, height of the region it fills
-    float params[4]; ///< sharpness 0..1, 0, 0, 0
+    float params[4]; ///< sharpness 0..1, then for FastScalePS 1 / the scaled target's width and height, 0
   };
   static_assert(sizeof(RenderScaleConstants) == 48, "three float4");
 
@@ -145,7 +164,7 @@ cbuffer ScaleConstants : register(b0)
 {
     float4 uSource; // texels of the scaled target: x, y, width, height
     float4 uDest;   // back buffer pixels: x, y, width, height
-    float4 uParams; // sharpness, -, -, -
+    float4 uParams; // sharpness; for FastScalePS also 1 / the scaled target's width and height
 };
 #ifndef SCALE_TEXTURE_REG
 #define SCALE_TEXTURE_REG t4
@@ -275,6 +294,23 @@ float4 SharpenPS(ScaleVertex v) : SV_Target0
     float lobe = max(-0.1875, min(max(lobes.r, max(lobes.g, lobes.b)), 0.0)) * uParams.x;
     float3 result = (lobe * (cn + cs + cw + ce) + cc) / (4.0 * lobe + 1.0);
     return float4(saturate(result), 1.0);
+}
+)hlsl";
+
+  // ren_RenderScaleFast's pass, after kRenderScaleSource: one bilinear sample of the scaled world, clamped to this
+  // view's texels. With sharpening the phase between texel centres is eased, which steepens edges without ringing.
+  inline constexpr char kFastScaleSource[] = R"hlsl(
+SamplerState FastSampler : register(s0);
+float4 FastScalePS(ScaleVertex v) : SV_Target0
+{
+    float2 pos = floor(v.position.xy) + 0.5 - uDest.xy;
+    float2 texel = pos * (uSource.zw / uDest.zw) + uSource.xy - 0.5;
+    float2 phase = frac(texel);
+    float2 eased = phase * phase * (3.0 - 2.0 * phase);
+    texel += (eased - phase) * saturate(2.0 * uParams.x);
+    float2 bounded = clamp(texel, uSource.xy, uSource.xy + uSource.zw - 1.0);
+    float2 uv = (bounded + 0.5) * uParams.yz;
+    return float4(scfa_scene.SampleLevel(FastSampler, uv, 0).rgb, 1.0);
 }
 )hlsl";
 

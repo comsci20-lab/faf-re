@@ -482,6 +482,25 @@ namespace platform::window::sdl
     platform::posix::SetKeyDown(virtualKey, down);
   }
 
+  void NameNextSave(
+    const char* const utf8Name
+  )
+  {
+#if SCFA_PLATFORM_ANDROID // SDL's save dialog is the app's to name (GameActivity.nameNextSave)
+    (void)CallActivity(
+      "nameNextSave",
+      "(Ljava/lang/String;)V",
+      [utf8Name](JNIEnv* const env, const jobject activity, const jmethodID method) {
+      const jstring name = env->NewStringUTF(utf8Name);
+      env->CallVoidMethod(activity, method, name);
+      env->DeleteLocalRef(name);
+    }
+    );
+#else
+    (void)utf8Name; // SDL gives the dialog its name (PickFile)
+#endif
+  }
+
   void Buzz()
   {
 #if SCFA_PLATFORM_ANDROID // a phone's vibration is the app's (GameActivity.buzz)

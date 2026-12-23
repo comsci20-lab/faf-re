@@ -471,7 +471,8 @@ if(SCFA_SERVER_MODE)
     server/RecoveryFeed.cpp
     headless/SessionLoad.cpp
     headless/ReplayLuaState.cpp
-    headless/StateDigest.cpp)
+    headless/StateDigest.cpp
+    update/Utf8Path.cpp)
   target_link_libraries(server PRIVATE scfa_sim scfa_netchannel scfa_monocypher psapi)
   # The engine's data (scfa.nx2) as the game carries it: the simulation's own hooks are in it, and a release ships the
   # server without a `scfa` folder.

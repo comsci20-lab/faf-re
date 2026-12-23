@@ -2413,6 +2413,13 @@ namespace moho
     return position;
   }
 
+  UserTarget CommandTarget(
+    const UserCommandIssueHelper& helper
+  )
+  {
+    return ResolveCommandIssueTarget(helper);
+  }
+
   /**
    * Finds-or-creates the `{fromNode, toNode}` edge in `graph.mMapC` (`EdgeMap::operator[]`), and on first touch wires
    * its `mFromNode`/`mToNode`, appends it into both endpoints' dword lanes (`fromNode.mLaneB`, `toNode.mLaneA`).

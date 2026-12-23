@@ -5,6 +5,9 @@
 // extracted from effects.nx2) it patches both, and the patches that run after it in the effect chain (shadow filter,
 // dynamic lights) still find their anchors in its text.
 
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
@@ -13,6 +16,9 @@
 #include <gtest/gtest.h>
 
 #include "platform/EnvNames.h"
+#include "moho/render/HdrShader.h"
+#include "moho/render/WideBloomShader.h"
+#include "moho/render/WeatherShader.h"
 #include "moho/render/WeatherSnow.h"
 #include "moho/render/lighting/ModernLightingPatch.h"
 #include "moho/render/lights/LightEffectPatch.h"
@@ -98,6 +104,10 @@ TEST(
   EXPECT_EQ(Count(text, "float3 PBR(\n    NORMALMAPPED_VERTEX vertex,"), 1u);
   EXPECT_EQ(Count(text, "float3 ScfaClassicPBR(\n    NORMALMAPPED_VERTEX vertex,"), 1u);
   EXPECT_EQ(Count(text, "return ScfaModernMeshPBR("), 1u);
+  // what faces down takes the ground's light (ren_ModernGroundBounce) in place of the cube's floor
+  EXPECT_EQ(Count(text, "float4 scfaGroundLight = float4(0, 0, 0, 0);"), 1u);
+  EXPECT_EQ(Count(text, "scfaGroundLight.rgb, below * scfaGroundLight.w);"), 1u);
+  EXPECT_EQ(Count(text, "scfaGroundLight.rgb, mirrorBelow);"), 1u);
   EXPECT_EQ(Braces(text), Braces(original));
   // the new PBR() comes after the old one and before its first caller (PBR_UEF)
   EXPECT_LT(text.find("float3 ScfaClassicPBR("), text.find("float3 PBR("));
@@ -204,5 +214,280 @@ TEST(
         "mTexSS",
         "mShadow"}) {
     EXPECT_NE(source.find(need), std::string_view::npos) << need;
+  }
+}
+
+// Automatic exposure: the meter writes one exposure the tone map reads, eased from the last frame's within its
+// limits, and the interface drawn in the world keeps the exposure without it.
+TEST(
+  HdrAutoExposure,
+  MetersOnceAndLeavesTheInterfaceAlone
+)
+{
+  const std::string_view hdr(moho::kHdrShaderSource);
+  for (const std::string_view need :
+       {"void ExposureCS(",
+        "RWStructuredBuffer<float4> ExposureState : register(u0)",
+        "StructuredBuffer<float4> Exposure : register(t0)",
+        "clamp(Auto.x / max(average, 1.0e-4), Auto.y, Auto.z)",
+        "lerp(last.x, target, target > last.x ? Auto.w : Mask.w)",
+        "light *= Mask.y > 0.5 ? Exposure[0].x : 1.0;",
+        "lerp(mapped, saturate(plain),"}) {
+    EXPECT_NE(hdr.find(need), std::string_view::npos) << need;
+  }
+  EXPECT_EQ(hdr.find("lerp(mapped, saturate(light),"), std::string_view::npos);
+}
+
+// The bloom spreads light above white before the exposure and the curve, from the float frame, not the display value.
+TEST(
+  HdrBloom,
+  SpreadsLightBeforeTheCurve
+)
+{
+  const std::string_view hdr(moho::kHdrShaderSource);
+  EXPECT_NE(
+    hdr.find("light += Bloom.SampleLevel(Linear, position.xy * Auto.yz, 0).rgb * (Auto.x * Params.x);"),
+    std::string_view::npos
+  );
+  // Bloom goes into the light before the curve, but the interface blends towards the picture without it.
+  EXPECT_LT(hdr.find("light += Bloom.SampleLevel("), hdr.find("mapped = AcesFit(light * 1.1)"));
+  EXPECT_NE(hdr.find("const float3 plain = pow(display, 2.2) * Params.x;"), std::string_view::npos);
+  EXPECT_NE(hdr.find("mapped = lerp(mapped, saturate(plain), Second.Load("), std::string_view::npos);
+  EXPECT_EQ(hdr.find("plain +="), std::string_view::npos);
+  const std::string_view wide(moho::kWideBloomShaderSource);
+  EXPECT_NE(wide.find("float4 DownHdrPS("), std::string_view::npos);
+  EXPECT_NE(wide.find("pow(max(Glow.SampleLevel(Linear, at, 0).rgb, 0.0), 2.2)"), std::string_view::npos);
+}
+
+// The snow undoes the HDR pass's two curves: both shaders carry the same constants, and each curve given the snow's
+// inverse of a value gives that value back.
+TEST(
+  WeatherSnowFits,
+  UndoesTheHdrCurves
+)
+{
+  const std::string_view hdr(moho::kHdrShaderSource);
+  EXPECT_NE(hdr.find("(x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14)"), std::string_view::npos);
+  EXPECT_NE(hdr.find("AcesFit(light * 1.1)"), std::string_view::npos);
+  EXPECT_NE(hdr.find("min(x, knee) + span * (1.0 - exp(-over / span))"), std::string_view::npos);
+  const std::string_view snow(moho::kWeatherSnowSource);
+  for (const std::string_view inverse :
+       {"2.51 - 2.43 * t", "0.03 - 0.59 * t", "0.56 * a * t", "/ (2.0 * a) / 1.1", "- span * log(1.0 - over / span)"}) {
+    EXPECT_NE(snow.find(inverse), std::string_view::npos) << inverse;
+  }
+  const auto aces = [](const double x) {
+    return x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14);
+  };
+  const auto acesInverse = [](const double t) {
+    const double a = 2.51 - 2.43 * t;
+    const double b = 0.03 - 0.59 * t;
+    return (-b + std::sqrt(b * b + 0.56 * a * t)) / (2.0 * a) / 1.1;
+  };
+  const double knee = 0.6;
+  const double span = 1.0 - knee;
+  const auto rollOff = [&](const double x) {
+    return std::min(x, knee) + span * (1.0 - std::exp(-std::max(x - knee, 0.0) / span));
+  };
+  const auto rollOffInverse = [&](const double t) {
+    return std::min(t, knee) - span * std::log(1.0 - std::max(t - knee, 0.0) / span);
+  };
+  for (double t = 0.05; t < 0.97; t += 0.05) {
+    EXPECT_NEAR(aces(acesInverse(t) * 1.1), t, 1.0e-6) << t;
+    EXPECT_NEAR(rollOff(rollOffInverse(t)), t, 1.0e-6) << t;
+  }
+}
+
+// Added in our engine implementation: the snow on units writes its colour through the same curve function as the
+// ground's snow, with the curve the surface pass is given, so a snowed roof matches the snowed ground beside it.
+TEST(
+  WeatherSnowFits,
+  UnitSnowSharesTheGroundsCurve
+)
+{
+  const std::string_view ground(moho::kWeatherSnowSource);
+  const std::string_view surface(moho::kWeatherShaderSource);
+  for (const std::string_view source : {ground, surface}) {
+    EXPECT_NE(source.find("float3 WeatherSnowDisplay(float3 c, float packedCurve)"), std::string_view::npos);
+  }
+  EXPECT_NE(ground.find("WeatherSnowDisplay(c, WeatherSnowParams.w)"), std::string_view::npos);
+  EXPECT_NE(surface.find("WeatherSnowDisplay(float3(0.9, 0.92, 0.95) * relative, Box.z)"), std::string_view::npos);
+}
+
+// The snow's tint is widened by what the curve's slope narrows it by, at most 1.5 times: not at all below the
+// roll-off's knee, and the film curve's slope is its true derivative.
+TEST(
+  WeatherSnowFits,
+  TintFollowsTheCurvesSlope
+)
+{
+  const std::string_view snow(moho::kWeatherSnowSource);
+  for (const std::string_view line :
+       {"slope = 1.0 - over / span;",
+        "slope = 1.1 * ((5.02 * y + 0.03) * d - n * (4.86 * y + 0.59)) / (d * d);",
+        "float gain = clamp(brightness / max(linearBrightness * slope, 1.0e-4), 1.0, 1.5);",
+        "float3 tinted = max(brightness + (target - brightness) * gain, 0.0);"}) {
+    EXPECT_NE(snow.find(line), std::string_view::npos) << line;
+  }
+  const auto film = [](const double light) {
+    const double y = 1.1 * light;
+    return y * (2.51 * y + 0.03) / (y * (2.43 * y + 0.59) + 0.14);
+  };
+  const auto filmSlope = [](const double light) {
+    const double y = 1.1 * light;
+    const double n = y * (2.51 * y + 0.03);
+    const double d = y * (2.43 * y + 0.59) + 0.14;
+    return 1.1 * ((5.02 * y + 0.03) * d - n * (4.86 * y + 0.59)) / (d * d);
+  };
+  for (double light = 0.05; light < 3.0; light += 0.05) {
+    const double h = 1.0e-5;
+    EXPECT_NEAR(filmSlope(light), (film(light + h) - film(light - h)) / (2.0 * h), 1.0e-6) << light;
+  }
+  const double knee = 0.6;
+  const double span = 1.0 - knee;
+  const auto rollOffGain = [&](const double brightness) {
+    const double over = std::max(std::min(brightness, knee + span * 0.98) - knee, 0.0);
+    const double linear = std::min(brightness, knee) - span * std::log(1.0 - over / span);
+    return std::clamp(brightness / std::max(linear * (1.0 - over / span), 1.0e-4), 1.0, 1.5);
+  };
+  for (double brightness = 0.01; brightness <= knee; brightness += 0.01) {
+    EXPECT_DOUBLE_EQ(rollOffGain(brightness), 1.0) << brightness;
+  }
+  for (double brightness = knee; brightness < 1.0; brightness += 0.01) {
+    EXPECT_GE(rollOffGain(brightness), 1.0) << brightness;
+    EXPECT_LE(rollOffGain(brightness), 1.5) << brightness;
+  }
+}
+
+// Snow on units takes the sun's shadow from meshes nearer the sun and is lit with the ground snow pass's formula (the
+// map's light and shadow fill), so a shaded roof matches shaded ground snow; the open-sun reference takes the fill too.
+TEST(
+  WeatherSnowFits,
+  UnitSnowTakesTheSunsShadow
+)
+{
+  const std::string_view surface(moho::kWeatherShaderSource);
+  for (const std::string_view line :
+       {"Texture2D<float4> ShadowMap : register(t4);",
+        "float MeshSunSeen(float3 world, float3 n)",
+        "(caster.g > 0.5 || caster.r + bias >= z)",
+        "const float sunSeen = lerp(MeshSunSeen(p, n), 1.0, ground * (1.0 - foliageHere));",
+        "float3 light = MapSun.rgb * lit * sunSeen + sky;",
+        "light = MapSun.w * light + ShadowParams.yzw * (1.0 - light);",
+        "openSun = MapSun.w * openSun + ShadowParams.yzw * (1.0 - openSun);"}) {
+    EXPECT_NE(surface.find(line), std::string_view::npos) << line;
+  }
+  const std::string_view ground(moho::kWeatherSnowSource);
+  for (const std::string_view line :
+       {"float3 light = SunColor * lit * shadow + SunAmbience * float3(0.86, 0.93, 1.07);",
+        "light = LightingMultiplier * light + ShadowFillColor * (1 - light);",
+        "openSun = LightingMultiplier * openSun + ShadowFillColor * (1 - openSun);"}) {
+    EXPECT_NE(ground.find(line), std::string_view::npos) << line;
+  }
+}
+
+// Lit snow written through the snow colour's curve inverse comes back from the HDR pass's per-channel curve within 6
+// of 255 on every channel, for knees 0.2 to 0.9, the film curve and exposures 0.5 to 2.
+TEST(
+  WeatherSnowFits,
+  LitSnowComesBackThroughTheCurve
+)
+{
+  using Rgb = std::array<double, 3>;
+  const auto display = [](const Rgb& c, const int curve, const double exposure, const double knee) {
+    Rgb target{};
+    for (int i = 0; i < 3; ++i) {
+      target[i] = std::pow(std::clamp(c[i], 0.0, 1.0), 2.2);
+    }
+    const double brightness = std::max(target[0] * 0.3 + target[1] * 0.59 + target[2] * 0.11, 1.0e-4);
+    double linear = brightness;
+    double slope = 1.0;
+    if (curve == 2) {
+      const double span = 1.0 - knee;
+      const double over = std::max(std::min(brightness, knee + span * 0.98) - knee, 0.0);
+      linear = std::min(brightness, knee) - span * std::log(1.0 - over / span);
+      slope = 1.0 - over / span;
+    } else {
+      const double t = std::min(brightness, 0.98);
+      const double a = 2.51 - 2.43 * t;
+      const double b = 0.03 - 0.59 * t;
+      linear = (-b + std::sqrt(b * b + 0.56 * a * t)) / (2.0 * a) / 1.1;
+      const double y = 1.1 * linear;
+      const double n = y * (2.51 * y + 0.03);
+      const double d = y * (2.43 * y + 0.59) + 0.14;
+      slope = 1.1 * ((5.02 * y + 0.03) * d - n * (4.86 * y + 0.59)) / (d * d);
+    }
+    const double gain = std::clamp(brightness / std::max(linear * slope, 1.0e-4), 1.0, 1.5);
+    Rgb out{};
+    for (int i = 0; i < 3; ++i) {
+      const double tinted = std::max(brightness + (target[i] - brightness) * gain, 0.0);
+      out[i] = std::pow(std::max(tinted * (linear / brightness) / exposure, 0.0), 1.0 / 2.2);
+    }
+    return out;
+  };
+  const auto hdrPass = [](const double written, const int curve, const double exposure, const double knee) {
+    const double light = std::pow(std::max(written, 0.0), 2.2) * exposure;
+    double mapped = 0.0;
+    if (curve == 2) {
+      const double span = std::max(1.0 - knee, 1.0e-3);
+      mapped = std::min(light, knee) + span * (1.0 - std::exp(-std::max(light - knee, 0.0) / span));
+    } else {
+      const double y = light * 1.1;
+      mapped = y * (2.51 * y + 0.03) / (y * (2.43 * y + 0.59) + 0.14);
+    }
+    return std::pow(std::clamp(mapped, 0.0, 1.0), 1.0 / 2.2);
+  };
+  const std::array<std::pair<int, double>, 4> curves{{{2, 0.2}, {2, 0.6}, {2, 0.9}, {1, 0.6}}};
+  for (const auto& [curve, knee] : curves) {
+    for (const double exposure : {0.5, 1.0, 2.0}) {
+      for (const double light : {0.6, 0.8, 1.0}) {
+        const Rgb c{0.9 * light, 0.92 * light, 0.95 * light};
+        const Rgb written = display(c, curve, exposure, knee);
+        for (int i = 0; i < 3; ++i) {
+          EXPECT_NEAR(hdrPass(written[i], curve, exposure, knee) * 255.0, c[i] * 255.0, 6.0)
+            << "curve " << curve << " knee " << knee << " exposure " << exposure << " light " << light << " channel "
+            << i;
+        }
+      }
+    }
+  }
+}
+
+// The snow's tessellated twin reads every name on its list, and the list holds every outside name the twin reads, so
+// a terrain.fx or terrain_tess.fx without one keeps the flat snow pass instead of failing the whole build.
+TEST(
+  WeatherSnowTessFits,
+  ListsNamesTheTwinUses
+)
+{
+  const std::string_view source(moho::kWeatherSnowTessSource);
+  for (std::string_view need : moho::kWeatherSnowTessNeeds) {
+    if (need.starts_with("struct ")) {
+      need.remove_prefix(7);
+    }
+    const std::size_t space = need.find(' ');
+    if (space != std::string_view::npos) {
+      need = need.substr(space + 1);
+    }
+    if (need.ends_with("(")) {
+      need.remove_suffix(1);
+    }
+    EXPECT_NE(source.find(need), std::string_view::npos) << need;
+  }
+  for (const std::string_view used :
+       {"TerrainTessVS",
+        "TerrainTessFactors",
+        "TerrainTessSurface",
+        "TerrainTessWorld",
+        "TerrainTessFade",
+        "calculateHomogenousCoordinate",
+        "ShadowMatrix",
+        "VS_OUTPUT",
+        "Stratum0AlbedoTile",
+        "Stratum3NormalTile"}) {
+    bool listed = false;
+    for (const std::string_view need : moho::kWeatherSnowTessNeeds) {
+      listed = listed || need.find(used) != std::string_view::npos;
+    }
+    EXPECT_TRUE(listed) << used;
   }
 }

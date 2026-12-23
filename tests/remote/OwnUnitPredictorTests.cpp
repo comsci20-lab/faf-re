@@ -12,6 +12,7 @@
 #include <functional>
 #include <iterator>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -356,6 +357,120 @@ TEST(
   SSynthTransform cur;
   EXPECT_FALSE(predictor.Display(kTank, last, cur));
   EXPECT_FALSE(predictor.Display(0x00100099u, last, cur)); // not known at all
+  EXPECT_FALSE(predictor.LeadAt(kTank, 6, cur));
+}
+
+namespace
+{
+  /** How far the effects' place for each view's beat lands from the unit drawn when that beat is shown. */
+  struct SEffectGaps
+  {
+    float leadMean = 0.0f; // asking `LeadAt` when the view arrives, as the effects do
+    float leadMost = 0.0f;
+    float dataMean = 0.0f; // the view's own place, as the effects read it before
+    float dataMost = 0.0f;
+  };
+
+  /**
+   * The client from wall beat 3 to `end`: when a view arrives its effects ask `LeadAt` for the beat it will be shown
+   * at (its beat plus the lead shown), as `CNetworkSimDriver::EffectLead` does; `depth` ticks later the display draws
+   * that beat. Gaps are taken from `from` on.
+   */
+  [[nodiscard]] SEffectGaps EffectGaps(
+    SRig& rig,
+    const std::int32_t from,
+    const std::int32_t end
+  )
+  {
+    std::vector<std::pair<std::int32_t, SSynthTransform>> asked; // view beat, where its effects went
+    SEffectGaps gaps;
+    std::int32_t measured = 0;
+    for (std::int32_t now = 3; now < end; ++now) {
+      const std::int32_t newest = now - rig.latency;
+      while (rig.fed < newest) {
+        ++rig.fed;
+        rig.predictor.OnServerTransform(rig.fed, kTank, rig.place(rig.fed), rig.motion);
+        rig.predictor.EndServerBeat(rig.fed);
+        SSynthTransform ahead;
+        if (rig.predictor.LeadAt(kTank, rig.fed + rig.predictor.ShownLead(), ahead)) {
+          asked.emplace_back(rig.fed, ahead);
+        }
+      }
+      rig.Tick(now);
+      const std::int32_t shownBeat = newest - rig.depth;
+      for (const auto& [beat, at] : asked) {
+        if (beat != shownBeat || now < from) {
+          continue;
+        }
+        const float lead = Gap(at, rig.shown.back());
+        const float data = Gap(rig.place(beat), rig.shown.back());
+        gaps.leadMean += lead;
+        gaps.dataMean += data;
+        gaps.leadMost = std::max(gaps.leadMost, lead);
+        gaps.dataMost = std::max(gaps.dataMost, data);
+        ++measured;
+      }
+    }
+    if (measured > 0) {
+      gaps.leadMean /= static_cast<float>(measured);
+      gaps.dataMean /= static_cast<float>(measured);
+    }
+    return gaps;
+  }
+
+  /** The server moves the unit along +x from beat 0 and turns it to +z at beat `turn` (a re-order the data shows). */
+  [[nodiscard]] std::function<SSynthTransform(std::int32_t)> MovesThenTurns(
+    const std::int32_t turn
+  )
+  {
+    return [=](const std::int32_t beat) {
+      const float step = kSpeed * 0.1f;
+      const float x = step * static_cast<float>(std::min(std::max(beat, 0), turn));
+      const float z = step * static_cast<float>(std::max(0, beat - turn));
+      SSynthTransform t = At(x, z);
+      const float yaw = beat > turn ? 0.0f : 3.14159265f * 0.5f;
+      t.qw = std::cos(yaw * 0.5f);
+      t.qy = std::sin(yaw * 0.5f);
+      return t;
+    };
+  }
+} // namespace
+
+// The effects that follow an own unit ask, when a view arrives, where the screen will draw the unit when that view's
+// beat is shown: on a steady move that is the place drawn then, where the view's own place stands the lead behind.
+TEST(
+  OwnUnitPredictor,
+  WhereAViewsBeatWillBeDrawnIsWhereTheDisplayDrawsIt
+)
+{
+  SRig rig;
+  rig.place = MovesFrom(0);
+  SSynthTransform ahead;
+  EXPECT_FALSE(rig.predictor.LeadAt(kTank, 5, ahead)); // nothing drawn yet
+  const SEffectGaps gaps = EffectGaps(rig, 20, 40);
+  EXPECT_EQ(rig.predictor.ShownLead(), rig.lead);
+  EXPECT_LT(gaps.leadMost, 1e-3f);
+  // The view's place stands the lead's distance behind: before, the effects trailed the unit by that much.
+  EXPECT_NEAR(gaps.dataMean, kSpeed * 0.1f * static_cast<float>(rig.lead), 1e-3f);
+  EXPECT_FALSE(rig.predictor.LeadAt(0x00100099u, 25, ahead)); // not known at all
+}
+
+// When the unit turns, the place asked for when a view arrived misses what is drawn later by the correction the
+// newer views bring, far less than the view's own place misses it.
+TEST(
+  OwnUnitPredictor,
+  AViewsEffectsStayCloseToTheUnitDrawnThroughATurn
+)
+{
+  SRig rig;
+  rig.place = MovesThenTurns(30);
+  const SEffectGaps gaps = EffectGaps(rig, 20, 60);
+  RecordProperty("leadMean", std::to_string(gaps.leadMean));
+  RecordProperty("leadMost", std::to_string(gaps.leadMost));
+  RecordProperty("dataMean", std::to_string(gaps.dataMean));
+  RecordProperty("dataMost", std::to_string(gaps.dataMost));
+  EXPECT_LT(gaps.leadMean, 0.25f * gaps.dataMean) << "lead " << gaps.leadMean << ", data " << gaps.dataMean;
+  EXPECT_LT(gaps.leadMost, gaps.dataMost) << "lead " << gaps.leadMost << ", data " << gaps.dataMost;
 }
 
 TEST(
@@ -1351,4 +1466,181 @@ TEST(
   ASSERT_TRUE(predictor.RawAt(kTank, 10 + predictor.ReactionBeats() + 3, at));
   EXPECT_LT(at.px, 1.5f);
   EXPECT_GT(at.pz, 4.5f);
+}
+
+namespace
+{
+  /** Issue #795: each display tick's step on the move, its angle off the drawn facing, and how the run ended. */
+  struct STurnSlide
+  {
+    std::vector<float> slides; // degrees, ticks whose step is at least 30% of a full-speed one
+    float lastGap = 0.0f;      // the drawn place against the server's at the drawn beat, at the end
+    std::uint64_t held = 0;
+    std::uint64_t snaps = 0;
+  };
+} // namespace
+
+TEST(
+  OwnUnitPredictor,
+  AStandingUnitsSidewaysCorrectionIsDrawnAsItComes
+)
+{
+  // Issue #795: holding steps to the facing is for a unit on the move. A unit the server holds still and puts a unit to
+  // its side (a push in a crowd) eases there as before, instead of turning on the spot first.
+  for (const bool keepsFacing : {true, false}) {
+    SRig rig;
+    SPredictConfig config;
+    config.stepKeepsFacing = keepsFacing;
+    rig.predictor.SetConfig(config);
+    rig.motion.turnRateDegrees = 90.0f;
+    rig.place = [](const std::int32_t beat) {
+      return At(beat > 20 ? 1.5f : 0.0f, 0.0f); // facing +z (no rotation), put 1.5 to its side at beat 21
+    };
+    for (std::int32_t now = 3; now < 50; ++now) {
+      rig.Tick(now);
+    }
+    EXPECT_EQ(rig.predictor.Stats().slidesHeld, 0u) << keepsFacing;
+    EXPECT_LT(Gap(rig.shown.back(), At(1.5f, 0.0f)), 0.01f) << keepsFacing;
+  }
+}
+
+namespace
+{
+  /**
+   * Issue #795, the case in the issue's clip: a unit driving along +x is re-ordered twice in quick succession. The
+   * scripted server takes each order 4 beats after it goes in (the predictor assumes 2 until it has measured one),
+   * turns at 9 degrees a beat and slows to a third of its speed while it faces more than 30 degrees off its way, as the
+   * sim's units do; the prediction drives on in an arc. Each display tick's step on the move, its angle off the drawn
+   * facing.
+   */
+  [[nodiscard]] STurnSlide ReOrdered(
+    const bool stepKeepsFacing
+  )
+  {
+    struct SOrder
+    {
+      std::int32_t sentAt; // the wall beat the client sends it
+      float x;
+      float z;
+    };
+    const std::vector<SOrder> orders = {{30, 12.0f, 6.0f}, {36, 16.0f, -6.0f}};
+    constexpr std::int32_t kReaction = 4;
+    constexpr float kTurn = 9.0f * 3.14159265f / 180.0f;
+    // The server's unit, beat by beat.
+    std::vector<SSynthTransform> server;
+    {
+      float x = 0.0f;
+      float z = 0.0f;
+      float heading = 3.14159265f * 0.5f; // +x
+      float tx = 1000.0f;
+      float tz = 0.0f;
+      for (std::int32_t beat = 0; beat <= 120; ++beat) {
+        for (const SOrder& order : orders) {
+          if (beat == order.sentAt + 1 + kReaction) { // goes in the beat after it is sent
+            tx = order.x;
+            tz = order.z;
+          }
+        }
+        const float away = std::hypot(tx - x, tz - z);
+        float speed = 0.0f;
+        if (away > 0.3f) {
+          float diff = std::atan2(tx - x, tz - z) - heading;
+          diff = std::atan2(std::sin(diff), std::cos(diff));
+          heading += std::clamp(diff, -kTurn, kTurn);
+          speed = std::abs(diff) > 30.0f * 3.14159265f / 180.0f ? kSpeed * 0.1f / 3.0f : kSpeed * 0.1f;
+        }
+        x += speed * std::sin(heading);
+        z += speed * std::cos(heading);
+        SSynthTransform t = At(x, z);
+        t.qw = std::cos(heading * 0.5f);
+        t.qy = std::sin(heading * 0.5f);
+        server.push_back(t);
+      }
+    }
+    SRig rig;
+    SPredictConfig config;
+    config.stepKeepsFacing = stepKeepsFacing;
+    rig.predictor.SetConfig(config);
+    rig.motion.turnRateDegrees = 90.0f;
+    rig.place = [&server](const std::int32_t beat) {
+      return server[static_cast<std::size_t>(std::clamp(beat, 0, 120))];
+    };
+    STurnSlide out;
+    std::size_t answered = 0;
+    for (std::int32_t now = 3; now < 90; ++now) {
+      for (const SOrder& order : orders) {
+        if (now == order.sentAt) {
+          COwnUnitPredictor::SSentCommand command;
+          command.move = true;
+          command.ids = {kTank};
+          command.x = order.x;
+          command.z = order.z;
+          command.expectedBeat = now + 1;
+          rig.predictor.OnCommandSent(command);
+        }
+      }
+      // An order's answer comes with the view of the beat it went in.
+      while (answered < orders.size() && now - rig.latency >= orders[answered].sentAt + 1) {
+        rig.predictor.OnCommandAnswered(orders[answered].sentAt + 1);
+        ++answered;
+      }
+      rig.Tick(now);
+      const std::size_t n = rig.shown.size();
+      if (n < 2) {
+        continue;
+      }
+      const SSynthTransform& a = rig.shown[n - 2];
+      const SSynthTransform& b = rig.shown[n - 1];
+      const float sx = b.px - a.px;
+      const float sz = b.pz - a.pz;
+      if (std::hypot(sx, sz) < 0.3f * kSpeed * 0.1f) {
+        continue;
+      }
+      float off = std::atan2(sx, sz) - YawOf(b);
+      off = std::atan2(std::sin(off), std::cos(off));
+      out.slides.push_back(std::abs(off) * 180.0f / 3.14159265f);
+    }
+    const std::int32_t drawnBeat = 89 - rig.latency - rig.depth + rig.lead;
+    out.lastGap = Gap(rig.shown.back(), rig.place(drawnBeat));
+    out.held = rig.predictor.Stats().slidesHeld;
+    out.snaps = rig.predictor.Stats().snaps;
+    return out;
+  }
+} // namespace
+
+TEST(
+  OwnUnitPredictor,
+  AReOrderedUnitDrivesTheWayItFacesInsteadOfSliding
+)
+{
+  // Issue #795: the server takes the orders later and turns slower than the prediction, so each view turns the drawn
+  // path faster than the unit turns. The unit slid across its facing while the facing caught up; now a step that goes
+  // forward keeps within 10 degrees of the facing, and the rest is drawn as the unit turns. A correction that takes it
+  // back past its side is drawn as before, and there are no more of those.
+  const STurnSlide held = ReOrdered(true);
+  const STurnSlide before = ReOrdered(false);
+  const auto forwardMost = [](const STurnSlide& run) {
+    float most = 0.0f;
+    for (const float slide : run.slides) {
+      most = slide <= 90.0f ? std::max(most, slide) : most;
+    }
+    return most;
+  };
+  const auto backward = [](const STurnSlide& run) {
+    return std::count_if(run.slides.begin(), run.slides.end(), [](const float slide) {
+      return slide > 90.0f;
+    });
+  };
+  RecordProperty("forwardHeldMost", std::to_string(forwardMost(held)));
+  RecordProperty("forwardBeforeMost", std::to_string(forwardMost(before)));
+  RecordProperty("backwardHeld", std::to_string(backward(held)));
+  RecordProperty("backwardBefore", std::to_string(backward(before)));
+  EXPECT_LE(forwardMost(held), 10.5f);
+  EXPECT_GT(forwardMost(before), 30.0f); // the slide the hold removes
+  EXPECT_LE(backward(held), backward(before));
+  EXPECT_GT(held.held, 0u);
+  EXPECT_EQ(before.held, 0u);
+  // Both end where the server stops the unit, without a snap.
+  EXPECT_NEAR(held.lastGap, before.lastGap, 0.01f);
+  EXPECT_EQ(held.snaps, 0u);
 }

@@ -31,6 +31,9 @@ local KEYS_ACROSS = 4
 --- each side of its 48), laid over the button while it is lit.
 local SELECTED = '/textures/ui/common/game/orders/move_btn_up_sel.dds'
 local EDGE, SIDE = 7, 48
+--- The frame of Griff's own buttons: dark glass in a steel rim with cyan marks on its sides, drawn at 112 pixels a
+--- side for the screens of phones and tablets and laid at FAF's order buttons' size, SIDE.
+local KEY_FRAME = '/scfa/textures/ui/griff-key.dds'
 --- FAF's glow over an order button under the mouse (orders.lua CreateOrderGlow): it pulses up to its brightest and back
 --- at this rate a second.
 local GLOW, GLOW_RATE = 0.4, 1.2
@@ -62,9 +65,9 @@ local CROSS_ICON = '/game/orders-panel/no-parking_bmp.dds'
 local TICK_SIDE, CROSS_SIDE = 30, 38
 
 --- How the touch layer has Box and Plus (Rail's Look, two bits each): idle, held while a finger is on it, lit for the
---- next action; and its bits for a finger on the tick, the cross and the undo's button.
+--- next action; and its bits for a finger on the tick, the cross, the undo's button and the tick with Plus's +.
 local IDLE, HELD, LIT = 0, 1, 2
-local TICK_HELD, CROSS_HELD, UNDO_HELD = 16, 32, 64
+local TICK_HELD, CROSS_HELD, UNDO_HELD, TICK_PLUS_HELD = 16, 32, 64, 128
 --- The undo's button as the touch layer has it (GriffInput.h kHudUndo*): none, offered, waiting for its undo.
 local UNDO_NONE, UNDO_WAITING = 0, 2
 
@@ -124,12 +127,13 @@ function GroupsShown()
     return groupsShown
 end
 
---- A button of FAF's orders panel without an order of its own: the empty slot's frame, the glow FAF lays over an order
---- button under the mouse, and a selected order's edge while lit (cut from its art: the four sides of FAF's
---- _btn_up_sel, its middle left for the icon). Under a finger it takes the press for itself, so that nothing reaches
---- the map beneath.
+--- A button as FAF's orders panel makes one without an order of its own, in Griff's key frame (KEY_FRAME): the glow FAF
+--- lays over an order button under the mouse, and a selected order's edge while lit (cut from its art: the four sides of
+--- FAF's _btn_up_sel, its middle left for the icon). Under a finger it takes the press for itself, so that nothing
+--- reaches the map beneath.
 local function OrderButton(parent, name)
-    local button = Bitmap(parent, UIUtil.SkinnableFile('/game/orders/basic-empty_bmp.dds'))
+    local button = Bitmap(parent, KEY_FRAME)
+    LayoutHelpers.SetDimensions(button, SIDE, SIDE)
     button.name = name
     button.glow = Bitmap(button, UIUtil.UIFile('/game/orders/glow-02_bmp.dds'))
     LayoutHelpers.AtCenterIn(button.glow, button)
@@ -159,11 +163,15 @@ local function OrderButton(parent, name)
     return button
 end
 
---- How a button looks this frame: while a finger holds it FAF's glow pulsing, from nothing up to its brightest and
---- back, as FAF's over an order button under the mouse; while it is lit the selected order's edge.
+--- How a button looks this frame: a finger that came onto it lights FAF's glow at its brightest at once, which pulses
+--- while the finger stays, as FAF's over an order button under the mouse, and fades from where it is when the finger
+--- lifted or after a press the button took for itself (Flash), so that a tap shows too; while it is lit the selected
+--- order's edge.
 local function Look(button, held, lit, delta)
-    if held then
-        local pulse = button.pulse or {alpha = 0, rising = true}
+    local pulse = button.pulse
+    if held and not (pulse and pulse.held) then
+        pulse = {alpha = GLOW, rising = false, held = true}
+    elseif held then
         local alpha = pulse.alpha + (pulse.rising and 1 or -1) * delta * GLOW_RATE
         if alpha > GLOW then
             alpha, pulse.rising = GLOW, false
@@ -171,12 +179,17 @@ local function Look(button, held, lit, delta)
             alpha, pulse.rising = 0, true
         end
         pulse.alpha = alpha
-        button.pulse = pulse
-        button.glow:SetAlpha(alpha)
-    elseif button.pulse then
-        button.pulse = false
-        button.glow:SetAlpha(0)
+    elseif pulse then
+        pulse.held = false
+        pulse.alpha = pulse.alpha - delta * GLOW_RATE
+        if pulse.alpha <= 0 then
+            pulse = false
+        end
     end
+    if pulse or button.pulse then
+        button.glow:SetAlpha(pulse and pulse.alpha or 0)
+    end
+    button.pulse = pulse
     if button.lit ~= lit then
         button.lit = lit
         for _, edge in button.edges do
@@ -230,11 +243,18 @@ local function Label(button, text, size)
     return label
 end
 
---- FAF's press on a button does `act`, with FAF's sound of an order button's press.
+--- A press a button took for itself (OnPress): FAF's glow at its brightest, which fades from there (Look).
+local function Flash(button)
+    button.pulse = {alpha = GLOW, rising = false, held = false}
+    button.glow:SetAlpha(GLOW)
+end
+
+--- FAF's press on a button does `act`, with FAF's sound of an order button's press and its glow (Flash).
 local function OnPress(button, act)
     button.HandleEvent = function(self, event)
         if event.Type == 'ButtonPress' or event.Type == 'ButtonDClick' then
             PlaySound(Sound({Bank = 'Interface', Cue = 'UI_Action_MouseDown'}))
+            Flash(button)
             act()
         end
         return true
@@ -399,6 +419,15 @@ function Create(parent)
     LayoutHelpers.AtLeftTopIn(tick, parent)
     tick.icon = WholeIcon(tick, UIUtil.SkinnableFile(TICK_ICON), TICK_SIDE)
     tick:Hide()
+    -- The tick with Plus's + in its top right corner, as Plus writes it: the tick with Plus lit, in one tap.
+    local tickPlus = OrderButton(parent, 'tickplus')
+    tickPlus.Depth:Set(100)
+    LayoutHelpers.AtLeftTopIn(tickPlus, parent)
+    tickPlus.icon = WholeIcon(tickPlus, UIUtil.SkinnableFile(TICK_ICON), TICK_SIDE)
+    LayoutHelpers.AtCenterIn(tickPlus.icon, tickPlus, 4, -4)
+    tickPlus.label = Label(tickPlus, '+', 24)
+    LayoutHelpers.AtCenterIn(tickPlus.label, tickPlus, -10, 11)
+    tickPlus:Hide()
     local cross = OrderButton(parent, 'cross')
     cross.Depth:Set(100)
     LayoutHelpers.AtLeftTopIn(cross, parent)
@@ -413,7 +442,7 @@ function Create(parent)
     mark:Hide()
 
     pieces = {row = row, box = box, plus = plus, groups = groups, timeline = timeline, undo = undo, keys = keys,
-        tick = tick, cross = cross, mark = mark, said = {}, looks = 0, colour = false}
+        tick = tick, cross = cross, tickplus = tickPlus, mark = mark, said = {}, looks = 0, colour = false}
 end
 
 --- Whether a piece's box and one of the boxes the player opened (left, top, right and bottom of each) share more than
@@ -457,7 +486,8 @@ end
 
 --- The draft's tick and the cross while either shows: the tick a gap above the construction panel's top (`anchors.top`,
 --- the map's bottom where it does not show) and left of the column at the right (`anchors.left`, the map's right), the
---- cross a gap left of it, where it stands also while the tick does not show.
+--- cross a gap left of it, where it stands also while the tick does not show, and the tick with Plus's + a gap above
+--- the tick, where it leaves both in their places.
 local function PlaceTickAndCross(anchors)
     local view = WorldView.viewLeft
     local tick, cross = pieces.tick, pieces.cross
@@ -468,16 +498,20 @@ local function PlaceTickAndCross(anchors)
     tick.Top:Set(bottom - gap - tick.Height())
     cross.Left:Set(tick.Left() - gap - cross.Width())
     cross.Top:Set(tick.Top())
+    local tickPlus = pieces.tickplus
+    tickPlus.Left:Set(tick.Left())
+    tickPlus.Top:Set(tick.Top() - gap - tickPlus.Height())
 end
 
 --- Each frame of the session's UI: Box and Plus as the touch layer has them, Groups as it is, the undo's button with
 --- its time, the draft's tick while the draft is open and the cross while Griff's Esc has something to put away
---- (`anchors`: where the construction panel and the column at the right begin, griff.lua DraftAnchors), each stepping
---- aside from what the player opened (`opened`, opened.lua's boxes) and all of them while FAF's UI is hidden
---- (`hidden`); Groups' icon in one's own icons' colour (`colour`, griffgroups.lua's); where Box, Plus, the undo's
---- button, the tick and the cross are, for the touch layer's fingers, where that changed; the marked waypoint. `delta`:
---- the frame's seconds, for the glow's pulse.
-function Frame(opened, delta, anchors, hidden, colour)
+--- (`anchors`: where the construction panel and the column at the right begin, griff.lua DraftAnchors) and the tick
+--- with Plus's + while the plans it queues after the builders' orders get built (`queues`, griff.lua PlansCanFollow),
+--- each stepping aside from what the player opened (`opened`, opened.lua's boxes) and all of them while FAF's UI is
+--- hidden (`hidden`); Groups' icon in one's own icons' colour (`colour`, griffgroups.lua's); where Box, Plus, the
+--- undo's button, the tick, the cross and the tick with Plus's + are, for the touch layer's fingers, where that
+--- changed; the marked waypoint. `delta`: the frame's seconds, for the glow's pulse.
+function Frame(opened, delta, anchors, hidden, colour, queues)
     if not pieces then
         return
     end
@@ -498,6 +532,7 @@ function Frame(opened, delta, anchors, hidden, colour)
     Look(pieces.undo, Bit(UNDO_HELD), false, delta)
     Look(pieces.tick, Bit(TICK_HELD), false, delta)
     Look(pieces.cross, Bit(CROSS_HELD), false, delta)
+    Look(pieces.tickplus, Bit(TICK_PLUS_HELD), false, delta)
     if colour and colour ~= '' and pieces.colour ~= colour then
         for _, icon in pieces.groups.icons do
             icon:SetColorMask(colour)
@@ -519,8 +554,10 @@ function Frame(opened, delta, anchors, hidden, colour)
         Keys.Close()
     end
     local places = {}
+    -- Each piece in the touch layer's order, whether it is wanted, and whether only this frame knows that: the touch
+    -- layer does not know the builders' orders.
     for _, item in {{'box', true}, {'plus', true}, {'undo', undoShown ~= UNDO_NONE}, {'tick', drafting},
-            {'cross', escapes}} do
+            {'cross', escapes}, {'tickplus', drafting and queues, true}} do
         local piece = pieces[item[1]]
         local wanted = shown and item[2]
         local aside = Show(piece, wanted, opened)
@@ -528,15 +565,18 @@ function Frame(opened, delta, anchors, hidden, colour)
         table.insert(places, piece.Top())
         table.insert(places, piece.Right())
         table.insert(places, piece.Bottom())
-        -- Hidden with FAF's UI, a piece the touch layer knows is aside: its view takes no finger.
-        table.insert(places, (aside or (hidden and item[2])) and 1 or 0)
+        -- Hidden with FAF's UI, a piece the touch layer knows is aside: its view takes no finger; so is one that only
+        -- this frame knows is not wanted.
+        table.insert(places, (aside or (hidden and item[2]) or (item[3] and not wanted)) and 1 or 0)
     end
     Show(pieces.groups, shown, opened)
     if pieces.timeline then
+        Look(pieces.timeline, false, false, delta)
         Show(pieces.timeline, shown, opened)
     end
     if pieces.keys then
         for _, button in pieces.keys.buttons do
+            Look(button, false, false, delta)
             Show(button, shown, opened)
         end
     end

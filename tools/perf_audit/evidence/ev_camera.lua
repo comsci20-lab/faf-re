@@ -14,6 +14,8 @@ ForkThread(function()
         while GetGameTimeSeconds() < EV_PAUSE_AT do WaitSeconds(0.1) end
     end
     SessionRequestPause()
+    -- The pause's screen glow darkens the world to 0.73: frames are of the game as played.
+    ForkThread(function() WaitSeconds(1) import('/lua/ui/game/tabs.lua').HideScreenGlow() end)
     SetGameSpeed(1)
     WaitSeconds(1)
     LOG('EV: paused at game second ' .. GetGameTimeSeconds())

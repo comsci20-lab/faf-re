@@ -12,13 +12,17 @@
 #include "scfa/gal/DeviceContext.hpp"
 #include "scfa/gal/GpuDriven.h"
 #include "scfa/gal/RenderProfiler.h"
+#include "scfa/gal/effects/ShadowCascades.h"
 #include "moho/console/CConCommand.h"
 #include "moho/math/VMatrix4.h"
 #include "moho/render/HdrRenderer.h"
+#include "moho/render/ID3DRenderTarget.h"
+#include "moho/render/Shadow.h"
 #include "moho/render/SkyDome.h"
 #include "moho/render/SkySimShader.h"
 #include "moho/render/camera/EyeRelative.h"
 #include "moho/render/camera/GeomCamera3.h"
+#include "moho/render/d3d/CD3DRenderTarget.h"
 #include "moho/sim/CWldMap.h"
 
 namespace moho
@@ -112,8 +116,12 @@ namespace moho
       float clouds[4];
       float world[4];
       float sunTint[4];
+      VMatrix4 shadowMatrix;
+      float shadowParams[4];
+      float shadowCascades[scfa::gal::effects::kShadowCascadeVectors][4];
+      float eye[4];
     };
-    static_assert(sizeof(SkySimConstants) == 192, "SkySimConstants matches the shader's cbuffer");
+    static_assert(sizeof(SkySimConstants) == 432, "SkySimConstants matches the shader's cbuffer");
 
     // Table sizes, as in SkySimShader.h.
     constexpr std::uint32_t kTransmittanceWidth = 256U;
@@ -123,6 +131,7 @@ namespace moho
     constexpr std::uint32_t kSkyViewWidth = 192U;
     constexpr std::uint32_t kSkyViewHeight = 108U;
     constexpr std::uint32_t kNoiseSize = 64U;
+    constexpr std::uint32_t kHorizonBins = 32U;
 
     /** The cloud layer, km over the ground. */
     constexpr float kCloudBottom = 1.5f;
@@ -135,6 +144,29 @@ namespace moho
 
   // Defined in moho/app/WxRuntimeTypes.cpp.
   [[nodiscard]] IWldTerrainRes* REN_GetTerrainRes();
+
+  namespace
+  {
+    // The share of open level ground's light that the sun gives (the rest is the sky's), from the map's sun colour,
+    // ambience and sun height: what a cloud in front of the sun takes away.
+    float SunShareOnOpenGround()
+    {
+      IWldTerrainRes* const terrain = REN_GetTerrainRes();
+      if (terrain == nullptr) {
+        return 1.0f;
+      }
+      moho::math::Vector3f sun = terrain->GetSunDirection();
+      sun.Normalize();
+      const moho::math::Vector3f sunColor = terrain->GetSunColor();
+      const moho::math::Vector3f ambience = terrain->GetSunAmbience();
+      const auto luma = [](const moho::math::Vector3f& c) {
+        return 0.3f * c.X() + 0.59f * c.Y() + 0.11f * c.Z();
+      };
+      const float direct = std::max(luma(sunColor), 0.0f) * std::clamp((sun.Y() + 0.1f) / 1.1f, 0.0f, 1.0f);
+      const float sky = std::max(luma(ambience), 0.0f);
+      return direct + sky > 1.0e-4f ? direct / (direct + sky) : 0.0f;
+    }
+  } // namespace
 
   SkySim& SkySim::Get()
   {
@@ -172,6 +204,9 @@ namespace moho
         compute.name = "SkySimNoise";
         compute.computeEntry = "NoiseCS";
         mNoiseProgram = device->CreateGpuProgram(compute);
+        compute.name = "SkySimHorizon";
+        compute.computeEntry = "HorizonCS";
+        mHorizonProgram = device->CreateGpuProgram(compute);
 
         scfa::gal::GpuProgramDesc draw{};
         draw.name = "SkySim";
@@ -217,6 +252,7 @@ namespace moho
         mMultiScatter = table("SkySimMultiScatter", kMultiScatterWidth * kMultiScatterHeight);
         mSkyView = table("SkySimSkyView", kSkyViewWidth * kSkyViewHeight);
         mNoise = table("SkySimNoise", kNoiseSize * kNoiseSize * kNoiseSize);
+        mHorizon = table("SkySimHorizon", kHorizonBins);
       }
       mSupported = mTransmittanceProgram != nullptr && mMultiScatterProgram != nullptr && mSkyViewProgram != nullptr &&
         mSkyProgram != nullptr && mNoiseProgram != nullptr && mCloudsProgram != nullptr && mTransmittance != nullptr &&
@@ -239,10 +275,12 @@ namespace moho
   )
   {
     if (ren_SkySim == 0 || width < 1 || height < 1 || !IsSupported()) {
+      mHorizonValid = false;
       return false;
     }
     IWldTerrainRes* const terrain = REN_GetTerrainRes();
     if (terrain == nullptr) {
+      mHorizonValid = false;
       return false;
     }
     moho::math::Vector3f sunVector = terrain->GetSunDirection();
@@ -349,6 +387,23 @@ namespace moho
     const auto* const bytes = reinterpret_cast<const std::uint8_t*>(&constants);
     mLastConstants.assign(bytes, bytes + sizeof(constants));
 
+    // The horizon all round, for the atmosphere's distance haze: one small dispatch with the same constants.
+    mHorizonValid = false;
+    if (mHorizonProgram != nullptr && mHorizon != nullptr) {
+      scfa::gal::GpuDispatch horizon{};
+      horizon.program = mHorizonProgram.get();
+      horizon.bindings.constants = &constants;
+      horizon.bindings.constantBytes = sizeof(constants);
+      horizon.bindings.readBuffers[0] = mTransmittance.get();
+      horizon.bindings.readBuffers[2] = mSkyView.get();
+      horizon.bindings.readBuffers[3] = mNoise.get();
+      horizon.bindings.writeBuffers[0] = mHorizon.get();
+      horizon.groupsX = 1U;
+      horizon.groupsY = 1U;
+      mDevice->DispatchGpuProgram(horizon);
+      mHorizonValid = true;
+    }
+
     scfa::gal::GpuDrawCall draw{};
     draw.program = mSkyProgram.get();
     draw.bindings.constants = &constants;
@@ -362,8 +417,16 @@ namespace moho
     return true;
   }
 
+  scfa::gal::GpuBuffer* SkySim::TakeHorizonLight() noexcept
+  {
+    const bool valid = mHorizonValid;
+    mHorizonValid = false;
+    return valid ? mHorizon.get() : nullptr;
+  }
+
   void SkySim::RenderCloudShadows(
-    const GeomCamera3& camera
+    const GeomCamera3& camera,
+    const Shadow* const shadow
   )
   {
     if (
@@ -376,6 +439,25 @@ namespace moho
     std::memcpy(static_cast<void*>(&constants), mLastConstants.data(), sizeof(constants));
     // This frame's camera (the sky pass ran with the same one).
     constants.inverseViewProjection = EyeRelativeInverseViewProjection(camera);
+    constants.eye[0] = camera.inverseView.r[3].x;
+    constants.eye[1] = camera.inverseView.r[3].y;
+    constants.eye[2] = camera.inverseView.r[3].z;
+    constants.shadowParams[1] = SunShareOnOpenGround();
+    // The raw shadow map (depth in red, 0 in green on meshes), so ground already in a unit's shadow is left alone.
+    ID3DRenderTarget::SurfaceHandle shadowSurface{};
+    if (shadow != nullptr && shadow->mShadowCameraValid) {
+      std::shared_ptr<CD3DRenderTarget> shadowTexture;
+      if (shadow->GetShadowMap(shadowTexture); shadowTexture) {
+        (void)shadowTexture->GetSurface(shadowSurface);
+      }
+      if (shadowSurface) {
+        constants.shadowMatrix = shadow->mCamera.viewProjection;
+        constants.shadowParams[0] = 1.0f;
+        std::memcpy(
+          constants.shadowCascades, scfa::gal::effects::gShadowCascades.vectors, sizeof(constants.shadowCascades)
+        );
+      }
+    }
     const auto halfWidth = static_cast<std::uint32_t>(std::ceil(constants.viewRect[2] * 0.5f));
     const auto halfHeight = static_cast<std::uint32_t>(std::ceil(constants.viewRect[3] * 0.5f));
     if (halfWidth == 0U || halfHeight == 0U) {
@@ -401,6 +483,9 @@ namespace moho
     dispatch.bindings.constantBytes = sizeof(constants);
     dispatch.bindings.readBuffers[3] = mNoise.get();
     dispatch.bindings.writeBuffers[0] = mShadowTerms.get();
+    if (shadowSurface) {
+      dispatch.bindings.targets[0] = shadowSurface.get();
+    }
     dispatch.bindings.readBoundDepth = true;
     dispatch.groupsX = (halfWidth + 7U) / 8U;
     dispatch.groupsY = (halfHeight + 7U) / 8U;

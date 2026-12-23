@@ -3,6 +3,7 @@
 #include "moho/core/ThreadPlacement.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <mutex>
@@ -212,17 +213,21 @@ namespace moho
       );
     }
 
+    /// Every worker asks as it starts: the first thread to fill the setting in stores, the others take its value.
     [[nodiscard]] int ResolvePlacementMode()
     {
-      if (sys_ThreadPlacement < 0) {
+      std::atomic_ref<int> setting(sys_ThreadPlacement);
+      int mode = setting.load(std::memory_order_acquire);
+      if (mode < 0) {
         fa::vector<fa::string> args;
-        if (CFG_GetArgOption("/threadplacement", 1u, &args) && !args.empty()) {
-          sys_ThreadPlacement = static_cast<int>(std::strtol(args[0].c_str(), nullptr, 10));
-        } else {
-          sys_ThreadPlacement = kDefaultThreadPlacement;
+        const int resolved = CFG_GetArgOption("/threadplacement", 1u, &args) && !args.empty()
+          ? static_cast<int>(std::strtol(args[0].c_str(), nullptr, 10))
+          : kDefaultThreadPlacement;
+        if (setting.compare_exchange_strong(mode, resolved, std::memory_order_acq_rel, std::memory_order_acquire)) {
+          mode = resolved;
         }
       }
-      return sys_ThreadPlacement;
+      return mode;
     }
 
     /// Worker `index` of a pool: one physical core per worker while cores last, then their siblings.

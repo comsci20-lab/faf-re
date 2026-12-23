@@ -24,7 +24,7 @@ float4 LRRatio = float4(2, 2, 2, 0);       // xy: viewport pixels per low-resolu
 float4 LRQuad = float4(1, 1, 1, 1);        // the output target of the full-screen passes: width, height, 1/width, 1/height
 float4 LRRect = float4(0, 0, 1, 1);        // the part of that target the passes cover, in pixels: left, top, right, bottom (the whole target: 0, 0, width, height)
 float4 FlashParams = float4(0, 2.5, 6, 0); // flash depth pull: x the pull as a fraction of the quad half size (0: off), y the largest half size and z the longest lifetime (game ticks, as inTime.y) of a particle that gets it
-float4 SoftParams = float4(0, 0, 0, 0);    // soft particles: x the longest soft-edge distance in world units along the view axis (0: off, the scene depth is not bound), y the distance as a fraction of the quad half size
+float4 SoftParams = float4(0, 0, 0, 0);    // soft particles: x the longest soft-edge distance in world units along the view axis (0: off, the scene depth is not bound), y the distance as a fraction of the quad half size, z the strength below which a texel is discarded (0: none)
 
 texture LRAccumTexture;
 texture LRDepthTexture;
@@ -111,10 +111,19 @@ float SoftFade(float2 sceneUV, float fragmentDepth, float halfSize, float streng
 	return fade;
 }
 
+// A texel fainter than SoftParams.z (0: never) changes nothing on screen: discarding it saves its blend, which is most
+// of what a smoke quad's empty corners and soft rim cost.
+void FaintDiscard(float strength)
+{
+	if (strength < SoftParams.z)
+		discard;
+}
+
 PS_OUTPUT WorldPSSoft(WORLD_OUTPUT inData)
 {
 	PS_OUTPUT o = (PS_OUTPUT)0;
 	float4 color = tex2D(ParticleSampler0,inData.mTex0) * tex2D(ParticleSampler1,inData.mTex1);
+	FaintDiscard(color.a);
 	color.a *= SoftFade(inData.mPos.xy * LRScene.zw, inData.mPos.z, inData.mScfaSize, color.a);
 	o.color = color;
 	return o;
@@ -124,7 +133,27 @@ PS_OUTPUT WorldPSSoftPremod(WORLD_OUTPUT inData)
 {
 	PS_OUTPUT o = (PS_OUTPUT)0;
 	float4 color = tex2D(ParticleSampler0,inData.mTex0) * tex2D(ParticleSampler1,inData.mTex1);
+	FaintDiscard(max(max(color.r, color.g), max(color.b, color.a)));
 	o.color = color * SoftFade(inData.mPos.xy * LRScene.zw, inData.mPos.z, inData.mScfaSize, max(max(color.r, color.g), max(color.b, color.a)));
+	return o;
+}
+
+// The flat quads (shockwave rings on the ground) stay hard-edged, but skip their faint texels too.
+PS_OUTPUT WorldPSFaint(WORLD_OUTPUT inData)
+{
+	PS_OUTPUT o = (PS_OUTPUT)0;
+	float4 color = tex2D(ParticleSampler0,inData.mTex0) * tex2D(ParticleSampler1,inData.mTex1);
+	FaintDiscard(color.a);
+	o.color = color;
+	return o;
+}
+
+PS_OUTPUT WorldPSFaintPremod(WORLD_OUTPUT inData)
+{
+	PS_OUTPUT o = (PS_OUTPUT)0;
+	float4 color = tex2D(ParticleSampler0,inData.mTex0) * tex2D(ParticleSampler1,inData.mTex1);
+	FaintDiscard(max(max(color.r, color.g), max(color.b, color.a)));
+	o.color = color;
 	return o;
 }
 
@@ -141,6 +170,7 @@ PS_OUTPUT WorldPSLRPremultiplied(WORLD_OUTPUT inData)
 {
 	PS_OUTPUT o = (PS_OUTPUT)0;
 	float4 color = tex2D(ParticleSampler0,inData.mTex0) * tex2D(ParticleSampler1,inData.mTex1);
+	FaintDiscard(color.a);
 	o.color = float4(color.rgb * color.a, color.a);
 	return o;
 }
@@ -156,6 +186,7 @@ PS_OUTPUT WorldPSSoftLR(WORLD_OUTPUT inData)
 {
 	PS_OUTPUT o = (PS_OUTPUT)0;
 	float4 color = tex2D(ParticleSampler0,inData.mTex0) * tex2D(ParticleSampler1,inData.mTex1);
+	FaintDiscard(color.a);
 	color.a *= SoftFade(LRSceneUV(inData.mPos), inData.mPos.z, inData.mScfaSize, color.a);
 	o.color = color;
 	return o;
@@ -165,6 +196,7 @@ PS_OUTPUT WorldPSSoftLRPremod(WORLD_OUTPUT inData)
 {
 	PS_OUTPUT o = (PS_OUTPUT)0;
 	float4 color = tex2D(ParticleSampler0,inData.mTex0) * tex2D(ParticleSampler1,inData.mTex1);
+	FaintDiscard(max(max(color.r, color.g), max(color.b, color.a)));
 	o.color = color * SoftFade(LRSceneUV(inData.mPos), inData.mPos.z, inData.mScfaSize, max(max(color.r, color.g), max(color.b, color.a)));
 	return o;
 }
@@ -173,6 +205,7 @@ PS_OUTPUT WorldPSSoftLRPremultiplied(WORLD_OUTPUT inData)
 {
 	PS_OUTPUT o = (PS_OUTPUT)0;
 	float4 color = tex2D(ParticleSampler0,inData.mTex0) * tex2D(ParticleSampler1,inData.mTex1);
+	FaintDiscard(color.a);
 	color.a *= SoftFade(LRSceneUV(inData.mPos), inData.mPos.z, inData.mScfaSize, color.a);
 	o.color = float4(color.rgb * color.a, color.a);
 	return o;
@@ -444,9 +477,12 @@ technique LRComposite
           continue;
         }
         if (technique.flat) {
-          if (technique.blend == Blend::Alpha) {
-            UseShader(body, "WorldPSLRPremultiplied()");
-          }
+          UseShader(
+            body,
+            technique.blend == Blend::Alpha
+              ? "WorldPSLRPremultiplied()"
+              : (technique.blend == Blend::Add ? "WorldPSFaint()" : "WorldPSFaintPremod()")
+          );
         } else {
           UseShader(
             body,
@@ -471,11 +507,14 @@ technique LRComposite
       int softened = 0;
       // Back to front, so the offsets of the ones still to do stay valid.
       for (auto it = techniques.rbegin(); it != techniques.rend(); ++it) {
+        std::string body = source.substr(it->open, it->close - it->open + 1U);
         if (it->flat) {
+          // Added in our engine implementation: no soft edge on the ground, only the faint-texel discard.
+          UseShader(body, it->blend == Blend::Premod ? "WorldPSFaintPremod()" : "WorldPSFaint()");
+          source.replace(it->open, it->close - it->open + 1U, body);
           continue;
         }
         ++softened;
-        std::string body = source.substr(it->open, it->close - it->open + 1U);
         UseShader(body, it->blend == Blend::Premod ? "WorldPSSoftPremod()" : "WorldPSSoft()");
         source.replace(it->open, it->close - it->open + 1U, body);
       }

@@ -280,6 +280,156 @@ namespace
     EXPECT_EQ(Num("return prepared"), 1);
   }
 
+  // One an earlier replay left in the app's cache isn't asked for again, and one that downloads goes there (forGame).
+  TEST_F(
+    LuaLauncherReplays,
+    AReplaysMissingModsComeFromTheCacheOrGoThere
+  )
+  {
+    const std::string path = std::string(SCFA_LAUNCHER_LUA_DIR) + "/launcher.lua";
+    std::ifstream in(path, std::ios::binary);
+    ASSERT_TRUE(in.good()) << path;
+    const std::string source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    Run(R"(
+      local function Noop() end
+      local ui = { Leave = Noop, FafGameVersion = function() return 3841 end }
+      function ui.AllMods() return { here = {} } end
+      function import(path)
+          if path == '/scfa/modules/lua/ui/launcher/lang.lua' then return launcherLang end
+          return ui
+      end
+      LOG, WARN, ConExecute = Noop, Noop, Noop
+      function FafGameFiles_ReplayVersion() return { mods = { 'here', 'cached', 'new' }, version = 3841 } end
+      function ForkThread(fn) fn() end
+      asked, installed = '', ''
+      function FafLibrary_HasFetchedMod(uid) return uid == 'cached' end
+      function FafLibrary_Api(route, query) asked = asked .. query.filter return 1 end
+      function FafLibrary_InstallMod(args)
+          installed = installed .. args.uid .. ' ' .. args.url .. ' ' .. tostring(args.forGame)
+          return 2
+      end
+      function FafLibrary_Job(id)
+          return { state = 'done', data = id == 1 and { data = { { attributes = { downloadUrl = 'zip' } } } } or nil }
+      end
+      function FafLibrary_PrepareReplay() return true, 'file' end
+    )");
+    Run(source + "\nTestLauncher = Launcher");
+    Run(R"(
+      function TestLauncher:StartReplay(playable, live, missing) needs = table.concat(missing, ' ') return true end
+      TestLauncher:WatchReplay('28295619')
+    )");
+    EXPECT_EQ(Str("return asked"), "uid==\"new\"");
+    EXPECT_EQ(Str("return installed"), "new zip true");
+    EXPECT_EQ(Str("return needs"), "cached new") << "the game takes them from the cache as the replay starts";
+    // A profile's mod is the player's: from the vault, whatever a replay left.
+    Run("installed = '' TestLauncher:FetchMod('cached')");
+    EXPECT_EQ(Str("return installed"), "cached zip nil");
+  }
+
+  // The game has the cache's mods from the launch on, and not at all when the replay can't start.
+  TEST_F(
+    LuaLauncherReplays,
+    AReplayTakesItsModsFromTheCacheOnceItIsLaunched
+  )
+  {
+    const std::string path = std::string(SCFA_LAUNCHER_LUA_DIR) + "/launcher.lua";
+    std::ifstream in(path, std::ios::binary);
+    ASSERT_TRUE(in.good()) << path;
+    const std::string source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    Run(R"(
+      local function Noop() end
+      local ui = { SetMainMenuVisible = Noop, MenuCleanup = Noop }
+      function import(path)
+          if path == '/scfa/modules/lua/ui/launcher/lang.lua' then return launcherLang end
+          return ui
+      end
+      LOG, SetFrontEndData = Noop, Noop
+      done = ''
+      function LaunchReplaySession(file) done = done .. file return file == 'good' end
+      function FafLibrary_UseFetchedMods(uids) done = done .. ' ' .. table.concat(uids, ' ') end
+    )");
+    Run(source + "\nTestLauncher = Launcher Cleanup = function() end");
+    Run("TestLauncher.StopSounds = function() end");
+    Run("assert(not TestLauncher:StartReplay('bad', false, { 'a' }))");
+    EXPECT_EQ(Str("return done"), "bad");
+    Run("done = '' assert(TestLauncher:StartReplay('good', false, { 'a', 'b' }))");
+    EXPECT_EQ(Str("return done"), "good a b");
+    Run("done = '' assert(TestLauncher:StartReplay('good', false, {}))");
+    EXPECT_EQ(Str("return done"), "good") << "all its mods are installed";
+  }
+
+  // Nobody chose a replay's map: it goes into the app's cache (forGame).
+  TEST_F(
+    LuaLauncherReplays,
+    AReplaysMissingMapIsFetchedForTheGame
+  )
+  {
+    const std::string path = std::string(SCFA_LAUNCHER_LUA_DIR) + "/launcher.lua";
+    std::ifstream in(path, std::ios::binary);
+    ASSERT_TRUE(in.good()) << path;
+    const std::string source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    Run(R"(
+      local function Noop() end
+      local ui = { Leave = Noop, ForgetScenario = Noop, FafGameVersion = function() return 3841 end }
+      function import(path)
+          if path == '/scfa/modules/lua/ui/launcher/lang.lua' then return launcherLang end
+          return ui
+      end
+      LOG, WARN, ConExecute, DiskGetFileInfo = Noop, Noop, Noop, Noop
+      function FafGameFiles_ReplayVersion()
+          return { map = 'seton.v0003', mapPath = '/maps/seton.v0003/seton.scmap', version = 3841 }
+      end
+      function ForkThread(fn) fn() end
+      function FafLibrary_Api() return 1 end
+      function FafLibrary_InstallMap(args)
+          installed = args.name .. ' ' .. args.url .. ' ' .. tostring(args.forGame)
+          return 2
+      end
+      function FafLibrary_Job(id)
+          return { state = 'done', data = id == 1 and { data = { { attributes = { downloadUrl = 'zip' } } } } or nil }
+      end
+      function FafLibrary_PrepareReplay() return false, 'stop here' end
+    )");
+    Run(source + "\nTestLauncher = Launcher");
+    Run("TestLauncher:WatchReplay('28295620')");
+    EXPECT_EQ(Str("return installed"), "seton.v0003 zip true");
+  }
+
+  // Nor the maps of a matchmaker queue, which come before the search starts.
+  TEST_F(
+    LuaLauncherReplays,
+    AQueuesMissingMapsAreFetchedForTheGame
+  )
+  {
+    const std::string path = std::string(SCFA_LAUNCHER_LUA_DIR) + "/matchpage.lua";
+    std::ifstream in(path, std::ios::binary);
+    ASSERT_TRUE(in.good()) << path;
+    const std::string source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    Run(R"(
+      local function Noop() end
+      LOG, WARN = Noop, Noop
+      function ForkThread(fn) fn() end
+      function DiskFindFiles(folder) return folder == '/maps/here.v0001' and { 'here_scenario.lua' } or {} end
+      function FafLibrary_Downloads() return {} end
+      function FafLibrary_Api() return 1 end
+      installed = ''
+      function FafLibrary_InstallMap(args)
+          installed = installed .. args.name .. ' ' .. args.url .. ' ' .. tostring(args.forGame)
+          return 2
+      end
+      local function Map(folder)
+          return { type = 'mapVersion', attributes = { folderName = folder, downloadUrl = 'zip' } }
+      end
+      function FafLibrary_Job(id)
+          return { state = 'done', data = id == 1 and { included = { Map('here.v0001'), Map('seton.v0003') } } or nil }
+      end
+    )");
+    Run(source);
+    Run("FetchPool('ladder1v1', function() fetched = true end)");
+    EXPECT_TRUE(Bool("return fetched"));
+    EXPECT_EQ(Str("return installed"), "seton.v0003 zip true");
+  }
+
   TEST_F(
     LuaLauncherReplays,
     CachedEighthRowsCannotSkipEveryYield

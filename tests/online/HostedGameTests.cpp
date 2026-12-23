@@ -20,6 +20,7 @@
 #include "online/HostedGame.h"
 #include "platform/PlatformDefines.h"
 #include "platform/Process.h"
+#include "update/Utf8Path.h"
 
 namespace
 {
@@ -126,7 +127,7 @@ TEST(
   EXPECT_EQ(args[0], "--match");
   EXPECT_EQ(args[1], "m.lua");
   EXPECT_EQ(args[4], "--listen");
-  EXPECT_EQ(args[5], "0.0.0.0:27311");
+  EXPECT_EQ(args[5], "[::]:27311") << "IPv4 and IPv6 players";
   EXPECT_EQ(args[6], "--lobby-seconds");
   EXPECT_EQ(args[7], "1200");
   EXPECT_EQ(args[8], "/init");
@@ -151,6 +152,52 @@ TEST(
   const auto started = scfa::online::HostedGame::Start(spec, nullptr);
   ASSERT_FALSE(started.has_value());
   EXPECT_NE(started.error().find("no server program"), std::string::npos);
+}
+
+// Issue #833: the game's folder and the data folder named with letters outside ASCII, "ü" and "я" together, so that
+// any single-byte code page lacks one. A stand-in server opens its match file and output folder and says its lobby is
+// open only when both arrived as written.
+TEST(
+  HostedGame,
+  StartsFromFoldersNamedOutsideAscii
+)
+{
+  const std::filesystem::path root = std::filesystem::temp_directory_path() /
+    moho::PathFromUtf8("scfa-hosted-J\xC3\xBCrgen-\xD0\x90\xD0\xBB\xD0\xB5\xD0\xBA\xD1\x81\xD0\xB5\xD0\xB9-\xD1\x8F");
+  std::error_code error;
+  std::filesystem::remove_all(root, error);
+  const std::filesystem::path gameFolder = root / "game";
+  std::filesystem::create_directories(gameFolder);
+#if SCFA_PLATFORM_WINDOWS
+  const std::filesystem::path program = gameFolder / "server.cmd";
+  {
+    std::ofstream script(program, std::ios::binary | std::ios::trunc);
+    script << "@echo off\r\nif exist \"%~2\" if exist \"%~4\\\" echo Lobby open for 1 s\r\n";
+  }
+#else
+  const std::filesystem::path program = gameFolder / "server";
+  {
+    std::ofstream script(program, std::ios::binary | std::ios::trunc);
+    script << "#!/bin/sh\n[ -f \"$2\" ] && [ -d \"$4\" ] && echo 'Lobby open for 1 s'\n";
+  }
+  std::filesystem::permissions(program, std::filesystem::perms::owner_all, std::filesystem::perm_options::add);
+#endif
+  HostedGameSpec spec = Spec();
+  spec.serverProgram = moho::PathToUtf8(program);
+  spec.folder = moho::PathToUtf8(root / "data" / "hosted");
+  const auto started = scfa::online::HostedGame::Start(spec, nullptr);
+  ASSERT_TRUE(started.has_value()) << started.error();
+  auto& game = **started;
+  EXPECT_TRUE(std::filesystem::is_regular_file(root / "data" / "hosted" / "match.lua"));
+  // Usually a quarter of a second; a cold first start on a busy Windows server took 9 s.
+  const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+  while (!game.LobbyOpen() && std::chrono::steady_clock::now() < until) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  }
+  EXPECT_TRUE(game.LobbyOpen()) << "the stand-in didn't find its match file and output folder; " << game.LogFile();
+  EXPECT_EQ(moho::PathFromUtf8(game.LogFile()), root / "data" / "hosted" / "server.out");
+  game.Stop();
+  std::filesystem::remove_all(root, error);
 }
 
 TEST(
@@ -222,12 +269,17 @@ TEST(
     const char* const value = std::getenv(name);
     return std::string(value != nullptr && *value != 0 ? value : fallback);
   };
+  // The paths as UTF-8 text, also from folders the code page has no letters for (issue #833).
+  const auto pathSetting = [](const char* name, const std::string& fallback) {
+    const std::filesystem::path value = moho::PathFromEnv(name);
+    return value.empty() ? fallback : moho::PathToUtf8(value);
+  };
   HostedGameSpec spec = Spec();
   spec.seats = 2;
-  spec.serverProgram = program;
-  spec.engineArgs = {"/init", setting("SCFA_HOSTED_INIT", ""), "/nosound", "/nobugreport"};
+  spec.serverProgram = pathSetting("SCFA_HOSTED_SERVER", program);
+  spec.engineArgs = {"/init", pathSetting("SCFA_HOSTED_INIT", ""), "/nosound", "/nobugreport"};
   spec.scenarioFile = setting("SCFA_HOSTED_SCENARIO", "/maps/scmp_012/scmp_012_scenario.lua");
-  spec.folder = setting("SCFA_HOSTED_FOLDER", spec.folder.c_str());
+  spec.folder = pathSetting("SCFA_HOSTED_FOLDER", spec.folder);
   spec.port = static_cast<std::uint16_t>(std::atoi(setting("SCFA_HOSTED_PORT", "27311").c_str()));
   spec.publicHost = "127.0.0.1";
   spec.lobbyMinutes = 2;
@@ -241,7 +293,7 @@ TEST(
   }
   ASSERT_TRUE(game.LobbyOpen()) << "the lobby didn't open; " << game.LogFile();
   {
-    std::ofstream joins(std::filesystem::path(spec.folder) / "joins.txt", std::ios::trunc);
+    std::ofstream joins(moho::PathFromUtf8(spec.folder) / "joins.txt", std::ios::trunc);
     joins << game.HostJoinLine() << '\n';
     for (const std::string& line : game.OpenJoinLines()) {
       joins << line << '\n';

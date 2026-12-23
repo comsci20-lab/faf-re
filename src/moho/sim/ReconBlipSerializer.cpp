@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <new>
 #include <typeinfo>
+#include <utility>
 
 #include "moho/sim/ReconBlip.h"
 #include "moho/unit/core/Unit.h"
@@ -41,6 +42,28 @@ namespace
 
 namespace moho
 {
+  // The blip orders these fields differently from SSTIUnitConstantData, so they go through a copy of that type.
+  void SaveReconBlipConstData(
+    scfa::WriteArchive* const archive,
+    const SReconBlipUnitConstData& data
+  )
+  {
+    const SSTIUnitConstantData constDat(data.mBuildStateTag, data.mStatsRoot, data.mFake);
+    archive->Write(scfa::RTypeOf<SSTIUnitConstantData>(), &constDat, scfa::RRef{});
+  }
+
+  void LoadReconBlipConstData(
+    scfa::ReadArchive* const archive,
+    SReconBlipUnitConstData& data
+  )
+  {
+    SSTIUnitConstantData constDat(0u, nullptr, 0u);
+    archive->Read(scfa::RTypeOf<SSTIUnitConstantData>(), &constDat, scfa::RRef{});
+    data.mBuildStateTag = constDat.mBuildStateTag;
+    data.mStatsRoot = std::move(constDat.mStatsRoot);
+    data.mFake = constDat.mFake;
+  }
+
   /**
    * Deserializes `ReconBlip` reflected member lanes in binary order.
    */
@@ -58,7 +81,7 @@ namespace moho
       mDeleteWhenStale = static_cast<decltype(mDeleteWhenStale)>(value);
     }
     archive->Read(scfa::RTypeOf<moho::math::Vector3f>(), &mJamOffset, ownerRef);
-    archive->Read(scfa::RTypeOf<moho::SSTIUnitConstantData>(), &mUnitConstDat, ownerRef);
+    LoadReconBlipConstData(archive, mUnitConstDat);
     archive->Read(scfa::RTypeOf<moho::SSTIUnitVariableData>(), &mUnitVarDat, ownerRef);
 #if SCFA_ARCH_64BIT
     {
@@ -85,7 +108,7 @@ namespace moho
     archive->Write(ResolveWeakPtrUnitType(), &mCreator, ownerRef);
     archive->WriteBool(mDeleteWhenStale != 0u);
     archive->Write(scfa::RTypeOf<moho::math::Vector3f>(), &mJamOffset, ownerRef);
-    archive->Write(scfa::RTypeOf<moho::SSTIUnitConstantData>(), &mUnitConstDat, ownerRef);
+    SaveReconBlipConstData(archive, mUnitConstDat);
     archive->Write(scfa::RTypeOf<moho::SSTIUnitVariableData>(), &mUnitVarDat, ownerRef);
 #if SCFA_ARCH_64BIT
     {

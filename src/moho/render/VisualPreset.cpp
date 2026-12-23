@@ -16,8 +16,9 @@ namespace moho::render
     // costliest levels (the 4096 shadow map, every light of Ultra dynamic lights). Balanced stays as close to the
     // shipped look as it can and keeps only what makes that look cleaner without changing it (anti-aliasing,
     // sharpening, 4x texture filtering, the half-size water reflection, shadows that stop at hills); it turns off what
-    // changes the look or costs the most: the colour grade, ambient occlusion, the wave simulation, the water's
-    // screen-space reflections, caustics and detail, the near shadow cascades, soft particles and the opt-in effects.
+    // changes the look or costs the most: the colour grade (film in High), ambient occlusion, the wave simulation, the
+    // water's screen-space reflections, caustics and detail, the near shadow cascades, soft particles and the opt-in
+    // effects.
     struct PresetChoice
     {
       std::string_view key;
@@ -37,11 +38,13 @@ namespace moho::render
       {"water_caustics", "0", "0", "3"},
       {"water_detail", "0", "0", "1"},
       {"modern_lighting", "0", "0", "1"},
+      {"hdr_auto_exposure", "0", "0", "1"},
+      {"hdr_bloom", "0", "0", "1"},
       {"shadow_cascades", "0", "0", "3"},
       {"shadow_filtering", "off", "low", "high"},
       {"fxaa_on", "0", "1", "0"},
       {"sharpen_level", "0", "1", "2"},
-      {"grade_on", "0", "0", "1"},
+      {"grade_on", "0", "0", "2"},
       {"texture_anisotropy", "0", "1", "3"},
       {"soft_particles", "off", "off", "high"},
       {"taa", "0", "0", "1"},
@@ -50,6 +53,7 @@ namespace moho::render
       {"dynlights_quality", "off", "off", "high"},
       {"ray_water_optin", "0", "0", "1"},
       {"ray_bounce_optin", "0", "0", "1"},
+      {"splat_stack", "0", "0", "3"},
     };
 
     const PresetChoice* FindChoice(

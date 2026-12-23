@@ -259,6 +259,8 @@ local battleCreateUI = CreateUI
 function CreateUI(isReplay)
     local menuBattle = not isReplay and MenuBattle()
     import('/scfa/modules/lua/ui/uiscale.lua').BeginScreen(menuBattle)
+    -- the remastered look's "In replays" turns smooth interface text on in a replay only
+    pcall(function() import('/scfa/modules/lua/ui/interfacetext.lua').Apply() end)
     local result = battleCreateUI(isReplay)
     if menuBattle then
         local ok, why = pcall(function()
@@ -366,4 +368,47 @@ function CreateUI(isReplay)
     if not ok then
         WARN('raw sizes: ' .. tostring(why))
     end
+end
+
+-- ============================================================================
+-- A phone-sized window (theme.lua Low: under 600 layout units high) with the updated visuals: the score board and the
+-- minimap's button panel start folded behind their edge tabs once the game has run 3 s (after FAF's opening
+-- animations, which expand them as the game starts running), so the battle
+-- keeps most of the screen; a tab brings each back. The score's own setting (scoreoverlay) is kept as it was, so a
+-- larger window's next game opens as before. The original look is unchanged.
+-- ============================================================================
+local phoneOnFirstUpdate = OnFirstUpdate
+function OnFirstUpdate()
+    phoneOnFirstUpdate()
+    if MenuBattle() then
+        return
+    end
+    local ok, low = pcall(function()
+        return import('/scfa/modules/lua/ui/remaster/remaster.lua').Enabled() and
+            import('/scfa/modules/lua/ui/launcher/theme.lua').Low()
+    end)
+    if not (ok and low) then
+        return
+    end
+    ForkThread(function()
+        -- FAF expands the HUD as the game starts running: fold after that, 3 s of game time in
+        while GameTick() < 30 do
+            WaitSeconds(0.5)
+        end
+        WaitSeconds(1)
+        local folded, why = pcall(function()
+            local Prefs = import('/lua/user/prefs.lua')
+            local scoreShown = Prefs.GetFieldFromCurrentProfile('scoreoverlay')
+            local score = import('/lua/ui/game/score.lua')
+            if score.controls and score.controls.bg and not score.controls.bg:IsHidden() then
+                score.ToggleScoreControl(false)
+            end
+            Prefs.SetToCurrentProfile('scoreoverlay', scoreShown)
+            local mfd = import('/lua/ui/game/multifunction.lua')
+            if mfd.controls and mfd.controls.bg and not mfd.controls.bg:IsHidden() then
+                mfd.ToggleMFDPanel(false)
+            end
+        end)
+        LOG(folded and 'PHONE HUD: score and minimap panel folded' or ('PHONE HUD: ' .. tostring(why)))
+    end)
 end

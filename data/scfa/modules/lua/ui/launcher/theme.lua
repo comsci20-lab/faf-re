@@ -1,7 +1,9 @@
--- The in-game launcher's look: a command console inside the game. Deep navy panels over the game's own background,
--- one cyan accent, square edges with cyan corner brackets, the game's title font for headings, colour-coded tags.
--- Icons, brackets and dots are pictures the engine draws at runtime (ScfaUi_Icon, ScfaUi_Box; moho/ui/UiArt.h), so no
--- image file ships with them; on an engine without those functions the same pieces appear without them.
+-- The in-game launcher's look (look.lua): Metal on desktops, the remastered interface's dark glass lit by light tubes
+-- along cut corners, headings in the game's title face; Modern in the Android app, translucent rounded panels over the
+-- battle with one accent. Every screen of the launcher, and the options it shows in a game, is built from the pieces
+-- here. Panels are vector shapes the GPU draws (Bitmap:SetShapes) where the renderer can, flat boxes where it can't.
+-- Icons and dots are pictures the engine draws at runtime (ScfaUi_Icon, ScfaUi_Box; moho/ui/UiArt.h), so no image
+-- file ships with them; on an engine without those functions the same pieces appear without them.
 
 local UIUtil = import('/lua/ui/uiutil.lua')
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
@@ -10,42 +12,46 @@ local Group = import('/lua/maui/group.lua').Group
 local Edit = import('/lua/maui/edit.lua').Edit
 local Icons = import('/scfa/modules/lua/ui/launcher/icons.lua').Icons
 local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
+local Look = import('/scfa/modules/lua/ui/launcher/look.lua')
 
 --- `text` in capitals, Cyrillic and accented letters too (lang.lua).
 Upper = Lang.Upper
 
-Colors = {
-    page = 'ff060b10',
-    rail = 'f0071017',
-    panel = 'e40b161e',
-    field = 'ff08121a',
-    raised = 'ff102131',
-    hover = 'ff15303f',
-    selected = 'ff143a4e',
-    line = 'ff1b3140',
-    lineStrong = 'ff2b5165',
-    accent = 'ff38c4f0',
-    accentDeep = 'ff0f4c66',
-    accentHover = 'ff16698b',
-    text = 'ffe8f2f7',
-    muted = 'ff9fb4c1',
-    subtle = 'ff6b8392',
-    good = 'ff62d08a',
-    warn = 'fff0b450',
-    bad = 'ffef6a6a',
-    gold = 'ffe0b55a',
-    violet = 'ffa98bf5',
-    clear = '00000000',
-}
+--- The look's colours. Pages keep this table (C = Theme.Colors), so a change of look fills it in place (ApplyLook).
+Colors = {}
 
 --- Team colours, in team order (the balance bar, the player lists).
 TeamColors = { 'ff38c4f0', 'ffef6a6a', 'ffa98bf5', 'fff0c14e', 'ff62d08a', 'fff08bd0', 'ff8be0d8', 'ffc8c8c8' }
 
-Fonts = {
-    body = 'Arial',
-    bold = 'Arial Bold',
-    title = UIUtil.titleFont,
-}
+Fonts = {}
+
+--- Fills Colors and Fonts for the look chosen now; the launcher is built again after it (Launcher:Refresh).
+function ApplyLook()
+    for key, value in Look.Colors() do
+        Colors[key] = value
+    end
+    Fonts.body = Look.BodyFont()
+    Fonts.bold = Look.BoldFont()
+    Fonts.title = UIUtil.titleFont
+end
+ApplyLook()
+
+--- Takes Metal's light in the colours of `skin` (look.lua UseSkin) for the pieces made from now on.
+function UseSkin(skin)
+    if Look.Skin() ~= (skin or 'uef') then
+        Look.UseSkin(skin)
+        ApplyLook()
+    end
+end
+
+--- The same with the skin the game's interface has, for a window built over a game.
+function UseGameSkin()
+    local skin = UIUtil.GetCurrentSkinName and UIUtil.GetCurrentSkinName() or nil
+    UseSkin(import('/scfa/modules/lua/ui/remaster/frame.lua').Faction(skin))
+end
+
+--- The system the game runs on (look.lua): 'windows', 'android', 'macos' or 'linux'.
+Platform = Look.Platform
 
 function Scale(units)
     return LayoutHelpers.ScaleNumber(units)
@@ -153,17 +159,58 @@ function Spaced(text)
     return table.concat(Lang.Characters(Upper(text)), ' ')
 end
 
---- A heading in the game's title font, spaced out.
+--- A heading: in the game's title font, spaced out (Metal), or in the bold face as written, a little smaller (Modern).
 function Title(parent, text, size, color)
-    local label = UIUtil.CreateText(parent, Spaced(text), size or 26, Fonts.title)
+    local label
+    if Look.Modern() then
+        label = UIUtil.CreateText(parent, text, math.floor((size or 26) * 0.9 + 0.5), Fonts.bold)
+    else
+        label = UIUtil.CreateText(parent, Spaced(text), size or 26, Fonts.title)
+    end
     label:SetColor(color or Colors.text)
     label:DisableHitTest()
     return label
 end
 
---- Small bold capitals over a section.
+--- A text in the game's title face as written (Metal's tabs and buttons), taking no clicks.
+function TitleText(parent, text, size, color)
+    local label = UIUtil.CreateText(parent, text or '', size or 14, Fonts.title)
+    label:SetColor(color or Colors.text)
+    label:DisableHitTest()
+    return label
+end
+
+--- The colour of a chosen tab's or section's name: the light's white core (Metal), white (Modern).
+function ChosenText()
+    return Look.Metal() and ('ff' .. Look.Light.core) or 'fff4fbfc'
+end
+
+--- The line under a chosen tab: a light tube along its width (Metal), a rounded bar of the accent (Modern), a plain
+--- accent line where the renderer draws no shapes. The caller places its edges and bottom; its height is its own.
+function Underline(parent)
+    local line = Bitmap(parent)
+    line:DisableHitTest()
+    if Look.Shaped() then
+        line.Height:Set(Scale(Look.Metal() and 8 or 3))
+        if Look.Metal() then
+            line:SetShapes({ { kind = 'line', points = { { 0, 4, 0, 0 }, { 0, 4, 1, 0 } }, line = 1.4,
+                core = 'ff' .. Look.Light.core, glow = 'ff' .. Look.Light.glow, intensity = 1 } }, 1)
+        else
+            line:SetShapes({ { l = 0, t = 0, r = 0, b = 0, round = 1.5, fill = Colors.accent } }, 1)
+        end
+        line.OnShapesUnavailable = function(self)
+            self:SetSolidColor(Colors.accent)
+        end
+    else
+        line:SetSolidColor(Colors.accent)
+        line.Height:Set(Scale(2))
+    end
+    return line
+end
+
+--- Small bold capitals over a section: the light's colour in Metal, quiet in Modern.
 function Caption(parent, text, color)
-    return Text(parent, Upper(text), 10, color or Colors.subtle, true)
+    return Text(parent, Upper(text), 10, color or (Look.Metal() and Colors.accent or Colors.muted), true)
 end
 
 --- A text cut at a width, ending in '...' when it does not fit; its left and right are set by the caller.
@@ -413,8 +460,18 @@ local kBrackets = {
     '<path d="M11 10.5H1.5V1" />',
 }
 
---- Cyan brackets on two opposite corners of `control` (top left and bottom right), or all four.
+--- Marks `control` as the one that matters on its screen (the chosen game's details, a dialog): its panel is lit,
+--- Metal's light tube along it. Returns the pieces made for it (none: the panel draws the mark). An engine whose
+--- renderer draws no shapes gets the corner brackets instead, `all` four or two opposite ones.
 function Brackets(control, color, all, size)
+    if control.SetLit and Look.Shaped() then
+        -- a card among others is lit only while chosen (its outline in the accent)
+        control:SetLit(Look.Metal() and control.kind ~= 'card')
+        return {}
+    end
+    if Look.Modern() then
+        return {}
+    end
     local px = Scale(size or 12)
     local made = {}
     for i = 1, 4 do
@@ -451,11 +508,8 @@ local function Glassy(color)
     return color
 end
 
---- A square panel: a fill and a one-pixel line around it. :SetColors(fill, line) recolours it; its pieces lie
---- under its children.
-function Panel(parent, fill, line)
-    local panel = Group(parent)
-    panel:DisableHitTest()
+-- A panel's flat pieces: a fill and a one-pixel line around it, for a renderer that draws no shapes.
+local function FlatPieces(panel)
     local back = Bitmap(panel)
     back:DisableHitTest()
     LayoutHelpers.FillParent(back, panel)
@@ -477,17 +531,66 @@ function Panel(parent, fill, line)
     Edge(panel.Left, function() return panel.Bottom() - 1 end, panel.Right, panel.Bottom)
     Edge(panel.Left, panel.Top, function() return panel.Left() + 1 end, panel.Bottom)
     Edge(function() return panel.Right() - 1 end, panel.Top, panel.Right, panel.Bottom)
-    panel.SetColors = function(self, newFill, newLine)
-        if self.fill ~= newFill then
-            self.fill = newFill
-            back:SetSolidColor(Glassy(newFill))
-        end
-        newLine = newLine or newFill
-        if self.line ~= newLine then
-            self.line = newLine
+    return {
+        Paint = function(self, fill, line)
+            back:SetSolidColor(Glassy(fill))
             for _, edge in edges do
-                edge:SetSolidColor(newLine)
+                edge:SetSolidColor(line)
             end
+        end,
+    }
+end
+
+-- A panel's shape (look.lua PanelLayers) on one bitmap; the flat pieces take over if the renderer stops drawing shapes.
+local function ShapePiece(panel)
+    local cell = Bitmap(panel)
+    cell:DisableHitTest()
+    LayoutHelpers.FillParent(cell, panel)
+    SizeFromEdges(cell)
+    cell.Depth:Set(function() return panel.Depth() end)
+    local piece = {}
+    piece.Paint = function(self, fill, line)
+        if self.flat then
+            self.flat:Paint(fill, line)
+        else
+            -- an outline in the accent marks the chosen one (a game's card, a chip, a choice): lit as well
+            local chosen = line == Colors.accent and panel.kind ~= 'box' and panel.kind ~= 'tag'
+            cell:SetShapes(Look.PanelLayers(panel.kind, fill, line, panel.lit or chosen), 1)
+        end
+    end
+    cell.OnShapesUnavailable = function()
+        piece.flat = FlatPieces(panel)
+        piece.flat:Paint(panel.fill, panel.line)
+    end
+    return piece
+end
+
+--- A panel: a fill and a line around it, with the look's corners. `kind` says what it is ('panel', 'card', 'button',
+--- 'field', 'chip', 'row', 'tag', 'box', 'choice', 'pop'), which sets the corners. :SetColors(fill, line) recolours
+--- it, :SetLit(on) lights its outline (a chosen or focused one); its pieces lie under its children.
+function Panel(parent, fill, line, kind)
+    local panel = Group(parent)
+    panel:DisableHitTest()
+    panel.kind = kind or 'panel'
+    -- a dialog or a dropdown over the page: nearly opaque, and lit in Metal
+    panel.lit = panel.kind == 'pop' and Look.Metal() and Look.Shaped()
+    if panel.kind == 'pop' and (fill == nil or fill == Colors.panel) then
+        fill = Look.Metal() and 'f004080a' or 'fa0c1318'
+    end
+    local piece = Look.Shaped() and ShapePiece(panel) or FlatPieces(panel)
+    panel.SetColors = function(self, newFill, newLine)
+        newLine = newLine or newFill
+        if self.fill ~= newFill or self.line ~= newLine then
+            self.fill = newFill
+            self.line = newLine
+            piece:Paint(newFill, newLine)
+        end
+    end
+    panel.SetLit = function(self, on)
+        on = on and true or false
+        if self.lit ~= on then
+            self.lit = on
+            piece:Paint(self.fill, self.line)
         end
     end
     panel:SetColors(fill or Colors.panel, line or Colors.line)
@@ -561,38 +664,91 @@ function HoverSound()
     PlaySound(Sound({ Cue = 'UI_Menu_Rollover_Sml', Bank = 'Interface' }))
 end
 
+--- Centres `icon` and `text` in `button` as one piece, the text `gap` units after the icon.
+function CenterPair(button, icon, text, gap)
+    LayoutHelpers.AtVerticalCenterIn(icon, button)
+    LayoutHelpers.AtVerticalCenterIn(text, button)
+    icon.Left:Set(function()
+        return button.Left() + math.floor((button.Width() - icon.Width() - Scale(gap) - text.Width()) / 2)
+    end)
+    text.Left:Set(function() return icon.Right() + Scale(gap) end)
+end
+
 --- A button. kind: 'primary' (cyan, bracketed), 'secondary' (bordered), 'ghost' (only on hover), 'danger'.
 --- opts: icon, width (units; else it fits its label), height (default 34), size (text), caps (default for primary).
-function Button(parent, label, onClick, kind, opts)
-    opts = opts or {}
-    kind = kind or 'secondary'
-    local styles = {
-        primary = { fill = Colors.accentDeep, hover = Colors.accentHover, line = Colors.accent, text = Colors.text },
-        secondary = { fill = Colors.raised, hover = Colors.hover, line = Colors.line, hoverLine = Colors.lineStrong,
+-- The buttons' colours in each look: Metal's primary is the glass button of the remastered game menu (its frame draws
+-- it, MetalFrame below), Modern's is filled with the accent.
+--- The label of a danger button on the redesign's red glass, as the game menu writes it.
+local kRedGlassText = 'ffffb0a6'
+
+local function ButtonStyles()
+    if Look.Modern() then
+        return {
+            primary = { fill = Colors.accentDeep, hover = Colors.accentHover, line = Colors.clear, text = Look.OnAccent },
+            secondary = { fill = Colors.raised, hover = Colors.hover, line = Colors.line, hoverLine = Colors.lineStrong,
+                text = Colors.text },
+            ghost = { fill = Colors.clear, hover = Colors.raised, line = Colors.clear, text = Colors.muted,
+                hoverText = Colors.text },
+            danger = { fill = WithAlpha(Colors.bad, 0.12), hover = WithAlpha(Colors.bad, 0.22), line = Colors.clear,
+                text = Colors.bad },
+        }
+    end
+    return {
+        primary = { fill = Colors.accentDeep, hover = Colors.accentHover, line = Colors.accent, text = 'fff6f07c' },
+        secondary = { fill = Colors.raised, hover = Colors.hover, line = Colors.line, hoverLine = 'd9ffffff',
             text = Colors.text },
         ghost = { fill = Colors.clear, hover = Colors.raised, line = Colors.clear, text = Colors.muted,
             hoverText = Colors.text },
-        danger = { fill = Colors.raised, hover = Colors.hover, line = WithAlpha(Colors.bad, 0.6), text = Colors.bad },
+        danger = { fill = Colors.raised, hover = WithAlpha(Colors.bad, 0.16), line = WithAlpha(Colors.bad, 0.6),
+            text = kRedGlassText },
     }
-    local style = styles[kind]
+end
+
+-- Metal's primary and danger buttons as the remastered game menu's glass button (remaster/frame.lua 'hbtn'), when
+-- this engine draws it; nil otherwise.
+local function MetalFrame(button, kind)
+    if not Look.Metal() or (kind ~= 'primary' and kind ~= 'danger') or not rawget(_G, 'ScfaUi_Svg') then
+        return nil
+    end
+    local Frame = import('/scfa/modules/lua/ui/remaster/frame.lua')
+    local base = kind == 'danger' and 'hbtn_red' or 'hbtn'
+    local frame = Frame.Attach(button, base, Look.Skin(), 0)
+    if frame then
+        frame.base = base
+    end
+    return frame
+end
+
+function Button(parent, label, onClick, kind, opts)
+    opts = opts or {}
+    kind = kind or 'secondary'
+    local style = ButtonStyles()[kind]
     local caps = opts.caps
     if caps == nil then
-        caps = kind == 'primary'
+        caps = kind == 'primary' and not Look.Metal()
     end
-    local button = Panel(parent, style.fill, style.line)
+    local button = Panel(parent, style.fill, style.line, 'button')
+    local frame = MetalFrame(button, kind)
+    if frame then
+        -- the frame draws the button; the panel stays clear
+        style = { fill = Colors.clear, hover = Colors.clear, line = Colors.clear, text = style.text }
+        button:SetColors(Colors.clear, Colors.clear)
+    end
     local text = nil
     if label ~= '' then
-        text = Text(button, caps and Upper(label) or label, opts.size or 13, style.text, kind == 'primary')
+        if frame then
+            -- the game menu's labels: the title face, a little larger
+            text = UIUtil.CreateText(button, label, (opts.size or 13) + 2, Fonts.title)
+            text:SetColor(style.text)
+            text:DisableHitTest()
+        else
+            text = Text(button, caps and Upper(label) or label, opts.size or 13, style.text, kind == 'primary')
+        end
     end
     local icon = opts.icon and Icon(button, opts.icon, 16, style.text) or nil
     LayoutHelpers.SetHeight(button, opts.height or 34)
     if text and icon then
-        LayoutHelpers.AtVerticalCenterIn(icon, button)
-        LayoutHelpers.AtVerticalCenterIn(text, button)
-        icon.Left:Set(function()
-            return button.Left() + math.floor((button.Width() - icon.Width() - Scale(8) - text.Width()) / 2)
-        end)
-        text.Left:Set(function() return icon.Right() + Scale(8) end)
+        CenterPair(button, icon, text, 8)
     elseif text then
         LayoutHelpers.AtCenterIn(text, button)
     elseif icon then
@@ -608,17 +764,29 @@ function Button(parent, label, onClick, kind, opts)
             return w
         end)
     end
-    if kind == 'primary' then
-        button.brackets = Brackets(button, Colors.text, false, 8)
+    if kind == 'primary' and not frame and Look.Metal() then
+        if Look.Shaped() then
+            button:SetLit(true) -- without the glass frame: its outline lit
+        else
+            button.brackets = Brackets(button, Colors.text, false, 8)
+        end
     end
     button.enabled = true
     button.text = text
     button.icon = icon
+    button.frame = frame
     local function Paint(over, ease)
         local textColor = style.text
+        if frame then
+            frame:Set(frame.base .. ((over and button.enabled) and '_over' or ''))
+            button:SetAlpha(button.enabled and 1 or 0.45, true)
+        end
         if not button.enabled then
-            button:SetColors(kind == 'primary' and Colors.raised or style.fill, kind == 'primary' and Colors.line or style.line)
-            textColor = Colors.subtle
+            if not frame then
+                button:SetColors(kind == 'primary' and Colors.raised or style.fill,
+                    kind == 'primary' and Colors.line or style.line)
+            end
+            textColor = frame and style.text or Colors.subtle
         else
             local fill, line = over and style.hover or style.fill, (over and style.hoverLine) or style.line
             if ease and button.fill and button.line then
@@ -660,6 +828,18 @@ function Button(parent, label, onClick, kind, opts)
     end
     button.Paint = function(self, over)
         Paint(over)
+    end
+    --- Something else draws the button as dark glass now, in place of its own fill (the lobby's buttons, roomview.lua
+    --- GlassButton): a label made for a fill of the accent, Modern's primary, is light there, and Modern's red one of a
+    --- way out is the light red the red glass has in the game menu.
+    button.OnGlass = function(self)
+        if style.text == Look.OnAccent then
+            style.text = Colors.text
+            Paint(false)
+        elseif kind == 'danger' and style.text == Colors.bad then
+            style.text = kRedGlassText
+            Paint(false)
+        end
     end
     if button.brackets then
         Paintable(button)
@@ -722,9 +902,13 @@ function Button(parent, label, onClick, kind, opts)
             return true -- its work runs on; a second press would start it again
         elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
             ClickSound()
-            -- A press flashes the edge and settles back (feedback before whatever the click opens).
+            -- A press flashes the edge and settles back (feedback before whatever the click opens); a glass
+            -- button's frame is lit by the hover already.
             local fill = button.fill
-            import('/scfa/modules/lua/ui/launcher/anim.lua').Run(button, 0.18, function(t)
+            import('/scfa/modules/lua/ui/launcher/anim.lua').Run(button, frame and 0 or 0.18, function(t)
+                if frame then
+                    return
+                end
                 button:SetColors(Mix(style.line ~= Colors.clear and style.line or Colors.accent, fill, t),
                     Mix(Colors.accent, style.hoverLine or style.line, t))
             end, function()
@@ -802,9 +986,10 @@ function Paragraph(parent, size, color)
 end
 
 --- A hint over everything else under `parent` (a dialog's panel): :Say(text, color, anchor) shows it wrapped to
---- `width` units under the anchor (above it when there is no room below), :Hide() hides it.
-function Tip(parent, width)
-    local tip = Panel(parent, 'f60a141c', Colors.lineStrong)
+--- `width` units under the anchor (above it when there is no room below), :Quiet() hides it. `byTap`: taps show and
+--- hide it, not the pointer's hover.
+function Tip(parent, width, byTap)
+    local tip = Panel(parent, Look.Modern() and 'fa0c1318' or 'f604080a', Colors.lineStrong, 'pop')
     tip.Depth:Set(function() return parent.Depth() + 400 end)
     LayoutHelpers.SetWidth(tip, width)
     local text = Paragraph(tip, 12, Colors.text)
@@ -834,13 +1019,24 @@ function Tip(parent, width)
         end
     end
     local say = tip.Say
+    -- A touch screen keeps a hover tip that a finger held on the screen until the next finger (core/touchtips.lua).
+    local touchTips = not byTap and import('/scfa/modules/lua/ui/core/touchtips.lua')
+    if touchTips then
+        touchTips.Watch(tip)
+    end
     tip.Say = function(self, words, color, anchor)
         self.saying = true
         say(self, words, color, anchor)
+        if touchTips then
+            touchTips.Shows(self)
+        end
     end
     tip.Quiet = function(self)
         self.saying = false
         SetVisible(self, false)
+        if touchTips then
+            touchTips.Goes(self)
+        end
     end
     Paintable(tip)
     SetVisible(tip, false)
@@ -878,9 +1074,9 @@ end
 --- picture (a map's thumbnail), where the see-through one can't be read.
 function Tag(parent, text, color, solid)
     local function Fill(of)
-        return solid and 'f0071017' or WithAlpha(of, 0.08)
+        return solid and WithAlpha(Colors.page, 0.94) or WithAlpha(of, 0.08)
     end
-    local tag = Panel(parent, Fill(color), WithAlpha(color, 0.6))
+    local tag = Panel(parent, Fill(color), WithAlpha(color, 0.6), 'tag')
     local label = Text(tag, Upper(text), 10, color, true)
     LayoutHelpers.AtCenterIn(label, tag)
     tag.Width:Set(function() return label.Width() + Scale(12) end)
@@ -921,7 +1117,7 @@ end
 
 --- A one-line text field with a hint and an optional icon at its start. :OnChange(fn) is told each new text.
 function TextField(parent, width, hint, iconName, maxChars)
-    local field = Panel(parent, Colors.field, Colors.line)
+    local field = Panel(parent, Colors.field, Colors.line, 'field')
     LayoutHelpers.SetDimensions(field, width, 34)
     LayoutHelpers.AtLeftTopIn(field, parent, 0, 0) -- the caller places it; the edit needs some place until then
     local start = 10
@@ -936,7 +1132,7 @@ function TextField(parent, width, hint, iconName, maxChars)
     LayoutHelpers.AtRightIn(edit, field, 10)
     LayoutHelpers.AtVerticalCenterIn(edit, field)
     edit.Height:Set(function() return edit:GetFontHeight() end)
-    UIUtil.SetupEditStd(edit, Colors.text, '00000000', Colors.text, 'ff1d4a60', Fonts.body, 14, maxChars or 60)
+    UIUtil.SetupEditStd(edit, Colors.text, '00000000', Colors.text, WithAlpha(Colors.accent, 0.35), Fonts.body, 14, maxChars or 60)
     textEdits[edit] = true
     local hintText = Text(field, hint or '', 13, Colors.subtle)
     LayoutHelpers.AtLeftIn(hintText, field, start)
@@ -976,7 +1172,7 @@ end
 --- A checkbox with its label, as a filter. onToggle(self) after the change; :SetOn(on).
 function Checkbox(parent, label, onToggle)
     local row = Group(parent)
-    local box = Panel(row, Colors.field, Colors.lineStrong)
+    local box = Panel(row, Colors.field, Colors.lineStrong, 'box')
     local size = Touch() and 20 or 16
     LayoutHelpers.SetDimensions(box, size, size)
     LayoutHelpers.AtLeftIn(box, row, 0)
@@ -1023,7 +1219,7 @@ end
 
 --- One cell of a choice (featured mod, who sees it): selected in cyan. opts.enabled false greys it.
 function Choice(parent, label, width, onPick)
-    local choice = Panel(parent, Colors.field, Colors.line)
+    local choice = Panel(parent, Colors.field, Colors.line, 'choice')
     LayoutHelpers.SetDimensions(choice, width, 32)
     local text = Text(choice, label, 13, Colors.muted)
     LayoutHelpers.AtCenterIn(text, choice)
@@ -1032,9 +1228,13 @@ function Choice(parent, label, width, onPick)
     choice.onPick = onPick -- what a click runs (the launcher's test walk picks with it)
     choice.text = text -- its label (SetText to change it)
     choice.Paint = function(self, over)
-        if self.selected then
+        self:SetLit(self.selected and Look.Metal())
+        if self.selected and Look.Modern() then
+            self:SetColors(Colors.accent, Colors.accent)
+            SetColor(text, Look.OnAccent)
+        elseif self.selected then
             self:SetColors(Colors.selected, Colors.accent)
-            SetColor(text, Colors.accent)
+            SetColor(text, Colors.text)
         elseif not self.enabled then
             self:SetColors(Colors.field, Colors.line)
             SetColor(text, Colors.subtle)

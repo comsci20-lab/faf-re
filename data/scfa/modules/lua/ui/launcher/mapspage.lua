@@ -163,7 +163,7 @@ function Build(launcher, page)
     local cards = Widgets.CardList(area, view)
 
     -- Details.
-    view.bigFrame = Theme.Panel(detail, 'ff08121a', C.line)
+    view.bigFrame = Theme.Panel(detail, C.field, C.line)
     -- A square as wide as the panel, smaller when the panel is short, so the name, facts, story and buttons under it
     -- keep their room (about 270 px at scale 1; 1600x900 leaves the picture about 100). In a low window the name and
     -- the facts stand beside it.
@@ -254,9 +254,9 @@ function Build(launcher, page)
         if card then
             return card
         end
-        card = Theme.Panel(area, 'ff0d1c27', C.line)
+        card = Theme.Panel(area, C.raised, C.line)
         LayoutHelpers.SetDimensions(card, kCardWidth, kCardHeight)
-        card.frame = Theme.Panel(card, 'ff08121a', C.line)
+        card.frame = Theme.Panel(card, C.field, C.line)
         -- The picture over the name; in a low window (Paint gives the card its size) at the left of it.
         if low then
             LayoutHelpers.AtLeftTopIn(card.frame, card, 6, 6)
@@ -556,7 +556,7 @@ function Build(launcher, page)
                 Theme.SetVisible(card.badge, (not map.isLocal) and installed)
                 Theme.SetVisible(card.ranked, (not map.isLocal) and map.ranked == true)
                 local chosen = self.chosen and self.chosen.key == map.key
-                card:SetColors(chosen and 'ff123145' or 'ff0d1c27', chosen and C.accent or C.line)
+                card:SetColors(chosen and C.selected or C.raised, chosen and C.accent or C.line)
             end
         end
         for i = places + 1, table.getn(self.cards) do

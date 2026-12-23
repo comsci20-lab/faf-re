@@ -982,6 +982,7 @@ local function OverchargeInit(control, unitList)
     end
 
     control._isAutoMode = IsAutoOCMode(unitList)
+    control._overchargeTick = nil -- its next frame looks at the button again
 
     control._curHelpText = control._data.helpText
     if control._isAutoMode then
@@ -1033,6 +1034,14 @@ end
 local function OverchargeFrame(self, deltaTime)
     local unit = currentSelection[1]
     if not unit or IsDestroyed(unit) then return end
+    -- The stored energy and the unit's overcharge pause change only with a game tick: the button is looked at once a
+    -- tick, at once for another unit or when another army is watched (the economy is the focus army's), rather
+    -- than reading the whole economy table every frame
+    local tick, army = GameTick(), GetFocusArmy()
+    if self._overchargeTick == tick and self._overchargeUnit == unit and self._overchargeArmy == army then return end
+    self._overchargeTick = tick
+    self._overchargeUnit = unit
+    self._overchargeArmy = army
     local weapon = FindOCWeapon(unit:GetBlueprint())
     if not weapon then
         self:SetNeedsFrameUpdate(false)

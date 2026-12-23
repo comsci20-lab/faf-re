@@ -4,9 +4,11 @@
 #include <gtest/gtest.h>
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <initializer_list>
 #include <limits>
 #include <thread>
+#include <vector>
 
 #include "scfa/core/containers/FastVector.h"
 #include "moho/terrain/SplatBudget.h"
@@ -392,4 +394,148 @@ TEST(
   EXPECT_EQ(initialSkippedCalls, 0u);
   EXPECT_EQ(state.failedBytes, 56000u);
   EXPECT_EQ(state.skippedCalls, 32u);
+}
+
+namespace
+{
+  // A square footprint of side 2 * half round (x, z) that starts to fade at `removeTick`.
+  moho::SplatFootprint Square(
+    const float x,
+    const float z,
+    const float half,
+    const std::int32_t removeTick,
+    const bool counts = true
+  )
+  {
+    return {x - half, z - half, x + half, z + half, removeTick, counts};
+  }
+
+  // The index FindSplatStackKeeper picks for a new splat of side 2 * half round (x, z).
+  std::ptrdiff_t Keeper(
+    const std::vector<moho::SplatFootprint>& footprints,
+    const float x,
+    const float z,
+    const int limit,
+    const float half = 1.0f
+  )
+  {
+    const moho::SplatFootprint added = Square(x, z, half, 500);
+    return moho::FindSplatStackKeeper(added, footprints.size(), limit, [&](const std::size_t i) {
+      return footprints[i];
+    });
+  }
+} // namespace
+
+TEST(
+  SplatStack,
+  ScorchesAtOneSpotStopAtTheLimit
+)
+{
+  // Shots striking a unit that stands still: one scorch after another at nearly the same place.
+  const std::vector<moho::SplatFootprint> two{Square(10.0f, 10.0f, 1.0f, 100), Square(10.1f, 9.9f, 1.2f, 130)};
+  EXPECT_EQ(Keeper(two, 10.0f, 10.0f, 3), -1);
+  std::vector<moho::SplatFootprint> three = two;
+  three.push_back(Square(9.9f, 10.1f, 0.8f, 110));
+  EXPECT_EQ(Keeper(three, 10.0f, 10.0f, 3), 1); // the one lasting longest takes over
+  EXPECT_EQ(Keeper(three, 10.0f, 10.0f, 4), -1);
+}
+
+TEST(
+  SplatStack,
+  TreadPiecesAlongTheWayAreKept
+)
+{
+  // Tread pieces 2 long laid every 0.4 along x: only the last one holds the next piece's middle in its inner half.
+  std::vector<moho::SplatFootprint> treads;
+  for (int i = 0; i < 8; ++i) {
+    treads.push_back({i * 0.4f - 1.0f, -0.5f, i * 0.4f + 1.0f, 0.5f, 100 + i, true});
+  }
+  EXPECT_EQ(Keeper(treads, 8 * 0.4f, 0.0f, 3, 0.7f), -1);
+}
+
+TEST(
+  SplatStack,
+  ASlowTurnedTrailStaysWhole
+)
+{
+  // A tank crawling along a diagonal: tread pieces 2 long and 1 wide every 0.2, each box widened by the turn. Some
+  // pieces are dropped, but the kept ones still overlap end to end and the trail's head lags by under half a piece.
+  const float halfBox = (1.0f + 0.5f) * 0.7071f;
+  std::vector<moho::SplatFootprint> kept;
+  std::vector<float> keptAlong;
+  int dropped = 0;
+  for (int i = 0; i < 60; ++i) {
+    const float along = i * 0.2f;
+    const float x = along * 0.7071f;
+    const moho::SplatFootprint piece{x - halfBox, x - halfBox, x + halfBox, x + halfBox, 100 + i, true};
+    const std::ptrdiff_t keeper = moho::FindSplatStackKeeper(piece, kept.size(), 3, [&](const std::size_t k) {
+      return kept[k];
+    });
+    if (keeper >= 0) {
+      ++dropped;
+      continue;
+    }
+    kept.push_back(piece);
+    keptAlong.push_back(along);
+  }
+  EXPECT_GT(dropped, 0);
+  for (std::size_t k = 1; k < keptAlong.size(); ++k) {
+    EXPECT_LT(keptAlong[k] - keptAlong[k - 1], 1.0f);
+  }
+  EXPECT_LT(59 * 0.2f - keptAlong.back(), 1.0f);
+}
+
+TEST(
+  SplatStack,
+  NumberedScorchesAreOneMarkAndTreadsAnother
+)
+{
+  // FAF picks each impact scorch from ten numbered textures; they stack as one kind of mark.
+  EXPECT_TRUE(moho::SameSplatMark("/env/splats/scorch_001_albedo.dds", "/env/splats/scorch_010_albedo.dds"));
+  EXPECT_TRUE(moho::SameSplatMark("/env/splats/Scorch_003_Albedo.dds", "/env/splats/scorch_007_albedo.dds"));
+  EXPECT_FALSE(moho::SameSplatMark("/env/splats/scorch_001_albedo.dds", "/env/splats/tank_treads_albedo.dds"));
+  EXPECT_FALSE(moho::SameSplatMark("/env/splats/scorch_001_albedo.dds", "/env/splats/scorch_001_normals.dds"));
+  EXPECT_FALSE(moho::SameSplatMark("/env/splats/scorch_001_albedo.dds", ""));
+  EXPECT_TRUE(moho::SameSplatMark("", ""));
+}
+
+TEST(
+  SplatStack,
+  PermanentAndFadedSplatsDoNotCount
+)
+{
+  const std::vector<moho::SplatFootprint> mixed{
+    Square(5.0f, 5.0f, 1.0f, 0, false),
+    Square(5.0f, 5.0f, 1.0f, 150),
+    Square(5.0f, 5.0f, 1.0f, 900, false),
+    Square(5.0f, 5.0f, 1.0f, 200)
+  };
+  EXPECT_EQ(Keeper(mixed, 5.0f, 5.0f, 2), 3);
+  EXPECT_EQ(Keeper(mixed, 5.0f, 5.0f, 3), -1);
+}
+
+TEST(
+  SplatStack,
+  ZeroLimitKeepsEverySplat
+)
+{
+  const std::vector<moho::SplatFootprint> many(10, Square(0.0f, 0.0f, 1.0f, 100));
+  EXPECT_EQ(Keeper(many, 0.0f, 0.0f, 0), -1);
+  EXPECT_EQ(Keeper(many, 0.0f, 0.0f, -1), -1);
+  // A point outside every inner half is never stacked.
+  EXPECT_EQ(Keeper(many, 0.6f, 0.0f, 1), -1);
+}
+
+TEST(
+  SplatStack,
+  ALargeScorchIsNotDroppedForSmallMarks
+)
+{
+  // Three small marks under the middle of a scorch four times as wide: they do not count against it.
+  const std::vector<moho::SplatFootprint> small{
+    Square(0.0f, 0.0f, 0.5f, 100), Square(0.1f, 0.0f, 0.5f, 110), Square(0.0f, 0.1f, 0.5f, 120)
+  };
+  EXPECT_EQ(Keeper(small, 0.0f, 0.0f, 3, 2.0f), -1);
+  // The same three under a scorch of their own size do.
+  EXPECT_EQ(Keeper(small, 0.0f, 0.0f, 3, 0.5f), 2);
 }

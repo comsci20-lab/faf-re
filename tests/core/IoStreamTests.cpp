@@ -199,6 +199,77 @@ namespace
     EXPECT_EQ(Drain(pipe), bytes);
   }
 
+  // The held count includes what was read of the first chunk, so it is at most one chunk more than GetLength, and it
+  // drops by a chunk once the reader moves past one.
+  TEST(
+    ScfaPipeStream,
+    HeldLengthCountsPublishedBytesUpToOneChunkThatWasRead
+  )
+  {
+    constexpr size_t kChunk = scfa::PipeStreamBuffer::kSize;
+    scfa::PipeStream pipe;
+    const std::string bytes = PatternBytes(3u * kChunk + 100u, 13u);
+    pipe.Write(bytes.data(), 10u);
+    EXPECT_EQ(pipe.GetHeldLength(), 0u); // written, not published
+    pipe.VirtFlush();
+    EXPECT_EQ(pipe.GetHeldLength(), 10u);
+    pipe.Write(bytes.data() + 10u, bytes.size() - 10u);
+    EXPECT_EQ(pipe.GetHeldLength(), bytes.size());
+
+    std::string out(kChunk + 50u, '\0');
+    ASSERT_EQ(pipe.ReadNonBlocking(out.data(), 50u), 50u);
+    EXPECT_EQ(pipe.GetLength(), bytes.size() - 50u);
+    EXPECT_EQ(pipe.GetHeldLength(), bytes.size());
+
+    ASSERT_EQ(pipe.ReadNonBlocking(out.data() + 50u, kChunk), kChunk);
+    EXPECT_EQ(pipe.GetLength(), bytes.size() - kChunk - 50u);
+    EXPECT_EQ(pipe.GetHeldLength(), bytes.size() - kChunk);
+    EXPECT_EQ(out, bytes.substr(0u, kChunk + 50u));
+  }
+
+  // The network thread writes and asks for the held count while the game thread reads with ReadNonBlocking, as a
+  // connection's input does; every byte arrives in order, and the count is asked between writes.
+  TEST(
+    ScfaPipeStream,
+    AWriterMayAskTheHeldLengthWhileTheReaderReads
+  )
+  {
+    constexpr size_t kChunk = scfa::PipeStreamBuffer::kSize;
+    scfa::PipeStream pipe;
+    const std::string bytes = PatternBytes(40u * kChunk + 77u, 14u);
+    std::thread writer([&] {
+      size_t written = 0;
+      size_t piece = 1;
+      while (written < bytes.size()) {
+        const size_t size = std::min(piece, bytes.size() - written);
+        pipe.Write(bytes.data() + written, size);
+        pipe.VirtFlush();
+        written += size;
+        piece = piece % 5000u + 333u;
+        (void)pipe.GetHeldLength();
+      }
+      pipe.VirtClose(scfa::Stream::ModeSend);
+    });
+
+    std::string got;
+    char buffer[700];
+    while (true) {
+      const size_t read = pipe.ReadNonBlocking(buffer, sizeof(buffer));
+      got.append(buffer, read);
+      if (read == 0u) {
+        if (pipe.VirtAtEnd()) {
+          got += ReadUntilShort(pipe, 700u); // VirtAtEnd can report the end before the last bytes are scanned
+          break;
+        }
+        std::this_thread::yield();
+      }
+    }
+    writer.join();
+    EXPECT_EQ(got, bytes);
+    EXPECT_EQ(pipe.GetLength(), 0u);
+    EXPECT_LE(pipe.GetHeldLength(), kChunk); // only what was read of the last chunk
+  }
+
   TEST(
     ScfaPipeStream,
     NoWritesAfterClose

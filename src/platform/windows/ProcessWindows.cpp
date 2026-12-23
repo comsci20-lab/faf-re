@@ -5,6 +5,8 @@
 
 #include "platform/Process.h"
 
+#include "platform/CommandLineQuote.h"
+
 #include <cstdint>
 #include <cstdlib>
 #include <thread>
@@ -49,35 +51,15 @@ namespace platform::process
       return out;
     }
 
-    /** One argument as CommandLineToArgvW reads it back: quoted when needed, backslashes before quotes doubled. */
+    /** One argument as CommandLineToArgvW reads it back (platform/CommandLineQuote.h). */
     void AppendQuoted(
       std::wstring& line,
       const std::wstring& argument
     )
     {
-      if (!argument.empty() && argument.find_first_of(L" \t\n\v\"") == std::wstring::npos) {
-        line += argument;
-        return;
-      }
-      line += L'"';
-      for (std::size_t i = 0;; ++i) {
-        std::size_t backslashes = 0;
-        while (i < argument.size() && argument[i] == L'\\') {
-          ++i;
-          ++backslashes;
-        }
-        if (i == argument.size()) {
-          line.append(backslashes * 2, L'\\');
-          break;
-        }
-        if (argument[i] == L'"') {
-          line.append(backslashes * 2 + 1, L'\\');
-        } else {
-          line.append(backslashes, L'\\');
-        }
-        line += argument[i];
-      }
-      line += L'"';
+      platform::AppendQuotedArgument(std::wstring_view(argument), [&line](const wchar_t c) {
+        line += c;
+      });
     }
 
     void Drain(

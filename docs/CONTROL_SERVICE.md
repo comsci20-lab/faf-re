@@ -4,6 +4,11 @@
 
 It is never in the game's path: players' games connect to the lobby servers the hosts run, and the service only talks to the hosts' REST APIs. When it stops, running lobbies and games go on.
 
+The control service is one operator's control plane. Two more parts come with it:
+
+- **Master link:** under a master server, the plane reports its regions' capacity and starts the rooms the master gives it ([MASTER_LINK.md](MASTER_LINK.md)).
+- **Provisioning:** it makes and removes its hosts' machines at cloud providers as demand asks ([PROVISIONING.md](PROVISIONING.md)).
+
 ```
 web clients ──HTTPS── control-service ──HTTP + admin token── server-host (one per machine) ── server (one per lobby)
                           │                                                                      ▲
@@ -275,3 +280,5 @@ The channel `events` carries the changes. Roles, tournaments and hosts aren't in
 ## Tests
 
 `go test ./cmd/control-service` runs the sign-in against the mock provider (`tools/oidcmock`: public and confidential clients, a reused state, a wrong PKCE verifier, a wrong nonce, access tokens with a missing scope, another key, another issuer, expired), roles and allowlists, the host registry against fake hosts (polling, least loaded placement, a host that doesn't fit, a host that stops answering, views per viewer, ops, stopping, players' requests), ping reports and placement by ping (validation, the order with ties, unreachable and unmeasured hosts, open seats, the preview, a request), registration (a registered host followed and taken off, every refusal, a host dropped after its heartbeats; players' games listed, renewed only by their host, dropped; seats claimed once per player, never listed, refused without the code) and the event stream. `go test ./cmd/server-host -run Registration` checks the host's side: it renews every heartbeat, leaves on stop and never sends its key in the body. With `CONTROL_TEST_REDIS=<host:port>` the same tests run on that Redis (each under its own key prefix, removed afterwards).
+
+The plane's own tests: `-run Provision` keeps a region against an in-memory cloud (the warm spare, demand from the master, the cap, a machine that never registers, an idle host removed, machine tokens for one name only and gone with their machine); `-run MasterLink` launches a room through a fake master that checks every signature (heartbeat, work, the join lines handed back, a launch sent twice made once); `-run "Hetzner|Timeweb|OpenStack|ScriptProvider"` checks each provider's calls against a fake of its API. `go test ./opsig` checks the signatures (a changed body, path or method, an old or future time, another key, a replayed nonce).

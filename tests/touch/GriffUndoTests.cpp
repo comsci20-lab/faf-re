@@ -1599,40 +1599,20 @@ TEST(
   }
 }
 
-// What decides where an aimed click lands: FAF's hover at the aim for a removal and a click on a unit, the building's
-// cell under the press, else the ground under it.
+// The camera glided on 16 pixels since a step aimed at 640 300. A move clicks only where its ground is shown at the aim
+// still, else the cursor goes there again; a removal releases at the aim, where FAF's cursor hovers its command, also
+// when the waypoint rides a unit that walked on, which an equal pixel would never meet.
 TEST(
   GriffUndo,
-  AnAimedClickLandsByWhatFafsCursorOrItsPressPicks
+  AnAimedClickGoesWhereFafsCursorWasFoundRight
 )
 {
-  using moho::griff::undo::Landing;
-  using moho::griff::undo::LandingOf;
-  EXPECT_EQ(LandingOf(true, false, false), Landing::kHover);
-  EXPECT_EQ(LandingOf(false, true, false), Landing::kHover);
-  EXPECT_EQ(LandingOf(false, false, true), Landing::kBuilding);
-  EXPECT_EQ(LandingOf(false, false, false), Landing::kGround);
-}
-
-// The camera glided on 16 pixels since a step aimed at 640 300. A building clicks where this frame shows its cell, a
-// move only where it is shown at the aim still, else the cursor goes there again; a removal releases at the aim, where
-// FAF's cursor hovers its command, also when the waypoint rides a unit that walked on, which an equal pixel would never
-// meet.
-TEST(
-  GriffUndo,
-  AnAimedClickGoesWhereItsLandingWasChecked
-)
-{
-  using moho::griff::undo::Aim;
-  using moho::griff::undo::AimedClick;
-  using moho::griff::undo::Landing;
-  EXPECT_EQ(AimedClick(Landing::kBuilding, 640, 300, 656, 300), Aim::kHere);
-  EXPECT_EQ(AimedClick(Landing::kBuilding, 640, 300, 640, 300), Aim::kHere);
-  EXPECT_EQ(AimedClick(Landing::kGround, 640, 300, 656, 300), Aim::kAgain);
-  EXPECT_EQ(AimedClick(Landing::kGround, 640, 300, 640, 301), Aim::kAgain);
-  EXPECT_EQ(AimedClick(Landing::kGround, 640, 300, 640, 300), Aim::kAtAim);
-  EXPECT_EQ(AimedClick(Landing::kHover, 640, 300, 652, 303), Aim::kAtAim);
-  EXPECT_EQ(AimedClick(Landing::kHover, 640, 300, 640, 300), Aim::kAtAim);
+  using moho::griff::undo::ClicksAtAim;
+  EXPECT_FALSE(ClicksAtAim(false, 640, 300, 656, 300));
+  EXPECT_FALSE(ClicksAtAim(false, 640, 300, 640, 301));
+  EXPECT_TRUE(ClicksAtAim(false, 640, 300, 640, 300));
+  EXPECT_TRUE(ClicksAtAim(true, 640, 300, 652, 303));
+  EXPECT_TRUE(ClicksAtAim(true, 640, 300, 640, 300));
 }
 
 // A draft the cross or two fingers' tap dropped is a record of Griff's own, which orders nothing: offered from two
@@ -1662,6 +1642,53 @@ TEST(
   EXPECT_FALSE(OpeningEndsRecord(true, Kept::kDraft));
   EXPECT_FALSE(OpeningEndsRecord(false, Kept::kOrders));
   EXPECT_FALSE(OpeningEndsRecord(false, Kept::kGroup));
+  EXPECT_FALSE(OpeningEndsRecord(false, Kept::kWaypoint));
+}
+
+// A finger's drag of a waypoint is a record of Griff's own where it aimed the order elsewhere, unless the unit the
+// order was on died meanwhile: its undo could aim at nothing, and the record before it stays on the button.
+TEST(
+  GriffUndo,
+  AWaypointsDragIsOfferedWhereItsOrderCanGoBack
+)
+{
+  using moho::griff::undo::Aim;
+  using moho::griff::undo::DragSavesWork;
+  const Aim ground{.x = 10, .z = 20};
+  const Aim unit{.entity = 7};
+  const Aim dead{.gone = true};
+  EXPECT_TRUE(DragSavesWork(ground, Aim{.x = 10, .z = 21}));
+  EXPECT_TRUE(DragSavesWork(ground, Aim{.x = 11, .z = 20}));
+  EXPECT_TRUE(DragSavesWork(ground, unit));
+  EXPECT_TRUE(DragSavesWork(unit, ground));
+  EXPECT_TRUE(DragSavesWork(unit, Aim{.entity = 8}));
+  // Entity ids start at 0, the first army's commander's.
+  EXPECT_TRUE(DragSavesWork(Aim{.entity = 0}, Aim{}));
+  // Let go where it was: nothing changed.
+  EXPECT_FALSE(DragSavesWork(ground, ground));
+  EXPECT_FALSE(DragSavesWork(unit, unit));
+  // The unit it was on died during the drag, wherever that went.
+  EXPECT_FALSE(DragSavesWork(dead, ground));
+  EXPECT_FALSE(DragSavesWork(dead, unit));
+  EXPECT_FALSE(DragSavesWork(dead, dead));
+  // The one it went to died since: back to the first.
+  EXPECT_TRUE(DragSavesWork(unit, dead));
+}
+
+// A mouse's drag of the order whose waypoint a finger dragged before ends that record, whose undo would go back past
+// the mouse's; of another order, or with another record on the button, it ends none.
+TEST(
+  GriffUndo,
+  AnOrderAimedAgainEndsItsWaypointsRecord
+)
+{
+  using moho::griff::undo::AimingEndsRecord;
+  using moho::griff::undo::Kept;
+  EXPECT_TRUE(AimingEndsRecord(Kept::kWaypoint, 31, 31));
+  EXPECT_FALSE(AimingEndsRecord(Kept::kWaypoint, 31, 32));
+  EXPECT_FALSE(AimingEndsRecord(Kept::kOrders, 0, 0));
+  EXPECT_FALSE(AimingEndsRecord(Kept::kDraft, 0, 0));
+  EXPECT_FALSE(AimingEndsRecord(Kept::kGroup, 0, 0));
 }
 
 // A rest that stored a control group over other units is a record of Griff's own, which orders nothing: offered where
@@ -1713,6 +1740,7 @@ TEST(
   // The group's units and more offer none, so the record of a gesture's orders stays on the button; the group's own
   // ends.
   EXPECT_TRUE(OutcomeOfStore(Kept::kOrders, 0, 2, false, {7, 8}, {9, 8, 7}) == StoreOutcome::kKeep);
+  EXPECT_TRUE(OutcomeOfStore(Kept::kWaypoint, 0, 2, false, {7, 8}, {9, 8, 7}) == StoreOutcome::kKeep);
   EXPECT_TRUE(OutcomeOfStore(Kept::kGroup, 2, 2, false, {7, 8}, {9, 8, 7}) == StoreOutcome::kEnd);
   // Fewer of the group's units: a record of its own.
   EXPECT_TRUE(OutcomeOfStore(Kept::kGroup, 2, 2, false, {7, 8, 9}, {8}) == StoreOutcome::kOffer);

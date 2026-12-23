@@ -10,6 +10,7 @@
 #include "legacy/thread/Thread.h"
 #include <memory>
 #include <memory>
+#include "platform/Net.h"
 #include "scfa/core/utils/Sync.h"
 #include "INetNATTraversalProvider.h"
 #include "legacy/containers/Deque.h"

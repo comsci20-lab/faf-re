@@ -80,7 +80,7 @@ Along the top: **Copy diagnostics** (the build, every link with its counts, the 
   |---|---|
   | state | the link's state (`LinkStateName`); `#n` after the n-th connection attempt |
   | path | `direct` or `relayed`, then the selected pair's candidate types, local/remote (`host`, `srflx`, `prflx`, `relay`) |
-  | round trip | the offerer's echo; on the answerer, which sends no echo, the lane's smoothed RTT |
+  | round trip | the offerer's echo; on the answerer, which sends no echo, the lane's smoothed RTT, or the game channel's on a link that runs it; on neither, the median of the last nine round trips the game's own packets show (each names the serial it answers, as the game's ping reads it) |
   | loss, resends, copies | the game protocol's own counts on this link (`src/netlink/GameCounters.h`, as faf-netbridge's statistics lines): serial numbers that never arrived, DATA packets the game sent again because no acknowledgement came in time, and DATA packets sent twice on purpose while the link has resent lately (`net_DuplicateGapMs`). On a link with jitter the resends include packets that were only late, and each one turns the copies on for 10 s, so both counts can climb with nothing lost |
   | lane | `encrypted`, `plain` or `off` (#240, #289) |
   | picked | the path picked for this link: `auto`, `relay only`, `relay via host:port` or `no relay` |

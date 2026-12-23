@@ -17,6 +17,7 @@
 #include "scfa/gal/Device.hpp"
 #include "scfa/gal/DeviceContext.hpp"
 #include "scfa/gal/GpuDriven.h"
+#include "scfa/gal/RenderProfiler.h"
 #include "scfa/gal/effects/RayTracedShadows.h"
 #include "scfa/gal/effects/ShadowCascades.h"
 #include "moho/console/CConCommand.h"
@@ -25,6 +26,7 @@
 #include "moho/render/AmbientOcclusion.h"
 #include "moho/render/AmbientOcclusionShader.h"
 #include "moho/render/lights/LightField.h"
+#include "moho/render/shadow/ShadowFilter.h"
 #include "moho/render/BoundDepthSupport.h"
 #include "moho/render/ID3DRenderTarget.h"
 #include "moho/render/Shadow.h"
@@ -67,6 +69,26 @@ namespace moho
   );
   TConVar<float>
     gTConVar_ren_AoFadeEnd("ren_AoFadeEnd", "Camera distance where ambient occlusion is gone.", &ren_AoFadeEnd);
+
+  // Added in our engine implementation: occlusion blocks the sky's light, not the sun's, so it is applied to what is
+  // left of the light once the sun's share is taken out where the sun reaches (forests went black under GTAO and rays).
+  float ren_AoSunShare = 0.75f;
+  TConVar<float> gTConVar_ren_AoSunShare(
+    "ren_AoSunShare",
+    "Ambient occlusion (ren_Ao, also GTAO on Direct3D 12 and Vulkan): the share of a sunlit surface's light that is "
+    "the "
+    "sun's and that occlusion leaves alone (0.75 the default; 0 darkens all of the light, as before).",
+    &ren_AoSunShare
+  );
+
+  // Added in our engine implementation: depth that jumps between needles reads as deep creases (forests went black).
+  float ren_AoFoliage = 0.75f;
+  TConVar<float> gTConVar_ren_AoFoliage(
+    "ren_AoFoliage",
+    "Ambient occlusion (ren_Ao, also GTAO and ray-traced on Direct3D 12 and Vulkan): how much less occlusion rough "
+    "depth takes, as cut-out foliage gives (0.75 the default, 0 as before, 1 none there).",
+    &ren_AoFoliage
+  );
 
   float ren_AoContact = 0.35f;
   float ren_AoContactLength = 1.5f;
@@ -121,7 +143,8 @@ namespace moho
     "ren_TerrainShadows",
     "Terrain shadows from the heightfield beyond the shadow map's reach (part of ren_Ao): how much of the sun's "
     "direct light they take, 0 to 1 (0 off, the default; 0.45 was the old default). Off on maps that bake their own "
-    "(stratum 7 terrain info), when shadows are off and while the light field of Dynamic Lights shades the hills.",
+    "(stratum 7 terrain info), when shadows are off, with ren_ShadowHills 0 and while the light field of Dynamic "
+    "Lights shades the hills.",
     &ren_TerrainShadows
   );
 
@@ -151,7 +174,7 @@ namespace moho
       float fadeStart;
       float fadeEnd;
       float kernelOff; // 1 when GTAO is the occlusion kernel: this pass only adds the contact and terrain shadows
-      float unused;
+      float sunShare;  // the sun's share of a sunlit surface's light, which occlusion leaves alone
       VMatrix4 viewProjection;
       float sun[4];
       float contact[4];
@@ -407,10 +430,15 @@ namespace moho
     if (gtaoQuality > 0 && !mGtaoPossible) {
       gtaoQuality = 0;
     }
-    if (gtaoQuality > 0 && REN_ApplyAmbientOcclusion(mDevice, camera, x, y, width, height, gtaoQuality)) {
-      if (!mSupported || ren_Ao == 0) {
+    // This pass applies GTAO's result itself where it runs, to the sky's share of the light only.
+    const bool kernelRuns = mSupported && ren_Ao != 0 && ren_AoRadius > 0.0f && ren_AoIntensity > 0.0f;
+    const bool handOver = kernelRuns && ren_AoSunShare > 0.0f;
+    scfa::gal::RenderTarget* gtaoResult = nullptr;
+    if (gtaoQuality > 0 && REN_ApplyAmbientOcclusion(mDevice, camera, x, y, width, height, gtaoQuality, handOver)) {
+      if (!kernelRuns) {
         return; // GTAO alone
       }
+      gtaoResult = handOver ? scfa::gal::AmbientOcclusionPass::Instance().Result() : nullptr;
     } else if (gtaoQuality > 0) {
       gtaoQuality = 0; // GTAO could not draw (a refusal is logged once): this file's kernel stands in, where it can
     }
@@ -425,7 +453,7 @@ namespace moho
       scfa::gal::GpuBufferDesc desc{};
       desc.name = "AmbientOcclusionTerms";
       desc.stride = 2U * sizeof(float);
-      desc.capacity = needed;
+      desc.capacity = needed * 4U; // the terms, the distances of each sample's 2x2 pixels, GTAO's share (AoCS)
       desc.shaderWrite = true;
       mTerms = mDevice->CreateGpuBuffer(desc);
       mTermCapacity = (mTerms != nullptr) ? needed : 0U;
@@ -454,6 +482,8 @@ namespace moho
     constants.bias = ren_AoBias;
     constants.fadeStart = ren_AoFadeStart;
     constants.fadeEnd = std::max(ren_AoFadeEnd, ren_AoFadeStart + 1.0f);
+    constants.sunShare = std::clamp(ren_AoSunShare, 0.0f, 1.0f);
+    constants.contact[2] = std::clamp(ren_AoFoliage, 0.0f, 1.0f);
     constants.viewProjection = camera.viewProjection;
     if (IWldTerrainRes* const terrain = REN_GetTerrainRes(); terrain != nullptr) {
       moho::math::Vector3f sun = terrain->GetSunDirection();
@@ -467,10 +497,11 @@ namespace moho
         constants.contact[1] = std::max(ren_AoContactThickness, constants.contact[0] / 8.0f);
       }
       // The light field's march (Dynamic Lights) shades the hills in the lit passes when the terrain takes it
-      // (ren_DynLightsTerrainSunShadow, off by default); the bake would darken the same hills again.
+      // (ren_DynLightsTerrainSunShadow, off by default); the bake would darken the same hills again. With Hill Shadows
+      // off neither shades them.
       if (
-        ren_TerrainShadows > 0.0f && shadowReach >= 0.0f && !lights::TerrainSunShadowActive() &&
-        PrepareTerrainShadows(constants.sun)
+        ren_TerrainShadows > 0.0f && shadowfilter::ren_ShadowHills != 0 && shadowReach >= 0.0f &&
+        !lights::TerrainSunShadowActive() && PrepareTerrainShadows(constants.sun)
       ) {
         constants.terrainGrid[0] = static_cast<float>(mFieldWidth);
         constants.terrainGrid[1] = static_cast<float>(mFieldHeight);
@@ -482,9 +513,10 @@ namespace moho
       }
     }
 
-    // The sun's shadow texture, so contact shadows leave the points it shades alone.
+    // The sun's shadow texture, so contact shadows leave the points it shades alone and occlusion knows where the sun
+    // reaches.
     ID3DRenderTarget::SurfaceHandle shadowSurface{};
-    if (constants.sun[3] > 0.0f && shadow != nullptr && shadow->mShadowCameraValid) {
+    if ((constants.sun[3] > 0.0f || constants.sunShare > 0.0f) && shadow != nullptr && shadow->mShadowCameraValid) {
       if (const std::shared_ptr<CD3DRenderTarget> shadowTexture = shadow->GetShadowTexture(); shadowTexture) {
         (void)shadowTexture->GetSurface(shadowSurface);
       }
@@ -505,10 +537,17 @@ namespace moho
       constants.rayParams[3] = scfa::gal::effects::gRayShadows.vectors[7][1];
     }
 
+    // Added in our engine implementation: GTAO's result, read at its own resolution (ShadowParams.yzw).
+    if (gtaoResult != nullptr) {
+      constants.shadowParams[1] = 1.0f;
+      constants.shadowParams[2] = scfa::gal::AmbientOcclusionPass::Instance().ResultScale();
+      constants.shadowParams[3] = scfa::gal::AmbientOcclusionPass::Instance().ResultIntensity();
+    }
+
     if (kernelOff) {
       constants.kernelOff = 1.0f;
       // Only the contact and terrain shadows are left for this pass: nothing to do without them.
-      if (constants.sun[3] <= 0.0f && constants.terrainGrid[3] <= 0.0f) {
+      if (constants.sun[3] <= 0.0f && constants.terrainGrid[3] <= 0.0f && gtaoResult == nullptr) {
         return;
       }
     }
@@ -521,6 +560,7 @@ namespace moho
     if (shadowSurface) {
       dispatch.bindings.targets[0] = shadowSurface.get();
     }
+    dispatch.bindings.targets[1] = gtaoResult;
     if (constants.terrainGrid[3] > 0.0f) {
       dispatch.bindings.readBuffers[1] = mHeights.get();
       dispatch.bindings.readBuffers[2] = mTerrainShadow.get();
@@ -528,15 +568,20 @@ namespace moho
     dispatch.bindings.readBoundDepth = true;
     dispatch.groupsX = (samplesAcross + 7U) / 8U;
     dispatch.groupsY = (samplesDown + 7U) / 8U;
-    mDevice->DispatchGpuProgram(dispatch);
+    {
+      const scfa::gal::RenderProfileScope scope("AoKernel");
+      mDevice->DispatchGpuProgram(dispatch);
+    }
 
     scfa::gal::GpuDrawCall draw{};
     draw.program = mComposite.get();
     draw.bindings.constants = &constants;
     draw.bindings.constantBytes = sizeof(constants);
     draw.bindings.readBuffers[0] = mTerms.get();
+    draw.bindings.targets[1] = gtaoResult; // GTAO's result at its own size, for each pixel's own value
     draw.vertexCountPerInstance = 3U;
     draw.instanceCount = 1U;
+    const scfa::gal::RenderProfileScope scope("AoComposite");
     mDevice->DrawGpuProgram(draw);
   }
 } // namespace moho

@@ -35,6 +35,7 @@
 #include <typeinfo>
 #include <vector>
 
+#include "platform/CommandLineQuote.h"
 #include "platform/FpControl.h"
 #include "platform/posix/SystemPosix.h"
 
@@ -1198,26 +1199,50 @@ BOOL InitOnceExecuteOnce(
   }
 }
 
+namespace
+{
+  /**
+   * The process's arguments as one command line in `line` (`capacity` characters with the end), each quoted as
+   * CommandLineToArgvW reads it back; a line that doesn't fit ends early. Uses no heap.
+   */
+  template <class Char>
+  void WriteCommandLine(
+    Char* const line,
+    const std::size_t capacity
+  ) noexcept
+  {
+    char raw[8192];
+    const std::size_t got = platform::posix::ReadArguments(raw, sizeof(raw));
+    std::size_t out = 0;
+    // Bytes widen one by one into the wide line, as before: it is read for switches, which are ASCII.
+    const auto put = [&](const char c) {
+      if (out + 1 < capacity) {
+        line[out++] = static_cast<Char>(static_cast<unsigned char>(c));
+      }
+    };
+    // Arguments are NUL-separated, each ending in one (a cut-off last one has none).
+    for (std::size_t at = 0; at < got;) {
+      std::size_t end = at;
+      while (end < got && raw[end] != '\0') {
+        ++end;
+      }
+      if (at != 0) {
+        put(' ');
+      }
+      platform::AppendQuotedArgument(std::string_view(raw + at, end - at), put);
+      at = end + 1;
+    }
+    line[out] = Char('\0');
+  }
+} // namespace
+
 const wchar_t* GetCommandLineW()
 {
   // Built once, without the heap (the allocator asks for it before it is set up).
   static wchar_t sCommandLine[8192];
   static INIT_ONCE sOnce = INIT_ONCE_STATIC_INIT;
   (void)InitOnceExecuteOnce(&sOnce, [](PINIT_ONCE, PVOID, PVOID*) -> BOOL {
-    char raw[8192];
-    const std::size_t got = platform::posix::ReadArguments(raw, sizeof(raw) - 1);
-    std::size_t out = 0;
-    for (std::size_t at = 0; at < got && out + 1 < sizeof(sCommandLine) / sizeof(sCommandLine[0]); ++at) {
-      // Arguments are NUL-separated; the trailing NUL ends the line.
-      if (raw[at] == '\0') {
-        if (at + 1 < got) {
-          sCommandLine[out++] = L' ';
-        }
-      } else {
-        sCommandLine[out++] = static_cast<wchar_t>(static_cast<unsigned char>(raw[at]));
-      }
-    }
-    sCommandLine[out] = L'\0';
+    WriteCommandLine(sCommandLine, sizeof(sCommandLine) / sizeof(sCommandLine[0]));
     return TRUE;
   }, nullptr, nullptr);
   return sCommandLine;
@@ -1229,19 +1254,7 @@ const char* GetCommandLineA()
   static char sCommandLine[8192];
   static INIT_ONCE sOnce = INIT_ONCE_STATIC_INIT;
   (void)InitOnceExecuteOnce(&sOnce, [](PINIT_ONCE, PVOID, PVOID*) -> BOOL {
-    char raw[8192];
-    const std::size_t got = platform::posix::ReadArguments(raw, sizeof(raw) - 1);
-    std::size_t out = 0;
-    for (std::size_t at = 0; at < got && out + 1 < sizeof(sCommandLine); ++at) {
-      if (raw[at] == '\0') {
-        if (at + 1 < got) {
-          sCommandLine[out++] = ' ';
-        }
-      } else {
-        sCommandLine[out++] = raw[at];
-      }
-    }
-    sCommandLine[out] = '\0';
+    WriteCommandLine(sCommandLine, sizeof(sCommandLine));
     return TRUE;
   }, nullptr, nullptr);
   return sCommandLine;

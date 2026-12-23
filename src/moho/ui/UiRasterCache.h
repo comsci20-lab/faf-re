@@ -17,9 +17,16 @@ namespace moho
   class UiRasterCache
   {
   public:
-    static constexpr int kSize = 2048;            // the texture's side, in texels
-    static constexpr int kMaxSide = 1024;         // a piece wider or taller is always drawn directly
-    static constexpr int kMaxArea = 512 * 512;    // and so is one this many pixels
+    /** Moves on whenever a piece already in the texture may show something else (forgotten, placed again, cleared). */
+    [[nodiscard]] std::uint32_t Epoch() const
+    {
+      return mEpoch;
+    }
+
+    static constexpr int kSize = 2048;            // the texture's side at first, in texels
+    static constexpr int kLargeSize = 4096;       // and once the pieces in use didn't fit it (SetGrow)
+    static constexpr int kMaxSide = kSize - 2;    // a piece wider or taller is always drawn directly
+    static constexpr int kMaxArea = 512 * 512;    // and so is one this many pixels (a sixteenth of the texture)
     static constexpr std::uint32_t kForget = 600; // frames a piece may go unseen before its place is forgotten
 
     struct Slot
@@ -69,9 +76,77 @@ namespace moho
     /** Forgets everything (a new device, the cache turned off). */
     void Clear();
 
+    /** The texture's side now: kSize, or kLargeSize once it grew. */
+    [[nodiscard]] int Side() const
+    {
+      return mSide;
+    }
+
+    /**
+     * Filling up twice in a short while, the texture grows once to kLargeSize and starts over (true, the default);
+     * false keeps kSize and rests instead.
+     */
+    void SetGrow(
+      const bool grow
+    )
+    {
+      mGrow = grow;
+    }
+
+    /** A piece of this many pixels may be kept in a texture of `side`: up to a sixteenth of it, and narrower. */
+    [[nodiscard]] static constexpr bool FitsIn(
+      const int side,
+      const int w,
+      const int h
+    )
+    {
+      return w > 0 && h > 0 && w <= side - 2 && h <= side - 2 && w * h <= side / 4 * (side / 4);
+    }
+
+    /** The same for the texture as it is now: a grown one keeps larger pieces (a window's frame, a big picture). */
+    [[nodiscard]] bool Fits(
+      const int w,
+      const int h
+    ) const
+    {
+      return FitsIn(mSide, w, h);
+    }
+
+    /** How full it is: texel rows its shelves take, and what the pieces seen in the last few frames would need. */
+    struct Usage
+    {
+      int rows = 0;
+      int live = 0;
+      std::int64_t liveArea = 0;  // their own pixels
+      std::int64_t liveCells = 0; // with the gap and the shelf height each is placed with
+    };
+    [[nodiscard]] Usage Measure() const;
+
     [[nodiscard]] std::size_t Size() const
     {
       return mEntries.size();
+    }
+
+    /**
+     * While resting after the texture started over twice in a short while, new pieces are still placed where they fit
+     * (true, the default); false queues nothing until the rest ends. Either way it doesn't start over while resting.
+     */
+    void SetPlaceWhileResting(
+      const bool place
+    )
+    {
+      mPlaceWhileResting = place;
+    }
+
+    /** The texture started over twice in a short while: it doesn't start over again until this ends. */
+    [[nodiscard]] bool Resting() const
+    {
+      return mFrame < mRestUntil;
+    }
+
+    [[nodiscard]] std::uint32_t Frame() const
+    {
+      return mFrame;
     }
 
   private:
@@ -125,5 +200,8 @@ namespace moho
     int mNextShelfY = 0;
     std::uint32_t mLastStartOver = 0u; // the frame the texture last started over
     std::uint32_t mRestUntil = 0u;     // no new pieces are queued before this frame
+    bool mPlaceWhileResting = true;
+    bool mGrow = true;
+    int mSide = kSize;
   };
 } // namespace moho

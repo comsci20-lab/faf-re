@@ -37,6 +37,12 @@ namespace moho
   extern float ren_ShadowExtraMaxY;
 
   /**
+   * Added in our engine implementation (ren_ShadowGround): whether ground outside the view shades it, as of the last
+   * shadow map. When it changes, a mesh of the ground made before is out of date.
+   */
+  [[nodiscard]] bool ShadowGroundCasts();
+
+  /**
    * Added in our engine implementation (ren_ShadowGround): for the tesselator's mesh of the ground as `camera` sees it,
    * which the shadow map draws too: the region the ground outside the view is kept for while its shadow can reach it.
    * Inactive while the ground casts no shadow, as with the shipped lookup or with none at all.

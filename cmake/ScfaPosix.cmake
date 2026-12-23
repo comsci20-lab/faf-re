@@ -191,12 +191,12 @@ endif()
 # --- Dependencies -----------------------------------------------------------------------
 # Fetched and patched first (cmake/ScfaDependencies.cmake; its Windows-only ones are skipped), as
 # adding one reads its tree (cmake/deps): zlib with its patch; Monocypher for the net channel
-# (src/remote/net); zstd; GoogleTest; Mbed TLS for scfa_online (below). With
+# (src/remote/net); zstd; GoogleTest; Mbed TLS and libplum for scfa_online (below). With
 # SCFA_FETCH_DEPENDENCIES=OFF they must already be in dependencies/. Only Mbed TLS may be missing,
 # and only in a build without the client, which then leaves scfa_online out.
 option(SCFA_FETCH_DEPENDENCIES "Fetch and patch dependencies/ at configure time" ON)
 if(SCFA_FETCH_DEPENDENCIES)
-  set(SCFA_DEPENDENCIES_ONLY zlib-1.2.3 monocypher zstd googletest mbedtls)
+  set(SCFA_DEPENDENCIES_ONLY zlib-1.2.3 monocypher zstd googletest mbedtls libplum)
   include(ScfaDependencies)
 endif()
 # zlib 1.2.3, with the Windows builds' source list.
@@ -212,6 +212,12 @@ add_executable(scfa_gamelink_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests
 target_link_libraries(scfa_gamelink_tests PRIVATE scfa_netchannel scfa_monocypher gtest_main)
 add_test(NAME remote_netchannel COMMAND scfa_netchannel_tests)
 add_test(NAME remote_gamelink COMMAND scfa_gamelink_tests)
+# Sealed console lines (moho/console/ConsoleTrailSeal.h): only the standard library and Monocypher.
+add_executable(scfa_console_trail_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/console/ConsoleTrailSealTests.cpp"
+  "${PROJECT_SOURCE_DIR}/src/moho/console/ConsoleTrailSeal.cpp")
+target_include_directories(scfa_console_trail_tests PRIVATE "${PROJECT_SOURCE_DIR}/src")
+target_link_libraries(scfa_console_trail_tests PRIVATE scfa_monocypher gtest_main)
+add_test(NAME console_trail_seal COMMAND scfa_console_trail_tests)
 
 # --- scfa_sim ----------------------------------------------------------------------------
 # The simulation's translation units (src/sim_sources.cmake), in the engine's
@@ -381,8 +387,10 @@ if(TARGET scfa_mbedtls OR EXISTS "${SCFA_DEPENDENCIES_DIR}/mbedtls/library/ssl_t
     "${PROJECT_SOURCE_DIR}/tests/online/LauncherHandoffTests.cpp"
     "${PROJECT_SOURCE_DIR}/tests/online/DiscordPresenceTests.cpp"
     "${PROJECT_SOURCE_DIR}/tests/online/HostedGameTests.cpp"
+    "${PROJECT_SOURCE_DIR}/tests/online/HostReachTests.cpp"
     "${PROJECT_SOURCE_DIR}/tests/online/UpdateRulesTests.cpp"
     "${PROJECT_SOURCE_DIR}/tests/online/MapGeneratorTests.cpp" "${PROJECT_SOURCE_DIR}/src/moho/app/MapGenerator.cpp"
+    "${PROJECT_SOURCE_DIR}/tests/online/FetchedFilesTests.cpp" "${PROJECT_SOURCE_DIR}/src/moho/app/FetchedFiles.cpp"
     "${PROJECT_SOURCE_DIR}/tests/online/ResumableDownloadTests.cpp" "${PROJECT_SOURCE_DIR}/tests/online/TlsThreadingTests.cpp"
     "${PROJECT_SOURCE_DIR}/tests/online/SteamLinkTests.cpp" "${PROJECT_SOURCE_DIR}/tests/online/PhoneShareTests.cpp"
     "${PROJECT_SOURCE_DIR}/tests/online/QrCodeTests.cpp")
@@ -543,6 +551,7 @@ add_executable(server
   "${PROJECT_SOURCE_DIR}/src/headless/SessionLoad.cpp"
   "${PROJECT_SOURCE_DIR}/src/headless/ReplayLuaState.cpp"
   "${PROJECT_SOURCE_DIR}/src/headless/StateDigest.cpp"
+  "${PROJECT_SOURCE_DIR}/src/update/Utf8Path.cpp"
 )
 target_link_libraries(server PRIVATE scfa_sim scfa_netchannel scfa_monocypher)
 target_compile_definitions(server PRIVATE SCFA_SERVER_MODE=1)
@@ -615,6 +624,8 @@ add_executable(scfa_remote_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/r
   "${PROJECT_SOURCE_DIR}/tests/remote/ShotLeadTests.cpp"
   # The state digest's Lua Sync part: equal in two processes though tostring's addresses differ (issue #637).
   "${PROJECT_SOURCE_DIR}/tests/remote/StateDigestTests.cpp" "${PROJECT_SOURCE_DIR}/src/headless/StateDigest.cpp"
+  # The server's content tables by name, and units a client has no blueprint for.
+  "${PROJECT_SOURCE_DIR}/tests/remote/ContentNamesTests.cpp"
   # Plan WP9.5: a beam's create parameters from the server's recorder, through the lane, into the client's beam.
   "${PROJECT_SOURCE_DIR}/src/server/EffectOpEncoder.cpp" "${PROJECT_SOURCE_DIR}/src/server/EffectOpRecorder.cpp")
 target_link_libraries(scfa_remote_tests PRIVATE scfa_sim gtest_main)
@@ -628,6 +639,12 @@ if(SCFA_PYTHON3)
   add_test(NAME sync_policy_gen COMMAND "${SCFA_PYTHON3}" "${PROJECT_SOURCE_DIR}/tools/sync-routing/test_policy_gen.py")
 endif()
 
+# One argument in a command line as CommandLineToArgvW reads it back (src/platform/CommandLineQuote.h), and the
+# Win32 shim's GetCommandLine over it: started with an argument holding a space and one holding a quote.
+add_executable(scfa_command_line_quote_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/platform/CommandLineQuoteTests.cpp")
+target_link_libraries(scfa_command_line_quote_tests PRIVATE scfa_sim gtest_main)
+target_link_options(scfa_command_line_quote_tests PRIVATE ${SCFA_LINK_ALL_ERRORS})
+add_test(NAME command_line_quote COMMAND scfa_command_line_quote_tests "two words" "a\"b")
 # platform::net on BSD sockets (issue #259): loopback sockets and the socket events moho/net's
 # lockstep transport waits on.
 add_executable(scfa_platform_net_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/net/PlatformNetTests.cpp")
@@ -817,6 +834,14 @@ set_target_properties(scfa_sim_speed_predict_tests PROPERTIES FOLDER "Tests/Sim"
 add_test(NAME sim_speed_predict COMMAND scfa_sim_speed_predict_tests)
 set_tests_properties(sim_speed_predict PROPERTIES LABELS "Sim")
 
+# The checksum warning headless reads back is the one the sim writes (issue #864); no game data required.
+add_executable(scfa_sim_checksum_message_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/sim/SimChecksumMessageTests.cpp")
+target_link_libraries(scfa_sim_checksum_message_tests PRIVATE gtest_main)
+target_include_directories(scfa_sim_checksum_message_tests PRIVATE "${PROJECT_SOURCE_DIR}/src")
+set_target_properties(scfa_sim_checksum_message_tests PROPERTIES FOLDER "Tests/Sim")
+add_test(NAME sim_checksum_message COMMAND scfa_sim_checksum_message_tests)
+set_tests_properties(sim_checksum_message PROPERTIES TIMEOUT 60 LABELS "Sim")
+
 # The Lua collections' own worker pool (lua_GcWorkers); no game data required.
 add_executable(scfa_collector_pool_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/sim/CollectorPoolTests.cpp")
 target_link_libraries(scfa_collector_pool_tests PRIVATE scfa_sim gtest_main)
@@ -865,6 +890,7 @@ function(_scfa_linux_portable_test target test)
 endfunction()
 _scfa_linux_portable_test(scfa_shadow_fit_tests shadow_stable_fit tests/render/ShadowStableFitTests.cpp tests/render/ShadowCasterRegionTests.cpp)
 _scfa_linux_portable_test(scfa_adapter_pick_tests adapter_pick tests/gal/AdapterPickTests.cpp)
+_scfa_linux_portable_test(scfa_append_capped_tests append_capped tests/render/AppendCappedTests.cpp)
 # The /NUMA node search with the CPU counts large Linux hosts report (issue #639).
 _scfa_linux_portable_test(scfa_numa_node_search_tests numa_node_search tests/sim/NumaNodeSearchTests.cpp)
 # Which units an order of FAF's orders panel goes to: factories alone get an attack-move as their rally point.
@@ -982,10 +1008,19 @@ add_dependencies(scfa_replay_playback_tests headless)
 add_test(NAME replay_playback COMMAND scfa_replay_playback_tests)
 set_tests_properties(replay_playback PROPERTIES TIMEOUT 7200)
 
+# The replay viewer's keyframe spacing (tests/replay/ReplayKeyframePacingTests.cpp, header only), which the Android
+# viewer uses; Windows builds it into scfa_replay_scan_tests.
+add_executable(scfa_replay_pacing_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/replay/ReplayKeyframePacingTests.cpp")
+target_include_directories(scfa_replay_pacing_tests PRIVATE "${PROJECT_SOURCE_DIR}/src")
+target_link_libraries(scfa_replay_pacing_tests PRIVATE gtest_main)
+add_test(NAME replay_pacing COMMAND scfa_replay_pacing_tests)
+
 # The Lua VM, parser, libraries and LuaObject API (tests/lua/Lua*.cpp; the folder's two other
 # files are executables of their own).
 file(GLOB _scfa_lua_test_sources "${PROJECT_SOURCE_DIR}/tests/lua/Lua*.cpp")
-add_executable(scfa_lua_tests EXCLUDE_FROM_ALL ${_scfa_lua_test_sources})
+# A profile as a file is the client's (moho/app); its text's two sources need nothing else of it.
+add_executable(scfa_lua_tests EXCLUDE_FROM_ALL ${_scfa_lua_test_sources}
+  "${PROJECT_SOURCE_DIR}/src/moho/app/ProfileFile.cpp" "${PROJECT_SOURCE_DIR}/src/online/Json.cpp")
 target_link_libraries(scfa_lua_tests PRIVATE scfa_sim gtest_main)
 target_compile_definitions(scfa_lua_tests PRIVATE
   "SCFA_LAUNCHER_UPDATES_LUA=\"${PROJECT_SOURCE_DIR}/data/scfa/modules/lua/ui/launcher/updates.lua\""
@@ -993,7 +1028,8 @@ target_compile_definitions(scfa_lua_tests PRIVATE
   "SCFA_GRIFF_LUA_DIR=\"${PROJECT_SOURCE_DIR}/data/scfa/modules/lua/ui/griff\""
   "SCFA_GAME_UI_LUA_DIR=\"${PROJECT_SOURCE_DIR}/data/scfa/modules/lua/ui/game\""
   "SCFA_USER_INIT_LUA=\"${PROJECT_SOURCE_DIR}/data/scfa/lua/userInit.lua\""
-  "SCFA_HOOK_LUA_DIR=\"${PROJECT_SOURCE_DIR}/data/scfa/lua\"")
+  "SCFA_HOOK_LUA_DIR=\"${PROJECT_SOURCE_DIR}/data/scfa/lua\""
+  "SCFA_FA_LUA_DIR=\"${PROJECT_SOURCE_DIR}/data/fa-lua\"")
 target_link_options(scfa_lua_tests PRIVATE ${SCFA_LINK_ALL_ERRORS})
 add_test(NAME lua COMMAND scfa_lua_tests)
 
@@ -1030,3 +1066,9 @@ add_test(NAME formation_iunit COMMAND scfa_formation_iunit_tests)
 # Every GoogleTest executable of the Linux build (cmake/ScfaTests.cmake).
 include(ScfaTests)
 scfa_add_tests_target("${PROJECT_SOURCE_DIR}")
+
+# --- The macOS app (#272) -------------------------------------------------------------------
+# "Forged Alliance (scfa-re).app" from the client, the server and setup (cmake/ScfaMacosApp.cmake), once all three exist.
+if(SCFA_PLATFORM_MACOS AND TARGET scfa_client AND TARGET scfa_re_setup)
+  include(ScfaMacosApp)
+endif()

@@ -1440,7 +1440,10 @@ float4 TerrainLightsPS( VS_OUTPUT inV ) : COLOR
     );
     {
       const size_t p = s.find(anchor);
-      s.insert(p, string(kCommonDecl) + kFieldDecl + kTerrainLightFunction + "\n");
+      // the define tells the snow pass appended after the file (WeatherSnow.h) that the terrain's lights are there
+      s.insert(
+        p, string("#define SCFA_DYN_LIGHTS_TERRAIN 1\n") + kCommonDecl + kFieldDecl + kTerrainLightFunction + "\n"
+      );
     }
 
     // the pixel shader of the composite pass goes ahead of the first technique

@@ -24,6 +24,7 @@
 #include "scfa/gal/DeviceContext.hpp"
 #include "scfa/gal/DrawIndexedContext.hpp"
 #include "scfa/gal/Head.hpp"
+#include "scfa/gal/RenderProfiler.h"
 #include "scfa/gal/IndexBufferContext.hpp"
 #include "scfa/gal/VertexBufferContext.hpp"
 #include "moho/app/AppRuntimeTypes.h"
@@ -48,6 +49,7 @@
 #include "moho/sim/CWldSession.h"
 #include "moho/sim/SFootprint.h"
 #include "moho/sim/UserArmy.h"
+#include "moho/ui/GriffSkirts.h"
 #include "scfa/core/containers/Rect2.h"
 #include "moho/unit/core/IUnit.h"
 #include "moho/unit/core/UserUnit.h"
@@ -892,6 +894,7 @@ namespace
     rangeRenderer.mFrame.InitTransformedVerts(static_cast<float>(head.mWidth), static_cast<float>(head.mHeight));
 
     const auto runFramePass = [&](const std::string_view technique) {
+      const scfa::gal::RenderProfileScope profile("RangeFrames"); // render profile: the full-screen ring passes
       rangeRenderer.mFrame.mName.assign_owned(technique);
       rangeRenderer.mFrame.Render(static_cast<int>(head.mWidth), static_cast<int>(head.mHeight));
     };
@@ -924,6 +927,7 @@ namespace
 
         void* lockedWritePtr = nullptr;
         std::uint32_t previousVertexCount = 0u;
+        const scfa::gal::RenderProfileScope profile("RangeVolumes"); // render profile: the ring volumes
         if (gpuCast) {
           moho::RangeGpuRenderer::Get().Cast(rangeRenderer, cameraView, gpuFirstPayload + drawn, batchCount);
         } else if (ReserveDynamicRingVertexSlice(batchCount, &lockedWritePtr, rangeRenderer, &previousVertexCount)) {
@@ -981,6 +985,7 @@ namespace
     }
 
     if (!keepShapeInStencil) {
+      const scfa::gal::RenderProfileScope profile("RangeClears"); // render profile: the stencil clears
       device->Clear(false, false, true, 0xFFFFFFFFu, 1.0f, 0);
     }
   }
@@ -1126,6 +1131,57 @@ namespace
 
       scratchPayload.clear();
       scratchPayload.push_back(payload);
+      RenderRingBatch(
+        profile.mOuterRingParams,
+        camera,
+        rangeRenderer,
+        headIndex,
+        profile.mBuildRingColor,
+        profile.mInnerRingParams,
+        scratchPayload
+      );
+    }
+  }
+
+  /**
+   * Added in our engine implementation (issue #480): the touch scheme Griff's draft ends FAF's build mode, as a tap
+   * there would order the building, so the pass above draws nothing while buildings are planned. Each building the
+   * draft shows (GriffSkirts.h: its plans, the line a finger draws and the plan it aims) gets the rings that pass gives
+   * the building under the cursor, in the same colours, and a refused one too, as that pass draws wherever the cursor
+   * is; one batch a profile, as the selection's rings.
+   */
+  void RenderDraftRings(
+    RangeExtractionPayloadVector& scratchPayload,
+    moho::RangeRenderer& rangeRenderer,
+    const moho::CameraImpl& camera,
+    const unsigned int headIndex
+  )
+  {
+    moho::griff::skirts::Draft draft;
+    if (moho::griff::skirts::gDraft == nullptr || !moho::griff::skirts::gDraft(draft)) {
+      return;
+    }
+
+    for (const auto& [extractorName, profile] : rangeRenderer.mRangeProfiles) {
+      moho::RangeExtractor* const extractor = moho::GetRangeExtractor(profile.mExtractorName);
+      if (extractor == nullptr || !ProfileParticipatesInPerUnitPasses(profile)) {
+        continue;
+      }
+
+      scratchPayload.clear();
+      for (const moho::griff::skirts::Building& building : draft.buildings) {
+        if (!moho::EntityCategory::HasBlueprint(building.blueprint, &profile.mCategoryFilter)) {
+          continue;
+        }
+        moho::SRangeExtractionPayload payload{};
+        if (extractor->Range(&payload, building.blueprint, moho::math::Vector3f{building.x, building.y, building.z})) {
+          scratchPayload.push_back(payload);
+        }
+      }
+      if (scratchPayload.empty()) {
+        continue;
+      }
+
       RenderRingBatch(
         profile.mOuterRingParams,
         camera,
@@ -1842,7 +1898,8 @@ namespace moho
 
   /**
    * See the declaration's own evidence block for the camera-type / callsite proof. - if `range_RenderBuild`, runs the
-   * build-placement preview pass (`RenderBuildRingsUnderCursor`).
+   * build-placement preview pass (`RenderBuildRingsUnderCursor`), and ours for the touch scheme's draft
+   * (`RenderDraftRings`).
    */
   void RangeRenderer::Render(
     CWldSession* const worldSession,
@@ -1859,6 +1916,7 @@ namespace moho
 
     if (range_RenderBuild) {
       RenderBuildRingsUnderCursor(*worldSession, scratchPayload, *this, *camera, viewportHeadIndex);
+      RenderDraftRings(scratchPayload, *this, *camera, viewportHeadIndex);
     }
 
     // While this is on it *replaces* the three per-unit passes below rather

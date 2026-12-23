@@ -157,8 +157,15 @@ function Canvas(panel, skin, opts)
         t:DisableHitTest()
         Depth(t, d or 12)
         local px = Px()
-        local ox, oy = math.floor(x * px), math.floor((y - size * (face == 'title' and kTitleRise or kRise)) * px)
-        t.Top:Set(function() return panel.Top() + oy end)
+        local ox = math.floor(x * px)
+        -- the text control draws its baseline its font's ascent below its top: the top goes that far above the
+        -- design's baseline (a fixed share of the size put texts of some faces a few pixels high)
+        local baseline = math.floor(y * px + 0.5)
+        local rise = size * (face == 'title' and kTitleRise or kRise) * px
+        t.Top:Set(function()
+            local ascent = t.FontAscent and t.FontAscent() or 0
+            return panel.Top() + baseline - math.floor((ascent > 0 and ascent or rise) + 0.5)
+        end)
         if align == 'middle' then
             t.Left:Set(function() return panel.Left() + ox - math.floor(t.Width() / 2) end)
         elseif align == 'end' then

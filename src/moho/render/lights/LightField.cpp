@@ -19,6 +19,7 @@
 #include "moho/render/camera/GeomCamera3.h"
 #include "moho/render/lights/LightCollector.h"
 #include "moho/render/lights/LightFeeds.h"
+#include "moho/render/shadow/ShadowFilter.h"
 #include "moho/sim/STIMap.h"
 
 namespace moho::lights
@@ -739,8 +740,9 @@ float4 FieldCopyPS(float4 position : SV_Position) : SV_Target
     State& s = GetState();
     s.frame.params2[0] = 0.0f;
     s.frame.valid = false;
-    const bool sunOnly = image.lightCount == 0 && ren_DynLightsSunShadows != 0 &&
-      terrain.sunValid; // no light: the field still carries the sun's shadow
+    const bool sunShadows = ren_DynLightsSunShadows != 0 && shadowfilter::ren_ShadowHills != 0;
+    // no light: the field still carries the sun's shadow
+    const bool sunOnly = image.lightCount == 0 && sunShadows && terrain.sunValid;
     if (
       ren_DynLightsMode != 1 || (image.lightCount == 0 && !sunOnly) || terrain.context == nullptr ||
       terrain.elevation == nullptr || terrain.sample == nullptr || terrain.width < 2U || terrain.height < 2U
@@ -956,7 +958,7 @@ float4 FieldCopyPS(float4 position : SV_Position) : SV_Target
     constants.sun[0] = terrain.sunDirection[0];
     constants.sun[1] = terrain.sunDirection[1];
     constants.sun[2] = terrain.sunDirection[2];
-    constants.sun[3] = (ren_DynLightsSunShadows != 0 && terrain.sunValid && terrain.sunDirection[1] > 0.02f)
+    constants.sun[3] = (sunShadows && terrain.sunValid && terrain.sunDirection[1] > 0.02f)
       ? (ren_DynLightsSunShadows >= 2 ? static_cast<float>(ren_DynLightsSunShadows) : 1.0f)
       : 0.0f; // 2: a checker, to see that the sun term reaches the shaders
 

@@ -372,4 +372,51 @@ namespace
     std::filesystem::remove_all(root, ignored);
   }
 #endif
+
+  // Added in our engine implementation (issue #833): the paths the engine gives scripts (InitFileDir, SHGetFolderPath)
+  // are UTF-8, also for a folder named with letters a Windows code page lacks ("ü" and "я" together, so any single-byte
+  // code page lacks one). io, os, dofile and io.dir take and give them as such.
+  TEST_F(
+    LuaBaseLibOsio,
+    Utf8PathsOutsideTheCodePage
+  )
+  {
+    const std::string folderName = "scfa-lua-io-J\xC3\xBCrgen-\xD1\x8F";
+    const std::filesystem::path root = std::filesystem::temp_directory_path() /
+      std::filesystem::path(std::u8string(folderName.begin(), folderName.end()));
+    std::error_code ignored;
+    std::filesystem::remove_all(root, ignored);
+    ASSERT_TRUE(std::filesystem::create_directories(root));
+    const std::u8string rootText = root.generic_u8string();
+    const std::string base = "local base = '" + std::string(rootText.begin(), rootText.end()) + "'\n";
+
+    // A script named "я.lua" (\209\143 in Lua's decimal escapes), written through io.open.
+    EXPECT_TRUE(Check((base + R"(
+      local f = io.open(base .. '/\209\143.lua', 'w')
+      if f == nil then return false end
+      f:write('return 40 + 2')
+      f:close()
+      return true)")
+                        .c_str()));
+    const std::string scriptName = "\xD1\x8F.lua";
+    EXPECT_TRUE(
+      std::filesystem::is_regular_file(
+        root / std::filesystem::path(std::u8string(scriptName.begin(), scriptName.end()))
+      )
+    );
+
+    EXPECT_TRUE(Check((base + R"(
+      local name = base .. '/\209\143.lua'
+      local listed = io.dir(base .. '/*.lua')
+      local lines = 0
+      for l in io.lines(name) do lines = lines + 1 end
+      local ran = dofile(name)
+      local renamed = os.rename(name, base .. '/\195\188.txt')
+      local removed = os.remove(base .. '/\195\188.txt')
+      return table.getn(listed) == 1 and listed[1] == '\209\143.lua' and lines == 1 and ran == 42 and renamed == true
+         and removed == true)")
+                        .c_str()));
+    EXPECT_TRUE(std::filesystem::is_empty(root));
+    std::filesystem::remove_all(root, ignored);
+  }
 } // namespace

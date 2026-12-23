@@ -209,6 +209,27 @@ size_t PipeStream::GetLength()
 }
 
 /**
+ * Added in our engine implementation: whole chunks before the tail plus the tail up to the published write boundary.
+ */
+size_t PipeStream::GetHeldLength()
+{
+  fa::mutex::scoped_lock lock(mLock);
+
+  PipeStreamBuffer* const head = mBuff.front();
+  PipeStreamBuffer* const tail = mBuff.back();
+  if (!head || !tail) {
+    return 0;
+  }
+
+  size_t total = 0;
+  const auto* const tailItem = static_cast<const DListItem<PipeStreamBuffer>*>(tail);
+  for (const auto* n = static_cast<const DListItem<PipeStreamBuffer>*>(head); n != tailItem; n = n->mNext) {
+    total += PipeStreamBuffer::kSize;
+  }
+  return total + static_cast<size_t>(mWriteStart - tail->begin());
+}
+
+/**
  * Internal read loop that drains current buffers and optionally waits for new committed bytes.
  */
 size_t PipeStream::DoRead(

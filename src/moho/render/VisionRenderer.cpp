@@ -12,6 +12,7 @@
 #include "scfa/core/containers/FastVector.h"
 #include "scfa/gal/Device.hpp"
 #include "scfa/gal/DeviceContext.hpp"
+#include "scfa/gal/RenderProfiler.h"
 #include "scfa/gal/DrawIndexedContext.hpp"
 #include "scfa/gal/Head.hpp"
 #include "scfa/gal/IndexBufferContext.hpp"
@@ -667,7 +668,11 @@ namespace moho
     // Added in our engine implementation (`ren_GpuFog`): every emitter in one instanced
     // draw, then the same composite pass.
     if (castOnGpu) {
-      gpuCaster.Cast(renderer, camera, footprintBox, interpolant);
+      {
+        const scfa::gal::RenderProfileScope profile("FogCast"); // render profile: the vision volumes
+        gpuCaster.Cast(renderer, camera, footprintBox, interpolant);
+      }
+      const scfa::gal::RenderProfileScope profile("FogComposite"); // render profile: the full-screen fog pass
       const auto width = static_cast<std::int32_t>(head.mWidth);
       const auto height = static_cast<std::int32_t>(head.mHeight);
       renderer.mFrame.InitTransformedVerts(static_cast<float>(width), static_cast<float>(height));
@@ -725,6 +730,7 @@ namespace moho
     const auto headWidth = static_cast<std::int32_t>(head.mWidth);
     const auto headHeight = static_cast<std::int32_t>(head.mHeight);
 
+    const scfa::gal::RenderProfileScope profile("FogComposite"); // render profile: the full-screen fog pass
     renderer.mFrame.InitTransformedVerts(static_cast<float>(headWidth), static_cast<float>(headHeight));
     renderer.mFrame.mName = "Vision";
     renderer.mFrame.Render(headWidth, headHeight);

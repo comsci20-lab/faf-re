@@ -598,9 +598,10 @@ namespace scfa::gal
     // at every launch because FAF's init empties the shader cache. Asking
     // it to avoid flow control brings that back to 4 seconds and keeps the
     // shaders flattened like their 2.0 builds.
-    // The SM3 water pass also uses arithmetic masks and takes seconds to compile with branch analysis.
-    const bool flatten =
-      DefinesMacro(context.mMacros, "FAF_BONE_TEXTURE") || DefinesMacro(context.mMacros, "SCFA_D3D9_WATER");
+    // The SM3 water pass also uses arithmetic masks and takes seconds to compile with branch analysis, and the weather
+    // passes on terrain.fx two minutes or more (the snow pass's noise).
+    const bool flatten = DefinesMacro(context.mMacros, "FAF_BONE_TEXTURE") ||
+      DefinesMacro(context.mMacros, "SCFA_D3D9_WATER") || DefinesMacro(context.mMacros, "SCFA_D3D9_WEATHER");
     const DWORD flowControlFlags = flatten ? D3DXSHADER_AVOID_FLOW_CONTROL : 0U;
 
     ID3DXEffectCompiler* effectCompiler = nullptr;

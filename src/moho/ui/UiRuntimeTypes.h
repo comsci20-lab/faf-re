@@ -53,6 +53,8 @@ namespace scfa
 
 namespace moho
 {
+  extern bool ui_LayoutCache; // CMauiControl.cpp; CMauiControl::Layout reads it
+
   class CScrLuaInitForm;
   class CUIManager;
   class IClient;
@@ -1245,7 +1247,12 @@ namespace moho
     };
     /// Added in our engine implementation: a layout value as its lazy var holds it, from this control's copy while
     /// Lua has dirtied none of the seven since it was read (ui_LayoutCache).
-    [[nodiscard]] float Layout(LayoutField field);
+    [[nodiscard]] float Layout(
+      const LayoutField field
+    )
+    {
+      return ui_LayoutCache && mLayoutValid && !mLayoutObserverFailed ? mLayout[field] : LayoutRead(field);
+    }
     /// Added in our engine implementation: the copy of the seven layout values, the observer that marks it stale
     /// (a lazy var reading all seven, whose OnDirty clears mLayoutValid), and whether the copy can be used.
     float mLayout[kLayoutFields] = {};
@@ -1258,6 +1265,7 @@ namespace moho
     std::uint16_t mLayoutRetryWait = 1;
 
   private:
+    [[nodiscard]] float LayoutRead(LayoutField field); // Layout when the copy can't be used yet
     [[nodiscard]] CScriptLazyVar_float& LayoutVar(LayoutField field);
     [[nodiscard]] bool WatchLayout();
   };
@@ -1583,10 +1591,13 @@ namespace moho
     std::int32_t mTargetHead = -1;
   };
 
-  struct UiShapeLayer; // moho/ui/UiShape.h
-  struct UiPlot;       // moho/ui/UiShape.h
-  struct MsdfRetained; // moho/render/font/MsdfTextGpuRenderer.h
+  struct UiShapeLayer;     // moho/ui/UiShape.h
+  struct UiPlot;           // moho/ui/UiShape.h
+  struct MsdfRetained;     // moho/render/font/MsdfTextGpuRenderer.h
   struct MsdfRetainedText; // moho/render/font/MsdfTextGpuRenderer.h
+
+  /// Added in our engine implementation: controls that can't show aren't drawn (`ui_CoverCull`, CMauiFrame.cpp).
+  extern bool ui_CoverCull;
 
   class CMauiBitmap : public CMauiControl
   {
@@ -1683,6 +1694,8 @@ namespace moho
     bool QueueShapeLayers(CD3DPrimBatcher& batcher, float left, float top, float right, float bottom, float scale);
     /** Added in our engine implementation: queues `mVecPicture` on the instanced pass; false when it can't. */
     bool DrawPicture(CD3DPrimBatcher* primBatcher);
+    /** Added in our engine implementation: true when the next draw is one opaque colour over all of the rectangle. */
+    [[nodiscard]] bool CoversOpaquely(float left, float top, float right, float bottom);
 
   private:
     /**
@@ -1729,7 +1742,7 @@ namespace moho
     /// Added in our engine implementation: vector layers drawn in place of the texture (`SetShapes`).
     std::vector<UiShapeLayer> mShapeLayers;
     float mShapeScale = 1.0f;
-    /// Added in our engine implementation: a line graph drawn as shapes (`SetPlot`); empty or one.
+    /// Added in our engine implementation: a line graph or bars drawn as shapes (`SetPlot`, `SetBars`); empty or one.
     std::vector<UiPlot> mPlots;
     /// Added in our engine implementation: a picture of the vector pack drawn in place of the texture (`SetPicture`),
     /// -1 for none, and its currentColor (ARGB).
@@ -3613,9 +3626,11 @@ namespace moho
   int cfunc_CMauiBitmapSetShapes(lua_State* luaContext);
   CScrLuaInitForm* func_CMauiBitmapSetShapes_LuaFuncDef();
   int cfunc_CMauiBitmapSetPlot(lua_State* luaContext);
+  int cfunc_CMauiBitmapSetBars(lua_State* luaContext);
   int cfunc_CMauiBitmapSetPicture(lua_State* luaContext);
   CScrLuaInitForm* func_CMauiBitmapSetPicture_LuaFuncDef();
   CScrLuaInitForm* func_CMauiBitmapSetPlot_LuaFuncDef();
+  CScrLuaInitForm* func_CMauiBitmapSetBars_LuaFuncDef();
 
   /**
    * Unwraps raw Lua callback context and forwards to

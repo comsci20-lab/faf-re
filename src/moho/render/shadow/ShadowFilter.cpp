@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <iterator>
 
 #include "moho/console/CConCommand.h"
 #include "moho/render/RenderFeatures.h"
@@ -14,9 +15,12 @@
 namespace moho::shadowfilter
 {
   int ren_ShadowFilter = 0;
+  int ren_ShadowHills = 1;
   static float ren_ShadowFilterBias = 0.5f;
   static float ren_ShadowFilterSlope = 1.0f;
   static float ren_ShadowFilterTerrainBias = 1.0f;
+  static float ren_ShadowPenumbraMax = 0.0f;
+  static float ren_ShadowPenumbraTan = 0.0f;
 
   static TConVar<int> gTConVar_ren_ShadowFilter(
     "ren_ShadowFilter",
@@ -26,6 +30,15 @@ namespace moho::shadowfilter
     "contact-hardening soft shadows. "
     "Normally set by the Shadow Filtering option (Options, Video); applies at once. Direct3D 11, 12 and Vulkan.",
     &ren_ShadowFilter
+  );
+
+  static TConVar<int> gTConVar_ren_ShadowHills(
+    "ren_ShadowHills",
+    "With filtered shadows (ren_ShadowFilter 1 and up) or Dynamic Lights, hills shade the ground, units and water "
+    "behind them (1, the default), or only units, buildings and props cast shadows, which then also go through a hill "
+    "(0). The fog of ren_Atmosphere and ren_TerrainShadows follow it too. Normally set by the Hill Shadows option "
+    "(Options, Video); applies at once.",
+    &ren_ShadowHills
   );
 
   static TConVar<float> gTConVar_ren_ShadowFilterBias(
@@ -39,6 +52,20 @@ namespace moho::shadowfilter
     "ren_ShadowFilterSlope",
     "Scale of the receiver-plane (slope) bias of the filtered shadow lookup; 0 = none, default 1.",
     &ren_ShadowFilterSlope
+  );
+
+  static TConVar<float> gTConVar_ren_ShadowPenumbraMax(
+    "ren_ShadowPenumbraMax",
+    "High and Ultra shadow filtering: the widest soft edge, in shadow map texels (0, the default: the level's own, 6 "
+    "on High and 10 on Ultra). Long shadows under a low sun reach it first.",
+    &ren_ShadowPenumbraMax
+  );
+
+  static TConVar<float> gTConVar_ren_ShadowPenumbraTan(
+    "ren_ShadowPenumbraTan",
+    "High and Ultra shadow filtering: how fast a shadow's edge softens with the distance to what casts it, as the "
+    "sun's apparent size (0, the default: the level's own, 0.04).",
+    &ren_ShadowPenumbraTan
   );
 
   static TConVar<float> gTConVar_ren_ShadowFilterTerrainBias(
@@ -69,6 +96,7 @@ namespace moho::shadowfilter
     float gLightWidth = 0.0f;
     float gLightDepthRange = 0.0f;
     float gLightBiasRange = 0.0f;
+    float gShadowFade[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 
     struct FilterVars
     {
@@ -76,12 +104,16 @@ namespace moho::shadowfilter
       ShaderVar meshFilter2{};
       ShaderVar terrainFilter{};
       ShaderVar terrainFilter2{};
+      ShaderVar meshFilter3{};
+      ShaderVar terrainFilter3{};
       FilterVars()
       {
         RegisterShaderVar("shadowFilter", &meshFilter, "mesh");
         RegisterShaderVar("shadowFilter2", &meshFilter2, "mesh");
         RegisterShaderVar("ShadowFilter", &terrainFilter, "terrain");
         RegisterShaderVar("ShadowFilter2", &terrainFilter2, "terrain");
+        RegisterShaderVar("shadowFilter3", &meshFilter3, "mesh");
+        RegisterShaderVar("ShadowFilter3", &terrainFilter3, "terrain");
       }
     };
 
@@ -137,9 +169,35 @@ namespace moho::shadowfilter
         ren_ShadowFilter = level;
       };
       render::RegisterFeature(feature);
+
+      render::Feature hills;
+      hills.key = "hill_shadows";
+      hills.after = "shadow_filtering";
+      hills.title = "Hill Shadows";
+      hills.tip = "Hills and crater walls shade the ground and the units behind them. Where a map's sun stands low, "
+                  "that can be most of the ground. Off: only units, buildings and trees cast shadows, as in the "
+                  "original game; their shadows then also go through a hill. Needs Shadow Filtering or Dynamic "
+                  "Lights. Render only, never affects the game; applies at once.";
+      hills.console = "ren_ShadowHills";
+      hills.numericKeys = true;
+      hills.states = {{"<LOC _Off>", "0", "0"}, {"<LOC _On>", "1", "1"}};
+      hills.defaultLevel = 1;
+      hills.needsRestart = false;
+      std::copy(std::begin(feature.apis), std::end(feature.apis), std::begin(hills.apis));
+      render::RegisterFeature(hills);
       return true;
     }();
   } // namespace
+
+  float MaxRadiusFor(
+    const LevelParams& params
+  )
+  {
+    // Added in our engine implementation: ren_ShadowPenumbraMax widens (or narrows) the soft levels' largest edge.
+    return (params.penumbraTan > 0.0f && ren_ShadowPenumbraMax > 0.0f)
+      ? std::clamp(ren_ShadowPenumbraMax, params.minRadius, 16.0f)
+      : params.maxRadius;
+  }
 
   const LevelParams& ParamsFor(
     const int level
@@ -208,6 +266,11 @@ namespace moho::shadowfilter
       gTerrainPatched.load(std::memory_order_relaxed);
   }
 
+  bool GroundInMap()
+  {
+    return ren_ShadowHills != 0 || !Active();
+  }
+
   int WantedMapSize(
     const int userSize,
     const bool atlas
@@ -223,7 +286,7 @@ namespace moho::shadowfilter
 
   float FootprintTexels()
   {
-    return Active() ? ParamsFor(ren_ShadowFilter).maxRadius : 0.0f;
+    return Active() ? MaxRadiusFor(ParamsFor(ren_ShadowFilter)) : 0.0f;
   }
 
   void SetLightVolume(
@@ -235,6 +298,13 @@ namespace moho::shadowfilter
     gLightWidth = width;
     gLightDepthRange = depthRange;
     gLightBiasRange = biasRange;
+  }
+
+  void SetShadowFade(
+    const float fade[4]
+  )
+  {
+    std::copy(fade, fade + 4, gShadowFade);
   }
 
   void UpdateShaderVars(
@@ -254,17 +324,22 @@ namespace moho::shadowfilter
       const LevelParams& p = ParamsFor(ren_ShadowFilter);
       filter[0] = static_cast<float>(p.taps);
       filter[1] = p.minRadius;
-      filter[2] = p.maxRadius;
+      filter[2] = MaxRadiusFor(p);
       // uv per unit of depth difference: a depth unit spans the light volume's depth range in world units, a uv unit
       // its width
-      if (p.penumbraTan > 0.0f && gLightWidth > 0.0f && gLightDepthRange > 0.0f) {
-        filter[3] = p.penumbraTan * gLightDepthRange / gLightWidth;
+      const float penumbraTan =
+        (p.penumbraTan > 0.0f && ren_ShadowPenumbraTan > 0.0f) ? ren_ShadowPenumbraTan : p.penumbraTan;
+      if (penumbraTan > 0.0f && gLightWidth > 0.0f && gLightDepthRange > 0.0f) {
+        filter[3] = penumbraTan * gLightDepthRange / gLightWidth;
       }
     }
     FilterVars& vars = Vars();
     SetShaderVarMem(vars.meshFilter, 4U, filter);
     SetShaderVarMem(vars.meshFilter2, 4U, filter2);
     SetShaderVarMem(vars.terrainFilter2, 4U, filter2);
+    const float noFade[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    SetShaderVarMem(vars.meshFilter3, 4U, cameraValid ? gShadowFade : noFade);
+    SetShaderVarMem(vars.terrainFilter3, 4U, cameraValid ? gShadowFade : noFade);
     if (!cameraValid) {
       filter[0] =
         0.0f; // the terrain's shipped lookup: the shadow map is cleared to lit, the matrix is from an earlier frame

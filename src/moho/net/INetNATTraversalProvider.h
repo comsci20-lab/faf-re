@@ -6,6 +6,7 @@
 
 #include <memory>
 #include "INetNATTraversalHandler.h"
+#include "platform/Net.h"
 
 namespace scfa
 {

@@ -8,10 +8,13 @@
 #include <expected>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
 
+#include "online/HostReach.h"
+#include "online/PortMapping.h"
 #include "platform/Process.h"
 
 // Added in our engine implementation (docs/CLIENT_SERVER.md "The master server"): a server game the player's own game
@@ -37,6 +40,7 @@ namespace scfa::online
     std::string publicHost;
     std::int32_t hostUid = 0;
     std::string hostName;
+    // Paths here are UTF-8 text (update/Utf8Path.h), as platform::process takes them.
     std::string serverProgram;           ///< the server beside the game (server_x64.exe / server.exe)
     std::vector<std::string> engineArgs; ///< the game's data switches, e.g. "/init", "init_faf.lua"
     std::string folder;                  ///< its match file, the server's output and log
@@ -45,6 +49,13 @@ namespace scfa::online
     int lobbyMinutes = 30; ///< how long the server's lobby waits for the game to start
     /// Issue #577: where the host's multiplayer saves are; the host's lobby may restore one (`--restore-folder`).
     std::string saveFolder;
+    /// Issue #802: ask the router to forward `port` (UPnP-IGD, NAT-PMP, PCP) while the game is hosted. Off unless the
+    /// launcher asks: tests and tools leave the router alone.
+    bool portMapping = false;
+    /// Issue #802: STUN servers ("name:port") asked which outside address this computer has; none: not checked.
+    std::vector<std::string> stunServers;
+    /// Where the game's findings about the network go (the launcher's log); none: nowhere.
+    void (*log)(const char* line) = nullptr;
   };
 
   struct HostedSeat
@@ -84,11 +95,12 @@ namespace scfa::online
     {
       return mHostJoin;
     }
-    /** The open seats' join lines, at the public address. */
-    [[nodiscard]] const std::vector<std::string>& OpenJoinLines() const noexcept
-    {
-      return mOpenLines;
-    }
+    /** The open seats' join lines, at the public address (fixed from the first listing on). */
+    [[nodiscard]] std::vector<std::string> OpenJoinLines() const;
+    /** Whether other players can reach the server, and the line the player is told; Unknown until it was checked. */
+    [[nodiscard]] SHostReach Reach() const;
+    /** When the outside address was decided (before the first listing); empty until then. */
+    [[nodiscard]] std::optional<std::chrono::steady_clock::time_point> ReachDecidedAt() const;
     /** The master's id for the listing; empty without one. */
     [[nodiscard]] std::string ListingId() const;
     /** The server still runs. */
@@ -113,6 +125,9 @@ namespace scfa::online
     HostedGame() = default;
     void Heartbeats();
     void SetStatus(std::string text);
+    void Log(const std::string& line) const;
+    /** Before the first listing: the outside address and port, from the router's forward and the STUN servers. */
+    void DecideAddress();
 
     HostedGameSpec mSpec;
     ControlServiceClient* mControl = nullptr;
@@ -120,8 +135,13 @@ namespace scfa::online
     std::mutex mServerLock;
     std::vector<HostedSeat> mSeats;
     std::string mHostJoin;
-    std::vector<std::string> mOpenLines; // the open seats' join lines at the public address
+    std::unique_ptr<PortMapping> mMapping; // the router's forward of the server's port; none: not asked or can't
+    std::vector<SStunAnswer> mStun;
     mutable std::mutex mLock;
+    std::vector<std::string> mOpenLines; // the open seats' join lines at the public address
+    std::string mListedAddress;          // host:port, or :port for the master to fill in
+    SHostReach mReach;
+    std::optional<std::chrono::steady_clock::time_point> mReachDecidedAt;
     std::string mListingId;
     std::string mStatus;
     int mClaimed = 0;

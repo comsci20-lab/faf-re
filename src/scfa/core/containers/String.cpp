@@ -4,7 +4,12 @@
 
 #include <utility>
 #include <cstdarg>
+#include <cstring>
 #include <string_view>
+
+#if SCFA_PLATFORM_WINDOWS
+#include <Windows.h>
+#endif
 using namespace scfa;
 
 fa::string scfa::sWhitespaceChars{" \n\t\r"};
@@ -236,6 +241,31 @@ std::wstring scfa::STR_Utf8ToWide(
   }
   return builder;
 }
+
+#if SCFA_PLATFORM_WINDOWS
+std::wstring scfa::STR_PathTextToWide(
+  StrArg str
+)
+{
+  if (str == nullptr || *str == '\0') {
+    return {};
+  }
+  const int bytes = static_cast<int>(std::strlen(str));
+  UINT codePage = CP_UTF8;
+  DWORD flags = MB_ERR_INVALID_CHARS;
+  int count = ::MultiByteToWideChar(codePage, flags, str, bytes, nullptr, 0);
+  if (count <= 0) {
+    codePage = CP_ACP;
+    flags = 0;
+    count = ::MultiByteToWideChar(codePage, flags, str, bytes, nullptr, 0);
+  }
+  std::wstring wide(static_cast<std::size_t>(count > 0 ? count : 0), L'\0');
+  if (count > 0) {
+    (void)::MultiByteToWideChar(codePage, flags, str, bytes, wide.data(), count);
+  }
+  return wide;
+}
+#endif
 
 /**
  * Skips delimiter characters, strongly assigns the next token to `dest`, and

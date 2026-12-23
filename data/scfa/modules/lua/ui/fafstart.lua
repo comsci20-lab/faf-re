@@ -27,15 +27,34 @@ end
 --- started. Once per profile `options` (the profile's saved options) turns a saved old default into the new one; a value
 --- the player chose otherwise stays. Returns true when it changed the table, which the caller saves.
 function MigrateSavedDefaults(options)
-    if type(options) ~= 'table' or options.scfa_defaults_712 then
+    if type(options) ~= 'table' then
         return false
     end
-    if options.scfa_target_priority == true then
-        options.scfa_target_priority = 'auto'
+    local changed = false
+    if not options.scfa_defaults_712 then
+        if options.scfa_target_priority == true then
+            options.scfa_target_priority = 'auto'
+        end
+        if options.scfa_ui_remaster == 'replay' then
+            options.scfa_ui_remaster = false
+        end
+        options.scfa_defaults_712 = true
+        changed = true
     end
-    if options.scfa_ui_remaster == 'replay' then
-        options.scfa_ui_remaster = false
+    -- The Android app has the Remastered UI look on by default (remaster.lua Default); its profiles from before hold
+    -- the old default, Off, which turns On once, as above.
+    if not options.scfa_defaults_android_remaster and OnAndroid() then
+        if options.scfa_ui_remaster == false then
+            options.scfa_ui_remaster = true
+        end
+        options.scfa_defaults_android_remaster = true
+        changed = true
     end
-    options.scfa_defaults_712 = true
-    return true
+    return changed
+end
+
+--- Whether this is the Android app (look.lua Platform); false when that can't be told.
+function OnAndroid()
+    local ok, look = pcall(import, '/scfa/modules/lua/ui/launcher/look.lua')
+    return ok and type(look) == 'table' and look.Platform ~= nil and look.Platform() == 'android' or false
 end

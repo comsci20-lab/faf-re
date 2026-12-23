@@ -43,6 +43,21 @@ namespace moho::griff::groups
     }
   };
 
+  /// An origin as one number, never 0, for the touch layer and a task's argument; and the origin of such a number.
+  [[nodiscard]] inline std::uint64_t NumberOf(
+    const Origin& origin
+  )
+  {
+    return (static_cast<std::uint64_t>(origin.number) << 1 | (origin.factory ? 1 : 0)) + 1;
+  }
+
+  [[nodiscard]] inline Origin OriginOf(
+    const std::uint64_t number
+  )
+  {
+    return Origin{((number - 1) & 1) != 0, static_cast<std::uint32_t>((number - 1) >> 1)};
+  }
+
   /// Where a unit was before a gesture's order took it into the gesture's group: in the group of `origin`, or (`held`
   /// false) in none.
   struct Earlier

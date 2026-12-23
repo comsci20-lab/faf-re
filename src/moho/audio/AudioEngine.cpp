@@ -382,6 +382,24 @@ namespace
     return true;
   }
 
+  /**
+   * Added in our engine implementation (issue #833): opens a path the file system resolved for reading. The path is
+   * the engine's UTF-8 text, so Windows opens it wide.
+   */
+  [[nodiscard]] HANDLE OpenResolvedFile(
+    const char* const path,
+    const DWORD flags
+  )
+  {
+#if SCFA_PLATFORM_WINDOWS
+    return ::CreateFileW(
+      scfa::STR_PathTextToWide(path).c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, flags, nullptr
+    );
+#else
+    return ::CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, flags, nullptr);
+#endif
+  }
+
   constexpr DWORD kStreamingWaveBankOpenFlags = FILE_FLAG_OVERLAPPED | FILE_FLAG_NO_BUFFERING;
   static_assert(kStreamingWaveBankOpenFlags == 0x60000000u, "streaming wave-bank open flags must match retail");
 
@@ -394,9 +412,7 @@ namespace
     const scfa::StrArg waveBankPath
   )
   {
-    const HANDLE file = ::CreateFileA(
-      resolvedPath, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr
-    );
+    const HANDLE file = OpenResolvedFile(resolvedPath, FILE_ATTRIBUTE_NORMAL);
     if (file == INVALID_HANDLE_VALUE) {
       return kStreamingWaveBankOpenFlags;
     }
@@ -454,15 +470,8 @@ namespace
 
     fa::string mountedPath{};
     const fa::string* const resolvedPath = waitHandleSet->mHandle->FindFile(&mountedPath, waveBankPath, nullptr);
-    mFileHandle = ::CreateFileA(
-      resolvedPath->c_str(),
-      GENERIC_READ,
-      FILE_SHARE_READ,
-      nullptr,
-      OPEN_EXISTING,
-      ResolveStreamingWaveBankOpenFlags(resolvedPath->c_str(), waveBankPath),
-      nullptr
-    );
+    mFileHandle =
+      OpenResolvedFile(resolvedPath->c_str(), ResolveStreamingWaveBankOpenFlags(resolvedPath->c_str(), waveBankPath));
     if (mFileHandle == INVALID_HANDLE_VALUE) {
       scfa::Warnf("Failed to load WaveBank '%s'", waveBankPath);
       return false;
@@ -1175,15 +1184,7 @@ namespace moho
     const auto readFiles = [&diskPaths, &nextPath] {
       std::vector<char> buffer(64u * 1024u);
       for (std::size_t index = nextPath++; index < diskPaths.size(); index = nextPath++) {
-        const HANDLE file = ::CreateFileA(
-          diskPaths[index].c_str(),
-          GENERIC_READ,
-          FILE_SHARE_READ,
-          nullptr,
-          OPEN_EXISTING,
-          FILE_FLAG_SEQUENTIAL_SCAN,
-          nullptr
-        );
+        const HANDLE file = OpenResolvedFile(diskPaths[index].c_str(), FILE_FLAG_SEQUENTIAL_SCAN);
         if (file != INVALID_HANDLE_VALUE) {
           DWORD bytesRead = 0u;
           (void)::ReadFile(file, buffer.data(), static_cast<DWORD>(buffer.size()), &bytesRead, nullptr);

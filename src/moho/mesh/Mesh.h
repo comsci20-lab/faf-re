@@ -442,6 +442,13 @@ namespace moho
      */
     [[nodiscard]] moho::math::AxisAlignedBox3f GetSweptAlignedBox() const;
 
+    /// Added in our engine implementation: the swept box grown by the box last drawn, while that is a few stances old,
+    /// so a pick between a sync and the next render finds a moving unit where the screen shows it (issue #783).
+    [[nodiscard]] moho::math::AxisAlignedBox3f GetSweptAndDrawnBox() const;
+
+    /// Added in our engine implementation: the most stances a drawn box may lag and still count (GetSweptAndDrawnBox).
+    static constexpr std::uint8_t kDrawnBoxStances = 8;
+
   public:
     // The TDatListItem<MeshInstance, void> base.
     SpatialDBEntry<MeshInstance> db;
@@ -485,6 +492,9 @@ namespace moho
      */
     std::uint8_t frameCounter;
     std::uint8_t interpolationStateFresh;
+    /// Added in our engine implementation: the stances applied since xMin..zMax and `box` were last built (a draw),
+    /// stopping at 255; a new instance has none built.
+    std::uint8_t stancesSinceDrawn{0xFFu};
     float currInterpolant;
     moho::math::Sphere3f sphere;
     float xMin;

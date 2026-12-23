@@ -218,6 +218,13 @@ set(_scfa_download_libjuice
     "eeff67ebd5c163e219d93dc1957ec0c60bf9d9e3df5fcf4e7560fdd71d4db062"
     "libjuice-1.7.6"
     "libjuice-1.7.6.tar.gz")
+# libplum (MPL-2.0): port mapping on the router (UPnP-IGD, NAT-PMP, PCP) for a server game the player hosts
+# (issue #802). The tag's source archive; cmake/deps/libplum builds it.
+set(_scfa_download_libplum
+    "https://github.com/paullouisageneau/libplum/archive/refs/tags/v0.6.0.tar.gz"
+    "f8b2290f94b5b38ab26f5b07cb8204eb3af218adbf434a9f0a227e90d80a320c"
+    "libplum-0.6.0"
+    "libplum-0.6.0.tar.gz")
 # libdatachannel (MPL-2.0) and what it needs for WebRTC data channels (issue
 # #238): usrsctp (BSD-3-Clause) and plog (MIT) at the commits libdatachannel
 # 0.24.6 pins as submodules, Mbed TLS 3.6 LTS (Apache-2.0) for DTLS. Its
@@ -585,6 +592,7 @@ scfa_dependency_submodule(vulkan)
 scfa_dependency_submodule(ffmpeg)
 scfa_dependency_download(dxc)
 scfa_dependency_download(libjuice)
+scfa_dependency_download(libplum)
 scfa_dependency_download(libdatachannel)
 scfa_dependency_download(usrsctp)
 scfa_dependency_download(plog)
@@ -627,6 +635,8 @@ endif()
 
 scfa_dependency_patches(zlib-1.2.3 submodule
   zlib_1_2_3_scfa_required.patch)
+# libplum: a router that takes only permanent UPnP leases (error 725) is asked for one (issue #802).
+scfa_dependency_patches(libplum download libplum_0_6_0_scfa_permanent_lease.patch)
 scfa_dependency_patches(libjuice download
   libjuice_1_7_6_scfa_turn_release.patch
   libjuice_1_7_6_scfa_consent_requests.patch

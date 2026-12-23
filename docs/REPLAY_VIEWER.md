@@ -53,6 +53,8 @@ A hidden copy of the game's exe (no window, below normal priority) writes a repl
 
 While the hidden process hasn't reached a time yet, there is no keyframe to load there, and a forward click plays through. New lines appear on the bar as keyframes get written.
 
+Android has no hidden process: the viewer saves every keyframe itself, and the game stands still while it does, about half a second on a phone late in a game. So that this takes at most 5% of the time at any speed, the next keyframe also waits twenty times as long as the last save took, in real time. At +10 they come about every 1,000 ticks instead of every 300, never more than 3,000 apart, so a move back can take longer there.
+
 ## Key moments and the wave
 
 The marks on the bar are the match's key moments: commanders lost, experimentals finished and lost, game enders (experimental structures such as the Paragon or Yolona Oss), nuke launches, and each player's first Tech 2 and Tech 3 factory. Behind them, a wave shows how much mass all players lost in each stretch of the game, so the fights stand out. Moments still to come, and the wave past the current time, show only with the eye open.

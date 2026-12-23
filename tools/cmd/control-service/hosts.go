@@ -633,7 +633,7 @@ func (p *poller) claimSeat(ctx context.Context, key string, who Principal) (stri
 	seat := l.Seats[free]
 	meta := *st.Meta
 	meta.Claims = append(append([]seatClaim{}, st.Meta.Claims...),
-		seatClaim{Seat: seat.Seat, UID: who.UID, Name: who.Name, At: time.Now().UTC().Format(time.RFC3339)})
+		seatClaim{Seat: seat.Seat, UID: who.UID, Name: who.Name, At: time.Now().UTC().Format(time.RFC3339Nano)})
 	b, _ := json.Marshal(meta.Claims)
 	if err := p.store.Set(ctx, claimsKey(key, l.Created), string(b), requestTTL); err != nil {
 		return "", http.StatusServiceUnavailable, fmt.Errorf("store: %w", err)

@@ -149,7 +149,11 @@ local function AttachVector(control, name, skin, depth)
         end
         frame.svg = true
         cell:SetNeedsFrameUpdate(true)
-        Redraw(Key()) -- at once, so the frame never shows blank
+        -- at once, so the frame never shows blank; a control not laid out yet is drawn by OnFrame
+        local ok, key = pcall(Key)
+        if ok then
+            Redraw(key)
+        end
     end
     cell.OnShapesUnavailable = function(self)
         -- tried again only after the renderer stopped drawing shapes and started again, or it would fail each frame

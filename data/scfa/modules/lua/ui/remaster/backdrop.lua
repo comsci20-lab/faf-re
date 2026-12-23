@@ -8,6 +8,7 @@ local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 
 local kUnits = 0.8 -- the design's pixels are screen pixels at UI scale 1.25
 local entries = setmetatable({}, { __mode = 'k' })
+local owned = setmetatable({}, { __mode = 'k' }) -- windows blurred with the look off too (Own)
 local driver = nil
 
 local function Px()
@@ -30,6 +31,18 @@ local function Shown(control)
         end
     end
     return true
+end
+
+-- Whether `control` is in a window that keeps its blur while the look is off.
+local function InOwned(control)
+    local at = control
+    while at and not IsDestroyed(at) do
+        if owned[at] then
+            return true
+        end
+        at = at:GetParent()
+    end
+    return false
 end
 
 local function Edges(control)
@@ -136,10 +149,11 @@ local function Collect()
         return CollectNative(native, Px())
     end
     seenPx = nil -- the look turned off: the next native read makes the list again
-    if Remaster.Enabled() then
+    local on = Remaster.Enabled()
+    if on or next(owned) then
         local px = Px()
         for control, shapes in pairs(entries) do
-            if Shown(control) then
+            if (on or InOwned(control)) and Shown(control) then
                 local ok, left, top, width, height = pcall(Edges, control)
                 if ok then
                     local m = made[control]
@@ -199,6 +213,12 @@ function Add(control, shapes)
     entries[control] = shapes
     orderDirty = true
     Drive()
+end
+
+--- Keeps the blur behind the glass of the window `control` while the remastered look is off (the game's options and key
+--- bindings, which are glass either way).
+function Own(control)
+    owned[control] = true
 end
 
 --- Glass over `control` and its padding (a frame's picture): frame `name`'s glass (vector.lua GlassOf).
