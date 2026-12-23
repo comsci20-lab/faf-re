@@ -403,6 +403,7 @@ int HEADLESS_Main(
   (void)ReadOption("--effect-record", options.effectRecordPath); // plan WP9.1
   (void)ReadOption("--sync-keys", options.syncKeysPath);
   (void)ReadOption("--sync-dump", options.syncDumpPath);
+  (void)ReadOption("--replay-analysis", options.analysisPath);
   (void)ReadOption("--sync-allies", options.syncAlliesPath);
   (void)ReadOption("--lua-routing-dump", options.luaRoutingDump);
   std::string beatStep;

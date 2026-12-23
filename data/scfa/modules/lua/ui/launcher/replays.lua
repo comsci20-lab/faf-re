@@ -795,11 +795,19 @@ function Build(launcher, page)
     end, 'secondary', { icon = 'download', height = low and 34 or 32 })
     view.download.Left:Set(teamArea.Left)
     view.download.Width:Set(function() return view.download.Right() - view.download.Left() end)
+    view.analytics = Theme.Button(details, 'View analytics', function()
+        view:Analyse()
+    end, 'secondary', { height = 32, caps = false })
+    view.analytics.Right:Set(textRight)
+    view.analytics.Bottom:Set(function() return view.watch.Top() - Scale(10) end)
+    view.analytics.Width:Set(function() return view.analytics.Right() - view.analytics.Left() end)
     if low then -- beside Watch
+        view.analytics.Left:Set(teamArea.Left)
         view.download.Right:Set(function() return teamArea.Left() + Scale(160) end)
         view.download.Bottom:Set(view.watch.Bottom)
     else
-        view.download.Right:Set(view.watch.Right)
+        view.analytics.Left:Set(function() return teamArea.Left() + math.floor(teamArea.Width() / 2) + Scale(4) end)
+        view.download.Right:Set(function() return view.analytics.Left() - Scale(8) end)
         view.download.Bottom:Set(function() return view.watch.Top() - Scale(10) end)
     end
     -- While results are hidden: shows the chosen replay's, and only its.
@@ -828,7 +836,7 @@ function Build(launcher, page)
     view.detailNote.maxLines = 2
     view.detailNote.Left:Set(view.watch.Left)
     view.detailNote.Right:Set(view.watch.Right)
-    view.detailNote.Top:Set(function() return view.download.Top() - Scale(40) end)
+    view.detailNote.Top:Set(function() return view.analytics.Top() - Scale(low and 4 or 40) end)
     teamArea.Bottom:Set(function() return math.max(teamArea.Top(), view.detailNote.Top() - Scale(4)) end)
 
     -- -------------------------------------------------------------------------------------------------------------
@@ -1272,7 +1280,51 @@ function Build(launcher, page)
     end
 
     --- The answers of the searches and downloads under way.
+    function view:Analyse()
+        local item = self.selected
+        if not item or self.tab == 'live' or self.analysisJob or self.downloadJob then return end
+        local path = item.path or self.downloaded and self.downloaded[item.id]
+        if not path then
+            self:Download('analysis')
+            return
+        end
+        self.analysisFor = self:Key(item)
+        self.analysisJob = FafLibrary_ReplayAnalysis(path)
+        self.status, self.statusColor = 'Preparing replay analytics in the background...', C.accent
+        self:ShowDetails()
+    end
+
+    function view:OpenAnalysis(samples)
+        local analysis = import('/scfa/modules/lua/ui/game/matchanalysis.lua')
+        local report = import('/scfa/modules/lua/ui/game/endglass.lua')
+        local data, players = analysis.Replay(samples, self.reportRoster)
+        local item = self.selected
+        local info = self.tab == 'local' and self:Info(item)
+        local meta = { players = players, id = item.id or info and info.uid,
+            caption = (item.title or self:Title(item) or '') .. '   /   ' .. analysis.Clock(data.seconds) }
+        local ok, screen = pcall(report.Open, nil, data, report.Close, nil, meta)
+        if not ok then
+            report.Close()
+            error(screen)
+        end
+        if not screen then error('Increase the window size or reduce UI scale to view analytics.') end
+    end
+
     function view:Poll()
+        if self.analysisJob then
+            local job = FafLibrary_Job(self.analysisJob)
+            if not job or job.state ~= 'working' then
+                self.analysisJob = nil
+                if not job or job.state ~= 'done' then
+                    self.status, self.statusColor = job and job.message or 'Analysis failed.', C.bad
+                elseif self.tab ~= 'live' and self.selected and self:Key(self.selected) == self.analysisFor then
+                    local ok, why = pcall(self.OpenAnalysis, self, job.data)
+                    self.status, self.statusColor = ok and 'Report ready.' or tostring(why), ok and C.good or C.bad
+                else
+                    self.status, self.statusColor = 'Report ready. Select the replay to view analytics.', C.good
+                end
+            end
+        end
         if self.lookupJob then
             local job = FafLibrary_Job(self.lookupJob)
             if not job or job.state ~= 'working' then
@@ -1343,8 +1395,8 @@ function Build(launcher, page)
                     self.localItems = nil -- the local list shows it too
                     self.status, self.statusColor = T('Downloaded: %s', job.path), C.good
                     LOG('LAUNCHER: replay downloaded to ' .. job.path)
-                    if self.watchAfter and self.selected and self.selected.id == self.downloadFor then
-                        self:Watch()
+                    if self.watchAfter and self.tab == 'vault' and self.selected and self.selected.id == self.downloadFor then
+                        if self.watchAfter == 'analysis' then self:Analyse() else self:Watch() end
                     end
                 else
                     self.status = T('The download failed: %s', tostring(job and job.message or T('no answer')))
@@ -1379,6 +1431,7 @@ function Build(launcher, page)
         Theme.SetText(address, self.link or '')
         local live = self.tab == 'live'
         self.watch:SetLabel(live and (self.liveRequest and T('Cancel') or T('Watch live')) or T('Watch'))
+        Theme.SetVisible(self.analytics, not live and item ~= nil and rawget(_G, 'FafLibrary_ReplayAnalysis') ~= nil)
         if not item then
             self.mapFrame:SetMap(nil)
             self.detailTitle:SetText(live and T('Pick a live game to see its players.') or T('Pick a replay to see its players.'), C.subtle)
@@ -1481,7 +1534,13 @@ function Build(launcher, page)
         -- This replay's download running: its button (Download, or Watch that waits for it) shows it working.
         local fetching = self.tab == 'vault' and self.downloadJob ~= nil and self.downloadFor == item.id
         self.download:SetBusy(fetching and not self.watchAfter)
-        self.watch:SetBusy(fetching and self.watchAfter)
+        self.watch:SetBusy(fetching and self.watchAfter == true)
+        self.reportRoster = players
+        local busy = self.analysisJob and self.analysisFor == self:Key(item) or fetching and self.watchAfter == 'analysis'
+        self.analytics:SetBusy(busy)
+        self.analytics:SetLabel(busy and 'Analysing...' or 'View analytics')
+        self.analytics:SetEnabled(not live and not self.analysisJob and not self.downloadJob and
+            (self.tab == 'local' or item.available))
         if live then
             Theme.SetVisible(self.download, false)
             local reason = self:LiveReason(item)

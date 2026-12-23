@@ -723,6 +723,96 @@ namespace
     return 1;
   }
 
+  // A completed replay only. Use a separate observer so the launcher's menu battle and its Lua state stay intact.
+  std::mutex gReplayAnalysisLock;
+
+  void AnalyseReplay(Job& job, const std::filesystem::path& path, const std::string& init,
+                     const std::filesystem::path& folder)
+  {
+    std::unique_lock lock(gReplayAnalysisLock, std::try_to_lock);
+    if (!lock) return job.Fail("Another replay is being analysed.");
+    std::error_code error;
+    const auto size = std::filesystem::file_size(path, error);
+    const auto extension = Lower(moho::PathToUtf8(path.extension()));
+    if (error || size > 512u * 1024u * 1024u || (extension != ".fafreplay" && extension != ".scfareplay")) {
+      return job.Fail("Cannot read this replay.");
+    }
+    const auto digest = scfa::update::FileSha256(path);
+    if (digest.empty()) return job.Fail("Cannot identify this replay.");
+    const auto cache = folder / (digest + ".json");
+    // Two clients can share a cache, but never their in-progress output or decoded replay.
+    const auto prefix = "analysis-" + std::to_string(platform::process::CurrentProcessId());
+    const auto output = folder / (prefix + ".tmp");
+    const auto replay = folder / (prefix + ".scfareplay");
+    const auto load = [&](const std::filesystem::path& file) {
+      const auto bytes = std::filesystem::file_size(file, error);
+      if (error || bytes == 0 || bytes > 64u * 1024u * 1024u) return false;
+      auto parsed = ParseJson(ReadFile(file, static_cast<std::size_t>(bytes)));
+      if (!parsed || parsed->items.empty() || !parsed->items.front().Get("armies")) return false;
+      job.answer = std::move(*parsed);
+      return true;
+    };
+    if (load(cache)) return;
+    const auto program = platform::process::CurrentProgram();
+    if (!program || init.empty()) return job.Fail("No game installation available to run the replay.");
+    auto stream = ReadFile(path, static_cast<std::size_t>(size));
+    if (extension == ".fafreplay") {
+      auto file = DecodeFafReplay(stream);
+      if (!file) return job.Fail(file.error());
+      stream = std::move(file->stream);
+    }
+    const auto summary = ReadGameReplaySummary(stream, true);
+    if (!summary || summary->beats <= 0) return job.Fail("No playable commands in this replay.");
+    std::filesystem::remove(output, error);
+    if (error) return job.Fail("Cannot clear previous analysis.");
+    const auto written = WriteWhole(replay, stream);
+    if (!written) return job.Fail(written.error());
+    stream.clear();
+    stream.shrink_to_fit();
+    const std::vector<std::string> args = {
+      "/replaykeyframes", "--keep-client-data", "--label", "analysis", "--replay", moho::PathToUtf8(replay),
+      "/init", init, "/nobugreport", "/nosound", "/log", moho::PathToUtf8(folder / "analysis.log"),
+      "--replay-analysis", moho::PathToUtf8(output)
+    };
+    auto child = platform::process::Child::Spawn(*program, args,
+      moho::PathToUtf8(moho::PathFromUtf8(*program).parent_path()), moho::PathToUtf8(folder / "observer.log"));
+    if (!child) {
+      std::filesystem::remove(replay, error);
+      return job.Fail(child.error());
+    }
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::minutes(45);
+    while ((*child)->Running()) {
+      if (gJobsStop || std::chrono::steady_clock::now() >= deadline) {
+        (*child)->Stop(std::chrono::milliseconds(100));
+        std::filesystem::remove(replay, error);
+        std::filesystem::remove(output, error);
+        return job.Fail("Replay analysis stopped.");
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(150));
+    }
+    std::filesystem::remove(replay, error);
+    if ((*child)->ExitCode() != 0 || !load(output)) {
+      std::filesystem::remove(output, error);
+      return job.Fail("Replay could not finish. Check its map, mods and game version with Watch.");
+    }
+    std::filesystem::rename(output, cache, error);
+    if (error) {
+      LogLine("Could not cache replay report: " + error.message());
+      std::filesystem::remove(output, error);
+    }
+  }
+
+  int AnalysisBody(lua_State* const L)
+  {
+    const auto path = moho::PathFromUtf8(lua_isstring(L, 1) ? lua_tostring(L, 1) : "");
+    const auto init = moho::PathToUtf8(moho::ONLINE_InitFile());
+    const auto folder = moho::ONLINE_CacheFolder() / "replay-reports-v1";
+    lua_pushnumber(L, static_cast<lua_Number>(StartJob("analysis", [path, init, folder](Job& job) {
+      AnalyseReplay(job, path, init, folder);
+    })));
+    return 1;
+  }
+
   // ---------------------------------------------------------------------------------------------------------------
   // The vaults.
 
@@ -2997,7 +3087,7 @@ namespace
         PushReplayRows(L, job->replays);
       } else if (job->kind == "mods") {
         PushModRows(L, job->mods);
-      } else if (job->kind == "api" && !job->failed) {
+      } else if ((job->kind == "api" || job->kind == "analysis") && !job->failed) {
         lua_pushstring(L, "data");
         PushJson(L, job->answer, 0);
         lua_rawset(L, -3);
@@ -3176,6 +3266,14 @@ namespace
       nullptr,
       "<global>",
       "number, string FafLibrary_ReplayLength(path) - the game's length in a replay, in game seconds."
+    );
+    static moho::CScrLuaBinder analysis(
+      moho::SCR_UserLuaInitSet(),
+      "FafLibrary_ReplayAnalysis",
+      &Binding<&AnalysisBody>,
+      nullptr,
+      "<global>",
+      "number FafLibrary_ReplayAnalysis(path) - read or prepare a completed replay's score history."
     );
     static moho::CScrLuaBinder searchReplays(
       moho::SCR_UserLuaInitSet(),

@@ -76,6 +76,8 @@
 #include "headless/ReplayEffectOps.h"
 #include "headless/ReplayKeyframes.h"
 #include "headless/ReplayMoments.h"
+#include "online/Json.h"
+#include <fstream>
 #if SCFA_SERVER_MODE
 // The wire format and the remote client (src/remote), built only with SCFA_SERVER_MODE:
 // --wire-stats, --loopback and --command-check (docs/SWITCHES.md, "headless").
@@ -298,7 +300,60 @@ namespace scfa::headless
       int lastBeat = -1;
     };
 
-    /** Whether this beat's Lua `Sync` bytes contain `text` (read whole and rewound). */
+    // Keep the observer's periodic scores, including their actual ticks. Never run a replay's Lua in the launcher.
+    struct ReplayAnalysis
+    {
+      using Node = online::JsonNode;
+      std::vector<Node> samples;
+      Node latest;
+      int lastTick = -1;
+      int nextTick = 0;
+
+      static Node Numbers(const LuaPlus::LuaObject& table, int depth)
+      {
+        std::vector<std::pair<std::string, Node>> fields;
+        for (LuaPlus::LuaTableIterator it(table, 1); !it.m_isDone && fields.size() < 64; it.Next()) {
+          if (!it.GetKey().IsString()) continue;
+          const auto& value = it.GetValue();
+          if (value.IsNumber()) {
+            fields.emplace_back(it.GetKey().GetString(), online::JsonNumber(value.GetNumber()));
+          } else if (depth > 0 && value.IsTable()) {
+            fields.emplace_back(it.GetKey().GetString(), Numbers(value, depth - 1));
+          }
+        }
+        return online::JsonObject(std::move(fields));
+      }
+
+      void Observe(const LuaPlus::LuaObject& score, int tick)
+      {
+        if (!score.IsTable() || tick <= lastTick || samples.size() >= 2400) return;
+        std::vector<Node> armies;
+        for (LuaPlus::LuaTableIterator it(score, 1); !it.m_isDone && armies.size() < 64; it.Next()) {
+          const auto& army = it.GetValue();
+          if (!it.GetKey().IsNumber() || !army.IsTable() || !army["resources"].IsTable()) continue;
+          const auto name = army["name"];
+          armies.push_back(online::JsonObject({
+            {"index", online::JsonNumber(it.GetKey().GetNumber())},
+            {"name", online::JsonString(name.IsString() ? name.GetString() : "")},
+            {"score", Numbers(army, 2)}
+          }));
+        }
+        if (armies.empty()) return;
+        lastTick = tick;
+        latest = online::JsonObject({{"tick", online::JsonNumber(tick)}, {"armies", online::JsonArray(std::move(armies))}});
+        if (tick >= nextTick) {
+          samples.push_back(std::move(latest));
+          nextTick = (tick / 300 + 1) * 300;
+        }
+      }
+
+      void Write(const std::string& path)
+      {
+        if (samples.empty() || samples.size() >= 2400) return;
+        if (!latest.members.empty()) samples.push_back(std::move(latest));
+        std::ofstream(path, std::ios::binary) << online::ToJson(online::JsonArray(std::move(samples)));
+      }
+    };
 
     /**
      * Decodes this beat's Lua `Sync` table as the UI's `DoBeat` does, and reports whether it says the game ended. With
@@ -307,13 +362,15 @@ namespace scfa::headless
     [[nodiscard]] bool InspectSync(
       moho::SSyncData& packet,
       LuaPlus::LuaState* const state,
-      std::map<std::string, SSyncKeySeen>* const keys
+      std::map<std::string, SSyncKeySeen>* const keys,
+      ReplayAnalysis* analysis
     )
     {
       if (packet.mStream == nullptr || state == nullptr) {
         return false;
       }
-      if (keys == nullptr && !SyncBytesContain(packet, "GameEnded")) {
+      if (keys == nullptr && !SyncBytesContain(packet, "GameEnded") &&
+          !(analysis && SyncBytesContain(packet, "Score"))) {
         return false;
       }
       scfa::BinaryReader syncReader(packet.mStream);
@@ -334,6 +391,7 @@ namespace scfa::headless
           ++seen.beats;
         }
       }
+      if (analysis && currentSync.IsTable()) analysis->Observe(currentSync["Score"], packet.mCurTick);
       const LuaPlus::LuaObject gameEnded = currentSync["GameEnded"];
       return !gameEnded.IsNil() && (!gameEnded.IsBoolean() || gameEnded.GetBoolean());
     }
@@ -1184,6 +1242,7 @@ namespace scfa::headless
 #endif
 
     LuaPlus::LuaState* const syncState = ReplayLuaState();
+    ReplayAnalysis analysis;
     bool releasedScriptBlueprints = false;
     std::map<std::string, SSyncKeySeen> syncKeys;
     const Clock::time_point playStart = Clock::now();
@@ -1371,7 +1430,8 @@ namespace scfa::headless
         if (moments) {
           moments->OnPacket(*packet, syncState);
         }
-        const bool syncSaysEnded = InspectSync(*packet, syncState, options.syncKeysPath.empty() ? nullptr : &syncKeys);
+        const bool syncSaysEnded = InspectSync(*packet, syncState, options.syncKeysPath.empty() ? nullptr : &syncKeys,
+                                              options.analysisPath.empty() ? nullptr : &analysis);
         if (!result.gameEnded && syncSaysEnded) {
           result.gameEnded = true;
           std::println("[{}] GAME-ENDED beat {}", label, packet->mCurBeat);
@@ -1480,6 +1540,7 @@ namespace scfa::headless
     moho::Sim::SetSyncObserver(nullptr);
 #endif
     result.playSeconds = SecondsSince(playStart);
+    if (!options.analysisPath.empty()) analysis.Write(options.analysisPath);
     if (moments) {
       moments->Finish();
     }

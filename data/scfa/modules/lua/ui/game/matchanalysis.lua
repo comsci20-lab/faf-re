@@ -59,12 +59,38 @@ function Timeline(data, seconds)
     local times, points = {}, {}
     local step = data.interval or 30
     for i, sample in ipairs(data.history or {}) do
-        times[i], points[i] = (i - 1) * step, sample
+        times[i], points[i] = data.times and data.times[i] or (i - 1) * step, sample
     end
     local n = table.getn(times)
     if n == 0 or seconds > times[n] then n = n + 1 end
     times[n], points[n] = math.max(times[n] or 0, seconds), data.current
-    return { times = times, points = points, count = n }
+    -- Observer updates arrive just after the half-minute boundaries, up to one score update apart.
+    return { times = times, points = points, count = n, tolerance = data.times and 2 or 0 }
+end
+
+-- A replay's observer has its own army indices and sample times, independent of the menu's background battle.
+function Replay(samples, roster)
+    local data = { history = {}, times = {}, current = {} }
+    local players, teams, seen = {}, {}, {}
+    for _, player in ipairs(roster or {}) do
+        teams[player.name] = tonumber(player.team)
+    end
+    for i, sample in ipairs(samples) do
+        local point = {}
+        for _, army in ipairs(sample.armies) do
+            local id = army.index
+            if not seen[id] then
+                seen[id] = true
+                table.insert(players, { index = id, name = army.name ~= '' and army.name or ('Army ' .. id),
+                    team = teams[army.name] })
+            end
+            point[id] = army.score
+        end
+        data.times[i], data.history[i], data.current = sample.tick / 10, point, point
+    end
+    table.sort(players, function(a, b) return a.index < b.index end)
+    data.seconds = data.times[table.getn(data.times)]
+    return data, players
 end
 
 function Select(players, focus)
@@ -92,15 +118,15 @@ function Series(timeline, player, metric)
 end
 
 -- Find the largest absolute movement in a complete window for the first player.
--- Only compare equally long windows, skipping gaps and a partial final sample.
+-- Skip gaps and partial windows, allowing for the observer's score update cadence.
 function Swing(timeline, values, duration)
     local best, finish, start = -1, nil, 1
     for i, t in ipairs(timeline.times) do
         if not values[i] then
             start = i + 1
         else
-            while start < i and t - timeline.times[start] > duration do start = start + 1 end
-            if t - timeline.times[start] == duration then
+            while start < i and t - timeline.times[start] > duration + timeline.tolerance do start = start + 1 end
+            if math.abs(t - timeline.times[start] - duration) <= timeline.tolerance then
                 local change = math.abs(values[i] - values[start])
                 if change > best and change > 0 then
                     best, finish = change, i
@@ -113,7 +139,7 @@ end
 
 function Window(timeline, finish, duration)
     local start = finish
-    while start > 1 and timeline.times[finish] - timeline.times[start - 1] <= duration do
+    while start > 1 and timeline.times[finish] - timeline.times[start - 1] <= duration + timeline.tolerance do
         start = start - 1
     end
     return start

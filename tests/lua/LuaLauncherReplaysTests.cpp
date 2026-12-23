@@ -77,6 +77,31 @@ namespace
     }
   };
 
+  TEST_F(LuaLauncherReplays, AnalyticsFollowsTheDownloadButNeverOpensForADifferentSelection)
+  {
+    Run(R"(
+        function FafLibrary_DownloadReplay(id) return 12 end
+        function FafLibrary_ReplayAnalysis(path) analysed = path return 42 end
+        function FafLibrary_Job(id)
+            if id == 12 then return {state = 'done', path = 'saved.fafreplay'} end
+            return {state = 'done', data = {123}}
+        end
+        function view:Refresh() end
+        function view:ShowDetails() end
+        function view:OpenAnalysis(samples) displayed = samples[1] end
+        view.tab, view.selected = 'vault', {id = '85', title = 'Test'}
+        view:Analyse()
+        view:Poll()
+    )");
+    EXPECT_TRUE(Bool("return analysed == 'saved.fafreplay' and view.analysisJob == 42"));
+    Run("view.selected = {id = '90'} view:Poll()");
+    EXPECT_TRUE(Bool("return not displayed and not view.analysisJob"));
+    Run("view.tab = 'local' view.selected = {path = 'local.scfareplay'} view:Analyse() view:Poll()");
+    EXPECT_TRUE(Bool("return displayed == 123 and analysed == 'local.scfareplay'"));
+    Run("view.tab = 'live' view:Analyse()");
+    EXPECT_TRUE(Bool("return not view.analysisJob"));
+  }
+
   TEST_F(
     LuaLauncherReplays,
     VaultLinksUseTheSelectedServerAndOnlyAvailableGameIds
