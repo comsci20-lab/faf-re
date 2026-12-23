@@ -100,6 +100,16 @@ namespace
     EXPECT_TRUE(Bool("return displayed == 123 and analysed == 'local.scfareplay'"));
     Run("view.tab = 'live' view:Analyse()");
     EXPECT_TRUE(Bool("return not view.analysisJob"));
+    Run(R"(
+        function FafLibrary_LocalReplays()
+            return {{source = 'downloads', file = '85.fafreplay', path = 'previous.fafreplay'}}
+        end
+        function FafLibrary_ReplayInfo(path) return {uid = '85'} end
+        view.downloaded = nil
+        view.tab, view.selected = 'vault', {id = '85', title = 'Test'}
+        view:Analyse()
+    )");
+    EXPECT_TRUE(Bool("return analysed == 'previous.fafreplay' and not view.downloadJob"));
   }
 
   TEST_F(

@@ -1284,6 +1284,18 @@ function Build(launcher, page)
         local item = self.selected
         if not item or self.tab == 'live' or self.analysisJob or self.downloadJob then return end
         local path = item.path or self.downloaded and self.downloaded[item.id]
+        -- The in-memory download list is empty after a restart. Reuse the vault file by its game ID.
+        if not path and self.tab == 'vault' and FafLibrary_LocalReplays then
+            for _, saved in ipairs(FafLibrary_LocalReplays()) do
+                if saved.source == 'downloads' and saved.file == tostring(item.id) .. '.fafreplay' then
+                    local info = self:Info(saved)
+                    if info and tostring(info.uid) == tostring(item.id) then
+                        path = saved.path
+                        break
+                    end
+                end
+            end
+        end
         if not path then
             self:Download('analysis')
             return
