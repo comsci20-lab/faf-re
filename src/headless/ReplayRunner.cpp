@@ -1248,6 +1248,7 @@ namespace scfa::headless
     const Clock::time_point playStart = Clock::now();
     const double timeLimit = 60.0 * options.timeoutMinutes;
     double lastReport = 0.0;
+    double nextAnalysisProgress = 0.0;
     bool ready = false;
     const HANDLE syncAvailable = driver->GetSyncDataAvailableEvent();
     const double pacePeriod = options.paceMs / 1000.0;
@@ -1258,6 +1259,11 @@ namespace scfa::headless
     bool stopped = false;
     while (!result.gameOver && !stopped) {
       const double elapsed = SecondsSince(playStart);
+      if (!options.analysisPath.empty() && elapsed >= nextAnalysisProgress && result.lastBeat >= 0) {
+        // Keep the final JSON separate. A reader racing this small write can just keep its previous value.
+        std::ofstream(options.analysisPath + ".progress") << result.lastBeat;
+        nextAnalysisProgress = elapsed + 1.0;
+      }
       if (elapsed > timeLimit) {
         result.timedOut = true;
         break;

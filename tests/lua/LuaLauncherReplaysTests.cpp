@@ -77,6 +77,79 @@ namespace
     }
   };
 
+  TEST_F(LuaLauncherReplays, AnalyticsKeepsRunningOffPageAndUsesSavedReports)
+  {
+    Run(R"(
+        local a, b = {id = '85', title = 'Test'}, {path = 'other.scfareplay'}
+        view.tab, view.selected = 'vault', a
+        function view:Refresh() end
+        function view:ShowDetails() end
+        function view:OpenAnalysis(samples) displayed = samples[1] end
+        function FafLibrary_DownloadReplay() return 12 end
+        function FafLibrary_ReplayAnalysis(path) started = path return 42 end
+        function FafLibrary_CachedReplayAnalysis(path) checked = path return 13 end
+        function FafLibrary_Job(id)
+            if id == 12 then return {state = 'done', path = 'saved.fafreplay'} end
+            if id == 13 then return {state = 'done', data = cached} end
+            return progress
+        end
+        function action() return view:ReportAction(view.selected, view.downloadJob ~= nil) end
+        view:CheckReport(a)
+        view:Analyse()
+        downloading = action()
+        view.tab, view.selected = 'local', b
+        view:CheckReport(b)
+        view:PollAnalytics(true)
+        progress = {state = 'working', received = 350, total = 1000}
+        cached = {88}
+        view:PollAnalytics(true)
+    )");
+    EXPECT_EQ(Str("return downloading"), "Downloading...");
+    EXPECT_EQ(Str("return started"), "saved.fafreplay");
+    EXPECT_EQ(Str("return action()"), "Show analytics");
+    Run("view:Analyse()");
+    EXPECT_TRUE(Bool("return displayed == 88 and view.analysisJob == 42"));
+    Run(R"(
+        view.tab, view.selected = 'vault', {id = '85'}
+        view:CheckReport(view.selected)
+    )");
+    EXPECT_EQ(Str("return action()"), "Analysing 35%");
+    Run("progress.received = 1000 view:PollAnalytics(true)");
+    EXPECT_EQ(Str("return action()"), "Analysing 99%");
+    Run("progress = {state = 'done', data = {99}} view:PollAnalytics(true)");
+    EXPECT_TRUE(Bool("return displayed == 88 and not view.analysisJob"));
+    EXPECT_EQ(Str("return action()"), "Show analytics");
+    Run("view:Analyse()");
+    EXPECT_TRUE(Bool("return displayed == 99"));
+    Run(R"(
+        view.selected = {id = '100'}
+        view:CheckReport(view.selected)
+        view.selected = {id = '85'}
+        view:CheckReport(view.selected)
+    )");
+    EXPECT_EQ(Str("return action()"), "Checking...");
+    Run("view:PollAnalytics(false)");
+    EXPECT_EQ(Str("return action()"), "Show analytics");
+    EXPECT_EQ(Str("return checked"), "saved.fafreplay");
+  }
+
+  TEST_F(LuaLauncherReplays, LateCacheMissCannotReplaceTheSelectedReport)
+  {
+    Run(R"(
+        function FafLibrary_CachedReplayAnalysis(path) return path end
+        function FafLibrary_Job(path) return {state = 'done', data = path == 'a' and {1} or nil} end
+        view.tab, view.selected = 'local', {path = 'a'}
+        view:CheckReport(view.selected)
+        view.selected = {path = 'b'}
+        view:CheckReport(view.selected)
+        view:PollAnalytics(false)
+        view:CheckReport(view.selected)
+        view:PollAnalytics(false)
+    )");
+    EXPECT_EQ(Str("return view:ReportAction(view.selected, false)"), "Analyse");
+    EXPECT_TRUE(Bool("return not view.reportData and not view.analysisJob"));
+  }
+
   TEST_F(LuaLauncherReplays, AnalyticsFollowsTheDownloadButNeverOpensForADifferentSelection)
   {
     Run(R"(

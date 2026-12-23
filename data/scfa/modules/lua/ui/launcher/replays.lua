@@ -447,6 +447,7 @@ function Build(launcher, page)
         if view.tab == 'live' and view.selected ~= item then
             view:CancelLive()
         end
+        if view.selected ~= item then view.openWhenReady = false end
         view.selected = item
         view:ShowDetails()
         if double then
@@ -795,7 +796,7 @@ function Build(launcher, page)
     end, 'secondary', { icon = 'download', height = low and 34 or 32 })
     view.download.Left:Set(teamArea.Left)
     view.download.Width:Set(function() return view.download.Right() - view.download.Left() end)
-    view.analytics = Theme.Button(details, 'View analytics', function()
+    view.analytics = Theme.Button(details, 'Analyse', function()
         view:Analyse()
     end, 'secondary', { height = 32, caps = false })
     view.analytics.Right:Set(textRight)
@@ -969,6 +970,7 @@ function Build(launcher, page)
     end
 
     function view:ScanLocal()
+        self.savedFiles, self.reportFor, self.cacheFor = nil, nil, nil
         local items, infos, lengths, lookups = {}, {}, {}, {}
         local selected = self.tab == 'local' and self.selected
         if selected then self.selected = nil end
@@ -1040,6 +1042,7 @@ function Build(launcher, page)
     function view:SetTab(key)
         self:CancelLive()
         self.liveCache = nil
+        self.openWhenReady = false
         self.tab = key
         self.selected = nil
         if key == 'live' then self.liveList.selectedKey = nil end
@@ -1280,29 +1283,73 @@ function Build(launcher, page)
     end
 
     --- The answers of the searches and downloads under way.
-    function view:Analyse()
-        local item = self.selected
-        if not item or self.tab == 'live' or self.analysisJob or self.downloadJob then return end
-        local path = item.path or self.downloaded and self.downloaded[item.id]
-        -- The in-memory download list is empty after a restart. Reuse the vault file by its game ID.
-        if not path and self.tab == 'vault' and FafLibrary_LocalReplays then
+    function view:ReportPath(item)
+        if item.path then return item.path end
+        if self.downloaded and self.downloaded[item.id] then return self.downloaded[item.id] end
+        -- Index previous vault downloads once, not on every selection or frame.
+        if not self.savedFiles and FafLibrary_LocalReplays then
+            self.savedFiles = {}
             for _, saved in ipairs(FafLibrary_LocalReplays()) do
-                if saved.source == 'downloads' and saved.file == tostring(item.id) .. '.fafreplay' then
-                    local info = self:Info(saved)
-                    if info and tostring(info.uid) == tostring(item.id) then
-                        path = saved.path
-                        break
-                    end
-                end
+                if saved.source == 'downloads' then self.savedFiles[saved.file] = saved end
             end
         end
+        local saved = self.savedFiles and self.savedFiles[tostring(item.id) .. '.fafreplay']
+        if saved then
+            local info = self:Info(saved)
+            if info and tostring(info.uid) == tostring(item.id) then return saved.path end
+        end
+    end
+
+    -- Hold only the selected report in Lua. The native lookup uses the existing file digest cache.
+    function view:CheckReport(item)
+        local key = item and self:Key(item)
+        if self.reportFor ~= key then
+            self.reportFor, self.reportData, self.reportChecked = key, nil, false
+            self.reportPath = item and self:ReportPath(item)
+        end
+        if not item or not self.reportPath or self.reportChecked or self.cacheJob or
+            self.analysisPath == self.reportPath or not FafLibrary_CachedReplayAnalysis then return end
+        self.cacheJob = FafLibrary_CachedReplayAnalysis(self.reportPath)
+        self.cacheFor = self.reportFor
+    end
+
+    function view:ReportAction(item, fetching)
+        if fetching and self.watchAfter == 'analysis' then return 'Downloading...', true end
+        if self.analysisJob and (self.analysisFor == self:Key(item) or self.analysisPath == self.reportPath) then
+            return 'Analysing ' .. self.analysisPercent .. '%', true
+        end
+        if self.cacheJob and self.reportPath and not self.reportChecked then return 'Checking...', true end
+        if self.reportData then return 'Show analytics', false end
+        if self.failedReport == self:Key(item) then return 'Retry analysis', false end
+        return 'Analyse', false
+    end
+
+    function view:DisplayReport()
+        local ok, why = pcall(self.OpenAnalysis, self, self.reportData)
+        self.status, self.statusColor = ok and 'Report ready.' or tostring(why), ok and C.good or C.bad
+    end
+
+    function view:StartAnalysis(key, path)
+        self.analysisFor, self.analysisPath = key, path
+        self.analysisPercent = 0
+        self.analysisJob = FafLibrary_ReplayAnalysis(path)
+        self.analysisStarted = GetSystemTimeSeconds()
+        self.status, self.statusColor = 'Analysing replay in the background...', C.accent
+    end
+
+    function view:Analyse()
+        local item = self.selected
+        if not item or self.tab == 'live' then return end
+        local key = self:Key(item)
+        if self.reportFor == key and self.reportData then return self:DisplayReport() end
+        if self.analysisJob or self.downloadJob then return end
+        local path = self:ReportPath(item)
+        self.openWhenReady = true
         if not path then
             self:Download('analysis')
             return
         end
-        self.analysisFor = self:Key(item)
-        self.analysisJob = FafLibrary_ReplayAnalysis(path)
-        self.status, self.statusColor = 'Preparing replay analytics in the background...', C.accent
+        self:StartAnalysis(key, path)
         self:ShowDetails()
     end
 
@@ -1322,21 +1369,84 @@ function Build(launcher, page)
         if not screen then error('Increase the window size or reduce UI scale to view analytics.') end
     end
 
-    function view:Poll()
-        if self.analysisJob then
-            local job = FafLibrary_Job(self.analysisJob)
-            if not job or job.state ~= 'working' then
-                self.analysisJob = nil
-                if not job or job.state ~= 'done' then
-                    self.status, self.statusColor = job and job.message or 'Analysis failed.', C.bad
-                elseif self.tab ~= 'live' and self.selected and self:Key(self.selected) == self.analysisFor then
-                    local ok, why = pcall(self.OpenAnalysis, self, job.data)
-                    self.status, self.statusColor = ok and 'Report ready.' or tostring(why), ok and C.good or C.bad
+    function view:PollDownload()
+        if self.downloadJob then
+            local job = FafLibrary_Job(self.downloadJob)
+            if job and job.state == 'working' then
+                if job.total > 0 then
+                    self.status = T('Downloading the replay... %d%%', math.floor(job.received * 100 / job.total))
+                end
+            else
+                self.downloadJob = nil
+                if job and job.state == 'done' then
+                    self.downloaded = self.downloaded or {}
+                    self.downloaded[self.downloadFor] = job.path
+                    self.localItems = nil -- the local list shows it too
+                    self.status, self.statusColor = T('Downloaded: %s', job.path), C.good
+                    LOG('LAUNCHER: replay downloaded to ' .. job.path)
+                    if self.reportFor == self.downloadFor then self.reportPath = job.path end
+                    if self.watchAfter == 'analysis' then
+                        self:StartAnalysis(self.downloadFor, job.path)
+                    elseif self.watchAfter and self.tab == 'vault' and self.selected and self.selected.id == self.downloadFor then
+                        self:Watch()
+                    end
                 else
-                    self.status, self.statusColor = 'Report ready. Select the replay to view analytics.', C.good
+                    self.status = T('The download failed: %s', tostring(job and job.message or T('no answer')))
+                    self.statusColor = C.bad
+                    WARN('LAUNCHER: ' .. self.status)
                 end
             end
         end
+    end
+
+    -- Called even while another page is visible. Never repaint a hidden page or open a report over it.
+    function view:PollAnalytics(background)
+        if background then self.openWhenReady = false end
+        if self.downloadJob and self.watchAfter == 'analysis' then
+            self:PollDownload()
+            return
+        end
+        if self.cacheJob then
+            local job = FafLibrary_Job(self.cacheJob)
+            if not job or job.state ~= 'working' then
+                self.cacheJob = nil
+                if self.cacheFor == self.reportFor and not self.reportData then
+                    self.reportChecked = true
+                    self.reportData = job and job.state == 'done' and job.data or nil
+                end
+            end
+        end
+        if not self.analysisJob then return end
+        local job = FafLibrary_Job(self.analysisJob)
+        if job and job.state == 'working' then
+            if job.total and job.total > 0 then
+                self.analysisPercent = math.min(99, math.floor(job.received * 100 / job.total))
+            end
+            self.status = 'Analysing replay  ' .. self.analysisPercent .. '%  -  ' ..
+                Elapsed(GetSystemTimeSeconds() - self.analysisStarted) .. ' elapsed'
+            return
+        end
+        self.analysisJob = nil
+        local selected = self.tab ~= 'live' and self.selected and self:Key(self.selected)
+        if not job or job.state ~= 'done' or not job.data then
+            self.failedReport = self.analysisFor
+            self.status, self.statusColor = job and job.message or 'Analysis failed.', C.bad
+        else
+            if self.failedReport == self.analysisFor then self.failedReport = nil end
+            if self.reportFor == self.analysisFor or self.reportPath == self.analysisPath then
+                self.reportData, self.reportChecked = job.data, true
+            end
+            self.status, self.statusColor = 'Analysis 100% complete. Select the replay to show analytics.', C.good
+            if self.openWhenReady and selected == self.analysisFor then
+                self.reportFor, self.reportData, self.reportChecked = selected, job.data, true
+                self:DisplayReport()
+            end
+        end
+        self.analysisPath, self.analysisFor, self.openWhenReady = nil, nil, false
+    end
+
+    function view:Poll()
+        self:PollAnalytics(false)
         if self.lookupJob then
             local job = FafLibrary_Job(self.lookupJob)
             if not job or job.state ~= 'working' then
@@ -1393,30 +1503,7 @@ function Build(launcher, page)
                 self:PaintFilters()
             end
         end
-        if self.downloadJob then
-            local job = FafLibrary_Job(self.downloadJob)
-            if job and job.state == 'working' then
-                if job.total > 0 then
-                    self.status = T('Downloading the replay... %d%%', math.floor(job.received * 100 / job.total))
-                end
-            else
-                self.downloadJob = nil
-                if job and job.state == 'done' then
-                    self.downloaded = self.downloaded or {}
-                    self.downloaded[self.downloadFor] = job.path
-                    self.localItems = nil -- the local list shows it too
-                    self.status, self.statusColor = T('Downloaded: %s', job.path), C.good
-                    LOG('LAUNCHER: replay downloaded to ' .. job.path)
-                    if self.watchAfter and self.tab == 'vault' and self.selected and self.selected.id == self.downloadFor then
-                        if self.watchAfter == 'analysis' then self:Analyse() else self:Watch() end
-                    end
-                else
-                    self.status = T('The download failed: %s', tostring(job and job.message or T('no answer')))
-                    self.statusColor = C.bad
-                    WARN('LAUNCHER: ' .. self.status)
-                end
-            end
-        end
+        if self.downloadJob and self.watchAfter ~= 'analysis' then self:PollDownload() end
     end
 
     local function TeamName(team)
@@ -1443,7 +1530,9 @@ function Build(launcher, page)
         Theme.SetText(address, self.link or '')
         local live = self.tab == 'live'
         self.watch:SetLabel(live and (self.liveRequest and T('Cancel') or T('Watch live')) or T('Watch'))
-        Theme.SetVisible(self.analytics, not live and item ~= nil and rawget(_G, 'FafLibrary_ReplayAnalysis') ~= nil)
+        local available = not live and item ~= nil and rawget(_G, 'FafLibrary_ReplayAnalysis') ~= nil
+        Theme.SetVisible(self.analytics, available)
+        self:CheckReport(available and item or nil)
         if not item then
             self.mapFrame:SetMap(nil)
             self.detailTitle:SetText(live and T('Pick a live game to see its players.') or T('Pick a replay to see its players.'), C.subtle)
@@ -1548,11 +1637,11 @@ function Build(launcher, page)
         self.download:SetBusy(fetching and not self.watchAfter)
         self.watch:SetBusy(fetching and self.watchAfter == true)
         self.reportRoster = players
-        local busy = self.analysisJob and self.analysisFor == self:Key(item) or fetching and self.watchAfter == 'analysis'
+        local action, busy = self:ReportAction(item, fetching)
         self.analytics:SetBusy(busy)
-        self.analytics:SetLabel(busy and 'Analysing...' or 'View analytics')
-        self.analytics:SetEnabled(not live and not self.analysisJob and not self.downloadJob and
-            (self.tab == 'local' or item.available))
+        self.analytics:SetLabel(action)
+        self.analytics:SetEnabled(available and not busy and (self.reportData ~= nil or
+            (not self.analysisJob and not self.downloadJob and (self.tab == 'local' or item.available))))
         if live then
             Theme.SetVisible(self.download, false)
             local reason = self:LiveReason(item)

@@ -727,10 +727,8 @@ namespace
   std::mutex gReplayAnalysisLock;
 
   void AnalyseReplay(Job& job, const std::filesystem::path& path, const std::string& init,
-                     const std::filesystem::path& folder)
+                     const std::filesystem::path& folder, bool cacheOnly)
   {
-    std::unique_lock lock(gReplayAnalysisLock, std::try_to_lock);
-    if (!lock) return job.Fail("Another replay is being analysed.");
     std::error_code error;
     const auto size = std::filesystem::file_size(path, error);
     const auto extension = Lower(moho::PathToUtf8(path.extension()));
@@ -743,6 +741,7 @@ namespace
     // Two clients can share a cache, but never their in-progress output or decoded replay.
     const auto prefix = "analysis-" + std::to_string(platform::process::CurrentProcessId());
     const auto output = folder / (prefix + ".tmp");
+    const auto progress = folder / (prefix + ".tmp.progress");
     const auto replay = folder / (prefix + ".scfareplay");
     const auto load = [&](const std::filesystem::path& file) {
       const auto bytes = std::filesystem::file_size(file, error);
@@ -752,7 +751,10 @@ namespace
       job.answer = std::move(*parsed);
       return true;
     };
-    if (load(cache)) return;
+    // Looking at a selection must never start a simulation or contend with an observer already running.
+    if (load(cache) || cacheOnly) return;
+    std::unique_lock lock(gReplayAnalysisLock, std::try_to_lock);
+    if (!lock) return job.Fail("Another replay is being analysed.");
     const auto program = platform::process::CurrentProgram();
     if (!program || init.empty()) return job.Fail("No game installation available to run the replay.");
     auto stream = ReadFile(path, static_cast<std::size_t>(size));
@@ -763,6 +765,9 @@ namespace
     }
     const auto summary = ReadGameReplaySummary(stream, true);
     if (!summary || summary->beats <= 0) return job.Fail("No playable commands in this replay.");
+    job.total = static_cast<std::uint64_t>(summary->beats);
+    std::filesystem::remove(progress, error);
+    if (error) return job.Fail("Cannot reset replay progress.");
     std::filesystem::remove(output, error);
     if (error) return job.Fail("Cannot clear previous analysis.");
     const auto written = WriteWhole(replay, stream);
@@ -784,15 +789,24 @@ namespace
     while ((*child)->Running()) {
       if (gJobsStop || std::chrono::steady_clock::now() >= deadline) {
         (*child)->Stop(std::chrono::milliseconds(100));
+        std::filesystem::remove(progress, error);
         std::filesystem::remove(replay, error);
         std::filesystem::remove(output, error);
         return job.Fail("Replay analysis stopped.");
       }
-      std::this_thread::sleep_for(std::chrono::milliseconds(150));
+      std::uint64_t beat = 0;
+      if (std::ifstream(progress) >> beat && beat > job.received.load() && beat <= job.total.load()) {
+        job.received = beat;
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(500));
     }
+    std::filesystem::remove(progress, error);
     std::filesystem::remove(replay, error);
     if ((*child)->ExitCode() != 0 || !load(output)) {
       std::filesystem::remove(output, error);
+      if ((*child)->ExitCode() == 1) {
+        return job.Fail("Replay simulation mismatch. No report saved. Check the game's version and mods.");
+      }
       return job.Fail("Replay could not finish. Check its map, mods and game version with Watch.");
     }
     std::filesystem::rename(output, cache, error);
@@ -802,13 +816,14 @@ namespace
     }
   }
 
+  template<bool CacheOnly>
   int AnalysisBody(lua_State* const L)
   {
     const auto path = moho::PathFromUtf8(lua_isstring(L, 1) ? lua_tostring(L, 1) : "");
     const auto init = moho::PathToUtf8(moho::ONLINE_InitFile());
     const auto folder = moho::ONLINE_CacheFolder() / "replay-reports-v1";
     lua_pushnumber(L, static_cast<lua_Number>(StartJob("analysis", [path, init, folder](Job& job) {
-      AnalyseReplay(job, path, init, folder);
+      AnalyseReplay(job, path, init, folder, CacheOnly);
     })));
     return 1;
   }
@@ -3270,10 +3285,18 @@ namespace
     static moho::CScrLuaBinder analysis(
       moho::SCR_UserLuaInitSet(),
       "FafLibrary_ReplayAnalysis",
-      &Binding<&AnalysisBody>,
+      &Binding<&AnalysisBody<false>>,
       nullptr,
       "<global>",
       "number FafLibrary_ReplayAnalysis(path) - read or prepare a completed replay's score history."
+    );
+    static moho::CScrLuaBinder cachedAnalysis(
+      moho::SCR_UserLuaInitSet(),
+      "FafLibrary_CachedReplayAnalysis",
+      &Binding<&AnalysisBody<true>>,
+      nullptr,
+      "<global>",
+      "number FafLibrary_CachedReplayAnalysis(path) - look up a saved report without running the replay."
     );
     static moho::CScrLuaBinder searchReplays(
       moho::SCR_UserLuaInitSet(),
