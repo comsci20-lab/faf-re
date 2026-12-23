@@ -279,8 +279,7 @@ namespace platform::window::sdl
     const unsigned int sdlModifiers
   )
   {
-    // Windows keeps its Windows-key combinations from the game itself (and WinApp's keyboard hook
-    // the Windows key alone).
+    // Windows handles its shortcuts unless the player enabled WinApp's fullscreen Windows-key filter.
     (void)virtualKey;
     (void)sdlModifiers;
     return false;

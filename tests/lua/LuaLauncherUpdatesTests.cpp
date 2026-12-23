@@ -957,6 +957,8 @@ namespace
     Run(R"(
       function GetDisplayScale() return 1 end
       function FafOnline_DesktopNotice() end
+      function ConTextMatches(text) return text == 'ui_BlockWindowsKey' and {text} or {} end
+      function ConExecute(command) lastCommand = command end
       function menuChanged() end
       function WARN(text) warned = text end
       function import(path)
@@ -994,6 +996,11 @@ namespace
     EXPECT_TRUE(Bool("return itemReused"));
     EXPECT_TRUE(Bool("return menu.menu_scale == options.ui.items[1] and menu.menu_text_scale.set == menuChanged"));
     EXPECT_TRUE(Bool("return menu.scfa_menu_ice_debug.default == false"));
+    EXPECT_TRUE(Bool("return menu.scfa_block_windows_key.default == false"));
+    Run("keyOption = menu.scfa_block_windows_key keyOption.set(keyOption.key, true, true)");
+    EXPECT_EQ(Str("return lastCommand"), "ui_BlockWindowsKey 1");
+    Run("keyOption.set(keyOption.key, false, false)");
+    EXPECT_EQ(Str("return lastCommand"), "ui_BlockWindowsKey 0");
     EXPECT_TRUE(Bool("return menu.scfa_menu_ice_scale.default == 0"));
     Run(R"(
       iceSizes = {}

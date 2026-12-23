@@ -23,6 +23,7 @@ Strings = {
     -- Options (optionspage.lua)
     ['Menu and lobby size'] = 'Размер меню и лобби',
     ['Network diagnostics'] = 'Диагностика сети',
+    ['Keyboard'] = 'Клавиатура',
     ['Hosting'] = 'Создание игр',
     ['Notifications'] = 'Уведомления',
     ['Appearance and sound'] = 'Внешний вид и звук',

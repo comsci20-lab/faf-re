@@ -151,6 +151,7 @@ function LauncherSections(data)
     if not data.ui then return data end
     local groups = {
         { T('Menu and lobby size'), 'menu_scale', 'menu_text_scale' },
+        { T('Keyboard'), 'scfa_block_windows_key' },
         { T('Network diagnostics'), 'scfa_menu_ice_debug', 'scfa_menu_ice_scale' },
         { T('Hosting'), 'scfa_lobby_rotate_invitations' },
         { T('Notifications'), 'scfa_menu_toasts', 'scfa_menu_desktop', 'scfa_menu_match_sound',

@@ -1426,15 +1426,28 @@ end
 -- The new launcher groups them with the existing menu settings on its own tab.
 do
     local items = options.ui and options.ui.items
-    local function Toggle(key, title, tip, default)
+    local function Toggle(key, title, tip, default, set)
         if items and not HasOptionKey(items, key) then
             table.insert(items, {
-                key = key, title = title, tip = tip, type = 'toggle', default = default,
+                key = key, title = title, tip = tip, type = 'toggle', default = default, set = set,
                 custom = { states = {
                     { text = '<LOC _On>', key = true },
                     { text = '<LOC _Off>', key = false },
                 } },
             })
+        end
+    end
+    local command = 'ui_BlockWindowsKey'
+    if ConTextMatches then
+        for _, name in ipairs(ConTextMatches(command) or {}) do
+            if name == command then
+                Toggle('scfa_block_windows_key', 'Block Windows key',
+                    'Block both Windows keys in fullscreen and borderless mode. Leave off to use Win+Shift+S for screenshots.',
+                    false, function(key, value)
+                        ConExecute(command .. (value == true and ' 1' or ' 0'))
+                    end)
+                break
+            end
         end
     end
     Toggle('scfa_menu_toasts', 'Menu notification pop-ups',
