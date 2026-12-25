@@ -46,8 +46,13 @@ do
                 table.insert(list, { action = 'ScfaSaveVote', label = 'Save game (every player agrees)' })
             end
         end
+        local canReturn = GetEngineInfo and GetEngineInfo().CanReturnToLauncher
         for _, entry in (menus.main[tableID] or {}) do
             if not ranked or not entry.hideWhenRanked then
+                if canReturn and (entry.action == 'ExitSPGame' or entry.action == 'ExitMPGame') then
+                    table.insert(list, { action = 'ScfaExitToMenu', label = 'Exit to Menu' })
+                    canReturn = false
+                end
                 -- FAF says "Exit to Windows", which a phone has not.
                 if rawget(_G, 'ScfaLogs_Share') and (entry.action == 'ExitSPGame' or entry.action == 'ExitMPGame') then
                     entry = { action = entry.action, label = 'Exit the game', disableOnGameOver = entry.disableOnGameOver }
@@ -242,6 +247,19 @@ end
 -- otherwise takes such a game back to the launcher, as End Game and the score screen do). ScfaQuitToDesktop tells the
 -- engine's ExitApplication which it is.
 do
+    actions.ScfaExitToMenu = function()
+        UIUtil.QuickDialog(GetFrame(0), "Leave this game and return to the main menu?",
+            "<LOC _Yes>", function()
+                if GetEngineInfo().CanReturnToLauncher then
+                    rawset(_G, 'ScfaQuitToDesktop', nil)
+                    EscapeHandler.SafeQuit()
+                end
+            end,
+            "<LOC _No>", nil,
+            nil, nil,
+            true,
+            {escapeButton = 2, enterButton = 1, worldCover = true})
+    end
     local function QuitToDesktop()
         rawset(_G, 'ScfaQuitToDesktop', true)
         EscapeHandler.SafeQuit()

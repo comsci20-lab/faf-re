@@ -28,7 +28,7 @@ local currentOptions = false
 local kDanger = { EndSPGame = true, EndMPGame = true, ExitSPGame = true, ExitMPGame = true }
 local kIcons = { ScfaSaveVote = 'download', Save = 'download', Load = 'upload', LoadReplay = 'replays', Options = 'settings', KeyBindings = 'keyboard',
     Customiser = 'bell', ShowObj = 'info', ScfaShareLogs = 'upload', RestartGame = 'refresh', RestartReplay = 'refresh', RehostGame = 'refresh',
-    EndSPGame = 'logout', EndMPGame = 'logout', ExitSPGame = 'close', ExitMPGame = 'close', Return = 'arrowLeft' }
+    EndSPGame = 'logout', EndMPGame = 'logout', ScfaExitToMenu = 'arrowLeft', ExitSPGame = 'close', ExitMPGame = 'close', Return = 'arrowLeft' }
 
 --- A layer over the whole game, above its HUD and overlays (the unit preview's panel, chat), for one dialog: the
 --- launcher's Modal sits 500 above its root, which in a game is under some of FAF's own controls.

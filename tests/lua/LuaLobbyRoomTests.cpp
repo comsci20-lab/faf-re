@@ -73,6 +73,33 @@ namespace
 
   TEST_F(
     LuaLobbyRoom,
+    AutoSeatWaitsForAnOpeningAndStopsAfterJoining
+  )
+  {
+    Run(R"(
+      view = {}
+      info = {firstUpdateAvailableSlotsDone = true, PlayerOptions = { {}, {} }, ClosedSlots = { [3] = true }}
+      requests = {}
+      api = {IsSinglePlayer = function() return false end, NumSlots = function() return 3 end,
+             SlotAction = function(slot, action) table.insert(requests, action .. slot) end}
+      function refresh() UpdateAutoSeat(view, api, info, true) end
+      refresh()
+      view.autoSeat = true
+      refresh()
+    )");
+    EXPECT_EQ(Num("return table.getn(requests)"), 0.0);
+    Run("info.PlayerOptions[2] = nil refresh() refresh()");
+    EXPECT_EQ(Str("return table.concat(requests, ',')"), "occupy2");
+    Run("info.PlayerOptions[2] = {} info.PlayerOptions[1] = nil refresh()");
+    EXPECT_EQ(Str("return table.concat(requests, ',')"), "occupy2,occupy1");
+    Run("UpdateAutoSeat(view, api, info, false) refresh()");
+    EXPECT_EQ(Num("return table.getn(requests)"), 2.0);
+    Run("view.autoSeat = true api.Restore = {Active = function() return true end} refresh()");
+    EXPECT_EQ(Num("return table.getn(requests)"), 2.0);
+  }
+
+  TEST_F(
+    LuaLobbyRoom,
     FillWithAiTakesEmptySeatsAndLeavesPlayersAndClosedSeats
   )
   {

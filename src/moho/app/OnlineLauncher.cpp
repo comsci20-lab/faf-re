@@ -5488,6 +5488,11 @@ void moho::ONLINE_Frame()
   });
 }
 
+bool moho::ONLINE_CanReturnToLauncher()
+{
+  return gService && gService->match == MatchState::Running;
+}
+
 bool moho::ONLINE_ReturnToLauncherInsteadOfQuitting()
 {
   if (!gService) {

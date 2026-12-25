@@ -917,6 +917,26 @@ function OpenSeats(info, numSlots)
     return seats
 end
 
+-- Refresh can run many times before the host replies. Only retry after the requested seat disappears.
+function UpdateAutoSeat(view, api, info, observing)
+    if not observing or api.IsSinglePlayer() or rawget(_G, 'ServerLobbyControl') == 'organiser'
+        or (api.Restore and api.Restore.Active()) then
+        view.autoSeat, view.requestedSeat = false, nil
+        return false
+    end
+    if view.autoSeat and info.firstUpdateAvailableSlotsDone then
+        local seats = OpenSeats(info, api.NumSlots())
+        for _, seat in seats do
+            if seat == view.requestedSeat then return true end
+        end
+        view.requestedSeat = seats[1]
+        if view.requestedSeat then
+            api.SlotAction(view.requestedSeat, 'occupy')
+        end
+    end
+    return true
+end
+
 local function OpenAiFillMenu(api, anchor)
     local items = {}
     for _, ai in import('/lua/ui/lobby/aitypes.lua').GetAItypes() do
@@ -2574,12 +2594,22 @@ function LobbyView:Build()
     self:GlassButton(self.ready, false, actionSize)
     self:GlassButton(leave, true)
     self.observe = Theme.Button(actions, 'Observe', function()
+        view.autoSeat, view.requestedSeat = false, nil
         local button = api.GUI().becomeObserver
         if button then
             button.OnClick(button)
         end
     end, 'secondary', { height = 44, width = 130, icon = not tabbed and 'eye' or nil })
-    self:PlaceObserve(true)
+    self.autoButton = Theme.Button(actions, 'Auto: off', function()
+        view.autoSeat = not view.autoSeat
+        view.requestedSeat = nil
+        view:Refresh()
+    end, 'secondary', { height = 44, width = 112 })
+    self.autoButton.Right:Set(function() return view.observe.Left() - Scale(10) end)
+    LayoutHelpers.AtBottomIn(self.autoButton, actions, 0)
+    self:GlassButton(self.autoButton, false, actionSize)
+    Theme.SetVisible(self.autoButton, false)
+    self:PlaceObserve(true, false)
     LayoutHelpers.AtBottomIn(self.observe, actions, 0)
     self:GlassButton(self.observe, false, actionSize)
     -- Who the game waits for, over the buttons.
@@ -2989,17 +3019,21 @@ end
 
 --- Observe beside Ready, or in Ready's place while that is hidden (a skirmish, or this player observes). The buttons
 --- narrow together where the column is too short for them, so none covers the chat.
-function LobbyView:PlaceObserve(besideReady)
-    if self.observeBesideReady == besideReady then
+function LobbyView:PlaceObserve(besideReady, withAuto)
+    if self.observeBesideReady == besideReady and self.withAuto == withAuto then
         return
     end
-    self.observeBesideReady = besideReady
+    self.observeBesideReady, self.withAuto = besideReady, withAuto
     local neighbour = besideReady and self.ready or self.launch
     self.observe.Right:Set(function() return neighbour.Left() - Scale(10) end)
     local actions = self.actions
     local observeWidth = self.glass and 160 or 130 -- the glass's title face is wider than the plain one
     local wanted = besideReady and (340 + observeWidth) or (200 + observeWidth) -- the shown buttons' widths together
     local gaps = besideReady and 20 or 10
+    if withAuto then
+        wanted = wanted + 112
+        gaps = gaps + 10
+    end
     local function Narrowed(width)
         return function()
             return math.floor(math.min(Scale(width), (actions.Width() - Scale(gaps)) * width / wanted))
@@ -3008,6 +3042,7 @@ function LobbyView:PlaceObserve(besideReady)
     self.launch.Width:Set(Narrowed(200))
     self.ready.Width:Set(Narrowed(140))
     self.observe.Width:Set(Narrowed(observeWidth))
+    self.autoButton.Width:Set(Narrowed(112))
 end
 
 --- One row a start position of the map: made again when a new map has another number of them.
@@ -3529,7 +3564,10 @@ function LobbyView:Refresh()
             self.ready:SetLabel((mine.Ready or (api.ReadyHeld and api.ReadyHeld())) and 'Not ready' or 'Ready')
         end
         -- Skirmish too: watching AIs play is allowed there (FAF's lobby always allows observers in a skirmish).
-        self:PlaceObserve(withReady)
+        local withAuto = UpdateAutoSeat(self, api, info, not mine and api.IsLocalObserver and api.IsLocalObserver())
+        Theme.SetVisible(self.autoButton, withAuto)
+        self.autoButton:SetLabel(self.autoSeat and 'Auto: on' or 'Auto: off')
+        self:PlaceObserve(withReady, withAuto)
         self.observe:SetEnabled(Enabled(fafGui.becomeObserver))
         self.observe:SetLabel(mine and 'Observe' or 'Take a slot')
         self:TakeObserveWish(api, mine ~= nil, fafGui.becomeObserver)

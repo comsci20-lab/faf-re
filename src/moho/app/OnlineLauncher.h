@@ -30,6 +30,7 @@ namespace moho
    * For ExitApplication. While a match the in-game launcher started runs, quitting ends that match and brings the
    * player back to the launcher instead: in launcher mode a finished game never quits.
    */
+  [[nodiscard]] bool ONLINE_CanReturnToLauncher();
   [[nodiscard]] bool ONLINE_ReturnToLauncherInsteadOfQuitting();
 
   /** Ends the service (its threads, the lobby connection), before launcher link goes at the program's end. */

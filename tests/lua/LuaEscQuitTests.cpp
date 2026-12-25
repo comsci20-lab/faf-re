@@ -86,4 +86,41 @@ namespace
     EXPECT_EQ(Num("return table.getn(quits)"), 0.0);
     EXPECT_EQ(Str("return tostring(rawget(_G, 'ScfaQuitToDesktop'))"), "nil");
   }
+  TEST_F(
+    LuaEscQuit,
+    LauncherMenuSeparatesReturnFromDesktopQuit
+  )
+  {
+    Run(R"(
+      actions = {}
+      controls = {}
+      menus = {main = {singlePlayer = {{action = 'ExitSPGame'}}, gpgnet = {{action = 'ExitMPGame'}}}}
+      EscapeHandler = { SafeQuit = SafeQuit }
+      function HasCommandLineArg(arg) return arg == '/gpgnet' and multiplayer end
+      function SessionIsMultiplayer() return false end
+      GameMain = {GetReplayState = function() return false end}
+      function GetEngineInfo() return {CanReturnToLauncher = canReturn} end
+      function import(path)
+        return {Current = function() return false end, OnAndroid = function() return false end, On = function() return true end,
+                Open = function(list) entries = list end}
+      end
+    )");
+    std::ifstream in(std::string(SCFA_HOOK_LUA_DIR) + "/ui/game/tabs.lua", std::ios::binary);
+    ASSERT_TRUE(in.good());
+    Run(std::string{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()});
+    Run("BuildContent('main')");
+    EXPECT_EQ(Str("return entries[1].action"), "ExitSPGame");
+    Run("canReturn = true BuildContent('main')");
+    EXPECT_EQ(Str("return entries[1].action"), "ScfaExitToMenu");
+    Run("multiplayer = true BuildContent('main')");
+    EXPECT_EQ(Str("return entries[2].action"), "ExitMPGame");
+    Run("actions[entries[1].action]()");
+    EXPECT_EQ(Num("return table.getn(quits)"), 0.0);
+    Run("canReturn = false dialog.onYes()");
+    EXPECT_EQ(Num("return table.getn(quits)"), 0.0);
+    Run("canReturn = true actions.ScfaExitToMenu() dialog.onYes()");
+    EXPECT_EQ(Str("return quits[1]"), "nil");
+    Run("actions.ExitMPGame() dialog.onYes()");
+    EXPECT_EQ(Str("return quits[2]"), "true");
+  }
 } // namespace
