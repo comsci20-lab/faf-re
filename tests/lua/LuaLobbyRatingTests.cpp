@@ -1,7 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
 // The classic lobby's row order (data/scfa/lua/ui/lobby/lobby.lua): humans by rating, then AI, then open seats, then
-// hidden rows. Hosts may also move occupied seats after roster or rating changes.
+// hidden rows. Sorting never moves occupied seats.
 
 #include <gtest/gtest.h>
 
@@ -13,7 +13,7 @@ namespace
   {
     const char* BeforeHook() const override
     {
-      return "function SetSlotInfo(slot, player) GUI.slots[slot].ratingText:SetText(player.PL) end";
+      return "lobbyPrefs.scfa_lobby_rating_order = 'desc'\nfunction SetSlotInfo(slot, player) GUI.slots[slot].ratingText:SetText(player.PL) end";
     }
   };
 
@@ -169,7 +169,7 @@ namespace
 
   TEST_F(
     LuaLobbyRating,
-    TheHostWaitsForTheNewRoomToReleaseThePointerBeforeSwappingSeats
+    TheHostNeverSwapsSeatsWhenSorting
   )
   {
     Run(kRows);
@@ -179,14 +179,10 @@ namespace
       gameInfo.PlayerOptions[1] = { Human = true, OwnerID = 1, PL = 900 }
       gameInfo.PlayerOptions[2] = { Human = true, OwnerID = 2, PL = 1200 }
       lobbyComm = { IsHost = function() return true end }
-      HostUtils = { SwapPlayers = function(source, target) swapped = source == 2 and target == 1 end }
-      GUI.holdRatingOrder = function() return true end
+      HostUtils = { SwapPlayers = function(source, target) swapped = true end }
       refreshObserverList()
       RunThreads()
-      assert(not swapped and ThreadCount() == 1)
-      GUI.holdRatingOrder = function() return false end
-      RunThreads()
-      assert(swapped and ThreadCount() == 0)
+      assert(not swapped and ThreadCount() == 0)
     )");
   }
 

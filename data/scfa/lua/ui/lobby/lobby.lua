@@ -597,8 +597,15 @@ end
 
 -- Match Custom Games' conservative TrueSkill rating. Keep FAF's hundred-point PL for
 -- seat ordering and game logic, and as a fallback for players without rating data.
-local function RatingSortEnabled()
-    return not GetPreference or GetPreference('microchip_rating_sort') ~= false
+-- Local display only. Seat numbers, teams and the host's roster never change.
+local ratingKey = 'scfa_lobby_rating_order'
+local ratingOrder = GetPreference(ratingKey, 'seat')
+if ratingOrder ~= 'desc' and ratingOrder ~= 'asc' then ratingOrder = 'seat' end
+
+local function RatingCaption(label, text)
+    if label.ratingOrder == ratingOrder then return end
+    label.ratingOrder = ratingOrder
+    label:SetText(text .. (ratingOrder == 'desc' and ' v' or ratingOrder == 'asc' and ' ^' or ''))
 end
 
 local function ScfaDisplayRating(player)
@@ -614,6 +621,10 @@ end
 --- Returns the slot numbers in display order.
 function ScfaRatingOrder(players, hidden, count)
     local order = {}
+    if ratingOrder == 'seat' then
+        for slot = 1, count do order[slot] = slot end
+        return order
+    end
     for slot = 1, count do
         local player = players[slot]
         local group = 4
@@ -634,6 +645,7 @@ function ScfaRatingOrder(players, hidden, count)
         if a.group == 1 and a.rating ~= b.rating then
             if not a.rating then return false end
             if not b.rating then return true end
+            if ratingOrder == 'asc' then return a.rating < b.rating end
             return a.rating > b.rating
         end
         return a.slot < b.slot
@@ -735,150 +747,128 @@ local function ApplyPreferredColour()
     end
 end
 
-local originalColourUpdate = UpdateGame
--- A combo consumes MouseEnter and MouseExit before the row sees them. The map also sends the name control
--- synthetic enter/exit events for a start marker; only the actual pointer events have coordinates.
-local function TrackPointer(row, control)
-    if not control or not control.HandleEvent then return end
-    local handle = control.HandleEvent
-    control.HandleEvent = function(self, event)
-        if event.MouseX then
-            if event.Type == 'MouseEnter' then row.scfaOver = true end
-            if event.Type == 'MouseExit' then row.scfaOver = false end
-        end
-        return handle(self, event)
-    end
-end
-
-local function RatingComboOpen(combo)
-    return combo and combo._dropdown and not combo._dropdown:IsHidden()
-end
-
-local function SortClassicLobbyRows(updateSeats)
-    if not RatingSortEnabled() then return end
-    if not GUI or not GUI.labelGroup or not GUI.slots or not gameInfo or not gameInfo.PlayerOptions then return end
-    local count = table.getn(GUI.slots)
-    local hidden = {}
-    for slot = 1, count do
-        local row = GUI.slots[slot]
-        if not row.scfaPointerTracked then
-            TrackPointer(row, row)
-            TrackPointer(row, row.name)
-            TrackPointer(row, row.team)
-            TrackPointer(row, row.faction)
-            TrackPointer(row, row.color)
-            TrackPointer(row, row.ready)
-            row.scfaPointerTracked = true
-        end
-        hidden[slot] = row:IsHidden()
-        if not hidden[slot] and (row.scfaOver or RatingComboOpen(row.name) or RatingComboOpen(row.team)
-            or RatingComboOpen(row.faction) or RatingComboOpen(row.color)) then
-            return true -- retry when the pointer and any open menu are clear
+do
+    local originalUpdate = UpdateGame
+    -- A combo consumes MouseEnter and MouseExit before the row sees them. The map also sends the name control
+    -- synthetic enter/exit events for a start marker; only the actual pointer events have coordinates.
+    local function TrackPointer(row, control)
+        if not control or not control.HandleEvent then return end
+        local handle = control.HandleEvent
+        control.HandleEvent = function(self, event)
+            if event.MouseX then
+                if event.Type == 'MouseEnter' then row.scfaOver = true end
+                if event.Type == 'MouseExit' then row.scfaOver = false end
+            end
+            return handle(self, event)
         end
     end
-    -- A host may also rearrange actual seats. Respect the other lobby's active row during that operation.
-    if updateSeats and GUI.holdRatingOrder and GUI.holdRatingOrder() then return true end
-    local order = ScfaRatingOrder(gameInfo.PlayerOptions, hidden, count)
-    -- Only the host can move real seats. Sort once per roster/rating change so
-    -- an ordinary redraw or a host's later manual swap does not unready players.
-    if updateSeats and not singlePlayer and lobbyComm and lobbyComm:IsHost()
-        and HostUtils and gameInfo.firstUpdateAvailableSlotsDone
-        and not (ScfaLobbyApi and ScfaLobbyApi.Restore and ScfaLobbyApi.Restore.Active())
-        and rawget(_G, 'ServerLobbyControl') ~= 'organiser' then
-        local roster, seats, positions = {}, {}, {}
-        local previous = GUI.classicRatedRoster or {}
-        local changed = false
-        for slot = 1, numOpenSlots do
-            local player = gameInfo.PlayerOptions[slot]
-            if player and player.Human and not gameInfo.ClosedSlots[slot] then
-                local id = player.OwnerID
-                if not id then return end
-                local rating = tonumber(player.PL)
-                roster[id] = rating == rating and rating or false
-                positions[id] = slot
-                table.insert(seats, slot)
-                if previous[id] ~= roster[id] then changed = true end
+
+    local function Open(combo)
+        return combo and combo._dropdown and not combo._dropdown:IsHidden()
+    end
+
+    -- Rows move on screen only: every player keeps the seat, team and start position they had.
+    local function SortClassicLobbyRows()
+        if not GUI or not GUI.labelGroup or not GUI.slots or not gameInfo or not gameInfo.PlayerOptions then return end
+        if ratingOrder == 'seat' and not GUI.labelGroup.scfaRowOrder then return end
+        local count = table.getn(GUI.slots)
+        local hidden = {}
+        for slot = 1, count do
+            local row = GUI.slots[slot]
+            if not row.scfaPointerTracked then
+                TrackPointer(row, row)
+                TrackPointer(row, row.name)
+                TrackPointer(row, row.team)
+                TrackPointer(row, row.faction)
+                TrackPointer(row, row.color)
+                TrackPointer(row, row.ready)
+                row.scfaPointerTracked = true
+            end
+            hidden[slot] = row:IsHidden()
+            if not hidden[slot] and (row.scfaOver or Open(row.name) or Open(row.team) or Open(row.faction)
+                or Open(row.color)) then
+                return true -- retry when the pointer and any open menu are clear
             end
         end
-        for id in pairs(previous) do
-            if roster[id] == nil then changed = true end
+        local order = ScfaRatingOrder(gameInfo.PlayerOptions, hidden, count)
+        local key = ''
+        for _, slot in ipairs(order) do
+            key = key .. slot .. ','
         end
-        GUI.classicRatedRoster = roster
-        if changed then
-            local ranked = {}
-            for _, slot in ipairs(order) do
-                local player = gameInfo.PlayerOptions[slot]
-                if player and positions[player.OwnerID] == slot then
-                    table.insert(ranked, player.OwnerID)
+        -- Kept on the column labels, which each new lobby screen makes again.
+        if GUI.labelGroup.scfaRowOrder == key then return end
+        GUI.labelGroup.scfaRowOrder = ratingOrder ~= 'seat' and key or nil
+        -- FAF's own chain (CreateUI): the first row below the column labels, each next one 3 below the row above, so
+        -- the rounding at each step matches FAF's at every UI scale.
+        local above = nil
+        for _, slot in ipairs(order) do
+            local row = GUI.slots[slot]
+            if above then
+                LayoutHelpers.Below(row, above, 3)
+            else
+                LayoutHelpers.Below(row, GUI.labelGroup)
+            end
+            above = row
+        end
+    end
+
+    -- Only the look of the list: a failure here leaves the rows where they were and the lobby working.
+    local saidSortFailed = false
+    local function SortRowsSafely()
+        local ok, held = pcall(SortClassicLobbyRows)
+        if not ok and not saidSortFailed then
+            saidSortFailed = true
+            WARN('scfa-re lobby rating order: ' .. tostring(held))
+        end
+        return ok and held
+    end
+
+    -- A pointer exit or closing a combo need not cause another UpdateGame. Keep just one pending sort.
+    local function QueueSort()
+        local screen = GUI
+        if not screen or not screen.uiCreated or screen.ratingSortQueued then return end
+        if ratingOrder == 'seat' and not (screen.labelGroup and screen.labelGroup.scfaRowOrder) then return end
+        screen.ratingSortQueued = true
+        ForkThread(function()
+            WaitFrames(1)
+            while GUI == screen and screen.uiCreated and SortRowsSafely() do
+                WaitSeconds(0.1)
+            end
+            screen.ratingSortQueued = false
+        end)
+    end
+
+    function ScfaBindRatingHeader(label, text)
+        RatingCaption(label, text)
+        label:EnableHitTest()
+        local handle = label.HandleEvent
+        label.HandleEvent = function(self, event)
+            if event.Type == 'ButtonPress' and event.Modifiers and event.Modifiers.Left then
+                ratingOrder = ratingOrder == 'seat' and 'desc' or ratingOrder == 'desc' and 'asc' or 'seat'
+                SetPreference(ratingKey, ratingOrder)
+                RatingCaption(self, text)
+                if GUI.ratingHeader and not IsDestroyed(GUI.ratingHeader) then
+                    RatingCaption(GUI.ratingHeader, 'R')
                 end
+                if SortRowsSafely() then QueueSort() end
+                return true
             end
-            local swapped = false
-            for i, id in ipairs(ranked) do
-                local target, source = seats[i], positions[id]
-                if source ~= target then
-                    local displaced = gameInfo.PlayerOptions[target].OwnerID
-                    HostUtils.SwapPlayers(source, target)
-                    swapped = true
-                    positions[id], positions[displaced] = target, source
-                end
-            end
-            -- Only a real swap refreshed the rows and invalidated the display order.
-            if swapped then return end
+            if handle then return handle(self, event) end
         end
     end
-    local key = ''
-    for _, slot in ipairs(order) do
-        key = key .. slot .. ','
-    end
-    -- Kept on the column labels, which each new lobby screen makes again.
-    if GUI.labelGroup.scfaRowOrder == key then return end
-    GUI.labelGroup.scfaRowOrder = key
-    -- FAF's own chain (CreateUI): the first row below the column labels, each next one 3 below the row above, so
-    -- the rounding at each step matches FAF's at every UI scale.
-    local above = nil
-    for _, slot in ipairs(order) do
-        local row = GUI.slots[slot]
-        if above then
-            LayoutHelpers.Below(row, above, 3)
-        else
-            LayoutHelpers.Below(row, GUI.labelGroup)
-        end
-        above = row
-    end
-end
 
--- A failed layout should leave the rest of the lobby working.
-local saidSortFailed = false
-local function SortRowsSafely(updateSeats)
-    local ok, held = pcall(SortClassicLobbyRows, updateSeats)
-    if not ok and not saidSortFailed then
-        saidSortFailed = true
-        WARN('scfa-re lobby rating order: ' .. tostring(held))
-    end
-    return ok and held
-end
-
--- Releasing the pointer or closing a menu may not trigger a separate game update.
-local function QueueRatingSort(screen, updateSeats)
-    if not screen or not screen.uiCreated then return end
-    if updateSeats then screen.ratingSeatsQueued = true end
-    if screen.ratingSortQueued then return end
-    screen.ratingSortQueued = true
-    ForkThread(function()
-        WaitFrames(1)
-        while GUI == screen and screen.uiCreated do
-            local seats = screen.ratingSeatsQueued
-            screen.ratingSeatsQueued = false
-            if SortRowsSafely(seats) then
-                screen.ratingSeatsQueued = seats or screen.ratingSeatsQueued
-            elseif not screen.ratingSeatsQueued then
-                break
+    -- FAF creates the classic R heading through the label factory and keeps it local.
+    local createSlots = CreateSlotsUI
+    CreateSlotsUI = function(makeLabel)
+        return createSlots(function(text, size)
+            local label = makeLabel(text, size)
+            if text == 'R' and not singlePlayer then
+                GUI.ratingHeader = label
+                ScfaBindRatingHeader(label, text)
             end
-            WaitSeconds(0.1)
-        end
-        screen.ratingSortQueued = false
-    end)
-end
+            return label
+        end)
+    end
 
 -- FAF also redraws individual slots on joins, leaves and seat changes.
 -- Their shared refresh can run midway through a roster update.
@@ -903,14 +893,15 @@ refreshObserverList = function()
             end
         end
     end
-    QueueRatingSort(screen, true)
+    QueueSort()
 end
 
 UpdateGame = function(...)
-    local result = originalColourUpdate(unpack(arg))
+    local result = originalUpdate(unpack(arg))
     ApplyPreferredColour()
-    if SortRowsSafely() then QueueRatingSort(GUI, false) end
+    if SortRowsSafely() then QueueSort() end
     return result
+end
 end
 local originalColourSlot = SetSlotInfo
 SetSlotInfo = function(...)
@@ -1362,8 +1353,10 @@ do
     api.GameName = function() return gameName or '' end
     api.NumSlots = function() return numOpenSlots end
     api.DisplayRating = ScfaDisplayRating
+    api.BindRatingHeader = ScfaBindRatingHeader
+    api.PaintRatingHeader = RatingCaption
     api.RatedSlotOrder = function()
-        if not RatingSortEnabled() then return nil end
+        if singlePlayer or ratingOrder == 'seat' then return nil end
         return ScfaRatingOrder(gameInfo.PlayerOptions, {}, numOpenSlots)
     end
     api.GUI = function() return GUI end
@@ -1537,10 +1530,6 @@ do
                 local view = import('/scfa/modules/lua/ui/room/roomview.lua')
                 if view.Wanted() then
                     view.Create(api)
-                    GUI.holdRatingOrder = function()
-                        local active = view.Current()
-                        return active and not active.classic and not IsDestroyed(active.root) and active:HoldRatingOrder()
-                    end
                     -- FAF's chat line has the keyboard here, and its Esc (a phone's Back) asks about leaving: the
                     -- dialog or list on top goes first, our screen's or FAF's, then the main menu over the room.
                     local escPressed = GUI.chatEdit.OnEscPressed

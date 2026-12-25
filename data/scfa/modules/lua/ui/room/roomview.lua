@@ -2399,6 +2399,13 @@ function LobbyView:Build()
         self.layout = api.IsSinglePlayer() and 'phoneSkirmish' or 'phone'
     end
     local layout = self.layout
+    -- Compact layouts put ratings beside names. Give them the same control in the players heading.
+    if not api.IsSinglePlayer() and (low or not Column(layout, 'rating')) then
+        self.ratingHeader = Theme.Caption(leftCol, 'Rating')
+        LayoutHelpers.RightOf(self.ratingHeader, playersCaption, 10)
+        api.BindRatingHeader(self.ratingHeader, 'RATING')
+        self.teamsNote.Left:Set(function() return view.ratingHeader.Right() + Scale(12) end)
+    end
     local heads = Group(leftCol)
     heads:DisableHitTest()
     heads.Left:Set(leftCol.Left)
@@ -2428,7 +2435,11 @@ function LobbyView:Build()
         LayoutHelpers.AtLeftTopIn(playerHead, heads, rated and kLayouts[layout].nameLeft or 40, 0)
         if rated then
             for _, pair in { { 'Rating', 'rating' }, { 'Games', 'games' } } do
-                local head = Theme.Caption(heads, pair[1])
+                local head = Theme.Caption(pair[2] == 'rating' and leftCol or heads, pair[1])
+                if pair[2] == 'rating' then
+                    view.ratingHeader = head
+                    api.BindRatingHeader(head, 'RATING')
+                end
                 local at = Column(layout, pair[2]).at
                 head.Right:Set(function() return heads.Left() + Scale(at) end)
                 LayoutHelpers.AtTopIn(head, heads, 0)
@@ -3070,6 +3081,7 @@ function LobbyView:RowOrder()
 end
 
 function LobbyView:RefreshRows()
+    if self.ratingHeader then self.api.PaintRatingHeader(self.ratingHeader, 'RATING') end
     if self.api.NumSlots() ~= self.builtSlots then
         self:BuildRows()
         Theme.RepaintAll()

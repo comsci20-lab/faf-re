@@ -91,6 +91,7 @@ namespace
       function LobbyView:Refresh() paints = paints + 1 end
       local seats = { pairs = pairs }
       local api = { GUI = GetFrame, NumSlots = function() return 8 end, IsHost = function() return false end,
+        BindRatingHeader = function(label, text) assert(label and text == 'RATING') end,
         IsSinglePlayer = function() return false end, GameInfo = function() return { PlayerOptions = seats } end }
       -- Our screen: one paint on entry and one on the first frame, which shows what a host's lobby set up after the
       -- screen was built; the next a full refresh interval later.
