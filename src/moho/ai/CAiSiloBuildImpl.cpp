@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/ai/CAiSiloBuildImpl.h"
 #include "moho/misc/EconomyRequestRelease.h"
 
@@ -25,6 +25,7 @@
 #include "moho/unit/core/UnitWeapon.h"
 #include "scfa/core/reflection/Reflection.h"
 #include "moho/sim/SimSharedField.h"
+#include "platform/NanSign.h"
 
 using namespace moho;
 
@@ -253,7 +254,7 @@ void CAiSiloBuildImpl::MemberDeserialize(
   // Still ReadInt in the shipped serializer; the FAF float's bits round-trip.
   std::int32_t curSegmentsBits = 0;
   archive->ReadInt(&curSegmentsBits);
-  mCurSegments = std::bit_cast<float>(curSegmentsBits);
+  mCurSegments = platform::NanFromPc(std::bit_cast<float>(curSegmentsBits));
 
   scfa::RType* const econValueType = ResolveSEconValueType();
   SCFA_ASSERT(econValueType != nullptr);
@@ -289,7 +290,7 @@ void CAiSiloBuildImpl::MemberSerialize(
   archive->Write(stateType, &mState, owner);
 
   archive->WriteFloat(mSegments);
-  archive->WriteInt(std::bit_cast<std::int32_t>(mCurSegments));
+  archive->WriteInt(std::bit_cast<std::int32_t>(platform::NanToPc(mCurSegments)));
 
   scfa::RType* const econValueType = ResolveSEconValueType();
   SCFA_ASSERT(econValueType != nullptr);

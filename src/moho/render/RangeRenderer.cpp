@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/render/RangeRenderer.h"
 
 #include <algorithm>
@@ -13,6 +13,7 @@
 #include <new>
 #include <stdexcept>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "scfa/gal/Effect.hpp"
@@ -40,6 +41,7 @@
 #include "moho/render/d3d/CD3DDevice.h"
 #include "moho/render/d3d/CD3DEffectTechnique.h"
 #include "moho/render/d3d/ShaderVar.h"
+#include "moho/render/RangeFieldRenderer.h"
 #include "moho/render/RangeGpuRenderer.h"
 #include "moho/render/RangeRendererStartupRegistrations.h"
 #include "moho/render/RenderScale.h"
@@ -739,23 +741,21 @@ namespace
   }
 
   /**
-   * Added in our engine implementation (`range_ViewCull`): drops payloads "Cast" would draw with no effect on the
-   * image. - A volume whose (x, z) extent misses the footprint has no fragment in view.
+   * Added in our engine implementation (`range_ViewCull`, `ren_RangeOnePass`): the ground in view that rings reach,
+   * tightened to the lowest terrain there. False when the camera or the ring template gives none.
    */
-  void CullRingPayloadsToView(
+  [[nodiscard]] bool BuildGroundFootprint(
     const moho::GeomCamera3& camera,
     const moho::CHeightField* const heightField,
-    RangeExtractionPayloadVector& fillPayloads,
-    RangeExtractionPayloadVector& edgePayloads
+    RangeViewFootprint& footprint
   )
   {
     if (!sRingTemplateHeightsKnown) {
-      return;
+      return false;
     }
-    RangeViewFootprint footprint{};
     float lowerHeight = sRingTemplateLowerHeight;
     if (!BuildRangeViewFootprint(camera, lowerHeight, sRingTemplateUpperHeight, footprint)) {
-      return;
+      return false;
     }
     // A visible surface point is never below the terrain under it: the camera is above the
     // terrain, so a view ray reaching a point under the ground crosses the ground first, and the
@@ -793,6 +793,24 @@ namespace
         tighter.farPlaneBelowSlab = footprint.farPlaneBelowSlab;
         footprint = tighter;
       }
+    }
+    return true;
+  }
+
+  /**
+   * Added in our engine implementation (`range_ViewCull`): drops payloads "Cast" would draw with no effect on the
+   * image. - A volume whose (x, z) extent misses the footprint has no fragment in view.
+   */
+  void CullRingPayloadsToView(
+    const moho::GeomCamera3& camera,
+    const moho::CHeightField* const heightField,
+    RangeExtractionPayloadVector& fillPayloads,
+    RangeExtractionPayloadVector& edgePayloads
+  )
+  {
+    RangeViewFootprint footprint{};
+    if (!BuildGroundFootprint(camera, heightField, footprint)) {
+      return;
     }
 
     const auto outOfView = [&](const moho::SRangeExtractionPayload& payload) {
@@ -873,6 +891,17 @@ namespace
     RangeExtractionPayloadVector edgePayloads;
     RangeRingGeometryBuildState buildState{innerThicknessOffset, outerThicknessOffset, &fillPayloads, &edgePayloads};
     BuildRingPayloadBuffers(buildState, ringEntries.begin(), ringEntries.end());
+
+    // Added in our engine implementation (`ren_RangeOnePass`): drawn with every other batch at the end (RenderInView).
+    if (moho::RangeFieldRenderer& field = moho::RangeFieldRenderer::Get(); field.Collecting()) {
+      field.Field().AddGroup(
+        {fillPayloads.begin(), fillPayloads.end()},
+        {edgePayloads.begin(), edgePayloads.end()},
+        &ringColor.r,
+        keepShapeInStencil
+      );
+      return;
+    }
 
     if (moho::range_ViewCull) {
       CullRingPayloadsToView(cameraView, terrainRes->GetHeightField(), fillPayloads, edgePayloads);
@@ -1779,6 +1808,74 @@ namespace
     };
     outPayloads.push_back(noRushZone);
   }
+
+  constexpr std::string_view kAlliedIntelProfiles[] = {
+    "Radar",
+    "Sonar",
+    "Omni",
+    "CounterIntel",
+    "AllIntel",
+  };
+
+  [[nodiscard]] moho::EAlliedRangeMode ResolveAlliedRangeMode(
+    const int value
+  ) noexcept
+  {
+    if (value <= 0) {
+      return moho::EAlliedRangeMode::Off;
+    }
+    if (value == 1) {
+      return moho::EAlliedRangeMode::BuildingsOnly;
+    }
+    return moho::EAlliedRangeMode::AllUnits;
+  }
+
+  void CollectAlliedRangeCandidates(
+    const moho::CWldSession& session,
+    moho::CameraImpl& camera,
+    const moho::EAlliedRangeMode alliedMode,
+    const fa::vector<moho::SRangeRenderProfile>& visibleProfiles,
+    scfa::core::FastVectorN<moho::WeakPtr<moho::UserEntity>, 40>& outAlliedPool
+  )
+  {
+    if (alliedMode == moho::EAlliedRangeMode::Off) {
+      return;
+    }
+    const moho::UserArmy* const focusArmy = session.GetFocusUserArmy();
+    const auto* const allUnits = camera.GetAllUnitsInFrustum();
+    if (focusArmy == nullptr || allUnits == nullptr) {
+      return;
+    }
+
+    for (const moho::WeakPtr<moho::UserEntity>& weakRef : *allUnits) {
+      moho::UserEntity* const entity = weakRef.GetObjectPtr();
+      if (entity == nullptr || entity->mArmy == nullptr || entity->mArmy == focusArmy || entity->IsBeingBuilt()) {
+        continue;
+      }
+      // Match AlliedBlipOverrides / UserArmy intel sharing: creator army grants alliance to focus.
+      if (!entity->mArmy->IsAlly(focusArmy->mArmyIndex)) {
+        continue;
+      }
+      const moho::UserUnit* const unit = entity->IsUserUnit();
+      if (unit == nullptr || unit->mUnitConstDat.mFake) {
+        continue;
+      }
+      const moho::RUnitBlueprint* const blueprint = static_cast<const moho::IUnit*>(unit)->GetBlueprint();
+      if (blueprint == nullptr || !moho::ShouldIncludeAlliedBlueprint(*blueprint, alliedMode)) {
+        continue;
+      }
+      const bool matchesVisibleIntel =
+        std::ranges::any_of(visibleProfiles, [blueprint](const moho::SRangeRenderProfile& profile) noexcept {
+        return profile.mAlliedGroup == moho::EAlliedRangeGroup::Intel &&
+          moho::EntityCategory::HasBlueprint(blueprint, &profile.mCategoryFilter);
+      });
+      if (!matchesVisibleIntel) {
+        continue;
+      }
+      // Dead units are filtered by func_ExtractRanges.
+      outAlliedPool.push_back(weakRef);
+    }
+  }
 } // namespace
 
 namespace moho
@@ -1987,6 +2084,17 @@ namespace moho
         // A copy for the length of the pass.
         const scfa::core::FastVectorN<WeakPtr<UserEntity>, 40> candidatePool(*frustumList);
 
+        const EAlliedRangeMode alliedMode = ResolveAlliedRangeMode(range_RenderAlliedIntel);
+        scfa::core::FastVectorN<WeakPtr<UserEntity>, 40> alliedPool;
+        if (
+          alliedMode != EAlliedRangeMode::Off &&
+          std::ranges::any_of(mVisibleProfiles, [](const SRangeRenderProfile& p) noexcept {
+          return p.mAlliedGroup == EAlliedRangeGroup::Intel;
+        })
+        ) {
+          CollectAlliedRangeCandidates(*worldSession, *camera, alliedMode, mVisibleProfiles, alliedPool);
+        }
+
         for (SRangeRenderProfile& profile : mVisibleProfiles) {
           SelectedRings* selected = nullptr;
           if (const auto match = mRangeProfiles.find(profile.mExtractorName); match != mRangeProfiles.end()) {
@@ -2012,9 +2120,16 @@ namespace moho
           func_ExtractRanges(
             candidatePool, alpha, profile, scratchPayload, selected != nullptr ? &selected->units : nullptr
           );
+          if (profile.mAlliedGroup == EAlliedRangeGroup::Intel && !alliedPool.empty()) {
+            func_ExtractRanges(alliedPool, alpha, profile, scratchPayload);
+          }
           if (selected != nullptr && scratchPayload.empty()) {
             // Nothing left to draw over the kept selection shape: clear it here.
-            scfa::gal::Device::GetInstance()->Clear(false, false, true, 0xFFFFFFFFu, 1.0f, 0);
+            if (RangeFieldRenderer& field = RangeFieldRenderer::Get(); field.Collecting()) {
+              field.Field().DropKeptShape();
+            } else {
+              scfa::gal::Device::GetInstance()->Clear(false, false, true, 0xFFFFFFFFu, 1.0f, 0);
+            }
             continue;
           }
           RenderRingBatch(
@@ -2057,6 +2172,68 @@ namespace moho
     RenderRingBatch(
       kNoRushOuterRing, *camera, *this, viewportHeadIndex, kNoRushRingColor, kNoRushInnerRing, scratchPayload
     );
+  }
+
+  bool RangeRenderer::GatherInView(
+    CWldSession* const worldSession,
+    CameraImpl* const camera,
+    const unsigned int viewportHeadIndex,
+    const float alpha
+  )
+  {
+    mGathered = false;
+    RangeFieldRenderer& field = RangeFieldRenderer::Get();
+    if (!field.IsActive() && (!range_ViewCull || mShowsFor > 0)) {
+      --mShowsFor; // RenderInView gathers again here: with rings in view, look only now and then
+      return true;
+    }
+    RangeViewFootprint footprint{};
+    IWldTerrainRes* const terrain = REN_GetTerrainRes();
+    if (
+      camera == nullptr || terrain == nullptr || range_Fill ||
+      !BuildGroundFootprint(camera->CameraGetView(), terrain->GetHeightField(), footprint)
+    ) {
+      return true; // not known here
+    }
+    if (footprint.count == 0u) {
+      return !range_ViewCull; // none of the ground a ring reaches is in view
+    }
+    mGatheredBounds = {footprint.points[0].x, footprint.points[0].y, footprint.points[0].x, footprint.points[0].y};
+    for (std::uint32_t i = 1u; i < footprint.count; ++i) {
+      mGatheredBounds.minX = std::min(mGatheredBounds.minX, footprint.points[i].x);
+      mGatheredBounds.maxX = std::max(mGatheredBounds.maxX, footprint.points[i].x);
+      mGatheredBounds.minZ = std::min(mGatheredBounds.minZ, footprint.points[i].y);
+      mGatheredBounds.maxZ = std::max(mGatheredBounds.maxZ, footprint.points[i].y);
+    }
+    field.Begin();
+    Render(worldSession, camera, viewportHeadIndex, alpha);
+    field.Keep();
+    mGathered = true;
+    const bool shows = field.Field().AnyEdgeIn(mGatheredBounds);
+    mShowsFor = shows ? 15 : 0;
+    return shows || !range_ViewCull;
+  }
+
+  void RangeRenderer::RenderInView(
+    CWldSession* const worldSession,
+    CameraImpl* const camera,
+    const unsigned int viewportHeadIndex,
+    const float alpha,
+    const RangeFieldView& view
+  )
+  {
+    // the original's optional fill (`range_Fill`) blends each batch over the ones before it
+    RangeFieldRenderer& field = RangeFieldRenderer::Get();
+    if (
+      !std::exchange(mGathered, false) || view.camera == nullptr || !field.IsActive() ||
+      !field.Worthwhile(mGatheredBounds)
+    ) {
+      Render(worldSession, camera, viewportHeadIndex, alpha);
+      return;
+    }
+    // the template ends exactly at the highest ground: a point there found from the depth may round to just above it
+    constexpr float kHeightRounding = 0.5f;
+    field.Draw(view, mGatheredBounds, sRingTemplateLowerHeight, sRingTemplateUpperHeight + kHeightRounding);
   }
 
   /**
@@ -2111,8 +2288,34 @@ namespace moho
     profile.mHighlightedRingColor = DecodePackedRgbaColor(highlightedColorPacked);
     profile.mInnerRingParams = innerRingParams;
     profile.mOuterRingParams = outerRingParams;
+    profile.mAlliedGroup = AlliedRangeGroupForProfile(extractorName);
 
     rangeRenderer->mRangeProfiles[extractorKey] = profile;
+  }
+
+  EAlliedRangeGroup AlliedRangeGroupForProfile(
+    const std::string_view extractorName
+  ) noexcept
+  {
+    const bool isIntel =
+      std::ranges::any_of(kAlliedIntelProfiles, [extractorName](const std::string_view name) noexcept {
+      return name == extractorName;
+    });
+    return isIntel ? EAlliedRangeGroup::Intel : EAlliedRangeGroup::None;
+  }
+
+  bool ShouldIncludeAlliedBlueprint(
+    const RUnitBlueprint& blueprint,
+    const EAlliedRangeMode alliedMode
+  ) noexcept
+  {
+    if (alliedMode == EAlliedRangeMode::Off) {
+      return false;
+    }
+    if (alliedMode == EAlliedRangeMode::BuildingsOnly) {
+      return blueprint.Physics.MotionType == RULEUMT_None;
+    }
+    return true;
   }
 
   /**

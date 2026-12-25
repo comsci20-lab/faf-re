@@ -49,7 +49,7 @@ import java.util.regex.Pattern;
 
 /**
  * The game's files from a computer on the same network that shares them (the game's Options > Share to phone,
- * src/online/PhoneShare.h, docs/PHONE_SHARE.md). The computer announces itself as LocalSend does, to LocalSend's
+ * src/online/PhoneShare.h, docs/playing/PHONE_SHARE.md). The computer announces itself as LocalSend does, to LocalSend's
  * multicast group on a port of its own, and gives its files through LocalSend's download API once the PIN on its
  * screen is right: Forged Alliance's as fa/<folder>/..., FAF's as faf/bin/init_faf.lua and faf/gamedata/<package>.nx2.
  */
@@ -63,7 +63,7 @@ final class PcShare {
     /** A transfer gives up once nothing has come in for this long: a phone that lost its Wi-Fi finds back sooner. */
     private static final long PATIENCE_MS = 120_000;
     /** Files taken at once: most of the game's are small, so the network would idle while the next one is asked for. */
-    private static final int AT_ONCE = 4;
+    private static final int AT_ONCE = 8;
     private static final Pattern IPV4 = Pattern.compile("(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})");
 
     private PcShare() {}
@@ -80,6 +80,9 @@ final class PcShare {
             this.port = port;
         }
     }
+
+    /** What the names of the UI mods' files start with (PhoneShare.h). */
+    static final String MODS = "mods/";
 
     /** One of the computer's files. */
     static final class Shared {
@@ -121,6 +124,27 @@ final class PcShare {
             return null;
         }
 
+        /** The UI mods' files (MODS); empty from a computer whose game doesn't share them yet. */
+        List<Shared> mods() {
+            List<Shared> mods = new ArrayList<>();
+            for (Shared file : files) {
+                if (file.name.startsWith(MODS)) {
+                    mods.add(file);
+                }
+            }
+            return mods;
+        }
+
+        /** Whether a UI mod comes along: the list of them comes also with none on, or none that can. */
+        boolean hasMods() {
+            for (Shared file : files) {
+                if (file.name.startsWith(MODS) && file.name.indexOf('/', MODS.length()) >= 0) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         String url(Shared file) {
             return "http://" + host + ":" + port + "/api/localsend/v2/download?sessionId=" + session + "&fileId="
                 + file.id;
@@ -131,6 +155,13 @@ final class PcShare {
     static final class WrongPin extends IOException {
         WrongPin() {
             super("wrong PIN");
+        }
+    }
+
+    /** The computer takes no more PINs from this phone: too many were wrong. */
+    static final class TooManyPins extends IOException {
+        TooManyPins() {
+            super("too many wrong PINs");
         }
     }
 
@@ -148,6 +179,9 @@ final class PcShare {
             int status = connection.getResponseCode();
             if (status == HttpURLConnection.HTTP_UNAUTHORIZED) {
                 throw new WrongPin();
+            }
+            if (status == 429) { // Too Many Requests; HttpURLConnection has no name for it
+                throw new TooManyPins();
             }
             if (status != HttpURLConnection.HTTP_OK) {
                 throw new IOException("HTTP " + status + " from the computer");
@@ -230,7 +264,7 @@ final class PcShare {
                 throw e; // FileNotFoundException: the phone's storage won't take the file
             } catch (IOException e) {
                 if (SystemClock.elapsedRealtime() - heard.get() >= PATIENCE_MS) {
-                    throw new IOException("the computer no longer answers", e);
+                    throw new Gone(e);
                 }
                 if (out.length() > before) {
                     attempt = 0;
@@ -265,19 +299,29 @@ final class PcShare {
         }
     }
 
+    /** Nothing came from the computer for PATIENCE_MS. */
+    static final class Gone extends Final {
+        Gone(IOException last) {
+            super("the computer no longer answers", last);
+        }
+    }
+
     static final class Cancelled extends Final {
         Cancelled() {
             super("cancelled", null);
         }
     }
 
-    private static void fetchOnce(String url, long size, File out, FafFiles.Bytes progress, BooleanSupplier stopped)
+    static void fetchOnce(String url, long size, File out, FafFiles.Bytes progress, BooleanSupplier stopped)
         throws IOException {
         if (stopped.getAsBoolean()) {
             throw new Cancelled();
         }
         long from = out.length();
         if (from == size) {
+            if (size == 0) {
+                out.createNewFile(); // one that isn't there has no bytes either
+            }
             progress.downloaded(size);
             return;
         }
@@ -335,15 +379,27 @@ final class PcShare {
         private static final String HOST = "host";
         private static final String PORT = "port";
         private static final String PIN = "pin";
+        private static final String WITH_MODS = "withMods";
 
         final String host;
         final int port;
         final String pin;
+        final boolean withMods;
 
-        private Unfinished(String host, int port, String pin) {
+        Unfinished(String host, int port, String pin, boolean withMods) {
             this.host = host;
             this.port = port;
             this.pin = pin;
+            this.withMods = withMods;
+        }
+
+        /**
+         * Whether a transfer from this computer with this PIN, which each start of its share makes anew, takes its UI
+         * mods: as it began when it is the `unfinished` one (or null), else as `anew` says.
+         */
+        static boolean withMods(Unfinished unfinished, String host, String pin, boolean anew) {
+            boolean goesOn = unfinished != null && unfinished.host.equals(host) && unfinished.pin.equals(pin);
+            return goesOn ? unfinished.withMods : anew;
         }
 
         private static SharedPreferences kept(Context context) {
@@ -354,11 +410,13 @@ final class PcShare {
         static Unfinished get(Context context) {
             SharedPreferences kept = kept(context);
             String host = kept.getString(HOST, null);
-            return host == null ? null : new Unfinished(host, kept.getInt(PORT, 0), kept.getString(PIN, ""));
+            return host == null ? null
+                : new Unfinished(host, kept.getInt(PORT, 0), kept.getString(PIN, ""), kept.getBoolean(WITH_MODS, true));
         }
 
-        static void keep(Context context, String host, int port, String pin) {
-            kept(context).edit().putString(HOST, host).putInt(PORT, port).putString(PIN, pin).apply();
+        static void keep(Context context, String host, int port, String pin, boolean withMods) {
+            kept(context).edit().putString(HOST, host).putInt(PORT, port).putString(PIN, pin)
+                .putBoolean(WITH_MODS, withMods).apply();
         }
 
         static void forget(Context context) {

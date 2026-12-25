@@ -18,6 +18,7 @@ namespace
     std::ifstream in(std::string(SCFA_HOOK_LUA_DIR) + "/options/optionslogic.lua", std::ios::binary);
     ASSERT_TRUE(in.good());
     Run(R"(
+      function GetPreference(key) return 1 end
       Prefs = {GetFromCurrentProfile = function() return {preset = 'enhanced'} end}
       local data = {video = {items = {}}}
       function GetOptionsData() return data end

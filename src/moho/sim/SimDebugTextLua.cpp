@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (issue #780): text for debugging AI and mods from sim Lua, beside DrawLine and
 // DrawCircle. Both only add to the tick's debug canvas, which the player's view draws; nothing in the sim reads it
 // back, so a game's checksums are the same with or without them.

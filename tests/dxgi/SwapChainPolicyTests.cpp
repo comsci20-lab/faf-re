@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Host test of the swap-chain decisions that need no device (src/scfa/gal/backends/dxgi/DxgiSwapChainPolicy.h): how a
 // Present result is read, the Present flags, what a Reset does to a chain (a vsync-only change must do nothing).
 

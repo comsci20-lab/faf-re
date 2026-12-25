@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Unit tests for axis-aligned quad, MSDF glyph, and line clipping helpers (`src/moho/render/d3d/PrimClip.h`).
 
 #include "moho/render/d3d/CD3DPrimBatcher.h"

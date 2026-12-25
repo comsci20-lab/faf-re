@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstdint>
@@ -71,6 +71,7 @@ namespace scfa::remote::client
     std::span<const std::uint8_t> decals;   // the ninth (wire/DecalSoundLanes.h); empty: no change
     std::span<const std::uint8_t> sounds;   // the tenth; empty: no sound
     std::int32_t pausedBy = -1;             // the eleventh: who paused the game (`SSyncData::mPausedBy`), or -1
+    std::int8_t ticked = -1;                // and whether the sim ticked in the beat (wire/BeatState.h); -1: not said
     std::span<const std::uint8_t> paths;    // #795, the twelfth: own units' paths (wire/PathLane.h); empty: no change
     std::uint32_t lanesSkipped = 0;         // lanes after those this build knows, skipped
   };

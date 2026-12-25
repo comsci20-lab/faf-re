@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstdint>
@@ -73,7 +73,7 @@ namespace scfa
       list_type& list = *static_cast<list_type*>(objectPtr);
 
       unsigned int count = 0;
-      archive->ReadUInt(&count);
+      archive->ReadCount(&count);
       list.clear();
       for (unsigned int i = 0; i < count; ++i) {
         T value;

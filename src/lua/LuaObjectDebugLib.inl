@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Part of LuaObject.cpp, included there: the debug library (ldblib).
 
 /**
@@ -503,7 +503,7 @@ void LuaDebugAppendNumber(
 {
   TObject* const slot = luaH_setnum(state, outputTable, ++nextIndex);
   slot->tt = LUA_TNUMBER;
-  slot->value.n = number;
+  slot->value.n = platform::NanToPc(number);
 }
 
 /**

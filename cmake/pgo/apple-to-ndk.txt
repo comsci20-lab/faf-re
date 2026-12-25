@@ -1,0 +1,7 @@
+# What a function that was recorded on macOS is called on Android, for the compiler (-fprofile-remapping-file):
+# https://clang.llvm.org/docs/UsersManual.html#profile-remapping
+# The C++ library is std::__1 in Apple's tools and std::__ndk1 in Google's, and std::int64_t is `long long` there and
+# `long` here. Without these lines no function that has one of them in its name finds its counts.
+name St3__1 St6__ndk1
+type x l
+type y m

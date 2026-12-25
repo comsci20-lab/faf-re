@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/sim/DesyncRecorder.h"
 
 #include <algorithm>
@@ -624,7 +624,7 @@ namespace moho
     }
 
     /// Whether a dump and a telemetry record report this console variable: every `sim_` and `lua_` one, and every
-    /// engine switch docs/SWITCHES.md lists, whatever its area (render, UI, net, memory...).
+    /// engine switch docs/reference/SWITCHES.md lists, whatever its area (render, UI, net, memory...).
     [[nodiscard]] bool ReportedSwitch(
       const std::string& name
     )
@@ -1781,12 +1781,11 @@ namespace moho
     // The x87 control word reads 0 on x64 builds, which do no x87 arithmetic, and the x87 word and
     // MXCSR read 0 on ARM64, whose control register is FPCR (SFpuControlState).
     header += Printf(
-      "  \"settings\": {\"sim_ChecksumPeriod\": %d, \"sim_workers_in_use\": %u, \"sse2\": %s, "
+      "  \"settings\": {\"sim_ChecksumPeriod\": %d, \"sim_workers_in_use\": %u, "
       "\"x87_control\": \"0x%04x\", \"mxcsr\": \"0x%08x\", \"x87_control_at_start\": \"0x%04x\", "
       "\"mxcsr_at_start\": \"0x%08x\", \"fpcr\": \"0x%08llx\", \"fpcr_at_start\": \"0x%08llx\", \"switches\": ",
       SIM_GetChecksumPeriod(sim),
       SimWorkerCount(),
-      CFG_GetArgOption("/sse2", 0u, nullptr) ? "true" : "false",
       fpuNow.mX87ControlWord,
       fpuNow.mMxcsr,
       impl.mStartFpu.mX87ControlWord,
@@ -1897,7 +1896,6 @@ namespace moho
     out.Add("faf.players", static_cast<std::int64_t>(sim.mCommandSources.size()));
     out.Add("faf.army.local", static_cast<std::int64_t>(sim.mSyncFilter.focusArmy));
     out.Add("faf.sim.workers", static_cast<std::int64_t>(impl.mBeatWorkers));
-    out.AddBool("faf.sse2", CFG_GetArgOption("/sse2", 0u, nullptr));
 
     // Switch values: every reported number or on/off switch with its value, sim_* and lua_Parallel*
     // hashed, and every one that differs from its value before /con ran ("unknown" when that

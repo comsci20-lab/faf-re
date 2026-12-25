@@ -12,24 +12,23 @@ QuaternionMath.h, whose float results are millions of ulps from any rounding bou
 
 Usage: LibmGate.py <allowlist> <object>|@<file with one object per line>...
 
-SCFA_NM and SCFA_OBJDUMP (FAF_NM and FAF_OBJDUMP before 2026-12-08) name the tools (default nm and objdump); the Android build passes the
-NDK's llvm-nm and llvm-objdump (cmake/ScfaPosix.cmake), which read its AArch64 objects. A tool
-named so must read every object it is given: its failure fails the gate. nm and objdump from
-PATH are not held to that: the PGO preset's objects are ThinLTO bitcode, which objdump cannot
-disassemble (it exits 1), so the gate reads no call from them.
+cmake/ScfaPosix.cmake names the tools in SCFA_NM, SCFA_OBJDUMP and SCFA_CXX (default nm, objdump and clang++), all of
+the compiler's own release, and in SCFA_CXX_TARGET the target when it is not the host. A tool has to read every object
+it is given: its failure fails the gate. ThinLTO's objects hold LLVM's intermediate code, in which objdump finds no
+call, so one that names a transcendental is turned into machine code first. Without that the gate passed on every such
+build and had seen nothing. So it also fails when it finds none of the calls that the list allows.
 """
 import os
 import re
 import subprocess
 import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
 
-def _tool(name):
-    return os.environ.get("SCFA_" + name) or os.environ.get("FAF_" + name)
-
-
-NM = _tool("NM") or "nm"
-OBJDUMP = _tool("OBJDUMP") or "objdump"
-NAMED_TOOLS = {tool for tool in (_tool("NM"), _tool("OBJDUMP")) if tool}
+NM = os.environ.get("SCFA_NM") or "nm"
+OBJDUMP = os.environ.get("SCFA_OBJDUMP") or "objdump"
+CXX = os.environ.get("SCFA_CXX") or "clang++"
+CXX_TARGET = os.environ.get("SCFA_CXX_TARGET")
 
 TRANSCENDENTALS = {
     "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "exp", "exp2", "expm1", "log", "log2",
@@ -43,7 +42,9 @@ TRANSCENDENTALS |= {"sincos", "sincosf", "sincosl", "__sincos", "__sincosf", "__
 
 def normalized(function):
     """A demangled name with the demanglers' spacing differences removed ("> >" and ">>"), and
-    libc++'s inline namespace as Linux and macOS spell it (std::__1; the NDK's is std::__ndk1)."""
+    libc++'s inline namespace as Linux and macOS spell it (std::__1; the NDK's is std::__ndk1). A build with a profile
+    puts what a function seldom does into a part of its own, `f(int) (.cold)`: it is of the same function."""
+    function = re.sub(r" \(\.cold(\.\d+)?\)$", "", function)
     return re.sub(r"\s+(?=>)", "", function).replace("std::__ndk1::", "std::__1::")
 
 
@@ -57,6 +58,24 @@ def load_allowlist(path):
     return allowed
 
 
+# The compiler's own operations, which become a call of the C library only in the machine code: nm does not list them.
+INTRINSIC = re.compile(
+    rb"llvm\.(?:sin|cos|tan|asin|acos|atan2?|sinh|cosh|tanh|sincos|exp(?:2|10)?|log(?:2|10)?|pow)\.[fv]"
+)
+
+
+def is_bitcode(obj):
+    """True for an object of ThinLTO: LLVM's intermediate code, plain or in Apple's wrapper."""
+    with open(obj, "rb") as f:
+        return f.read(4) in (b"BC\xc0\xde", b"\xde\xc0\x17\x0b")
+
+
+def names_intrinsic(obj):
+    """True when intermediate code names one of the operations in INTRINSIC."""
+    with open(obj, "rb") as f:
+        return INTRINSIC.search(f.read()) is not None
+
+
 def is_mach_o(obj):
     """True for a Mach-O object (macOS), whose C symbols carry a leading '_'."""
     with open(obj, "rb") as f:
@@ -64,9 +83,9 @@ def is_mach_o(obj):
 
 
 def output(command):
-    """The standard output of a tool run; the gate fails when a tool in NAMED_TOOLS fails."""
-    result = subprocess.run(command, capture_output=True, text=True)
-    if result.returncode != 0 and command[0] in NAMED_TOOLS:
+    """The standard output of a tool; the gate fails when the tool does."""
+    result = subprocess.run(command, capture_output=True, text=True, check=False)
+    if result.returncode != 0:
         sys.exit(f"libm gate: {' '.join(command)} exited with {result.returncode}: {result.stderr.strip()}")
     return result.stdout
 
@@ -84,12 +103,23 @@ def mach_o_names(obj):
 
 def calls(obj):
     """(symbol, demangled caller) for every transcendental this object calls."""
-    mach_o = is_mach_o(obj)
     undefined = output([NM, "-u", obj]).split()
-    if mach_o:
-        undefined = [name[1:] if name.startswith("_") else name for name in undefined]
-    if not TRANSCENDENTALS.intersection(undefined):
+    undefined += [name[1:] for name in undefined if name.startswith("_")]  # Mach-O's leading '_'
+    named = not TRANSCENDENTALS.isdisjoint(undefined)
+    if not is_bitcode(obj):
+        return calls_in_machine_code(obj) if named else set()
+    if not named and not names_intrinsic(obj):
         return set()
+    with tempfile.TemporaryDirectory() as folder:
+        machine_code = os.path.join(folder, "machine-code.o")
+        target = [f"--target={CXX_TARGET}"] if CXX_TARGET else []
+        output([CXX, *target, "-c", "-x", "ir", obj, "-o", machine_code, "-Wno-override-module"])
+        return calls_in_machine_code(machine_code)
+
+
+def calls_in_machine_code(obj):
+    """(symbol, demangled caller) for every transcendental that an ELF or Mach-O object calls."""
+    mach_o = is_mach_o(obj)
     listing = output([OBJDUMP, "-dr", "--no-show-raw-insn", "-C", obj])
     names = mach_o_names(obj) if mach_o else {}
     found, function, section = set(), "?", ""
@@ -136,15 +166,21 @@ def objects(arguments):
 
 
 def main():
+    if {normalized(name) for name in ("f(int)", "f(int) (.cold)", "f(int) (.cold.1)")} != {"f(int)"}:
+        sys.exit("libm gate: the part of a function that seldom runs counts as another function")
     allowed = load_allowlist(sys.argv[1])
     unexpected = []
     paths = list(objects(sys.argv[2:]))
-    for obj in paths:
-        for symbol, function in sorted(calls(obj)):
+    with ThreadPoolExecutor(os.cpu_count()) as pool:  # each thread waits for the tools of one object
+        found = list(pool.map(calls, paths))
+    for obj, pairs in zip(paths, found, strict=True):
+        for symbol, function in sorted(pairs):
             if function.startswith("_GLOBAL__sub_I_") and symbol in ("sin", "cos", "sincos", "__sincos_stret"):
                 continue
             if (symbol, function) not in allowed:
                 unexpected.append(f"{symbol} {function}    ({obj})")
+    if not any(allowed.intersection(pairs) for pairs in found):
+        sys.exit(f"libm gate: not one reviewed call is in these {len(paths)} objects, so the gate cannot read them")
     if unexpected:
         print("libm gate: transcendental calls not in tests/linux/libm_allowlist.txt:")
         for line in unexpected:

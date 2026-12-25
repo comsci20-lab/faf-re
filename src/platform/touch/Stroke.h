@@ -1,10 +1,10 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation (issue #480): a finger's stroke from the selection's handle (the touch scheme
-// Griff, docs/TOUCH_CONTROLS.md, "The handle and routes"): what lifting it gives, its waypoints, and what the screen
-// says it gives.
+// Griff, docs/playing/TOUCH_CONTROLS.md, "The handle and routes"): what lifting it gives, its waypoints, and what the
+// screen says it gives.
 
 namespace platform::touch::stroke
 {
@@ -62,6 +62,7 @@ namespace platform::touch::stroke
 
   /// Writes the waypoints of the first `count` points of xs/ys into outX/outY, which have room for `room`, and returns
   /// how many: about one every `step` along the straight, and every corner the finger drew, ending on the stroke's end.
+  /// Where there is no room for all, those between the corners stand further apart.
   int Waypoints(
     const float* xs,
     const float* ys,

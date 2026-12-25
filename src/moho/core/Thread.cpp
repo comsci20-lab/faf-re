@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Thread.h"
 
 #include "platform/Platform.h"
@@ -54,7 +54,7 @@ void moho::THREAD_InvokeAsync(
 
 /**
  * Selects one cpu from the process affinity mask and pins the current thread. Changed in our engine implementation:
- * not on Linux and Android, where every thread it starts afterwards would inherit the pin.
+ * not on Linux and Android, where the lowest CPU is a slow core on most phones and the pin would hold the thread there.
  */
 void moho::THREAD_SetAffinity(
   [[maybe_unused]] const bool preferLowest

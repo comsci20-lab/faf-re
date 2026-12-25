@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/app/ResolutionCommands.h"
 
 #include <Windows.h>
@@ -271,6 +271,7 @@ namespace moho
             preferences->GetInteger(fa::string(kSupComFrameHeightPreferenceKey), defaultHeight)
           );
         }
+        APP_CheckProfileWindowSize(&savedWidth, &savedHeight);
         head.mWidth = static_cast<std::uint32_t>(savedWidth);
         head.mHeight = static_cast<std::uint32_t>(savedHeight);
         head.framesPerSecond = 0;

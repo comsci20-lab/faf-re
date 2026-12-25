@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Driver and measurements of the headless water lab (tools/watersimlab, docs/WATER_SIMULATION.md "Water lab").
+"""Driver and measurements of the headless water lab (tools/watersimlab, docs/graphics/WATER_SIMULATION.md "Water lab").
 
   watersimlab.py run      [--terrain coast] [--seconds 40] [--from 20] [--every 4] [--out DIR] [--src FILE]
                           runs the real simulation shader of the game on the CPU (no game, no GPU) and writes captures + look images

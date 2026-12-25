@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstddef>
@@ -120,6 +120,11 @@ namespace moho
      */
     [[nodiscard]] bool IsModFont() const;
     void PollModFont();
+    /** Added in our engine implementation (ui_KeptBlocks): no atlas is awaited, so its text draws the same from now on.
+     */
+    [[nodiscard]] bool GlyphsSettled() const;
+    /** Added in our engine implementation (ui_KeptBlocks): the settings text is drawn by, in one number. */
+    [[nodiscard]] static std::uint32_t DrawSwitches();
 
   public:
     HFONT mFont;

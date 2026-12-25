@@ -1,11 +1,18 @@
 """Sampling profiler for the native x64 rebuilt engine (main_x64.exe).
 
 usage: python scripts/perf/sampler64.py <pid> <symdir> <outdir> <duration_s> [window_s] [hz]
+       python scripts/perf/sampler64.py --run <report> <program> [options...]
 
   <pid>        the running main_x64.exe
   <symdir>     folder holding the PDB that matches the running exe (dbghelp searches it; copy the
                exe's PDB aside before rebuilding, the build overwrites it)
-  <outdir>     receives one win_NNN.json per window (default window 60 s, default 250 Hz)
+  <outdir>     receives one win_NNN.json per window (default window 60 s, default 250 Hz); the last
+               one is as long as what was left
+
+--run starts <program>, whose PDB lies beside it, and samples it until it ends. <report> gets the
+functions of the main and of the sim thread by their time (prof64.py's `frames` and `top`), and the
+exit status is the program's. Each window is added to counts in memory: nothing but the report is
+written, however long the program runs.
 
 Must run under a 64-bit Python. x64 code carries exact unwind data (.pdata/.xdata), so dbghelp's
 StackWalk64 gives exact call chains, unlike the stack scan sampler.py has to do for the 32-bit
@@ -28,13 +35,17 @@ Analyse with prof64.py and joint.py next to this file.
 """
 import bisect
 import collections
+import contextlib
 import ctypes
 import ctypes.wintypes as wt
 import json
 import os
 import struct
+import subprocess
 import sys
 import time
+
+import prof64
 
 k32 = ctypes.WinDLL("kernel32", use_last_error=True)
 dbg = ctypes.WinDLL("dbghelp", use_last_error=True)
@@ -124,8 +135,13 @@ def rpm(hp, addr, size):
     return None
 
 
+INVALID_HANDLE = ctypes.c_void_p(-1).value
+
+
 def threads(pid):
     snap = k32.CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0)
+    if snap == INVALID_HANDLE:
+        return []
     te = THREADENTRY32()
     te.dwSize = ctypes.sizeof(te)
     out = []
@@ -139,7 +155,10 @@ def threads(pid):
 
 
 def modules(pid):
+    """Those of the process, or [] while Windows cannot list them: at its very start and at its end."""
     snap = k32.CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, pid)
+    if snap == INVALID_HANDLE:
+        return []
     me = MODULEENTRY32W()
     me.dwSize = ctypes.sizeof(me)
     mods = []
@@ -189,13 +208,64 @@ def member_offsets(hp, base, type_name):
 
 
 def main():
-    pid = int(sys.argv[1])
-    symdir = sys.argv[2]
+    if sys.argv[1] == "--run":
+        sys.exit(run(sys.argv[2], sys.argv[3:]))
     outdir = sys.argv[3]
-    duration = float(sys.argv[4])
-    window = float(sys.argv[5]) if len(sys.argv) > 5 else 60.0
-    hz = float(sys.argv[6]) if len(sys.argv) > 6 else 250.0
     os.makedirs(outdir, exist_ok=True)
+
+    def take(window):
+        with open(os.path.join(outdir, "win_%03d.json" % window["window"]), "w") as fh:
+            json.dump(window, fh)
+
+    sample(
+        int(sys.argv[1]),
+        sys.argv[2],
+        take,
+        float(sys.argv[4]),
+        float(sys.argv[5]) if len(sys.argv) > 5 else 60.0,
+        float(sys.argv[6]) if len(sys.argv) > 6 else 250.0,
+    )
+
+
+def run(report, command):
+    """Samples <command> until it ends, writes <report> and returns the command's exit status."""
+    if sys.maxsize < 1 << 32:
+        raise SystemExit("sampler64.py needs a 64-bit Python; this one is 32-bit")
+    rows, tops = [], {which: prof64.Top(which) for which in ("main", "sim")}
+
+    def take(window):
+        rows.append(prof64.frames_row(window))
+        for top in tops.values():
+            top.add(window)
+
+    process = subprocess.Popen(command)
+    # Windows lists the modules of a program only after its loader has run.
+    while process.poll() is None and not any(m[2].lower() == "kernel32.dll" for m in modules(process.pid)):
+        time.sleep(0.01)
+    if process.poll() is None:
+        try:
+            sample(process.pid, os.path.dirname(os.path.abspath(command[0])), take, float("inf"))
+        except SystemExit as error:  # the program goes on without the sampler, and its status counts
+            print(error, file=sys.stderr)
+    status = process.wait()
+    os.makedirs(os.path.dirname(os.path.abspath(report)), exist_ok=True)
+    with open(report, "w", encoding="utf-8") as out, contextlib.redirect_stdout(out):
+        if not rows:
+            print(
+                "No samples: the program ended before a thread of it was busy, or the error above stopped the sampler."
+            )
+        else:
+            print("== frames", prof64.FRAMES_HEAD, *rows, sep="\n")
+            for which, top in tops.items():
+                print("== top " + which)
+                top.show()
+    print("The samples: " + report)
+    # Python cannot end with the unsigned status of a crash, 0xC0000005 for one; the signed one is the same.
+    return status - (1 << 32) if status >= 1 << 31 else status
+
+
+def sample(pid, symdir, take, duration, window=60.0, hz=250.0):
+    """Calls <take> with each window."""
     winmm.timeBeginPeriod(1)
     hp = k32.OpenProcess(PROCESS_ACCESS, False, pid)
     if not hp:
@@ -205,7 +275,9 @@ def main():
         raise SystemExit("SymInitialize failed %d" % ctypes.get_last_error())
     mods = modules(pid)
     mod_starts = [m[0] for m in mods]
-    exe = next(m for m in mods if m[2].lower().endswith(".exe"))
+    exe = next((m for m in mods if m[2].lower().endswith(".exe")), None)
+    if exe is None:
+        raise SystemExit("Windows does not list the program's modules: it has ended")
     print("exe %s at 0x%X" % (exe[2], exe[0]), flush=True)
 
     si = SYMBOL_INFOW()
@@ -365,7 +437,7 @@ def main():
     handles, last_cpu, stack_top = {}, {}, {}
     busy = []
     sim = None
-    t0 = time.time()
+    t0 = time.monotonic()
     next_refresh = next_sim_scan = 0
     next_dump = t0 + window
     win_idx = 0
@@ -374,9 +446,15 @@ def main():
     smbi = MEMORY_BASIC_INFORMATION()
     period = 1.0 / hz
     frame = STACKFRAME64()
-    while time.time() - t0 < duration:
-        now = time.time()
-        if now >= next_refresh:
+    win_t0 = t0
+    ended = False
+    while not ended:
+        now = time.monotonic()
+        exited = k32.WaitForSingleObject(hp, 0) == 0
+        ended = exited or now - t0 >= duration
+        if exited:
+            busy = []
+        elif now >= next_refresh:
             next_refresh = now + 1.0
             for tid in threads(pid):
                 if tid not in handles:
@@ -403,8 +481,11 @@ def main():
                     print("Sim object at 0x%X" % sim, flush=True)
             if win_start is None and sim:
                 win_start = sim_state(sim)
-            if k32.WaitForSingleObject(hp, 0) == 0:
-                break
+            if (listed := modules(pid)) and len(listed) != len(mods):
+                mods = listed
+                mod_starts = [m[0] for m in mods]
+                dbg.SymRefreshModuleList(hp)
+                addr_cache.clear()
         if frame_counter:
             fb = rpm(hp, frame_counter, 1)
             if fb:
@@ -472,13 +553,17 @@ def main():
                     if y != x:
                         for f in set(cy):
                             cond[(x, bx, y, f)] += 1
-        elapsed = time.time() - now
+        elapsed = time.monotonic() - now
         if elapsed < period:
             time.sleep(period - elapsed)
-        if time.time() >= next_dump:
+        if time.monotonic() >= next_dump or (ended and samples):
             state = sim_state(sim) if sim else None
             dump = {
-                "window": win_idx, "window_s": window, "t": time.time() - t0, "sim_start": win_start, "sim_end": state,
+                "window": win_idx,
+                "window_s": time.monotonic() - win_t0,
+                "t": time.monotonic() - t0,
+                "sim_start": win_start,
+                "sim_end": state,
                 "frames": frames if frame_counter else None,
                 "cpu_100ns": {str(k): v for k, v in cpu_window.items()},
                 "samples": {str(k): v for k, v in samples.items()},
@@ -489,13 +574,13 @@ def main():
                 "joint": [[list(k), v] for k, v in joint.items()],
                 "cond": [[x, bx, y, f, v] for (x, bx, y, f), v in cond.most_common(30000)],
             }
-            with open(os.path.join(outdir, "win_%03d.json" % win_idx), "w") as fh:
-                json.dump(dump, fh)
+            take(dump)
             print("window %d t=%.0fs samples=%s sim=%s" % (
                 win_idx, dump["t"], dict(samples), {k: v for k, v in (state or {}).items() if k != "families"}
                 | {"units": (state or {}).get("families", {}).get("unit")}), flush=True)
             win_idx += 1
-            next_dump = time.time() + window
+            win_t0 = time.monotonic()
+            next_dump = win_t0 + window
             for c in (flat, incl, samples, chains, cpu_window, joint, cond):
                 c.clear()
             frames = 0

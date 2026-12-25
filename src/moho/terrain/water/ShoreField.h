@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <algorithm>
@@ -8,10 +8,10 @@
 #include <cstdint>
 #include <vector>
 
-// The distance to the shore (docs/WATER_SIMULATION.md): for every height sample of the map the distance in world units
-// to the nearest land sample. The shore waves of the water simulation run in it. Pure functions on plain arrays (no
-// engine types), so that the headless lab of the water simulation (tools/watersimlab) computes exactly what the game
-// does.
+// The distance to the shore (docs/graphics/WATER_SIMULATION.md): for every height sample of the map the distance in
+// world units to the nearest land sample. The shore waves of the water simulation run in it. Pure functions on plain
+// arrays (no engine types), so that the headless lab of the water simulation (tools/watersimlab) computes exactly what
+// the game does.
 namespace moho::water
 {
   // Exact euclidean distance transform of one line (Felzenszwalb and Huttenlocher): d[q] = min over p of f[p] + (q -
@@ -223,8 +223,8 @@ namespace moho::water
   // counts as land.
   constexpr float kDryLevelRaw = -1.0e30f;
 
-  // The shore field of a map with water bodies (docs/WATER_SIMULATION.md, "Water bodies"): the same two fields, but per
-  // water.
+  // The shore field of a map with water bodies (docs/graphics/WATER_SIMULATION.md, "Water bodies"): the same two
+  // fields, but per water.
   template <class RawAt, class DomainAt, class SampleLevel>
   std::vector<float> ComputeShoreDistanceDomainsSloped(
     RawAt&& rawAt,

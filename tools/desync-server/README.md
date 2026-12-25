@@ -1,6 +1,6 @@
 # Desync test server
 
-Collects the desync reports faf-re clients send ([docs/DESYNC_DIAGNOSTICS.md](../../docs/DESYNC_DIAGNOSTICS.md)): an OpenTelemetry Collector for the small records (`faf.desync`, `faf.game.end`) and the dump receiver (`desync-diff serve`, [`tools/cmd/desync-diff`](../cmd/desync-diff/README.md), Go with the standard library only) for the dump files, which it stores per game, compares once two players' dumps are in, and serves back for download. Nothing here names a host: the server's name is set when it is deployed.
+Collects the desync reports faf-re clients send ([docs/network/DESYNC_DIAGNOSTICS.md](../../docs/network/DESYNC_DIAGNOSTICS.md)): an OpenTelemetry Collector for the small records (`faf.desync`, `faf.game.end`) and the dump receiver (`desync-diff serve`, [`tools/cmd/desync-diff`](../cmd/desync-diff/README.md), Go with the standard library only) for the dump files, which it stores per game, compares once two players' dumps are in, and serves back for download. Nothing here names a host: the server's name is set when it is deployed.
 
 | Path | Service | What |
 |---|---|---|

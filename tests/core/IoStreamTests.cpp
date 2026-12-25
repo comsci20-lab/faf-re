@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The streams that move bytes somewhere: PipeStream (in memory, between threads), FileStream (a file under a
 // temporary folder) and ZLibOutputFilterStream (raw deflate/inflate into a pipe). Compressed bytes are checked
 // by inflating them with zlib itself, and the inflate side is fed what zlib's own deflate produced.

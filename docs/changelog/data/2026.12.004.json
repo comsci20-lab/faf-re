@@ -1,0 +1,393 @@
+{
+  "version": "2026.12.004",
+  "date": "2026-12-18",
+  "previous": "2026.12.003",
+  "commit": "33499ce325ace04baa2e27df84a3804ce73b5da7",
+  "summary": "Android, the campaign works again, multiplayer saves, Instant Assist, updated UI visuals and the replay timeline.",
+  "areas": [
+    {
+      "name": "Android",
+      "entries": [
+        {
+          "type": "new",
+          "text": "**The game now runs on Android phones and tablets, with touch controls.** The app takes Forged Alliance from a folder or a zip, rar or 7z archive. Options > Share to phone on a computer sends Forged Alliance's and FAF's files over Wi-Fi: scan the QR code. A copy survives a short loss of the Wi-Fi and goes on where it stopped with one tap. Hold the app's icon and choose Game files to import the files again, for example when a copy has no voices; settings, saved games and replays stay."
+        },
+        {
+          "type": "new",
+          "text": "The app updates itself from a release: tap the update's notice and confirm Android's dialog.",
+          "commits": [
+            "715fed232"
+          ]
+        },
+        {
+          "type": "new",
+          "text": "The launcher, the lobby, the options in a match and the save, load and score screens fit a phone's screen and are made for fingers; Back closes the dialog on top first. In a match the panels are a third smaller, and a campaign's speaker no longer covers buttons.",
+          "commits": [
+            "4b61f3f39"
+          ]
+        },
+        {
+          "type": "new",
+          "text": "FAF's keyboard shortcuts are buttons on a touch screen: Keys at the left opens the list, a tap runs one, and holding one puts it on the screen as a button of its own.",
+          "commits": [
+            "1f8b5e46d"
+          ]
+        },
+        {
+          "type": "new",
+          "text": "A game you leave waits for you: loading, downloads and network games go on while you use another app or the screen is off. \"Battery saver\" in the phone's game panel limits the game to 30 frames per second."
+        },
+        {
+          "type": "new",
+          "text": "A phone or tablet starts on settings that suit it (60 frames a second, a 3D picture sized to the screen, a still launcher), and the game starts on Vulkan 1.1 and 1.2 drivers too.",
+          "commits": [
+            "614b66667"
+          ]
+        },
+        {
+          "type": "changed",
+          "text": "Graphics are prepared faster and more safely on phones: shaders carry no ray tracing code on chips that can trace rays (such as the Galaxy S22), a graphic the driver can't build is built a simpler way next time, the graphics prepared so far are kept when the game ends early, and units no longer stay invisible while they are built."
+        },
+        {
+          "type": "new",
+          "text": "The launcher can sign in to FAF's lobby, and Share log says where the game crashed and how its last runs ended.",
+          "commits": [
+            "8e99d4a6e"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Campaign and co-op",
+      "entries": [
+        {
+          "type": "fixed",
+          "text": "**The single-player campaign and the tutorial work again.** Your commander appears, the briefing's Launch button works, missions use the current units, finishing a mission unlocks the next one, and after a mission the next briefing opens (the same one after a loss)."
+        },
+        {
+          "type": "fixed",
+          "text": "A mission's speaker window closes when its film can't play on, instead of staying open with a frozen picture.",
+          "commits": [
+            "17a7aff01"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "Co-op missions save again: a save that failed with an archive error works, and a save agreed during a cinematic happens once it ends."
+        }
+      ]
+    },
+    {
+      "name": "Saved multiplayer games",
+      "entries": [
+        {
+          "type": "new",
+          "text": "**Multiplayer games can be saved when every player agrees, and continued later from a new lobby**, also in FAF custom games and on our servers. Saving by vote used to refuse every request."
+        },
+        {
+          "type": "new",
+          "text": "The lobby of a restored game shows which save it is, whose each seat is and what is still missing before it can start, and players who join get the save from the host."
+        },
+        {
+          "type": "new",
+          "text": "After a player drops, the others can restore the game without them; the dropped player's army stays and does nothing.",
+          "commits": [
+            "8daa500af"
+          ]
+        },
+        {
+          "type": "new",
+          "text": "A game continued from a save plays on exactly as it would have, units take the same routes, and enemy radar contacts keep their health bars."
+        },
+        {
+          "type": "new",
+          "text": "The replay of a game that was saved and continued plays from its start to its end. In ranked games nobody can start a save vote."
+        }
+      ]
+    },
+    {
+      "name": "Gameplay",
+      "entries": [
+        {
+          "type": "new",
+          "text": "**New lobby option Instant Assist:** engineers already in build range of a factory or structure they assist start at once instead of walking up to it first. Every player needs this build or newer; the lobby names anyone who doesn't have it.",
+          "commits": [
+            "1bb7cc73c"
+          ]
+        },
+        {
+          "type": "changed",
+          "text": "Queue editing (Shift+Alt+right-click on a queued order), orders to units inside a transport and planned factory pre-orders are now off until you turn them on in Options > Gameplay, as the original game plays."
+        },
+        {
+          "type": "new",
+          "text": "A quick click or a trackpad tap on a build menu item picks the structure for placing.",
+          "commits": [
+            "c06fcafdf"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "The camera no longer jumps back to its old tilt at the end of a smooth camera move.",
+          "commits": [
+            "2612189b5"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Fewer desyncs, freezes and crashes",
+      "entries": [
+        {
+          "type": "fixed",
+          "text": "Buildings leaving sight and units changing their model can no longer put a game out of sync through one player's frame timing, and 64-bit builds no longer go out of sync when a unit that stood still starts to move."
+        },
+        {
+          "type": "fixed",
+          "text": "Long games no longer crash now and then in pathfinding, when a map area with many separate openings along its edges was worked out.",
+          "commits": [
+            "7ac997d60"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "The game no longer freezes for several seconds when an attached object waits for a parent that doesn't move, or every half minute when Steam is open but can't be reached."
+        },
+        {
+          "type": "fixed",
+          "text": "Long multiplayer matches no longer run out of memory.",
+          "commits": [
+            "51dd069de"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "The game no longer crashes in the game room when the host removes you, the connection to the host fails or the game starts; a map that can't be loaded brings you back to the launcher with a notice; and a start that sometimes crashed no longer does."
+        }
+      ]
+    },
+    {
+      "name": "Interface",
+      "entries": [
+        {
+          "type": "new",
+          "text": "**Options > Interface > Updated UI visuals** gives the battle interface, the game menu and the Options window a refreshed look (off by default). A wide Options window shows two columns, and the scoreboard shows your FPS, with a frame-time graph on a click."
+        },
+        {
+          "type": "new",
+          "text": "The launcher and lobby can be made bigger, with larger text, while the in-game interface keeps its own size. Changing UI Scale during a match no longer hides the orders panel.",
+          "commits": [
+            "09aaa4f07"
+          ]
+        },
+        {
+          "type": "new",
+          "text": "New option Windowed Menu & Lobby: the menu and lobby run in a window, and matches go back to your display mode. Options also lets you pick the monitor and the graphics card; Alt+Enter switches between a window and full screen."
+        },
+        {
+          "type": "changed",
+          "text": "The in-game options window can be moved and resized, and no longer darkens the game behind it.",
+          "commits": [
+            "901d86b97"
+          ]
+        },
+        {
+          "type": "new",
+          "text": "On touch screens the game can be played with fingers, either as a mouse or with the new Griff touch controls.",
+          "commits": [
+            "0440b0f1f"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Replays",
+      "entries": [
+        {
+          "type": "new",
+          "text": "**A new slim timeline bar:** commanders lost and experimentals are marked on it, and resting the mouse on it or clicking Events opens a view with a lane per player, who took each commander, and each team's army value.",
+          "commits": [
+            "d217387bb"
+          ]
+        },
+        {
+          "type": "changed",
+          "text": "Replays and watched games still play after a FAF update that changes only game scripts, and replays on maps from FAF's map generator can be watched from the launcher."
+        },
+        {
+          "type": "fixed",
+          "text": "Games played with this engine get their replay saved in FAF's replay vault, and searching the vault by player name works again, with filters for title, host, map author, mod, leaderboard, faction, victory, rating, length, map size, reviews, period and sort order.",
+          "commits": [
+            "6ee7e5da5"
+          ]
+        },
+        {
+          "type": "new",
+          "text": "End Replay in the game menu ends the replay and shows the score screen.",
+          "commits": [
+            "ecb2770f3"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Launcher and lobby",
+      "entries": [
+        {
+          "type": "new",
+          "text": "The account menu has Sign out of FAF and Use another FAF account.",
+          "commits": [
+            "cf604c1a2"
+          ]
+        },
+        {
+          "type": "new",
+          "text": "Discord shows the FAF game you host or play, and friends can join from there; Steam shows you playing Forged Alliance, counts your playtime and opens its overlay with Shift+Tab. Each can be turned off."
+        },
+        {
+          "type": "new",
+          "text": "Hosting, joining and matchmaking first make sure your game files are FAF's latest, and say why when FAF has released a game version this engine doesn't support yet. Matchmaking downloads the queue's maps before searching.",
+          "commits": [
+            "3b4b8c402"
+          ]
+        },
+        {
+          "type": "new",
+          "text": "Lobbies show each player's ping in milliseconds, list players by rating in the classic lobby, let the host fill every open seat with one AI type, and run a Lag Test before launching. An observer who wants to play can pick a seat, and hosts can opt in to a rotating invitation in the lobby list."
+        },
+        {
+          "type": "new",
+          "text": "While you work in another window, Windows notifications tell you about match invitations, party and friend requests and messages; Menu Settings chooses which.",
+          "commits": [
+            "70514f0cc"
+          ]
+        },
+        {
+          "type": "new",
+          "text": "The Mods page shows each mod's picture and filters installed mods to UI or Sim mods.",
+          "commits": [
+            "33deed6ee"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "On Linux and macOS, Log in opens FAF's sign-in page in the browser and the saved login is kept. Settings changed before the December update are restored.",
+          "commits": [
+            "d00d70be1"
+          ]
+        },
+        {
+          "type": "changed",
+          "text": "Started from the FAF client, the game sends no crash or desync reports unless you opted in, and its crash window no longer offers to send them. Otherwise, after a crash you can choose Send report, and reports show [redact] instead of your game tokens.",
+          "commits": [
+            "00102b9ee"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Graphics",
+      "entries": [
+        {
+          "type": "changed",
+          "text": "**New installs start on the Balanced preset, close to the original look;** Options > Video > Visual preset > Enhanced turns every graphics addition on, and the new settings are grouped under Advanced.",
+          "commits": [
+            "7ab2cad2d"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "The loading screen stays until all graphics are ready, so a match no longer starts with units missing. On Vulkan the graphics a match needs are prepared first, in the menus, so the ground, trees and units no longer pop in one after another."
+        },
+        {
+          "type": "fixed",
+          "text": "Detailed water and the Weather option's rain, snow and storms work on Direct3D 9. Water no longer looks grainy or repeats from far away, keeps the map's colours in the shallows, and ship wakes no longer leave dark stripes. Large water maps no longer show black regions when zoomed out."
+        },
+        {
+          "type": "changed",
+          "text": "On laptops with two graphics chips, Direct3D 11 and 12 start on the faster one.",
+          "commits": [
+            "43fe5799f"
+          ]
+        },
+        {
+          "type": "new",
+          "text": "When graphics can't start, the game says why."
+        }
+      ]
+    },
+    {
+      "name": "Speed",
+      "entries": [
+        {
+          "type": "faster",
+          "text": "Big battles and games against AI simulate a little faster, and the short pauses while the game cleans up script memory are shorter."
+        },
+        {
+          "type": "faster",
+          "text": "The launcher's background battle uses about half as much graphics card power.",
+          "commits": [
+            "8e4e62e70"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Games on our own servers (in testing)",
+      "entries": [
+        {
+          "type": "new",
+          "text": "Hosting from your own PC with \"On my PC\" in Create game, with others joining from the games list; hosting works from a normal install."
+        },
+        {
+          "type": "fixed",
+          "text": "Your units answer orders at once, walk with their legs moving, and the server's corrections are smoothed out instead of making them jump.",
+          "commits": [
+            "d5a76b694"
+          ]
+        },
+        {
+          "type": "new",
+          "text": "A server game survives a crash of its server after a short pause, and asking for a vault map the server lacks downloads it there."
+        }
+      ]
+    },
+    {
+      "name": "Other changes",
+      "entries": [
+        {
+          "type": "fixed",
+          "text": "Games on a local network or a lobby server without relay servers no longer fail to connect a player after a first timeout.",
+          "commits": [
+            "927b82d61"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "On macOS and Linux the game no longer jumps in front of other programs, and macOS no longer hangs on exit when Discord stops responding."
+        },
+        {
+          "type": "fixed",
+          "text": "On Linux and Android the game no longer runs all its threads on one CPU core.",
+          "commits": [
+            "b6c76b5c5"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "A game started while the window is minimized no longer waits for the window to come back.",
+          "commits": [
+            "9c26db394"
+          ]
+        },
+        {
+          "type": "changed",
+          "text": "After a battle the music fades back in.",
+          "commits": [
+            "72a048033"
+          ]
+        }
+      ]
+    }
+  ]
+}

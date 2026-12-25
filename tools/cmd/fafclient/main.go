@@ -64,7 +64,7 @@ func main() {
 	flag.Parse()
 	if f := strings.Fields(*gameCmd); len(f) > 0 {
 		// The adapter contract is GPGNet's: a game of ours takes /gpgnet only for the featured mods its version
-		// resource lists (ScfaLegacyGpgNet, docs/LEGACY_GPGNET.md), and refuses it otherwise.
+		// resource lists (ScfaLegacyGpgNet, docs/network/LEGACY_GPGNET.md), and refuses it otherwise.
 		if launch, err := seat.ExeLaunch(f[0]); err == nil && launch == seat.LaunchHandoff {
 			values, _ := seat.ExeVersionStrings(f[0])
 			if values["ScfaLegacyGpgNet"] == "" {

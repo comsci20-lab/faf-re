@@ -1,0 +1,668 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+// Host tests of ren_LightLayer's shaders (which call draws is in LightLayerPlanTests.cpp): the real HLSL of
+// LightLayerShader.h and DynamicLightsShader.h runs on a software Direct3D 11 device (WARP), over level ground with a
+// box on it. The points are packed and unpacked, light put into them by hand must reach the frame as the separate
+// passes' blends put it there, and the lamps in the layer are compared with the lamps' own pass.
+
+#define NOMINMAX
+#include <d3d11.h>
+#include <d3dcompiler.h>
+#include <wrl/client.h>
+#include <DirectXMath.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <iterator>
+#include <string>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+#include "moho/render/DynamicLightsShader.h"
+#include "moho/render/LightLayerShader.h"
+#include "moho/render/RayPoints.h"
+#include "moho/render/RayPointsShader.h"
+
+using Microsoft::WRL::ComPtr;
+
+namespace
+{
+  // Odd sizes: the last blocks of the grid are cut by the view's edge.
+  constexpr int kWidth = 401;
+  constexpr int kHeight = 243;
+  constexpr int kLeft = 5; // the view's place in the target
+  constexpr int kTop = 3;
+  constexpr float kEye[3] = {500.0f, 60.0f, 460.0f};
+  constexpr float kBoxLow[3] = {495.0f, 0.0f, 500.0f};
+  constexpr float kBoxHigh[3] = {503.0f, 5.0f, 508.0f};
+
+  // cbuffer LayerConstants, as LightLayer.cpp fills it.
+  struct LayerConstants
+  {
+    float inverseViewProjection[16]{};
+    float viewRect[4]{kLeft, kTop, kWidth, kHeight};
+    float bufferSize[4]{};
+    float params[4]{};
+    float rayGrid[4]{};
+    float lamps[4]{4.0f, 0.7f, 1.0f, 1.0f};
+  };
+  static_assert(sizeof(LayerConstants) == 144);
+
+  // cbuffer LightConstants, as DynamicLights.cpp fills it.
+  struct LightConstants
+  {
+    float inverseViewProjection[16]{};
+    float viewRect[4]{kLeft, kTop, kWidth, kHeight};
+    float bufferSize[4]{};
+    float eye[4]{kEye[0], kEye[1], kEye[2], 0.0f};
+    float params[4]{4.0f, 0.0f, 0.7f, 1.0f};
+    float limits[4]{1.0f, 0.0f, 0.0f, 0.0f};
+    float lights[moho::kDynamicLightSlots * 2][4]{};
+    std::uint32_t drawTiles[moho::kDynamicLightTileWords]{};
+    std::uint32_t computeTiles[moho::kDynamicLightTileWords]{};
+    float rayGrid[4]{};
+  };
+
+  struct Scene
+  {
+    std::vector<float> depth;                // of the whole target
+    std::vector<std::uint8_t> box;           // of the view's pixels: 1 on the box, 2 the sky
+    std::vector<std::array<float, 4>> frame; // of the whole target
+    float inverse[16]{};
+    float spacing = 0.0f; // world units a pixel at distance 1
+  };
+
+  [[nodiscard]] Scene MakeScene()
+  {
+    using namespace DirectX;
+    const XMVECTOR towards = XMVectorSet(0.0f, -0.8f, 0.62f, 0.0f);
+    const XMMATRIX turned = XMMatrixLookToLH(XMVectorZero(), towards, XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f));
+    const XMMATRIX projection =
+      XMMatrixPerspectiveFovLH(0.9f, static_cast<float>(kWidth) / static_cast<float>(kHeight), 1.0f, 2000.0f);
+    const XMMATRIX both = XMMatrixMultiply(turned, projection);
+    const XMMATRIX inverse = XMMatrixInverse(nullptr, both);
+    Scene scene;
+    scene.depth.assign(static_cast<std::size_t>((kWidth + kLeft) * (kHeight + kTop)), 1.0f);
+    scene.box.assign(static_cast<std::size_t>(kWidth * kHeight), 2U);
+    scene.frame.resize(scene.depth.size());
+    for (std::size_t pixel = 0; pixel < scene.frame.size(); ++pixel) {
+      // colours from near black to white, all in 8 bits
+      const auto level = [pixel](const std::size_t by) {
+        return static_cast<float>(pixel * by % 256U) / 255.0f;
+      };
+      scene.frame[pixel] = {level(7U), level(13U), level(29U), 0.25f};
+    }
+    for (int y = 0; y < kHeight; ++y) {
+      for (int x = 0; x < kWidth; ++x) {
+        const float ndcX = (static_cast<float>(x) + 0.5f) / kWidth * 2.0f - 1.0f;
+        const float ndcY = 1.0f - (static_cast<float>(y) + 0.5f) / kHeight * 2.0f;
+        XMFLOAT3 ray{};
+        XMStoreFloat3(&ray, XMVector3TransformCoord(XMVectorSet(ndcX, ndcY, 1.0f, 1.0f), inverse));
+        const float to[3] = {ray.x, ray.y, ray.z};
+        float along = to[1] < 0.0f ? -kEye[1] / to[1] : 1.0e30f;
+        bool box = false;
+        float in = 0.0f;
+        float out = 1.0e30f;
+        for (int axis = 0; axis < 3; ++axis) {
+          const float a = (kBoxLow[axis] - kEye[axis]) / to[axis];
+          const float b = (kBoxHigh[axis] - kEye[axis]) / to[axis];
+          in = std::max(in, std::min(a, b));
+          out = std::min(out, std::max(a, b));
+        }
+        if (in < out && in > 0.0f && in < along) {
+          along = in;
+          box = true;
+        }
+        if (along >= 1.0f || x < 20) {
+          continue; // the sky: a strip of it on the left
+        }
+        XMFLOAT3 clip{};
+        XMStoreFloat3(
+          &clip, XMVector3TransformCoord(XMVectorSet(to[0] * along, to[1] * along, to[2] * along, 1.0f), both)
+        );
+        scene.depth[static_cast<std::size_t>((y + kTop) * (kWidth + kLeft) + x + kLeft)] = clip.z;
+        scene.box[static_cast<std::size_t>(y * kWidth + x)] = box ? 1U : 0U;
+      }
+    }
+    XMStoreFloat4x4(reinterpret_cast<XMFLOAT4X4*>(scene.inverse), inverse);
+    scene.spacing = 2.0f / (XMVectorGetY(projection.r[1]) * kHeight);
+    return scene;
+  }
+
+  struct Buffer
+  {
+    ComPtr<ID3D11Buffer> buffer;
+    ComPtr<ID3D11UnorderedAccessView> write;
+    ComPtr<ID3D11ShaderResourceView> read;
+  };
+
+  using Picture = std::vector<std::array<float, 4>>; // the view's pixels
+
+  struct Runner
+  {
+    ComPtr<ID3D11Device> device;
+    ComPtr<ID3D11DeviceContext> context;
+    bool ready = false;
+
+    Runner()
+    {
+      D3D_FEATURE_LEVEL level{};
+      ready = SUCCEEDED(D3D11CreateDevice(
+        nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0U, nullptr, 0U, D3D11_SDK_VERSION, &device, &level, &context
+      ));
+    }
+
+    [[nodiscard]] static ComPtr<ID3DBlob> Compile(
+      const std::string& source,
+      const char* const entry,
+      const char* const profile
+    )
+    {
+      ComPtr<ID3DBlob> code;
+      ComPtr<ID3DBlob> errors;
+      if (
+        FAILED(
+          D3DCompile(source.data(), source.size(), "layer", nullptr, nullptr, entry, profile, 0U, 0U, &code, &errors)
+        )
+      ) {
+        ADD_FAILURE() << entry << ": " << (errors ? static_cast<const char*>(errors->GetBufferPointer()) : "?");
+      }
+      return code;
+    }
+
+    [[nodiscard]] Buffer MakeBuffer(
+      const std::uint32_t stride,
+      const std::uint32_t elements
+    ) const
+    {
+      const std::vector<std::uint32_t> unset(elements * stride / 4U, 0x7FC00000U); // shows a read nothing wrote
+      D3D11_BUFFER_DESC desc{};
+      desc.ByteWidth = elements * stride;
+      desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS;
+      desc.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
+      desc.StructureByteStride = stride;
+      D3D11_SUBRESOURCE_DATA data{};
+      data.pSysMem = unset.data();
+      Buffer made;
+      device->CreateBuffer(&desc, &data, &made.buffer);
+      device->CreateUnorderedAccessView(made.buffer.Get(), nullptr, &made.write);
+      device->CreateShaderResourceView(made.buffer.Get(), nullptr, &made.read);
+      return made;
+    }
+
+    template <class T>
+    [[nodiscard]] ComPtr<ID3D11Buffer> MakeConstants(
+      const T& constants
+    ) const
+    {
+      D3D11_BUFFER_DESC desc{};
+      desc.ByteWidth = sizeof(T);
+      desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+      D3D11_SUBRESOURCE_DATA data{};
+      data.pSysMem = &constants;
+      ComPtr<ID3D11Buffer> made;
+      device->CreateBuffer(&desc, &data, &made);
+      return made;
+    }
+
+    [[nodiscard]] ComPtr<ID3D11ShaderResourceView> MakeTexture(
+      const void* const texels,
+      const DXGI_FORMAT format,
+      const std::uint32_t texelBytes
+    ) const
+    {
+      D3D11_TEXTURE2D_DESC desc{};
+      desc.Width = kWidth + kLeft;
+      desc.Height = kHeight + kTop;
+      desc.MipLevels = 1;
+      desc.ArraySize = 1;
+      desc.Format = format;
+      desc.SampleDesc.Count = 1;
+      desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+      D3D11_SUBRESOURCE_DATA data{};
+      data.pSysMem = texels;
+      data.SysMemPitch = desc.Width * texelBytes;
+      ComPtr<ID3D11Texture2D> texture;
+      ComPtr<ID3D11ShaderResourceView> read;
+      device->CreateTexture2D(&desc, &data, &texture);
+      device->CreateShaderResourceView(texture.Get(), nullptr, &read);
+      return read;
+    }
+
+    template <class T>
+    void Dispatch(
+      const std::string& source,
+      const char* const entry,
+      const T& constants,
+      const Buffer& terms,
+      const Scene* const scene,
+      const std::uint32_t across,
+      const std::uint32_t down
+    ) const
+    {
+      const ComPtr<ID3DBlob> code = Compile(source, entry, "cs_5_0");
+      if (code == nullptr) {
+        return;
+      }
+      ComPtr<ID3D11ComputeShader> shader;
+      device->CreateComputeShader(code->GetBufferPointer(), code->GetBufferSize(), nullptr, &shader);
+      const ComPtr<ID3D11Buffer> bound = MakeConstants(constants);
+      context->ClearState();
+      context->CSSetShader(shader.Get(), nullptr, 0U);
+      context->CSSetConstantBuffers(0, 1, bound.GetAddressOf());
+      if (scene != nullptr) {
+        const ComPtr<ID3D11ShaderResourceView> depth =
+          MakeTexture(scene->depth.data(), DXGI_FORMAT_R32_FLOAT, sizeof(float));
+        context->CSSetShaderResources(6, 1, depth.GetAddressOf());
+      }
+      context->CSSetUnorderedAccessViews(0, 1, terms.write.GetAddressOf(), nullptr);
+      context->Dispatch((across + 7U) / 8U, (down + 7U) / 8U, 1U);
+      context->ClearState();
+    }
+
+    [[nodiscard]] ComPtr<ID3D11Resource> Staging(
+      ID3D11Resource* const from,
+      D3D11_MAPPED_SUBRESOURCE& mapped
+    ) const
+    {
+      ComPtr<ID3D11Resource> staging;
+      ComPtr<ID3D11Texture2D> texture;
+      if (SUCCEEDED(from->QueryInterface(IID_PPV_ARGS(&texture)))) {
+        D3D11_TEXTURE2D_DESC desc{};
+        texture->GetDesc(&desc);
+        desc.BindFlags = 0U;
+        desc.Usage = D3D11_USAGE_STAGING;
+        desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        ComPtr<ID3D11Texture2D> copy;
+        device->CreateTexture2D(&desc, nullptr, &copy);
+        staging = copy;
+      } else {
+        ComPtr<ID3D11Buffer> buffer;
+        from->QueryInterface(IID_PPV_ARGS(&buffer));
+        D3D11_BUFFER_DESC desc{};
+        buffer->GetDesc(&desc);
+        desc.BindFlags = 0U;
+        desc.MiscFlags = 0U;
+        desc.Usage = D3D11_USAGE_STAGING;
+        desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        ComPtr<ID3D11Buffer> copy;
+        device->CreateBuffer(&desc, nullptr, &copy);
+        staging = copy;
+      }
+      context->CopyResource(staging.Get(), from);
+      EXPECT_TRUE(SUCCEEDED(context->Map(staging.Get(), 0U, D3D11_MAP_READ, 0U, &mapped)));
+      return staging;
+    }
+
+    /** What a composite leaves of the scene's frame; `twice` blends 2 * output * frame, else the output replaces it. */
+    template <class T>
+    [[nodiscard]] Picture Composite(
+      const std::string& source,
+      const char* const vertexEntry,
+      const char* const pixelEntry,
+      const T& constants,
+      const Buffer& terms,
+      const Scene& scene,
+      const bool twice
+    ) const
+    {
+      const ComPtr<ID3DBlob> vertexCode = Compile(source, vertexEntry, "vs_5_0");
+      const ComPtr<ID3DBlob> pixelCode = Compile(source, pixelEntry, "ps_5_0");
+      if (vertexCode == nullptr || pixelCode == nullptr) {
+        return {};
+      }
+      ComPtr<ID3D11VertexShader> vertex;
+      ComPtr<ID3D11PixelShader> pixel;
+      device->CreateVertexShader(vertexCode->GetBufferPointer(), vertexCode->GetBufferSize(), nullptr, &vertex);
+      device->CreatePixelShader(pixelCode->GetBufferPointer(), pixelCode->GetBufferSize(), nullptr, &pixel);
+
+      std::vector<std::uint32_t> bytes;
+      for (const std::array<float, 4>& color : scene.frame) {
+        std::uint32_t packed = 0U;
+        for (int channel = 0; channel < 4; ++channel) {
+          packed |= static_cast<std::uint32_t>(std::lround(color[static_cast<std::size_t>(channel)] * 255.0f))
+            << (8 * channel);
+        }
+        bytes.push_back(packed);
+      }
+      D3D11_TEXTURE2D_DESC desc{};
+      desc.Width = kWidth + kLeft;
+      desc.Height = kHeight + kTop;
+      desc.MipLevels = 1;
+      desc.ArraySize = 1;
+      desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+      desc.SampleDesc.Count = 1;
+      desc.BindFlags = D3D11_BIND_RENDER_TARGET;
+      D3D11_SUBRESOURCE_DATA data{};
+      data.pSysMem = bytes.data();
+      data.SysMemPitch = desc.Width * 4U;
+      ComPtr<ID3D11Texture2D> target;
+      ComPtr<ID3D11RenderTargetView> targetWrite;
+      device->CreateTexture2D(&desc, &data, &target);
+      device->CreateRenderTargetView(target.Get(), nullptr, &targetWrite);
+      const ComPtr<ID3D11ShaderResourceView> copy = MakeTexture(bytes.data(), DXGI_FORMAT_R8G8B8A8_UNORM, 4U);
+
+      // GpuBlend::MultiplyDouble and GpuBlend::Opaque with the passes' write mask.
+      D3D11_BLEND_DESC blendDesc{};
+      blendDesc.RenderTarget[0].BlendEnable = twice ? TRUE : FALSE;
+      blendDesc.RenderTarget[0].SrcBlend = D3D11_BLEND_DEST_COLOR;
+      blendDesc.RenderTarget[0].DestBlend = D3D11_BLEND_SRC_COLOR;
+      blendDesc.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
+      blendDesc.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
+      blendDesc.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ZERO;
+      blendDesc.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
+      blendDesc.RenderTarget[0].RenderTargetWriteMask = 0x07U;
+      ComPtr<ID3D11BlendState> blend;
+      device->CreateBlendState(&blendDesc, &blend);
+
+      const ComPtr<ID3D11Buffer> bound = MakeConstants(constants);
+      context->ClearState();
+      context->OMSetRenderTargets(1, targetWrite.GetAddressOf(), nullptr);
+      context->OMSetBlendState(blend.Get(), nullptr, 0xFFFFFFFFU);
+      const D3D11_VIEWPORT viewport{kLeft, kTop, kWidth, kHeight, 0.0f, 1.0f};
+      context->RSSetViewports(1, &viewport);
+      context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+      context->VSSetShader(vertex.Get(), nullptr, 0U);
+      context->PSSetShader(pixel.Get(), nullptr, 0U);
+      context->PSSetConstantBuffers(0, 1, bound.GetAddressOf());
+      context->PSSetShaderResources(0, 1, terms.read.GetAddressOf());
+      if (!twice) {
+        context->PSSetShaderResources(4, 1, copy.GetAddressOf());
+      }
+      context->Draw(3, 0);
+
+      D3D11_MAPPED_SUBRESOURCE mapped{};
+      const ComPtr<ID3D11Resource> staging = Staging(target.Get(), mapped);
+      Picture picture;
+      for (int y = 0; y < kHeight; ++y) {
+        const std::uint8_t* const row =
+          static_cast<const std::uint8_t*>(mapped.pData) + static_cast<std::size_t>(y + kTop) * mapped.RowPitch;
+        for (int x = 0; x < kWidth; ++x) {
+          const std::uint8_t* const at = row + static_cast<std::size_t>(x + kLeft) * 4U;
+          picture.push_back({at[0] / 255.0f, at[1] / 255.0f, at[2] / 255.0f, at[3] / 255.0f});
+        }
+      }
+      context->Unmap(staging.Get(), 0U);
+      return picture;
+    }
+  };
+
+  [[nodiscard]] std::string LayerSource()
+  {
+    return std::string(moho::kRayPointsShaderHelpers) + moho::kLightLayerShaderHelpers + moho::kLightLayerShaderSource;
+  }
+
+  [[nodiscard]] LayerConstants LayerFor(
+    const Scene& scene,
+    const std::uint32_t step
+  )
+  {
+    LayerConstants constants;
+    std::copy(std::begin(scene.inverse), std::end(scene.inverse), constants.inverseViewProjection);
+    constants.bufferSize[0] = static_cast<float>(moho::RayPointsAlong(kWidth, step));
+    constants.bufferSize[1] = static_cast<float>(moho::RayPointsAlong(kHeight, step));
+    constants.params[0] = 1.0f; // the frame has 8 bits a channel
+    constants.rayGrid[0] = static_cast<float>(step);
+    constants.rayGrid[1] = constants.rayGrid[2] = step > 2U ? static_cast<float>(step / 2U) : 0.0f;
+    constants.rayGrid[3] = static_cast<float>(step) * scene.spacing;
+    return constants;
+  }
+
+  /** The points of `scene` with their surfaces, as LayerSurfaceCS leaves them. */
+  [[nodiscard]] Buffer Surfaces(
+    const Runner& runner,
+    const Scene& scene,
+    const std::uint32_t step
+  )
+  {
+    const std::uint32_t across = moho::RayPointsAlong(kWidth, step);
+    const std::uint32_t down = moho::RayPointsAlong(kHeight, step);
+    Buffer points = runner.MakeBuffer(16U, moho::RayPointElements(across * down, step));
+    runner.Dispatch(LayerSource(), "LayerSurfaceCS", LayerFor(scene, step), points, &scene, across, down);
+    return points;
+  }
+
+  /** Light put into every point: on level ground `ground`'s, on the box's sides and top none. */
+  [[nodiscard]] std::string FillSource(
+    const char* const ambient,
+    const char* const lamps,
+    const char* const bounce
+  )
+  {
+    return LayerSource() + "[numthreads(8, 8, 1)] void FillCS(uint3 id : SV_DispatchThreadID) {\n" +
+      "if (id.x >= (uint)BufferSize.x || id.y >= (uint)BufferSize.y) return;\n" +
+      "const uint index = id.y * (uint)BufferSize.x + id.x;\n" + "const uint4 p = LayerTerms[index];\n" +
+      "LayerTerms[index] = uint4((p.x & 0x00FFFFFFu) | ((uint)round(" + ambient + " * 255.0) << 24), p.y, LayerColor(" +
+      bounce + "), LayerColor(" + lamps + "));\n}\n";
+  }
+
+  /** The lamps' curve as LightsOverPS has it. */
+  [[nodiscard]] std::array<float, 3> Over(
+    const std::array<float, 3>& lit,
+    const std::array<float, 3>& light
+  )
+  {
+    const float litTop = std::max({lit[0], lit[1], lit[2]});
+    const float top = std::max({lit[0] * light[0], lit[1] * light[1], lit[2] * light[2]});
+    const float room = std::min(0.7f * std::max(1.0f - litTop, 0.0f), std::max(litTop, 0.2f));
+    const float fill = room * (1.0f - std::exp(-top / std::max(room, 0.001f)));
+    std::array<float, 3> out{};
+    for (std::size_t channel = 0; channel < 3U; ++channel) {
+      out[channel] = lit[channel] + lit[channel] * light[channel] * (fill / std::max(top, 0.0001f));
+    }
+    return out;
+  }
+} // namespace
+
+TEST(
+  LightLayerPoints,
+  KeepWhatIsPackedIntoThem
+)
+{
+  const Runner runner;
+  ASSERT_TRUE(runner.ready);
+  // For each of 4096 points: the worst of its facing, its plane as a share of the distance, its ambient light, its
+  // roughness and a colour's channels as a share of their value.
+  const std::string source = std::string(moho::kRayPointsShaderHelpers) + moho::kLightLayerShaderHelpers + R"hlsl(
+RWStructuredBuffer<float4> Out : register(u0);
+float Noise(uint n) { n = (n ^ 61u) ^ (n >> 16); n *= 9u; n ^= n >> 4; n *= 0x27d4eb2du; n ^= n >> 15; return (n & 0xFFFFFFu) / 16777216.0; }
+[numthreads(8, 8, 1)]
+void PackCS(uint3 id : SV_DispatchThreadID)
+{
+    const uint index = id.y * 64 + id.x;
+    float3 normal = float3(Noise(index * 5), Noise(index * 5 + 1), Noise(index * 5 + 2)) * 2.0 - 1.0;
+    normal = index == 0 ? float3(0, 1, 0) : index == 1 ? float3(0, 0, -1) : normalize(normal + 1.0e-3);
+    const float distance = exp2(Noise(index * 5 + 3) * 11.0);
+    const float3 seen = normalize(float3(Noise(index + 9000), -Noise(index + 9001), Noise(index + 9002)) + 0.01) * distance;
+    const float ambient = Noise(index * 5 + 4);
+    const float rough = Noise(index + 7000);
+    const uint4 p = LayerPoint(normal, rough, ambient, seen, distance);
+    const float3 kept = LayerNormal(p.x);
+    const float plane = ((int)p.y >> 16) * (1.0 / 32767.0) * f16tof32(p.y & 0xFFFFu);
+    const float3 color = float3(exp2(Noise(index + 1) * 12.0 - 8.0), exp2(Noise(index + 2) * 12.0 - 8.0), exp2(Noise(index + 3) * 12.0 - 8.0));
+    const float3 error = abs(LayerLight(LayerColor(color)) - color) / color;
+    Out[index] = float4(length(kept - normal), abs(dot(kept, seen) - plane) / distance,
+                        max(abs(LayerAmbient(p.x) - ambient), abs(((p.x >> 20) & 15u) / 15.0 - rough) / 17.0),
+                        max(max(error.x, error.y), error.z * 0.5));
+}
+[numthreads(1, 1, 1)]
+void EdgeCS(uint3 id : SV_DispatchThreadID)
+{
+    const uint4 sky = LayerSky();
+    const float3 ground = LayerNormal(LayerSurface(float3(0, 1, 0), 0.0, 1.0));
+    Out[0] = float4(LayerLight(LayerColor(float3(0, 0, 0))).x, LayerAmbient(LayerSurface(float3(0, 1, 0), 1.0, 1.0)),
+                    ground.y, LayerWeight(sky.xy, float3(3.0, -50.0, 40.0), 64.1, 0.003));
+    Out[1] = float4(LayerLight(LayerColor(float3(1.0e9, 1.0, 1.0e9))), LayerWeight(LayerPoint(float3(0, 1, 0), 0.0, 1.0,
+                    float3(0, -50, 40), 64.03).xy, float3(3.0, -50.0, 40.0), 64.1, 0.003));
+}
+)hlsl";
+  const Buffer out = runner.MakeBuffer(16U, 4096U);
+  const float none[4]{};
+  runner.Dispatch(source, "PackCS", none, out, nullptr, 64U, 64U);
+  D3D11_MAPPED_SUBRESOURCE mapped{};
+  std::array<float, 4> worst{};
+  {
+    const ComPtr<ID3D11Resource> staging = runner.Staging(out.buffer.Get(), mapped);
+    const auto* const values = static_cast<const float*>(mapped.pData);
+    for (std::size_t value = 0; value < 4096U * 4U; ++value) {
+      ASSERT_TRUE(std::isfinite(values[value])) << value;
+      worst[value % 4U] = std::max(worst[value % 4U], values[value]);
+    }
+    runner.context->Unmap(staging.Get(), 0U);
+  }
+  std::printf("worst: facing %.5f, plane %.7f, light %.5f, colour %.4f\n", worst[0], worst[1], worst[2], worst[3]);
+  EXPECT_LT(worst[0], 0.005f);  // a quarter of a degree
+  EXPECT_LT(worst[1], 2.0e-5f); // RayPointWeightOn's tolerance is over 1.0e-3 of the distance
+  EXPECT_LE(worst[2], 0.5f / 255.0f + 1.0e-5f);
+  EXPECT_LT(worst[3], 1.0f / 128.0f + 1.0e-3f);
+
+  runner.Dispatch(source, "EdgeCS", none, out, nullptr, 1U, 1U);
+  const ComPtr<ID3D11Resource> staging = runner.Staging(out.buffer.Get(), mapped);
+  const auto* const values = static_cast<const float*>(mapped.pData);
+  EXPECT_EQ(values[0], 0.0f);
+  EXPECT_EQ(values[1], 1.0f);
+  EXPECT_EQ(values[2], 1.0f);    // level ground faces straight up
+  EXPECT_LT(values[3], 2.0e-4f); // the sky counts for nothing
+  EXPECT_TRUE(std::isfinite(values[4]) && values[4] > 5.0e4f);
+  EXPECT_EQ(values[5], 1.0f);
+  EXPECT_GT(values[7], 0.9f); // a neighbour in the same plane counts in full
+  runner.context->Unmap(staging.Get(), 0U);
+}
+
+TEST(
+  LightLayerDraw,
+  PutsTheLightOnTheFrameAsTheSeparatePassesDo
+)
+{
+  const Runner runner;
+  ASSERT_TRUE(runner.ready);
+  const Scene scene = MakeScene();
+  const float ambient = 153.0f / 255.0f;
+  const std::array<float, 3> lamps{0.75f, 0.5f, 0.25f};
+  const std::array<float, 3> bounce{0.125f, 0.25f, 1.5f}; // blue over what an 8-bit blend holds
+  for (const std::uint32_t step : {2U, 3U, 4U, 8U}) {
+    for (const bool lit : {false, true}) {
+      const std::uint32_t across = moho::RayPointsAlong(kWidth, step);
+      const std::uint32_t down = moho::RayPointsAlong(kHeight, step);
+      const LayerConstants constants = LayerFor(scene, step);
+      const Buffer points = Surfaces(runner, scene, step);
+      runner.Dispatch(
+        FillSource("0.6", lit ? "float3(0.75, 0.5, 0.25)" : "float3(0, 0, 0)", "float3(0.125, 0.25, 1.5)"),
+        "FillCS",
+        constants,
+        points,
+        nullptr,
+        across,
+        down
+      );
+      const Picture picture = runner.Composite(
+        LayerSource(), "LayerVS", lit ? "LayerOverPS" : "LayerFactorPS", constants, points, scene, !lit
+      );
+      ASSERT_EQ(picture.size(), scene.box.size());
+      float worst = 0.0f;
+      for (int y = 0; y < kHeight; ++y) {
+        for (int x = 0; x < kWidth; ++x) {
+          const auto pixel = static_cast<std::size_t>(y * kWidth + x);
+          const std::array<float, 4>& before =
+            scene.frame[static_cast<std::size_t>((y + kTop) * (kWidth + kLeft) + x + kLeft)];
+          std::array<float, 3> expected{before[0], before[1], before[2]};
+          if (scene.box[pixel] != 2U) {
+            for (float& channel : expected) {
+              channel *= ambient; // GpuBlend::Multiply
+            }
+            if (lit) {
+              expected = Over(expected, lamps);
+            }
+            for (std::size_t channel = 0; channel < 3U; ++channel) { // GpuBlend::Brighten into 8 bits
+              expected[channel] = std::min(expected[channel] * (1.0f + std::min(bounce[channel], 1.0f)), 1.0f);
+            }
+          }
+          for (std::size_t channel = 0; channel < 3U; ++channel) {
+            worst = std::max(worst, std::abs(picture[pixel][channel] - expected[channel]));
+          }
+          ASSERT_EQ(picture[pixel][3], 64.0f / 255.0f); // the glow amount stays
+        }
+      }
+      std::printf("step %u, lamps %s: at most %.5f from the separate passes\n", step, lit ? "lit" : "out", worst);
+      EXPECT_LE(worst, 1.01f / 255.0f);
+    }
+  }
+}
+
+TEST(
+  LightLayerDraw,
+  LampsLookAsInTheirOwnPass
+)
+{
+  const Runner runner;
+  ASSERT_TRUE(runner.ready);
+  const Scene scene = MakeScene();
+  LightConstants own;
+  std::copy(std::begin(scene.inverse), std::end(scene.inverse), own.inverseViewProjection);
+  const float lights[3][8] = {
+    {499.0f, 7.0f, 497.0f, 24.0f, 1.2f, 0.7f, 0.3f, 0.0f}, // beside the box
+    {515.0f, 3.0f, 495.0f, 18.0f, 0.3f, 0.6f, 1.4f, 0.0f},
+    {490.0f, 9.0f, 512.0f, 30.0f, 0.5f, 0.5f, 0.5f, 0.0f},
+  };
+  std::copy(&lights[0][0], &lights[0][0] + 24, &own.lights[0][0]);
+  own.eye[3] = 3.0f;
+  const std::uint32_t half[2] = {(kWidth + 1U) / 2U, (kHeight + 1U) / 2U};
+  own.bufferSize[0] = static_cast<float>(half[0]);
+  own.bufferSize[1] = static_cast<float>(half[1]);
+  const Buffer samples = runner.MakeBuffer(16U, half[0] * half[1]);
+  const std::string ownSource = moho::kDynamicLightsShaderSource;
+  runner.Dispatch(ownSource, "LightsCS", own, samples, &scene, half[0], half[1]);
+  const Picture before = runner.Composite(ownSource, "LightsCompositeVS", "LightsOverPS", own, samples, scene, false);
+  const std::string layerLamps = std::string("#define SCFA_RAY_POINTS 1\n#define SCFA_LIGHT_LAYER 1\n") +
+    moho::kRayPointsShaderHelpers + moho::kLightLayerShaderHelpers + moho::kDynamicLightsShaderSource;
+  for (const std::uint32_t step : {2U, 3U, 4U}) {
+    const std::uint32_t across = moho::RayPointsAlong(kWidth, step);
+    const std::uint32_t down = moho::RayPointsAlong(kHeight, step);
+    const LayerConstants layer = LayerFor(scene, step);
+    const Buffer points = Surfaces(runner, scene, step);
+    LightConstants constants = own;
+    constants.bufferSize[0] = layer.bufferSize[0];
+    constants.bufferSize[1] = layer.bufferSize[1];
+    std::copy(std::begin(layer.rayGrid), std::end(layer.rayGrid), constants.rayGrid);
+    runner.Dispatch(layerLamps, "LightsCS", constants, points, &scene, across, down);
+    const Picture after = runner.Composite(LayerSource(), "LayerVS", "LayerOverPS", layer, points, scene, false);
+    ASSERT_EQ(after.size(), before.size());
+    double mean = 0.0;
+    double added = 0.0;
+    int off = 0;
+    for (std::size_t pixel = 0; pixel < after.size(); ++pixel) {
+      const auto x = static_cast<int>(pixel) % kWidth;
+      const auto y = static_cast<int>(pixel) / kWidth;
+      const std::array<float, 4>& plain =
+        scene.frame[static_cast<std::size_t>((y + kTop) * (kWidth + kLeft) + x + kLeft)];
+      float worst = 0.0f;
+      for (std::size_t channel = 0; channel < 3U; ++channel) {
+        const float apart = std::abs(after[pixel][channel] - before[pixel][channel]);
+        worst = std::max(worst, apart);
+        mean += apart;
+        added += static_cast<double>(before[pixel][channel]) - plain[channel];
+      }
+      off += worst > 8.0f / 255.0f ? 1 : 0;
+      if (scene.box[pixel] == 2U) {
+        ASSERT_EQ(after[pixel][0], plain[0]); // no light on the sky
+      }
+    }
+    mean /= static_cast<double>(after.size()) * 3.0;
+    added /= static_cast<double>(after.size()) * 3.0;
+    std::printf(
+      "step %u: lamps add %.5f a channel, the layer's differ by %.5f, %d of %d pixels by over 8/255\n",
+      step,
+      added,
+      mean,
+      off,
+      static_cast<int>(after.size())
+    );
+    EXPECT_GT(added, 0.005);
+    EXPECT_LT(mean, added * 0.1);
+    EXPECT_LT(off, static_cast<int>(after.size()) / 100);
+  }
+}

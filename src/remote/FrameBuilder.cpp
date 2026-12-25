@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "remote/FrameBuilder.h"
 
 #include <algorithm>
@@ -28,12 +28,15 @@
 #include "remote/BeatChangeSet.h"
 #include "moho/unit/core/Unit.h"
 #include "legacy/thread/Mutex.h"
+#include "remote/wire/WireFloat.h"
 
 // Added in our engine implementation, server mode: see FrameBuilder.h. Reads
 // the packet only.
 
 namespace scfa::remote
 {
+  std::atomic<bool> gTestAlterViews{false};
+
   std::uint32_t SessionSoundId(
     const moho::CSndParams* const params,
     wire::CSessionTableWriters* const session
@@ -234,7 +237,7 @@ namespace scfa::remote
       const std::array<float, 4> quaternion{orient.x, orient.y, orient.z, orient.w};
       record.yawOnly = wire::IsYawOnly(quaternion);
       record.orientation = record.yawOnly ? wire::QuantizeYaw(quaternion) : wire::PackQuaternion(quaternion);
-      record.health = data.mHealth;
+      record.health = gTestAlterViews.load(std::memory_order_relaxed) ? data.mHealth * 0.5f : data.mHealth;
       record.maxHealth = data.mMaxHealth;
       record.fractionComplete = data.mFractionComplete;
       record.flags = static_cast<std::uint16_t>(PackEntityFlags(data) | (record.flags & kEntityFlagOrphaned));
@@ -548,6 +551,9 @@ namespace scfa::remote
         stat.text = session.Name(value.c_str());
       } else {
         stat.bits = static_cast<std::uint32_t>(stat.realtime ? item.mRealtimeValueBits : item.mPrimaryValueBits);
+        if (stat.type == wire::SUnitStat::kFloat) {
+          stat.bits = wire::FloatToWire(std::bit_cast<float>(stat.bits));
+        }
       }
       if (out.size() < wire::SUnitFields::kMaxStats) {
         out.push_back(stat);
@@ -727,6 +733,28 @@ namespace scfa::remote
     }
   }
 
+  void ApplyAlliedBlipEntityOverrides(
+    moho::SSTIEntityVariableData& block,
+    const std::optional<moho::SAlliedBlipOverrides>& allied
+  ) noexcept
+  {
+    if (allied.has_value()) {
+      block.mIntelAttributes = allied->mIntelAttributes;
+    }
+  }
+
+  void ApplyAlliedBlipUnitOverrides(
+    wire::SUnitFields& unit,
+    wire::SUnitDetail& detail,
+    const std::optional<moho::SAlliedBlipOverrides>& allied
+  ) noexcept
+  {
+    if (allied.has_value()) {
+      unit.scriptBits = allied->mScriptbits;
+      detail.attributes.toggleCaps = allied->mToggleCapsMask;
+    }
+  }
+
   void CSharedEntityRecords::FillBlipRecord(
     SBlipRecord& out,
     moho::SSTIEntityVariableData& block,
@@ -735,22 +763,26 @@ namespace scfa::remote
     const std::size_t army,
     const moho::EUserEntityVisibilityMode mode,
     const std::uint32_t vision,
-    const bool hasVision
+    const bool hasVision,
+    const std::optional<moho::SAlliedBlipOverrides>& allied
   ) const
   {
     moho::Entity& entity = blip;
     CopyEntityBlockReadByBuilder(block, entity.mVarDat);
     WriteEntityBlockForView(block, entity, mode, requestRefreshUI);
     const moho::SPerArmyReconInfo& recon = blip.mReconDat[army];
+    const moho::Unit* const creator = blip.mCreator.GetObjectPtr();
     WriteReconBlock(block, recon, vision, hasVision);
+    ApplyAlliedBlipEntityOverrides(block, allied);
     out.record.id = static_cast<std::uint32_t>(entity.id_);
     std::uint64_t unknownUnderlays = 0; // none: `Shareable`
     ApplyVariableData(out.record, block, mCodec, mTables, nullptr, mNoUnderlays, unknownUnderlays, false);
     ApplyUnitData(out.record.unit, blip.mUnitVarDat);
     ApplyUnitDetail(out.detail, blip.mUnitVarDat, static_cast<std::int32_t>(recon.mReconFlags), mTables, mSession);
-    if (const moho::Unit* const creator = blip.mCreator.GetObjectPtr(); creator != nullptr) {
+    if (creator != nullptr) {
       out.detail.stunTicks = creator->mUnitVarDat.mStunTicks != 0 ? 1 : 0;
     }
+    ApplyAlliedBlipUnitOverrides(out.record.unit, out.detail, allied);
     out.hash = wire::HashBlipUpdate(out.record, out.detail);
   }
 
@@ -1057,6 +1089,9 @@ namespace scfa::remote
         stat.text = session.Name(value.c_str());
       } else {
         stat.bits = static_cast<std::uint32_t>(stat.realtime ? item.mRealtimeValueBits : item.mPrimaryValueBits);
+        if (stat.type == wire::SUnitStat::kFloat) {
+          stat.bits = wire::FloatToWire(std::bit_cast<float>(stat.bits));
+        }
       }
       stats.push_back(stat);
     }
@@ -1135,10 +1170,10 @@ namespace scfa::remote
       }
       STree& state = *unit.state;
       state.changed = false;
-      // A tree's share: its address, mixed, spreads the trees evenly over the beats.
-      const auto phase = static_cast<std::uint32_t>(
-        (static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(unit.tree)) * 0x9E3779B97F4A7C15ull) >> 40u
-      );
+      // A unit's share: its id, mixed, spreads the units evenly over the beats. Not its tree's address: two machines
+      // running the same game must read the same units on the same beat (issue #718).
+      const auto phase =
+        static_cast<std::uint32_t>((static_cast<std::uint64_t>(unit.id) * 0x9E3779B97F4A7C15ull) >> 40u);
       if (state.fresh || mReadEvery <= 1u || (phase + beat) % mReadEvery == 0u) {
         state.fresh = false;
         mWork.push_back(&state);
@@ -1284,14 +1319,17 @@ namespace scfa::remote
       const moho::SSTIUnitVariableData* unitData = nullptr;
       std::int32_t reconFlags = kUnitReconFlags;
       const moho::Unit* creator = nullptr;
+      std::optional<moho::SAlliedBlipOverrides> allied;
       if (target.unit != nullptr) {
         unitData = &target.unit->VarDat();
       } else if (target.blip != nullptr) {
         const moho::SPerArmyReconInfo& recon = target.blip->mReconDat[update.army];
         creator = target.blip->mCreator.GetObjectPtr();
+        allied = moho::AlliedBlipOverrides(*target.blip, creator, static_cast<std::int32_t>(update.army));
         unitData = &target.blip->mUnitVarDat;
         reconFlags = static_cast<std::int32_t>(recon.mReconFlags);
         WriteReconBlock(mBlockScratch, recon, update.vision, update.hasVision);
+        ApplyAlliedBlipEntityOverrides(mBlockScratch, allied);
       }
       // The view's own record holds what it sent last; a blip's place is the blip's, never a jump.
       const bool jumped = target.blip == nullptr && !RecordIsAt(*record, entity.mVarDat.mLastTransform.pos_, mCodec);
@@ -1302,6 +1340,7 @@ namespace scfa::remote
         if (creator != nullptr) {
           mDetailScratch.stunTicks = creator->mUnitVarDat.mStunTicks != 0 ? 1 : 0;
         }
+        ApplyAlliedBlipUnitOverrides(record->unit, mDetailScratch, allied);
         (void)record->unit.detail.Assign(mDetailScratch);
       }
       if (mTrackChanges) {

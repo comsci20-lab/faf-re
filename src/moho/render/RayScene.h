@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation.
@@ -39,6 +39,12 @@ namespace moho
   class RScmResource;
   struct GeomCamera3;
 
+  // 1: a frame without a shadow map builds the scene from the view's own mesh batch (RayScene::WaitForViewBatch).
+  extern int ren_RayViewBatch;
+
+  /** The height field the ray scene traces now: null when the terrain isn't drawn (ren_Terrain or its surface off). */
+  [[nodiscard]] const CHeightField* RaySceneHeightField();
+
   class RayScene
   {
   public:
@@ -53,6 +59,15 @@ namespace moho
      */
     [[nodiscard]] bool
     Submit(MeshRenderer& meshRenderer, const MeshBatchBucketTree& meshes, const CHeightField* heightField);
+
+    /**
+     * A frame without a shadow map: asks for the scene from the view's own mesh batch, which SubmitFromViewBatch
+     * hands over once the frame has made it. Added in our engine implementation (ren_RayViewBatch).
+     */
+    void WaitForViewBatch();
+
+    /** Builds the scene WaitForViewBatch asked for from the view's batch; does nothing in a frame that didn't ask. */
+    void SubmitFromViewBatch(MeshRenderer& meshRenderer, const MeshBatchBucketTree& meshes);
 
     /** Tells the readers there is no scene this frame. */
     static void PublishOff();
@@ -96,6 +111,11 @@ namespace moho
     std::vector<scfa::gal::RayInstance> mInstances;
     std::vector<std::array<float, 12>> mTransforms;
     std::uint32_t mLoggedFrames = 0U;
+    // WaitForViewBatch: the frame's scene is still to be built. Any Submit ends the wait, so one left over by a frame
+    // that drew no view can't add a second scene to a later frame.
+    bool mWaitsForViewBatch = false;
+    // The batch being added is a view's: meshes laid out for one camera (ground clutter) stay out of the scene.
+    bool mSkipCameraBound = false;
     // The bottom-level pieces built this frame (first sight of a mesh) and what they cost the render thread.
     std::uint32_t mBuiltPieces = 0U;
     std::uint32_t mBuiltTriangles = 0U;

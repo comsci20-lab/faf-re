@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The lobby's launch with the game option Instant Assist (data/scfa/lua/ui/lobby/lobby.lua): FAF's TryLaunch sends the
 // launch to everyone, so the hook holds it back, with a chat line, while a connected player's engine hasn't announced
 // the feature (CLobby.GetPeers `features.InstantAssist`), and lets it through otherwise.

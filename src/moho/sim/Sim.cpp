@@ -1,17 +1,20 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/lua/ScrLuaUserData.h"
 #include "moho/sim/SimPrivate2.h"
 #include "moho/sim/SimConVarAccess.h"
+#include "moho/render/environment/EnvironmentLua.h"
 #include "moho/render/lights/SimLights.h"
 #include "moho/entity/EntityMemoryManager.h"
 #include "moho/sim/SimBlockLane.h"
 #include "moho/sim/SimChecksumMessage.h"
+#include "moho/sim/SimStateVote.h"
 
 #include <utility>
 #include <mutex>
 #include <thread>
 
+#include "platform/NanSign.h"
 #include "platform/X87Precision.h"
 
 namespace moho
@@ -186,7 +189,11 @@ void moho::REF_UpdateMD5(
     if (traceFile != nullptr) {
       PrintMd5TraceLexical(traceFile, depth, ref.GetLexical());
     }
-    md5.Update(ref.mObj, static_cast<std::size_t>(refType->size_));
+    if (refType == scfa::RTypeOf<float>()) {
+      md5.UpdateFloats(*static_cast<const float*>(ref.mObj));
+    } else {
+      md5.Update(ref.mObj, static_cast<std::size_t>(refType->size_));
+    }
     return;
   }
 
@@ -753,8 +760,8 @@ namespace moho
     const SOCellPos& cellPos
   ) const
   {
-    const float deltaX = std::fabs(static_cast<float>(mGoalCell.x - cellPos.x));
-    const float deltaZ = std::fabs(static_cast<float>(mGoalCell.z - cellPos.z));
+    const float deltaX = platform::Abs(static_cast<float>(mGoalCell.x - cellPos.x));
+    const float deltaZ = platform::Abs(static_cast<float>(mGoalCell.z - cellPos.z));
     constexpr float kDiagScale = 0.41421354f;
     constexpr float kPreviewCostScale = 1.01f;
     const float baseCost = (deltaZ <= deltaX) ? ((deltaZ * kDiagScale) + deltaX) : ((deltaX * kDiagScale) + deltaZ);
@@ -1026,11 +1033,11 @@ namespace moho
       goal.x = static_cast<std::int16_t>(worldPos->x - halfSizeX);
       goal.z = static_cast<std::int16_t>(worldPos->z - halfSizeZ);
 
-      sim->mContext.Update(worldPos, sizeof(*worldPos));
+      sim->mContext.UpdateFloats(*worldPos);
       sim->Logf("  mousePos=<%f,%f,%f>\n", worldPos->x, worldPos->y, worldPos->z);
-      sim->mContext.Update(&start, sizeof(start));
+      sim->mContext.UpdateAsIs(start);
       sim->Logf("  start=<%d,%d>\n", start.x, start.z);
-      sim->mContext.Update(&goal, sizeof(goal));
+      sim->mContext.UpdateAsIs(goal);
       sim->Logf("  goal=<%d,%d>\n", goal.x, goal.z);
 
       previewFinder->ApplySearchEndpoints(footprint, start, goal);

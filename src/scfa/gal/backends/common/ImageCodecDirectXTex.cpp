@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation: ImageCodec's decoder when d3dx11_43.dll
 // is missing (issue #318). See ImageCodec.h.
 
@@ -150,11 +150,12 @@ namespace scfa::gal::imaging
 
     [[nodiscard]] std::uint32_t FullChain(
       const std::size_t width,
-      const std::size_t height
+      const std::size_t height,
+      const std::size_t depth
     ) noexcept
     {
       std::uint32_t levels = 1U;
-      for (std::size_t side = std::max(width, height); side > 1U; side >>= 1U) {
+      for (std::size_t side = std::max({width, height, depth}); side > 1U; side >>= 1U) {
         ++levels;
       }
       return levels;
@@ -247,6 +248,69 @@ namespace scfa::gal::imaging
         : DirectX::Convert(level, format, DirectX::TEX_FILTER_DEFAULT, DirectX::TEX_THRESHOLD_DEFAULT, outLevel);
     }
 
+    /** Shape for a volume at the file's size: each slice in `format`, missing levels built from the file's last one. */
+    HRESULT ShapeVolume(
+      DirectX::ScratchImage& file,
+      const DXGI_FORMAT format,
+      const std::uint32_t levels,
+      const ResizeFilter filter,
+      DirectX::ScratchImage& outImage
+    )
+    {
+      const DirectX::TexMetadata meta = file.GetMetadata();
+      if (meta.format == format && meta.mipLevels == levels) {
+        outImage = std::move(file);
+        return S_OK;
+      }
+      HRESULT result = outImage.Initialize3D(format, meta.width, meta.height, meta.depth, levels);
+      if (FAILED(result)) {
+        return result;
+      }
+      const auto placeLevel =
+        [&](const DirectX::ScratchImage& from, const std::size_t fromMip, const std::size_t mip) -> HRESULT {
+        const std::size_t depth = std::max<std::size_t>(1U, meta.depth >> mip);
+        for (std::size_t slice = 0U; slice < depth; ++slice) {
+          const DirectX::Image& source = *from.GetImage(fromMip, 0U, slice);
+          DirectX::ScratchImage converted;
+          const HRESULT done = ToFormat(source, format, source.width, source.height, filter, converted);
+          if (FAILED(done)) {
+            return done;
+          }
+          CopyLevelInto(*converted.GetImage(0U, 0U, 0U), *outImage.GetImage(mip, 0U, slice));
+        }
+        return S_OK;
+      };
+      const std::size_t kept = std::min<std::size_t>(meta.mipLevels, levels);
+      for (std::size_t mip = 0U; mip < kept; ++mip) {
+        result = placeLevel(file, mip, mip);
+        if (FAILED(result)) {
+          return result;
+        }
+      }
+      if (kept == levels) {
+        return S_OK;
+      }
+
+      // The last kept level as floats, as for a 2D file.
+      const std::size_t last = kept - 1U;
+      std::vector<DirectX::ScratchImage> slices(std::max<std::size_t>(1U, meta.depth >> last));
+      std::vector<DirectX::Image> base(slices.size());
+      for (std::size_t slice = 0U; slice < slices.size(); ++slice) {
+        const DirectX::Image& source = *file.GetImage(last, 0U, slice);
+        result = ToFormat(source, DXGI_FORMAT_R32G32B32A32_FLOAT, source.width, source.height, filter, slices[slice]);
+        if (FAILED(result)) {
+          return result;
+        }
+        base[slice] = *slices[slice].GetImage(0U, 0U, 0U);
+      }
+      DirectX::ScratchImage chain;
+      result = DirectX::GenerateMipMaps3D(base.data(), base.size(), DirectX::TEX_FILTER_LINEAR, levels - last, chain);
+      for (std::size_t mip = kept; SUCCEEDED(result) && mip < levels; ++mip) {
+        result = placeLevel(chain, mip - last, mip);
+      }
+      return result;
+    }
+
     /**
      * The file's levels in the shape D3DX11 gives them. D3DX11 keeps the size, keeps a full mip chain and builds one
      * for a file with fewer levels: the file's levels come over (byte for byte when the format stays).
@@ -270,18 +334,16 @@ namespace scfa::gal::imaging
       }
       std::uint32_t levels = options.mipLevels;
       if (levels == 0U) {
-        levels = meta.mipLevels == FullChain(meta.width, meta.height) ? static_cast<std::uint32_t>(meta.mipLevels)
-                                                                      : FullChain(width, height);
+        levels = meta.mipLevels == FullChain(meta.width, meta.height, meta.depth)
+          ? static_cast<std::uint32_t>(meta.mipLevels)
+          : FullChain(width, height, meta.depth);
       }
-      levels = std::min(levels, FullChain(width, height));
+      levels = std::min(levels, FullChain(width, height, meta.depth));
 
       const bool sameSize = width == meta.width && height == meta.height;
       if (meta.dimension == DirectX::TEX_DIMENSION_TEXTURE3D) {
-        if (meta.format != format || !sameSize || meta.mipLevels != levels) {
-          return E_NOTIMPL; // no volume texture in the game needs converting
-        }
-        outImage = std::move(file);
-        return S_OK;
+        // Nothing asks for a volume at another size.
+        return sameSize ? ShapeVolume(file, format, levels, options.filter, outImage) : E_NOTIMPL;
       }
       // The file's levels that carry over (all of them at the same size, else only the top,
       // resized), then the rest built from the last of those, as D3DX11 does for a file with

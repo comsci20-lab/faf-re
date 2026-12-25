@@ -12,6 +12,11 @@
 # (Open Folder) and VS Code (CMake Tools) use the same presets.
 
 cmake_minimum_required(VERSION 3.25)
+# CMake 4.5 advises against commands for a whole folder, such as add_compile_options, and our presets take a warning for
+# an error. The options of a build are for every target on purpose (cmake/settings), and the dependencies use them too.
+if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.5)
+  cmake_diagnostic(SET CMD_NON_TARGET_DIRECTIVE IGNORE)
+endif()
 # Options given under their names before 2026-12-08 (FAF_<name>) count for SCFA_<name>.
 include("${CMAKE_CURRENT_LIST_DIR}/cmake/ScfaLegacyNames.cmake")
 
@@ -21,7 +26,7 @@ add_compile_definitions(
   GPG_UNREACHABLE=SCFA_ASSERT_UNREACHABLE
 )
 
-# Experimental flow-field pathing (docs/PEER_FEATURES.md, `FlowFieldPathing`): one shared search per move goal instead
+# Experimental flow-field pathing (docs/modding/PEER_FEATURES.md, `FlowFieldPathing`): one shared search per move goal instead
 # of one per unit. Compiled in by default and off at run time (`path_FlowField`); a game with it on plays only with
 # players who have it on too. Off, the build has none of it and never announces it.
 # Set before the Linux and macOS block below, which returns early.
@@ -29,6 +34,16 @@ option(SCFA_FLOWFIELD_PATHING "Build the experimental flow-field pathing" ON)
 if(SCFA_FLOWFIELD_PATHING)
   add_compile_definitions(SCFA_FLOWFIELD_PATHING=1)
 endif()
+
+# No source here or in a dependency has a C++20 module. A dependency that is written for CMake 3.28 or later, as SDL3 is,
+# would have its C++ files read for modules before each is compiled: that takes time, and puts options into a file that the
+# check of the settings (cmake/ScfaCheckSettings.cmake) does not let pass.
+# https://cmake.org/cmake/help/latest/variable/CMAKE_CXX_SCAN_FOR_MODULES.html
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
+
+# What the build is for, before CMake asks for a configuration: cmake/settings/modes.cmake
+include("${CMAKE_CURRENT_LIST_DIR}/cmake/ScfaSettings.cmake")
+scfa_choose_mode()
 
 # Engine addition (dedicated-server plan WPL.2): the Linux and macOS builds, chosen by their
 # toolchain files (cmake/toolchains/linux-clang-*.cmake, macos-clang-*.cmake, read by project())
@@ -39,6 +54,7 @@ if(CMAKE_TOOLCHAIN_FILE MATCHES "/((linux|macos)-clang|android)-[^/]*\\.cmake$")
   include(cmake/ScfaPlatform.cmake)
   include(cmake/ScfaPosix.cmake)
   include(cmake/ScfaLegacyTargets.cmake)
+  scfa_check_settings()
   return()
 endif()
 
@@ -47,6 +63,10 @@ include(cmake/ScfaPlatform.cmake)
 
 if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR NOT CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
   message(FATAL_ERROR "This build expects clang-cl: use a preset from CMakePresets.json.")
+endif()
+# The Windows build has the x87 unit's routines only (src/legacy/math/X87Math64.asm, X87Math.cpp).
+if(NOT SCFA_ARCH_X87 OR SCFA_SOFT_X87)
+  message(FATAL_ERROR "The Windows build runs the x87 math on the x87 unit: it targets x86 and x64, without SCFA_SOFT_X87.")
 endif()
 
 # SCFA_TARGET_ARCH (x86 or x64) comes from cmake/ScfaPlatform.cmake.
@@ -70,6 +90,9 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # Static C/C++ runtime everywhere (/MT): no MSVCP140/VCRUNTIME140/api-ms-win-crt
 # imports.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+# Checked iterators off in Debug as well, for every target, the dependencies' and the tests' too: the setting changes the
+# size of every std container, and the linker refuses two values in one program (/failifmismatch).
+add_compile_definitions($<$<CONFIG:Debug>:_ITERATOR_DEBUG_LEVEL=0>)
 # CodeView in the objects (/Z7) - no shared compiler PDB for parallel builds to
 # contend on; the linker writes the executable's PDB.
 set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT Embedded)
@@ -80,25 +103,6 @@ string(REGEX REPLACE "/EH[a-z-]+" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
 # CMake's /W1-/W4 defaults are replaced per target.
 string(REGEX REPLACE "/W[0-4]" "" CMAKE_C_FLAGS "${CMAKE_C_FLAGS}")
 string(REGEX REPLACE "/W[0-4]" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
-
-# x86 headless for tests/replay_sets (tools/retail-recorder/README.md): no inlining and no
-# folding, so each function has its own entry, and 8 bytes of nops there for the recorder's hook.
-# -finstrument-functions (src/headless/CallHashHooks.cpp) keeps each internal function's
-# calling convention and parameters as its PDB signature says. Build only the headless target.
-option(SCFA_CALL_HASH_BUILD "Instrument the build for tests/replay_sets (x86 headless only)" OFF)
-if(SCFA_CALL_HASH_BUILD)
-  string(REPLACE "/Ob2" "/Ob0" CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE}")
-  string(APPEND CMAKE_CXX_FLAGS_RELEASE " /clang:-fpatchable-function-entry=8 /clang:-finstrument-functions")
-  set(_scfa_icf "/OPT:NOICF")
-else()
-  set(_scfa_icf "/OPT:ICF")
-endif()
-
-# Release links like the shipped binary's: debug information,
-# unreferenced code dropped, identical COMDATs folded.
-foreach(_kind EXE SHARED MODULE)
-  string(APPEND CMAKE_${_kind}_LINKER_FLAGS_RELEASE " /DEBUG /OPT:REF ${_scfa_icf}")
-endforeach()
 
 # --- Locations ------------------------------------------------------------------------
 set(SCFA_DEPENDENCIES_DIR "${CMAKE_CURRENT_SOURCE_DIR}/dependencies" CACHE PATH
@@ -119,14 +123,21 @@ if(NOT EXISTS "${SCFA_DXSDK_DIR}/Include/d3dx9.h")
   message(FATAL_ERROR "DirectX SDK (June 2010) not found: SCFA_DXSDK_DIR=${SCFA_DXSDK_DIR}")
 endif()
 
-include(ScfaPgoWindows)
-include(ScfaCoverage)
+# Every option of the compiler and the linker, before the first target: cmake/settings has them.
+include(ScfaCompilerCache) # before them: it decides how a source is named, and the stored profile has these names
+include(ScfaApplySettings)
 include(ScfaCodegen)
 
-# Server-authoritative sessions (docs/SWITCHES.md, "Server mode"): the client's side of games
+# Server-authoritative sessions (docs/reference/SWITCHES.md, "Server mode"): the client's side of games
 # on our servers (the launcher's, `/connectserver`). On by default: it runs only in such a game,
 # and every other game is the same lockstep game. Off, the build contains none of it.
 option(SCFA_SERVER_MODE "Build the client side of server-authoritative sessions (games on our servers)" ON)
+
+# headless and the server link the simulation's objects out of scfa_engine (src/CMakeLists.txt, scfa_sim). Off, a build
+# of them compiles all of scfa_engine first, the client's sources too. On, it compiles only the objects they link: the
+# same objects, in the same order, by the same commands; such a build folder does not build the game. `scfa check
+# --plan --same <off>=<on>` compares two build folders in exactly that, and nothing turns this on by itself.
+option(SCFA_SIM_ALONE "A build folder for headless and the server alone: they wait for the objects they link only" OFF)
 
 # The game starts only from inside itself: `/gpgnet` on the real command line is refused, so no outside program can
 # start it and drive its lobby (moho/misc/StartupHelpers.cpp). Test builds for the multiplayer test rigs turn it on
@@ -148,13 +159,13 @@ add_subdirectory(cmake/deps/zstd)
 add_subdirectory(cmake/deps/freetype)
 add_subdirectory(cmake/deps/msdfgen)
 add_subdirectory(cmake/deps/lunasvg)
+add_subdirectory(cmake/deps/meshoptimizer)
 add_subdirectory(cmake/deps/googletest)
 add_subdirectory(cmake/deps/directxtex)
 add_subdirectory(cmake/deps/imgui)
 add_subdirectory(cmake/deps/sdl3)
 
 # --- Profiler (optional Tracy integration) --------------------------------------------
-option(SCFA_ENABLE_TRACY "Enable Tracy profiler instrumentation" OFF)
 if(SCFA_ENABLE_TRACY)
   include(FetchContent)
   FetchContent_Declare(
@@ -195,3 +206,5 @@ add_subdirectory(tests)
 
 # Old target names (faf_<name>) for scripts written before 2026-12-08.
 include("${CMAKE_CURRENT_LIST_DIR}/cmake/ScfaLegacyTargets.cmake")
+
+scfa_check_settings()

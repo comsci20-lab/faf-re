@@ -15,18 +15,18 @@ const (
 	// ForgedAlliance.exe, fakegame, and builds of ours from before the handoff.
 	LaunchGpgNet = "gpgnet"
 	// LaunchHandoff: `/scfahandoff 127.0.0.1:<port> <nonce>` and the run's stand-in FAF lobby (handoff.go). Our
-	// engine since it dropped GPGNet (docs/LAUNCHER_HANDOFF.md).
+	// engine since it dropped GPGNet (docs/network/LAUNCHER_HANDOFF.md).
 	LaunchHandoff = "handoff"
 )
 
 // handoffMark is our exe's version resource value for a build that takes a handoff (src/moho/app/MohoVersion.rc
-// ScfaOutsideLaunch; docs/LAUNCHER_HANDOFF.md). Builds before it say "native-signed" (GPGNet with /nativenet) or
+// ScfaOutsideLaunch; docs/network/LAUNCHER_HANDOFF.md). Builds before it say "native-signed" (GPGNet with /nativenet) or
 // nothing. Since the legacy launch, such a build also takes /gpgnet for the featured mods ScfaLegacyGpgNet lists
-// (docs/LEGACY_GPGNET.md): a scenario asks for that with launch: gpgnet.
+// (docs/network/LEGACY_GPGNET.md): a scenario asks for that with launch: gpgnet.
 const handoffMark = "handoff-signed"
 
 // ExeLaunch reads from an exe's version resource how it is started, as a FAF client tells our exe from the original
-// (docs/LAUNCHER_NATIVE_NETWORK.md, "Telling our exe from the original"): LaunchHandoff when its ScfaOutsideLaunch
+// (docs/network/LAUNCHER_NATIVE_NETWORK.md, "Telling our exe from the original"): LaunchHandoff when its ScfaOutsideLaunch
 // is handoff-signed, else LaunchGpgNet. An error means the file couldn't be read as a Windows exe (missing, or a
 // Linux build): name the launch in the scenario then.
 func ExeLaunch(path string) (string, error) {

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // scfa/gal/effects/ModernHlsl.h: the rewrite of an effect into plain HLSL for DXC, and the $Globals
 // layout the parameter store writes. The layouts follow the HLSL constant-buffer packing rules
 // ("Packing rules for constant variables", Direct3D HLSL documentation): a scalar or vector packs

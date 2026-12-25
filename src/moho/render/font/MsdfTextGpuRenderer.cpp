@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (see MsdfTextGpuRenderer.h).
 
 #include "moho/render/font/MsdfTextGpuRenderer.h"
@@ -8,6 +8,7 @@
 #include "scfa/gal/RenderProfiler.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstring>
 #include <span>
@@ -25,6 +26,7 @@
 #include "moho/render/ID3DRenderTarget.h"
 #include "moho/render/d3d/CD3DDevice.h"
 #include "moho/render/d3d/CD3DEffectTechnique.h"
+#include "moho/render/d3d/CD3DFont.h"
 #include "moho/render/d3d/CD3DTextureBatcher.h"
 #include "moho/render/textures/CD3DDynamicTextureSheet.h"
 #include "moho/ui/UiVecLuaPictures.h"
@@ -42,6 +44,7 @@ namespace moho
   bool ren_UiShapeInterior = true;
   int ren_UiCacheTrace = 0;
   bool ren_UiRasterCacheRestPlaces = true;
+  bool ren_UiRasterCacheForgetQuiet = true;
   bool ren_UiShapeStripCache = true;
   bool ren_UiRasterCacheGrow = true;
   bool ren_UiShapeMergeMiddles = true;
@@ -71,6 +74,14 @@ namespace moho
     "once to 4096x4096 (1, the default; 64 MB instead of 16); 0 keeps the smaller one and draws what doesn't fit "
     "directly.",
     &ren_UiRasterCacheGrow
+  );
+
+  TConVar<bool> gTConVar_ren_UiRasterCacheForgetQuiet(
+    "ren_UiRasterCacheForgetQuiet",
+    "The interface's raster cache forgets a shape or picture nothing has shown for a while. 1 (the default): that "
+    "ends only what still pointed at the forgotten piece. 0: every kept block, kept layer and replayed control is "
+    "made anew each time a piece is forgotten, as before.",
+    &ren_UiRasterCacheForgetQuiet
   );
 
   TConVar<bool> gTConVar_ren_UiShapeStripCache(
@@ -470,6 +481,31 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
     }
   } // namespace
 
+  // Added in our engine implementation: says what changed in a layered draw, to find what keeps a layer from standing.
+  int ui_LayerWhy = 0;
+
+  TConVar<int> gTConVar_ui_LayerWhy(
+    "ui_LayerWhy",
+    "Interface check: logs the next N times a large interface draw differs from the last frame's (ui_DrawLayers): "
+    "which part changed and the first quad that differs. It follows the first 8 large draws of a frame by their order, "
+    "on one window. 0 (default) off.",
+    &ui_LayerWhy
+  );
+
+  namespace
+  {
+    /** ui_LayerWhy: one layered draw's inputs as they were the frame before. */
+    struct LayerWas
+    {
+      std::vector<MsdfUiQuad> quads;
+      std::vector<unsigned char> shapes;
+      VMatrix4 composite{};
+      float alpha = 0.0f;
+      std::uint64_t generations[3] = {};
+    };
+    LayerWas sLayerWas[8];
+  } // namespace
+
   bool ui_DrawLayers = true;
 
   TConVar<bool> gTConVar_ui_DrawLayers(
@@ -520,6 +556,10 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
   {
     if (mRetaining != nullptr) {
       mRetaining->valid = drawn && mRetainCached;
+      if (mPiece.active) {
+        mPiece.kept = mPiece.kept && mRetaining->valid;
+        mPiece.tickets.insert(mPiece.tickets.end(), mRetaining->tickets.begin(), mRetaining->tickets.end());
+      }
     }
     mRetaining = nullptr;
   }
@@ -543,6 +583,9 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
         retained.valid = false;
         return false;
       }
+    }
+    if (mPiece.active) {
+      mPiece.tickets.insert(mPiece.tickets.end(), retained.tickets.begin(), retained.tickets.end());
     }
     if (retained.quads.empty()) {
       return true; // clipped or culled away when recorded, and the clip is the same
@@ -581,8 +624,166 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
       return false;
     }
     PushRange(retained.quads);
+    PieceReads(page);
     SCFA_PROFILE_COUNT("ui.retained.glyphs", static_cast<double>(retained.quads.size()));
     return true;
+  }
+
+  void MsdfTextGpuRenderer::BeginPiece()
+  {
+    mPiece.active = true;
+    mPiece.kept = true;
+    mPiece.any = false;
+    mPiece.first = 0u;
+    mPiece.tickets.clear();
+    mPiece.page.reset();
+  }
+
+  void MsdfTextGpuRenderer::EndPiece()
+  {
+    mPiece.active = false;
+  }
+
+  bool MsdfTextGpuRenderer::PieceKept() const
+  {
+    // a draw made since its first quad took the quads along
+    return mPiece.kept && (!mPiece.any || mPiece.draw == mDrawNumber);
+  }
+
+  bool MsdfTextGpuRenderer::AppendPiece(
+    MsdfKeptQuads& into
+  ) const
+  {
+    if (mPiece.any && !into.quads.empty() && into.draw != mPiece.draw) {
+      return false;
+    }
+    if (mPiece.page) {
+      if (into.page && into.page != mPiece.page) {
+        return false;
+      }
+      if (!into.page) {
+        CD3DDynamicTextureSheet::TextureHandle texture;
+        (void)mPiece.page->GetTexture(texture);
+        into.page = mPiece.page;
+        into.pageTexture = texture.get();
+      }
+    }
+    if (mPiece.any) {
+      into.draw = mPiece.draw;
+      into.quads.insert(into.quads.end(), mPending.begin() + static_cast<std::ptrdiff_t>(mPiece.first), mPending.end());
+    }
+    into.tickets.insert(into.tickets.end(), mPiece.tickets.begin(), mPiece.tickets.end());
+    return true;
+  }
+
+  bool MsdfTextGpuRenderer::PieceMatches(
+    const MsdfKeptQuads& kept,
+    std::size_t& at
+  ) const
+  {
+    const std::size_t count = mPiece.any ? mPending.size() - mPiece.first : 0u;
+    if (at + count > kept.quads.size()) {
+      return false;
+    }
+    if (count != 0u && std::memcmp(&kept.quads[at], &mPending[mPiece.first], count * sizeof(MsdfUiQuad)) != 0) {
+      return false;
+    }
+    at += count;
+    return true;
+  }
+
+  void MsdfTextGpuRenderer::PieceNotKept()
+  {
+    mPiece.kept = false;
+  }
+
+  void MsdfTextGpuRenderer::PieceReads(
+    const std::shared_ptr<CD3DDynamicTextureSheet>& page
+  )
+  {
+    if (!mPiece.active || !page) {
+      return;
+    }
+    mPiece.kept = mPiece.kept && (!mPiece.page || mPiece.page == page);
+    mPiece.page = page;
+  }
+
+  bool MsdfTextGpuRenderer::KeptUsable(
+    CD3DPrimBatcher& batcher,
+    const MsdfKeptQuads& kept
+  )
+  {
+    // TechniqueAllowsQuads: the interface's technique, the one the text's own check asks for too
+    if (!IsActive() || !TechniqueAllowsQuads() || !ren_UiRasterCache || mCacheFailed || !CacheableView(batcher)) {
+      return false;
+    }
+    if (kept.page) {
+      CD3DDynamicTextureSheet::TextureHandle texture;
+      (void)kept.page->GetTexture(texture);
+      if (texture.get() == nullptr || texture.get() != kept.pageTexture) {
+        return false; // a new device made the page anew
+      }
+    }
+    for (const UiRasterCache::Ticket& ticket : kept.tickets) {
+      if (!mCache.Touch(ticket)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  void MsdfTextGpuRenderer::QueueKept(
+    CD3DPrimBatcher& batcher,
+    const MsdfKeptQuads& kept
+  )
+  {
+    if (kept.quads.empty()) {
+      return;
+    }
+    if (!batcher.mVertices.empty()) {
+      batcher.Flush(); // it holds what was drawn before
+    }
+    if (kept.page && mPage.get() != kept.pageTexture) {
+      SCFA_PROFILE_COUNT("msdf.flush.switch", 1);
+      Flush();
+      CD3DDynamicTextureSheet::TextureHandle texture;
+      (void)kept.page->GetTexture(texture);
+      mPage = texture;
+    }
+    if (mPending.size() + kept.quads.size() > kMaxPendingQuads) {
+      SCFA_PROFILE_COUNT("msdf.flush.cap", 1);
+      Flush();
+    }
+    PrepareFor(batcher);
+    PushRange(kept.quads);
+  }
+
+  std::uint64_t MsdfTextGpuRenderer::KeptSwitches()
+  {
+    std::uint64_t hash = 1469598103934665603ULL;
+    const auto mix = [&hash](const std::uint64_t value) {
+      hash = (hash ^ value) * 1099511628211ULL;
+    };
+    for (const bool value : {
+           ren_UiShapeRowCache,
+           ren_UiShapeMergeMiddles,
+           ren_UiShapeStripCache,
+           ren_UiShapeInterior,
+           ren_UiSvgPictures,
+           ren_GpuUiQuads,
+           ren_GpuUiRgbaQuads,
+           ren_UiShapeStacks,
+           ren_UiRasterCache,
+           ren_UiRgbaAtlas,
+           ui_RetainedDraw,
+         }) {
+      mix(value ? 1u : 0u);
+    }
+    mix(static_cast<std::uint32_t>(ren_GpuText));
+    mix(CD3DFont::DrawSwitches());
+    mix(UI_VecPackGeneration());
+    mix(std::bit_cast<std::uint32_t>(UiShapeGlobalScale()));
+    return hash;
   }
 
   namespace
@@ -732,6 +933,11 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
       SCFA_PROFILE_COUNT("msdf.flush.cap", 1);
       Flush();
     }
+    if (mPiece.active && !mPiece.any) {
+      mPiece.any = true;
+      mPiece.first = mPending.size();
+      mPiece.draw = mDrawNumber;
+    }
     mPending.push_back(quad);
     if (mRetaining != nullptr) {
       mRetaining->quads.push_back(quad);
@@ -753,6 +959,11 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
     }
     if (quads.empty()) {
       return;
+    }
+    if (mPiece.active && !mPiece.any) {
+      mPiece.any = true;
+      mPiece.first = mPending.size();
+      mPiece.draw = mDrawNumber;
     }
     AppendCapped(mPending, std::span<const MsdfUiQuad>(quads), kMaxPendingQuads, [this] {
       SCFA_PROFILE_COUNT("msdf.flush.cap", 1);
@@ -1482,6 +1693,7 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
     if (mPending.empty()) {
       return;
     }
+    ++mDrawNumber;
     // the slim shader when nothing pending works a shape or picture out, the one without pictures when only shapes are
     // (a failed build of either: the full one)
     scfa::gal::GpuProgram* program = mProgram.get();
@@ -1657,6 +1869,7 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
     const scfa::gal::RenderProfileScope profileCache("UiCache"); // render profile: the raster cache's pass
     mCache.SetPlaceWhileResting(ren_UiRasterCacheRestPlaces);    // for the next frame's pieces
     mCache.SetGrow(ren_UiRasterCacheGrow);
+    mCache.SetForgetMovesEpoch(!ren_UiRasterCacheForgetQuiet);
     bool startedOver = false;
     const std::vector<UiRasterCache::Queued>& queued = mCache.Place(startedOver);
     if (startedOver) {
@@ -1955,8 +2168,8 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
     // quads read the same images; the raster cache's slots and the vector packs can change under the same quads
     const void* const identities[] = {program, mPage.get(), mBatcher, mCacheSurface.get(), mVecBuffer.get()};
     mix(identities, sizeof(identities));
-    // a piece drawn into a free part of the raster cache changes no slot a layer reads; the cache's epoch moves when
-    // one may (a piece forgotten, the texture started over or cleared)
+    // a piece drawn into a free part of the raster cache changes no slot a layer reads, and a forgotten piece's texels
+    // stay as they are; the cache's epoch moves when a slot may change (the texture started over or cleared)
     const std::uint64_t generations[] = {mCache.Epoch(), mVecGeneration, mLuaGeneration};
     mix(generations, sizeof(generations));
     return hash;
@@ -1982,6 +2195,87 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
         seen = &layer;
         break;
       }
+    }
+    if (ui_LayerWhy > 0) {
+      // which of the frame's layered draws this is: its contents change, its place among them mostly stays
+      static std::uint64_t sFrame = 0u;
+      static std::uint32_t sOrdinal = 0u;
+      if (sFrame != mLayerFrame) {
+        sFrame = mLayerFrame;
+        sOrdinal = 0u;
+      }
+      const std::uint32_t ordinal = std::min<std::uint32_t>(sOrdinal++, 7u);
+      LayerWas& was = sLayerWas[ordinal];
+      const auto* const shapeBytes = reinterpret_cast<const unsigned char*>(mPendingShapes.data());
+      const std::size_t shapeSize = mPendingShapes.size() * sizeof(UiShapeGpu);
+      const std::uint64_t generations[3] = {mCache.Epoch(), mVecGeneration, mLuaGeneration};
+      if (seen == nullptr && !was.quads.empty()) {
+        --ui_LayerWhy;
+        std::size_t first = 0;
+        const std::size_t both = std::min(was.quads.size(), mPending.size());
+        while (first < both && std::memcmp(&was.quads[first], &mPending[first], sizeof(MsdfUiQuad)) == 0) {
+          ++first;
+        }
+        std::size_t differing = 0;
+        for (std::size_t i = first; i < both; ++i) {
+          differing += std::memcmp(&was.quads[i], &mPending[i], sizeof(MsdfUiQuad)) != 0 ? 1u : 0u;
+        }
+        const bool shapesSame = was.shapes.size() == shapeSize &&
+          (shapeSize == 0u || std::memcmp(was.shapes.data(), shapeBytes, shapeSize) == 0);
+        scfa::Logf(
+          "ui_LayerWhy: draw %u frame %llu quads %zu was %zu, %zu differ from %zu; shapes %s matrix %s alpha %s "
+          "cache %llu>%llu vec %llu>%llu lua %llu>%llu",
+          ordinal,
+          static_cast<unsigned long long>(mLayerFrame),
+          mPending.size(),
+          was.quads.size(),
+          differing,
+          first,
+          shapesSame ? "same" : "differ",
+          std::memcmp(&was.composite, &composite, sizeof(composite)) == 0 ? "same" : "differs",
+          was.alpha == alpha ? "same" : "differs",
+          static_cast<unsigned long long>(was.generations[0]),
+          static_cast<unsigned long long>(generations[0]),
+          static_cast<unsigned long long>(was.generations[1]),
+          static_cast<unsigned long long>(generations[1]),
+          static_cast<unsigned long long>(was.generations[2]),
+          static_cast<unsigned long long>(generations[2])
+        );
+        if (first < both) {
+          const MsdfUiQuad& a = was.quads[first];
+          const MsdfUiQuad& b = mPending[first];
+          scfa::Logf(
+            "ui_LayerWhy: quad %zu kind %u>%u shape %u>%u x %.2f..%.2f>%.2f..%.2f y %.2f..%.2f>%.2f..%.2f u %.5f>%.5f "
+            "v %.5f>%.5f colour %08x>%08x range %.3f>%.3f",
+            first,
+            a.mKind,
+            b.mKind,
+            a.mShape,
+            b.mShape,
+            a.mX[0],
+            a.mX[2],
+            b.mX[0],
+            b.mX[2],
+            a.mY[0],
+            a.mY[2],
+            b.mY[0],
+            b.mY[2],
+            a.mU[0],
+            b.mU[0],
+            a.mV[0],
+            b.mV[0],
+            a.mColor[0],
+            b.mColor[0],
+            a.mPixelRange,
+            b.mPixelRange
+          );
+        }
+      }
+      was.quads.assign(mPending.begin(), mPending.end());
+      was.shapes.assign(shapeBytes, shapeBytes + shapeSize);
+      was.composite = composite;
+      was.alpha = alpha;
+      std::copy(std::begin(generations), std::end(generations), std::begin(was.generations));
     }
     if (seen == nullptr) {
       // first sight of this draw: drawn directly, remembered in the slot seen longest ago
@@ -2169,6 +2463,7 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
   void MsdfTextGpuRenderer::FramePresented()
   {
     ++mLayerFrame;
+    ++gUiKeptFrame;
     gUiDrawIndex = 0;
     mFrameSlot = (mFrameSlot + 1) % kStreamFrames;
     mFrameQuads[mFrameSlot] = 0u;

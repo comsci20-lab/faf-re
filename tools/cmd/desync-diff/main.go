@@ -18,7 +18,7 @@ const usage = `usage: desync-diff [compare] A.zip B.zip [C.zip ...] [-C LINES] [
                    [--token T] [--read-token R] [--max-mb 64]
 
 compare (the default) runs four steps, each dump against the first:
-  1. header: build, architecture, game version, sim fixes, map, game mods, switches, /sse2 and
+  1. header: build, architecture, game version, sim fixes, map, game mods, switches, /sse2 (older builds) and
      the floating-point registers
   2. hashes: the last beat every player's hash matched, the first where any differs, and who
      shares which hash there
@@ -39,7 +39,7 @@ apply to its compare.
 
 serve receives the dumps games upload (telemetry_DumpEndpoint), stores them per game, writes the
 compare report as report.txt once two armies' dumps are in, and serves them back to holders of
-the read token (docs/DESYNC_DIAGNOSTICS.md). --token and --read-token default to the
+the read token (docs/network/DESYNC_DIAGNOSTICS.md). --token and --read-token default to the
 FAF_UPLOAD_TOKEN and FAF_READ_TOKEN environment variables.
 
 Exit code: 0 nothing differs, 1 a difference was found, 2 invalid input.

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation.
@@ -24,8 +24,8 @@
 //
 // Past the tufts (too small on screen to read, or the camera above their reach) `GrassCarpetCS` shades the grassy
 // ground itself as the meadow the tufts make near by: the same lush and dry patches, and a grain of clumps that fades
-// where it would be smaller than a few pixels. It writes a colour factor per 2x2 pixels (0..1, packed), and
-// `GrassCarpetVS`/`GrassCarpetPS` multiply the frame by it.
+// where it would be smaller than a few pixels. It writes a tint, its amount and the depth per 2x2 pixels, and
+// `GrassCarpetVS`/`GrassCarpetPS` add short blades per pixel (GrassBladeField) and multiply the frame by the result.
 
 namespace moho
 {
@@ -47,10 +47,17 @@ cbuffer GrassConstants : register(b0)
     float4 Strata;     // 1 when StratumMaskA/B hold the map's layer masks, the map's width and depth in world units,
                        // the strata the shader reads through saturate(2m - 1) (bit k: stratum k + 1)
     float4 Layers[3];  // how much each layer is grass: the lower layer, then strata 1-8 (1 a plant layer, 0 rock,
-                       // sand, dirt and the like, -1 a layer its name doesn't tell: the lit colour decides there);
+                       // sand, dirt and the like, 2 snow and ice, between 0 and 1 how green the texture of a layer is
+                       // whose name doesn't tell, -1 a layer without a texture, which counts for nothing);
                        // Layers[2].y: 1 when the eighth stratum is a layer (the 1xx and 2xx shaders read it as roughness);
                        // Layers[2].z: 1 when StratumMaskB holds the second mask (strata 5-8 are empty without it)
-    float4 Sun;        // the map's sun direction (towards it), then 1 when stones and ice shards are drawn
+    float4 Sun;        // the map's sun direction (towards it), then what else is drawn: 1 stones and blocks of ice,
+                       // 2 plants, 3 both
+    float4 Memory;     // how far a cell's memory moves towards what it sees this frame (0..1), the rings that have one
+    float4 Shade;      // what the sun's shadow leaves of open ground's light, per colour; 1 when SunOnGround is there
+    float4 Stony[3];   // how thick stones lie on each layer (as Layers: 0 none, 2 the most), 4 more on sand, by the
+                       // layer's name and its texture's own colour; Stony[2].yzw: the sand layers' colour, brightest 1
+    float4 Hour;       // level ground's light at this hour of the day against the map's own, per colour (1 by day)
 };
 
 struct GrassTuft
@@ -67,8 +74,11 @@ RWStructuredBuffer<float> DecalMaskOut : register(u0);
 StructuredBuffer<GrassTuft> GrassTufts : register(t0);
 StructuredBuffer<uint> TerrainHeights : register(t1); // two 16-bit samples per element, row by row
 StructuredBuffer<float> DecalMask : register(t2);     // GrassDecalMaskCS's marks, half resolution, row by row
-RWStructuredBuffer<uint> CarpetOut : register(u0);    // GrassCarpetCS: a colour factor per pixel, RGBA8 packed
-StructuredBuffer<uint> Carpet : register(t0);         // GrassCarpetPS: the same factors
+StructuredBuffer<float4> SunOnGround : register(t3);   // per 2x2 pixels: how much the clouds' shadows darkened the
+                                                      // ground (0..1), whether the sun's shadow map leaves it lit
+RWStructuredBuffer<uint> CarpetOut : register(u0);    // GrassCarpetCS: per block its tint and how much of it
+                                                      // (RGBA8 packed), then the depth at its middle
+StructuredBuffer<uint> Carpet : register(t0);         // GrassCarpetPS: the same pairs
 Texture2D<float4> SceneColour : register(t4);
 Texture2D<float4> AfterDecals : register(t5);
 Texture2D<float4> StratumMaskA : register(t5); // GrassCullCS: strata 1-4 in red, green, blue, alpha
@@ -84,6 +94,26 @@ Texture2D<float> SceneDepth : register(t6);
 // The blades of one tuft, the triangles of one blade (a lower quad, an upper quad, the tip), and its vertices.
 #define GRASS_BLADES 6
 #define GRASS_BLADE_VERTS 15
+// The stones' room in the list, behind the tufts' (Field.w): first those small on screen, then the near ones, with the
+// rows of triangles a face of each is cut in (GroundStonesShader.h).
+#define STONE_FAR_CAPACITY 57344
+#define STONE_NEAR_CAPACITY 8192
+#define STONE_FAR_CUTS 2
+#define STONE_NEAR_CUTS 6
+#define STONE_FAR_VERTS (60 * STONE_FAR_CUTS * STONE_FAR_CUTS)
+#define STONE_NEAR_VERTS (60 * STONE_NEAR_CUTS * STONE_NEAR_CUTS)
+// The plants' room behind the stones': two lists of this many, leaves and stalks (GroundPlantsShader.h), their kinds,
+// and the cards of one plant with the steps each is bent in.
+#define PLANT_CAPACITY 16384
+// A ring's cells across and down in the memory behind the plants (GrassRemember): as many as the ring is wide.
+#define GRASS_MEMORY_SIDE 512
+#define PLANT_LEAFY 0
+#define PLANT_FERN 1
+#define PLANT_SPIKY 2
+#define PLANT_DRY 3
+#define PLANT_FLOWER 4
+#define PLANT_CARDS 6
+#define PLANT_STEPS 4
 
 float GrassHash(float2 p)
 {
@@ -128,6 +158,28 @@ float3 GrassWorldAt(int2 pixel, float depth)
     return world.xyz / world.w + Eye.xyz;
 }
 
+// The clouds' darkening of the ground at a pixel and the share of the sun its shadow map lets through.
+float2 GrassSunAt(int2 pixel)
+{
+    if (Shade.w < 0.5) {
+        return float2(0.0, 1.0);
+    }
+    const int2 size = int2(ceil(ViewRect.zw * 0.5));
+    const int2 cell = clamp((pixel - int2(ViewRect.xy)) / 2, int2(0, 0), size - 1);
+    return SunOnGround[cell.y * size.x + cell.x].xy;
+}
+
+// The sky's part of the light the ground at a pixel has, per colour: all of it in a shadow, more of it under a cloud,
+// where the sun's part (the rest) is weaker. A shadow that falls there leaves just this.
+float3 GrassSkyPart(int2 pixel)
+{
+    const float2 sun = GrassSunAt(pixel);
+    // fainter under a cloud, as the shadows of units and trees (SkySim::CloudsOverShadowMap)
+    const float share = 1.0 - dot(Shade.rgb, float3(0.3, 0.59, 0.11));
+    const float3 dark = lerp(Shade.rgb, 1.0, 0.7 * saturate(sun.x / max(0.22 * share, 1.0e-3)));
+    return lerp(1.0, dark, sun.y);
+}
+
 // How much the lit ground colour reads as grass: green to yellow-green, not grey, white (snow), black or blue.
 float GrassLikeness(float3 c)
 {
@@ -156,18 +208,6 @@ float GrassSnowLikeness(float3 c)
     return max(grey, blue);
 }
 
-// How much the lit ground reads as bare earth or rock, where stones lie: not green, not snow, neither black nor
-// strongly coloured (sand and dirt are dull, rock grey).
-float GrassStoneLikeness(float3 c)
-{
-    const float high = max(c.r, max(c.g, c.b));
-    const float low = min(c.r, min(c.g, c.b));
-    if (high <= 0.04) {
-        return 0.0;
-    }
-    return saturate((0.55 - (high - low) / high) / 0.25) * saturate((high - 0.06) / 0.08);
-}
-
 float4 GrassMaskAt(Texture2D<float4> mask, float2 uv)
 {
     uint width;
@@ -186,9 +226,11 @@ float4 GrassMaskAt(Texture2D<float4> mask, float2 uv)
 
 // How much the ground at xz is grass, from the map's layers and not the light on them, so a shadow passing over a
 // meadow takes no grass away: each layer covers the ones under it by its mask, as the terrain blends them. A layer
-// whose name doesn't tell (Layers -1) asks the lit colour, as the whole map did before.
-// `rock`: the share of layers that are rock (Layers 0), where GrassCullCS lays stones whatever the colour.
-float GrassMaterial(float2 xz, float3 colour, out float rock)
+// whose name doesn't tell counts by how green its texture is; one without a texture (Layers -1) counts for nothing,
+// as the map draws nothing there: a light's colour on the ground never takes the grass away.
+// `snow`: the share of layers that are snow or ice (Layers 2). `stony`, `sand`: how thick stones lie there and how much
+// of it is sand, from the map's layers alone (Stony).
+float GrassMaterial(float2 xz, float3 colour, out float stony, out float sand, out float snow)
 {
     const float2 uv = saturate(xz / max(Strata.yz, 1.0));
     const float4 a = GrassMaskAt(StratumMaskA, uv);
@@ -204,29 +246,38 @@ float GrassMaterial(float2 xz, float3 colour, out float rock)
     }
     float left = 1.0;
     float known = 0.0;
-    float unknown = 0.0;
-    rock = 0.0;
+    stony = 0.0;
+    sand = 0.0;
+    snow = 0.0;
     [unroll] for (int i = 7; i >= -1; --i) {
         const float weight = (i >= 0 ? masks[max(i, 0)] : 1.0) * left;
         const uint k = (uint)(i + 1);
         const float grass = Layers[k >> 2][k & 3];
         if (grass < 0.0) {
-            unknown += weight;
+            continue; // no texture: the map draws nothing there, whatever its mask holds
+        }
+        if (grass > 1.5) {
+            snow += weight;
         } else {
             known += weight * grass;
-            rock += grass < 0.5 ? weight : 0.0;
         }
+        const float stones = Stony[k >> 2][k & 3];
+        stony += weight * (stones >= 4.0 ? stones - 4.0 : stones);
+        sand += stones >= 4.0 ? weight : 0.0;
         if (i >= 0) {
             left *= 1.0 - masks[i];
         }
     }
-    return saturate(known * (1.0 - GrassSnowLikeness(colour)) + unknown * GrassLikeness(colour));
+    // Layers[2].w: whether snow can lie (a snowy map, or the weather's snow)
+    return saturate(known * (1.0 - Layers[2].w * GrassSnowLikeness(colour)));
 }
 
 float GrassMaterial(float2 xz, float3 colour)
 {
-    float rock;
-    return GrassMaterial(xz, colour, rock);
+    float stony;
+    float sand;
+    float snow;
+    return GrassMaterial(xz, colour, stony, sand, snow);
 }
 
 // One mark per 2x2 pixels of the view: how much the decals changed the ground there (the cull looks a few pixels
@@ -261,10 +312,128 @@ float GrassDecalAt(int2 pixel)
     return DecalMask[cell.y * size.x + cell.x];
 }
 
+// What a cell knows of its ground: the lit colour, how clear of things in front of it (0..1), how much a decal covers it
+// (0..1) and how far the drawn ground lies over the heightfield.
+struct GrassMemory
+{
+    float3 colour;
+    float open;
+    float decal;
+    float lift;
+};
+
+// Two values of 0..1 in one float, exactly, 12 and 11 bits.
+float GrassPackPair(float a, float b)
+{
+    return round(saturate(a) * 4095.0) * 2048.0 + round(saturate(b) * 2047.0);
+}
+
+float2 GrassUnpackPair(float packed)
+{
+    const float a = floor(packed / 2048.0);
+    return float2(a / 4095.0, (packed - a * 2048.0) / 2047.0);
+}
+
+// `kept` moved a step towards `now`, but only by what lies past `slack`: a value that trembles by less stands still.
+float3 GrassFollow(float3 kept, float3 now, float slack, float step)
+{
+    const float3 off = now - kept;
+    return kept + (off - clamp(off, -slack, slack)) * step;
+}
+
+// Moves the cell's memory a step towards `here`, what this frame shows of it, and returns the memory in it; false when
+// nothing is known of the cell yet and something stands in front of it, or the memory says it has been covered. Each
+// ring has a square of cells that wraps round as the eye moves, a cell known by its place; two cells share one element.
+bool GrassRemember(float2 cell, inout GrassMemory here)
+{
+    const uint ring = (uint)Look.w;
+    if (ring >= (uint)Memory.y) {
+        return here.open > 0.0;
+    }
+    const uint2 at = uint2(int2(cell) & (GRASS_MEMORY_SIDE - 1));
+    const uint slot = (ring * GRASS_MEMORY_SIDE + at.y) * GRASS_MEMORY_SIDE + at.x;
+    const uint element = (uint)Field.w + STONE_FAR_CAPACITY + STONE_NEAR_CAPACITY + 2 * PLANT_CAPACITY + (slot >> 1);
+    const bool second = (slot & 1u) != 0u;
+    const int2 place = int2(cell) & 4095;
+    const float tag = (float)(place.y * 4096 + place.x) + 1.0;
+    float4 kept;
+    if (second) {
+        kept = float4(GrassOut[element].colour, GrassOut[element].seed);
+    } else {
+        kept = float4(GrassOut[element].foot, GrassOut[element].height);
+    }
+    if (kept.w == tag) {
+        const float2 rg = GrassUnpackPair(kept.x);
+        const float2 bo = GrassUnpackPair(kept.y);
+        const float2 dl = GrassUnpackPair(kept.z);
+        const float step = Memory.x * here.open; // a covered foot shows another thing's colour
+        // At the edge of a shadow or a ditch the picture's shift alone moves what the foot shows, and near its chance a
+        // plant's size follows every bit of it: that much is not followed at all.
+        const float3 colour = float3(rg * rg, bo.x * bo.x) * 8.0;
+        here.colour = GrassFollow(colour, here.colour, 0.06 * max(max(colour.r, max(colour.g, colour.b)), 0.02), step);
+        here.decal = GrassFollow(dl.xxx, here.decal.xxx, 0.06, step).x;
+        here.lift = GrassFollow((dl.y * 4.0 - 2.0).xxx, here.lift.xxx, 0.02, step).x;
+        here.open = GrassFollow(bo.yyy, here.open.xxx, 0.15, Memory.x).x;
+    } else if (here.open <= 0.0) {
+        return false;
+    }
+    const float3 root = sqrt(saturate(here.colour / 8.0));
+    kept = float4(GrassPackPair(root.r, root.g), GrassPackPair(root.b, here.open), GrassPackPair(here.decal, here.lift * 0.25 + 0.5), tag);
+    if (second) {
+        GrassOut[element].colour = kept.xyz;
+        GrassOut[element].seed = kept.w;
+    } else {
+        GrassOut[element].foot = kept.xyz;
+        GrassOut[element].height = kept.w;
+    }
+    return here.open > 0.02;
+}
+
 [numthreads(1, 1, 1)]
 void GrassClearCS()
 {
     GrassArgs.Store4(0, uint4(GRASS_BLADES * GRASS_BLADE_VERTS, 0u, 0u, 0u));
+    // the stones and their shadows, small on screen, then near
+    GrassArgs.Store4(16, uint4(STONE_FAR_VERTS, 0u, 0u, 0u));
+    GrassArgs.Store4(32, uint4(6u, 0u, 0u, 0u));
+    GrassArgs.Store4(48, uint4(STONE_NEAR_VERTS, 0u, 0u, 0u));
+    GrassArgs.Store4(64, uint4(6u, 0u, 0u, 0u));
+    // the plants and their shadows, leaves, then stalks
+    GrassArgs.Store4(80, uint4(PLANT_CARDS * PLANT_STEPS * 6, 0u, 0u, 0u));
+    GrassArgs.Store4(96, uint4(6u, 0u, 0u, 0u));
+    GrassArgs.Store4(112, uint4(PLANT_CARDS * PLANT_STEPS * 6, 0u, 0u, 0u));
+    GrassArgs.Store4(128, uint4(6u, 0u, 0u, 0u));
+}
+
+// Which plant, if any, a cell of the meadow holds in place of its tuft (-1 none), and in `size` how large it is. Each
+// kind has patches of its own; `share` is how many of the nearest ring's cells this ring's cell covers, so a plant is
+// as common far off as near. As with the stones, one just inside its chance is small, and so never blinks.
+int GrassPlantAt(float2 cell, float2 xz, float share, bool meadow, out float size)
+{
+    const float dry = smoothstep(0.35, 0.8, GrassPatchNoise(xz * 0.25));
+    float chance[5];
+    chance[PLANT_LEAFY] = 0.0010 + 0.010 * smoothstep(0.55, 0.75, GrassPatchNoise(xz * 0.31 + 19.0));
+    chance[PLANT_FERN] = 0.012 * smoothstep(0.6, 0.78, GrassPatchNoise(xz * 0.17 + 57.0)) * (1.0 - dry);
+    chance[PLANT_SPIKY] = 0.0008 + 0.005 * smoothstep(0.6, 0.8, GrassPatchNoise(xz * 0.23 + 87.0));
+    chance[PLANT_DRY] = 0.0008 + 0.008 * dry;
+    chance[PLANT_FLOWER] = 0.0006 + 0.09 * smoothstep(0.6, 0.75, GrassPatchNoise(xz * 0.13 + 131.0)) *
+        smoothstep(0.35, 0.6, GrassPatchNoise(xz * 0.9 + 7.0));
+    if (!meadow) {
+        // on sand and dry earth only straw, in a few places
+        chance[PLANT_LEAFY] = chance[PLANT_FERN] = chance[PLANT_SPIKY] = chance[PLANT_FLOWER] = 0.0;
+        chance[PLANT_DRY] = 0.006 * smoothstep(0.6, 0.8, GrassPatchNoise(xz * 0.21 + 23.0));
+    }
+    float pick = GrassHash(cell + 83.9);
+    size = 0.0;
+    [unroll] for (int kind = 0; kind < 5; ++kind) {
+        const float here = min(chance[kind] * share, 0.18);
+        if (pick < here) {
+            size = saturate((here - pick) / (0.2 * here));
+            return kind;
+        }
+        pick -= here;
+    }
+    return -1;
 }
 
 [numthreads(8, 8, 1)]
@@ -335,78 +504,172 @@ void GrassCullCS(uint3 id : SV_DispatchThreadID)
     const float3 seen = GrassWorldAt(at, depth);
     // The drawn ground (its mesh is coarser than the field far off) must be where the foot is: something nearer is
     // a unit, a building or a prop standing there, and the grass stays out from under it.
-    const float tolerance = 0.12 + distance * 0.004;
-    if (abs(length(seen - Eye.xyz) - distance) > tolerance || any(pixel != at)) {
+    // Seen along the ground one pixel covers a long stretch of it, by up to which the depth moves with the
+    // anti-aliasing's offset; near its limit a plant shrinks, so none comes and goes.
+    const float along = min(distance / max(Eye.w, 1.0) * distance / max(Eye.y - foot.y, 0.1), 1.0);
+    const float tolerance = 0.12 + distance * 0.004 + along;
+    const float open = saturate((tolerance - abs(length(seen - Eye.xyz) - distance)) / (tolerance * 0.4));
+    if (any(pixel != at)) {
         return;
     }
-    foot.y = seen.y; // on the drawn surface
-
-    const float3 colour = SceneColour.Load(int3(at, 0)).rgb;
-    // none on a decal, fewer within a few pixels of one, so a marker keeps a clean edge from every side
-    float decal = 0.0;
+    // on the drawn surface: its height at the pixel, carried along the slope to the foot, as the pixel lies up to half a
+    // pixel off it, elsewhere every frame with the anti-aliasing's offset
+    GrassMemory here;
+    here.lift = seen.y - GrassFieldHeightAt(seen.xz);
+    here.open = open;
+    // The lit ground round the foot, not one pixel of it, and none on a decal, fewer within a few pixels of one, so a
+    // marker keeps a clean edge from every side.
+    here.colour = SceneColour.Load(int3(at, 0)).rgb;
+    static const int2 kRound[8] = {int2(-4, -4), int2(0, -5), int2(4, -4), int2(-5, 0), int2(5, 0), int2(-4, 4), int2(0, 5), int2(4, 4)};
+    [unroll] for (int tap = 0; tap < 8; ++tap) {
+        here.colour += SceneColour.Load(int3(clamp(at + kRound[tap], low, high), 0)).rgb;
+    }
+    here.colour /= 9.0;
+    here.decal = 0.0;
     if (Rings.z > 0.5) {
-        decal = GrassDecalAt(at);
+        here.decal = GrassDecalAt(at);
         [unroll] for (int k = 0; k < 4; ++k) {
             const int2 step = int2(k == 0 ? 4 : (k == 1 ? -4 : 0), k == 2 ? 4 : (k == 3 ? -4 : 0));
-            decal = max(decal, GrassDecalAt(at + step) * 0.6);
+            here.decal = max(here.decal, GrassDecalAt(at + step) * 0.6);
         }
     }
-    if (decal > 0.9) {
+    // All of that comes from this frame's picture, which the anti-aliasing shifts by part of a pixel every frame. What
+    // grows here, and how large, is told by what the cell remembers of the last frames, so it stands still.
+    if (!GrassRemember(cell, here)) {
         return;
     }
-    float rock = 0.0;
-    const float grassy = (Strata.x > 0.5 ? GrassMaterial(xz, colour, rock) : GrassLikeness(colour)) * (1.0 - decal);
+    foot.y = h + here.lift;
+    const float decal = here.decal;
+    // what grows where is told by the ground's colour without the clouds' shadows, or it would change as they pass
+    const float3 lit = here.colour;
+    const float3 colour = lit / ((1.0 - min(GrassSunAt(at).x, 0.9)) * max(Hour.rgb, 0.02));
+    if (decal > 0.85) {
+        return;
+    }
+    float stony = 0.0;
+    float sand = 0.0;
+    float snowLayer = 0.0;
+    const float grassy = (Strata.x > 0.5 ? GrassMaterial(xz, colour, stony, sand, snowLayer) : GrassLikeness(colour)) * (1.0 - decal);
     // The meadow grows in clumps a few units across with thin grass and gaps between, turned off the map's grid.
     const float2 turned = float2(dot(xz, float2(0.8, 0.6)), dot(xz, float2(-0.6, 0.8)));
     const float meadow = GrassPatchNoise(turned / 2.6) * 0.7 + GrassPatchNoise(turned / 0.9 + 13.0) * 0.3;
     const float clump = saturate((meadow - 0.3) / 0.35);
     // Fewer (and, in GrassVS, wider) tufts as they shrink on screen: far meadow reads as soft clumps, not specks.
     const float lod = smoothstep(4.0, 14.0, pixels);
-    // A cell the grass leaves empty may hold a stone on bare ground or, on snow, a snow-capped stone or a few ice
-    // shards: far sparser than tufts, in clusters of their own (GrassVS draws them by kind).
+    // A cell may hold a stone on bare ground, or on the map's own snow and ice a stone or a block of ice: far sparser
+    // than tufts, in clusters of their own (a list of their own, GroundStonesShader.h), a few in a hundred cells, else
+    // sand and dry soil read as a scree. Where one lies, its kind, size and shape come from the map's layers alone, never
+    // from the ground's colour: falling snow whitens a stone and leaves it where it is. Whatever lies just inside its
+    // chance is small, down to nothing, so nothing blinks as the camera moves.
     float kind = 0.0;
-    if (pick >= Tuft.y * grassy * fadeIn * fadeOut * lerp(0.12, 1.0, clump) * lerp(0.4, 1.0, lod)) {
-        if (Sun.w < 0.5) {
+    float cover = 0.0; // how much of a stone the snow covers
+    float size;
+    int plant = -1;
+    const float share = (Grid.w / Rings.x) * (Grid.w / Rings.x);
+    const bool plants = Sun.w > 1.5 && pixels > 3.0;
+    const float stoneChance = (0.045 * stony + 0.018 * snowLayer) * saturate((GrassPatchNoise(turned / 3.3 + 41.0) - 0.4) / 0.3) *
+        (1.0 - decal) * fadeIn * fadeOut * lerp(0.4, 1.0, lod) * step(0.5, fmod(Sun.w, 2.0));
+    const float pickStone = GrassHash(cell + 29.7);
+    // what grows beside a stone's place is small near its chance: no cell changes from one to the other
+    const float beside = saturate((pickStone - stoneChance) / 0.004);
+    const float grassChance = Tuft.y * grassy * fadeIn * fadeOut * lerp(0.12, 1.0, clump) * lerp(0.4, 1.0, lod);
+    if (pickStone < stoneChance) {
+        // gravel, never as wide as the smallest boulder a map has to reclaim (0.25), so none is taken for one
+        cover = max(GrassSnowLikeness(colour), snowLayer) * (1.0 - decal);
+        const float larger = GrassHash(cell + 63.1);
+        const bool ice = GrassHash(cell + 51.3) < 0.25 * saturate(snowLayer * 1.5 - 0.5);
+        kind = ice ? 2.0 : 1.0;
+        size = ice ? 0.05 + 0.045 * larger * larger
+                   : lerp(0.025, 0.04, snowLayer) + 0.03 * larger * larger + 0.02 * pow(larger, 16.0);
+        size *= saturate((stoneChance - pickStone) / (0.2 * max(stoneChance, 1.0e-5))) / max(Tuft.x, 0.01);
+        // one under the smallest drawn size on screen (the tuft's own test used a full tuft's height) is left out
+        if (pixels * size < Wind.w * 0.5) {
             return;
         }
-        const float snowy = GrassSnowLikeness(colour) * (1.0 - decal);
-        // bare ground by its colour, or a rock layer that doesn't look green (a rough grass texture can read as
-        // rock), where the stones lie twice as thick
-        rock *= 1.0 - GrassLikeness(colour);
-        const float plain = (1.0 - grassy) * GrassStoneLikeness(colour);
-        const float bare = max(plain, rock) * (1.0 - snowy) * (1.0 - decal);
-        const float stones = saturate((GrassPatchNoise(turned / 3.3 + 41.0) - 0.4) / 0.3);
-        // a few in a hundred empty cells (a tenth of a unit each), else sand, dry soil and snowed-over meadows read
-        // as a scree; on snow, a third of them ice shards
-        const float keep = stones * fadeIn * fadeOut * lerp(0.4, 1.0, lod);
-        const float pickStone = GrassHash(cell + 29.7);
-        if (pickStone < 0.04 * (1.0 + rock) * keep * bare) {
-            kind = 1.0;
-        } else if (pickStone < 0.05 * keep * snowy) {
-            kind = GrassHash(cell + 51.3) < 0.35 ? 3.0 : 2.0;
-        } else {
+    } else if (pick < grassChance) {
+        // tallest in the middle of a clump, short in the thin grass between, lower where the ground is less grassy
+        size = lerp(0.55, 1.0, seed) * lerp(0.45, 1.0, clump) * lerp(0.6, 1.0, grassy) *
+            saturate((grassChance - pick) / (0.1 * Tuft.y)) * beside;
+        float plantSize = 0.0;
+        plant = plants ? GrassPlantAt(cell, xz, share, true, plantSize) : -1;
+        if (plant >= 0) {
+            // small beside a tank: ferns and spiky clumps reach over the grass, weeds and flowers stand in it; each at its
+            // own age
+            static const float kSizes[5] = {0.5, 0.75, 0.75, 0.75, 0.5};
+            size = kSizes[plant] * lerp(0.6, 1.3, seed * seed) *
+                plantSize * saturate((grassChance - pick) / (0.1 * Tuft.y)) * smoothstep(3.0, 7.0, pixels) * beside;
+        }
+    } else {
+        // straw on sand and dry earth: warm ground, yellower than red desert or grey dust, none under snow
+        const float white = max(GrassSnowLikeness(colour), snowLayer);
+        const float warm = saturate((colour.r - colour.b) / (max(colour.r, 0.02) * 0.3) - 0.5) *
+            saturate((colour.g - colour.r * 0.66) / (max(colour.r, 0.02) * 0.1)) * step(colour.g, colour.r);
+        const float straw = smoothstep(0.3, 0.7, warm * (1.0 - white) * (1.0 - decal));
+        float plantSize = 0.0;
+        if (plants && straw > 0.0 && steep < 0.4) {
+            plant = GrassPlantAt(cell, xz, share, false, plantSize);
+        }
+        if (plant < 0) {
             return;
         }
-    }
-    // pebbles on bare ground the smallest, snowed stones a little larger, ice shards the tallest; a stone under the
-    // smallest drawn size on screen (the tuft's own test used a full tuft's height) is left out, not a flickering speck
-    const float stoneSize = (kind > 2.5 ? 1.2 : (kind > 1.5 ? 0.55 : 0.4)) * lerp(0.35, 1.1, seed * seed);
-    if (kind > 0.5 && pixels * stoneSize < Wind.w) {
-        return;
+        // small where a little more grass would take the cell
+        const float apart = saturate((pick - grassChance) / (0.1 * Tuft.y));
+        size = 0.7 * lerp(0.6, 1.3, seed * seed) * plantSize * straw * apart * beside * smoothstep(3.0, 7.0, pixels) * fadeIn * fadeOut;
+        if (pixels * size < Wind.w * 0.5) {
+            return;
+        }
     }
 
     uint slot;
-    GrassArgs.InterlockedAdd(4, 1u, slot);
-    if (slot >= (uint)Field.w) {
-        return;
+    if (plant >= 0) {
+        if (size < 0.05) {
+            return;
+        }
+        const bool stalks = plant >= PLANT_SPIKY;
+        uint shadows;
+        if (stalks) {
+            GrassArgs.InterlockedAdd(116, 1u, slot);
+            GrassArgs.InterlockedAdd(132, 1u, shadows);
+        } else {
+            GrassArgs.InterlockedAdd(84, 1u, slot);
+            GrassArgs.InterlockedAdd(100, 1u, shadows);
+        }
+        if (slot >= PLANT_CAPACITY) {
+            return;
+        }
+        slot += (uint)Field.w + STONE_FAR_CAPACITY + STONE_NEAR_CAPACITY + (stalks ? PLANT_CAPACITY : 0);
+        kind = (float)plant;
+        cover = 0.0;
+    } else if (kind > 0.5) {
+        const bool near = pixels * size > 12.0;
+        uint shadows;
+        if (near) {
+            GrassArgs.InterlockedAdd(52, 1u, slot);
+            GrassArgs.InterlockedAdd(68, 1u, shadows);
+        } else {
+            GrassArgs.InterlockedAdd(20, 1u, slot);
+            GrassArgs.InterlockedAdd(36, 1u, shadows);
+        }
+        if (slot >= (near ? STONE_NEAR_CAPACITY : STONE_FAR_CAPACITY)) {
+            return;
+        }
+        slot += (uint)Field.w + (near ? STONE_FAR_CAPACITY : 0);
+    } else {
+        GrassArgs.InterlockedAdd(4, 1u, slot);
+        if (slot >= (uint)Field.w) {
+            return;
+        }
     }
     GrassTuft tuft;
     tuft.foot = foot;
-    // tallest in the middle of a clump, short in the thin grass between, lower where the ground is less grassy
-    tuft.height = kind > 0.5 ? Tuft.x * grow * stoneSize
-                             : Tuft.x * grow * lerp(0.55, 1.0, seed) * lerp(0.45, 1.0, clump) * lerp(0.6, 1.0, grassy);
-    tuft.colour = colour;
-    tuft.seed = seed + Look.w + kind * 16.0; // the ring's number in the whole part, the kind sixteen rings apart
+    tuft.height = Tuft.x * grow * size * smoothstep(0.0, 0.5, here.open);
+    tuft.colour = lit;
+    // the whole part: the ring's number, the kind sixteen rings apart, then a stone's snow in sixteen steps and whether it
+    // is sandstone; a stone's seed in few enough bits that it stays the same under any of them
+    tuft.seed = seed + Look.w + kind * 16.0;
+    if (plant < 0 && kind > 0.5) {
+        tuft.seed = floor(seed * 4096.0) / 4096.0 + Look.w + kind * 16.0 + round(cover * 15.0) * 64.0 + (sand > 0.5 ? 1024.0 : 0.0);
+    }
     GrassOut[slot] = tuft;
 }
 
@@ -414,93 +677,21 @@ struct GrassVertex
 {
     float4 position : SV_Position;
     float3 colour : COLOR0;
+    float3 leaf : TEXCOORD0; // across the blade (-1..1), along it (0 root, 1 tip), the blade's own seed
 };
-
-// A stone or a cluster of ice shards from the tuft's vertices: each of the six blades is one wedge round the middle
-// (its two sides the wedge's two corners), its four height steps the ground ring, a wider ring low down, a narrower
-// one higher and the top. A stone is a lumpy boulder, shaded on its facets by the map's sun from the ground's own lit
-// colour; a snow-capped one is dark rock under a ragged white cap. Ice shards are three thin tilted spikes (every
-// other wedge), pale blue and brighter toward the tip.
-float4 GrassStonePosition(GrassTuft tuft, float kind, uint blade, uint step, float side, out float3 colour)
-{
-    const float seed = tuft.seed;
-    const bool ice = kind > 2.5;
-    const float corner = (float)blade + (side > 0.0 ? 1.0 : 0.0);
-    float angle = corner / GRASS_BLADES * 6.2831853 + seed * 6.2831853;
-    const float height = tuft.height;
-    float3 local;
-    float3 normal;
-    if (ice) {
-        // shard k uses wedges 2k and 2k + 1; its foot a small triangle, its tip leaning out
-        const float shard = floor((float)blade * 0.5);
-        const float shardSeed = frac(seed * 9.31 + shard * 0.37);
-        const float2 out2 = float2(cos(shard * 2.09 + seed * 6.28), sin(shard * 2.09 + seed * 6.28));
-        const float tall = height * lerp(0.6, 1.4, shardSeed);
-        const float t = (float)step / 3.0;
-        const float width = height * 0.18 * (1.0 - t);
-        float2 around;
-        sincos(angle * 1.7 + shard, around.y, around.x);
-        const float2 base = out2 * height * 0.25 * shardSeed;
-        local = float3(base.x + around.x * width + out2.x * tall * 0.35 * t, tall * t,
-                       base.y + around.y * width + out2.y * tall * 0.35 * t);
-        normal = normalize(float3(around.x, 0.4, around.y));
-    } else {
-        // radius per ring: ground, the wide shoulder, the narrower top ring; a lump per corner from its own hash
-        static const float kRadius[4] = {0.8, 0.9, 0.55, 0.12};
-        static const float kRise[4] = {0.0, 0.5, 0.88, 1.0};
-        const float lump = lerp(0.75, 1.2, GrassHash(float2(corner, seed * 31.0 + (float)step)));
-        const float r = height * 0.75 * kRadius[min(step, 3u)] * lump;
-        const float squash = lerp(0.7, 1.15, frac(seed * 5.7));
-        float2 dir;
-        sincos(angle, dir.y, dir.x);
-        local = float3(dir.x * r, height * squash * kRise[min(step, 3u)], dir.y * r);
-        // One normal per wedge (from its middle), so the stone shows flat facets and not a smooth dome: steep near
-        // the ground, flat on top.
-        float2 middle;
-        sincos(((float)blade + 0.5) / GRASS_BLADES * 6.2831853 + seed * 6.2831853, middle.y, middle.x);
-        const float up = lerp(0.3, 1.0, (float)step / 3.0);
-        normal = normalize(float3(middle.x * (1.0 - up), up, middle.y * (1.0 - up)));
-    }
-    const float3 world = tuft.foot + local;
-    // Lit from the ground's colour (already lit by the sun and in any shadow there): brighter on facets that face the
-    // sun, darker on those turned away and at the foot.
-    const float facingSun = dot(normal, normalize(Sun.xyz));
-    const float shade = lerp(0.45, 1.25, saturate(facingSun * 0.6 + 0.4)) * lerp(0.7, 1.0, saturate((float)step));
-    const float grey = dot(tuft.colour, float3(0.3, 0.59, 0.11));
-    if (ice) {
-        colour = lerp(float3(0.62, 0.78, 0.92), float3(0.92, 0.97, 1.0), (float)step / 3.0) * grey * 1.1 * shade;
-    } else {
-        // pebble: a little greyer and darker than the earth it lies on, so it sits in it; with snow, a capped rock
-        float3 stone = lerp(grey.xxx, tuft.colour, 0.7) * 0.75 * shade;
-        if (kind > 1.5) {
-            // Dark rock out of the snow (snow is about three times as bright as grey rock), white only on the top
-            // ring and, on some wedges, partway down: a cap with a ragged edge.
-            const float rock = lerp(0.24, 0.34, frac(seed * 3.1));
-            const float reach = GrassHash(float2((float)blade, seed * 17.0)) < 0.4 ? 1.0 : 2.0;
-            const float cap = (float)step >= reach ? 1.0 : 0.0;
-            stone = lerp(tuft.colour * rock * shade * float3(0.95, 0.97, 1.0),
-                         tuft.colour * lerp(0.85, 1.05, saturate(facingSun + 0.5)), cap);
-        }
-        colour = stone;
-    }
-    colour = Look.x > 0.5 ? float3(0.0, 1.0, 1.0) : colour;
-    return mul(float4(world, 1.0), ViewProjection);
-}
 
 GrassVertex GrassVS(uint vertex : SV_VertexID, uint instance : SV_InstanceID)
 {
     GrassVertex result;
     result.position = float4(0.0, 0.0, -2.0, 1.0);
     result.colour = 0.0;
+    result.leaf = float3(0.0, -1.0, 0.0);
     if (instance >= (uint)Field.w) {
         return result; // past the list's capacity: the count can run over it, the tufts can't
     }
     GrassTuft tuft = GrassTufts[instance];
-    // the ring's number and the kind (GrassCullCS): 0 a grass tuft, 1 a stone, 2 a snow-capped stone, 3 ice shards
-    const float whole = floor(tuft.seed);
-    const float kind = floor(whole / 16.0);
     // a tuft spreads over its cell: wider in the rings further out, where the cells are larger
-    const float spread = Rings.x * exp2(whole - kind * 16.0);
+    const float spread = Rings.x * exp2(floor(tuft.seed));
     tuft.seed = frac(tuft.seed);
     const uint blade = vertex / GRASS_BLADE_VERTS;
     const uint corner = vertex % GRASS_BLADE_VERTS;
@@ -510,11 +701,6 @@ GrassVertex GrassVS(uint vertex : SV_VertexID, uint instance : SV_InstanceID)
     static const float kSide[GRASS_BLADE_VERTS] = {-1, 1, -1, -1, 1, 1, -1, 1, -1, -1, 1, 1, -1, 1, 0};
     const uint step = kStep[corner];
     const float along = (float)step / 3.0;
-
-    if (kind > 0.5) {
-        result.position = GrassStonePosition(tuft, kind, blade, step, kSide[corner], result.colour);
-        return result;
-    }
 
     const float bladeSeed = frac(tuft.seed * 7.13 + (float)blade * 0.618);
     const float turn = (tuft.seed + (float)blade / GRASS_BLADES) * 6.2831853 + bladeSeed * 1.3;
@@ -526,7 +712,8 @@ GrassVertex GrassVS(uint vertex : SV_VertexID, uint instance : SV_InstanceID)
     const float2 xz = tuft.foot.xz;
     const float dry = smoothstep(0.35, 0.8, GrassPatchNoise(xz * 0.25));
     const float kindPick = frac(tuft.seed * 41.3);
-    const bool weed = kindPick < 0.04 + 0.4 * smoothstep(0.58, 0.72, GrassPatchNoise(xz * 0.7 + 113.0));
+    // (no weeds of blades where real plants are drawn)
+    const bool weed = Sun.w < 1.5 && kindPick < 0.04 + 0.4 * smoothstep(0.58, 0.72, GrassPatchNoise(xz * 0.7 + 113.0));
     const bool stalk = !weed && kindPick > 0.94 - 0.3 * dry;
     const float height = tuft.height * lerp(0.65, 1.0, bladeSeed) * (weed ? 0.55 : (stalk ? 1.35 : 1.0));
     // the blades spread from a root as wide as a third of the tuft's height (or its cell) and lean out, curving more
@@ -536,10 +723,11 @@ GrassVertex GrassVS(uint vertex : SV_VertexID, uint instance : SV_InstanceID)
     const float lean = lerp(0.3, 0.8, frac(bladeSeed * 3.7)) * height * (weed ? 1.6 : (stalk ? 0.3 : 1.0));
     float2 offset = root + facing * lean * along * along;
 
-    // Wind: a slow gust over the ground plus the blade's own flutter; more toward the tip.
-    const float gust = sin(Tuft.w * 1.3 + dot(xz, Wind.xy) * 0.9) * 0.5 + 0.5;
-    const float flutter = sin(Tuft.w * 4.1 + bladeSeed * 6.28 + xz.x * 2.1);
-    offset += Wind.xy * (gust * 0.8 + flutter * 0.2) * Wind.z * height * along * along;
+    // Wind: a slow, broad gust over the ground plus a gentle stir of the blade's own; more toward the tip. Kept slow:
+    // a fast flutter turns thin blades edge-on and back each few frames, which reads as blinking.
+    const float gust = sin(Tuft.w * 0.6 + dot(xz, Wind.xy) * 0.35) * 0.5 + 0.5;
+    const float flutter = sin(Tuft.w * 1.7 + bladeSeed * 6.28 + xz.x * 1.3);
+    offset += Wind.xy * (gust * 0.85 + flutter * 0.15) * Wind.z * height * along * along;
     const float rise = height * along * (1.0 - 0.2 * along * along);
 
     // A blade a fifth as wide as it is tall at the root, and never under about a pixel, tapering to the tip; up to
@@ -594,12 +782,30 @@ GrassVertex GrassVS(uint vertex : SV_VertexID, uint instance : SV_InstanceID)
         colour = light * (flowerSeed < 0.15 ? float3(0.95, 0.95, 0.9) : float3(1.0, 0.85, 0.25));
     }
     result.colour = Look.x > 0.5 ? float3(1.0, 0.0, 1.0) : colour;
+    result.leaf = float3(kSide[corner], along, Look.x > 0.5 ? -1.0 : bladeSeed);
     return result;
 }
 
+// A blade's leaf: a lighter midrib, faint parallel veins, darker rolled edges and a drier tip. Each detail fades out
+// where it would be finer than about a pixel (fwidth), so a far blade keeps its plain colour instead of shimmering.
 float4 GrassPS(GrassVertex input) : SV_Target
 {
-    return float4(input.colour, 1.0);
+    float3 colour = input.colour;
+    if (input.leaf.y >= 0.0 && input.leaf.z >= 0.0) {
+        const float across = abs(input.leaf.x);
+        const float pixel = max(fwidth(input.leaf.x), 1.0e-4);
+        // folded along the midrib, one half turned to the light: still reads on a blade three pixels wide
+        const float fold = clamp(input.leaf.x / max(pixel, 0.12), -1.0, 1.0) * saturate(1.7 - pixel);
+        const float rib = (1.0 - smoothstep(0.05, 0.05 + pixel * 1.5, across)) * saturate(1.6 - pixel * 1.6);
+        const float veins = (0.5 + 0.5 * cos(across * 18.85)) * saturate(1.0 - pixel * 7.0);
+        const float edge = smoothstep(0.6, 1.0, across) * saturate(1.4 - pixel * 2.0);
+        const float lengthPixel = max(fwidth(input.leaf.y), 1.0e-4);
+        const float streak = sin(input.leaf.y * 23.0 + input.leaf.z * 40.0) * saturate(1.0 - lengthPixel * 12.0);
+        colour *= 1.0 + 0.24 * fold + 0.35 * rib - 0.14 * veins - 0.2 * edge + 0.06 * streak;
+        const float dryTip = smoothstep(0.82, 1.0, input.leaf.y) * (0.25 + 0.35 * frac(input.leaf.z * 7.7));
+        colour = lerp(colour, colour * float3(1.08, 0.92, 0.62), dryTip);
+    }
+    return float4(colour, 1.0);
 }
 
 // The meadow's tint at xz as GrassVS tints a full-size tuft, held at 1 at most (the carpet only multiplies): drier
@@ -612,14 +818,83 @@ float3 GrassCarpetPatch(float2 xz)
     return min(patch / 1.05, 1.0);
 }
 
-uint GrassPackFactor(float3 f)
+uint GrassPackFactor(float3 f, float amount)
 {
-    const uint3 q = (uint3)round(saturate(f) * 255.0);
-    return q.r | (q.g << 8) | (q.b << 16) | (255u << 24);
+    const uint4 q = (uint4)round(saturate(float4(f, amount)) * 255.0);
+    return q.r | (q.g << 8) | (q.b << 16) | (q.a << 24);
 }
 
-// Half resolution: one factor per 2x2 block of pixels, from the block's middle (the patches and the clumps are
-// broad; the grain under a few pixels fades out anyway), read back per block by GrassCarpetPS.
+#define TUFT_PIXELS 7.0
+// the carpet begins and is full at these shares of the tufts' reach (GrassCover.cpp's kCarpetFrom is the first)
+#define CARPET_FROM 0.2
+#define CARPET_FULL 0.3
+
+// Four numbers of a cell's own, each 0..1
+float4 GrassHash4(float2 p)
+{
+    float4 q = frac(p.xyxy * float4(0.1031, 0.1030, 0.0973, 0.1099));
+    q += dot(q, q.wzxy + 33.33);
+    return frac((q.xxyz + q.yzzw) * q.zywx);
+}
+
+// One blade seen from above: how light it is `from` its middle, lying along `way` and `reach` long each side, its
+// width between the squared distances `thin` and `thick`.
+float GrassBlade(float2 from, float2 way, float reach, float thin, float thick, float lightness)
+{
+    const float2 off = from - way * clamp(dot(from, way), -reach, reach);
+    return (1.0 - smoothstep(thin, thick, dot(off, off))) * (0.5 + 0.5 * lightness);
+}
+
+// One layer of blades at p (in cells, a pixel being `pixel` cells wide): x is the lightness of the blade over p (0
+// between blades), y how yellow it is. A cell holds two short blades, each with its own place, direction, length
+// and colour, and both keep inside it, so only p's own cell is looked at.
+float2 GrassBladeCells(float2 p, float pixel)
+{
+    const float2 cell = floor(p);
+    const float2 middle = p - cell - 0.5;
+    // a blade is about a pixel wide whatever the height (squared distances)
+    const float thin = 0.12 * pixel * pixel;
+    const float thick = pixel * pixel;
+    const float4 own = GrassHash4(cell);
+    const float4 more = frac(own.wzyx * 7.31 + 0.37);
+    const float first = GrassBlade(middle - 0.36 * (own.xy - 0.5), normalize(own.zw - 0.5 + 1e-4),
+                                   0.14 + 0.14 * more.x, thin, thick, more.y);
+    const float second = GrassBlade(middle - 0.36 * (more.zw - 0.5), normalize(float2(more.y, own.x) - 0.5 + 1e-4),
+                                    0.14 + 0.14 * own.z, thin, thick, more.x);
+    return first > second ? float2(first, own.w) : float2(second, more.z);
+}
+
+// The meadow seen from above at xz, where a pixel covers `pixelSize` world units: a dense field of short light
+// blades in every direction over darker gaps, in two layers of cells that never line up. A blade is never under a
+// few pixels long (TUFT_PIXELS a cell), so the meadow keeps its texture from any height; the tint averages about 1.
+float3 GrassBladeField(float2 xz, float pixelSize)
+{
+    const float level = log2(max(TUFT_PIXELS * pixelSize / 0.12, 1.0));
+    const float whole = floor(level);
+    // one size of blades most of the way; the next takes over in the middle of the step
+    const float part = smoothstep(0.3, 0.7, level - whole);
+    // turned off the map's grid, so no rows show
+    const float2 turned = float2(dot(xz, float2(0.82, -0.57)), dot(xz, float2(0.57, 0.82)));
+    const float2 other = float2(dot(xz, float2(0.39, 0.92)), dot(xz, float2(-0.92, 0.39)));
+    float2 blades = 0.0;
+    for (int n = 0; n < 2; ++n) {
+        const float weight = n == 0 ? 1.0 - part : part;
+        if (weight > 0.0) {
+            const float cellSize = 0.12 * exp2(whole + n);
+            const float2 one = GrassBladeCells(turned / cellSize + 11.0 * (whole + n), pixelSize / cellSize);
+            const float2 two =
+                GrassBladeCells(other / (cellSize * 1.31) + 23.0 * (whole + n), pixelSize / (cellSize * 1.31));
+            blades += (one.x > two.x ? one : two) * weight;
+        }
+    }
+    const float3 blade = lerp(float3(1.12, 1.34, 0.92), float3(1.5, 1.42, 0.9), blades.y);
+    const float3 lit = lerp(float3(0.84, 0.88, 0.84), blade, blades.x);
+    // from the highest views a pixel holds whole tufts: there the meadow is plain again
+    return lerp(1.0, lit, saturate(2.0 - pixelSize / 0.6));
+}
+
+// Half resolution: a tint and its amount per 2x2 block of pixels, from the block's middle (the patches and the
+// clumps are broad), and the depth there; GrassCarpetPS adds the blades per pixel.
 uint2 GrassCarpetSize()
 {
     return (uint2(ViewRect.zw) + 1) / 2;
@@ -632,10 +907,11 @@ void GrassCarpetCS(uint3 id : SV_DispatchThreadID)
     if (id.x >= size.x || id.y >= size.y) {
         return;
     }
-    const uint index = id.y * size.x + id.x;
-    CarpetOut[index] = GrassPackFactor(float3(1.0, 1.0, 1.0));
+    const uint index = (id.y * size.x + id.x) * 2;
+    CarpetOut[index] = GrassPackFactor(float3(1.0, 1.0, 1.0), 0.0);
     const int2 pixel = int2(ViewRect.xy) + int2(min(id.xy * 2 + 1, uint2(ViewRect.zw) - 1));
     const float depth = SceneDepth.Load(int3(pixel, 0));
+    CarpetOut[index + 1] = asuint(depth);
     if (depth >= 1.0) {
         return; // the sky
     }
@@ -644,8 +920,14 @@ void GrassCarpetCS(uint3 id : SV_DispatchThreadID)
     if (xz.x < 1.0 || xz.y < 1.0 || xz.x > (Field.x - 2.0) * Rings.w || xz.y > (Field.y - 2.0) * Rings.w) {
         return;
     }
-    const float h = GrassFieldHeightAt(xz);
+    // Where the tufts are tall enough to read they are the grass, and the carpet leaves the ground to them: it
+    // comes in over the far part of their reach (Tuft.z, where a tuft is down to its smallest size).
     const float distance = length(seen - Eye.xyz);
+    const float past = smoothstep(CARPET_FROM, CARPET_FULL, distance / max(Tuft.z, 1.0));
+    if (past <= 0.0) {
+        return;
+    }
+    const float h = GrassFieldHeightAt(xz);
     // the ground itself above the water, not a unit, building or tuft standing on it (the drawn mesh is coarser than
     // the field far off)
     if (h <= Field.z + 0.02 || abs(seen.y - h) > 0.25 + distance * 0.004) {
@@ -658,15 +940,14 @@ void GrassCarpetCS(uint3 id : SV_DispatchThreadID)
         return;
     }
     const float decal = Rings.z > 0.5 ? GrassDecalAt(pixel) : 0.0;
-    const float3 colour = SceneColour.Load(int3(pixel, 0)).rgb;
+    const float3 colour =
+        SceneColour.Load(int3(pixel, 0)).rgb / ((1.0 - min(GrassSunAt(pixel).x, 0.9)) * max(Hour.rgb, 0.02));
     const float grassy = (Strata.x > 0.5 ? GrassMaterial(xz, colour) : GrassLikeness(colour)) * steep * (1.0 - decal);
     if (grassy <= 0.01) {
         return;
     }
-    // where the tufts are big enough to read (GrassVS's contrast) the carpet gives way to them, down to a third
     const float pixelSize = distance / max(Eye.w, 1.0);
-    const float tuftPixels = Tuft.x / max(pixelSize, 1e-5);
-    const float amount = grassy * Look.y * lerp(1.0, 0.35, smoothstep(4.0, 12.0, tuftPixels));
+    const float amount = grassy * Look.y * past;
     // clumps of the cull's meadow (2.6 and 0.9 units, turned off the map's grid): each fades out where it falls under
     // about six pixels (three samples of this half-resolution grid)
     const float2 turned = float2(dot(xz, float2(0.8, 0.6)), dot(xz, float2(-0.6, 0.8)));
@@ -676,11 +957,11 @@ void GrassCarpetCS(uint3 id : SV_DispatchThreadID)
     if (w1 > 0.0) {
         grain += (GrassPatchNoise(turned / 0.9 + 13.0) - 0.5) * 0.5 * w1;
     }
-    float3 tint = GrassCarpetPatch(xz) * (0.92 + 0.16 * grain);
+    float3 tint = GrassCarpetPatch(xz) * (0.9 + 0.22 * grain);
     if (Look.x > 0.5) {
         tint = float3(1.0, 0.0, 1.0); // ren_GrassDebug: where the carpet lies
     }
-    CarpetOut[index] = GrassPackFactor(lerp(float3(1.0, 1.0, 1.0), min(tint, 1.0), saturate(amount)));
+    CarpetOut[index] = GrassPackFactor(min(tint, 1.0), amount);
 }
 
 float4 GrassCarpetVS(uint vertex : SV_VertexID) : SV_Position
@@ -689,10 +970,9 @@ float4 GrassCarpetVS(uint vertex : SV_VertexID) : SV_Position
     return float4(corner * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0);
 }
 
-float3 GrassCarpetFactor(int2 cell, uint2 size)
+uint GrassCarpetBlock(int2 cell, uint2 size)
 {
-    const uint packed = Carpet[(uint)clamp(cell.y, 0, (int)size.y - 1) * size.x + (uint)clamp(cell.x, 0, (int)size.x - 1)];
-    return float3(packed & 255u, (packed >> 8) & 255u, (packed >> 16) & 255u) / 255.0;
+    return ((uint)clamp(cell.y, 0, (int)size.y - 1) * size.x + (uint)clamp(cell.x, 0, (int)size.x - 1)) * 2;
 }
 
 float4 GrassCarpetPS(float4 position : SV_Position) : SV_Target
@@ -701,13 +981,37 @@ float4 GrassCarpetPS(float4 position : SV_Position) : SV_Target
     if (any(local < 0.0) || any(local >= ViewRect.zw)) {
         discard;
     }
-    // the half-resolution factor of this pixel's block (the factors are smooth: one read, no blend between blocks)
+    // The four blocks round the pixel (a block's values are those of its middle). Only where all four are meadow:
+    // the edge of a unit or a tree keeps a thin gap of plain ground instead of a speckled rim.
     const uint2 size = GrassCarpetSize();
-    const float3 factor = GrassCarpetFactor(int2(local * 0.5), size);
-    if (all(factor >= 0.999)) {
+    const float2 at = (local - 1.5) * 0.5;
+    const int2 first = int2(floor(at));
+    const float2 part = at - first;
+    const int2 nearest = first + int2(part.x < 0.5 ? 0 : 1, part.y < 0.5 ? 0 : 1);
+    const uint own = Carpet[GrassCarpetBlock(nearest, size)];
+    // nothing of the carpet here (the common case near the eye, where the tufts stand): one read and out
+    if ((own >> 24) == 0u) {
         discard;
     }
-    return float4(factor, 1.0);
+    const uint4 block = uint4(GrassCarpetBlock(first, size), GrassCarpetBlock(first + int2(1, 0), size),
+                              GrassCarpetBlock(first + int2(0, 1), size), GrassCarpetBlock(first + int2(1, 1), size));
+    const uint4 amounts = uint4(Carpet[block.x], Carpet[block.y], Carpet[block.z], Carpet[block.w]) >> 24;
+    const float amount = min(min(amounts.x, amounts.y), min(amounts.z, amounts.w)) / 255.0;
+    if (amount <= 0.004) {
+        discard;
+    }
+    // the ground is a plane between the blocks, and depth runs straight over a plane on screen
+    const float depth =
+        lerp(lerp(asfloat(Carpet[block.x + 1]), asfloat(Carpet[block.y + 1]), part.x),
+             lerp(asfloat(Carpet[block.z + 1]), asfloat(Carpet[block.w + 1]), part.x), part.y);
+    const float2 screen = local / ViewRect.zw;
+    const float4 world = mul(float4(screen.x * 2.0 - 1.0, 1.0 - screen.y * 2.0, depth, 1.0), InverseViewProjection);
+    const float3 fromEye = world.xyz / world.w;
+    const float3 tint = float3(own & 255u, (own >> 8) & 255u, (own >> 16) & 255u) / 255.0;
+    const float3 blades = GrassBladeField(fromEye.xz + Eye.xz, length(fromEye) / max(Eye.w, 1.0));
+    // half of the factor (GpuBlend::MultiplyDouble): a blade in the sun is lighter than the ground under it, and the
+    // patches (1 at most) are lifted and evened out so that the meadow is as bright with the carpet as without
+    return float4(0.5 * lerp(1.0, (0.27 + 0.95 * tint) * blades, amount), 1.0);
 }
 )hlsl";
 } // namespace moho

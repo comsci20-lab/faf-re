@@ -1,7 +1,7 @@
 name: 2p-instant-assist
 description: >
   Instant assist in a two-player game: both players run a build with it and the host turns the lobby option on
-  (FafInstantAssist: On). Every build announces the feature (docs/PEER_FEATURES.md), so the game starts, both sims
+  (FafInstantAssist: On). Every build announces the feature (docs/modding/PEER_FEATURES.md), so the game starts, both sims
   play with it (sim fixes with bit 0x200) and nothing desyncs. 2p-instant-assist-old.yaml is the same with an
   older build of ours as the second player, which the host must refuse. Map and setup as 1p-instant-assist.yaml;
   the exe built from the branch in G:\faf-testbin\iassist (with the branch's data/scfa beside it as scfa).

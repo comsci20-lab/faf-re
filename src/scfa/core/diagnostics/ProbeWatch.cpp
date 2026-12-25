@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -47,6 +47,32 @@ namespace scfa::diag
     constexpr int kMaxProbes = 16;
     constexpr int kMaxLogLines = 512;
     constexpr int kMaxReportsPerWatch = 8;
+
+    /** What one watch covers: the debug register, the rounding of its address and the report go by this width. */
+    using Watched = std::uint32_t;
+    static_assert(sizeof(Watched) <= 4, "DR7 takes the size less one for 1, 2 and 4 bytes, and another value for 8");
+
+    /** The start of what a watch on <address> covers: the debug registers take whole, aligned widths only. */
+    constexpr std::uintptr_t WatchedStart(
+      const std::uintptr_t address
+    )
+    {
+      return address & ~static_cast<std::uintptr_t>(sizeof(Watched) - 1);
+    }
+
+    /** Copies the value at <address>; false when it can't be read, also when another thread frees it meanwhile. */
+    template <class T>
+    bool CopyFrom(
+      const std::uintptr_t address,
+      T& value
+    )
+    {
+      SIZE_T copied = 0;
+      const BOOL read = ::ReadProcessMemory(
+        ::GetCurrentProcess(), reinterpret_cast<const void*>(address), &value, sizeof(value), &copied
+      );
+      return read != FALSE && copied == sizeof(value);
+    }
 
     struct Watch
     {
@@ -115,9 +141,9 @@ namespace scfa::diag
       std::uintptr_t dr7 = 0;
       for (int i = 0; i < kMaxWatches; ++i) {
         if (watches[i].armed) {
-          dr7 |= (1ull << (2 * i));        // local enable i
-          dr7 |= (0x1ull << (16 + 4 * i)); // RW=01 (write)
-          dr7 |= (0x3ull << (18 + 4 * i)); // LEN=11 (dword)
+          dr7 |= (1ull << (2 * i));                          // local enable i
+          dr7 |= (0x1ull << (16 + 4 * i));                   // RW=01 (write)
+          dr7 |= ((sizeof(Watched) - 1ull) << (18 + 4 * i)); // LEN=11 (dword)
         }
       }
       return dr7;
@@ -386,10 +412,9 @@ namespace scfa::diag
         } else if (!regValue(inner, base)) {
           return false;
         }
-        if (::IsBadReadPtr(reinterpret_cast<void*>(base), sizeof(void*)) != FALSE) {
+        if (!CopyFrom(base, address)) {
           return false;
         }
-        address = *reinterpret_cast<std::uintptr_t*>(base);
         index = close + 1;
       } else {
         char regCopy[16] = {};
@@ -415,7 +440,7 @@ namespace scfa::diag
         return false;
       }
 
-      *out = address & ~static_cast<std::uintptr_t>(3); // dword rounding
+      *out = WatchedStart(address);
       return true;
     }
 
@@ -442,9 +467,9 @@ namespace scfa::diag
         (void)::sprintf_s(addressText, sizeof(addressText), "%llX", static_cast<unsigned long long>(watch.address));
       }
 
-      std::uintptr_t writtenValue = 0;
-      if (::IsBadReadPtr(reinterpret_cast<void*>(watch.address), sizeof(void*)) == FALSE) {
-        writtenValue = *reinterpret_cast<std::uintptr_t*>(watch.address);
+      Watched writtenValue = 0;
+      if (!CopyFrom(watch.address, writtenValue)) {
+        writtenValue = 0;
       }
 
 #if SCFA_ARCH_X86
@@ -626,11 +651,12 @@ namespace scfa::diag
       if (plus != nullptr) {
         address += std::strtoull(plus + 1, nullptr, 16);
       }
-      address &= ~static_cast<std::uintptr_t>(3); // dword rounding
+      address = WatchedStart(address);
 
       s.watches[armedCount].armed = true;
       s.watches[armedCount].address = address;
-      s.watches[armedCount].baseAddress = (plus != nullptr) ? base : 0;
+      // Rounding can put the start before the base: the report then names the address alone, not a negative offset.
+      s.watches[armedCount].baseAddress = (plus != nullptr && address >= base) ? base : 0;
       ++armedCount;
 
       if (comma == nullptr) {

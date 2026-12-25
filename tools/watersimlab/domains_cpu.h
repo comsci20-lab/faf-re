@@ -1,8 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// The checks of the domain tests (docs/WATER_SIMULATION.md, "Water bodies") that need no GPU: the shore fields per
-// water against a brute-force reference, the fetch of small lakes and the window centre on several levels. Included by
-// the lab (domains.h, which adds the ones that run the shader on WARP) and by the host test
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+// The checks of the domain tests (docs/graphics/WATER_SIMULATION.md, "Water bodies") that need no GPU: the shore fields
+// per water against a brute-force reference, the fetch of small lakes and the window centre on several levels. Included
+// by the lab (domains.h, which adds the ones that run the shader on WARP) and by the host test
 // tests/water/WaterDomainTests.cpp.
 #pragma once
 
@@ -453,7 +453,7 @@ namespace domains
     );
   }
   // ---- 9 ----------------------------------------------------------------------------------------
-  // A river is a domain whose level is not one number (docs/projects/RIVERS.md): a strip of water whose surface rises
+  // A river is a domain whose level is not one number (docs/modding/RIVERS.md): a strip of water whose surface rises
   // along x. The fields are made against the level of each sample's own block; against the one level of the domain's
   // first block (the old rule) most of the strip would be land.
   inline void TestSloped(

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // scfa::gal::Math (scfa/gal/MatrixPortable.cpp), the D3DX matrix helpers without D3DX. The expected
 // matrices are D3DX's documented layouts (D3DXMatrixRotationX/Y/Z, D3DXMatrixTranslation,
 // D3DXMatrixScaling, D3DXMatrixRotationAxis, D3DXMatrixRotationQuaternion, D3DXMatrixMultiply,

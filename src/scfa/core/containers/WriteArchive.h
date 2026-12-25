@@ -1,7 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
+#include <array>
 #include <cstdio>
 #include <cstdint>
 #include <iosfwd>
@@ -173,6 +174,18 @@ namespace scfa
      * Both are the legacy `fa::map`, not the modern `std::map`.
      */
     fa::map<const RType*, int> mRefCounts;
+
+    /**
+     * Added in our engine implementation: the numbers of types asked for lately, each in the place its address gives
+     * it, so that not every object written walks the tree above.
+     */
+    struct RecentType
+    {
+      const RType* type = nullptr;
+      int number = 0;
+    };
+    std::array<RecentType, 64> mRecentTypes{};
+
     fa::map<RRef, TrackedPointerRecord, RRefCompare> mObjRefs;
 
     /**

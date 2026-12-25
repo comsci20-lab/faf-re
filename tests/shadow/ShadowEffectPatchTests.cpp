@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Host test of the shadow filter effect patch (src/moho/render/shadow/ShadowEffectPatch): it must refuse text it does
 // not recognise and leave it untouched, and, when SCFA_STOCK_FX_DIR names a folder with FAF's stock mesh.fx and
 // terrain.fx (extract them from effects.nx2; the files are not part of this repository), patch both completely,
@@ -78,7 +78,7 @@ namespace
 
   void TestRefusesUnknownText()
   {
-    for (const std::string original : {std::string(), std::string("float4 main() : COLOR { return 0; }\n")}) {
+    for (const std::string& original : {std::string(), std::string("float4 main() : COLOR { return 0; }\n")}) {
       std::string text = original;
       CHECK(!PatchMeshEffect(text, false).patched);
       CHECK(text == original);
@@ -101,9 +101,13 @@ namespace
     CHECK((text.find("tex2Dtileload(" + sampler) != std::string::npos) == tileAware);
     CHECK((text.find("tex2Dlod(" + sampler + ", float4(q, 0, 0))") != std::string::npos) == !tileAware);
     CHECK(Count(text, "ShadowFilterTile(") == 2); // the definition and its one use
+    CHECK(Count(text, "ShadowUnderClouds(") == 2);
+    // a lookup reads the texture's size once, and no tap works out an angle: each point is turned from the last
+    CHECK(Count(text, "ShadowFilterTexSize()") == 2);
+    CHECK(Count(text, "ShadowFilterNext(") == 3);
     CHECK(
       text.find("@TILE@") == std::string::npos && text.find("@FETCH@") == std::string::npos &&
-      text.find("@BIAS@") == std::string::npos
+      text.find("@BIAS@") == std::string::npos && text.find("@CLOUDS@") == std::string::npos
     );
   }
 
@@ -120,6 +124,7 @@ namespace
     CHECK(Count(text, "float4 shadowFilter;") == 1);
     // shadows fade out before the shadow distance: the third parameter scales the result
     CHECK(Count(text, "float4 shadowFilter3;") == 1);
+    CHECK(Count(text, "float4 shadowFilterClouds[4];") == 1); // a shadow under a cloud is fainter
     CHECK(Count(text, "saturate(1.0 - dot(shadowFilter3, float4(uv, z, 1.0)))") == 1);
     CHECK(Count(text, "ComputeShadowFiltered(") == 2); // definition + the call in ComputeShadow
     CHECK(
@@ -144,6 +149,7 @@ namespace
     CHECK(Braces(text) == Braces(stock));
     CHECK(Count(text, "float4 ShadowFilter;") == 1);
     CHECK(Count(text, "float4 ShadowFilter3;") == 1);
+    CHECK(Count(text, "float4 ShadowFilterClouds[4];") == 1);
     CHECK(Count(text, "saturate(1.0 - dot(ShadowFilter3, float4(uv, z, 1.0)))") == 1);
     // the only direct lookup of the blurred mask left is the fallback inside ShadowLookup
     CHECK(Count(text, "tex2D( ShadowSampler, coords.xy ).g") == 1);

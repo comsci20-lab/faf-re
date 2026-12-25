@@ -1,0 +1,52 @@
+name: 3p-carried-lobby-tunnel
+description: >
+  A lobby game with carried players that travels over the lobby's links
+  (issues #720 and #722, docs/network/CARRIED_PLAYERS_LOBBY.md). Players 1 and
+  2 tell twice real time as their speed and simulate, each with a simulating program
+  beside its game; player 3 tells 0.4 of real time and is carried. The host
+  asks for the lobby's links in every lobby (net_CarryTunnel 2), so no PC
+  joins another by its address: the programs' lockstep and the carried
+  player's views cross the lobby links. The lobby launches by itself and the
+  game runs two minutes. GAME_EXE is a test build of the game with the
+  simulating program beside it (build.ps1 -Name ...). Do not click into the
+  game windows.
+timeout: 20m
+
+mode: direct
+lobby: auto
+map: faf_re_lockstep
+gameOptions:
+  LockstepAI: rush
+  Victory: sandbox
+
+game:
+  exe: '${GAME_EXE}'
+  init: init_mpemu_localvault.lua
+  launch: gpgnet
+  nosound: true
+  tile: true
+  window: { width: 1920, height: 1080 }
+
+players:
+  - { uid: 1, name: SimOne, faction: uef, args: ['/con', 'net_PeerFeatures=1;net_CarriedPlayers=1;net_CarryTunnel=2;net_CarrySimSpeed=2000;net_CarryPort=27351'] }
+  - { uid: 2, name: SimTwo, faction: cybran, args: ['/con', 'net_PeerFeatures=1;net_CarrySimSpeed=2000;net_CarryPort=27352'] }
+  - { uid: 3, name: Carried, faction: aeon, args: ['/con', 'net_PeerFeatures=1;net_CarrySimSpeed=400;net_CarryPort=27353'] }
+
+steps:
+  - start: all
+  - host: 1
+  - join: others
+  - waitState: { uids: all, state: Launching, timeout: 6m }
+  - note: launched; the game runs for two minutes
+  - wait: 2m
+
+expect:
+  allLaunched: true
+  noDesync: true
+  noCrash: true
+  logsContain:
+    - { uids: [1], pattern: 'LOBBY: carried players, plan \d+: Simulating: SimOne, SimTwo\. Carried: Carried by SimOne\. The PCs reach each other over the lobby.s links' }
+    - { uids: [1, 2], pattern: 'SIMULATE: joined' }
+    - { uids: [3], pattern: 'Server session: connected to' }
+    - { uids: [1, 2, 3], pattern: 'SIMULATE: this game travels over the lobby.s links' }
+    - { uids: [1, 2, 3], pattern: 'SIMULATE: over the lobby.s links so far: [1-9]\d* datagrams sent, [1-9]\d* taken' }

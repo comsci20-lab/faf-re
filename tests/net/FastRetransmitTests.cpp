@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // net_FastRetransmit (issue #237) and net_DuplicateGapMs (issue #529): which of the connection's own actions repairs a
 // lost DATA packet, and in which order they come.
 //

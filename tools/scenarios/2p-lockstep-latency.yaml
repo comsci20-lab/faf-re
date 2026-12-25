@@ -2,7 +2,7 @@ name: 2p-lockstep-latency
 description: >
   Plan WPR.13, the lockstep path: two clients of our x64 build on loopback, autolobby, SCMP_009, two minutes;
   net_LogShownBeatMs=1 logs every 100 beats how long beats took from issue to the main thread, which is what an
-  order placed just before a beat closes waits (docs/SWITCHES.md). Read the `NET: beats to beat N shown M ms after
+  order placed just before a beat closes waits (docs/reference/SWITCHES.md). Read the `NET: beats to beat N shown M ms after
   issue` lines in each game log. On 2026-11-10 (SCMP_009, loopback): 506-545 ms on average per 100 beats.
 timeout: 10m
 

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/sim/CWldSessionPrivate.h"
 
 namespace
@@ -231,7 +231,7 @@ namespace
 
     auto* const destination = static_cast<EntIdStringMultiMap*>(objectPtr);
     unsigned int count = 0u;
-    archive->ReadUInt(&count);
+    archive->ReadCount(&count);
 
     destination->clear();
     scfa::RType* const entIdType = ResolveEntIdArchiveType();

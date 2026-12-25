@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Texture masks are stored for the map's terrain shader (src/editor/tools/EdMaskBrush.h): most of FAF's terrain
 // shaders read a mask byte m as saturate(2m - 1), TerrainPBR reads it as it is, and the Terrain1xx/2xx shaders read
 // stratum 8 (the second mask's alpha) as it is. The brush works in the weight that shows and stores the byte for it.

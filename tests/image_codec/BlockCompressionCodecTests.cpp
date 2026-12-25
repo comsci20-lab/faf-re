@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation: BC1 to BC3 on the CPU against DirectXTex
 // (scfa/gal/backends/common/BlockCompression.h and EncodeBc123WithDirectXTex): what the Vulkan backend reads back
 // from a texture it decoded on the CPU decodes to the texels it came from, and the decode stays within DirectXTex's

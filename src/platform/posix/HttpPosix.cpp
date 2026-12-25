@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (in-game launcher plan, WP1-WP4): platform::http on POSIX
 // (src/platform/Http.h): BSD sockets with Mbed TLS (the build's scfa_mbedtls) for https and wss, HTTP/1.1 written
 // here. Certificates come from the system's CA bundle. No proxy support yet.
@@ -9,15 +9,18 @@
 // gets in while a receive waits, and Close (shutdown) ends a wait.
 
 #include "platform/Http.h"
+#include "platform/HttpRedirect.h"
 #include "platform/PlatformDefines.h"
 
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <mutex>
+#include <optional>
 #include <random>
 #include <string_view>
 
@@ -26,6 +29,7 @@
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <poll.h>
+#include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -273,6 +277,18 @@ namespace platform::http
         return {};
       }
 
+      /** Sends `data` when that takes no waiting at all: no other write is under way and there is room. Else nothing.
+       */
+      void WriteNow(
+        const std::string& data
+      )
+      {
+        const std::unique_lock<std::mutex> writer(mWriteLock, std::try_to_lock);
+        if (writer) {
+          (void)WriteSome(data.data(), data.size());
+        }
+      }
+
       /** Writes all of `data`; waits up to 30 s for room. One caller at a time, so frames never interleave. */
       bool WriteAll(
         const char* data,
@@ -282,24 +298,7 @@ namespace platform::http
         // A TLS write that waits for room must be repeated with the same bytes, so no other write may come between.
         std::lock_guard<std::mutex> writer(mWriteLock);
         while (size > 0) {
-          std::ptrdiff_t wrote = 0;
-          {
-            std::lock_guard<std::mutex> lock(mLock);
-            if (mClosed || mFd < 0) {
-              return false;
-            }
-            if (mTls) {
-              const int n = mbedtls_ssl_write(&mSsl, reinterpret_cast<const unsigned char*>(data), size);
-              wrote = n >= 0 ? n : (n == MBEDTLS_ERR_SSL_WANT_READ || n == MBEDTLS_ERR_SSL_WANT_WRITE ? 0 : -1);
-            } else {
-#if SCFA_PLATFORM_LINUX // MSG_NOSIGNAL; macOS has the flag too, but sets SO_NOSIGPIPE on the socket
-              const ssize_t n = ::send(mFd, data, size, MSG_NOSIGNAL);
-#else
-              const ssize_t n = ::send(mFd, data, size, 0);
-#endif
-              wrote = n >= 0 ? n : (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR ? 0 : -1);
-            }
-          }
+          const std::ptrdiff_t wrote = WriteSome(data, size);
           if (wrote < 0) {
             return false;
           }
@@ -312,9 +311,32 @@ namespace platform::http
         return true;
       }
 
+      /// The bytes written; 0: no room now; -1: the connection has ended. Under mWriteLock.
+      std::ptrdiff_t WriteSome(
+        const char* data,
+        const std::size_t size
+      )
+      {
+        std::lock_guard<std::mutex> lock(mLock);
+        if (mClosed || mFd < 0) {
+          return -1;
+        }
+        if (mTls) {
+          const int n = mbedtls_ssl_write(&mSsl, reinterpret_cast<const unsigned char*>(data), size);
+          return n >= 0 ? n : (n == MBEDTLS_ERR_SSL_WANT_READ || n == MBEDTLS_ERR_SSL_WANT_WRITE ? 0 : -1);
+        } else {
+#if SCFA_PLATFORM_LINUX // MSG_NOSIGNAL; macOS has the flag too, but sets SO_NOSIGPIPE on the socket
+          const ssize_t n = ::send(mFd, data, size, MSG_NOSIGNAL);
+#else
+          const ssize_t n = ::send(mFd, data, size, 0);
+#endif
+          return n >= 0 ? n : (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR ? 0 : -1);
+        }
+      }
+
       /**
-       * Reads what is there, waiting up to `timeoutMs` (-1: until data, the end, or Close). 0 bytes with true: the
-       * peer closed. False: an error or a timeout.
+       * Reads what is there, waiting up to `timeoutMs` without movement (-1: until data, the end, or Close). 0 bytes
+       * with true: the peer closed. False: an error or a timeout.
        */
       bool ReadSome(
         std::string& out,
@@ -451,6 +473,20 @@ namespace platform::http
         return {};
       }
 
+      /// The bytes that the other system has not confirmed yet; 0 when the system can't say.
+      static int Unsent(
+        const int fd
+      )
+      {
+        int bytes = 0;
+#if SCFA_PLATFORM_MACOS // SO_NWRITE: getsockopt(2)
+        socklen_t size = sizeof(bytes);
+        return ::getsockopt(fd, SOL_SOCKET, SO_NWRITE, &bytes, &size) == 0 ? bytes : 0;
+#else // SIOCOUTQ: https://man7.org/linux/man-pages/man7/tcp.7.html
+        return ::ioctl(fd, TIOCOUTQ, &bytes) == 0 ? bytes : 0;
+#endif
+      }
+
       bool Wait(
         short events,
         int timeoutMs
@@ -469,6 +505,9 @@ namespace platform::http
         }
         pollfd entry{fd, events, 0};
         // In slices, so a Close from another thread (which shuts the socket down) is seen soon.
+        // The time counts only while nothing moves: as long as bytes sent before still leave, the other side can't have
+        // read them all and has no reason to answer. A slow connection is not a dead one.
+        int unsent = Unsent(fd);
         for (int waited = 0; timeoutMs < 0 || waited < timeoutMs; waited += 200) {
           const int ready = ::poll(&entry, 1, 200);
           if (ready > 0) {
@@ -477,8 +516,13 @@ namespace platform::http
           if (ready < 0 && errno != EINTR) {
             return false;
           }
-          if (!IsOpen()) {
+          const std::lock_guard<std::mutex> lock(mLock);
+          if (mClosed) {
             return false;
+          }
+          if (const int left = Unsent(fd); left != unsent) {
+            unsent = left;
+            waited = -200; // the next look begins at 0
           }
         }
         return false;
@@ -622,6 +666,45 @@ namespace platform::http
         at = lineEnd;
       }
       return head;
+    }
+
+    /**
+     * Points `call` at the redirect `head` names. Another server gets neither the sign-in nor any other header that
+     * was meant for the first one, and no body at all: a request that would have to send one again fails.
+     */
+    std::expected<void, std::string> Follow(
+      Call& call,
+      const Target& from,
+      const ResponseHead& head
+    )
+    {
+      std::string next = head.location;
+      const std::string start = Lower(next.substr(0, 8));
+      if (!start.starts_with("http://") && !start.starts_with("https://")) {
+        // A path on the same server.
+        const std::string host = from.bracketed ? "[" + from.host + "]" : from.host;
+        next = std::string(from.secure ? "https://" : "http://") + host + ":" + from.port +
+          (next.starts_with("/") ? next : "/" + next);
+      }
+      Target to;
+      if (!Crack(next, to)) {
+        return std::unexpected("not a link: " + next);
+      }
+      if (from.secure && !to.secure) {
+        return std::unexpected("refused a redirect from https to plain http: " + next);
+      }
+      if (head.status == 303) {
+        call.method = "GET";
+        call.body.clear();
+      }
+      if (from.secure != to.secure || from.port != to.port || !EqualNoCase(from.host, to.host)) {
+        if (!call.body.empty()) {
+          return std::unexpected("refused to send the request's data on to another server: " + to.host);
+        }
+        call.headers = HeadersForOtherServer(call.headers);
+      }
+      call.url = std::move(next);
+      return {};
     }
 
     /** Takes the decoded body bytes out of `raw` as chunked encoding allows; true once the last chunk was seen. */
@@ -774,20 +857,8 @@ namespace platform::http
       const bool redirect =
         head->status == 301 || head->status == 302 || head->status == 303 || head->status == 307 || head->status == 308;
       if (redirect && !head->location.empty() && hop < 5) {
-        std::string next = head->location;
-        if (next.rfind("http://", 0) != 0 && next.rfind("https://", 0) != 0) {
-          // A path on the same server.
-          const std::string host = target.bracketed ? "[" + target.host + "]" : target.host;
-          next = std::string(target.secure ? "https://" : "http://") + host + ":" + target.port +
-            (next.starts_with("/") ? next : "/" + next);
-        }
-        if (target.secure && next.rfind("http://", 0) == 0) {
-          return std::unexpected("refused a redirect from https to plain http: " + next);
-        }
-        current.url = next;
-        if (head->status == 303) {
-          current.method = "GET";
-          current.body.clear();
+        if (auto followed = Follow(current, target, *head); !followed) {
+          return std::unexpected(followed.error());
         }
         continue;
       }
@@ -905,21 +976,10 @@ namespace platform::http
       const bool redirect =
         head->status == 301 || head->status == 302 || head->status == 303 || head->status == 307 || head->status == 308;
       if (redirect && !head->location.empty() && hop < 5) {
-        std::string next = head->location;
-        if (next.rfind("http://", 0) != 0 && next.rfind("https://", 0) != 0) {
-          const std::string host = target.bracketed ? "[" + target.host + "]" : target.host;
-          next = std::string(target.secure ? "https://" : "http://") + host + ":" + target.port +
-            (next.starts_with("/") ? next : "/" + next);
-        }
-        if (target.secure && next.rfind("http://", 0) == 0) {
-          return std::unexpected("refused a redirect from https to plain http: " + next);
+        if (auto followed = Follow(current, target, *head); !followed) {
+          return std::unexpected(followed.error());
         }
         connection->Close();
-        current.url = next;
-        if (head->status == 303) {
-          current.method = "GET";
-          current.body.clear();
-        }
         continue;
       }
       std::lock_guard<std::mutex> lock(mState->lock);
@@ -1034,6 +1094,8 @@ namespace platform::http
   {
     /// The largest message Receive takes; FAF's lobby sends far less, even its whole game list.
     constexpr std::uint64_t kMaxMessageBytes = 64ull << 20;
+    /// What a close frame says: 1000, a normal close.
+    constexpr std::string_view kNormalClose = "\x03\xE8";
   } // namespace
 
   struct WebSocket::State
@@ -1041,10 +1103,143 @@ namespace platform::http
     std::mutex lock;
     std::shared_ptr<Connection> connection;
     std::shared_ptr<Connection> opening; ///< while Open runs, so Close can end it
+    std::shared_ptr<Connection> leaving; ///< while Finish waits, so Close can end it
     std::string buffer;                  ///< received bytes not yet made into frames; the reader's own
     std::mt19937 masks{std::random_device{}()};
     std::mutex maskLock;
+
+    enum class Incoming
+    {
+      Message,
+      Goodbye, ///< the server's close frame
+      End,     ///< the stream ended without one
+    };
+
+    /** One whole frame of the client's, with a mask of its own as RFC 6455 5.3 wants it. */
+    [[nodiscard]] std::string Frame(int opcode, std::string_view bytes);
+    /**
+     * Waits for the next whole message, the goodbye or the end. `buffer` has what came from the server and was not used
+     * yet. After `quietMs` milliseconds in which nothing moved, neither way, it is an error; -1: never.
+     */
+    [[nodiscard]] static std::expected<Incoming, std::string>
+    Next(Connection& server, std::string& buffer, std::string& message, bool* binary, int quietMs);
   };
+
+  std::string WebSocket::State::Frame(
+    const int opcode,
+    const std::string_view bytes
+  )
+  {
+    std::string frame;
+    frame += static_cast<char>(0x80 | opcode);
+    const std::uint64_t size = bytes.size();
+    if (size < 126) {
+      frame += static_cast<char>(0x80 | size);
+    } else if (size < 65536) {
+      frame += static_cast<char>(0x80 | 126);
+      frame += static_cast<char>((size >> 8) & 0xFF);
+      frame += static_cast<char>(size & 0xFF);
+    } else {
+      frame += static_cast<char>(0x80 | 127);
+      for (int shift = 56; shift >= 0; shift -= 8) {
+        frame += static_cast<char>((size >> shift) & 0xFF);
+      }
+    }
+    unsigned char mask[4];
+    {
+      std::lock_guard<std::mutex> lock(maskLock);
+      for (unsigned char& byte : mask) {
+        byte = static_cast<unsigned char>(masks());
+      }
+    }
+    frame.append(reinterpret_cast<const char*>(mask), 4);
+    const std::size_t at = frame.size();
+    frame += bytes;
+    for (std::size_t i = 0; i < bytes.size(); ++i) {
+      frame[at + i] = static_cast<char>(frame[at + i] ^ mask[i % 4]);
+    }
+    return frame;
+  }
+
+  std::expected<WebSocket::State::Incoming, std::string> WebSocket::State::Next(
+    Connection& server,
+    std::string& buffer,
+    std::string& message,
+    bool* const binary,
+    const int quietMs
+  )
+  {
+    for (;;) {
+      // One whole frame in the buffer?
+      if (buffer.size() >= 2) {
+        const auto byte = [&](std::size_t i) {
+          return static_cast<unsigned char>(buffer[i]);
+        };
+        const bool fin = (byte(0) & 0x80) != 0;
+        const int opcode = byte(0) & 0x0F;
+        const bool masked = (byte(1) & 0x80) != 0;
+        std::uint64_t length = byte(1) & 0x7F;
+        std::size_t at = 2;
+        if (length == 126 && buffer.size() >= 4) {
+          length = (static_cast<std::uint64_t>(byte(2)) << 8) | byte(3);
+          at = 4;
+        } else if (length == 127 && buffer.size() >= 10) {
+          length = 0;
+          for (int i = 0; i < 8; ++i) {
+            length = (length << 8) | byte(2 + i);
+          }
+          at = 10;
+        } else if (length >= 126) {
+          at = 0; // its length isn't all here yet
+        }
+        // RFC 6455 5.2: the 64-bit length's top bit is 0. A frame, or a message of fragments, over the limit ends the
+        // connection: a length near 2^64 would wrap the sum below, and any length makes the buffer grow to it.
+        if (at != 0 && (length > kMaxMessageBytes || message.size() + length > kMaxMessageBytes)) {
+          return std::unexpected("a WebSocket message over " + std::to_string(kMaxMessageBytes >> 20) + " MB");
+        }
+        if (at != 0 && buffer.size() >= at + (masked ? 4 : 0) + length) {
+          std::string payload = buffer.substr(at + (masked ? 4 : 0), static_cast<std::size_t>(length));
+          if (masked) {
+            for (std::size_t i = 0; i < payload.size(); ++i) {
+              payload[i] = static_cast<char>(payload[i] ^ buffer[at + i % 4]);
+            }
+          }
+          buffer.erase(0, at + (masked ? 4 : 0) + static_cast<std::size_t>(length));
+          if (opcode == 0x8) {
+            return Incoming::Goodbye;
+          }
+          if (opcode == 0x9) { // ping: the same bytes back as a pong
+            std::string pong;
+            pong += static_cast<char>(0x8A);
+            pong += static_cast<char>(0x80 | std::min<std::size_t>(payload.size(), 125));
+            pong.append("\0\0\0\0", 4); // a zero mask leaves the bytes as they are
+            pong += payload.substr(0, 125);
+            (void)server.WriteAll(pong.data(), pong.size());
+            continue;
+          }
+          if (opcode == 0xA) {
+            continue;
+          }
+          // Continuation frames have no type of their own.
+          if (binary && (opcode == 0x1 || opcode == 0x2)) {
+            *binary = opcode == 0x2;
+          }
+          message += payload;
+          if (fin) {
+            return Incoming::Message;
+          }
+          continue; // a fragment: the rest follows
+        }
+      }
+      const std::size_t before = buffer.size();
+      if (!server.ReadSome(buffer, quietMs)) {
+        return std::unexpected("the connection broke off");
+      }
+      if (buffer.size() == before) {
+        return Incoming::End;
+      }
+    }
+  }
 
   WebSocket::WebSocket()
     : mState(std::make_unique<State>())
@@ -1167,34 +1362,7 @@ namespace platform::http
     if (!connection) {
       return std::unexpected("no connection");
     }
-    std::string frame;
-    frame += static_cast<char>(0x80 | (utf8 ? 0x1 : 0x2));
-    const std::uint64_t size = bytes.size();
-    if (size < 126) {
-      frame += static_cast<char>(0x80 | size);
-    } else if (size < 65536) {
-      frame += static_cast<char>(0x80 | 126);
-      frame += static_cast<char>((size >> 8) & 0xFF);
-      frame += static_cast<char>(size & 0xFF);
-    } else {
-      frame += static_cast<char>(0x80 | 127);
-      for (int shift = 56; shift >= 0; shift -= 8) {
-        frame += static_cast<char>((size >> shift) & 0xFF);
-      }
-    }
-    unsigned char mask[4];
-    {
-      std::lock_guard<std::mutex> lock(mState->maskLock);
-      for (unsigned char& byte : mask) {
-        byte = static_cast<unsigned char>(mState->masks());
-      }
-    }
-    frame.append(reinterpret_cast<const char*>(mask), 4);
-    const std::size_t at = frame.size();
-    frame += bytes;
-    for (std::size_t i = 0; i < bytes.size(); ++i) {
-      frame[at + i] = static_cast<char>(frame[at + i] ^ mask[i % 4]);
-    }
+    const std::string frame = mState->Frame(utf8 ? 0x1 : 0x2, bytes);
     if (!connection->WriteAll(frame.data(), frame.size())) {
       return std::unexpected("sending failed");
     }
@@ -1229,96 +1397,78 @@ namespace platform::http
     if (!connection) {
       return std::unexpected("no connection");
     }
-    std::string& buffer = mState->buffer;
-    for (;;) {
-      // One whole frame in the buffer?
-      if (buffer.size() >= 2) {
-        const auto byte = [&](std::size_t i) {
-          return static_cast<unsigned char>(buffer[i]);
-        };
-        const bool fin = (byte(0) & 0x80) != 0;
-        const int opcode = byte(0) & 0x0F;
-        const bool masked = (byte(1) & 0x80) != 0;
-        std::uint64_t length = byte(1) & 0x7F;
-        std::size_t at = 2;
-        if (length == 126 && buffer.size() >= 4) {
-          length = (static_cast<std::uint64_t>(byte(2)) << 8) | byte(3);
-          at = 4;
-        } else if (length == 127 && buffer.size() >= 10) {
-          length = 0;
-          for (int i = 0; i < 8; ++i) {
-            length = (length << 8) | byte(2 + i);
-          }
-          at = 10;
-        } else if (length >= 126) {
-          at = 0; // its length isn't all here yet
-        }
-        // RFC 6455 5.2: the 64-bit length's top bit is 0. A frame, or a message of fragments, over the limit ends the
-        // connection: a length near 2^64 would wrap the sum below, and any length makes the buffer grow to it.
-        if (at != 0 && (length > kMaxMessageBytes || message.size() + length > kMaxMessageBytes)) {
-          return std::unexpected("a WebSocket message over " + std::to_string(kMaxMessageBytes >> 20) + " MB");
-        }
-        if (at != 0 && buffer.size() >= at + (masked ? 4 : 0) + length) {
-          std::string payload = buffer.substr(at + (masked ? 4 : 0), static_cast<std::size_t>(length));
-          if (masked) {
-            for (std::size_t i = 0; i < payload.size(); ++i) {
-              payload[i] = static_cast<char>(payload[i] ^ buffer[at + i % 4]);
-            }
-          }
-          buffer.erase(0, at + (masked ? 4 : 0) + static_cast<std::size_t>(length));
-          if (opcode == 0x8) {
-            return Received::Closed;
-          }
-          if (opcode == 0x9) { // ping: the same bytes back as a pong
-            std::string pong;
-            pong += static_cast<char>(0x8A);
-            pong += static_cast<char>(0x80 | std::min<std::size_t>(payload.size(), 125));
-            pong.append("\0\0\0\0", 4); // a zero mask leaves the bytes as they are
-            pong += payload.substr(0, 125);
-            (void)connection->WriteAll(pong.data(), pong.size());
-            continue;
-          }
-          if (opcode == 0xA) {
-            continue;
-          }
-          // Continuation frames have no type of their own.
-          if (binary && (opcode == 0x1 || opcode == 0x2)) {
-            *binary = opcode == 0x2;
-          }
-          message += payload;
-          if (fin) {
-            return Received::Message;
-          }
-          continue; // a fragment: the rest follows
-        }
+    const auto incoming = State::Next(*connection, mState->buffer, message, binary, -1);
+    if (!incoming) {
+      return std::unexpected(incoming.error());
+    }
+    return *incoming == State::Incoming::Message ? Received::Message : Received::Closed;
+  }
+
+  std::expected<bool, std::string> WebSocket::Finish(
+    const std::chrono::milliseconds quiet
+  )
+  {
+    std::shared_ptr<Connection> connection;
+    std::string buffer;
+    {
+      std::lock_guard<std::mutex> lock(mState->lock);
+      if (!mState->connection) {
+        return false;
       }
-      const std::size_t before = buffer.size();
-      if (!connection->ReadSome(buffer, -1)) {
-        return std::unexpected("the connection broke off");
-      }
-      if (buffer.size() == before) {
-        return Received::Closed;
+      connection.swap(mState->connection);
+      buffer.swap(mState->buffer);
+      mState->leaving = connection;
+    }
+    std::expected<bool, std::string> answered = std::unexpected("sending the goodbye failed");
+    const std::string goodbye = mState->Frame(0x8, kNormalClose);
+    if (connection->WriteAll(goodbye.data(), goodbye.size())) {
+      std::string message;
+      std::expected<State::Incoming, std::string> incoming;
+      do {
+        message.clear();
+        incoming = State::Next(*connection, buffer, message, nullptr, static_cast<int>(quiet.count()));
+      } while (incoming && *incoming == State::Incoming::Message);
+      if (!incoming) {
+        answered = std::unexpected("the server didn't answer the goodbye: " + incoming.error());
+      } else if (*incoming == State::Incoming::End) {
+        answered = std::unexpected("the server ended the connection without an answer to the goodbye");
+      } else {
+        answered = true;
       }
     }
+    if (!answered && !connection->IsOpen()) {
+      answered = false; // Close ended it
+    }
+    {
+      std::lock_guard<std::mutex> lock(mState->lock);
+      if (mState->leaving == connection) {
+        mState->leaving.reset();
+      }
+    }
+    connection->Close();
+    return answered;
   }
 
   void WebSocket::Close()
   {
     std::shared_ptr<Connection> connection;
     std::shared_ptr<Connection> opening;
+    std::shared_ptr<Connection> leaving;
     {
       std::lock_guard<std::mutex> lock(mState->lock);
       connection.swap(mState->connection);
       opening.swap(mState->opening);
+      leaving.swap(mState->leaving);
+    }
+    if (leaving) {
+      leaving->Close(); // its goodbye is said, or can't be sent
     }
     if (opening) {
       opening->Close(); // a connect or upgrade still under way: no WebSocket to say goodbye on yet
     }
     if (connection) {
-      static constexpr char kClose[] = {
-        static_cast<char>(0x88), static_cast<char>(0x82), 0, 0, 0, 0, 0x03, static_cast<char>(0xE8)
-      };
-      (void)connection->WriteAll(kClose, sizeof(kClose)); // a normal close, 1000
+      const std::string goodbye = mState->Frame(0x8, kNormalClose);
+      connection->WriteNow(goodbye); // never waits: a send that is stuck in another thread ends by the next line
       connection->Close();
     }
   }

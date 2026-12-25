@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The path search's order of expansion, and so every path, rests on the heap leaving each entry and handle in the
 // same slot, ties included, so the check is slot for slot after every operation.
 

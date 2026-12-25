@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Charts of the network comparison (docs/NETWORK_COMPARISON.md) from lab runs with summaries (report.py summarize).
+"""Charts of the network comparison (docs/measurements/NETWORK_COMPARISON.md) from lab runs with summaries (report.py summarize).
 
     charts.py <runs folder> <images folder>
 
 The runs are named as tools/netcompare/README.md's queue names them (A-r100-sv, B-bad-one-ls, ...). Each design keeps
-its colour in every chart, the same as in docs/NETWORK_MEASUREMENTS.md: client-server blue, native ICE orange, FAF
+its colour in every chart, the same as in docs/measurements/NETWORK_MEASUREMENTS.md: client-server blue, native ICE orange, FAF
 retail (the shipped game through FAF's ICE adapter) green, our engine + FAF's ICE adapter purple. A chart whose runs
 are missing is left out.
 """

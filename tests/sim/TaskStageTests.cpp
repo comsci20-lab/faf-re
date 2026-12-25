@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/task/CTask.h"
 #include "moho/task/CTaskThread.h"
 
@@ -35,7 +35,101 @@ namespace
     bool advanced = false;
     int calls = 0;
   };
+
+  class CountingTask final : public moho::CTask
+  {
+  public:
+    explicit CountingTask(
+      moho::CTaskThread* const thread
+    )
+      : CTask(thread, false)
+    {}
+
+    int Execute() override
+    {
+      ++calls;
+      return 1;
+    }
+
+    int calls = 0;
+  };
+
+  // Its step makes the task below it drop everything above, itself included, as a killed builder's command does.
+  class SelfInterruptingTask final : public moho::CTask
+  {
+  public:
+    SelfInterruptingTask(
+      CountingTask& below,
+      const int answer,
+      const bool deleted = true
+    )
+      : CTask(below.mOwnerThread, deleted)
+      , mBelow(below)
+      , mAnswer(answer)
+    {}
+
+    int Execute() override
+    {
+      const int answer = mAnswer;
+      mBelow.TaskInterruptSubtasks();
+      return answer;
+    }
+
+  private:
+    CountingTask& mBelow;
+    int mAnswer;
+  };
 } // namespace
+
+TEST(
+  TaskStage,
+  FinishedTaskDeletedInItsOwnStepLeavesTheOneBelowRunning
+)
+{
+  moho::CTaskStage stage;
+  CountingTask below(new moho::CTaskThread(&stage));
+  new SelfInterruptingTask(below, -1);
+
+  stage.UserFrame();
+
+  EXPECT_EQ(below.mOwnerThread->mTaskTop, &below);
+  EXPECT_EQ(below.calls, 1);
+  stage.Teardown();
+}
+
+TEST(
+  TaskStage,
+  FinishedTaskInterruptedInItsOwnStepLeavesTheOneBelowRunning
+)
+{
+  moho::CTaskStage stage;
+  CountingTask below(new moho::CTaskThread(&stage));
+  SelfInterruptingTask kept(below, -1, false);
+
+  stage.UserFrame();
+
+  EXPECT_EQ(kept.mOwnerThread, nullptr);
+  EXPECT_EQ(below.mOwnerThread->mTaskTop, &below);
+  EXPECT_EQ(below.calls, 1);
+  stage.Teardown();
+}
+
+TEST(
+  TaskStage,
+  WaitingTaskDeletedInItsOwnStepLetsTheOneBelowRunNextFrame
+)
+{
+  moho::CTaskStage stage;
+  CountingTask below(new moho::CTaskThread(&stage));
+  new SelfInterruptingTask(below, 1);
+
+  stage.UserFrame();
+  EXPECT_EQ(below.calls, 0);
+  stage.UserFrame();
+
+  EXPECT_EQ(below.calls, 1);
+  stage.Teardown();
+}
 
 TEST(
   TaskStage,

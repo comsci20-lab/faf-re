@@ -2,13 +2,9 @@
 # transcendental (tests/linux/LibmGate.py). One "symbol demangled-function" per line; the reason
 # above each group. A new call fails the Linux build until it is reviewed here.
 
-# legacy/math/X87Math: the CRT-dispatch lanes. In the domain the engine's x87 bodies run
-# (X87Math64.S); the host CRT is reached only with the CRT's SSE2 mode on (never in the sim) or
-# for pow's zero, infinite and NaN operands (IEEE-defined results). asinf, expf and logf use the
+# legacy/math/X87Math: in the domain the engine's x87 bodies run (X87Math64.S); the host CRT is reached only for asin's NaN
+# and for pow's zero, infinite and NaN operands (IEEE-defined results). asinf, expf and logf use the
 # engine's legacy/math/Libm.cpp (plan WPL.11) and are not listed: a host call there fails.
-acos fa::acos(double)
-# The same acos lane, inlined into acosf by the Android NDK's clang 21.
-acos fa::acosf(float)
 asin fa::asin(double)
 pow fa::pow(double, double)
 # powf: the sim driver's wall-clock pacing only (SimDriver.cpp, the beat rate from the sim rate).
@@ -23,19 +19,8 @@ powf moho::CSimDriver::GetSyncData(moho::SSyncData*&)
 tanf moho::GeomCamera3::ViewInitPerspective(float, float, float, float)
 tanf moho::VEC_D3DProjectionMatrixFOV(float, float, float, float, float)
 
-# Effects and decals: visual state, not in the sim checksum. The sinf/cosf pairs were one sincosf
-# call each until math functions kept errno semantics (cmake/ScfaCodegen.cmake), which the gate
-# did not list.
-cosf moho::cfunc_CreateDecalL(LuaPlus::LuaState*)
-sinf moho::cfunc_CreateDecalL(LuaPlus::LuaState*)
-cosf moho::cfunc_CreateSplatL(LuaPlus::LuaState*)
-sinf moho::cfunc_CreateSplatL(LuaPlus::LuaState*)
-cosf moho::CDecalBuffer::IsDecalVisibleForArmy(moho::CArmyImpl const*, moho::SDecalInfo const&, moho::CArmyImpl*) const
-sinf moho::CDecalBuffer::IsDecalVisibleForArmy(moho::CArmyImpl const*, moho::SDecalInfo const&, moho::CArmyImpl*) const
-cosf moho::CDecalBuffer::ProjectDecalToBoundsXZ(moho::SDecalInfo const&, moho::math::Vector2<float>&, moho::math::Vector2<float>&)
-sinf moho::CDecalBuffer::ProjectDecalToBoundsXZ(moho::SDecalInfo const&, moho::math::Vector2<float>&, moho::math::Vector2<float>&)
+# Effects: visual state, not in the sim checksum.
 atan2f moho::CEfxEmitter::Tick(int)
-atan2f (anonymous namespace)::CreateDecalFromTransform(moho::VTransform const&, moho::math::Vector3<float> const&, moho::Sim*, float, fa::string const&, fa::string const&, float, bool, fa::string const&, unsigned int, unsigned int)
 
 # remote/wire: the server-authoritative wire format (the server quantises, clients decode); not
 # sim state.
@@ -45,12 +30,13 @@ cos scfa::remote::wire::YawToQuaternion(unsigned int)
 cos scfa::remote::wire::ApplyOrientationReckoning(scfa::remote::wire::SEntityRecord&, scfa::remote::wire::SEntityRecord const&, std::__1::span<unsigned int const, 18446744073709551615ul>, unsigned int, scfa::remote::wire::SReckoningScheme const&, scfa::remote::wire::SFrameCodec const&)
 # remote/client: the client rebuilding sync packets from the wire (runs on the client, not the sim).
 acos scfa::remote::client::CSyncRebuilder::ApplyFrame(scfa::remote::wire::SViewFrame, unsigned long, moho::SSyncData&, std::__1::chrono::time_point<std::__1::chrono::steady_clock, std::__1::chrono::duration<long long, std::__1::ratio<1l, 1000000000l> > >)
-# The client's prediction of its own units (OwnUnitPredictor.h, docs/CLIENT_SERVER.md): where the screen shows the
+# The client's prediction of its own units (OwnUnitPredictor.h, docs/servers/CLIENT_SERVER.md): where the screen shows the
 # player's units ahead of the server's data; runs on the client only and moves nothing but the picture.
 atan2f scfa::remote::client::COwnUnitPredictor::Raw(scfa::remote::client::COwnUnitPredictor::SUnit const&, int, scfa::remote::client::SSynthTransform&) const
 cosf scfa::remote::client::COwnUnitPredictor::Raw(scfa::remote::client::COwnUnitPredictor::SUnit const&, int, scfa::remote::client::SSynthTransform&) const
 sinf scfa::remote::client::COwnUnitPredictor::Raw(scfa::remote::client::COwnUnitPredictor::SUnit const&, int, scfa::remote::client::SSynthTransform&) const
 expf scfa::remote::client::COwnUnitPredictor::Display(unsigned int, scfa::remote::client::SSynthTransform&, scfa::remote::client::SSynthTransform&)
+expf scfa::remote::client::COwnUnitPredictor::DisplayHover(scfa::remote::client::COwnUnitPredictor::SUnit&, scfa::remote::client::SSynthTransform&, scfa::remote::client::SSynthTransform&)
 # The same prediction measuring when the server's data first shows a unit acting on an order (its heading's change).
 atan2f scfa::remote::client::COwnUnitPredictor::FirstChangedStep(scfa::remote::client::COwnUnitPredictor::SUnit const&, int) const
 atan2f scfa::remote::client::COwnUnitPredictor::ReactedSince(scfa::remote::client::COwnUnitPredictor::SUnit const&, int) const
@@ -66,7 +52,7 @@ atan2f scfa::remote::client::CNetworkSimDriver::PredictOwnUnits(moho::SSyncData&
 # The client's beat clock: the beat rate the server's sim rate implies, for pacing and skew stats.
 pow scfa::remote::client::CBeatClock::ExpectedBeatsPerSecond() const
 # The client's display model (DisplayModel.h): `WLD_GetSimRate`'s skew factor, for tests and the probe's report.
-pow scfa::remote::client::RunDisplayModel(std::__1::span<scfa::remote::client::SViewArrival const, 18446744073709551615ul>, scfa::remote::client::EDisplayPolicy, scfa::remote::client::SInterpConfig const&, double)
+pow scfa::remote::client::RunDisplayModel(std::__1::span<scfa::remote::client::SViewArrival const, 18446744073709551615ul>, scfa::remote::client::EDisplayPolicy, scfa::remote::client::SInterpConfig const&, double, bool)
 
 # Render matrices (scfa::gal::Math without D3DX) and the weapon debug overlay: drawing only.
 cosf scfa::gal::Math::rotationAxis(moho::VMatrix4*, moho::math::Vector3<float> const*, float)

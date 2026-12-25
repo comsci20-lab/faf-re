@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Host test of the native layout of ui.lua (src/moho/ui/UiLayoutSolver): each rule gives what LayoutHelpers and
 // ui.lua's Place give (floor(units * scale) offsets, a zero offset taking the parent's edge as it is, centring with
 // and without an offset, Maui's defaults for the edge or size no rule sets), nodes placed in a group, and a circle of

@@ -1,0 +1,8 @@
+# All checks, the optional ones too: `shellcheck --list-optional` explains them. A check that is wrong at one place is
+# disabled there, with the reason.
+enable=all
+external-sources=true
+# ${name} in place of $name everywhere: only another way to write the same.
+disable=SC2250
+# [[ ]] in place of [ ] in bash: the same scripts are read by sh, which has no [[ ]].
+disable=SC2292

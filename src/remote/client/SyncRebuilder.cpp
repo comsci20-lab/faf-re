@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "remote/client/SyncRebuilder.h"
 
 #include <algorithm>
@@ -35,6 +35,7 @@
 #include "moho/animation/CAniSkel.h"
 #include "moho/resource/RScaResource.h"
 #include "legacy/thread/Mutex.h"
+#include "remote/wire/WireFloat.h"
 
 // Added in our engine implementation, server mode: see SyncRebuilder.h.
 
@@ -349,10 +350,11 @@ namespace scfa::remote::client
           continue;
         }
         item->mValue = fa::string(text->c_str());
-      } else if (stat.realtime) {
-        item->mRealtimeValueBits = static_cast<std::int32_t>(stat.bits);
       } else {
-        item->mPrimaryValueBits = static_cast<std::int32_t>(stat.bits);
+        const auto bits = stat.type == wire::SUnitStat::kFloat
+          ? std::bit_cast<std::int32_t>(wire::FloatFromWire(stat.bits))
+          : static_cast<std::int32_t>(stat.bits);
+        (stat.realtime ? item->mRealtimeValueBits : item->mPrimaryValueBits) = bits;
       }
       ++mStats.statsApplied;
     }
@@ -1450,6 +1452,12 @@ namespace scfa::remote::client
       out.blueprint = record->blueprint < mBlueprints.size() ? mBlueprints[record->blueprint] : nullptr;
       out.pose = it->second.pose;
       out.isUnit = record->isUnit;
+      if (record->isUnit) {
+        const std::array<float, 12>& scalars = record->unit.detail->attributes.scalars;
+        out.speedMult = scalars[1];
+        out.accelerationMult = scalars[2];
+        out.turnMult = scalars[3];
+      }
       out.poseTracks = static_cast<std::uint32_t>(it->second.poseTracks.size());
       out.poseClockStill = !it->second.poseTracks.empty() &&
         std::all_of(it->second.poseTracks.begin(), it->second.poseTracks.end(), [](const SHeldEntity::STrack& t) {

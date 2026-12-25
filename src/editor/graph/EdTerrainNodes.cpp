@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The terrain graph's node types (FAF Studio's graphnodes.lua and graphnodes_land.lua): their pins, their parameters
 // (the inspector's sliders) and their evaluations over the field library's ops. A number parameter marked `wire` also
 // has an input pin of its name that overrides it.

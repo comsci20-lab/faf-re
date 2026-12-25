@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -405,6 +405,11 @@ int WINAPI WinMain(
   // Added in our engine implementation (replay timeline): the viewer's hidden process, this same exe with
   // no window or device.
   if (gGameReplayPlayerMain != nullptr && moho::CFG_GetArgOption("/replaykeyframes", 0, nullptr)) {
+    return gGameReplayPlayerMain(0, nullptr);
+  }
+  // Added in our engine implementation (issue #720): the same for a game with carried players, where a simulating
+  // PC's game starts this exe again to simulate and to serve the players (moho/app/SimulateStart.cpp).
+  if (gGameReplayPlayerMain != nullptr && moho::CFG_GetArgOption("--live-match", 0, nullptr)) {
     return gGameReplayPlayerMain(0, nullptr);
   }
 

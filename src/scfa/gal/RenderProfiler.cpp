@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 
 #include "RenderProfiler.h"
 #include "platform/EnvNames.h"
@@ -323,9 +323,16 @@ namespace scfa::gal
         wall += static_cast<double>(mFrameWork[index].wallMilliseconds);
         work += static_cast<double>(mFrameWork[index].work) / unitsPerMillisecond;
       }
+      // Frames the thread itself made slow: its own work passed a 60 FPS frame, whatever it waited for besides.
+      constexpr double kOwnWorkLimit = 16.7;
       double allWork = 0.0;
+      double mostWork = 0.0;
+      std::size_t overLimit = 0U;
       for (const FrameWork& frameWork : mFrameWork) {
-        allWork += static_cast<double>(frameWork.work) / unitsPerMillisecond;
+        const double own = static_cast<double>(frameWork.work) / unitsPerMillisecond;
+        allWork += own;
+        mostWork = std::max(mostWork, own);
+        overLimit += own > kOwnWorkLimit ? 1U : 0U;
       }
       scfa::Logf(
         "  frame thread worked %.2f ms a frame; in the slowest %zu frames %.2f of %.2f ms",
@@ -333,6 +340,13 @@ namespace scfa::gal
         slow,
         work / static_cast<double>(slow),
         wall / static_cast<double>(slow)
+      );
+      scfa::Logf(
+        "  frame thread worked over %.1f ms in %zu of %zu frames, most %.2f ms",
+        kOwnWorkLimit,
+        overLimit,
+        mFrameWork.size(),
+        mostWork
       );
       mFrameWork.clear();
     }

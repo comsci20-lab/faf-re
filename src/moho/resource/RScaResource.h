@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include "moho/math/Vector3.h"
@@ -86,6 +86,14 @@ namespace moho
   };
 
   static_assert(sizeof(SScaAnimDataHeader) == 0x1C);
+
+  /**
+   * Added in our engine implementation (https://github.com/Draiget/scfa-re/issues/978): turns the NaNs of a .sca file
+   * in memory, which holds floats as a PC does and is used in place, into the engine's: the duration, the root's
+   * transform, each frame's time and keys. A file shorter than its header says is turned as far as it goes. Nothing on
+   * x86.
+   */
+  void TurnNansOfScaFile(char* begin, char* end);
 
   // ============================================================================
   // RScaResource

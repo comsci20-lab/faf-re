@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // CZipFile reads an entry whose data starts at or past 2 GiB.
 //
 // Each test writes a sparse archive, so the gap before the entry takes no disk space, and reads the
@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <system_error>
 #include <gtest/gtest.h>
@@ -211,4 +212,74 @@ namespace
     }
   );
 #pragma clang diagnostic pop
+
+  // One entry whose sizes, in both of its headers, aren't those of its bytes.
+  class ZipDamaged : public ::testing::Test
+  {
+  protected:
+    void SetUp() override
+    {
+      mPath =
+        std::filesystem::temp_directory_path() / ("scfa_zip_damaged_" + std::to_string(GetCurrentProcessId()) + ".zip");
+    }
+
+    void TearDown() override
+    {
+      std::error_code error;
+      std::filesystem::remove(mPath, error);
+    }
+
+    // What the entry reads as, or "none".
+    [[nodiscard]] std::string Read(
+      const std::uint16_t method,
+      const std::string& payload,
+      const std::uint32_t packed,
+      const std::uint32_t unpacked
+    ) const
+    {
+      const std::string name = "lua/damaged.lua";
+      std::string bytes = ArchiveTail(kLocalHeaderSize + static_cast<std::uint32_t>(name.size()), name, payload);
+      const auto put = [&bytes](const std::size_t at, const std::string& value) {
+        bytes.replace(at, value.size(), value);
+      };
+      std::string methodBytes;
+      Put16(methodBytes, method);
+      std::string sizes;
+      Put32(sizes, packed);
+      Put32(sizes, unpacked);
+      const std::size_t central = kLocalHeaderSize + name.size() + payload.size();
+      put(8u, methodBytes);
+      put(18u, sizes);
+      put(central + 10u, methodBytes);
+      put(central + 20u, sizes);
+      std::ofstream(mPath, std::ios::binary | std::ios::trunc)
+        .write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+
+      const std::string path = mPath.string();
+      moho::CZipFile archive(path.c_str());
+      if (archive.mEntries.size() != 1u) {
+        return "no entry";
+      }
+      const scfa::MemBuffer<const char> read = archive.ReadEntry(0);
+      return read.data() == nullptr ? "none" : std::string(read.data(), read.Size());
+    }
+
+    std::filesystem::path mPath;
+  };
+
+  TEST_F(
+    ZipDamaged,
+    SizesPastTheArchiveReadAsNothing
+  )
+  {
+    // "hello" as a raw deflate stream: one stored block.
+    const std::string deflated("\x01\x05\x00\xFA\xFFhello", 10);
+    EXPECT_EQ(Read(0u, "hello", 5u, 5u), "hello");
+    EXPECT_EQ(Read(8u, deflated, 10u, 5u), "hello");
+
+    EXPECT_EQ(Read(0u, "hello", 0xFFFFFFF0u, 0xFFFFFFF0u), "none"); // stored, more than the file has
+    EXPECT_EQ(Read(8u, deflated, 0xFFFFFFF0u, 5u), "none");         // packed, more than the file has
+    EXPECT_EQ(Read(8u, deflated, 10u, 0xFFFFFFF0u), "none");        // unpacks to more than deflate can hold
+    EXPECT_EQ(Read(8u, deflated, 10u, 4000u), "none");              // the stream ends before its size
+  }
 } // namespace

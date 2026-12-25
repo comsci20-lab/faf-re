@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The map editor's _save.lua model (src/editor/doc/EdSaveFile.cpp): markers and areas parsed out of the
 // game's layout, the text written back unchanged when nothing changed, and only the changed block rewritten
 // otherwise; the script's playable area found, set and removed.

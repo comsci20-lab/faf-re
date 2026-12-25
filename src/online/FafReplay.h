@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation (in-game launcher plan, WP5, the launcher's replays): FAF's own replay file
@@ -11,6 +11,7 @@
 
 #include <expected>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "online/Json.h"
@@ -26,6 +27,12 @@ namespace scfa::online
 
   /** The header of a .fafreplay file's bytes (only its first line is read); the error when it isn't one. */
   [[nodiscard]] std::expected<JsonNode, std::string> ReadFafReplayHeader(const std::string& raw);
+
+  /**
+   * @brief A .fafreplay file's bytes in the newer form: `header` as its first line, then `stream` packed with zstd.
+   * @param header The header's members; "compression" and "version" are added here.
+   */
+  [[nodiscard]] std::expected<std::string, std::string> EncodeFafReplay(JsonNode header, std::string_view stream);
 
   /** A .fafreplay file's bytes, header and replay stream; the error when it can't be read. */
   [[nodiscard]] std::expected<FafReplayFile, std::string> DecodeFafReplay(const std::string& raw);
@@ -48,6 +55,9 @@ namespace scfa::online
    */
   [[nodiscard]] std::expected<GameReplaySummary, std::string>
   ReadGameReplaySummary(const std::string& stream, bool countBeats = false);
+
+  /** The map folder of a map's or scenario's path (/maps/<folder>/...), or the text as it is; in lower case. */
+  [[nodiscard]] std::string MapFolderOf(const std::string& path);
 
   /** Base64 (RFC 4648, padding optional, line breaks ignored) to bytes; the error on any other character. */
   [[nodiscard]] std::expected<std::string, std::string> DecodeBase64(const std::string& text);

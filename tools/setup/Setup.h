@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // scfa-re-setup installs the rebuilt engine from a GitHub release in one step (issue #648: written in C++ on the
@@ -84,8 +84,8 @@ namespace scfa::setup
     std::string name;
     bool ok = false;
     bool warn = false;
-    std::string detail;
-    std::vector<std::string> fix;
+    std::string detail{};
+    std::vector<std::string> fix{};
   };
 
   /** The package to install: a release asset to download, or a file already here. */

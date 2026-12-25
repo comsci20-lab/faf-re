@@ -1,5 +1,5 @@
 // Package handoff is how the multiplayer test rig starts games of our engine, which has no GPGNet: the
-// launcher's side of the engine's handoff (docs/LAUNCHER_HANDOFF.md, src/online/LauncherHandoff.h) and a
+// launcher's side of the engine's handoff (docs/network/LAUNCHER_HANDOFF.md, src/online/LauncherHandoff.h) and a
 // stand-in FAF lobby server on 127.0.0.1 (lobby.go) that the handed-over games sign in to.
 //
 // A seat serves one Channel, starts the game with Channel.Args (`/scfahandoff 127.0.0.1:<port> <nonce>`) and the
@@ -35,7 +35,7 @@ type Intent struct {
 	Visibility string `json:"visibility,omitempty"`
 	Queue      string `json:"queue,omitempty"`
 	// Files is the featured mod whose files the game was started on, for an init file that doesn't name it
-	// (init.lua); empty when it is init_<mod>.lua (docs/LAUNCHER_HANDOFF.md).
+	// (init.lua); empty when it is init_<mod>.lua (docs/network/LAUNCHER_HANDOFF.md).
 	Files string `json:"files,omitempty"`
 }
 

@@ -1,11 +1,11 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <string>
 
 // Source-level patch of FAF's mesh.fx and terrain.fx that replaces the shadow-map lookup with a filtered one
-// (docs/SHADOW_FILTERING.md, "Shader side").
+// (docs/graphics/SHADOW_FILTERING.md, "Shader side").
 //
 // Like the dynamic-light patch (moho/render/lights/LightEffectPatch.h) it is pure text in, text out: the effect files
 // are user data, they are never copied into this repository. The two patches touch different places (this one the
@@ -30,7 +30,7 @@
 //   filter3    the fade before the shadow distance: a shadow keeps 1 - saturate(dot(filter3, (u, v, depth, 1)))
 //
 // PatchTerrainEffect also repairs the terrain depth the shipped TerrainDepthPS writes (1/128 of the depth, see
-// docs/SHADOW_FILTERING.md), so the ground is a caster like a mesh: hills shade the ground.
+// docs/graphics/SHADOW_FILTERING.md), so the ground is a caster like a mesh: hills shade the ground.
 namespace moho::shadowfilter
 {
   struct PatchResult

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (Remastered UI look, Connectivity window): the UI Lua's view of how this game's
 // players are linked: whether the game runs on a server or between the players, whether this game runs its peer
 // links itself or a launcher's ICE adapter does, each link's numbers as the F11 network panel shows them, and which
@@ -240,6 +240,7 @@ namespace
   {
     SetString(L, "mode", "server");
     SetCount(L, "views", lanes.views);
+#if SCFA_SERVER_MODE // the server session is built only in server mode
     if (const std::optional<scfa::remote::SServerLinkView> link = scfa::remote::ServerSessionLinkView()) {
       lua_pushstring(L, "link");
       lua_newtable(L);
@@ -250,6 +251,7 @@ namespace
       SetBoolean(L, "queueing", link->queueing);
       lua_settable(L, -3);
     }
+#endif
     lua_pushstring(L, "lanes");
     lua_newtable(L);
     for (std::size_t lane = 0; lane < scfa::remote::client::kServerLaneCount; ++lane) {

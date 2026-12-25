@@ -505,7 +505,7 @@ func hostName() string {
 	return n
 }
 
-// mapCache serves /api/v1/maps/cache (docs/CONTROL_SERVICE.md "Maps from FAF's vault"): GET the cached maps, the
+// mapCache serves /api/v1/maps/cache (docs/servers/CONTROL_SERVICE.md "Maps from FAF's vault"): GET the cached maps, the
 // downloads and the limits; PUT {max_bytes, max_days} the limits; POST /<folder> downloads a vault map ahead of a
 // game; DELETE /<folder> removes a cached map no game uses.
 func (a *api) mapCache(w http.ResponseWriter, r *http.Request, folder string) {

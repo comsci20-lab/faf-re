@@ -4,6 +4,16 @@ __pycache__/
 !.vscode/settings.json
 !.vscode/c_cpp_properties.json
 !.vscode/extensions.json
+.idea/
+
+# A person's own presets. CMake reads them beside CMakePresets.json, and they belong in no commit.
+CMakeUserPresets.json
+# The index of clangd, which .clangd sets up.
+.cache/
+# A program built to count or to profile leaves its counts where it was started.
+*.profraw
+# macOS leaves it in each folder that Finder shows.
+.DS_Store
 
 # Temporary files of scripts
 scripts/**/*.txt
@@ -23,10 +33,11 @@ dumps/
 out/
 output/
 dependencies/LuaPlus_Build1081/**/*
-# Renderer toolchains fetched locally (docs/RENDERER_BACKENDS.md).
+# Renderer toolchains fetched locally (docs/graphics/RENDERER_BACKENDS.md).
 dependencies/dxc/
 dependencies/libjuice/
 dependencies/libdatachannel/
+dependencies/libplum/
 dependencies/usrsctp/
 dependencies/plog/
 dependencies/mbedtls/
@@ -40,6 +51,7 @@ dependencies/imgui/
 dependencies/SDL3/
 # The interface's SVG drawing and its typeface (cmake/ScfaDependencies.cmake).
 dependencies/lunasvg/
+dependencies/meshoptimizer/
 dependencies/exo2/
 # The Linux and macOS clients' downloads (cmake/ScfaDependencies.cmake).
 dependencies/DirectX-Headers/

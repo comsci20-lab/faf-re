@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Part of LuaObject.cpp, included there: the LuaState, LuaStackObject and LuaObject methods.
 
 LuaState* LuaState::GetActiveState()
@@ -921,7 +921,7 @@ void LuaObject::AssignNumber(
 )
 {
   RebindToState(*this, state);
-  m_object.value.n = static_cast<float>(number);
+  m_object.value.n = platform::NanToPc(static_cast<float>(number));
   m_object.tt = LUA_TNUMBER;
 }
 
@@ -1240,7 +1240,7 @@ void LuaObject::SetNumber(
 
   TObject object;
   object.tt = LUA_TNUMBER;
-  object.value.n = value;
+  object.value.n = platform::NanToPc(value);
   SetTableHelper(key, &object);
 }
 
@@ -1259,7 +1259,7 @@ void LuaObject::SetNumber(
 
   TObject val{};
   val.tt = LUA_TNUMBER;
-  val.value.n = value;
+  val.value.n = platform::NanToPc(value);
 
   TObject key{};
   key.tt = LUA_TNUMBER;
@@ -1281,7 +1281,7 @@ void LuaObject::SetNumber(
 
   TObject val{};
   val.tt = LUA_TNUMBER;
-  val.value.n = value;
+  val.value.n = platform::NanToPc(value);
 
   SetTableHelperRaw(key, &val);
 }
@@ -1488,17 +1488,14 @@ namespace
     if (object->tt == LUA_TTABLE) {
       static_cast<Table*>(object->value.p)->metatable = &metatableObject->h;
       LuaTableWritten(static_cast<Table*>(object->value.p)); // Added in our engine implementation: lua_GcCleanLists
-      scfa_lua51_gc_barrier_f(
-        state, static_cast<GCObject*>(object->value.p), metatableObject
-      ); // Lua 5.1.5 lapi.c: setmetatable barrier
+      LuaGcBarrierTable(state, static_cast<Table*>(object->value.p)); // Added in our engine implementation
       return;
     }
 
     if (object->tt == LUA_TUSERDATA) {
       static_cast<Udata*>(object->value.p)->metatable = &metatableObject->h;
-      scfa_lua51_gc_barrier_f(
-        state, static_cast<GCObject*>(object->value.p), metatableObject
-      ); // Lua 5.1.5 lapi.c: setmetatable barrier
+      // Added in our engine implementation: Lua 5.1's luaC_objbarrier on the userdata.
+      LuaGcBarrierObject(state, static_cast<GCObject*>(object->value.p), metatableObject);
       return;
     }
 
@@ -2098,11 +2095,6 @@ void LuaObject::Register(
 
   for (int upvalueIndex = tagMethod - 1; upvalueIndex >= 0; --upvalueIndex) {
     closure->c.upvalue[upvalueIndex] = closureState->top[upvalueIndex];
-    scfa_lua51_gc_barrier_value(
-      closureState,
-      valtogco(closure),
-      &closure->c.upvalue[upvalueIndex]
-    ); // Lua 5.1.5 lapi.c: lua_pushcclosure()
     closureState->top[upvalueIndex].tt = 0;
   }
 
@@ -2384,7 +2376,7 @@ double LuaObject::ToNumber() const
 {
   TObject numericValue{};
   if (m_object.tt == LUA_TNUMBER || luaV_tonumber(&m_object, &numericValue) != 0) {
-    return static_cast<double>(m_object.value.n);
+    return static_cast<double>(platform::NanFromPc(m_object.value.n));
   }
   return 0.0;
 }
@@ -2416,7 +2408,7 @@ double LuaObject::GetNumber() const
   if (m_object.tt != LUA_TNUMBER) {
     luaG_typeerror(m_state->m_state->l_G->lstate, &m_object, "get as number");
   }
-  return static_cast<double>(m_object.value.n);
+  return static_cast<double>(platform::NanFromPc(m_object.value.n));
 }
 
 /**
@@ -2535,7 +2527,7 @@ namespace
     if (value.IsNumber()) {
       typeTag = 0;
       stream.Write(typeTag);
-      const float number = static_cast<float>(value.GetNumber());
+      const float number = platform::NanToPc(static_cast<float>(value.GetNumber()));
       stream.Write(number);
       return true;
     }
@@ -2650,8 +2642,6 @@ namespace LuaPlus
 {
   struct LuaObjectSerializer : scfa::SerSaveLoadHelper<LuaObject>
   {};
-
-#include "LuaIncrementalGcCore.inc"
 } // namespace LuaPlus
 
 namespace

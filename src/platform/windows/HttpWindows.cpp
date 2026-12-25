@@ -1,15 +1,22 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (in-game launcher plan, WP1): platform::http on WinHTTP
 // (src/platform/Http.h).
 
 #include "platform/Http.h"
+#include "platform/HttpRedirect.h"
 
 #include <algorithm>
+#include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
+#include <cwchar>
 #include <iterator>
+#include <memory>
 #include <mutex>
+#include <optional>
+#include <thread>
+#include <utility>
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -114,6 +121,91 @@ namespace platform::http
       return "no answer from " + host + " (" + (why ? std::string(why) + ", " : std::string()) + "error " +
         std::to_string(error) + ")";
     }
+
+    /** WinHTTP hands a request's headers to whatever server a redirect names, so redirects are followed here. */
+    bool KeepRedirects(
+      const HINTERNET request
+    )
+    {
+      DWORD never = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
+      return ::WinHttpSetOption(request, WINHTTP_OPTION_REDIRECT_POLICY, &never, sizeof(never)) != FALSE;
+    }
+
+    /** Where the answer sends the request on to, or nothing when it doesn't. */
+    std::string RedirectOf(
+      const HINTERNET request,
+      const DWORD status
+    )
+    {
+      if (status != 301 && status != 302 && status != 303 && status != 307 && status != 308) {
+        return {};
+      }
+      DWORD bytes = 0;
+      (void)::WinHttpQueryHeaders(
+        request,
+        WINHTTP_QUERY_LOCATION,
+        WINHTTP_HEADER_NAME_BY_INDEX,
+        WINHTTP_NO_OUTPUT_BUFFER,
+        &bytes,
+        WINHTTP_NO_HEADER_INDEX
+      );
+      std::wstring wide(bytes / sizeof(wchar_t), L'\0');
+      if (
+        wide.empty() ||
+        !::WinHttpQueryHeaders(
+          request, WINHTTP_QUERY_LOCATION, WINHTTP_HEADER_NAME_BY_INDEX, wide.data(), &bytes, WINHTTP_NO_HEADER_INDEX
+        )
+      ) {
+        return {};
+      }
+      wide.resize(bytes / sizeof(wchar_t)); // without the terminator the first size counted
+      const int size = static_cast<int>(wide.size());
+      const int count = ::WideCharToMultiByte(CP_UTF8, 0, wide.data(), size, nullptr, 0, nullptr, nullptr);
+      std::string out(static_cast<std::size_t>(count), '\0');
+      (void)::WideCharToMultiByte(CP_UTF8, 0, wide.data(), size, out.data(), count, nullptr, nullptr);
+      return out;
+    }
+
+    constexpr int kMaxRedirects = 10; // WinHTTP's own limit
+
+    /**
+     * Points `call` at `next`, as on POSIX: another server gets neither the sign-in nor any other header that was
+     * meant for the first one, and no body.
+     */
+    std::expected<void, std::string> Follow(
+      Call& call,
+      const Target& from,
+      const DWORD status,
+      std::string next
+    )
+    {
+      if (!EqualNoCase(next.substr(0, 7), "http://") && !EqualNoCase(next.substr(0, 8), "https://")) {
+        // A path on the same server.
+        const std::size_t server = call.url.find("//");
+        const std::string origin = call.url.substr(0, call.url.find_first_of("/?#", server + 2));
+        next = next.starts_with("//") ? call.url.substr(0, server) + next
+                                      : origin + (next.starts_with("/") ? next : "/" + next);
+      }
+      Target to;
+      if (!Crack(next, to)) {
+        return std::unexpected("not a link: " + next);
+      }
+      if (from.secure && !to.secure) {
+        return std::unexpected("refused a redirect from https to plain http: " + next);
+      }
+      if (status == 303 || ((status == 301 || status == 302) && call.method == "POST")) {
+        call.method = "GET"; // as WinHTTP does
+        call.body.clear();
+      }
+      if (from.secure != to.secure || from.port != to.port || _wcsicmp(from.host, to.host) != 0) {
+        if (!call.body.empty()) {
+          return std::unexpected("refused to send the request's data on to another server: " + next);
+        }
+        call.headers = HeadersForOtherServer(call.headers);
+      }
+      call.url = std::move(next);
+      return {};
+    }
   } // namespace
 
   void SetDefaultUserAgent(
@@ -124,17 +216,19 @@ namespace platform::http
     gDefaultAgent = std::move(agent);
   }
 
-  std::expected<void, std::string> Request(
+  /** One request to one server; `redirect` (when given) hears where its answer sends it on to, without the body. */
+  static std::expected<void, std::string> RequestOnce(
     const Call& call,
+    Target& target,
     long& status,
     std::string& body,
     std::atomic<std::uint64_t>* const received,
-    std::atomic<std::uint64_t>* const total
+    std::atomic<std::uint64_t>* const total,
+    std::string* const redirect
   )
   {
     status = 0;
     body.clear();
-    Target target;
     if (!Crack(call.url, target)) {
       return std::unexpected("not a link: " + call.url);
     }
@@ -157,7 +251,7 @@ namespace platform::http
                                                 )
                                               : nullptr;
     const std::wstring headers = Widen(call.headers);
-    bool ok = request != nullptr &&
+    bool ok = request != nullptr && KeepRedirects(request) &&
       ::WinHttpSendRequest(
                 request,
                 headers.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : headers.c_str(),
@@ -181,12 +275,15 @@ namespace platform::http
              WINHTTP_NO_HEADER_INDEX
            ) != FALSE;
       status = static_cast<long>(code);
+      if (ok && redirect != nullptr) {
+        *redirect = RedirectOf(request, code);
+      }
       // The body's size, when the server says it (for a progress bar).
       DWORD64 length = 0;
       wchar_t lengthText[32]{};
       DWORD lengthSize = sizeof(lengthText);
       if (
-        total != nullptr &&
+        total != nullptr && (redirect == nullptr || redirect->empty()) &&
         ::WinHttpQueryHeaders(
           request,
           WINHTTP_QUERY_CONTENT_LENGTH,
@@ -206,7 +303,7 @@ namespace platform::http
     if (!ok) {
       error = NoAnswer(call.url.substr(0, call.url.find('/', 8)), ::GetLastError());
     }
-    while (ok) {
+    while (ok && (redirect == nullptr || redirect->empty())) {
       DWORD available = 0;
       if (!::WinHttpQueryDataAvailable(request, &available)) {
         error = "the answer broke off";
@@ -244,6 +341,29 @@ namespace platform::http
     return {};
   }
 
+  std::expected<void, std::string> Request(
+    const Call& first,
+    long& status,
+    std::string& body,
+    std::atomic<std::uint64_t>* const received,
+    std::atomic<std::uint64_t>* const total
+  )
+  {
+    Call call = first;
+    for (int hop = 0;; ++hop) {
+      Target target;
+      std::string redirect;
+      const auto sent =
+        RequestOnce(call, target, status, body, received, total, hop < kMaxRedirects ? &redirect : nullptr);
+      if (!sent || redirect.empty()) {
+        return sent;
+      }
+      if (auto followed = Follow(call, target, static_cast<DWORD>(status), std::move(redirect)); !followed) {
+        return followed;
+      }
+    }
+  }
+
   struct Stream::State
   {
     std::mutex lock;
@@ -274,79 +394,91 @@ namespace platform::http
   }
 
   std::expected<long, std::string> Stream::Open(
-    const Call& call
+    const Call& first
   )
   {
-    Close();
-    Target target;
-    if (!Crack(call.url, target)) {
-      return std::unexpected("not a link: " + call.url);
-    }
-    HINTERNET session = ::WinHttpOpen(
-      Agent(call.userAgent).c_str(),
-      WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
-      WINHTTP_NO_PROXY_NAME,
-      WINHTTP_NO_PROXY_BYPASS,
-      0
-    );
-    HINTERNET connection = session != nullptr ? ::WinHttpConnect(session, target.host, target.port, 0) : nullptr;
-    HINTERNET request = connection != nullptr ? ::WinHttpOpenRequest(
-                                                  connection,
-                                                  Widen(call.method).c_str(),
-                                                  target.object.c_str(),
-                                                  nullptr,
-                                                  WINHTTP_NO_REFERER,
-                                                  WINHTTP_DEFAULT_ACCEPT_TYPES,
-                                                  target.secure ? WINHTTP_FLAG_SECURE : 0
-                                                )
-                                              : nullptr;
-    {
-      // Published before the request goes out, so Close from another thread can end a slow answer too.
-      std::lock_guard<std::mutex> lock(mState->lock);
-      mState->session = session;
-      mState->connection = connection;
-      mState->request = request;
-      mState->idleTimeoutMs = call.idleTimeoutMs;
-    }
-    if (request != nullptr) {
-      // An event stream stays quiet between events: no receive timeout (Close ends a wait). A download gives one.
-      (void)::WinHttpSetTimeouts(request, 0, 60000, 30000, call.idleTimeoutMs > 0 ? call.idleTimeoutMs : 0);
-    }
-    const std::wstring headers = Widen(call.headers);
-    const bool ok = request != nullptr &&
-      ::WinHttpSendRequest(
-                      request,
-                      headers.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : headers.c_str(),
-                      headers.empty() ? 0 : static_cast<DWORD>(-1L),
-                      call.body.empty() ? WINHTTP_NO_REQUEST_DATA : const_cast<char*>(call.body.data()),
-                      static_cast<DWORD>(call.body.size()),
-                      static_cast<DWORD>(call.body.size()),
-                      0
-      ) &&
-      ::WinHttpReceiveResponse(request, nullptr);
-    if (!ok) {
-      const DWORD error = ::GetLastError();
+    Call call = first;
+    for (int hop = 0;; ++hop) {
       Close();
-      return std::unexpected(NoAnswer(call.url.substr(0, call.url.find('/', 8)), error));
+      Target target;
+      if (!Crack(call.url, target)) {
+        return std::unexpected("not a link: " + call.url);
+      }
+      HINTERNET session = ::WinHttpOpen(
+        Agent(call.userAgent).c_str(),
+        WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+        WINHTTP_NO_PROXY_NAME,
+        WINHTTP_NO_PROXY_BYPASS,
+        0
+      );
+      HINTERNET connection = session != nullptr ? ::WinHttpConnect(session, target.host, target.port, 0) : nullptr;
+      HINTERNET request = connection != nullptr ? ::WinHttpOpenRequest(
+                                                    connection,
+                                                    Widen(call.method).c_str(),
+                                                    target.object.c_str(),
+                                                    nullptr,
+                                                    WINHTTP_NO_REFERER,
+                                                    WINHTTP_DEFAULT_ACCEPT_TYPES,
+                                                    target.secure ? WINHTTP_FLAG_SECURE : 0
+                                                  )
+                                                : nullptr;
+      {
+        // Published before the request goes out, so Close from another thread can end a slow answer too.
+        std::lock_guard<std::mutex> lock(mState->lock);
+        mState->session = session;
+        mState->connection = connection;
+        mState->request = request;
+        mState->idleTimeoutMs = call.idleTimeoutMs;
+      }
+      if (request != nullptr) {
+        // An event stream stays quiet between events: no receive timeout (Close ends a wait). A download gives one.
+        (void)::WinHttpSetTimeouts(request, 0, 60000, 30000, call.idleTimeoutMs > 0 ? call.idleTimeoutMs : 0);
+      }
+      const std::wstring headers = Widen(call.headers);
+      const bool ok = request != nullptr && KeepRedirects(request) &&
+        ::WinHttpSendRequest(
+                        request,
+                        headers.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : headers.c_str(),
+                        headers.empty() ? 0 : static_cast<DWORD>(-1L),
+                        call.body.empty() ? WINHTTP_NO_REQUEST_DATA : const_cast<char*>(call.body.data()),
+                        static_cast<DWORD>(call.body.size()),
+                        static_cast<DWORD>(call.body.size()),
+                        0
+        ) &&
+        ::WinHttpReceiveResponse(request, nullptr);
+      if (!ok) {
+        const DWORD error = ::GetLastError();
+        Close();
+        return std::unexpected(NoAnswer(call.url.substr(0, call.url.find('/', 8)), error));
+      }
+      DWORD code = 0;
+      DWORD size = sizeof(code);
+      (void)::WinHttpQueryHeaders(
+        request,
+        WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+        WINHTTP_HEADER_NAME_BY_INDEX,
+        &code,
+        &size,
+        WINHTTP_NO_HEADER_INDEX
+      );
+      if (
+        const std::string redirect = hop < kMaxRedirects ? RedirectOf(request, code) : std::string(); !redirect.empty()
+      ) {
+        if (auto followed = Follow(call, target, code, redirect); !followed) {
+          Close();
+          return std::unexpected(followed.error());
+        }
+        continue;
+      }
+      const std::string length = Header("Content-Length");
+      {
+        std::lock_guard<std::mutex> lock(mState->lock);
+        mState->left = !length.empty() && length.find_first_not_of("0123456789") == std::string::npos
+          ? std::strtoll(length.c_str(), nullptr, 10)
+          : -1;
+      }
+      return static_cast<long>(code);
     }
-    DWORD code = 0;
-    DWORD size = sizeof(code);
-    (void)::WinHttpQueryHeaders(
-      request,
-      WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-      WINHTTP_HEADER_NAME_BY_INDEX,
-      &code,
-      &size,
-      WINHTTP_NO_HEADER_INDEX
-    );
-    const std::string length = Header("Content-Length");
-    {
-      std::lock_guard<std::mutex> lock(mState->lock);
-      mState->left = !length.empty() && length.find_first_not_of("0123456789") == std::string::npos
-        ? std::strtoll(length.c_str(), nullptr, 10)
-        : -1;
-    }
-    return static_cast<long>(code);
   }
 
   std::expected<std::string, std::string> Stream::Read()
@@ -419,27 +551,36 @@ namespace platform::http
     mState->Drop();
   }
 
+  namespace
+  {
+    /** What Finish and the thread that says the goodbye for it share. */
+    struct Goodbye
+    {
+      std::mutex lock;
+      std::condition_variable changed;
+      std::optional<DWORD> result; ///< of WinHttpWebSocketClose
+      bool cancelled = false;      ///< Close was called: nobody waits any more
+    };
+  } // namespace
+
   struct WebSocket::State
   {
     mutable std::mutex lock;
     HINTERNET session = nullptr;
     HINTERNET connection = nullptr;
+    HINTERNET request = nullptr; ///< while Open runs, so Close can end it
     HINTERNET socket = nullptr;
+    std::shared_ptr<Goodbye> goodbye; ///< while Finish waits
+    int sending = 0;                  ///< the sends under way on `socket`
 
-    /** Closes every handle (the caller holds `lock`). A Receive blocked on `socket` then fails and returns. */
+    /** Closes every handle (the caller holds `lock`). An Open or Receive blocked on one then fails and returns. */
     void Drop()
     {
-      if (socket != nullptr) {
-        ::WinHttpCloseHandle(socket);
-        socket = nullptr;
-      }
-      if (connection != nullptr) {
-        ::WinHttpCloseHandle(connection);
-        connection = nullptr;
-      }
-      if (session != nullptr) {
-        ::WinHttpCloseHandle(session);
-        session = nullptr;
+      for (HINTERNET* handle : {&socket, &request, &connection, &session}) {
+        if (*handle != nullptr) {
+          ::WinHttpCloseHandle(*handle);
+          *handle = nullptr;
+        }
       }
     }
   };
@@ -485,9 +626,17 @@ namespace platform::http
                                                   target.secure ? WINHTTP_FLAG_SECURE : 0
                                                 )
                                               : nullptr;
+    {
+      // Published before the request goes out, as in Stream::Open.
+      std::lock_guard<std::mutex> lock(mState->lock);
+      mState->session = session;
+      mState->connection = connection;
+      mState->request = request;
+    }
     const std::wstring wideHeaders = Widen(headers);
     std::string error;
-    bool ok = request != nullptr && ::WinHttpSetOption(request, WINHTTP_OPTION_UPGRADE_TO_WEB_SOCKET, nullptr, 0) &&
+    bool ok = request != nullptr && KeepRedirects(request) &&
+      ::WinHttpSetOption(request, WINHTTP_OPTION_UPGRADE_TO_WEB_SOCKET, nullptr, 0) &&
       ::WinHttpSendRequest(
                 request,
                 wideHeaders.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : wideHeaders.c_str(),
@@ -501,7 +650,11 @@ namespace platform::http
     if (!ok) {
       error = "no answer from " + url.substr(0, url.find('/', 8)) + " (error " + std::to_string(::GetLastError()) + ")";
     }
-    HINTERNET socket = nullptr;
+    // Nothing below waits for the server.
+    std::lock_guard<std::mutex> lock(mState->lock);
+    if (mState->request != request) {
+      return std::unexpected(std::string("closed")); // Close ran while this opened, and closed the handles
+    }
     if (ok) {
       DWORD code = 0;
       DWORD size = sizeof(code);
@@ -535,24 +688,19 @@ namespace platform::http
             }
           }
         }
-        socket = ::WinHttpWebSocketCompleteUpgrade(request, 0);
-        if (socket == nullptr) {
+        mState->socket = ::WinHttpWebSocketCompleteUpgrade(request, 0);
+        if (mState->socket == nullptr) {
           error = "the WebSocket upgrade failed (error " + std::to_string(::GetLastError()) + ")";
           ok = false;
         }
       }
     }
-    if (request != nullptr) {
-      ::WinHttpCloseHandle(request);
-    }
-    std::lock_guard<std::mutex> lock(mState->lock);
-    mState->session = session;
-    mState->connection = connection;
-    mState->socket = socket;
     if (!ok) {
       mState->Drop();
       return std::unexpected(std::move(error));
     }
+    ::WinHttpCloseHandle(request); // the socket goes on without it
+    mState->request = nullptr;
     return {};
   }
 
@@ -579,9 +727,10 @@ namespace platform::http
     {
       std::lock_guard<std::mutex> lock(mState->lock);
       socket = mState->socket;
-    }
-    if (socket == nullptr) {
-      return std::unexpected("no connection");
+      if (socket == nullptr) {
+        return std::unexpected("no connection");
+      }
+      ++mState->sending;
     }
     const DWORD result = ::WinHttpWebSocketSend(
       socket,
@@ -589,6 +738,10 @@ namespace platform::http
       const_cast<char*>(text.data()),
       static_cast<DWORD>(text.size())
     );
+    {
+      std::lock_guard<std::mutex> lock(mState->lock);
+      --mState->sending;
+    }
     if (result != NO_ERROR) {
       return std::unexpected("sending failed (error " + std::to_string(result) + ")");
     }
@@ -638,11 +791,97 @@ namespace platform::http
     }
   }
 
+  std::expected<bool, std::string> WebSocket::Finish(
+    const std::chrono::milliseconds quiet
+  )
+  {
+    const auto goodbye = std::make_shared<Goodbye>();
+    HINTERNET session = nullptr;
+    HINTERNET connection = nullptr;
+    HINTERNET socket = nullptr;
+    {
+      std::lock_guard<std::mutex> lock(mState->lock);
+      if (mState->socket == nullptr) {
+        return false;
+      }
+      session = std::exchange(mState->session, nullptr);
+      connection = std::exchange(mState->connection, nullptr);
+      socket = std::exchange(mState->socket, nullptr);
+      mState->goodbye = goodbye;
+    }
+    // WinHttpWebSocketClose sends the close frame and waits for the server's. Without that wait WinHttpCloseHandle
+    // resets the connection, and what is still under way is lost: https://github.com/Draiget/scfa-re/issues/932
+    // Nothing may end such a call from outside, as a handle must not be closed under it:
+    // https://learn.microsoft.com/en-us/windows/win32/api/winhttp/nf-winhttp-winhttpclosehandle#remarks
+    // So a thread that nobody waits for owns the handles from here on, and Close only ends the wait for it.
+    // WinHTTP counts its limit (10 seconds by default) from the call, also while bytes still leave, and refuses
+    // WINHTTP_OPTION_CONNECTION_STATS_V1 for a WebSocket, which would show them. So the limit is long.
+    DWORD limit = static_cast<DWORD>(quiet.count() * 20);
+    (void)::WinHttpSetOption(socket, WINHTTP_OPTION_WEB_SOCKET_CLOSE_TIMEOUT, &limit, sizeof(limit));
+    std::thread([goodbye, session, connection, socket] {
+      const DWORD result = ::WinHttpWebSocketClose(socket, WINHTTP_WEB_SOCKET_SUCCESS_CLOSE_STATUS, nullptr, 0);
+      ::WinHttpCloseHandle(socket);
+      ::WinHttpCloseHandle(connection);
+      ::WinHttpCloseHandle(session);
+      const std::lock_guard<std::mutex> lock(goodbye->lock);
+      goodbye->result = result;
+      goodbye->changed.notify_all();
+    }).detach();
+    std::optional<DWORD> result;
+    {
+      std::unique_lock<std::mutex> lock(goodbye->lock);
+      goodbye->changed.wait(lock, [&] {
+        return goodbye->result || goodbye->cancelled;
+      });
+      result = goodbye->result;
+    }
+    {
+      std::lock_guard<std::mutex> lock(mState->lock);
+      if (mState->goodbye == goodbye) {
+        mState->goodbye.reset();
+      }
+    }
+    if (result && *result != NO_ERROR) {
+      return std::unexpected("the server didn't answer the goodbye (error " + std::to_string(*result) + ")");
+    }
+    return result.has_value();
+  }
+
   void WebSocket::Close()
   {
     std::lock_guard<std::mutex> lock(mState->lock);
-    if (mState->socket != nullptr) {
-      (void)::WinHttpWebSocketShutdown(mState->socket, WINHTTP_WEB_SOCKET_SUCCESS_CLOSE_STATUS, nullptr, 0);
+    if (mState->goodbye) {
+      const std::lock_guard<std::mutex> waiting(mState->goodbye->lock);
+      mState->goodbye->cancelled = true;
+      mState->goodbye->changed.notify_all();
+    }
+    // Beside a stuck send, or when the system's buffer is full, WinHttpWebSocketShutdown waits for the server: 30
+    // seconds and more, measured on Windows Server 2022 and 2025. So it is called on a thread of its own, and only when
+    // no send runs. It needs no time where there is room; where there is none, closing the handle ends it.
+    //
+    // That closes a handle under a running call, which Finish avoids. Here it must be: a Send or Receive that waits on
+    // this handle has to return, and nothing else ends it. Both systems were measured to return from a send and from
+    // the shutdown at once, with an error. A thread that stands between its look at `cancelled` and its call for longer
+    // than Close waits calls with a closed handle.
+    if (mState->socket != nullptr && mState->sending == 0) {
+      const auto said = std::make_shared<Goodbye>();
+      std::thread([said, socket = mState->socket] {
+        {
+          const std::lock_guard<std::mutex> starting(said->lock);
+          if (said->cancelled) {
+            return; // Close has given up on it
+          }
+        }
+        const DWORD result = ::WinHttpWebSocketShutdown(socket, WINHTTP_WEB_SOCKET_SUCCESS_CLOSE_STATUS, nullptr, 0);
+        const std::lock_guard<std::mutex> done(said->lock);
+        said->result = result;
+        said->changed.notify_all();
+      }).detach();
+      std::unique_lock<std::mutex> waiting(said->lock);
+      said->changed.wait_for(waiting, std::chrono::milliseconds(200), [&] {
+        return said->result.has_value();
+      });
+      said->cancelled = true;
     }
     mState->Drop();
   }

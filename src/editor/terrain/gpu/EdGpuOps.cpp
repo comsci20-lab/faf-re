@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // EDITOR GPU compute: GPU implementations of field ops, the policy and the self test. See EdGpuOps.h and
 // docs/projects/editor/GPU_COMPUTE.md.
 //

@@ -1,6 +1,6 @@
 package main
 
-// Self-registration with a control service (docs/CONTROL_SERVICE.md "Registration"): with --control and an operator
+// Self-registration with a control service (docs/servers/CONTROL_SERVICE.md "Registration"): with --control and an operator
 // key, the host registers itself under --control-name and registers again every heartbeat the service asks for, so the
 // service follows it without the host being in its configuration. On stop it takes itself off.
 

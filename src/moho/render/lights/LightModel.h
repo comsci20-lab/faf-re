@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cmath>
@@ -126,8 +126,9 @@ namespace moho::lights::model
   constexpr float kMaxSpriteSize = 1000.0f; // above this a particle is garbage, not a light
   constexpr float kMaxLifeTicks = 600.0f;   // a "light" that lives longer than a minute is not a flash
 
-  // The measured census (docs/DYNAMIC_LIGHTS.md, round 5): with radius 2.6 x size and 0.14 x size the common explosion
-  // flash (size ~35) was a radius of 90 at a tenth of the strength, too wide and too faint to light its neighbours.
+  // The measured census (docs/graphics/DYNAMIC_LIGHTS.md, round 5): with radius 2.6 x size and 0.14 x size the common
+  // explosion flash (size ~35) was a radius of 90 at a tenth of the strength, too wide and too faint to light its
+  // neighbours.
   constexpr float FlashRadius(
     const float size
   )

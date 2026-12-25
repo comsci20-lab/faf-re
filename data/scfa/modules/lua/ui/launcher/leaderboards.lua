@@ -187,6 +187,7 @@ function Build(launcher, page)
     end, 'secondary', { icon = 'external', width = low and 110 or 130 })
     LayoutHelpers.AtRightIn(view.profileButton, detail, x)
     LayoutHelpers.AtVerticalCenterIn(view.profileButton, view.who)
+    view.who.roomRight = function() return view.profileButton.Left() - Scale(8) end
     view.lastGame = Theme.Text(detail, '', low and 11 or 12, C.subtle)
     view.lastGame.Left:Set(youCaption.Left)
     view.lastGame.Top:Set(function() return view.who.Bottom() + Gap(6) end)

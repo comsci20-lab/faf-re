@@ -160,7 +160,7 @@ function Build(launcher, page)
     view.note.Top:Set(function() return area.Top() + Scale(8) end)
     view.loader = Theme.Loader(area)
     LayoutHelpers.AtCenterIn(view.loader, area)
-    local cards = Widgets.CardList(area, view)
+    local cards = Widgets.CardList(area, view, { wheelUnits = 105 })
 
     -- Details.
     view.bigFrame = Theme.Panel(detail, C.field, C.line)
@@ -533,7 +533,7 @@ function Build(launcher, page)
         local first, places, Place = cards:Fit(table.getn(items), low and 200 or kCardWidth, low and 70 or kCardHeight,
             low and 8 or 16)
         for i = 1, places do
-            local card = Card(i)
+            local card = Card(math.mod(first + i - 1, places) + 1)
             local map = items[first + i]
             if not map then
                 ClearCard(card)

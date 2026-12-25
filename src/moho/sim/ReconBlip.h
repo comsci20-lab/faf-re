@@ -1,10 +1,11 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 
 #include "scfa/core/utils/SharedPtrUtils.h"
 #include "legacy/containers/String.h"
@@ -27,9 +28,11 @@ namespace scfa
 
 namespace moho
 {
+  struct SAlliedBlipOverrides;
   struct SSyncWalkResult;
   class CAniPose;
   class CArmyImpl;
+  class IArmy;
   class SimArmy;
   struct RMeshBlueprint;
   class RScmResource;
@@ -252,6 +255,17 @@ namespace moho
   /// blips' lines ahead.
   extern bool sim_BlipRefreshPrefetch;
 
+#if SCFA_ARCH_64BIT
+  /**
+   * Added in our engine implementation: non-serialized 64-bit client-sync tracking for allied `toggleCapsMask`.
+   */
+  struct SAllyDeltaSyncState
+  {
+    std::uint32_t mToggleCaps = 0u;
+    std::uint8_t mActive = 0u;
+  };
+#endif
+
   class ReconBlip final : public Entity, public InstanceCounter<ReconBlip>
   {
   public:
@@ -317,9 +331,15 @@ namespace moho
       SSTIUnitVariableData& varData,
       SPerArmyReconInfo& reconInfo,
       bool creatorAlive,
-      std::int32_t creatorStunTicks
+      std::int32_t creatorStunTicks,
+      const std::optional<SAlliedBlipOverrides>& allied
     );
-    void SyncInterfaceTail(SSyncData* syncData, Unit* creator, SPerArmyReconInfo& reconInfo);
+    void SyncInterfaceTail(
+      SSyncData* syncData,
+      Unit* creator,
+      SPerArmyReconInfo& reconInfo,
+      const std::optional<SAlliedBlipOverrides>& allied
+    );
     /// `Refresh`'s writes of the source's busy flag and attribute flags into mUnitVarDat.
     void RefreshUnitDataCopies(bool sourceBusy, bool sourceReclaimable, bool sourceCapturable);
 
@@ -527,6 +547,8 @@ namespace moho
     /// Added in our engine implementation (sim_SyncUnitDelta): 1 once a whole unit record of this blip went out and
     /// its custom name and attribute flags have not changed since.
     std::uint8_t mSyncColdSent = 0u;
+    /// Non-serialized client-sync tracking for allied toggleCapsMask (64-bit only).
+    SAllyDeltaSyncState mAllyDeltaSync{};
     /// Added in our engine implementation (sim_BlipRefreshShadow): bit 0 set: bits 1-3 hold the busy, reclaimable
     /// and capturable values Refresh last wrote into mUnitVarDat (nothing else writes them).
     std::uint8_t mRefreshShadow = 0u;
@@ -560,4 +582,63 @@ namespace moho
     SReconBlipUnitConstData mUnitConstDat;
     SSTIUnitVariableData mUnitVarDat;
   };
+
+  /**
+   * Added in our engine implementation: creator intel/toggle payload published on
+   * outgoing recon-blip sync data for allied blips.
+   */
+  struct SAlliedBlipOverrides
+  {
+    EntityAttributes mIntelAttributes;
+    std::uint32_t mScriptbits = 0u;
+    std::uint32_t mToggleCapsMask = 0u;
+  };
+
+  /**
+   * True when a non-fake blip's creator army grants an alliance to `focusArmy`
+   * (and the two armies are distinct).
+   */
+  [[nodiscard]] bool IsAlliedBlipArmy(bool blipIsFake, const IArmy* creatorArmy, const IArmy* focusArmy) noexcept;
+
+  /**
+   * True when `creator` is a real (non-fake) unit whose army grants an alliance to
+   * (and is distinct from) `focusArmy`. Avoids copying `EntityAttributes` when only
+   * the flag is needed.
+   */
+  [[nodiscard]] bool IsAlliedBlip(const ReconBlip& blip, const Unit* creator, std::int32_t focusArmy) noexcept;
+
+  /**
+   * Returns the creator's intel attributes, scriptbits and `toggleCapsMask` when
+   * `creator` is a real (non-fake) unit whose army grants an alliance to (and is
+   * distinct from) `focusArmy`, or `std::nullopt` otherwise.
+   */
+  [[nodiscard]] std::optional<SAlliedBlipOverrides>
+  AlliedBlipOverrides(const ReconBlip& blip, const Unit* creator, std::int32_t focusArmy);
+
+  /**
+   * Writes allied creator `scriptbits` and `toggleCapsMask` into an outgoing unit-update payload.
+   */
+  void ApplyAlliedBlipUnitOverrides(
+    SSTIUnitVariableData& data,
+    std::uint32_t scriptbits,
+    std::uint32_t toggleCapsMask
+  ) noexcept;
+
+  /**
+   * Writes allied creator `scriptbits` and `toggleCapsMask` into `data` when `allied` is populated.
+   */
+  void
+  ApplyAlliedBlipUnitOverrides(SSTIUnitVariableData& data, const std::optional<SAlliedBlipOverrides>& allied) noexcept;
+
+#if SCFA_ARCH_64BIT
+  /**
+   * Updates non-serialized 64-bit allied blip delta-sync state and clears `syncColdSent`
+   * whenever a whole unit record must be sent. Returns true when `syncColdSent` was cleared.
+   */
+  bool UpdateAlliedBlipDeltaSync(
+    const std::optional<SAlliedBlipOverrides>& allied,
+    SAllyDeltaSyncState& state,
+    std::uint8_t& syncColdSent
+  ) noexcept;
+#endif
 } // namespace moho

@@ -1,4 +1,4 @@
--- The legacy launch's notice (docs/LEGACY_GPGNET.md). A game FAF's Java client started over GPGNet connects through
+-- The legacy launch's notice (docs/network/LEGACY_GPGNET.md). A game FAF's Java client started over GPGNet connects through
 -- the client's ICE adapter, not the engine's own network, so its connection speed and performance aren't ours to
 -- promise. A panel at the top of the lobby says so for kSeconds, or until the player closes it, once per game start.
 -- The engine sets the global ScfaLegacyAdapterLink for such a start (src/moho/app/CScApp.cpp); elsewhere it is nil and

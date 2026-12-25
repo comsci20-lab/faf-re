@@ -1,8 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstdint>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -61,6 +62,29 @@ namespace moho
     ) = 0;
   };
 
+  /**
+   * Added in our engine implementation (issue #719): a player whose game doesn't simulate. `hostUid`'s game sends its
+   * orders in its own lockstep stream, so the player has a command source and an army but no lockstep client.
+   */
+  struct SLaunchCarried
+  {
+    std::int32_t uid = 0;
+    std::int32_t hostUid = 0;
+    // Filled by `BuildLaunchInfo`:
+    fa::string name;
+    std::uint32_t commandSource = 0xFFu;
+    std::int32_t army = -1; // -1: an observer
+    // Issue #725: the client seat kept for this player, past the simulating players', should it simulate later.
+    std::int32_t seat = -1;
+  };
+
+  /**
+   * Added in our engine implementation (issue #719): whether a carry plan fits a game with these human `owners`: each
+   * carried player is in it once and isn't the local player, and its host is in it and simulates.
+   */
+  [[nodiscard]] bool
+  CarryPlanFits(std::span<const SLaunchCarried> carry, std::span<const std::int32_t> owners, std::int32_t localUid);
+
   struct SLaunchBuild
   {
     /** Non-null: the launch failed before anything was assigned; the `LaunchFailed` reason. */
@@ -68,8 +92,10 @@ namespace moho
     std::shared_ptr<LaunchInfoNew> launchInfo;
     fa::string mapName;
     std::int32_t clientCount = 0; // client indices handed out
+    std::int32_t seatCount = 0;   // those, and one seat kept for each carried player (issue #725)
     std::int32_t localClientIndex = -1;
     std::uint32_t localSourceId = 0xFFu;
+    std::vector<SLaunchCarried> carried; // the carry plan, with each player's source and army
   };
 
   /**
@@ -81,7 +107,8 @@ namespace moho
     ILaunchParticipants& participants,
     std::int32_t seed,
     bool isMultiplayer,
-    LuaPlus::LuaState* state
+    LuaPlus::LuaState* state,
+    std::span<const SLaunchCarried> carry = {}
   );
 
   /** One participant of a roster. */
@@ -133,6 +160,9 @@ namespace moho
     fa::string mLocalName;
     std::vector<SLaunchClient> mRemotes;
   };
+  /** The armies players and AIs can have on a map, one for each start spot: its scenario's "FFA" team. */
+  [[nodiscard]] fa::vector<fa::string> ScenarioArmies(const LuaPlus::LuaObject& scenarioInfo);
+
   /** The game speed a launch asks for, as `CMatchLobby::LaunchGame` reads `GameOptions.GameSpeed`. */
   struct SLaunchSpeed
   {

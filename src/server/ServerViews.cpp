@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "server/ServerViews.h"
 
 #include <algorithm>
@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "lua/LuaObject.h"
 #include "scfa/core/utils/Logging.h"
 #include "moho/ai/CAiNavigatorLand.h"
 #include "moho/ai/CAiPathNavigator.h"
@@ -23,6 +24,9 @@
 #include "moho/sim/Sim.h"
 #include "moho/sim/SimDriver.h"
 #include "moho/entity/EntityDb.h"
+#include "moho/net/CMessage.h"
+#include "moho/net/CMessageStream.h"
+#include "moho/net/MatchLobbyMsg.h"
 #include "moho/sim/CArmyImpl.h"
 #include "moho/unit/core/Unit.h"
 #include "remote/FrameBuilder.h"
@@ -30,11 +34,13 @@
 #include "remote/net/GameLinks.h"
 #include "remote/SyncRouting.h"
 #include "remote/VisibilityOracle.h"
+#include "remote/wire/BeatState.h"
 #include "remote/wire/BitStream.h"
 #include "remote/wire/LuaSyncLane.h"
 #include "server/EffectOpRecorder.h"
 #include "server/RoomScriptData.h"
 #include "server/ServerNet.h"
+#include "platform/NanSign.h"
 
 namespace scfa::server
 {
@@ -63,7 +69,7 @@ namespace scfa::server
     std::vector<std::uint8_t> message(1u + 2u * sizeof(float) + sizeof(army) + sizeof(source) + 1u);
     message[0] = static_cast<std::uint8_t>(remote::net::ESeatMessage::GameInfo);
     std::uint8_t* out = message.data() + 1;
-    const float sizes[2] = {mapSizeX, mapSizeZ};
+    const float sizes[2] = {platform::NanToPc(mapSizeX), platform::NanToPc(mapSizeZ)};
     std::memcpy(out, sizes, sizeof(sizes));
     out += sizeof(sizes);
     std::memcpy(out, &army, sizeof(army));
@@ -72,6 +78,29 @@ namespace scfa::server
     out += sizeof(source);
     *out = fogOfWar ? 1u : 0u;
     return message;
+  }
+
+  std::vector<std::uint8_t> MakeLaunchInfo(
+    LuaPlus::LuaObject& config
+  )
+  {
+    moho::CMessage message(moho::EMatchLobbyMsg::LOBMSG_DirectScriptData);
+    bool written = false;
+    {
+      moho::CMessageStream stream(message, moho::CMessageStream::Access::kReadWrite);
+      written = config.ToByteStream(stream);
+    }
+    constexpr std::size_t kHeaderBytes = 3u; // type, 16-bit size
+    const std::size_t size = message.mBuff.Size();
+    if (!written || size <= kHeaderBytes || size > 0xFFFFu) {
+      return {};
+    }
+    const auto* const bytes = reinterpret_cast<const std::uint8_t*>(message.mBuff.start_);
+    std::vector<std::uint8_t> out;
+    out.reserve(1u + size - kHeaderBytes);
+    out.push_back(static_cast<std::uint8_t>(remote::net::ESeatMessage::LaunchInfo));
+    out.insert(out.end(), bytes + kHeaderBytes, bytes + size);
+    return out;
   }
 
   CServerViews::CServerViews(
@@ -117,9 +146,52 @@ namespace scfa::server
   CServerViews::~CServerViews()
   {
     Uninstall();
+    if (mDigestFile != nullptr) {
+      std::fclose(mDigestFile);
+    }
     if (mEffects) {
       moho::gEffectOpHook = nullptr; // enabled but never installed
     }
+  }
+
+  bool CServerViews::WriteViewDigests(
+    const std::string& path
+  )
+  {
+    mDigestFile = std::fopen(path.c_str(), "wb");
+    if (mDigestFile == nullptr) {
+      return false;
+    }
+    std::fputs("beat,army,kind,fresh,bytes,hash\n", mDigestFile);
+    return true;
+  }
+
+  void CServerViews::NoteQueued(
+    const char kind,
+    const std::size_t army,
+    const std::uint32_t beat,
+    const bool fresh,
+    const std::span<const std::uint8_t> bytes
+  )
+  {
+    if (mDigestFile == nullptr) {
+      return;
+    }
+    std::uint64_t hash = 0xcbf29ce484222325ull;
+    for (const std::uint8_t byte : bytes) {
+      hash = (hash ^ byte) * 0x100000001b3ull;
+    }
+    const std::scoped_lock lock(mDigestLock); // views are encoded on several threads
+    std::fprintf(
+      mDigestFile,
+      "%u,%zu,%c,%d,%zu,%016llx\n",
+      beat,
+      army,
+      kind,
+      fresh ? 1 : 0,
+      bytes.size(),
+      static_cast<unsigned long long>(hash)
+    );
   }
 
   void CServerViews::Install()
@@ -234,6 +306,45 @@ namespace scfa::server
     return report + line;
   }
 
+  void CServerViews::SleepArmy(
+    const std::size_t army
+  )
+  {
+    if (army >= 32u || mPlayers.find(army) == mPlayers.end()) {
+      return;
+    }
+    const std::uint32_t bit = std::uint32_t{1} << army;
+    mAsleep |= bit;
+    mViewMask &= ~bit;
+    SetViewArmies(mViewMask);
+  }
+
+  void CServerViews::WakeArmy(
+    const std::size_t army
+  )
+  {
+    const std::uint32_t bit = army < 32u ? std::uint32_t{1} << army : 0u;
+    if ((mAsleep & bit) == 0u) {
+      return;
+    }
+    mAsleep &= ~bit;
+    mViewMask |= bit;
+    SetViewArmies(mViewMask);
+    RequestFresh(army);
+    mLuaResyncs.push_back(army);
+  }
+
+  void CServerViews::OnBeatChanges(
+    moho::Sim& sim,
+    const moho::SSyncData& packet
+  )
+  {
+    if (mBeatHook) {
+      mBeatHook(static_cast<std::uint32_t>(sim.mCurBeat));
+    }
+    CViewLanes::OnBeatChanges(sim, packet);
+  }
+
   void CServerViews::OnBeatStarting()
   {
     CViewLanes::OnBeatStarting();
@@ -335,17 +446,14 @@ namespace scfa::server
       }
       // The lanes after the effects: the eighth, the command records of the units its army has (plan WP5.14,
       // remote/wire/CommandLane.h); the ninth and tenth, the decals and the sounds its army may see and hear
-      // (remote/wire/DecalSoundLanes.h); the eleventh, the beat's state: who paused the game (`SSyncData::mPausedBy`,
-      // the command source + 1 as a varint), only while it is paused; the twelfth, #795, the planned paths of its
-      // army's land units (remote/wire/PathLane.h), as changes. A lane absent before one that goes is written empty (no
-      // change), the effects lane too, so the client finds each where it looks.
+      // (remote/wire/DecalSoundLanes.h); the eleventh, the beat's state: who paused the game and whether the sim
+      // ticked (remote/wire/BeatState.h), in any beat that isn't a plain running one; the twelfth, #795, the planned
+      // paths of its army's land units (remote/wire/PathLane.h), as changes. A lane absent before one that goes is
+      // written empty (no change), the effects lane too, so the client finds each where it looks.
       const std::vector<std::uint8_t>* const decals = army < mDecalLanes.size() ? &mDecalLanes[army] : nullptr;
       const std::vector<std::uint8_t>* const sounds = army < mSoundLanes.size() ? &mSoundLanes[army] : nullptr;
       std::vector<std::uint8_t> state;
-      if (mBeatPausedBy >= 0) {
-        remote::net::ByteWriter stateWriter(state);
-        stateWriter.Varint(static_cast<std::uint64_t>(mBeatPausedBy) + 1u);
-      }
+      remote::wire::WriteBeatState(mBeatPausedBy, mBeatTicked, state);
       const auto span = [](const std::vector<std::uint8_t>* const bytes) {
         return bytes != nullptr ? std::span<const std::uint8_t>(*bytes) : std::span<const std::uint8_t>();
       };
@@ -375,6 +483,21 @@ namespace scfa::server
         mCommandBytes.fetch_add(lanes.commands->size(), std::memory_order_relaxed);
         mCommandLanes.fetch_add(lanes.commands->empty() ? 0u : 1u, std::memory_order_relaxed);
       }
+      if (mDigestFile != nullptr) {
+        // The lanes one by one, so a difference between two hosts names its lane.
+        const std::uint32_t beat = ViewBeat();
+        NoteQueued('F', army, beat, lanes.fresh, lanes.frame.Bytes());
+        NoteQueued('A', army, beat, lanes.fresh, lanes.armies.Bytes());
+        NoteQueued('G', army, beat, lanes.fresh, lanes.grids.Bytes());
+        NoteQueued('P', army, beat, lanes.fresh, lanes.poses->Bytes());
+        if (const auto receiver = mEffectReceivers.find(army); effectsWritten && receiver != mEffectReceivers.end()) {
+          NoteQueued('E', army, beat, lanes.fresh, receiver->second.lane);
+        }
+        NoteQueued('K', army, beat, lanes.fresh, later[0]);
+        NoteQueued('D', army, beat, lanes.fresh, later[1]);
+        NoteQueued('S', army, beat, lanes.fresh, later[2]);
+        NoteQueued('H', army, beat, lanes.fresh, later[4]);
+      }
       mDecalBytes.fetch_add(later[1].size(), std::memory_order_relaxed);
       mSoundBytes.fetch_add(later[2].size(), std::memory_order_relaxed);
       if (lanes.fresh && army < mDecalLanes.size()) {
@@ -382,6 +505,7 @@ namespace scfa::server
         mWholeDecalsAndSounds.fetch_or(std::uint32_t{1} << army, std::memory_order_relaxed);
       }
     }
+    NoteQueued('v', army, ViewBeat(), lanes.fresh, message);
     mNet.QueueView(player->second, std::move(message), lanes.fresh);
     if (lanes.check) {
       std::vector<std::uint8_t> check;
@@ -392,6 +516,7 @@ namespace scfa::server
       std::memcpy(hashes, &lanes.frameHash, sizeof(std::uint64_t));
       std::memcpy(hashes + sizeof(std::uint64_t), &lanes.teamHash, sizeof(std::uint64_t));
       checkWriter.Bytes(hashes, sizeof(hashes));
+      NoteQueued('c', army, ViewBeat(), lanes.fresh, check);
       mNet.QueueView(player->second, std::move(check));
     }
   }
@@ -403,9 +528,11 @@ namespace scfa::server
     // #178: the frames' headers carry the game speed and the server's clock for the clients' beat clocks.
     SetFrameClock(
       mFrameSimRate.load(std::memory_order_relaxed),
-      static_cast<std::uint32_t>(
-        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - mStart).count()
-      )
+      mBeatClock
+        ? static_cast<std::uint32_t>(sim.mCurBeat) * 100u
+        : static_cast<std::uint32_t>(
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - mStart).count()
+          )
     );
     // Plan WP9.1 step 3: the beat's effect ops, for its views' effects lanes. Ops the sim makes from here on (the next
     // beat's, while these views are built) go into the next beat's.
@@ -441,9 +568,10 @@ namespace scfa::server
         });
       }
     }
-    GatherDecalsAndSounds(sim);                 // interns names and sounds: before the session tables go
+    GatherDecalsAndSounds(sim); // interns names and sounds: before the session tables go
     GatherOwnPaths(sim);
     mBeatPausedBy = sim.mPausedByCommandSource; // for the beat's state lane
+    mBeatTicked = sim.mAdvancedThisTick;
     // The builders are done with the beat (they interned what the frames name); its views go out after this.
     if (mSessionTables.HasPending()) {
       remote::wire::BitWriter record;
@@ -457,6 +585,7 @@ namespace scfa::server
       writer.Bytes(record.Bytes().data(), record.Bytes().size());
       mTableBytes.fetch_add(message.size(), std::memory_order_relaxed);
       mTableRecords.fetch_add(1u, std::memory_order_relaxed);
+      NoteQueued('t', 99u, ViewBeat(), false, message);
       for (const auto& [army, uid] : mPlayers) {
         mNet.QueueView(uid, message);
       }
@@ -662,6 +791,8 @@ namespace scfa::server
         for (const auto& [handle, loop] : mLoops) {
           lane.loopStarts.push_back({loop.id, loop.sound});
         }
+        // By the loops' own numbers: the map's order follows the handles' addresses, which differ from run to run.
+        std::ranges::sort(lane.loopStarts, {}, &remote::wire::SLoopStart::loop);
       } else {
         lane.loopStarts = starts;
         lane.loopStops = stops;
@@ -798,6 +929,7 @@ namespace scfa::server
         writer.Varint(beat);
         writer.Varint(lane.Bytes().size());
         writer.Bytes(lane.Bytes().data(), lane.Bytes().size());
+        NoteQueued('l', army, static_cast<std::uint32_t>(beat), false, message);
         mNet.QueueView(uid, std::move(message));
       }
     });

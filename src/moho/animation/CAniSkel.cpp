@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "CAniSkel.h"
 
 #include <cstring>
@@ -16,6 +16,7 @@
 #include "moho/resource/SScmFile.h"
 #include "moho/math/Vector3.h"
 #include "legacy/algorithms/Sort.h"
+#include "platform/NanSign.h"
 
 namespace
 {
@@ -35,17 +36,8 @@ namespace
     return lhs.mBoneIndex < rhs.mBoneIndex;
   }
 
-  /**
-   * On-disk skeleton-bone record inside the SScmFile bone chunk.
-   *
-   * The chunk begins at `SScmFile::mBoneTableOffset`; the SCM bone-name string
-   * block that precedes each record's names starts at file offset 0x40 (see
-   * `FillSScmBoneNamePointers`). Each record is 0x6C bytes and stores the local
-   * rest transform as a row-major 3x4 basis (the 4th column of each of the
-   * three rows is unused padding), followed by rest-position, hierarchy links,
-   * and local offset/scale lanes.
-   */
-  struct SScmBoneRecord
+  /** The floats of a bone's record: its rest transform, and its place and rotation in the parent. */
+  struct SScmBoneFloats
   {
     float mBasisRow0[4]; // row 0: x,y,z used, w padding
     float mBasisRow1[4]; // row 1
@@ -61,6 +53,21 @@ namespace
     float mLocalRotationX;
     float mLocalRotationY;
     float mLocalRotationZ;
+  };
+
+  /**
+   * On-disk skeleton-bone record inside the SScmFile bone chunk.
+   *
+   * The chunk begins at `SScmFile::mBoneTableOffset`; the SCM bone-name string
+   * block that precedes each record's names starts at file offset 0x40 (see
+   * `FillSScmBoneNamePointers`). Each record is 0x6C bytes and stores the local
+   * rest transform as a row-major 3x4 basis (the 4th column of each of the
+   * three rows is unused padding), followed by rest-position, hierarchy links,
+   * and local offset/scale lanes.
+   */
+  struct SScmBoneRecord
+  {
+    SScmBoneFloats mFloats;
     std::uint32_t mNameOffset;
     std::int32_t mParentBoneIndex;
     std::uint32_t mReserved0;
@@ -108,6 +115,9 @@ namespace
 
 } // namespace
 
+template <>
+inline constexpr bool platform::kFloatsAlone<SScmBoneFloats> = true;
+
 namespace moho
 {
   scfa::RType* CAniSkel::sType = nullptr;
@@ -140,6 +150,7 @@ namespace moho
 
     for (std::uint32_t boneIndex = 0; boneIndex < boneCount; ++boneIndex) {
       const SScmBoneRecord& record = boneRecords[boneIndex];
+      const SScmBoneFloats floats = platform::NansFromPc(record.mFloats);
       const char* const boneName = namePointers[boneIndex];
 
       nameToIndex[boneIndex].mBoneName = boneName;
@@ -149,25 +160,25 @@ namespace moho
       bone.mBoneName = boneName;
       bone.mParentBoneIndex = record.mParentBoneIndex;
 
-      bone.mLocalTransform.pos_.x = record.mLocalPositionX;
-      bone.mLocalTransform.pos_.y = record.mLocalPositionY;
-      bone.mLocalTransform.pos_.z = record.mLocalPositionZ;
-      bone.mLocalTransform.orient_.w = record.mLocalRotationW;
-      bone.mLocalTransform.orient_.x = record.mLocalRotationX;
-      bone.mLocalTransform.orient_.y = record.mLocalRotationY;
-      bone.mLocalTransform.orient_.z = record.mLocalRotationZ;
+      bone.mLocalTransform.pos_.x = floats.mLocalPositionX;
+      bone.mLocalTransform.pos_.y = floats.mLocalPositionY;
+      bone.mLocalTransform.pos_.z = floats.mLocalPositionZ;
+      bone.mLocalTransform.orient_.w = floats.mLocalRotationW;
+      bone.mLocalTransform.orient_.x = floats.mLocalRotationX;
+      bone.mLocalTransform.orient_.y = floats.mLocalRotationY;
+      bone.mLocalTransform.orient_.z = floats.mLocalRotationZ;
 
       // Convert the on-disk 3x4 basis to a quaternion.
       const moho::math::Vector3f basisColumns[3] = {
-        moho::math::Vector3f{record.mBasisRow0[0], record.mBasisRow0[1], record.mBasisRow0[2]},
-        moho::math::Vector3f{record.mBasisRow1[0], record.mBasisRow1[1], record.mBasisRow1[2]},
-        moho::math::Vector3f{record.mBasisRow2[0], record.mBasisRow2[1], record.mBasisRow2[2]},
+        moho::math::Vector3f{floats.mBasisRow0[0], floats.mBasisRow0[1], floats.mBasisRow0[2]},
+        moho::math::Vector3f{floats.mBasisRow1[0], floats.mBasisRow1[1], floats.mBasisRow1[2]},
+        moho::math::Vector3f{floats.mBasisRow2[0], floats.mBasisRow2[1], floats.mBasisRow2[2]},
       };
       (void)MatrixColumnsToQuatCanonical(basisColumns, &bone.mBoneTransform.orient_);
 
-      bone.mBoneTransform.pos_.x = record.mRestPositionX;
-      bone.mBoneTransform.pos_.y = record.mRestPositionY;
-      bone.mBoneTransform.pos_.z = record.mRestPositionZ;
+      bone.mBoneTransform.pos_.x = floats.mRestPositionX;
+      bone.mBoneTransform.pos_.y = floats.mRestPositionY;
+      bone.mBoneTransform.pos_.z = floats.mRestPositionZ;
     }
 
     // The call seeds the recursion budget with the element count, which is

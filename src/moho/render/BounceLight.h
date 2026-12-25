@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation.
@@ -12,10 +12,11 @@
 
 #include <memory>
 
+#include "moho/render/RayPoints.h"
+
 namespace scfa::gal
 {
   class Device;
-  class GpuBuffer;
   class GpuProgram;
   class RenderTarget;
 } // namespace scfa::gal
@@ -39,11 +40,13 @@ namespace moho
 
     /**
      * Brightens the bound colour target over the view at (`x`, `y`), `width` by `height` by the light the scene around
-     * each point bounces onto it; `frame` is a copy of the colour so far (read, never the bound target).
+     * each point bounces onto it. `frame` is the colour so far: a copy of it (`frameIsCopy`), or the bound target
+     * itself, which only the compute pass reads; then no lamps are put over it (LightLayer::NeedsFrameCopy).
      */
     void Render(
       const GeomCamera3& camera,
       scfa::gal::RenderTarget& frame,
+      bool frameIsCopy,
       float waterLevel,
       int x,
       int y,
@@ -51,12 +54,37 @@ namespace moho
       int height
     );
 
+    /** This light goes into the light layer (ren_LightLayer) when its call comes with another effect's. */
+    [[nodiscard]] bool JoinsLayer();
+
   private:
+    /** Traces into the light layer and draws it, the lamps included; false when no other effect's light is in it. */
+    [[nodiscard]] bool RenderInLayer(
+      const GeomCamera3& camera,
+      scfa::gal::RenderTarget& frame,
+      bool frameIsCopy,
+      float waterLevel,
+      int x,
+      int y,
+      int width,
+      int height
+    );
+
+    /** The programs that trace on a coarser grid (ren_RayPoints), made when a view first needs them. */
+    [[nodiscard]] bool PreparePointPrograms();
+
     scfa::gal::Device* mDevice = nullptr;
     bool mSupported = false;
     std::shared_ptr<scfa::gal::GpuProgram> mCompute;
     std::shared_ptr<scfa::gal::GpuProgram> mComposite;
-    std::shared_ptr<scfa::gal::GpuBuffer> mTerms;
-    std::uint32_t mTermCapacity = 0U;
+    RayPointBuffer mTerms;
+    std::shared_ptr<scfa::gal::GpuProgram> mPointCompute;
+    std::shared_ptr<scfa::gal::GpuProgram> mPointComposite;
+    bool mPointProgramsTried = false;
+    std::shared_ptr<scfa::gal::GpuProgram> mLayerCompute;
+    bool mLayerProgramTried = false;
+    RayPointBuffer mPointTerms;
+    RayPointLog mPointLog;
+    std::uint32_t mPointFrame = 0U;
   };
 } // namespace moho

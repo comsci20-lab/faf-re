@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/lua/CScrLuaInitForm.h"
 #include "moho/lua/SCR_FromLua.h"
 #include "moho/unit/core/UserUnitPrivate.h"
@@ -1801,7 +1801,7 @@ int moho::cfunc_UserUnitIsIdleL(
   UserUnit* const userUnit = GetUserUnitOptional(userUnitObject, state);
 
   bool isIdle = false;
-  if (userUnit != nullptr && userUnit->mUnitVarDat.mIsBusy == 0u) {
+  if (userUnit != nullptr && userUnit->mUnitVarDat.mIsBusy == 0u && !userUnit->HoldsOrders()) {
     const scfa::fastvector_n<WeakPtr<UserCommandIssueHelper>, 2>* const commandRange =
       ResolveUserCommandQueueRange(userUnit->GetCommandQueue());
     if (commandRange == nullptr || commandRange->empty()) {

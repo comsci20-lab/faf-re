@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The item status bits the test-engine hooks report (Checkable, Openable, Inputable) are declared only under this
 // define; scfa_imgui_core is built with it, and it changes no struct layout in imgui.h or imgui_internal.h.
 #ifndef IMGUI_ENABLE_TEST_ENGINE

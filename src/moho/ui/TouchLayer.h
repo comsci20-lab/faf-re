@@ -1,9 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-// Added in our engine implementation (issue #480): the touch layer (docs/TOUCH_CONTROLS.md "Fingers as a mouse",
-// "Griff"). It takes SDL's finger events on the main thread before the engine translates them
+// Added in our engine implementation (issue #480): the touch layer (docs/playing/TOUCH_CONTROLS.md "Fingers as a
+// mouse", "Griff"). It takes SDL's finger events on the main thread before the engine translates them
 // (src/platform/sdl/TouchSdl.h), and gives the game what a mouse would (TouchMouse.h), the menus' lists a finger's
 // drag (TouchMenus.h) and the touch scheme Griff's gestures (GriffInput.h). While it takes fingers, SDL's mouse made
 // of a finger stays out of the engine, so a tap is not also a click; a mouse, a pen and the keyboards keep SDL's own
@@ -12,7 +12,7 @@
 namespace moho::touch
 {
   // Whether fingers are the layer's at all, and how a game takes them: as the mouse the game was made for, or Griff,
-  // or Griff with what is still being tried out in it (docs/TOUCH_CONTROLS.md "Griff Enhanced").
+  // or Griff with what is still being tried out in it (docs/playing/TOUCH_CONTROLS.md "Griff Enhanced").
   enum class Scheme
   {
     kOff,

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation: transitions of a control and everything under it (fade, slide, scale), run
@@ -100,6 +100,15 @@ namespace moho
 
   /** Any transition running: drawing then asks for each control's effect. */
   [[nodiscard]] bool UI_TransitionsRunning();
+
+  /** A hide transition runs: its subtree is drawn though hidden, so drawing walks every control. */
+  [[nodiscard]] bool UI_TransitionsDrawHidden();
+
+  /**
+   * Notes on each control with a transition, and on everything under it, that its look changes this frame and gives
+   * it a new mark (CMauiControl::mEffectMark), which is returned: only controls with that mark can have an effect.
+   */
+  [[nodiscard]] std::uint32_t UI_MarkTransitionSubtrees();
 
   /** The effect of `control`'s own and its ancestors' running transitions. */
   [[nodiscard]] UiDrawEffect UI_TransitionEffect(const CMauiControl* control);

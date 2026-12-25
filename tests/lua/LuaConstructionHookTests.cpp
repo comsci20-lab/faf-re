@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The engine's hook of FAF's /lua/ui/game/construction.lua (data/scfa/lua/ui/game/construction.lua): with the touch
 // scheme Griff a build icon puts its building into the draft (griff.lua BuildIconClicked). The engine appends the hook
 // to FAF's file, so the test runs a stand-in for FAF's file with the hook after it, and Griff's own file.

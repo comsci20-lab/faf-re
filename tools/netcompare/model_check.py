@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The model (tools/netmodel) against the lab's games (docs/NETWORK_COMPARISON.md): each run's network as the model's
+"""The model (tools/netmodel) against the lab's games (docs/measurements/NETWORK_COMPARISON.md): each run's network as the model's
 link, its prediction next to what the game measured.
 
     model_check.py <runs folder> --netmodel <netmodel binary> [--shell "<command reading a script on stdin>"]

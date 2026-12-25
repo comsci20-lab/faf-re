@@ -1,6 +1,6 @@
 // The APIs the pages talk to: a machine's server-host (HostApi: the machine, maps, the planner, lobbies, the player
 // hosting pool, the queue, metrics and logs), each lobby's own server through the host's proxy (ServerApi: status,
-// the armies of a running game, control ops, the event stream; docs/SWITCHES.md `--rest`), and the public request API
+// the armies of a running game, control ops, the event stream; docs/reference/SWITCHES.md `--rest`), and the public request API
 // players use to ask for a server (RequestApi). The admin token goes as a bearer token; the public API has none. No
 // browser-only API here, so Node runs it too (scripts/smoke.ts, scripts/smoke-host.ts). The control service's client
 // is control.ts.

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // What FAF's tooltips say to a touch screen (data/scfa/modules/lua/ui/core/touchtips.lua, and the end of the hook
 // data/scfa/lua/ui/game/tooltip.lua): that one shows, and whether its control's right click does something of its own.
 // The engine appends the hook to FAF's file, so the test runs a stand-in for it with the hook after it.
@@ -26,6 +26,14 @@ namespace
     return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
   }
 
+  int ReadsRightButton(
+    lua_State* const lua
+  )
+  {
+    lua_pushboolean(lua, moho::touch::mouse::ReadsRightButton(lua, 1) ? 1 : 0);
+    return 1;
+  }
+
   class LuaTouchTips : public scfa_lua_tests::LuaFixture
   {
   protected:
@@ -36,6 +44,7 @@ namespace
         function Touch_TipShown(shown, rightClicks)
           said = (shown and 'a tip' or 'none') .. (rightClicks and ', right clicks' or '')
         end)");
+      state.GetGlobals().Register("Touch_ReadsRightButton", ReadsRightButton, 0);
       Run(Text(std::string(SCFA_HOOK_LUA_DIR) + "/../modules/lua/ui/core/touchtips.lua"));
       // FAF's tooltip.lua, as far as its hover tooltips go through the functions the hook takes.
       Run(
@@ -159,9 +168,60 @@ TEST_F(
   // An enhancement's right click orders it as its left one does, and an attached unit's does nothing.
   for (const char* const type : {"enhancement", "attachedunit"}) {
     EXPECT_EQ(Said("'Light Assault Bot'", "{Data = {type = '" + std::string(type) + "'}}"), "a tip") << type;
+    // Also with the handler that all of them share, which reads the right button for the others.
+    EXPECT_EQ(
+      Said(
+        "'Teleporter'", "{Data = {type = '" + std::string(type) + "'}, OnClick = function(_, m) return m.Right end}"
+      ),
+      "a tip"
+    ) << type;
   }
   // Another control's Data is its own affair.
   EXPECT_EQ(Said("'stop'", "{Data = 5}"), "a tip");
+}
+
+// A mod's controls are in no list: what their handler of a click reads says it, wherever the control has it.
+TEST_F(
+  LuaTouchTips,
+  AModsControlKeepsTheRightClickItsHandlerReads
+)
+{
+  Run(R"(
+    local given, asked = {}, {}
+    -- As a score board's: a left click gives the ally mass, a right click asks for it.
+    function Share(control, event)
+      if event.Type == 'ButtonPress' then
+        if event.Modifiers.Left then
+          table.insert(given, control)
+        elseif event.Modifiers.Right then
+          table.insert(asked, control)
+        end
+        return true
+      end
+    end
+    function Buy(button, modifiers) if modifiers.Right then given = {} end end
+    -- These have no right click: one that takes any button, and one that closes a list at a click beside it.
+    function Take(control, event) if event.Type == 'ButtonPress' then table.insert(given, control) end end
+    function Open(button, modifiers)
+      given.close = function(event) return event.x > button.Right() end
+    end)");
+  const std::string tip = "{text = '', body = 'By right click requests mass'}";
+  EXPECT_EQ(Said(tip, "{HandleEvent = Share}"), "a tip, right clicks");
+  // FAF's AddControlTooltip puts a handler of its own before the control's.
+  EXPECT_EQ(Said(tip, "{HandleEvent = function() end, oldHandleEvent = Share}"), "a tip, right clicks");
+  EXPECT_EQ(Said("'Jump'", "{HandleEvent = Take, OnClick = Buy}"), "a tip, right clicks");
+  // A tooltip the mod makes and fades in by itself.
+  Run("DestroyMouseoverDisplay() own = CreateExtendedToolTip({HandleEvent = Share}, 'Upgrades', '')");
+  Run("own:SetAlpha(0.1, true)");
+  EXPECT_EQ(Str("return said"), "a tip, right clicks");
+  Run("own:Destroy()");
+  EXPECT_EQ(Str("return said"), "none");
+
+  for (const char* const control : {
+         "{}", "{HandleEvent = Take}", "{HandleEvent = Take, OnClick = Open}", "{HandleEvent = print, OnClick = 'none'}"
+       }) {
+    EXPECT_EQ(Said(tip, control), "a tip") << control;
+  }
 }
 
 // They make their tooltip without the function the others go through.

@@ -1,5 +1,6 @@
-"""Writes a nightly's or a release's notes: a release's changelog (tools/release/changelog/<tag>.md), the parity run
-it passed, every commit since the previous nightly (or release), how to install it, and the zips' checksums.
+"""Writes a nightly's or a release's notes: what changed, entry by entry with its type (tools/docs/changelog.py:
+docs/changelog/data/<tag>.json when it is committed, the commits' notes otherwise), the parity run it passed, every
+commit since the previous nightly (or release), how to install it, and the zips' checksums.
 
 usage: TAG=... SHA=... PREVIOUS=... [RELEASE=true PARITY_RUN=... PARITY_URL=... NOTE=...] nightly_notes.py --out notes.md
            [--player-notes player-notes.md]
@@ -15,10 +16,21 @@ import json
 import os
 import re
 import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "tools", "docs"))
+
+import changelog  # noqa: E402
+import changelog_draft  # noqa: E402
 
 REPO = "https://github.com/Draiget/scfa-re"
-# GitHub refuses a release body over 125,000 characters.
-MAX_CHANGES = 100_000
+# GitHub refuses a release body over 125,000 characters. The changelog comes first and may take half; the list of
+# commits takes what the changelog and the rest (checks, install, checksums: under 10,000) leave.
+MAX_BODY = 120_000
+MAX_CHANGELOG = 60_000
+OTHER_PARTS = 10_000
 # `Player-Note:` values that say the change has no note
 NO_NOTE = {"none", "-", "no", "n/a"}
 PLAYER_NOTE_RE = re.compile(r"^\s*Player-Note:[ \t]*(.*)$", re.IGNORECASE)
@@ -42,7 +54,7 @@ def player_notes(previous, sha):
         for line in message.splitlines():
             m = PLAYER_NOTE_RE.match(line)
             if m and m.group(1).strip() and m.group(1).strip().lower().rstrip(".") not in NO_NOTE:
-                notes.append(m.group(1).strip())
+                notes.append(changelog_draft.strip_type(m.group(1).strip()))
     return ["- " + note for note in notes]
 
 
@@ -79,6 +91,46 @@ def android_apk(tag):
     return "scfa-engine-%s-android-arm64.apk" % tag
 
 
+def for_newer_processors(tag, sums):
+    """(name, processors) of each package in SHA256SUMS.txt that only some computers run. The processors are a row of
+    cmake/settings/processors.cmake."""
+    name = r"\bscfa-engine-%s(?:-linux|-android|-macos)?-(?:x64|x86|arm64)-(\S+?)\.(?:zip|tar\.gz|apk)$" % re.escape(
+        tag
+    )
+    return [(match[0], match[1]) for match in re.finditer(name, sums, re.MULTILINE)]
+
+
+def macos_app(tag):
+    """The Mac app's file name; a release goes out without it when its job failed."""
+    return "scfa-engine-%s-macos-arm64.zip" % tag
+
+
+def macos_lines(tag, sums, notarized):
+    if macos_app(tag) not in sums:
+        return ["- **macOS:** this release has no Mac app, as its build failed. The one of an earlier release stays."]
+    text = (
+        "- **macOS 14 or newer (every Mac with an Apple processor):** open `%s` in Finder, which unpacks it, and move "
+        "**Forged Alliance (scfa-re)** into Applications. Its first start asks for Forged Alliance's folder and "
+        "downloads FAF's game files. [The guide](%s/blob/%s/docs/playing/MACOS.md) has each step."
+    )
+    lines = [text % (macos_app(tag), REPO, tag)]
+    if not notarized:
+        lines.append(
+            "  Apple has not checked this app, so macOS does not open it at once. Try to open it, then go to **System "
+            "Settings > Privacy & Security**, scroll down and click **Open Anyway**. Apple explains this and its "
+            "risks: [Safely open apps on your Mac](https://support.apple.com/en-us/102445)."
+        )
+    return lines
+
+
+def newer_processor_lines(tag, sums):
+    return [
+        "- **For newer processors only (%s):** `%s` is the same game with instructions that older processors do not "
+        "have. It does not start on those." % (processor, name)
+        for name, processor in for_newer_processors(tag, sums)
+    ]
+
+
 def tested_line():
     """The FAF game versions the release was tested on, from zips/release.json (tools/release/release_manifest.py)."""
     if not os.path.isfile("zips/release.json"):
@@ -103,31 +155,28 @@ def main():
     if args.player_notes:
         write_player_notes(args.player_notes, tag, previous, sha)
 
+    # A release lists what changed since the release before it, a nightly since the nightly or release before it.
+    release = os.environ.get("RELEASE") == "true"
+    since = (changelog_draft.previous_release(sha) or previous) if release else previous
+    changed = changelog.render_body(changelog.data_for(tag, sha, since), MAX_CHANGELOG).strip()
+
     commits = changes(previous, sha)
     shown, size = [], 0
     for line in commits:
         size += len(line) + 1
-        if size > MAX_CHANGES:
+        if size > MAX_BODY - OTHER_PARTS - len(changed):
             break
         shown.append(line)
     with open("zips/SHA256SUMS.txt", encoding="utf-8") as f:
         sums = f.read().strip()
 
-    if os.environ.get("RELEASE") == "true":
-        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "changelog", tag + ".md")
-        if os.path.isfile(path):
-            with open(path, encoding="utf-8") as f:
-                changelog = f.read().strip()
-        else:
-            # Started with auto_changelog and no changelog committed: the draft from the Player-Note lines.
-            import changelog_draft
-            changelog = changelog_draft.draft(sha, changelog_draft.previous_release(sha)).strip()
+    if release:
         lines = ["Release %s, built from master at [`%s`](%s/commit/%s)." % (tag, sha[:7], REPO, sha), "",
-                 changelog, "", "## Checks", "", parity_line(), ""]
+                 changed, "", "## Checks", "", parity_line(), ""]
     else:
         lines = ["A nightly build of master at [`%s`](%s/commit/%s). It has had no testing beyond the checks below."
                  % (sha[:7], REPO, sha), "",
-                 parity_line(), ""]
+                 changed, "", "## Checks", "", parity_line(), ""]
     if tested_line():
         lines += [tested_line(), ""]
     lines += ([os.environ["NOTE"], ""] if os.environ.get("NOTE") else []) + [
@@ -135,15 +184,40 @@ def main():
     lines += shown or ["No commits."]
     if len(shown) < len(commits):
         lines += ["", "%d more in the comparison below." % (len(commits) - len(shown))]
-    lines += ["", "All changes: %s/compare/%s...%s" % (REPO, previous, tag), "",
-              "## Install", "",
-              "**The easy way:** download `scfa-re-setup.exe` (Windows) or `scfa-re-setup-linux` (Linux, `chmod +x` it first) and run it. It checks that FAF's client and Forged Alliance are installed and that the game isn't running, downloads this release's package for your system, checks it against the SHA-256 below, installs it and adds a shortcut. `--check` only runs the checks; `--help` lists the rest. It updates an earlier install the same way, and `--uninstall` removes it.", "",
-              "By hand:", "",
-              "- **x64:** extract `scfa-engine-%s-x64.zip` into the folder you run the x64 engine from. `INSTALL.txt` inside lists the steps." % tag,
-              "- **x86:** extract `scfa-engine-%s-x86.zip` into FAF's `bin` folder." % tag,
-              "- **Linux x64 (native, Vulkan; glibc 2.34 or newer: Ubuntu 22.04, Debian 12, Mint 21, RHEL 9 and newer):** extract `scfa-engine-%s-linux-x64.tar.gz` into a folder of its own and start `./scfa-launch`, which finds Forged Alliance and FAF's game data. `INSTALL.txt` inside lists the steps; it plays with the rebuilt engine on Windows or Linux, not with the original exe." % tag]
+    lines += [
+        "",
+        "All changes: %s/compare/%s...%s" % (REPO, previous, tag),
+        "",
+        "## Install",
+        "",
+        (
+            "**The easy way:** download `scfa-re-setup.exe` (Windows) or `scfa-re-setup-linux` (Linux, `chmod +x` it "
+            "first) and run it. It checks that FAF's client and Forged Alliance are installed and that the game "
+            "isn't running, downloads this release's package for your system, checks it against the SHA-256 below, "
+            "installs it and adds a shortcut. `--check` only runs the checks; `--help` lists the rest. It updates an "
+            "earlier install the same way, and `--uninstall` removes it."
+        ),
+        "",
+        "By hand:",
+        "",
+        (
+            "- **x64:** extract `scfa-engine-%s-x64.zip` into the folder you run the x64 engine from. `INSTALL.txt` "
+            "inside lists the steps."
+        )
+        % tag,
+        "- **x86:** extract `scfa-engine-%s-x86.zip` into FAF's `bin` folder." % tag,
+        (
+            "- **Linux x64 (native, Vulkan; Ubuntu 22.04, Debian 12, Mint 21, RHEL 9 and newer):** extract "
+            "`scfa-engine-%s-linux-x64.tar.gz` into a folder of its own and start `./scfa-launch`, which finds Forged "
+            "Alliance and FAF's game data. `INSTALL.txt` inside lists the steps; it plays with the rebuilt engine on "
+            "Windows or Linux, not with the original exe."
+        )
+        % tag,
+    ]
     if android_apk(tag) in sums:
         lines += ["- **Android (arm64, Android 13 or newer):** install `%s` on the phone. Its first start asks for Forged Alliance's folder, which it copies onto the phone, and downloads FAF's game files (about 700 MB). A later release's APK installs over it. FAF's lobby can't be joined from a phone yet." % android_apk(tag)]
+    lines += macos_lines(tag, sums, os.environ.get("MACOS_NOTARIZED") == "true")
+    lines += newer_processor_lines(tag, sums)
     lines += ["- `main_x64.exe` and `main.exe` are the same exes on their own, for updating an install that already has the rest of the zip.",
               "- The `.pdb` files are optional, but crash reports are much more useful with them. Crash reports are written next to the exe as `scfa_crash_<date>.txt`; please attach them with your log.",
               "", "SHA-256:", "", "```", sums, "```", ""]

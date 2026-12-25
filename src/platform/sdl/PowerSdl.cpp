@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation: platform/Power.h on SDL3. SDL_GetPowerInfo needs no SDL_Init; the
 // build turns SDL's power subsystem on for it (cmake/deps/sdl3/CMakeLists.txt).
 

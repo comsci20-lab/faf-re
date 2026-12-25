@@ -1,14 +1,16 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <atomic>
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
+#include "headless/KeyframeFile.h"
 #include "headless/LiveLockstep.h"
 #include "moho/sim/SimBeatTimes.h"
 
@@ -17,7 +19,7 @@ namespace moho
   class CWldSessionLoaderImpl;
 }
 
-// Added in our engine implementation, server mode (docs/SWITCHES.md, "headless"): the
+// Added in our engine implementation, server mode (docs/reference/SWITCHES.md, "headless"): the
 // headless replay runner. It plays one `.scfareplay` through the same sim, driver and
 // replay client the game uses, with no world session, window, render device or audio
 // engine.
@@ -94,10 +96,15 @@ namespace scfa::headless
     float poseCameraZ = 0.0f;       // budget (a top-down square, as scfa_server_probe --camera-at), and the dump's
     float poseCameraHalf = 0.0f;    // on-screen units; 0: none
     bool viewTeams = false;         // with `viewPipelineThreads`: one view per team and each player's own units
-    std::string viewDumpPath; // with `viewBenchPath`: what each client holds, every 2000 beats, to compare two runs
+    int viewDumpEvery = 0;          // with `viewDumpPath`: every this many beats instead of 2000
+    int viewDumpUntil = 0;          // with `viewDumpPath`: no dump after this beat (0: to the end)
+    std::string viewBytesPath;      // with `viewBenchPath`: each lane's size and hash per beat and view (issue #718)
+    int viewLaneTextBeat = -1; // with `viewBytesPath`: the effects and pose lanes as text for 100 beats from this one
+    std::string viewDumpPath;  // with `viewBenchPath`: what each client holds, every 2000 beats, to compare two runs
     bool parallelViews =
       false; // with `viewFramesPath`, `viewBenchPath` or `viewPacketsPath`: views built on the sim's workers
     bool keepClientData = false; // keep what only a client reads (`--keep-client-data`)
+    bool anyModVersion = false;  // play with whatever the replay's mod folders hold (`--any-mod-version`)
     bool viewBenchCheck = false; // with `viewBenchPath`: each held frame is compared with the whole one
     std::string viewBenchPath;   // when set: the server's per-beat view work, timed (CSV; ReplayViewBench.h)
     bool inboundCheck = false;   // with `viewIds`: every command through view ids and back (ReplayInboundCheck.h)
@@ -113,9 +120,10 @@ namespace scfa::headless
     int keyframeFirst = 0;          // with `keyframeEvery`, when > 0: the beat of the first save
     std::string keyframeDir;        // with `keyframeEvery`: where the keyframe files go
     bool keyframePrepare = false;
-    bool keyframeKeep = false;          // with `keyframeEvery`: keep the files after measuring them
-    std::string resumeFrom;             // when set: a keyframe of this replay; the run continues from it
-    std::function<bool(int)> stopAfter; // when set: asked after each packet's beat; true ends the run there
+    std::optional<SKeyframeLimits> keyframeLimits; // with `keyframeEvery`: packed as it is saved, whole or not at all
+    bool keyframeKeep = false;                     // with `keyframeEvery`: keep the files after measuring them
+    std::string resumeFrom;                        // when set: a keyframe of this replay; the run continues from it
+    std::function<bool(int)> stopAfter;            // when set: asked after each packet's beat; true ends the run there
     std::map<int, std::string>* keyframeIndex =
       nullptr; // with `keyframeEvery`: files by the beat they restore, across runs
     bool tearDown =

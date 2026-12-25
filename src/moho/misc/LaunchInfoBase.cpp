@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/misc/LaunchInfoBase.h"
 
 #include <array>
@@ -337,7 +337,7 @@ namespace
     }
 
     unsigned int itemCount = 0;
-    archive->ReadUInt(&itemCount);
+    archive->ReadCount(&itemCount);
 
     ArmyLaunchInfoVector loaded;
     const std::size_t targetCount = static_cast<std::size_t>(itemCount);

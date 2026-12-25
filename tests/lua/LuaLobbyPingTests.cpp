@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The classic lobby's ping column (data/scfa/lua/ui/lobby/lobby.lua): each peer's round trip in milliseconds, from
 // FAF's lobby ping or else the engine link's, written over the slot's ping bar once a second.
 
@@ -20,7 +20,7 @@ namespace
     Run(R"(
       pings = ScfaPeerPings(
         { { id = 20, ping = 41.7 }, { id = 30, ping = 0 }, { ping = 99 } },
-        { peers = { { id = 20, rttMs = 300 }, { id = 30, rttMs = 12.5 }, { id = 40, rttMs = -1 } } })
+        { peers = { { id = 20, rtt = 300 }, { id = 30, rtt = 12.5 }, { id = 40, rtt = -1 } } })
     )");
     EXPECT_EQ(Num("return pings['20']"), 41.0);
     EXPECT_EQ(Num("return pings['30']"), 13.0);

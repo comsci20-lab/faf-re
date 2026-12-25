@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <array>
@@ -12,6 +12,7 @@
 
 #include "remote/net/Datagram.h"
 #include "remote/net/GameLinks.h"
+#include "platform/NanSign.h"
 
 // Added in our engine implementation (plan WP11.1): two of a server-mode client's driver requests that go to the
 // server. `SetArmyIndex` (the UI's `SetFocusArmy`) is a request the server answers with the army it grants: a player
@@ -59,6 +60,13 @@ namespace scfa::remote
 
     [[nodiscard]] bool operator==(const SCameraReport&) const = default;
   };
+} // namespace scfa::remote
+
+template <>
+inline constexpr bool platform::kFloatsAlone<scfa::remote::SCameraReport> = true;
+
+namespace scfa::remote
+{
 
   inline constexpr std::size_t kMaxCameras = 4; // the game draws one or two (split screen)
   inline constexpr int kCameraPeriodMs = 250;   // at most four updates a second
@@ -74,9 +82,10 @@ namespace scfa::remote
     const std::size_t count = cameras.size() < kMaxCameras ? cameras.size() : kMaxCameras;
     writer.Varint(count);
     for (std::size_t i = 0; i < count; ++i) {
+      const SCameraReport camera = platform::NansToPc(cameras[i]);
       std::uint8_t bytes[17 * 4];
-      std::memcpy(bytes, cameras[i].viewProjection.data(), 16 * 4);
-      std::memcpy(bytes + 16 * 4, &cameras[i].lodScale, 4);
+      std::memcpy(bytes, camera.viewProjection.data(), 16 * 4);
+      std::memcpy(bytes + 16 * 4, &camera.lodScale, 4);
       writer.Bytes(bytes, sizeof(bytes));
     }
     return message;
@@ -104,7 +113,7 @@ namespace scfa::remote
       SCameraReport camera;
       std::memcpy(camera.viewProjection.data(), bytes, 16 * 4);
       std::memcpy(&camera.lodScale, bytes + 16 * 4, 4);
-      out.push_back(camera);
+      out.push_back(platform::NansFromPc(camera));
     }
     return reader.AtEnd();
   }

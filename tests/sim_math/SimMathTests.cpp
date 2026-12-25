@@ -1,10 +1,10 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (dedicated-server plan WPL.23): golden tests
 // of the simulation's parity-sensitive arithmetic.
 //
 // Every src/legacy/math/X87Math* helper, and the other places
-// docs/RETAIL_REPLAY_PARITY.md ("Where divergences came from") names - the box
+// docs/development/RETAIL_REPLAY_PARITY.md ("Where divergences came from") names - the box
 // separating-axis radius, vector lengths, the Gaussian's logarithm, sqrt
 // under 24-bit precision control, fistp rounding, the pathfinder's edge-cost
 // bucket, unsigned cell coordinates, the random stream - run on fixed edge
@@ -20,8 +20,7 @@
 //
 // The thread runs in the simulation's floating-point environment first: the
 // x87 precision field at 24 bits (x86; the x64 helpers set it themselves, as
-// the simulation's x64 threads keep the default) and the CRT's SSE2 math lane
-// off, as CScApp sets it without /sse2.
+// the simulation's x64 threads keep the default).
 
 #include <bit>
 #include <cfloat>
@@ -69,12 +68,13 @@ namespace
   constexpr int kRandomCasesWide = 160; // functions with many float arguments
 
   // ---------------------------------------------------------------- formatting
+  // The golden file holds a PC's bits, and each number here is the engine's (platform/NanSign.h).
   std::string Hex(
     const float value
   )
   {
     char text[16];
-    std::snprintf(text, sizeof(text), "%08X", std::bit_cast<std::uint32_t>(value));
+    std::snprintf(text, sizeof(text), "%08X", std::bit_cast<std::uint32_t>(platform::NanToPc(value)));
     return text;
   }
 
@@ -83,7 +83,12 @@ namespace
   )
   {
     char text[24];
-    std::snprintf(text, sizeof(text), "%016llX", static_cast<unsigned long long>(std::bit_cast<std::uint64_t>(value)));
+    std::snprintf(
+      text,
+      sizeof(text),
+      "%016llX",
+      static_cast<unsigned long long>(std::bit_cast<std::uint64_t>(platform::NanToPc(value)))
+    );
     return text;
   }
 
@@ -159,7 +164,7 @@ namespace
       const std::uint32_t bits = static_cast<std::uint32_t>(r);
       switch ((r >> 32) & 3u) {
       case 0:
-        return std::bit_cast<float>(bits);
+        return platform::NanFromPc(std::bit_cast<float>(bits));
       case 1: {
         const float unit = static_cast<float>(bits >> 8) * 0x1p-24f;
         return ((r >> 40) & 1u) ? -unit : unit;
@@ -186,7 +191,7 @@ namespace
     {
       const std::uint64_t r = Next();
       if ((r & 3u) == 0) {
-        return std::bit_cast<double>(Next());
+        return platform::NanFromPc(std::bit_cast<double>(Next()));
       }
       return static_cast<double>(Float());
     }
@@ -227,7 +232,7 @@ namespace
       };
       std::vector<float> out;
       for (const std::uint32_t b : bits) {
-        out.push_back(std::bit_cast<float>(b));
+        out.push_back(platform::NanFromPc(std::bit_cast<float>(b)));
       }
       return out;
     }();
@@ -491,8 +496,8 @@ namespace
       return Hex(fa::ScaledLnQuotient(a[0], a[1], a[2]));
     });
 
-    // CRT-dispatched functions (x87 bodies at the caller's precision; the
-    // others through the host CRT, WPL.11).
+    // Functions of the original's C runtime (acos, asin and pow by their x87
+    // bodies at the caller's precision; the others through the host CRT, WPL.11).
     RunUnary(r, "asinf", [](const float x) {
       return Hex(fa::asinf(x));
     });
@@ -736,11 +741,14 @@ namespace
       std::println(stderr, "unknown sweep function {}", name);
       return 2;
     }
+    const bool whole = std::strcmp(name, "RoundToInt") == 0;
     for (std::uint64_t block = 0; block < (1ull << 12); ++block) {
       std::uint64_t hash = 1469598103934665603ull;
       for (std::uint64_t index = 0; index < (1ull << 20); ++index) {
         const auto bits = static_cast<std::uint32_t>((block << 20) | index);
-        const std::uint32_t out = std::bit_cast<std::uint32_t>(fn(std::bit_cast<float>(bits)));
+        // The bits of a PC on every processor. RoundToInt gives a whole number in a float's clothes.
+        const float result = fn(platform::NanFromPc(std::bit_cast<float>(bits)));
+        const std::uint32_t out = std::bit_cast<std::uint32_t>(whole ? result : platform::NanToPc(result));
         hash = (hash ^ bits) * 1099511628211ull;
         hash = (hash ^ out) * 1099511628211ull;
       }
@@ -767,7 +775,6 @@ namespace
 #if defined(_PC_24)
     platform::SetX87PrecisionControl(_PC_24);
 #endif
-    (void)SetSse2Mode(0);
 
     Results results;
     RunAll(results);
@@ -939,7 +946,6 @@ int main(
 #if defined(_PC_24)
     platform::SetX87PrecisionControl(_PC_24);
 #endif
-    (void)SetSse2Mode(0);
     return RunSweep(argv[2]);
   }
 
@@ -950,7 +956,6 @@ int main(
 #if defined(_PC_24)
     platform::SetX87PrecisionControl(_PC_24);
 #endif
-    (void)SetSse2Mode(0);
     Results results;
     RunAll(results);
     const char* const path = argv[2];
@@ -975,7 +980,6 @@ int main(
 #if defined(_PC_24)
     platform::SetX87PrecisionControl(_PC_24);
 #endif
-    (void)SetSse2Mode(0);
     Results results;
     RunAll(results);
     const char* const path = argv[2];

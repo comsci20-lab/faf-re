@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "remote/client/DisplayModel.h"
 
 #include <algorithm>
@@ -33,7 +33,8 @@ namespace scfa::remote::client
     const std::span<const SViewArrival> arrivals,
     const EDisplayPolicy policy,
     const SInterpConfig& config,
-    const double frameSeconds
+    const double frameSeconds,
+    const bool followPace
   )
   {
     SDisplayRun run;
@@ -122,7 +123,8 @@ namespace scfa::remote::client
       // `CWldSession::SessionFrame` and `WLD_GetSimRate`.
       const double speed =
         policy == EDisplayPolicy::Master ? (clock.HasFrames() ? clock.Skew() : 0.0) : buffer.Skew(now);
-      const double rate = std::clamp(std::pow(kSkewBase, -speed), 1.0 / kSkewMax, kSkewMax);
+      const double pace = policy == EDisplayPolicy::Master || !followPace ? 1.0 : buffer.ServerPace();
+      const double rate = std::clamp(std::pow(kSkewBase, -speed), 1.0 / kSkewMax, kSkewMax) * pace;
       if (!lastBeatWasTick) {
         timeSinceLastTick = 1.0;
       } else {

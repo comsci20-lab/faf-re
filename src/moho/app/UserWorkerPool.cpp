@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/app/UserWorkerPool.h"
 #include "scfa/core/profiling/Profiler.h"
 #include "moho/core/CpuBudget.h"
@@ -99,6 +99,7 @@ namespace moho
 
     void WorkerMain(
       const unsigned int index,
+      const SThreadPlacement placement,
       std::uint64_t seenGeneration
     )
     {
@@ -106,7 +107,7 @@ namespace moho
       char name[32];
       std::snprintf(name, sizeof(name), "UserWorker %u", index);
       scfa::SetThreadName(0xFFFFFFFFu, name);
-      PlaceCurrentThread(EThreadRole::UserWorker, index);
+      PlaceCurrentThread(placement);
 
       for (;;) {
         SFpuControlState jobFpu{};
@@ -133,6 +134,7 @@ namespace moho
       }
     }
 
+    /** Each worker is given its placement, for the reason given at CSimWorkerPool's Start. */
     void Start()
     {
       std::uint64_t startGeneration = 0;
@@ -142,8 +144,9 @@ namespace moho
       }
       threads.reserve(workerCount);
       for (unsigned int index = 0; index < workerCount; ++index) {
-        threads.emplace_back([this, index, startGeneration] {
-          WorkerMain(index, startGeneration);
+        const SThreadPlacement placement = PlacementFor(EThreadRole::UserWorker, index);
+        threads.emplace_back([this, index, placement, startGeneration] {
+          WorkerMain(index, placement, startGeneration);
         });
       }
       scfa::Logf("UserWorkerPool: started %u worker threads", workerCount);
@@ -177,6 +180,7 @@ namespace moho
 
   CUserWorkerPool& CUserWorkerPool::Get()
   {
+    // On Windows its threads build no static object: `PlacementFor(EThreadRole`, `PlaceCurrentThread(placement);`.
     static CUserWorkerPool sPool;
     return sPool;
   }

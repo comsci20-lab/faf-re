@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation: see VulkanMemoryAllocator.h.
 #include "VulkanMemoryAllocator.h"
 
@@ -68,6 +68,7 @@ namespace scfa::gal::vulkan
   {
     const std::uint32_t type = FindType(requirements.memoryTypeBits, required);
     const bool hostVisible = (mProperties.memoryTypes[type].propertyFlags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) != 0U;
+    const bool writtenByCaller = (required & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) != 0U;
 
     for (std::size_t index = 0U; index < mBlocks.size(); ++index) {
       Block* const block = mBlocks[index].get();
@@ -102,7 +103,7 @@ namespace scfa::gal::vulkan
         allocation.memory = block->memory;
         allocation.offset = start;
         allocation.size = requirements.size;
-        allocation.mapped = (block->mapped != nullptr) ? block->mapped + start : nullptr;
+        allocation.mapped = (writtenByCaller && block->mapped != nullptr) ? block->mapped + start : nullptr;
         allocation.block = static_cast<std::int32_t>(index);
         allocation.linear = linear;
         return allocation;
@@ -150,7 +151,7 @@ namespace scfa::gal::vulkan
     allocation.memory = block->memory;
     allocation.offset = 0U;
     allocation.size = requirements.size;
-    allocation.mapped = block->mapped;
+    allocation.mapped = writtenByCaller ? block->mapped : nullptr;
     allocation.linear = linear;
 
     // Reuse an empty slot of the block list.

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "scfa/core/diagnostics/CommandLineRedact.h"
 
 namespace scfa::diag
@@ -10,14 +10,13 @@ namespace scfa::diag
     struct SSecretOption
     {
       std::string_view name;
-      unsigned values;
       unsigned hidden;
     };
 
     constexpr SSecretOption kSecretOptions[] = {
-      {"/telemetrytoken", 1u, 0b1u},
-      {"/servertoken", 1u, 0b1u},
-      {"/scfahandoff", 2u, 0b10u}, // the address stays, the nonce goes
+      {"/telemetrytoken", 0b1u},
+      {"/servertoken", 0b1u},
+      {"/scfahandoff", 0b10u}, // the address stays, the nonce goes
     };
 
     [[nodiscard]] bool IsSpace(
@@ -81,8 +80,7 @@ namespace scfa::diag
     if (sink == nullptr) {
       return;
     }
-    const SSecretOption* option = nullptr; // the secret option whose values come next
-    unsigned valueIndex = 0;
+    unsigned hidden = 0; // bit N: the word after the next N ones is a secret
     std::size_t at = 0;
     while (at < commandLine.size()) {
       const std::size_t spaceStart = at;
@@ -109,25 +107,14 @@ namespace scfa::diag
       }
       const std::string_view word = commandLine.substr(wordStart, at - wordStart);
 
-      // The words after a secret option are its values even when they start with `/`: a secret may.
-      if (option != nullptr) {
-        const bool hide = (option->hidden & (1u << valueIndex)) != 0u;
-        if (hide) {
-          sink(kRedactedValue.data(), kRedactedValue.size(), context);
-        } else {
-          sink(word.data(), word.size(), context);
-        }
-        if (++valueIndex == option->values) {
-          option = nullptr;
-        }
-        continue;
-      }
-      sink(word.data(), word.size(), context);
+      // The words after a secret option are its values even when they start with `/`: a secret may. Such a word can be
+      // an option as well, whose own value comes next: the game looks for each option by itself.
+      const std::string_view shown = (hidden & 1u) != 0u ? kRedactedValue : word;
+      sink(shown.data(), shown.size(), context);
+      hidden >>= 1;
       for (const SSecretOption& secret : kSecretOptions) {
         if (WordIs(word, secret.name)) {
-          option = &secret;
-          valueIndex = 0;
-          break;
+          hidden |= secret.hidden;
         }
       }
     }

@@ -1,11 +1,12 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Small device-free helpers of scfa/gal and its backends: the backends' error reporting and
 // diagnostic switches (backends/common/BackendErrors.h), the guarded lock copy
 // (backends/common/LockShadow.h), the recent-pipeline table (backends/common/PipelineMemo.h), the
 // driver version text (backends/common/RuntimeInfo.h), the float16 conversion (HalfFloat.h, IEEE
-// 754 binary16 with the D3DX rounding its header states), the gal string helpers (StringUtils.h)
-// and the D3D9 state cache (StateCache.h).
+// 754 binary16 with the D3DX rounding its header states), the gal string helpers (StringUtils.h),
+// the D3D9 state cache (StateCache.h) and the vertex layout of particles as plain vertices
+// (backends/d3d11/D3D11VertexLayouts.h).
 
 #include <gtest/gtest.h>
 #include "platform/EnvNames.h"
@@ -19,6 +20,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <limits>
+#include <span>
 #include <string>
 
 #include "scfa/gal/Device.hpp"
@@ -30,7 +32,9 @@
 #include "scfa/gal/backends/common/LockShadow.h"
 #include "scfa/gal/backends/common/PipelineMemo.h"
 #include "scfa/gal/backends/common/RuntimeInfo.h"
+#include "scfa/gal/backends/d3d11/D3D11VertexLayouts.h"
 #include "legacy/containers/String.h"
+#include "moho/render/SParticleBuffer.h"
 
 namespace backend = scfa::gal::backend;
 
@@ -395,4 +399,36 @@ TEST(
   scfa::gal::StateCache<_D3DSAMPLERSTATETYPE, unsigned int> sampler;
   EXPECT_TRUE(sampler.Update(D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP));
   EXPECT_FALSE(sampler.Update(D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP));
+}
+
+TEST(
+  GalVertexLayouts,
+  AVertexReadsItsWholeParticleFromAnyCorner
+)
+{
+  using moho::ParticleVertices;
+  const std::span<const D3D11_INPUT_ELEMENT_DESC> elements =
+    scfa::gal::d3d11::VertexLayoutElements(moho::kParticleVerticesFormat);
+  ASSERT_EQ(elements.size(), 11U); // of the 16 that every Vulkan device reads
+  // One stretch of bytes without a gap.
+  std::uint32_t reach = 0U;
+  for (std::uint32_t input = 0U; input < elements.size(); ++input) {
+    const D3D11_INPUT_ELEMENT_DESC& element = elements[input];
+    EXPECT_STREQ(element.SemanticName, "TEXCOORD");
+    EXPECT_EQ(element.SemanticIndex, input);
+    EXPECT_EQ(element.InputSlot, 0U);
+    EXPECT_EQ(element.InputSlotClass, D3D11_INPUT_PER_VERTEX_DATA);
+    EXPECT_EQ(element.AlignedByteOffset, reach);
+    reach += element.Format == DXGI_FORMAT_R32G32B32A32_FLOAT ? 16U : 8U;
+  }
+  EXPECT_EQ(reach, ParticleVertices::kReach);
+  EXPECT_LE(sizeof(moho::ParticleBuffer::Instanced), ParticleVertices::kRecord);
+  constexpr std::uint32_t kParticles = 5U;
+  for (std::uint32_t vertex = 0U; vertex < 4U * kParticles; ++vertex) {
+    const std::uint32_t from = vertex * ParticleVertices::kStride;
+    const std::uint32_t record = ParticleVertices::kLead + vertex / 4U * ParticleVertices::kRecord;
+    EXPECT_LE(from, record) << vertex;
+    EXPECT_GE(from + reach, record + ParticleVertices::kRecord) << vertex;
+    EXPECT_LE(from + reach, ParticleVertices::VertexCount(kParticles) * ParticleVertices::kStride) << vertex;
+  }
 }

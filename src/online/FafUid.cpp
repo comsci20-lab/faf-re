@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (issue #542): the lobby's unique_id, see
 // FafUid.h.
 
@@ -91,7 +91,7 @@ namespace scfa::online
     {
       std::string out = "\"";
       for (std::size_t at = 0; at < text.size(); ++at) {
-        switch (const char c = text[at]) {
+        switch (text[at]) {
         case '"':
           out += "\\\"";
           break;
@@ -139,7 +139,7 @@ namespace scfa::online
     {
       std::string_view name;
       const std::string* text = nullptr;
-      std::vector<Member> members;
+      std::vector<Member> members = {}; // empty for a text
     };
 
     /** jsoncpp 1.9's styled writer (tab indentation): `members` must already be in byte order. */

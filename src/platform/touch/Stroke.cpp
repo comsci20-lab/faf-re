@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (issue #480): a finger's stroke from Griff's
 // handle (Stroke.h).
 
@@ -14,6 +14,16 @@
 namespace
 {
   constexpr int kEndPlace = 15;
+
+  /// How many waypoints a straight part of a stroke has, its end's among them.
+  [[nodiscard]] int Pieces(
+    const float dx,
+    const float dy,
+    const float step
+  )
+  {
+    return std::max(1, platform::touch::Round(static_cast<float>(platform::touch::Hypot(dx, dy)) / step));
+  }
 } // namespace
 
 double platform::touch::stroke::Length(
@@ -142,6 +152,23 @@ int platform::touch::stroke::Waypoints(
       stack.push_back(b);
     }
   }
+  // A stroke with more waypoints than there is room for keeps its corners, and the others stand further apart.
+  float spacing = step;
+  for (;;) {
+    int corners = 0;
+    int waypoints = 0;
+    for (int i = 1, last = 0; i < count; i++) {
+      if (keep[i]) {
+        waypoints += Pieces(xs[i] - xs[last], ys[i] - ys[last], spacing);
+        corners++;
+        last = i;
+      }
+    }
+    if (waypoints <= room || waypoints == corners) {
+      break;
+    }
+    spacing *= 1.1f;
+  }
   int n = 0;
   int from = 0;
   for (int i = 1; i < count && n < room; i++) {
@@ -152,7 +179,7 @@ int platform::touch::stroke::Waypoints(
     const float ay = ys[from];
     const float bx = xs[i];
     const float by = ys[i];
-    const int pieces = std::max(1, Round(static_cast<float>(Hypot(bx - ax, by - ay)) / step));
+    const int pieces = Pieces(bx - ax, by - ay, spacing);
     for (int k = 1; k <= pieces && n < room; k++) {
       outX[n] = ax + (bx - ax) * k / pieces;
       outY[n] = ay + (by - ay) * k / pieces;

@@ -1,13 +1,13 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation (issue #480): a phone screen's short side in millimetres, by which the touch
-// controls measure a finger (docs/TOUCH_CONTROLS.md "Fingers as a mouse"). A phone set to a lower resolution, such as
-// HD+, draws a smaller screen on its panel: its active display mode goes down with it, and the real density it reports
-// may stay the panel's or follow the mode. So the size is worked out from the active mode and from the largest one, and
-// the one nearer what the logical size, a rough one, says the panel is is taken. Some phones report a density far from
-// the truth, and then the logical size is all there is.
+// controls measure a finger (docs/playing/TOUCH_CONTROLS.md "Fingers as a mouse"). A phone set to a lower resolution,
+// such as HD+, draws a smaller screen on its panel: its active display mode goes down with it, and the real density it
+// reports may stay the panel's or follow the mode. So the size is worked out from the active mode and from the largest
+// one, and the one nearer what the logical size, a rough one, says the panel is is taken. Some phones report a density
+// far from the truth, and then the logical size is all there is.
 
 #include <cmath>
 

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Issue #795: the path lane (src/remote/wire/PathLane.h): its bytes, the server's per-client sender (changes only, an
 // empty path for a unit that lost its own, everything again after a fresh view) and the corners kept of a route.
 

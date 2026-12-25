@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include <cstddef>
 #include "moho/sim/ManipulatorStartupRegistrations.h"
 
@@ -308,7 +308,7 @@ namespace
     }
 
     unsigned int bitCount = 0;
-    archive->ReadUInt(&bitCount);
+    archive->ReadCount(&bitCount);
 
     VectorBoolStorage loaded{};
     if (bitCount != 0u) {

@@ -1,11 +1,11 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-// Added in our engine implementation (in-game launcher plan, WP3): our control service (docs/CONTROL_SERVICE.md) as the
-// launcher sees it: the lobbies on our dedicated servers, live from GET /api/v1/events (Server-Sent Events), and a
-// player's request for a game they host (POST /api/v1/requests), signed in with the player's FAF access token
-// (accept_access_tokens).
+// Added in our engine implementation (in-game launcher plan, WP3): our control service
+// (docs/servers/CONTROL_SERVICE.md) as the launcher sees it: the lobbies on our dedicated servers, live from GET
+// /api/v1/events (Server-Sent Events), and a player's request for a game they host (POST /api/v1/requests), signed in
+// with the player's FAF access token (accept_access_tokens).
 
 #include <atomic>
 #include <expected>
@@ -56,7 +56,7 @@ namespace scfa::online
 
   /**
    * Added in our engine implementation: one of the service's game hosts, as a player sees it (`hosts` of the stream's
-   * snapshot, then each `host` event; docs/CONTROL_SERVICE.md, GET /api/v1/hosts).
+   * snapshot, then each `host` event; docs/servers/CONTROL_SERVICE.md, GET /api/v1/hosts).
    */
   struct ServerHost
   {
@@ -80,8 +80,8 @@ namespace scfa::online
   };
 
   /**
-   * Added in our engine implementation (docs/CLIENT_SERVER.md "The master server"): a server game a player's own
-   * game hosts, as the service lists it (GET /api/v1/games), and as the hosting game lists it (POST, PUT
+   * Added in our engine implementation (docs/servers/CLIENT_SERVER.md "The master server"): a server game a player's
+   * own game hosts, as the service lists it (GET /api/v1/games), and as the hosting game lists it (POST, PUT
    * /api/v1/games).
    */
   struct PlayerGame

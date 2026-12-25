@@ -43,8 +43,7 @@ target_compile_definitions(scfa_lunasvg
   PUBLIC LUNASVG_BUILD_STATIC
   PRIVATE LUNASVG_BUILD PLUTOVG_BUILD PLUTOVG_BUILD_STATIC)
 if(SCFA_PLATFORM_POSIX)
-  # plutovg's hypot and hypotf bound to their glibc 2.2.5 versions, so the client still runs on glibc 2.34
-  target_compile_options(scfa_lunasvg PRIVATE -w -include "${CMAKE_CURRENT_LIST_DIR}/../lunasvg-linux-glibc.h")
+  target_compile_options(scfa_lunasvg PRIVATE -w)
   find_library(SCFA_LUNASVG_MATH m)
   if(SCFA_LUNASVG_MATH)
     target_link_libraries(scfa_lunasvg PRIVATE "${SCFA_LUNASVG_MATH}")

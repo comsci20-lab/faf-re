@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The tick with Plus's + of the touch scheme Griff's draft (data/scfa/modules/lua/ui/griff/griff.lua): it shows while
 // the plans it queues after what the builders do get built, which they are not behind an order that never ends, and
 // stays while the builders finish their orders. FAF's controls are stand-ins that take whatever is asked of them; the
@@ -112,6 +112,33 @@ namespace
     // A unit without a queue, for which FAF's GetCommandQueue gives nil.
     EXPECT_TRUE(Bool("local unit = Unit() unit.queue = nil return PlansCanFollow({unit})"));
     EXPECT_TRUE(Bool("return PlansCanFollow({Unit('Patrol'), Unit('Repair')})")) << "one builder gets to them";
+  }
+
+  // A mode that takes the next click on the map, an order's or a ping's, which the key actions wait in too: the draft
+  // would take the tap in its place.
+  TEST_F(
+    LuaGriffDraft,
+    ADraftWithPlansComesBeforeAModeThatTakesTheNextTap
+  )
+  {
+    Run(R"(
+      import('/lua/ui/game/commandmode.lua').EndCommandMode = function(isCancel) cancelled = isCancel end
+      function Griff_DraftRefused() refused = true end
+      function Griff_DraftEnd() ended = true end
+      function Arm(mode, count)
+        cancelled, refused, ended, plans = nil, nil, nil, count
+        ModeWhileDrafting(mode, {})
+      end)");
+    for (const char* const mode : {"order", "ping"}) {
+      Run(("Arm('" + std::string(mode) + "', 2)").c_str());
+      EXPECT_TRUE(Bool("return cancelled == true and refused == true and ended == nil")) << mode;
+      Run(("Arm('" + std::string(mode) + "', 0)").c_str());
+      EXPECT_TRUE(Bool("return cancelled == nil and refused == nil and ended == true")) << mode << ", an empty draft";
+      Run(("Arm('" + std::string(mode) + "', -1)").c_str());
+      EXPECT_TRUE(Bool("return cancelled == nil and refused == nil and ended == nil")) << mode << ", no draft";
+    }
+    Run("Arm('build', 2)");
+    EXPECT_TRUE(Bool("return cancelled == nil and refused == nil and ended == nil")) << "the draft's own";
   }
 
   TEST_F(

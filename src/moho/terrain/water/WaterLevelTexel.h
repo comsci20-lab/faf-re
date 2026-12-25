@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <algorithm>
@@ -7,11 +7,12 @@
 #include <cstdint>
 
 // The texel of the terrain's water level map: what the terrain effect reads of a map with water bodies instead of the
-// water map's baked depth (docs/WATER_SIMULATION.md, "The tint under the water"). One 32-bit texel per 2 x 2 block (the
-// water map's blocks), the level of the block's water in the low 16 bits and its abyss in the high 16 bits, both in
-// 1/128 world unit (the height field's own unit; 0xFFFF = no water). The shader (TerrainWaterLevelPatch.cpp) mirrors
-// TexelDepth: the depth of a pixel is computed from its own terrain height, so the tint follows the shore exactly and
-// the 2-unit grid of the baked depth is gone. Pure C++ so the packing and the formula are tested without a device.
+// water map's baked depth (docs/graphics/WATER_SIMULATION.md, "The tint under the water"). One 32-bit texel per 2 x 2
+// block (the water map's blocks), the level of the block's water in the low 16 bits and its abyss in the high 16 bits,
+// both in 1/128 world unit (the height field's own unit; 0xFFFF = no water). The shader (TerrainWaterLevelPatch.cpp)
+// mirrors TexelDepth: the depth of a pixel is computed from its own terrain height, so the tint follows the shore
+// exactly and the 2-unit grid of the baked depth is gone. Pure C++ so the packing and the formula are tested without a
+// device.
 namespace moho::water
 {
   constexpr float kNoWaterLevel = -10000.0f; // the engine's kWaterBodyNoWater

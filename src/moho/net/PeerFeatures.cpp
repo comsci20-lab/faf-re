@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PeerFeatures.h"
 
 #include <utility>
@@ -33,16 +33,26 @@ namespace
   constexpr std::chrono::seconds kRejoinSilenceSeconds{60};
   // The other stages report every second.
   constexpr std::chrono::seconds kRejoinReportingSilenceSeconds{20};
+
+  /// Another player who is still in the game.
+  [[nodiscard]] bool IsOtherPlayer(
+    const CClientManagerImpl& manager,
+    const CClientBase* const client
+  )
+  {
+    return client != nullptr && client != manager.mLocalClient && !client->mEjected && !client->mEjectPending;
+  }
 } // namespace
 
 std::uint64_t moho::PeerBuildMask() noexcept
 {
 #if SCFA_SERVER_MODE
   return PeerFeatureBit(EPeerFeature::ServerSession) | PeerFeatureBit(EPeerFeature::InstantAssist) |
-    PeerFeatureBit(EPeerFeature::SimFixRecord) | PeerFeatureBit(EPeerFeature::QueueOverReclaim);
+    PeerFeatureBit(EPeerFeature::SimFixRecord) | PeerFeatureBit(EPeerFeature::QueueOverReclaim) |
+    PeerFeatureBit(EPeerFeature::QueueOverDying);
 #else
   return PeerFeatureBit(EPeerFeature::InstantAssist) | PeerFeatureBit(EPeerFeature::SimFixRecord) |
-    PeerFeatureBit(EPeerFeature::QueueOverReclaim);
+    PeerFeatureBit(EPeerFeature::QueueOverReclaim) | PeerFeatureBit(EPeerFeature::QueueOverDying);
 #endif
 }
 
@@ -77,6 +87,12 @@ const char* moho::PeerFeatureName(
     return "SimFixRecord";
   case EPeerFeature::QueueOverReclaim:
     return "QueueOverReclaim";
+  case EPeerFeature::Takeover:
+    return "Takeover";
+  case EPeerFeature::CarriedPlayers:
+    return "CarriedPlayers";
+  case EPeerFeature::QueueOverDying:
+    return "QueueOverDying";
   }
   return nullptr;
 }
@@ -131,6 +147,7 @@ std::uint64_t CPeerFeatures::LocalMask(
   }
   if (net_RejoinAccept != 0) {
     mask |= PeerFeatureBit(EPeerFeature::Rejoin);
+    mask |= PeerFeatureBit(EPeerFeature::Takeover);
   }
   if (SCFA_IsSimFixActive(EScfaSimFix::FlowFieldPathing)) {
     mask |= PeerFeatureBit(EPeerFeature::FlowFieldPathing);
@@ -185,10 +202,13 @@ void CPeerFeatures::Announce(
       }
     }
   }
+  const std::uint64_t mask = LocalMask(manager);
+  {
+    std::scoped_lock lock(manager.mLock);
+    mAnnouncedMask = mask;
+  }
   scfa::Logf(
-    "PEERS: announced features %016llx, build %s",
-    static_cast<unsigned long long>(LocalMask(manager)),
-    scfa::diag::BuildCommitShort()
+    "PEERS: announced features %016llx, build %s", static_cast<unsigned long long>(mask), scfa::diag::BuildCommitShort()
   );
 }
 
@@ -224,6 +244,28 @@ void CPeerFeatures::Receive(
   const auto kind = static_cast<EPeerMessageKind>(payload[0]);
   if (kind == EPeerMessageKind::RejoinInfo && (LocalMask(manager) & PeerFeatureBit(EPeerFeature::Rejoin)) != 0) {
     REJOIN_HandlePeerMessage(manager, client, message);
+    return;
+  }
+  if (kind == EPeerMessageKind::TakeoverAdmit) {
+    // Issue #725: on the sender's ordered link, so it is here before the sender's stream reaches that beat.
+    std::int32_t beat = 0;
+    if (
+      size >= 3u + sizeof(beat) && !client.mEjected && !client.mEjectPending &&
+      (LocalMask(manager) & PeerFeatureBit(EPeerFeature::Takeover)) != 0u
+    ) {
+      std::memcpy(&beat, payload + 3, sizeof(beat));
+      const auto seat = static_cast<std::uint8_t>(payload[1]);
+      const auto source = static_cast<std::uint8_t>(payload[2]);
+      if (!manager.AdmitSeat(seat, source, beat)) {
+        scfa::Warnf(
+          "TAKEOVER: client %d:%s admits seat %d from beat %d, which can't be done here",
+          client.GetIndex(),
+          client.GetNickname().c_str(),
+          seat,
+          beat
+        );
+      }
+    }
     return;
   }
   if (kind >= EPeerMessageKind::SaveVoteAsk && kind <= EPeerMessageKind::SaveVoteEnd) {
@@ -349,6 +391,21 @@ bool CPeerFeatures::HasRejoinKey(
 {
   return clientIndex >= 0 && static_cast<std::size_t>(clientIndex) < mPeers.size() &&
     mPeers[static_cast<std::size_t>(clientIndex)].keyKnown;
+}
+
+void CPeerFeatures::SetSeatKey(
+  const int clientIndex,
+  const SRejoinPublicKey& key
+)
+{
+  if (clientIndex < 0 || static_cast<std::size_t>(clientIndex) >= mPeers.size()) {
+    return;
+  }
+  SPeer& peer = mPeers[static_cast<std::size_t>(clientIndex)];
+  if (!peer.keyKnown) {
+    peer.key = key;
+    peer.keyKnown = true;
+  }
 }
 
 SRejoinNonce CPeerFeatures::StartRejoinChallenge(
@@ -527,7 +584,14 @@ bool CPeerFeatures::EveryPlayerSupports(
   const EPeerFeature feature
 ) const
 {
-  return manager.mLocalClient != nullptr && EveryoneSupports(manager, feature);
+  if (manager.mLocalClient == nullptr || !EveryoneSupports(manager, feature)) {
+    return false;
+  }
+  // The others have it only once they know it of this client; one that kept silent would be the only one with it.
+  const bool announced = (mAnnouncedMask & PeerFeatureBit(feature)) != 0;
+  return announced || std::ranges::none_of(manager.mClients, [&manager](const CClientBase* const client) {
+    return IsOtherPlayer(manager, client);
+  });
 }
 
 bool CPeerFeatures::EveryoneSupports(
@@ -539,7 +603,11 @@ bool CPeerFeatures::EveryoneSupports(
     return false;
   }
   for (const CClientBase* const client : manager.mClients) {
-    if (client == nullptr || client == manager.mLocalClient || client->mEjected || client->mEjectPending) {
+    if (!IsOtherPlayer(manager, client)) {
+      continue;
+    }
+    // Issue #725: a seat being admitted has said nothing yet; its player announces before its first beat.
+    if (manager.mAdmission.seat == client->GetIndex()) {
       continue;
     }
     if (!PeerSupports(client->GetIndex(), feature)) {

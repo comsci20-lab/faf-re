@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 //
 // The probe curve's text (headless/SimProbe.h, issue #779), which the lobby stores and sends to the other players: it
 // reads back as it was written, a CPU name can't split it, a damaged or other-version text is refused, and a curve is
@@ -7,6 +7,8 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <string>
 #include <thread>
 
 #include "headless/SimProbe.h"
@@ -81,13 +83,30 @@ TEST(
   scfa::headless::SProbeCurve back;
   EXPECT_FALSE(scfa::headless::PROBE_ParseCurve("", back));
   EXPECT_FALSE(scfa::headless::PROBE_ParseCurve("2" + text.substr(1), back)); // another version
-  EXPECT_FALSE(scfa::headless::PROBE_ParseCurve(text.substr(0, text.size() / 2), back));
   EXPECT_FALSE(scfa::headless::PROBE_ParseCurve(text + ";7", back));
   EXPECT_FALSE(scfa::headless::PROBE_ParseCurve(text + "x", back));
   // One step is no curve.
   scfa::headless::SProbeCurve single = Sample();
   single.steps.resize(1);
   EXPECT_FALSE(scfa::headless::PROBE_ParseCurve(scfa::headless::PROBE_FormatCurve(single), back));
+}
+
+// Every cut, as the names of the build and the CPU, both in the text, decide what any one cut hits. A cut in the last
+// number of a second or later step leaves the text of a whole curve, so it is accepted; every other one is refused.
+TEST(
+  SimProbeCurve,
+  RefusesTextCutShortUnlessACurveIsLeft
+)
+{
+  const std::string text = scfa::headless::PROBE_FormatCurve(Sample());
+  for (std::size_t length = 0; length < text.size(); ++length) {
+    const std::string cut = text.substr(0, length);
+    const std::string step = cut.substr(cut.find_last_of("|;") + 1); // the whole text where neither is in it
+    const bool inLastNumber = std::ranges::count(step, ':') == 3 && step.back() != ':';
+    const bool wholeCurve = inLastNumber && cut.find(';') != std::string::npos;
+    scfa::headless::SProbeCurve back;
+    EXPECT_EQ(scfa::headless::PROBE_ParseCurve(cut, back), wholeCurve) << cut;
+  }
 }
 
 TEST(

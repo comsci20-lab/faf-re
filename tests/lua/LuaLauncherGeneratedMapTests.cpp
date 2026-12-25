@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
-// A replay's generated map (data/scfa/modules/lua/ui/launcher/launcher.lua, FetchReplayMap and GenerateReplayMap):
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+// A replay's generated map (data/scfa/modules/lua/ui/launcher/launcher.lua, FetchReplayMap, and mapfetch.lua):
 // once FAF's map generator has made it, a live game goes on to its mods and stream and a replay file is watched; a
 // live watch cancelled meanwhile goes no further.
 
@@ -33,6 +33,7 @@ namespace
     Run(R"LUA(
       function import(path)
           if path == '/scfa/modules/lua/ui/launcher/lang.lua' then return launcherLang end
+          if path == '/scfa/modules/lua/ui/launcher/mapfetch.lua' then return mapfetch end
           return setmetatable({ ForgetScenario = function() end }, { __index = function() return function() end end })
       end
       function LOG() end
@@ -43,6 +44,7 @@ namespace
       function FafLibrary_Job(id) return { state = 'done' } end
       function ScfaLibrary_HasMap(folder) return true end
     )LUA");
+    LoadModule("mapfetch", std::string(SCFA_LAUNCHER_LUA_DIR) + "/mapfetch.lua");
     Run(ReadLuaFile(std::string(SCFA_LAUNCHER_LUA_DIR) + "/launcher.lua") + R"LUA(
       local launcher = setmetatable({}, { __index = Launcher })
       -- A game on another featured mod should fail before fetching even its generated map.

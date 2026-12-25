@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "WinApp.h"
 #include "moho/misc/WideStringRange.h"
 #include "platform/X87Precision.h"
@@ -43,6 +43,7 @@
 #include "legacy/containers/Vector.h"
 #include "AppRuntimeTypes.h"
 #include "moho/app/WEmitterEditor.h"
+#include "moho/misc/EventPump.h"
 #include "moho/misc/FileWaitHandleSet.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/ui/TouchLayer.h"
@@ -1135,7 +1136,7 @@ namespace
 
   [[maybe_unused]] const bool gAppExitMainLoopSet = (moho::sAppExitMainLoop = &AppExitMainLoop, true);
 
-  // Added in our engine implementation (dedicated-server plan WPL.4): sAppPumpEvents, the event pump
+  // Added in our engine implementation (dedicated-server plan WPL.4): the event pump
   // CSimDriver::PerformNextEvent (moho/sim/SimDriver.cpp) ran before the move.
   void AppPumpEvents()
   {
@@ -1159,7 +1160,7 @@ namespace
     }
   }
 
-  [[maybe_unused]] const bool gAppPumpEventsSet = (moho::sAppPumpEvents = &AppPumpEvents, true);
+  [[maybe_unused]] const bool gAppPumpEventsSet = (moho::APP_SetEventPump(&AppPumpEvents), true);
 
   // Added in our engine implementation (dedicated-server plan WPL.4): sAppPumpStep, the loop body of
   // PausedMainThread::WaitUntilResumedAndDelete (moho/misc/PausedThread.cpp) before the move.

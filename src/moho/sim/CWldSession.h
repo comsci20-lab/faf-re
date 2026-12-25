@@ -1,5 +1,5 @@
 ﻿// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -179,7 +179,7 @@ namespace moho
      * The world-view command-mode dispatcher: turns one committed mouse gesture (the drag snapshot this object carries)
      * into the actual `ISSUE_*` traffic for the session's current selection.
      */
-    void HandleEvent(CWldSession& session, bool isDragUpdate);
+    void HandleEvent(CWldSession& session, bool isDragUpdate, bool isImplicitRightClick = false);
 
     ECommandMode mMode;
     ERuleBPUnitCommandCaps mCommandCaps;
@@ -609,6 +609,8 @@ namespace moho
     void ExitAtTickIfAsked();
     void TickBeatUnits(const SSyncData& beat);
     void UpdateOrphansAndVisibility();
+    /** Added in our engine implementation: every entity, those the sim is done with included, and every order. */
+    void DeleteEntitiesAndOrders();
 
   public:
     Broadcaster<SSelectionEvent> mSelectionBroadcaster;
@@ -811,8 +813,10 @@ namespace moho
    * manager. Defined in Sim.cpp.
    */
   /// `notifyUi` (added in our engine implementation): false skips the UI script's OnCommandIssued, for orders the
-  /// engine sends again on the player's behalf (queue editing, moho/ui/UserQueueReorder.h).
-  void ISSUE_Command(
+  /// engine sends again on the player's behalf (queue editing, moho/ui/UserQueueReorder.h; held orders,
+  /// `UserUnit::SendHeldOrders`). Such an order is never held itself. Returns the published command, nullptr when
+  /// nothing went to the simulation.
+  UserCommandIssueHelper* ISSUE_Command(
     const scfa::fastvector<UserUnit*>& units,
     SSTICommandIssueData commandIssueData,
     bool clearQueue,
@@ -856,6 +860,9 @@ namespace moho
    * `unit`'s server-side queue, then records the removal locally against the unit's own command queue.
    */
   void ISSUE_RemoveCommandFromUnitQueue(UserCommandIssueHelper* command, UserUnit* unit);
+
+  /// Takes back the newest order of each unit; its newest held one first (`UserUnit::HoldOrder`).
+  void ISSUE_RemoveLastCommand(const scfa::fastvector<UserUnit*>& units);
 
   /**
    * Public entry point for the command-graph participant gate implemented as `IsCandidateExcludedByCachedRelation` in
@@ -1150,6 +1157,8 @@ namespace moho
    * ships off.
    */
   extern bool ui_DrawPathPreview;
+
+  extern bool ui_AssistConstructionOrders;
 
   /**
    * Switches `DrawPathPreview` between its two source paths: the RDP-simplified

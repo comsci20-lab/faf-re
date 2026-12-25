@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (issue #480): a stroke's waypoints, what lifting it gives and what the screen
 // says of it (the touch scheme Griff, src/platform/touch/Stroke.h).
 
@@ -96,6 +96,27 @@ TEST_F(
 {
   EXPECT_EQ(Waypoints({0, 0, 1000, 0}, 10), 8);
   EXPECT_NEAR(outX[7], 1000, 0);
+}
+
+TEST_F(
+  StrokeFixture,
+  StrokeTooLittleRoomKeepsTheCorners
+)
+{
+  // Thirty waypoints for a room of eight: a long way out, a corner, and a little back.
+  EXPECT_EQ(Waypoints({0, 0, 200, 0, 200, 50, 150, 50}, 10), 8);
+  EXPECT_NEAR(outX[7], 150, 0);
+  EXPECT_NEAR(outY[7], 50, 0);
+  int corners = 0;
+  for (int at = 0; at < 8; ++at) {
+    corners += outX[at] == 200 && (outY[at] == 0 || outY[at] == 50) ? 1 : 0;
+  }
+  EXPECT_EQ(corners, 2);
+  // More corners than room: as many as there is room for, and the end.
+  EXPECT_EQ(
+    Waypoints({0, 0, 50, 0, 50, 50, 0, 50, 0, 100, 50, 100, 50, 150, 0, 150, 0, 200, 50, 200, 50, 250}, 300), 8
+  );
+  EXPECT_NEAR(outY[7], 250, 0);
 }
 
 TEST_F(

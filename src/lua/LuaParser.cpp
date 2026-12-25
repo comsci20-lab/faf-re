@@ -1,9 +1,10 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "LuaRuntimeTypes.h"
 
 #include "scfa/core/utils/Logging.h"
 #include "lua/LuaError.h"
+#include "lua/LuaGcIncremental.h"
 #include "lua/LuaParser.h"
 #include "lua/LuaMemAccounting.h"
 #include "lua/LuaUndump.h"
@@ -1515,6 +1516,7 @@ namespace
     );
 
     parentProto->p[fs->np++] = childFunction->f;
+    LuaGcBarrierObject(ls->L, valtogco(parentProto), valtogco(childFunction->f)); // Added in our engine implementation
 
     outExpression->t = -1;
     outExpression->f = -1;
@@ -3248,6 +3250,7 @@ namespace
 
     fs->h = luaH_new(ls->L, 0, 0);
     functionProto->source = ls->source;
+    LuaGcBarrierObject(ls->L, valtogco(functionProto), valtogco(ls->source)); // Added in our engine implementation
     functionProto->maxstacksize = 2;
   }
 
@@ -3384,6 +3387,7 @@ namespace
 
     luaM_growvector<LocVar>(ls->L, f->locvars, fs->nlocvars, f->sizelocvars, MAX_INT, "");
     f->locvars[fs->nlocvars].varname = varname;
+    LuaGcBarrierObject(ls->L, valtogco(f), valtogco(varname)); // Added in our engine implementation
     return fs->nlocvars++;
   }
 

@@ -9,6 +9,9 @@ on:
   push:
     branches: [master]
     paths: &paths
+      - ".github/actions/**"
+      - "cmake/ScfaTools.cmake" # the Python of our action comes from it, through cmake/settings/tools.cmake
+      - "cmake/settings/tools.cmake"
       - "src/moho/sim/FafGameVersionNumber.h"
       - ".github/workflows/faf-game-version.yml"
       - ".github/scripts/faf_game_version.py"
@@ -24,21 +27,17 @@ concurrency:
   group: faf-game-version-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
-env:
-  PYTHON_VERSION: "3.14"
-
+cache-mode: none
 jobs:
   faf-game-version:
     if: github.repository == 'Draiget/scfa-re'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v7
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-      - run: |
+      - uses: $/.github/actions/python
+      - run: |-
           python -m unittest discover -s .github/scripts -p "test_faf_game_version.py"
           python .github/scripts/faf_game_version.py

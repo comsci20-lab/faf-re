@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // MD5 (RFC 1321) and SHA-256 (FIPS 180-2) against their published test vectors, inputs fed in pieces across
 // the 64-byte block boundary, and scfa's salted 32-bit hash. Expected values:
 //  - MD5: RFC 1321 appendix A.5; the million-'a' digest and the boundary-length digests were computed with

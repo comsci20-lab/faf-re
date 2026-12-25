@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation.
@@ -59,14 +59,21 @@ float4 DownHdrPS(float4 position : SV_Position) : SV_Target
     const float2 uv = position.xy * Target.xy;
     const float2 d = Source.xy;
     float3 sum = float3(0.0, 0.0, 0.0);
+    float weights = 0.0;
     [unroll] for (int k = 0; k < 4; ++k) {
         const float2 at = uv + float2((k & 1) != 0 ? d.x : -d.x, (k & 2) != 0 ? d.y : -d.y);
-        const float3 light = pow(max(Glow.SampleLevel(Linear, at, 0).rgb, 0.0), 2.2);
+        // clamped first: an infinite pixel would come out of the weighing as no number and light the whole block
+        const float3 light = pow(clamp(Glow.SampleLevel(Linear, at, 0).rgb, 0.0, 64.0), 2.2);
         const float peak = max(light.r, max(light.g, light.b));
-        sum += light * saturate((peak - Params.y) / max(Params.y, 1.0e-3));
+        const float3 spread = light * saturate((peak - Params.y) / max(Params.y, 1.0e-3));
+        // each tap weighed down by its own brightness: a lone bright pixel (a spark, a glint under a pixel wide
+        // that comes and goes as the view moves) can't outweigh the block and blink the glow on and off
+        const float weight = 1.0 / (1.0 + max(spread.r, max(spread.g, spread.b)));
+        sum += spread * weight;
+        weights += weight;
     }
     // a few bright pixels must not flood the screen
-    return float4(min(sum * 0.25, 16.0), 1.0);
+    return float4(min(sum / weights, 16.0), 1.0);
 }
 float4 UpPS(float4 position : SV_Position) : SV_Target
 {

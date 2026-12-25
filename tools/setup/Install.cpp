@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // scfa-re-setup: unpacking a package, putting its files in place with their undo, and taking them out again
 // (Setup.h).
 
@@ -448,7 +448,7 @@ namespace scfa::setup
     {
       std::filesystem::path dst;
       bool replaced = false;
-      std::filesystem::path saved;
+      std::filesystem::path saved{};
     };
     std::vector<Moved> done;
     std::error_code ignored;

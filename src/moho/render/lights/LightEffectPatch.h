@@ -1,11 +1,11 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <string>
 
-// Source-level patch of FAF's mesh.fx and terrain.fx that adds the dynamic lights (docs/DYNAMIC_LIGHTS.md, "Shader
-// side").
+// Source-level patch of FAF's mesh.fx and terrain.fx that adds the dynamic lights (docs/graphics/DYNAMIC_LIGHTS.md,
+// "Shader side").
 //
 // The game's effect files are user data and are never copied into this repository: the patch runs on the text that is
 // about to be compiled (CD3DEffect::InitEffectFromFile), on the Direct3D 11/12/Vulkan backends only (Direct3D 9 keeps
@@ -46,7 +46,7 @@ namespace moho::lights
   EffectPatchResult PatchTerrainEffect(std::string& source, int flood = 0, bool sunReads = true);
 
   // water2.fx: the light field as light of the water surface (glints, scatter); declares the field variables
-  // (docs/LIGHTING_V2.md).
+  // (docs/graphics/LIGHTING_V2.md).
   EffectPatchResult PatchWaterEffect(std::string& source);
 
   // Which patch an effect file wants, from its base name ("mesh", "terrain"); nullptr-like false for the others.

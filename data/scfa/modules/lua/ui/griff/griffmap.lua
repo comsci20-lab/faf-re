@@ -1,4 +1,4 @@
--- What the touch scheme Griff shows on the map (docs/TOUCH_CONTROLS.md "Griff"), in FAF's own look, each piece of
+-- What the touch scheme Griff shows on the map (docs/playing/TOUCH_CONTROLS.md "Griff"), in FAF's own look, each piece of
 -- SCFA's or FAF's own art: the handle beside the selection, the selection's brackets as the game draws them about a
 -- selected unit with the selection's count in FAF's font, and where its group is out of view or under a panel the arrow
 -- of FAF's ping off the screen on its edge, pointing at it; the ring of a resting finger, a ring of FAF's pings by what
@@ -88,7 +88,7 @@ local Says = {
 --- the newest plan, which a drag draws a line from, and the aim in FAF's colours, as its ghost under the cursor; the
 --- other plans and a line's places, which have neither flag, at half of them. Beside a building it gains adjacency
 --- from, FAF's ghost keeps its colour and only the skirts show it, as the map's view draws them for the draft too
---- (docs/TOUCH_CONTROLS.md, "The draft"). The engine's plan flags (Griff_Plans).
+--- (docs/playing/TOUCH_CONTROLS.md, "The draft"). The engine's plan flags (Griff_Plans).
 local PLAN_NEWEST, PLAN_TAKEN, PLAN_AIM = 1, 2, 8
 local FREE, TAKEN, FREE_BEHIND, TAKEN_BEHIND = 'd800d800', 'd8d80000', 'd8006c00', 'd86c0000'
 --- Far out the game draws a building's mesh still: its plans stay as long.

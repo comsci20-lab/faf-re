@@ -264,7 +264,7 @@ function Build(launcher, page)
     view.note.Top:Set(function() return area.Top() + Scale(8) end)
     view.loader = Theme.Loader(area)
     LayoutHelpers.AtCenterIn(view.loader, area)
-    local cards = Widgets.CardList(area, view)
+    local cards = Widgets.CardList(area, view, { wheelUnits = 105 })
     view.moreButton = Theme.Button(area, T('Load more'), function() view:Load() end, 'secondary',
         { icon = 'chevronDown', width = 180, height = low and 36 or 32 })
     LayoutHelpers.AtHorizontalCenterIn(view.moreButton, area)
@@ -574,7 +574,7 @@ function Build(launcher, page)
         cards:Rows(rows, table.getn(shown) + (low and more and 1 or 0), exactRows, pitchPx)
         local slotCount = math.max(rows + 1, math.ceil(exactRows) + 1)
         for i = 1, slotCount do
-            local row = Row(i)
+            local row = Row(math.mod(self.top + i - 1, slotCount) + 1)
             local post = shown[self.top + i]
             row.post = post
             Theme.SetVisible(row, post ~= nil)
@@ -594,7 +594,7 @@ function Build(launcher, page)
                     ('  -  ' .. table.concat(post.categories, ', ')) or ''))
                 Theme.SetText(row.excerpt, post.excerpt)
                 local chosen = self.chosen == post
-                row:SetColors(chosen and C.selected or (row.over and C.raised or C.raised),
+                row:SetColors(chosen and C.selected or (row.over and Theme.HoverOn(C.raised) or C.raised),
                     chosen and C.accent or (row.over and C.lineStrong or C.line))
             end
         end

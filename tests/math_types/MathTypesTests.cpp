@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Golden tests of the engine's geometry types (src/moho/math: vectors,
 // quaternions, boxes, spheres, circles, planes, lines, segments, the scalar
 // helpers and the geometry queries).
@@ -21,6 +21,7 @@
 //   scfa_math_types_tests --generate <golden.txt>   write the golden file
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cfloat>
 #include <cmath>
@@ -28,6 +29,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <initializer_list>
 #include <limits>
 #include <map>
 #include <print>
@@ -399,6 +401,58 @@ namespace
       );
     }
   };
+
+  // -------------------------------------------------------------------- inputs that a case computes
+
+  /**
+   * @brief `value`, computed `from` these, with the same bits on every processor.
+   *
+   * An operation that makes a NaN out of numbers (inf - inf, 0 * inf) answers `FFC00000` on x86, which wrote the golden
+   * file, and `7FC00000` on ARM64: https://github.com/Draiget/scfa-re/issues/807. Which of two NaNs it hands on depends
+   * on the compiler too. Here it is the first of `from`, and x86's own NaN where there is none.
+   */
+  float Computed(
+    const float value,
+    const std::initializer_list<float> from
+  )
+  {
+    if (!std::isnan(value)) {
+      return value;
+    }
+    const float* const given = std::ranges::find_if(from, [](const float one) {
+      return std::isnan(one);
+    });
+    return given != from.end() ? *given : std::bit_cast<float>(0xFFC00000u);
+  }
+
+  V3 Moved(
+    const V3& point,
+    const V3& by
+  )
+  {
+    return V3(
+      Computed(point.x + by.x, {point.x, by.x}),
+      Computed(point.y + by.y, {point.y, by.y}),
+      Computed(point.z + by.z, {point.z, by.z})
+    );
+  }
+
+  /// MakeSegment3fFromEndpoints (src/moho/math/Segment3.cpp), whose sums name the values that each part comes from.
+  mt::Segment3f SegmentBetween(
+    const V3& a,
+    const V3& b
+  )
+  {
+    mt::Segment3f s = mt::MakeSegment3fFromEndpoints(a, b);
+    s.Origin = V3(Computed(s.Origin.x, {a.x, b.x}), Computed(s.Origin.y, {a.y, b.y}), Computed(s.Origin.z, {a.z, b.z}));
+    s.Direction =
+      V3(Computed(s.Direction.x, {a.x, b.x}), Computed(s.Direction.y, {a.y, b.y}), Computed(s.Direction.z, {a.z, b.z}));
+    const float deltaY = Computed(b.y - a.y, {a.y, b.y});
+    const float deltaZ = Computed(b.z - a.z, {a.z, b.z});
+    const float deltaX = Computed(b.x - a.x, {a.x, b.x});
+    s.Extent = Computed(s.Extent, {deltaY, deltaZ, deltaX});
+    return s;
+  }
 
   // -------------------------------------------------------------------- cases
   struct Collector
@@ -777,9 +831,8 @@ namespace
         const float gz = in.G(20.0f);
         const float gy = in.G(20.0f);
         const float gx = in.G(20.0f);
-        return V3(
-          0.5f * (box.Min.x + box.Max.x) + gx, 0.5f * (box.Min.y + box.Max.y) + gy, 0.5f * (box.Min.z + box.Max.z) + gz
-        );
+        const V3 corners = Moved(box.Min, box.Max);
+        return Moved(V3(0.5f * corners.x, 0.5f * corners.y, 0.5f * corners.z), V3(gx, gy, gz));
       };
       const V3 o = in.Next() % 2 ? in.GVec3(60.0f) : inside();
       const V3 d = in.Next() % 5 ? in.Unit3() : in.Vec3();
@@ -824,7 +877,7 @@ namespace
         const float gz = in.G(25.0f);
         const float gy = in.G(25.0f);
         const float gx = in.G(25.0f);
-        return V3(b.Center.x + gx, b.Center.y + gy, b.Center.z + gz);
+        return Moved(b.Center, V3(gx, gy, gz));
       };
       const V3 p = in.Next() % 3 ? near() : in.Vec3();
       return Arrow(Join(b, p), Join(b.ContainsPoint(p), mt::PointInBox3(p, b)));
@@ -906,7 +959,7 @@ namespace
   {
     const V3 a = in.GVec3(60.0f);
     const V3 b = in.Next() % 9 == 0 ? a : in.GVec3(60.0f);
-    return mt::MakeSegment3fFromEndpoints(a, b);
+    return SegmentBetween(a, b);
   }
 
   /** A point near `centre`: about half the query cases then touch the shape around it. */
@@ -917,7 +970,7 @@ namespace
   )
   {
     const V3 d = in.GVec3(spread);
-    return V3(centre.x + d.x, centre.y + d.y, centre.z + d.z);
+    return Moved(centre, d);
   }
 
   mt::Segment3f SegmentNear(
@@ -928,7 +981,7 @@ namespace
   {
     const V3 a = Near(in, centre, spread);
     const V3 b = in.Next() % 9 == 0 ? a : Near(in, centre, spread);
-    return mt::MakeSegment3fFromEndpoints(a, b);
+    return SegmentBetween(a, b);
   }
 
   void Queries(
@@ -1304,6 +1357,49 @@ TEST(
   );
   EXPECT_EQ(failures, 0);
   EXPECT_GT(checked, 0);
+}
+
+TEST(
+  MathTypes,
+  ComputedInputsHaveTheSameBitsEverywhere
+)
+{
+  constexpr float kInf = std::numeric_limits<float>::infinity();
+  constexpr float kMax = std::numeric_limits<float>::max();
+  const auto bits = [](const mt::Segment3f& s) {
+    const float values[] = {s.Origin.x, s.Origin.y, s.Origin.z, s.Direction.x, s.Direction.y, s.Direction.z, s.Extent};
+    return std::bit_cast<std::array<std::uint32_t, 7>>(values);
+  };
+  using Bits = std::array<std::uint32_t, 7>;
+  // Both ends infinite, one end infinite, and a difference that overflows: each NaN is made here.
+  EXPECT_EQ(
+    bits(SegmentBetween({kInf, 0.0f, 0.0f}, {kInf, 0.0f, 0.0f})), (Bits{0xFFC00000u, 0, 0, 0, 0, 0, 0xFFC00000u})
+  );
+  EXPECT_EQ(
+    bits(SegmentBetween({0.0f, 0.0f, 0.0f}, {kInf, 0.0f, 0.0f})),
+    (Bits{0x7F800000u, 0, 0, 0xFFC00000u, 0, 0, 0x7F800000u})
+  );
+  EXPECT_EQ(
+    bits(SegmentBetween({-kMax, 0.0f, 0.0f}, {kMax, 0.0f, 0.0f})),
+    (Bits{0x7F800000u, 0, 0, 0xFFC00000u, 0, 0, 0x7F800000u})
+  );
+  // A NaN that was drawn keeps its sign and its payload. Of two the first stays, of a drawn and a made one as well.
+  const float one = std::bit_cast<float>(0x7FC12345u);
+  const float two = std::bit_cast<float>(0xFFC12346u);
+  EXPECT_EQ(
+    bits(SegmentBetween({one, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f})), (Bits{0x7FC12345u, 0, 0, 0, 0, 0, 0x7FC12345u})
+  );
+  EXPECT_EQ(
+    bits(SegmentBetween({one, 0.0f, 0.0f}, {two, 0.0f, 0.0f})), (Bits{0x7FC12345u, 0, 0, 0, 0, 0, 0x7FC12345u})
+  );
+  EXPECT_EQ(
+    bits(SegmentBetween({0.0f, kInf, 0.0f}, {0.0f, kInf, one})),
+    (Bits{0, 0xFFC00000u, 0x7FC12345u, 0, 0, 0, 0xFFC00000u})
+  );
+  const V3 moved = Moved({kInf, one, 1.0f}, {-kInf, two, 2.0f});
+  EXPECT_EQ(std::bit_cast<std::uint32_t>(moved.x), 0xFFC00000u);
+  EXPECT_EQ(std::bit_cast<std::uint32_t>(moved.y), 0x7FC12345u);
+  EXPECT_EQ(moved.z, 3.0f);
 }
 
 TEST(

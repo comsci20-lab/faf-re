@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Plan WP17.2: the control API's channel (server/ControlChannel.h): handshake, frames, and a known-answer vector
 // computed with Go's golang.org/x/crypto v0.58.0 (blake2b.New(32, key), chacha20poly1305.NewX), as the control
 // service will compute it.

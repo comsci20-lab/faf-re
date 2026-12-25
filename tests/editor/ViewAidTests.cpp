@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The map editor's view aids (src/editor/tools/EdViewAids.cpp): the game's cell slope in bands, the ruler's text.
 
 #include "editor/tools/EdViewAids.h"

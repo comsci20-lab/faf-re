@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <atomic>
@@ -38,7 +38,7 @@ namespace moho
   /// that would have been taken is compared with it (`PATHAHEAD mismatch` lines, counts every 500 armies phases).
   extern bool sim_ParallelPathCheck;
 
-  /// `sim_ParallelPathNoWait`, `sim_ParallelPathWarm`, `sim_ParallelPathCancel` (docs/SWITCHES.md).
+  /// `sim_ParallelPathNoWait`, `sim_ParallelPathWarm`, `sim_ParallelPathCancel` (docs/reference/SWITCHES.md).
   extern bool sim_ParallelPathNoWait;
   extern bool sim_ParallelPathWarm;
   extern bool sim_ParallelPathCancel;

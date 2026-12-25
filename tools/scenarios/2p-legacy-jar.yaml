@@ -1,6 +1,6 @@
 name: 2p-legacy-jar
 description: >
-  The legacy GPGNet launch (docs/LEGACY_GPGNET.md): FAF Develop, two shipped
+  The legacy GPGNet launch (docs/network/LEGACY_GPGNET.md): FAF Develop, two shipped
   faf-ice-adapter.jar instances started and driven as FAF's Java client does,
   one original game and one test build of ours, which takes /gpgnet only for
   init_fafdevelop.lua. The matchmaker's lobby, which launches by itself; our

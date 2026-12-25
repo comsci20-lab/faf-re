@@ -1,5 +1,5 @@
 #!/bin/bash
-# Line coverage of src/ by the GoogleTest suites, from a SCFA_COVERAGE build (cmake/ScfaCoverage.cmake).
+# Line coverage of src/ by the GoogleTest suites, from a SCFA_COVERAGE build (cmake/settings/diagnose.cmake).
 #
 #   cmake --preset clang-x64-release-coverage            (Linux: linux-clang-x64-release-coverage)
 #   cmake --build --preset clang-x64-release-coverage --target scfa_tests
@@ -8,7 +8,8 @@
 # Runs ctest with the counters on, merges them, and writes to the out folder (default
 # tmp/coverage): summary.txt (llvm-cov's per-file table), folders.txt (per src/ folder),
 # coverage.json (llvm-cov export, summary only) and html/ (line by line).
-# LLVM_ROOT names the LLVM folder when llvm-profdata and llvm-cov aren't on PATH.
+# llvm-profdata and llvm-cov come from LLVM_ROOT when it is set, else from the folder of the build's compiler, whose
+# counters another release may not read, else from PATH.
 #
 # Counters from runs ctest doesn't make (the game client watching a replay, say: tests/README.md) come in
 # through SCFA_COVERAGE_EXTRA_RAW, a folder of .profraw files merged with ctest's; the game client (main*.exe) then
@@ -20,20 +21,32 @@ OUT=${2:-tmp/coverage}
 shift $(( $# >= 2 ? 2 : 1 ))
 HERE=$(cd "$(dirname "$0")" && pwd)
 
+# shellcheck disable=SC2312 # without its path the programs come from PATH, see tool()
+COMPILER=$(sed -n 's/^set(CMAKE_CXX_COMPILER "\(.*\)")$/\1/p' "$BUILD"/CMakeFiles/*/CMakeCXXCompiler.cmake | tail -1)
+
 tool() {
   for name in "$1" "$1-18" "$1.exe"; do
-    if [ -n "${LLVM_ROOT:-}" ] && [ -x "$LLVM_ROOT/bin/$name" ]; then echo "$LLVM_ROOT/bin/$name"; return; fi
-    if command -v "$name" > /dev/null 2>&1; then command -v "$name"; return; fi
+    if [ -n "${LLVM_ROOT:-}" ] && [ -x "$LLVM_ROOT/bin/$name" ]; then
+      echo "$LLVM_ROOT/bin/$name"; return
+    fi
+    if [ -x "$(dirname "$COMPILER")/$name" ]; then
+      echo "$(dirname "$COMPILER")/$name"; return
+    fi
+    if command -v "$name" > /dev/null 2>&1; then
+      command -v "$name"; return
+    fi
   done
   echo "report.sh: $1 not found; set LLVM_ROOT" >&2
   exit 2
 }
-PROFDATA=$(tool llvm-profdata)
-COV=$(tool llvm-cov)
+PROFDATA=$(tool llvm-profdata) || exit
+COV=$(tool llvm-cov) || exit
 PYTHON=$(command -v python3 || command -v python)
 
 mkdir -p "$OUT/raw"
-OUT=$(cd "$OUT" && pwd)
+# A folder as the programs know it that read its name from a file: a Windows path under Git Bash (pwd -W), else pwd.
+folder() { (cd "$1" && { pwd -W 2> /dev/null || pwd; }); }
+OUT=$(folder "$OUT")
 CTEST_RC=0
 if [ "${SCFA_COVERAGE_SKIP_CTEST:-0}" = 1 ]; then
   echo "report.sh: ctest not run; the counters of the last run in $OUT/raw"
@@ -52,12 +65,16 @@ RAW=$(find "$OUT/raw" -name '*.profraw' | wc -l)
 PROFILES=("$OUT"/raw/*.profraw)
 EXTRA=0
 if [ -n "${SCFA_COVERAGE_EXTRA_RAW:-}" ]; then
+  SCFA_COVERAGE_EXTRA_RAW=$(folder "$SCFA_COVERAGE_EXTRA_RAW") || exit 3
   for file in "$SCFA_COVERAGE_EXTRA_RAW"/*.profraw; do
     [ -f "$file" ] && PROFILES+=("$file") && EXTRA=$((EXTRA + 1))
   done
   echo "report.sh: $EXTRA counter files from $SCFA_COVERAGE_EXTRA_RAW"
 fi
-"$PROFDATA" merge -sparse "${PROFILES[@]}" -o "$OUT/merged.profdata" || exit 3
+# Both lists grow with the tests, and Windows takes no command line of more than 32,767 characters: LLVM reads them from
+# files. "1," is a weight: without one, a comma in a folder's name would end it.
+printf '1,%s\n' "${PROFILES[@]}" > "$OUT/profiles.txt"
+"$PROFDATA" merge -sparse -input-files="$OUT/profiles.txt" -o "$OUT/merged.profdata" || exit 3
 
 # Every test executable ctest ran, as llvm-cov's objects.
 OBJECTS=()
@@ -77,13 +94,18 @@ if [ "$EXTRA" -gt 0 ]; then
   done
 fi
 
-# Only the engine's own code: no dependencies, tests or generated files.
+printf '"%s"\n' "${OBJECTS[@]}" > "$OUT/objects.txt"
+
+# The source root as llvm-cov spells it. Objects that checkouts share
+# name their files without it (cmake/ScfaCompilerCache.cmake), and -compilation-dir puts this checkout before them.
+ROOT=$(folder "$HERE/../..")
+# Only the engine's own code: no dependencies, tests or generated files. The last are folders of the build folder, whose
+# files such an object names from there on, so that they seem to be in the source root.
 IGNORE='([\\/](dependencies|tests|build|_deps|tools)[\\/])|([\\/]gtest[\\/])|([\\/]deps-[^\\/]+[\\/])'
-"$COV" report -instr-profile "$OUT/merged.profdata" "${OBJECTS[@]}" -ignore-filename-regex="$IGNORE" > "$OUT/summary.txt" || exit 3
-"$COV" export -summary-only -instr-profile "$OUT/merged.profdata" "${OBJECTS[@]}" -ignore-filename-regex="$IGNORE" > "$OUT/coverage.json" || exit 3
-"$COV" show -format=html -output-dir="$OUT/html" -instr-profile "$OUT/merged.profdata" "${OBJECTS[@]}" -ignore-filename-regex="$IGNORE" > /dev/null || exit 3
-# The source root as llvm-cov spells it: a Windows path under Git Bash (pwd -W), else pwd.
-ROOT=$(cd "$HERE/../.." && { pwd -W 2> /dev/null || pwd; })
+IGNORE+="|(^$(printf '%s' "$ROOT" | sed 's/[][\\.*^$+?(){}|]/\\&/g')[\\\\/](deps|generated|online|win32-alias|x87-generated|CMakeFiles)[\\\\/])"
+"$COV" report -compilation-dir="$ROOT" -instr-profile "$OUT/merged.profdata" "@$OUT/objects.txt" -ignore-filename-regex="$IGNORE" > "$OUT/summary.txt" || exit 3
+"$COV" export -summary-only -compilation-dir="$ROOT" -instr-profile "$OUT/merged.profdata" "@$OUT/objects.txt" -ignore-filename-regex="$IGNORE" > "$OUT/coverage.json" || exit 3
+"$COV" show -format=html -output-dir="$OUT/html" -compilation-dir="$ROOT" -instr-profile "$OUT/merged.profdata" "@$OUT/objects.txt" -ignore-filename-regex="$IGNORE" > /dev/null || exit 3
 "$PYTHON" "$HERE/folders.py" "$OUT/coverage.json" "$ROOT" > "$OUT/folders.txt" || exit 3
 
 tail -1 "$OUT/summary.txt"

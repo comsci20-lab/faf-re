@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/render/tess/CTesselator.h"
 
 #include <algorithm>
@@ -9,7 +9,9 @@
 #include <limits>
 
 #include "moho/console/CConCommand.h"
+#include "moho/render/GeometryDebug.h"
 #include "moho/render/Shadow.h"
+#include "scfa/gal/RenderProfiler.h"
 #include "moho/sim/CWldMap.h"
 #include "moho/sim/STIMap.h"
 
@@ -42,6 +44,25 @@ namespace moho
     "smaller costs triangles along shores.",
     &ren_ShoreTessCell
   );
+  // Added in our engine implementation: how fine the ground's mesh is. The mesh is as fine as the height error a
+  // node may show allows, and that error is a fixed share of the view's width at the node (ren_maxViewError). These
+  // two divide it: the first where the view is narrow (the camera close), the second where it is wide (zoomed out),
+  // blended between kTerrainDetailNear and kTerrainDetailFar. 2 halves the error (more triangles), 0.5 doubles it.
+  float ren_TerrainNearDetail = 1.0f;
+  float ren_TerrainFarDetail = 1.0f;
+  static TConVar<float> gTConVar_ren_TerrainNearDetail(
+    "ren_TerrainNearDetail",
+    "How fine the ground's mesh is where the camera is close: the height error a part of the ground may show is "
+    "divided by this (default 1; 2 draws more triangles, down to one height sample each; 0.5 fewer). A mesh that "
+    "would not fit its 65000 vertices is made again coarser.",
+    &ren_TerrainNearDetail
+  );
+  static TConVar<float> gTConVar_ren_TerrainFarDetail(
+    "ren_TerrainFarDetail",
+    "How fine the ground's mesh is where the view is wide (zoomed out, or far in a tilted view): as "
+    "ren_TerrainNearDetail (default 1; 0.5 draws fewer triangles there).",
+    &ren_TerrainFarDetail
+  );
   static TConVar<float> gTConVar_ren_ShoreTessCoeff(
     "ren_ShoreTessCoeff",
     "Terrain tessellation near the water: the share of the screen error that a terrain node whose height range lies "
@@ -67,6 +88,50 @@ namespace moho
 
     constexpr std::size_t kRectLookupMask = 0x1FFu;
     constexpr std::size_t kRectLimit = 65000u;
+
+    /// ren_TerrainNearDetail holds up to the first view width (times the LOD scale, as mesh LOD cutoffs are measured),
+    /// ren_TerrainFarDetail from the second.
+    constexpr float kTerrainDetailNear = 100.0f;
+    constexpr float kTerrainDetailFar = 400.0f;
+    constexpr float kTerrainDetailMin = 0.1f;
+    constexpr float kTerrainDetailMax = 8.0f;
+
+    /// Added in our engine implementation (ren_GeometryDebug): one cell of the mesh, for the debug view's ground tint.
+    void NoteDebugGroundCell(
+      const CHeightField& field,
+      const std::int32_t cellX,
+      const std::int32_t cellZ,
+      const std::int32_t size
+    )
+    {
+      const auto height = [&field](const std::int32_t x, const std::int32_t z) {
+        const std::int32_t clampedX = std::clamp(x, 0, field.width - 1);
+        const std::int32_t clampedZ = std::clamp(z, 0, field.height - 1);
+        return static_cast<float>(field.data[clampedX + (clampedZ * field.width)]) * 0.0078125f;
+      };
+      geomdebug::GroundCell cell;
+      cell.x = static_cast<std::uint16_t>(cellX);
+      cell.z = static_cast<std::uint16_t>(cellZ);
+      cell.size = static_cast<std::uint16_t>(size);
+      cell.heights = {
+        height(cellX, cellZ),
+        height(cellX + size, cellZ),
+        height(cellX + size, cellZ + size),
+        height(cellX, cellZ + size)
+      };
+      geomdebug::NoteGroundCell(cell);
+    }
+
+    [[nodiscard]] float ClampTerrainDetail(
+      const float detail
+    ) noexcept
+    {
+      if (detail >= kTerrainDetailMin) {
+        return std::min(detail, kTerrainDetailMax);
+      }
+      // what is left is too small, or not a number: that falls to the default
+      return detail < kTerrainDetailMin ? kTerrainDetailMin : 1.0f;
+    }
 
     /// Added in our engine implementation (water bodies): the map the last `Rebuild`
     /// tessellated, for its bodies.
@@ -805,6 +870,12 @@ namespace moho
     return mShadowGroundCasts != ShadowGroundCasts();
   }
 
+  bool CTesselator::DetailChanged() const
+  {
+    return mBuiltNearDetail != ClampTerrainDetail(ren_TerrainNearDetail) ||
+      mBuiltFarDetail != ClampTerrainDetail(ren_TerrainFarDetail) || mBuiltForDebugView != geomdebug::ren_GeometryDebug;
+  }
+
   /**
    * Returns the fixed 1/128 terrain height quantization scale.
    */
@@ -962,7 +1033,11 @@ namespace moho
 
     const Vector4f& row1 = mCam->viewport.r[1];
     const float projectedDepth = (row1.z * testCorner.z) + (row1.y * testCorner.y) + (row1.x * testCorner.x) + row1.w;
-    const float depthError = projectedDepth * ren_maxViewError;
+    // Added in our engine implementation (ren_TerrainNearDetail, ren_TerrainFarDetail): 1 at the defaults.
+    const float detailBlend =
+      std::clamp((projectedDepth - kTerrainDetailNear) / (kTerrainDetailFar - kTerrainDetailNear), 0.0f, 1.0f);
+    const float detail = mActiveNearDetail + (mActiveFarDetail - mActiveNearDetail) * detailBlend;
+    const float depthError = projectedDepth * ren_maxViewError / detail;
 
     // Added in our engine implementation (ren_ShadowGround): of ground outside the view only the shadow is seen, so its
     // shores need no finer cells, and behind the camera, where the error allowed by distance goes to nothing, this
@@ -1542,16 +1617,28 @@ namespace moho
           node.rangeStart = static_cast<std::int32_t>(mCollisionRectLut.Size());
           EmitTileSubdivisionFan(*this, 2 * x, 2 * z);
           node.rangeCount = static_cast<std::int32_t>(mCollisionRectLut.Size()) - node.rangeStart;
+          if (geomdebug::ren_GeometryDebug) {
+            // Added in our engine implementation: the fan is four cells one height sample wide.
+            for (std::int32_t quarter = 0; quarter < 4; ++quarter) {
+              NoteDebugGroundCell(*mField, (2 * x) + (quarter & 1), (2 * z) + (quarter >> 1), 1);
+            }
+          }
         }
       } else {
         node.rangeStart = static_cast<std::int32_t>(mCollisionRectLut.Size());
         TesselateLeafCell(x, z, tier);
         node.rangeCount = static_cast<std::int32_t>(mCollisionRectLut.Size()) - node.rangeStart;
+        if (geomdebug::ren_GeometryDebug) {
+          NoteDebugGroundCell(*mField, x << tier, z << tier, 1 << tier);
+        }
       }
     } else {
       node.rangeStart = static_cast<std::int32_t>(mCollisionRectLut.Size());
       TesselateLeafCell(x, z, tier);
       node.rangeCount = static_cast<std::int32_t>(mCollisionRectLut.Size()) - node.rangeStart;
+      if (geomdebug::ren_GeometryDebug) {
+        NoteDebugGroundCell(*mField, x, z, 1);
+      }
     }
 
     if (
@@ -1623,6 +1710,12 @@ namespace moho
   )
   {
     DropTerrainEndMark(this); // Added in our engine implementation (ren_TerrainDecalRefresh): the mesh is made again
+    const scfa::gal::CpuProfileScope profileRebuild("TerrainRebuild");
+    mBuiltNearDetail = ClampTerrainDetail(ren_TerrainNearDetail);
+    mBuiltFarDetail = ClampTerrainDetail(ren_TerrainFarDetail);
+    mActiveNearDetail = mBuiltNearDetail;
+    mActiveFarDetail = mBuiltFarDetail;
+    mBuiltForDebugView = geomdebug::ren_GeometryDebug;
 
     CHeightField* const field = terrainResource->GetHeightField();
     mWaterElevation = terrainResource->IsWaterEnabled() ? terrainResource->GetWaterElevation() : -10000.0f;
@@ -1684,6 +1777,7 @@ namespace moho
 
     for (;;) {
       ++sLastRebuildPassCount;
+      geomdebug::BeginGroundCells(mCam); // Added in our engine implementation: each pass starts the mesh over
       std::fill(std::begin(mLookup), std::end(mLookup), std::uint16_t{0});
       mRectCache.PushBack(baselineRect);
       sActiveShoreTess.BeginPass();
@@ -1701,6 +1795,13 @@ namespace moho
       // what only shades it.
       if (mShadowGround.active && (sActiveShoreTess.abortPass || mRectCache.Size() >= kRectLimit)) {
         mShadowGround.active = false;
+      } else if (
+        !sActiveShoreTess.abortPass && mRectCache.Size() >= kRectLimit &&
+        (mActiveNearDetail > 1.0f || mActiveFarDetail > 1.0f)
+      ) {
+        // Added in our engine implementation: no room for the finer ground asked for; halfway back to the default.
+        mActiveNearDetail = mActiveNearDetail > 1.0f ? std::max(1.0f, mActiveNearDetail * 0.5f) : mActiveNearDetail;
+        mActiveFarDetail = mActiveFarDetail > 1.0f ? std::max(1.0f, mActiveFarDetail * 0.5f) : mActiveFarDetail;
       } else if (!sActiveShoreTess.abortPass) {
         break;
       } else {
@@ -1714,6 +1815,10 @@ namespace moho
 
     mSkirtIndexStart = GetCollisionIndexCount();
     mSkirtVertexStart = GetRectCacheCount();
+    geomdebug::NoteGroundMesh(
+      static_cast<std::uint32_t>(mSkirtVertexStart),
+      mActiveNearDetail != mBuiltNearDetail || mActiveFarDetail != mBuiltFarDetail
+    );
 
     for (std::int32_t blockX = 0; blockX < gridColumns; ++blockX) {
       for (std::int32_t blockZ = 0; blockZ < gridRows; ++blockZ) {

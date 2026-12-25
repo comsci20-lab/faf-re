@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (in-game launcher plan, WP2): FAF's lobby client
 // (src/online/FafServerSession.h).
 
@@ -307,6 +307,47 @@ namespace scfa::online
     return games;
   }
 
+  std::optional<FafGame> WatchedGame::Get() const
+  {
+    std::lock_guard<std::mutex> lock(mLock);
+    std::optional<FafGame> game = mGame;
+    if (game && game->launchedAt) {
+      game->playingSeconds = std::max(0.0, mLobbyEpoch + SteadySeconds() - *game->launchedAt);
+    }
+    return game;
+  }
+
+  void WatchedGame::Set(
+    const FafGame& game,
+    const double lobbyEpoch
+  )
+  {
+    std::lock_guard<std::mutex> lock(mLock);
+    mGame = game;
+    mLobbyEpoch = lobbyEpoch;
+  }
+
+  std::shared_ptr<const WatchedGame> FafServerSession::Watch(
+    const std::string& uid
+  )
+  {
+    std::lock_guard<std::mutex> lock(mLock);
+    std::erase_if(mWatched, [](const auto& other) {
+      return other.second.expired();
+    });
+    if (const auto other = mWatched.find(uid); other != mWatched.end()) {
+      if (auto shared = other->second.lock()) {
+        return shared;
+      }
+    }
+    const auto watched = std::make_shared<WatchedGame>();
+    if (const auto listed = mGames.find(uid); listed != mGames.end()) {
+      watched->Set(listed->second, mLobbyEpoch);
+    }
+    mWatched[uid] = watched;
+    return watched;
+  }
+
   std::vector<JsonNode> FafServerSession::TakeMessages()
   {
     std::lock_guard<std::mutex> lock(mLock);
@@ -440,6 +481,9 @@ namespace scfa::online
     if (mSettings.testUniqueId.empty() && mSettings.uidProgram.empty() && !mSettings.makeUniqueId) {
       Fail("no faf-uid program set");
       return;
+    }
+    if (mStop.load()) {
+      return; // Disconnect came while the token or the address was fetched; its Close can't end an Open after it
     }
     Log("linking up to " + HostOf(url));
     std::string serverDate;
@@ -602,6 +646,11 @@ namespace scfa::online
               previous != mGames.end() && previous->second.state == "playing" && previous->second.launchedAt
               ? *previous->second.launchedAt
               : mLobbyEpoch + SteadySeconds();
+          }
+          if (const auto watched = mWatched.find(game.uid); watched != mWatched.end()) {
+            if (const auto watcher = watched->second.lock()) {
+              watcher->Set(game, mLobbyEpoch);
+            }
           }
           mGames[game.uid] = std::move(game);
         }

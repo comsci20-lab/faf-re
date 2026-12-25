@@ -1,10 +1,9 @@
 # Vulkan host tests
 
-Both executables build with the normal repository preset and run under the `Vulkan` label:
+The names of all of them begin with `vulkan_`. macOS and Linux build a part of them:
 
-```powershell
-cmake --build --preset clang-x64-release --target scfa_vulkan_allocator_tests scfa_vulkan_attachment_tests
-ctest --test-dir build/clang-x64-release -L Vulkan --output-on-failure
+```sh
+scfa test release -R vulkan
 ```
 
 ## Limits
@@ -13,11 +12,15 @@ ctest --test-dir build/clang-x64-release -L Vulkan --output-on-failure
 
 ## Vulkan 1.1
 
-`scfa_vulkan_11_tests` compiles `src/scfa/gal/backends/vulkan/Vulkan11.cpp`, what stands in for Vulkan 1.3's functions on an older device, over a table whose Vulkan 1.1 functions only note how they are called. It checks that a pipeline is made for the render pass its formats are drawn in, that a framebuffer goes with its views (a driver gives a new view the handle of one that went), and how barriers, submissions with timeline values, fences and timestamps reach the driver. No driver and no GPU.
+`scfa_vulkan_11_tests` compiles `src/scfa/gal/backends/vulkan/Vulkan11.cpp`, what stands in for Vulkan 1.3's functions on an older device, over a table whose Vulkan 1.1 functions only note how they are called. It checks that a pipeline is made for the render pass its formats are drawn in, that a pass which begins with a clear loads nothing, that a framebuffer goes with its views (a driver gives a new view the handle of one that went), and how barriers, submissions with timeline values, fences and timestamps reach the driver. No driver and no GPU.
+
+## Library (macOS)
+
+`scfa_vulkan_library_tests` checks that the engine and SDL load the same Vulkan library: MoltenVK beside the executable, when the working folder is another one and when the environment names another library for SDL, and the one that `DYLD_LIBRARY_PATH` leads to, when none is beside the executable. Each case runs with SDL's video driver for macOS, in a background process that shows nothing, and with its driver without windows.
 
 ## Attachment barriers
 
-`scfa_vulkan_attachment_tests` checks `AttachmentWriteBarrier` (`src/scfa/gal/backends/vulkan/VulkanAttachmentBarrier.h`), the barrier `DeviceVulkan::BeginRendering` records when a color or depth target starts a new dynamic-rendering instance in the layout it already has. Six tests cover color, depth and depth/stencil: stages, access masks, kept layout, image and the mip 0 / layer 0 range that render-target views use. It needs only the pinned Vulkan headers; no driver, device or engine.
+`scfa_vulkan_attachment_tests` checks `AttachmentWriteBarrier` (`src/scfa/gal/backends/vulkan/VulkanAttachmentBarrier.h`), the barrier `DeviceVulkan::BeginRendering` records when a color or depth target starts a new dynamic-rendering instance in the layout it already has. Six tests cover color, depth and depth/stencil: stages, access masks, kept layout, image and the mip 0 / layer 0 range that render-target views use. Two more cover `VulkanPassClear.h`: which clears a pass begins with in place of its targets' old contents. It needs only the pinned Vulkan headers; no driver, device or engine.
 
 ## Swap chain
 

@@ -157,9 +157,9 @@ for arg in "$@"; do
   case "$arg" in -psn_*) ;; *) passed+=("$arg") ;; esac # Finder's process serial number, from older macOS
 done
 echo "start: scfa_client /init $init/bin/init_faf.lua /log $logs/game.log ${switches[*]-} ${passed[*]-}"
-# The engine finds its own files beside its program, whatever the current folder. Starting in the logs folder keeps
-# what it writes to the current folder (crash reports, while macOS gives it no program path: #822) out of the signed
-# app, which a write inside would break.
+# The engine finds its own files beside its program, whatever the current folder. A program inside an app writes its
+# crash reports to the current folder (ReportFolderOf in src/scfa/core/diagnostics/CrashReport.h), as a file more would
+# break the app's signature.
 cd "$logs" || fail "can't enter $logs"
 exec "$here/scfa_client" /init "$init/bin/init_faf.lua" /log "$logs/game.log" \
   ${switches[@]+"${switches[@]}"} ${passed[@]+"${passed[@]}"}

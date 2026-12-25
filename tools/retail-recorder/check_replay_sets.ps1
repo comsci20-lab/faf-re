@@ -32,7 +32,7 @@ Copy-Item (Join-Path $BuildDir 'src\headless.pdb') (Join-Path $GameBin "${Tag}_t
 $env:RETAIL_RECORDER_SIM_ENTRY = '0x00749F40'
 $env:RETAIL_RECORDER_INJECT_DELAY_MS = '200'
 # Switches whose fast path skips a function the original calls, so its stored results would never
-# come back: they play with the original path (docs/SWITCHES.md). lua_FastBindings reads a Lua
+# come back: they play with the original path (docs/reference/SWITCHES.md). lua_FastBindings reads a Lua
 # object's userdata without LuaObject::IsUserData (0x00907320).
 $retailPath = 'lua_FastBindings=0'
 $allPassed = $true

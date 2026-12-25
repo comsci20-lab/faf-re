@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Added in our engine implementation (issue #480): Griff, the touch scheme (docs/TOUCH_CONTROLS.md "Griff",
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+// Added in our engine implementation (issue #480): Griff, the touch scheme (docs/playing/TOUCH_CONTROLS.md "Griff",
 // TouchInput): what its gestures do in the game, and where the handle over the selection goes. FAF's Lua reports each
 // frame where the selection is on the screen (data/scfa/modules/lua/ui/griff/griff.lua); the handle goes beside it
 // where the map is free, and the touch layer reads it to draw it and to know a finger on it (GriffInput.h,
@@ -27,6 +27,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <deque>
 #include <exception>
 #include <iterator>
@@ -44,6 +45,7 @@
 #include "moho/ui/GriffCamera.h"
 #include "moho/ui/GriffCrowd.h"
 #include "moho/ui/GriffDraft.h"
+#include "moho/ui/GriffEdge.h"
 #include "moho/ui/GriffGroups.h"
 #include "moho/ui/GriffLasso.h"
 #include "moho/ui/GriffPlace.h"
@@ -198,6 +200,7 @@ namespace
 
   constexpr char kGriffLua[] = "UI_Lua import('/scfa/modules/lua/ui/griff/griff.lua').";
   constexpr char kTapKind[] = "UI_Lua import('/scfa/modules/lua/ui/griff/griff.lua').TapKind()";
+  constexpr char kTapForKey[] = "UI_Lua import('/scfa/modules/lua/ui/griff/griff.lua').TapForKey()";
   constexpr char kTroops[] = "UI_Lua import('/scfa/modules/lua/ui/griff/griff.lua').Troops()";
   constexpr char kPulls[] = "UI_Lua import('/scfa/modules/lua/ui/griff/griff.lua').Pulls()";
   constexpr char kStrokeKind[] = "UI_Lua import('/scfa/modules/lua/ui/griff/griff.lua').StrokeKind()";
@@ -251,6 +254,8 @@ namespace
   std::atomic<bool> gDragsWaypoints{false};
   std::atomic<bool> gDrawsFromGroups{false};
   std::atomic<float> gCrowdReach{0};
+  /// How near the view's edge a finger's box or waypoint moves the map on (moho::griff::edge). 0: nowhere.
+  std::atomic<float> gEdgeZone{0};
   /// The speed a second under which the camera's glide stops.
   std::atomic<float> gGlideStop{0};
   /// How far from a finger the draft looks for a free deposit for an extractor.
@@ -801,7 +806,8 @@ namespace
   /// it began (none for the tap ladder's attack-move, which `joins` the move's record and notes its orders there),
   /// whether it is the draft's tick, which makes no group of its units (GroupOrdered), whether its orders went to units
   /// it knew no queue of (not selected as it began), the units its Guards went to, the upgrades FAF ordered them for
-  /// those Guards (AssistsUpgrade), whether it ordered at all, and the groups its orders took units from
+  /// those Guards (AssistsUpgrade), whether it ordered at all, whether an order of its waits on this client
+  /// (UserUnit::HoldOrder), in no queue the undo knows, so that it gets none, and the groups its orders took units from
   /// (GroupOrdered).
   struct Watch
   {
@@ -813,6 +819,7 @@ namespace
     std::unordered_set<int> guarded;
     int upgrades = 0;
     bool any = false;
+    bool held = false;
     std::vector<moho::griff::groups::Earlier> earlier;
   };
 
@@ -1344,6 +1351,7 @@ namespace
 
   Distributing gDistributing;
   void DistributeAfterFrame();
+  void ScrollAtEdge();
 
   /// No Distribute orders waits for its frame any more: the pointer's leave that waited for it comes now.
   void StopDistributing()
@@ -1548,6 +1556,7 @@ namespace
     if (gClicksWait && gFrame != gClicksAfterFrame) {
       gClicksWaitSince = 0;
     }
+    ScrollAtEdge();
     // The frame's Lua runs before its paint, in which the game draws it (CScApp::Main asks for the paint).
     host::RunWhenIdle(&PlaceTask, 0);
     return 0;
@@ -2694,6 +2703,15 @@ namespace
     }
     if (gWatch.number != 0 && moho::griff::undo::Takeable(type, attackMove)) {
       GroupOrdered(units);
+      const bool held = std::ranges::any_of(units, [](const int id) {
+        const moho::UserUnit* const unit = UnitOf(id);
+        return unit != nullptr && unit->HoldsOrders();
+      });
+      if (held) {
+        gWatch.held = true;
+        EndRecord();
+        return 0;
+      }
       std::unordered_map<int, Stored>& stored = gWatch.joins ? gRecord.stored : gWatch.stored;
       for (const int unit : units) {
         if (const auto kept = stored.find(unit); kept != stored.end()) {
@@ -2795,7 +2813,7 @@ namespace
     }
     Watch watch = std::move(gWatch);
     gWatch = Watch{};
-    if (!watch.any) {
+    if (!watch.any || watch.held) {
       return;
     }
     const bool joined = watch.joins && OrdersRecorded();
@@ -2977,6 +2995,16 @@ namespace
     float targetY = y;
     return moho::UI_TapTarget(x, y, gTapReach.load(), gTapSmallSide.load(), &targetX, &targetY) &&
       (targetX != x || targetY != y);
+  }
+
+  /// Whether a tap here is on the world, the map's or the minimap's, and not on a small control beside it.
+  [[nodiscard]] bool TapsWorld(
+    const int x,
+    const int y
+  )
+  {
+    return WorldViewAt(static_cast<float>(x), static_cast<float>(y)) != nullptr &&
+      !MeantSmallControl(static_cast<float>(x), static_cast<float>(y));
   }
 
   /// Whether a tap here is the UI's: a panel's, the minimap's, or a small control's beside it.
@@ -3202,6 +3230,12 @@ namespace
     const int y = tap.y;
     const bool queue = (tap.rail & kRailQueue) != 0;
     const bool box = (tap.rail & kRailBox) != 0;
+    // Griff Enhanced's key action that waits for a tap on the map, or on the minimap, runs at this one. No click: it
+    // would end the mode as a right click does, which puts the action away.
+    if (CommandModeArmed() && TapsWorld(x, y) && Ask(kTapForKey) == kYes) {
+      AnswerTap(tap, kTapOther);
+      return;
+    }
     // With Box counting, the UI's tap and an armed mode's are none of Box's: it stays lit, Plus goes out.
     if (UiTap(x, y)) {
       ClickUi(queue, static_cast<float>(x), static_cast<float>(y), host::kButtonLeft);
@@ -3524,6 +3558,82 @@ namespace
   };
 
   Drag gDrag = Drag::kNone;
+  /// Griff Enhanced: what moves the map on while a finger's box, waypoint or draft is at the view's edge; none in any
+  /// other drag. A formation's drag only turns it, about a place that has to stay in view.
+  std::optional<moho::griff::edge::Scroll> gEdgeScroll;
+
+  /// The draft's drag under way, whose task shows it where the finger is; none in FAF's own drags.
+  struct DraftDrag
+  {
+    void (*show)(Argument) = nullptr;
+    Argument places = 0;
+    /// The finger's place, and whether the map has moved under it.
+    int x = 0;
+    int y = 0;
+    bool scrolled = false;
+  };
+
+  DraftDrag gDraftDrag;
+
+  /// The drag that has just begun moves the map at the view's edges.
+  void StartEdgeScroll()
+  {
+    if (const float zone = gEdgeZone.load(); zone > 0) {
+      gEdgeScroll.emplace(zone);
+    }
+  }
+
+  /// The map moves on for a finger here if it is at the view's edge, and whether it does: as by FAF's own scroll for a
+  /// mouse at the window's edge, with its option, but by the time that passed and slower where the finger only comes
+  /// near the edge.
+  bool PanAtEdge(
+    moho::griff::edge::Scroll& scroll,
+    const MapView& map,
+    const float x,
+    const float y
+  )
+  {
+    if (!moho::ui_ScreenEdgeScrollView) {
+      return false;
+    }
+    const moho::griff::edge::Pan pan = scroll.Step(map.box, x, y, Now());
+    if (pan.x == 0 && pan.y == 0) {
+      return false;
+    }
+    map.view->GetCamera()->CameraPan(moho::math::Vector2f(pan.x, pan.y));
+    return true;
+  }
+
+  /// A frame of the drag.
+  void ScrollAtEdge()
+  {
+    MapView map;
+    if (!gEdgeScroll.has_value() || !MainMap(map)) {
+      return;
+    }
+    // The finger rests on the glass while the map moves under it: its drag hears of the new place as of a move.
+    if (gDraftDrag.show != nullptr) {
+      if (!gDraft.Open()) {
+        gDraftDrag = DraftDrag{};
+        gEdgeScroll.reset();
+        return;
+      }
+      const bool pans =
+        PanAtEdge(*gEdgeScroll, map, static_cast<float>(gDraftDrag.x), static_cast<float>(gDraftDrag.y));
+      gDraftDrag.scrolled = gDraftDrag.scrolled || pans;
+      if (gDraftDrag.scrolled) {
+        // To the drag's end, as the camera follows its pan for a while.
+        gDraftDrag.show(gDraftDrag.places);
+      }
+      return;
+    }
+    int x = 0;
+    int y = 0;
+    host::CursorPos(x, y);
+    if (PanAtEdge(*gEdgeScroll, map, static_cast<float>(x), static_cast<float>(y))) {
+      host::MouseMove(x, y);
+    }
+  }
   /// The watch over a formation's order, which its lift gives.
   int gFormationWatch = 0;
   /// The views whose cameras a pan and a pinch move, and their glides.
@@ -3602,6 +3712,7 @@ namespace
     const int velocityY
   )
   {
+    gEdgeScroll.reset();
     switch (gDrag) {
     case Drag::kPan:
       host::TouchButton(host::kButtonMiddle, FALSE, x, y);
@@ -3692,6 +3803,7 @@ namespace
   )
   {
     if (gDrag == Drag::kWaypoint) {
+      gEdgeScroll.reset();
       // After the drag's moves, which come first.
       host::RunOnGameThread(&GiveUpWaypointTask, Places(x, y));
       gDrag = Drag::kNone;
@@ -3961,6 +4073,7 @@ namespace
     // Shift stays down from the mark (ForgetRest) to the drag's end.
     HoldShift();
     gDrag = Drag::kWaypoint;
+    StartEdgeScroll();
     host::TouchButton(host::kButtonLeft, TRUE, gRest.aimX, gRest.aimY);
     host::MouseMove(drag.nowX, drag.nowY);
     // As a formation, it is given up where its fingers go without a lift.
@@ -4039,6 +4152,7 @@ namespace
         HoldShift();
       }
       gDrag = adding ? Drag::kAddingBox : Drag::kBox;
+      StartEdgeScroll();
       host::TouchButton(host::kButtonLeft, TRUE, drag.x, drag.y);
     } else {
       gDrag = Drag::kPan;
@@ -4239,10 +4353,60 @@ namespace
 
   // --- A route ----------------------------------------------------------------------------------
 
+  /// Griff Enhanced: a stroke's points on the map, while a finger draws it.
+  struct StrokePlaces
+  {
+    int stroke = 0;
+    std::vector<moho::math::Vector3f> places;
+    /// The camera's view that the touch layer has the points on the glass by.
+    moho::GeomCamera3 view;
+    std::optional<moho::griff::edge::Scroll> scroll;
+    /// The camera has moved since the stroke began: its points may be beyond the picture, or under what lies over the
+    /// map there now.
+    bool moved = false;
+    /// The stroke came to the second view of a split screen, or the camera jumped away from it: from here on it is one
+    /// on the glass alone, which ends at the view's edge.
+    bool onGlass = false;
+  };
+
+  StrokePlaces gStrokePlaces;
+
+  /// Whether this is the other view of a split screen, which has a camera of its own.
+  [[nodiscard]] bool OnSecondView(
+    moho::CUIWorldView* const view,
+    const MapView& main
+  )
+  {
+    return view != nullptr && view != main.view && !view->IsMiniMap();
+  }
+
+  /// Where a place on the glass is on the map, through this view of it.
+  [[nodiscard]] moho::math::Vector3f SurfaceThrough(
+    const moho::GeomCamera3& view,
+    const float x,
+    const float y
+  )
+  {
+    const moho::CWldSession* const session = moho::WLD_GetActiveSession();
+    const moho::STIMap* const terrain = session != nullptr ? session->GetSTIMap() : nullptr;
+    return terrain != nullptr ? terrain->SurfaceIntersection(view.Unproject(moho::math::Vector2f(x, y)), nullptr)
+                              : moho::math::Vector3f::NaN();
+  }
+
+  struct RoutePoint
+  {
+    POINT glass{};
+    /// Where on the map the point was drawn, if the map has moved under the stroke since: its order is one for the
+    /// ground there, wherever the camera looks now.
+    std::optional<moho::math::Vector3f> place;
+  };
+
   struct Route
   {
-    std::vector<POINT> points;
+    std::vector<RoutePoint> points;
     int rail = 0;
+    /// The stroke that drew it.
+    int stroke = 0;
     /// A loop: FAF's patrol, where it offers one.
     bool patrol = false;
     /// FAF's attack-move was armed as it began (its orders panel's button): each waypoint is an attack-move.
@@ -4287,21 +4451,31 @@ namespace
       if (!moho::UI_GamePlaying() || given.points.empty() || ClicksRun()) {
         return;
       }
-      const POINT end = given.points.back();
-      if (WorldViewAt(static_cast<float>(end.x), static_cast<float>(end.y)) == nullptr) {
+      const POINT end = given.points.back().glass;
+      moho::CUIWorldView* const under = WorldViewAt(static_cast<float>(end.x), static_cast<float>(end.y));
+      if (under == nullptr) {
         Hint(kHintCancelled);
         return;
       }
       gRoute.rail = given.rail;
       gRoute.patrol = given.patrol && Ask(kOffersPatrol) == kYes;
       gRoute.attackMove = !gRoute.patrol && AttackMoveArmed();
+      MapView main;
+      const bool moved =
+        given.stroke == gStrokePlaces.stroke && gStrokePlaces.moved && !(MainMap(main) && OnSecondView(under, main));
       for (std::size_t at = 0; at + 1 < given.points.size(); ++at) {
-        const POINT point = given.points[at];
-        if (OnMap(static_cast<float>(point.x), static_cast<float>(point.y))) {
+        RoutePoint point = given.points[at];
+        const float x = static_cast<float>(point.glass.x);
+        const float y = static_cast<float>(point.glass.y);
+        if (moved) {
+          point.place = SurfaceThrough(gStrokePlaces.view, x, y);
+        }
+        if (moved ? moho::math::Vector3f::IsntNaN(*point.place) : OnMap(x, y)) {
           gRoute.points.push_back(point);
         }
       }
-      gRoute.points.push_back(end);
+      // The end is where the finger is: a click there, on what is under it.
+      gRoute.points.push_back(given.points.back());
       // Its clicks are right clicks, or an attack-move's or a patrol's left clicks in the mode each arms, which a
       // command mode armed before would take for its own: but FAF's attack-move, which the route's clicks are then.
       if (CommandModeArmed() && !gRoute.attackMove) {
@@ -4325,7 +4499,8 @@ namespace
     if (gNextPoint >= gRoute.points.size()) {
       return;
     }
-    const POINT point = gRoute.points[gNextPoint];
+    const RoutePoint& next = gRoute.points[gNextPoint];
+    const POINT point = next.glass;
     const bool appended = gNextPoint > 0 || (gRoute.rail & kRailQueue) != 0;
     ++gNextPoint;
     try {
@@ -4337,7 +4512,12 @@ namespace
         gRouteHoldsShift = true;
       }
       // A mode that FAF ended after a replacing order is armed again; where FAF offers no attack-move, a right click.
-      if (gRoute.patrol) {
+      if (next.place.has_value()) {
+        if (gRoute.patrol || gRoute.attackMove) {
+          (void)(CommandModeArmed() || (gRoute.patrol ? ArmPatrol() : ArmAttackMove()));
+        }
+        moho::UI_OrderAt(next.place->x, next.place->y, next.place->z, appended);
+      } else if (gRoute.patrol) {
         Click(CommandModeArmed() || ArmPatrol() ? host::kButtonLeft : host::kButtonRight, point.x, point.y);
       } else if (gRoute.attackMove && (CommandModeArmed() || ArmAttackMove())) {
         Click(host::kButtonLeft, point.x, point.y);
@@ -4489,12 +4669,33 @@ namespace
     return !ClicksRun() && gDraft.Open() && MainMap(map) && Unproject(map, x, y, place);
   }
 
+  /// The draft's line or move goes on with the finger here, at the view's edges too (ScrollAtEdge).
+  void DraftDragged(
+    void (*const show)(Argument),
+    const Argument places,
+    const int x,
+    const int y
+  )
+  {
+    if (gDraftDrag.show == nullptr) {
+      StartEdgeScroll();
+    }
+    gDraftDrag = {.show = show, .places = places, .x = x, .y = y, .scrolled = gDraftDrag.scrolled};
+  }
+
+  void EndDraftDrag()
+  {
+    gDraftDrag = DraftDrag{};
+    gEdgeScroll.reset();
+  }
+
   /// A drag from the newest plan: the line to the finger shown (the moves coalesce), added where it lifted, or given
   /// up.
   void DraftLineTask(
     const Argument places
   )
   {
+    DraftDragged(&DraftLineTask, places, Coordinate(places, 0), Coordinate(places, 1));
     try {
       gDraftLine.clear();
       moho::griff::draft::Place at;
@@ -4510,6 +4711,7 @@ namespace
     const Argument places
   )
   {
+    EndDraftDrag();
     try {
       gDraftLine.clear();
       moho::griff::draft::Place at;
@@ -4527,6 +4729,7 @@ namespace
     const Argument
   )
   {
+    EndDraftDrag();
     gDraftLine.clear();
   }
 
@@ -4536,6 +4739,7 @@ namespace
     const Argument places
   )
   {
+    DraftDragged(&DraftMoveTask, places, Coordinate(places, 2), Coordinate(places, 3));
     try {
       if (!gDraft.Moving()) {
         if (!DraftPlaceUnder(Coordinate(places, 0), Coordinate(places, 1), gMoveFrom)) {
@@ -4557,6 +4761,7 @@ namespace
   )
   {
     DraftMoveTask(places);
+    EndDraftDrag();
     gDraft.MoveEnd();
   }
 
@@ -4564,6 +4769,7 @@ namespace
     const Argument
   )
   {
+    EndDraftDrag();
     gDraft.MoveAbort();
   }
 
@@ -5705,6 +5911,7 @@ void moho::griff::input::SetGriff(
   gDragsWaypoints.store(sizes.dragsWaypoints);
   gDrawsFromGroups.store(sizes.drawsFromGroups);
   gCrowdReach.store(sizes.crowdReach);
+  gEdgeZone.store(sizes.edge);
   // The next finger's down says what pulls; a scheme without a pull, and Griff's end, have none left over.
   SetPull(0);
   gOn.store(on);
@@ -5853,7 +6060,8 @@ void moho::griff::input::Route(
   const int* const places,
   const int count,
   const int rail,
-  const bool patrol
+  const bool patrol,
+  const int stroke
 )
 {
   if (count <= 0) {
@@ -5861,9 +6069,10 @@ void moho::griff::input::Route(
   }
   ::Route route;
   route.rail = rail;
+  route.stroke = stroke;
   route.patrol = patrol;
   for (int at = 0; at < count; ++at) {
-    route.points.push_back(POINT{places[2 * at], places[2 * at + 1]});
+    route.points.push_back(RoutePoint{.glass = {places[2 * at], places[2 * at + 1]}, .place = std::nullopt});
   }
   {
     const std::lock_guard<std::mutex> lock(gRoutesMutex);
@@ -5874,6 +6083,87 @@ void moho::griff::input::Route(
     host::RunOnGameThread(&RouteStepTask, 0);
   }
   host::RunOnGameThread(&EndRouteTask, 0);
+}
+
+bool moho::griff::input::StrokeOnMap(
+  const int stroke,
+  const float x,
+  const float y,
+  float* const xs,
+  float* const ys,
+  const int count
+)
+{
+  const float zone = gEdgeZone.load();
+  MapView map;
+  if (zone <= 0 || count <= 0 || !moho::UI_GamePlaying() || ClicksRun() || !MainMap(map)) {
+    return false;
+  }
+  try {
+    StrokePlaces& drawn = gStrokePlaces;
+    const moho::GeomCamera3& view = map.view->GetCamera()->CameraGetView();
+    if (drawn.stroke != stroke || (drawn.places.empty() && !drawn.onGlass)) {
+      drawn = StrokePlaces{};
+      drawn.stroke = stroke;
+      drawn.view = view;
+      drawn.scroll.emplace(zone);
+      drawn.onGlass = OnSecondView(WorldViewAt(xs[0], ys[0]), map);
+    }
+    moho::CUIWorldView* const under = WorldViewAt(x, y);
+    if (drawn.onGlass || OnSecondView(under, map)) {
+      drawn.onGlass = true;
+      drawn.moved = false;
+      return false;
+    }
+    // The points that came since the last frame, and the last one before them, which may have followed the finger.
+    const auto known = (std::min)(drawn.places.size(), static_cast<std::size_t>(count));
+    drawn.places.resize(known > 0 ? known - 1 : 0);
+    for (std::size_t at = drawn.places.size(); at < static_cast<std::size_t>(count); ++at) {
+      moho::math::Vector3f place = SurfaceThrough(drawn.view, xs[at], ys[at]);
+      if (!moho::math::Vector3f::IsntNaN(place)) {
+        // The sky, over a camera near the ground: the stroke waits on its last ground, and keeps the places before.
+        if (drawn.places.empty()) {
+          return false;
+        }
+        place = drawn.places.back();
+      }
+      drawn.places.push_back(place);
+    }
+    // The map goes on as long as the camera sees all of the stroke: its points are places on the glass to the touch
+    // layer. Not on the minimap, where a route may end.
+    const moho::math::Vector3f last = drawn.places.back();
+    const float distance = moho::griff::lasso::DistanceFromPlane(view.viewProjection, last);
+    if (!(distance > 0)) {
+      drawn.onGlass = true;
+      drawn.moved = false;
+      return false;
+    }
+    const bool seen = std::all_of(drawn.places.begin(), drawn.places.end(), [&](const moho::math::Vector3f& place) {
+      return moho::griff::lasso::InSight(distance, moho::griff::lasso::DistanceFromPlane(view.viewProjection, place));
+    });
+    if (seen && (under == nullptr || !under->IsMiniMap())) {
+      (void)PanAtEdge(*drawn.scroll, map, x, y);
+    }
+    if (std::memcmp(&view.viewProjection, &drawn.view.viewProjection, sizeof(view.viewProjection)) == 0) {
+      return false;
+    }
+    drawn.view = view;
+    drawn.moved = true;
+    for (std::size_t at = 0; at < drawn.places.size(); ++at) {
+      // One that another move of the camera, such as its zoom, brought beside or behind it ends the line towards it
+      // before the camera's plane.
+      const moho::math::Vector3f& place = drawn.places[at];
+      const float part =
+        moho::griff::lasso::SeenPart(distance, moho::griff::lasso::DistanceFromPlane(view.viewProjection, place));
+      const moho::math::Vector2f glass = view.Project(last + ((place - last) * part));
+      xs[at] = glass.x;
+      ys[at] = glass.y;
+    }
+    return true;
+  } catch (const std::exception& exception) {
+    scfa::Warnf("Griff: %s", exception.what());
+    return false;
+  }
 }
 
 void moho::griff::input::StrokeHover(

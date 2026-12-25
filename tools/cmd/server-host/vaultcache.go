@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-// The map cache (docs/CONTROL_SERVICE.md "Maps from FAF's vault"): a player may ask for a map this host doesn't have.
+// The map cache (docs/servers/CONTROL_SERVICE.md "Maps from FAF's vault"): a player may ask for a map this host doesn't have.
 // When its name is a vault map's folder (<name>.v<NNNN>), the host downloads it from FAF's content server into the
 // cache folder, which the game server mounts like the vault's maps folder, and keeps it for the next game. The cache
 // keeps under its size cap and forgets maps no game used for its age limit: the least recently used go first, never

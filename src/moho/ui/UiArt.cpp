@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/ui/UiArt.h"
 
 #include <algorithm>
@@ -729,8 +729,6 @@ namespace moho::uiart
         // The box's signed distance: negative inside, 0 on its edge.
         const double qx = std::abs(x + 0.5 - halfW) - (halfW - r);
         const double qy = std::abs(y + 0.5 - halfH) - (halfH - r);
-        // sqrt, not std::hypot: glibc 2.35 versioned hypot anew, and the Linux package must run on glibc 2.34 (#394).
-        // These are pixel distances, far from where hypot's overflow care matters.
         const double ox = std::max(qx, 0.0);
         const double oy = std::max(qy, 0.0);
         const double outside = std::sqrt(ox * ox + oy * oy);

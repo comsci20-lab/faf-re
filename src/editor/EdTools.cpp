@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "editor/tools/EdMarkers.h"
 #include "editor/doc/EdSaveFile.h"
 #include "editor/doc/EdDocument.h"
@@ -4886,7 +4886,8 @@ namespace scfa::editor
       }
       mBodiesEditing = active;
       Note(
-        "Lakes and pools at their own levels, besides the sea (docs/WATER_BODIES.md). Each fills the ground below its "
+        "Lakes and pools at their own levels, besides the sea (docs/modding/WATER_BODIES.md). Each fills the ground "
+        "below its "
         "level "
         "that its seed reaches, inside its outline and bounds; a dry body keeps low ground dry (a polder). The game "
         "draws "

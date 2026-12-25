@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <array>
@@ -7,7 +7,7 @@
 #include <cstdint>
 
 // Added in our engine implementation: the signature behind a player's lobby style
-// (docs/PEER_FEATURES.md). EdDSA from Monocypher 4.0.2 (cmake/deps/monocypher). What is
+// (docs/modding/PEER_FEATURES.md). EdDSA from Monocypher 4.0.2 (cmake/deps/monocypher). What is
 // signed names both players and a challenge the checking player just made up, so a proof only
 // ever convinces that player, that once: a copy made by anyone else doesn't check.
 

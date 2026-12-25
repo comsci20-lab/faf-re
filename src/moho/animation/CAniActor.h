@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include "moho/core/PartSlab.h"
@@ -236,6 +236,9 @@ namespace moho
     /// when it fell asleep.
     bool mPoseAsleep = false;
     SPoseSleepInputs mPoseSleepInputs{};
+    /// Added in our engine implementation (sim_PoseSpare): the pose the last full update retired while a client
+    /// still held it; the next one writes the new pose into it once nobody else holds it. Never saved.
+    std::shared_ptr<CAniPose> mSparePose;
     static constexpr std::uint8_t kPoseRunCountOverflow = 0xFFu;
 #endif
     /// Added in our engine implementation (sim_PoseEditWatch): watch both poses (when no other actor watches
@@ -243,6 +246,14 @@ namespace moho
     void WatchPoses() noexcept;
     void UnwatchPoses() noexcept;
     void RememberPoseLane() noexcept;
+#if SCFA_ARCH_64BIT
+    /// Added in our engine implementation (sim_PoseSpare): makes the spare pose `mPose` when no one else holds it and
+    /// it fits `mPriorPose`; otherwise the pose in `mPose` becomes the spare and `mPose` is left empty.
+    [[nodiscard]] bool TakeSparePose() noexcept;
+    /// Added in our engine implementation (sim_PoseSpareCheck): what differs between `mPose`, just started in a
+    /// reused object, and a newly made pose started the same way (`bone` gets its index); null when nothing does.
+    [[nodiscard]] const char* ReusedPoseDifference(const VTransform& worldTransform, std::size_t* bone = nullptr) const;
+#endif
 #if SCFA_ARCH_64BIT
     /// Added in our engine implementation (sim_PoseSleepCheck): the update under `worldTransform` would
     /// be skipped as steady.

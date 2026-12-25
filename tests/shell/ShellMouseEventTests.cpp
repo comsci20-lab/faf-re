@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The shell's mouse events from window-system events (src/platform/shell/mouse.h): a wheel event's position
 // is on the screen, as WM_MOUSEWHEEL's was, so CMauiEventMapper's ScreenToClient lands it back on the
 // pixel under the cursor; the other mouse events stay in client pixels.

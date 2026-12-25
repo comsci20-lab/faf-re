@@ -1,0 +1,79 @@
+name: Commands on Windows
+
+# What only a real Windows shows about the commands of scfa-re: names that cmd and PowerShell read in their own
+# way, programs that hold a folder, the registry, junctions, lld-link and its cache. Then the tests of tests/launch, which
+# start CMake through cmd there. Then the x87 mathematics of the 32-bit game, which no other check of a pull request
+# compiles as such. Nothing here builds the game. A pull request's code runs with a read-only token and no
+# secrets, and only restores the caches.
+on:
+  pull_request:
+    paths:
+      - ".github/actions/**"
+      - "CMakeLists.txt"
+      - "dependencies/**"
+      - ".gitmodules"
+      - "cmake/**"
+      - "launch/**"
+      - "scfa"
+      - "scfa.cmd"
+      - "tools/release/windows/scfa-launch.cmake"
+      - "scripts/perf/**"
+      - "tests/launch/**"
+      - "tools/parity-data/shard.py"
+      - "tools/parity-data/stretch.py"
+      - "src/headless/KeyframeFile.*"
+      - "src/moho/sim/SimKeyframe.h"
+      - "src/moho/sim/SimKeyframeHeader.cpp"
+      - "tests/sim/KeyframeFileTests.cpp"
+      - "tools/testwatch/**"
+      - "tests/platform/TestWatchTests.cpp"
+      - "scripts/stackdump.cpp"
+      - "src/legacy/math/**"
+      - "tests/sim_math/X87BlockTests.cpp"
+      - "tools/x87-registers/**"
+      - "CMakePresets.json"
+      - "tests/CMakeLists.txt"
+      - "tools/difffuzz/dump.cmake"
+      - "docs/rules/**" # the launch tests read these, too
+      - "CONTRIBUTING.md"
+      - ".github/scripts/**"
+      - "tools/release/linux/scfa-launch"
+      - ".github/workflows/windows-commands.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-commands-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+cache-mode: read
+jobs:
+  commands:
+    if: github.repository == 'Draiget/scfa-re'
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/windows-build
+        with:
+          ccache: "true"
+      - run: cmake -P tests/launch/on-windows.cmake
+      - run: cmake --preset windows-x64-test
+      - run: cmake --build --preset windows-x64-test --target scfa_launch_tests scfa_keyframe_file_tests scfa_test_watch_tests
+      - run: ctest --test-dir build/windows-x64-test --output-on-failure --no-tests=error -R "^launch$"
+      - run: ctest --test-dir build/windows-x64-test --output-on-failure --no-tests=error -R "^keyframe_file$"
+      # The command `test` starts ctest through this program, which has code of its own for each system.
+      - run: ctest --test-dir build/windows-x64-test --output-on-failure --no-tests=error -R "^test_watch$"
+      # Its link fails when an SSE register lives on over an x87 calculation (cmake/ScfaX87Registers.cmake).
+      - run: ctest --test-dir build/windows-x64-test --output-on-failure --no-tests=error -R "^compiler_cache$"
+        env:
+          SCFA_CCACHE_NEEDED: 1
+      - run: cmake --preset clang-x86-release
+      - run: cmake --build --preset clang-x86-release --target scfa_x87_block_tests
+      - run: ctest --test-dir build/clang-x86-release --output-on-failure --no-tests=error -R "^x87_block$"

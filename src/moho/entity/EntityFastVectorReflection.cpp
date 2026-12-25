@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/entity/EntityFastVectorReflection.h"
 
 #include <cstdint>
@@ -170,7 +170,7 @@ namespace
     }
 
     unsigned int count = 0;
-    archive->ReadUInt(&count);
+    archive->ReadCount(&count);
 
     EntityPtrVector loaded{};
     const std::size_t targetCount = static_cast<std::size_t>(count);
@@ -227,7 +227,7 @@ namespace
     auto& vec = *static_cast<scfa::core::FastVectorInline<moho::Entity*>*>(objectPtr);
 
     unsigned int count = 0;
-    archive->ReadUInt(&count);
+    archive->ReadCount(&count);
 
     moho::Entity* fill = nullptr;
     vec.resize(count, fill);

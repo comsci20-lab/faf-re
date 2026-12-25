@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation: one argument written into a command line the way CommandLineToArgvW reads it
 // back. Windows uses it to start programs (platform/windows/ProcessWindows.cpp), and Linux and macOS to give
 // GetCommandLine the process's arguments as one line (platform/posix/Win32Shim.cpp), so a path with a space stays
@@ -22,7 +22,9 @@ namespace platform
       return true;
     }
     for (const Char c : argument) {
-      if (c == Char(' ') || c == Char('\t') || c == Char('\n') || c == Char('\v') || c == Char('"')) {
+      if (
+        c == Char(' ') || c == Char('\t') || c == Char('\n') || c == Char('\r') || c == Char('\v') || c == Char('"')
+      ) {
         return true;
       }
     }

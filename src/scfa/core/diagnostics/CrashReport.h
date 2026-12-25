@@ -1,9 +1,11 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #ifndef SCFA_CORE_DIAGNOSTICS_CRASHREPORT_H
 #define SCFA_CORE_DIAGNOSTICS_CRASHREPORT_H
 
+#include <cstddef>
 #include <cstdio>
+#include <string_view>
 
 struct _EXCEPTION_POINTERS;
 
@@ -61,6 +63,22 @@ namespace scfa::diag
 
   /** Added in our engine implementation: set once at startup (moho::TELEMETRY_Startup), read by the crash window. */
   inline ECrashReportSending sCrashReportSending = ECrashReportSending::Offer;
+
+  /**
+   * @brief Where the program at `path` writes its reports and its log on Linux, macOS and Android.
+   *
+   * @return its own folder with the '/' at the end. The current folder for a program inside a Mac app, which is signed
+   *   and which a file more would break: the app's launcher starts it in the folder of the logs
+   *   (tools/release/macos/launcher.sh). The current folder also when `path` names none.
+   */
+  [[nodiscard]] constexpr std::string_view ReportFolderOf(
+    const std::string_view path
+  ) noexcept
+  {
+    const std::size_t slash = path.rfind('/');
+    const std::string_view folder = slash == std::string_view::npos ? std::string_view{} : path.substr(0, slash + 1);
+    return folder.empty() || folder.ends_with(".app/Contents/MacOS/") ? std::string_view("./") : folder;
+  }
 
   /** Report file path: `<exe dir>\scfa_crash_YYYYMMDD_HHMMSS.txt` (per crash). */
   const char* CrashReportPath();

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 /**
@@ -12,6 +12,7 @@
  */
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <expected>
 #include <memory>
@@ -116,7 +117,27 @@ namespace platform::http
     /** Blocks until one whole message (text or binary) has come, the server closed, or the connection failed.
      * When requested, binary distinguishes binary data from text on a complete message. */
     [[nodiscard]] std::expected<Received, std::string> Receive(std::string& message, bool* binary = nullptr);
-    /** Sends a normal close and drops the connection; a blocked Receive returns. Safe to call more than once. */
+    /**
+     * @brief Says goodbye: sends a normal close and waits for the server's, so that what was sent before arrives. The
+     * connection is closed afterwards.
+     *
+     * It takes as long as something moves, however slow the connection is. Without an answer it ends when nothing has
+     * moved for `quiet`, neither way. Windows doesn't tell what a WebSocket has still to send, only that this is little
+     * (about 150 KB): there it ends after 20 times `quiet`.
+     * What else the server still sends is thrown away.
+     * @pre No other thread sends or receives.
+     * @return True when the server's close has come; false when Close ended the wait or there was no connection. An
+     * error when none came: what was sent may not all have arrived.
+     * @note No receipt: it says that the server's WebSocket has closed, for whatever reason, not what its program has
+     * done with the bytes.
+     */
+    [[nodiscard]] std::expected<bool, std::string> Finish(std::chrono::milliseconds quiet = std::chrono::seconds(30));
+    /**
+     * Ends the connection and waits for no server: a Send, Receive or Finish that is under way in another thread
+     * returns. The server is told by a normal close where there is room for it; Windows gets 200 ms to find some. Safe
+     * to call more than once. On Windows a goodbye that Finish has begun goes on, with nobody waiting for it.
+     * @warning What was sent just before may not arrive: Finish waits for that.
+     */
     void Close();
     [[nodiscard]] bool IsOpen() const;
 

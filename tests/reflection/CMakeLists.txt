@@ -14,4 +14,4 @@ add_executable(scfa_reflection_tests EXCLUDE_FROM_ALL
 target_link_libraries(scfa_reflection_tests PRIVATE scfa_engine gtest_main)
 set_target_properties(scfa_reflection_tests PROPERTIES FOLDER "Tests/Reflection")
 add_test(NAME reflection COMMAND scfa_reflection_tests)
-set_tests_properties(reflection PROPERTIES LABELS "Reflection")
+include(AloneTests.cmake)

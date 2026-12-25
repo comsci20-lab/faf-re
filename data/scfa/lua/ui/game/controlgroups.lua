@@ -1,5 +1,5 @@
 -- Engine hook (data/scfa, appended to FAF's /lua/ui/game/controlgroups.lua, so this file's locals are FAF's): with the
--- touch scheme Griff (issue #480, docs/TOUCH_CONTROLS.md "The groups"), which has no Ctrl to make a group with, groups
+-- touch scheme Griff (issue #480, docs/playing/TOUCH_CONTROLS.md "The groups"), which has no Ctrl to make a group with, groups
 -- 1, 2 and 3 always show in FAF's own column of control groups. A group's slot is FAF's own control for it
 -- (CreateGroup: the control group's frame with its best unit's icon and its number), an empty one the same frame with
 -- its number alone, dimmed. A tap is FAF's left press, two its double click; a rest, the right press, stores the

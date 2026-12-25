@@ -1,10 +1,11 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "remote/ViewLanes.h"
 
 #include <algorithm>
 #include <chrono>
 #include <string>
+#include <utility>
 
 #include "scfa/core/utils/Logging.h"
 #include "moho/entity/Entity.h"
@@ -273,6 +274,11 @@ namespace scfa::remote
     const auto armyCount = static_cast<std::size_t>(ArmyCount());
     if (mClients.size() < ViewSlots()) {
       mClients.resize(ViewSlots());
+      for (const std::size_t army : std::exchange(mFreshBeforeViews, {})) {
+        if (army < mClients.size()) {
+          mClients[army].fresh = true;
+        }
+      }
     }
     if (mLuaRouting && mRouter == nullptr) {
       mRouter = std::make_unique<CSyncRouter>(armyCount);

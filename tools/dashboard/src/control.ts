@@ -1,4 +1,4 @@
-// The control service's API (tools/cmd/control-service, docs/CONTROL_SERVICE.md): who is signed in and their roles,
+// The control service's API (tools/cmd/control-service, docs/servers/CONTROL_SERVICE.md): who is signed in and their roles,
 // the tournaments, every host it follows, the lobbies across them as the viewer may see them, organised lobbies made
 // on the host chosen or the least loaded one that fits, players' requests, and the live state as Server-Sent Events.
 // In the browser the session cookie goes with every request (fetch with credentials); scripts send the admin token or
@@ -121,7 +121,7 @@ export interface ServiceObserver {
   watch?: string | null;
 }
 
-/** A lobby across hosts as its viewer sees it (docs/CONTROL_SERVICE.md, "A lobby as its viewer sees it"). */
+/** A lobby across hosts as its viewer sees it (docs/servers/CONTROL_SERVICE.md, "A lobby as its viewer sees it"). */
 export interface ServiceLobby {
   /** `<host>/<id>`. */
   key: string;

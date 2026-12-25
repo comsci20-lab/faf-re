@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (issue #553): the Visual preset entry of Options > Video, and the water and
 // shadow entries that were Lua blocks of data/scfa/lua/options/options.lua, in the render feature registry
 // (RenderFeatures.h). As registry entries their defaults are the engine's: the starting preset for the graphics
@@ -183,6 +183,63 @@ namespace moho::render
         RegisterFeature(feature);
       }
       {
+        // The player's own taste, like a monitor's brightness: no preset sets it.
+        Feature feature;
+        feature.key = "hdr_exposure_level";
+        feature.title = "Exposure";
+        feature.tip = "Direct3D 11, 12 and Vulkan, with HDR lighting on: how bright the whole picture is. Each step "
+                      "is about a third brighter or darker than the one beside it. It works with Automatic exposure "
+                      "on or off: with that off, raise this on maps that look dark.";
+        feature.console = "ren_HdrExposure";
+        feature.after = "hdr_auto_exposure";
+        feature.numericKeys = true;
+        feature.states = {
+          {"Brightest", "6", "2.4"},
+          {"Brighter", "5", "1.8"},
+          {"Bright", "4", "1.35"},
+          {"Normal", "3", "1"},
+          {"Dark", "2", "0.75"},
+          {"Darker", "1", "0.55"}
+        };
+        feature.defaultLevel = 3;
+        SupportOn(feature, false, true, true, true, "needs Direct3D 11, 12 or Vulkan");
+        RegisterFeature(feature);
+      }
+      {
+        // The player's own taste, as the exposure: no preset sets it.
+        Feature feature;
+        feature.key = "hdr_contrast";
+        feature.title = "Contrast";
+        feature.tip = "Direct3D 11, 12 and Vulkan, with HDR lighting on: how far apart the light and the dark "
+                      "parts of the world's picture are. The interface is not changed.";
+        feature.console = "ren_HdrContrast";
+        feature.after = "hdr_exposure_level";
+        feature.numericKeys = true;
+        feature.states = {
+          {"Strongest", "4", "1.3"}, {"Strong", "3", "1.15"}, {"Normal", "2", "1"}, {"Soft", "1", "0.85"}
+        };
+        feature.defaultLevel = 2;
+        SupportOn(feature, false, true, true, true, "needs Direct3D 11, 12 or Vulkan");
+        RegisterFeature(feature);
+      }
+      {
+        // Off unless the player asks for it, and left alone by the presets (docs/modding/MAP_ENVIRONMENT.md).
+        Feature feature;
+        feature.key = "day_night";
+        feature.title = "Day and night";
+        feature.tip =
+          "The sun rises, sets and leaves a moonlit night during the game. From the map: only on maps whose "
+          "author set a day. Always: on every map. Seen only by you; it never affects the game, and every "
+          "player and replay sees the same hour.";
+        feature.console = "ren_DayNight";
+        feature.after = "atmosphere";
+        feature.numericKeys = true;
+        feature.states = {{"Always", "2", "2"}, {"From the map", "1", "1"}, {"<LOC _Off>", "0", "0"}};
+        feature.defaultLevel = 2;
+        SupportOn(feature, true, true, true, true, "");
+        RegisterFeature(feature);
+      }
+      {
         Feature feature;
         feature.key = "hdr_bloom";
         feature.title = "HDR bloom";
@@ -221,6 +278,77 @@ namespace moho::render
         feature.numericKeys = true;
         feature.states = {{"<LOC _On>", "3", "3"}, {"<LOC _Off>", "0", "0"}};
         feature.defaultLevel = 0;
+        SupportOn(feature, false, false, true, true, "needs Direct3D 12 or Vulkan");
+        RegisterFeature(feature);
+      }
+      {
+        Feature feature;
+        feature.key = "grass_tufts";
+        feature.title = "Grass";
+        feature.tip =
+          "Direct3D 12 and Vulkan: tufts of grass on grassy ground when the camera is close, coloured from "
+          "the ground and stirring in the wind; farther off, the grassy ground is shaded as a meadow of "
+          "lush and dry patches, so grass reads from high up. None on decals, cliffs, water or under units.";
+        feature.console = "ren_Grass";
+        feature.after = "cloud_shadows";
+        feature.numericKeys = true;
+        feature.states = {{"<LOC _On>", "1", "1"}, {"<LOC _Off>", "0", "0"}};
+        feature.defaultLevel = 1;
+        SupportOn(feature, false, false, true, true, "needs Direct3D 12 or Vulkan");
+        RegisterFeature(feature);
+      }
+      {
+        Feature feature;
+        feature.key = "wreck_glow";
+        feature.title = "Glowing wrecks";
+        feature.tip = "Fresh wrecks have melted metal that cools to dark in a few seconds, with burnt ground and torn "
+                      "pieces of metal round them.";
+        feature.console = "ren_WreckGlow";
+        feature.after = "splat_stack";
+        feature.numericKeys = true;
+        feature.states = {{"<LOC _On>", "1", "1"}, {"<LOC _Off>", "0", "0"}};
+        feature.defaultLevel = 1;
+        SupportOn(feature, false, true, true, true, "needs Direct3D 11, 12 or Vulkan");
+        RegisterFeature(feature);
+      }
+      {
+        Feature feature;
+        feature.key = "hit_marks";
+        feature.title = "Craters and burnt ground";
+        feature.tip = "Direct3D 12 and Vulkan: weapon hits leave craters and burnt ground that stay for five minutes.";
+        feature.console = "ren_HitMarks";
+        feature.after = "wreck_glow";
+        feature.numericKeys = true;
+        feature.states = {{"<LOC _On>", "1", "1"}, {"<LOC _Off>", "0", "0"}};
+        feature.defaultLevel = 1;
+        SupportOn(feature, false, false, true, true, "needs Direct3D 12 or Vulkan");
+        RegisterFeature(feature);
+      }
+      {
+        Feature feature;
+        feature.key = "shield_ripples";
+        feature.title = "Shield waves";
+        feature.tip = "Direct3D 11, 12 and Vulkan: a hit on a shield sends a wave over the dome. The waves of several "
+                      "hits add up and cancel like waves on water, and carry on into overlapping shields.";
+        feature.console = "ren_ShieldRipples";
+        feature.after = "hit_marks";
+        feature.numericKeys = true;
+        feature.states = {{"<LOC _On>", "1", "1"}, {"<LOC _Off>", "0", "0"}};
+        feature.defaultLevel = 1;
+        SupportOn(feature, false, true, true, true, "needs Direct3D 11, 12 or Vulkan");
+        RegisterFeature(feature);
+      }
+      {
+        Feature feature;
+        feature.key = "ground_relief";
+        feature.title = "Ground depth";
+        feature.tip = "Direct3D 12 and Vulkan: real depth in sand, rock and dirt near the camera: ripples, cracks and "
+                      "gaps between stones sink into the ground.";
+        feature.console = "ren_TerrainTessellation";
+        feature.after = "texture_anisotropy";
+        feature.numericKeys = true;
+        feature.states = {{"<LOC _On>", "1", "1"}, {"<LOC _Off>", "0", "0"}};
+        feature.defaultLevel = 1;
         SupportOn(feature, false, false, true, true, "needs Direct3D 12 or Vulkan");
         RegisterFeature(feature);
       }

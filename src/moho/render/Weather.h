@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation.
@@ -8,7 +8,8 @@
 // a box round the camera, wet ground with puddles, snow on upward-facing ground, lightning flashes and dimmer light
 // in rain. Wetness and snow build up and fade over `ren_WeatherRampSeconds` of wall-clock time. Nothing here reads
 // or changes the sim: its randomness comes from the particle index and the wall clock. Direct3D 12 and Vulkan with
-// compute, or depth-tested geometry on Direct3D 9. Off by default.
+// compute, or depth-tested geometry on Direct3D 9. Off by default. `ren_Weather` 4 and 5 take the kind from the map
+// environment (Environment.h): the map's or its scripts' weather, or weather that changes by itself.
 
 #include <cstdint>
 #include <memory>
@@ -47,6 +48,18 @@ namespace moho
     [[nodiscard]] float SnowCover() const noexcept
     {
       return mSnow;
+    }
+
+    /** How much rain or snow is in the air now, 0 to 1, coming and going over a few seconds. */
+    [[nodiscard]] float Falling() const noexcept
+    {
+      return mFalling;
+    }
+
+    // How far lying snow stands over the ground at most, in world units (WeatherSnowDepthAt in WeatherSnow.h).
+    [[nodiscard]] float SnowHeight() const noexcept
+    {
+      return mSnow * 0.155f;
     }
 
     /**
@@ -105,7 +118,7 @@ namespace moho
     std::shared_ptr<scfa::gal::GpuProgram> mPrecipitation;
     std::shared_ptr<scfa::gal::GpuBuffer> mSurfaceBuffer;
     std::uint32_t mSurfaceCapacity = 0U;
-    alignas(16) std::uint8_t mLastSurface[544]{}; // this frame's surface constants, for RenderWaterRain
+    alignas(16) std::uint8_t mLastSurface[560]{}; // this frame's surface constants, for RenderWaterRain
     bool mLastSurfaceValid = false;
     bool mGroundSnowDrawn = false; // this frame's ground snow pass drew, so RenderSurface leaves the ground to it
     std::shared_ptr<scfa::gal::GpuBuffer> mHeights;
@@ -122,6 +135,7 @@ namespace moho
     float mWetness = 0.0f;
     float mSnow = 0.0f;
     float mFlash = 0.0f;
+    float mFalling = 0.0f;
     double mNextFlash = 0.0;
     std::mt19937 mRandom{20261130U};
   };

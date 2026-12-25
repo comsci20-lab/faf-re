@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <atomic>
@@ -33,7 +33,7 @@ namespace moho
 
 namespace scfa::remote
 {
-  class CServerClient;
+  class ISeat;
   class CViewIdMap;
 } // namespace scfa::remote
 
@@ -60,7 +60,7 @@ namespace scfa::server
     CSeatIntake& operator=(const CSeatIntake&) = delete;
 
     /** Before any command can arrive. */
-    void AddSeat(std::int32_t uid, remote::CServerClient& seat);
+    void AddSeat(std::int32_t uid, remote::ISeat& seat);
     /** The army whose view this player has; without one, only ids that are never renumbered go through. */
     void SetArmy(std::int32_t uid, std::int32_t army);
 
@@ -93,7 +93,7 @@ namespace scfa::server
   private:
     struct SSeat
     {
-      remote::CServerClient* seat = nullptr;
+      remote::ISeat* seat = nullptr;
       std::int32_t army = -1;
       std::deque<std::vector<std::uint8_t>> waiting;
     };

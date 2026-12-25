@@ -25,11 +25,12 @@
     <string name="unpack_failed">Unpacking failed: %1$s</string>
     <string name="download_failed">Download failed: %1$s</string>
     <string name="from_computer">From a computer</string>
-    <string name="from_computer_hint">Both kinds over Wi-Fi: start scfa-re on the computer (github.com/Draiget/scfa-re), there Options, Share to phone</string>
+    <string name="from_computer_hint">Both kinds and your UI mods over Wi-Fi: start scfa-re on the computer (github.com/Draiget/scfa-re), there Options, Share to phone</string>
     <string name="from_computer_button">From computer</string>
     <string name="receiving">Receiving… %1$d %%</string>
     <string name="receive_failed">Receiving failed: %1$s</string>
     <string name="wrong_pin">wrong PIN, enter the one the computer shows</string>
+    <string name="too_many_pins">too many wrong PINs, start sharing again on the computer</string>
     <string name="no_answer">%1$s doesn\'t answer: is the game sharing, and the phone on its network?</string>
     <string name="share_title">Game files from a computer</string>
     <string name="share_looking">Computers that share on this network show here: start scfa-re on the computer, there Options, Share to phone. If none shows, enter the address the computer gives.</string>
@@ -37,6 +38,13 @@
     <string name="share_address">The address the computer shows, with its port</string>
     <string name="share_pin">PIN</string>
     <string name="share_take">Take files</string>
+    <string name="share_take_mods">UI mods only</string>
+    <string name="share_no_mods">the computer\'s game doesn\'t share UI mods: update it</string>
+    <string name="share_no_mod_on">no UI mod came along: none is on there, or none that can. The computer names those under Start sharing</string>
+    <string name="share_mods_stay">The phone has mods, so the link left the computer\'s UI mods there. Once the game files are here, From computer takes them with UI mods only</string>
+    <string name="share_mods_in">The UI mods are here. The game turns them on when it starts</string>
+    <string name="share_mods_left_out">These UI mods didn\'t come along:\n%1$s</string>
+    <string name="share_mods_failed">The UI mods didn\'t come along: %1$s</string>
     <string name="share_bad_address">Enter the address as the computer shows it</string>
     <string name="share_bad_pin">Enter the six digits of the PIN</string>
     <string name="share_have_all">The files are here already. From computer takes them again</string>

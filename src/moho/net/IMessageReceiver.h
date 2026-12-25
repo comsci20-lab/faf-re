@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstddef>
@@ -48,6 +48,11 @@ namespace moho
      * Finds and removes one range receiver linkage matching `(lower, upper, rec)`.
      */
     void RemoveReceiver(unsigned int lower, unsigned int upper, IMessageReceiver* rec);
+
+    /**
+     * Added in our engine implementation: removes that linkage when it is there, and says whether it was.
+     */
+    bool DropReceiver(unsigned int lower, unsigned int upper, IMessageReceiver* rec);
 
     /**
      * @param msg

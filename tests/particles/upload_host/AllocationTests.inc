@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Test-only global allocation failpoint. It arms only around the unchanged
 // Ensure/Upload call. Recording and assertions execute after disarming.
 #include <array>

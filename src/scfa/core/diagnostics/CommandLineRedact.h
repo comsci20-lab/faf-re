@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation: the command line as reports and logs show it, with the values of the options
 // that carry a secret replaced by `[redact]`: `/telemetrytoken <token>`, `/servertoken <token>` and the nonce of
 // `/scfahandoff <address> <nonce>`. Option names match in any case; the words after one are its values, always.

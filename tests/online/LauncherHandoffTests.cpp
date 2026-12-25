@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 
 // A launcher's handoff to the game (src/online/LauncherHandoff.h): the address and first answer it reads, and one
 // whole exchange with a stand-in launcher on 127.0.0.1.

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The wave simulation's patch of the detailed water (PatchWaterDetail, src/moho/terrain/water/WaterSimulation.cpp)
 // on the shipped water_hd.fx: the relief light and shade gets one fifth of the simulation's bend (issue #658), and
 // the ocean patch still finds its line after it.

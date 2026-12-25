@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Host test of the dynamic light pool (src/moho/render/lights): importance classes, the quality gate, validation,
 // envelope, motion, ranking and the pool limits. No engine objects and no GPU: it compiles LightModel.h and
 // LightCollector.cpp on their own.

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The map editor's workspaces (src/editor/ui/EdWorkspaces.cpp): ten of them on Alt+1 to Alt+0, each panel a window of
 // its own per workspace (the first keeping the names layouts were saved with), each workspace's own dock space, and
 // the panels a workspace starts with.

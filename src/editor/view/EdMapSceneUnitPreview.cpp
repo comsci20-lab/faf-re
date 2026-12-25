@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The unit viewer's animated unit in the view (FAF Studio's unitview.lua): the unit's mesh drawn by the game's mesh
 // renderer at the camera's target, posed every frame from its animation (EdScaAnim: the frame's bone keys set as the
 // pose's local transforms, by bone name), and its bones, collision box, footprint and skirt, weapon ranges and senses

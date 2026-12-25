@@ -1,0 +1,63 @@
+name: What a build for Windows needs
+description: >-
+  The LLVM of cmake/settings/tools.cmake, checked against its digest there, Ninja, Python, and the downloads that other
+  runs left in the cache. Sets LLVM_ROOT.
+inputs:
+  commit:
+    description: Takes the version from this commit, as .github/actions/tools does
+    default: ""
+  downloads:
+    description: Whether to restore the downloads that Replay check keeps in the cache
+    default: "true"
+  packages:
+    description: More packages of Python, as in .github/actions/python
+    default: ""
+  own-folder:
+    description: Puts LLVM into a folder of its release, or with "false" where its installer does by itself
+    default: "true"
+  ccache:
+    description: Whether to install the ccache of cmake/settings/tools.cmake, for the test of the compiler cache
+    default: "false"
+outputs:
+  windows-llvm:
+    description: The release of LLVM
+    value: ${{ steps.tools.outputs.windows-llvm }}
+runs:
+  using: composite
+  steps:
+    - id: tools
+      uses: $/.github/actions/tools
+      with:
+        commit: ${{ inputs.commit }}
+    # .github/workflows/cache-downloads.yml fills it.
+    - if: inputs.downloads == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          dependencies/.downloads
+          llvm-installer
+        key: windows-downloads-${{ steps.tools.outputs.windows-llvm }}-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
+        restore-keys: windows-downloads-${{ steps.tools.outputs.windows-llvm }}-
+    - uses: $/.github/actions/python
+      with:
+        packages: ninja ${{ inputs.packages }}
+    - shell: pwsh
+      env:
+        LLVM_VERSION: ${{ steps.tools.outputs.windows-llvm }}
+        LLVM_SHA256: ${{ steps.tools.outputs.windows-llvm-sha256 }}
+        OWN_FOLDER: ${{ inputs.own-folder }}
+      run: |- # zizmor: ignore[github-env] # the version in it was found plain, so it writes no other variable
+        $exe = & "$env:GITHUB_ACTION_PATH/get-llvm.ps1"
+        if ($env:OWN_FOLDER -eq "true") {
+          $folder = "C:\llvm-$env:LLVM_VERSION"
+          Start-Process -FilePath $exe -ArgumentList "/S", "/D=$folder" -Wait
+        } else {
+          $folder = "$env:ProgramFiles\LLVM"
+          Start-Process -FilePath $exe -ArgumentList "/S" -Wait
+        }
+        & "$folder\bin\clang-cl.exe" --version
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        "LLVM_ROOT=$folder" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+    - if: inputs.ccache == 'true'
+      shell: pwsh
+      run: '& "$env:GITHUB_ACTION_PATH/get-ccache.ps1" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH' # zizmor: ignore[github-env] # a folder that the script made

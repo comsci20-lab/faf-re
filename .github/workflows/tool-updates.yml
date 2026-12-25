@@ -1,0 +1,50 @@
+name: Tool updates
+
+# Each week: which tools of cmake/settings/tools.cmake have a newer stable release. It keeps one issue with the answer and
+# changes no version. Actions and packages with a lock file are Dependabot's (.github/dependabot.yml).
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: tool-updates
+  cancel-in-progress: false
+
+cache-mode: none
+jobs:
+  look:
+    if: github.repository == 'Draiget/scfa-re'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write # the one issue
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: cmake "-DREPORT=$RUNNER_TEMP/report.md" -P cmake/ScfaToolUpdates.cmake
+      # Also when a source gave no answer: the others did, and the step above stays red.
+      - if: "!cancelled()"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: "Build: newer releases of the tools are out"
+        run: |-
+          report="$RUNNER_TEMP/report.md"
+          test -e "$report"
+          issue=$(gh issue list --state open --author app/github-actions --limit 100 --json number,title \
+            --jq "[.[] | select(.title == \"$TITLE\")][0].number // empty")
+          if [ -s "$report" ]; then
+            if [ -n "$issue" ]; then
+              gh issue edit "$issue" --body-file "$report"
+            else
+              gh issue create --title "$TITLE" --body-file "$report"
+            fi
+          elif [ -n "$issue" ]; then
+            gh issue close "$issue" --comment "Every tool is the newest one."
+          fi

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "CTaskThread.h"
 
 #include <algorithm>
@@ -381,6 +381,11 @@ namespace
         return 0;
 
       case -1: {
+        // Added in our engine implementation: a task that its own step deleted or interrupted has left the stack.
+        if (wasDestroyed || task->mOwnerThread != thread) {
+          continue;
+        }
+
         CTask** slot = &thread->mTaskTop;
         while (*slot != task) {
           slot = &(*slot)->mSubtask;

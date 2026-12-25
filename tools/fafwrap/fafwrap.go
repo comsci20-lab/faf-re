@@ -1,4 +1,4 @@
-// Package fafwrap decides which game FAF's Java client should start (docs/LEGACY_GPGNET.md). The client's
+// Package fafwrap decides which game FAF's Java client should start (docs/network/LEGACY_GPGNET.md). The client's
 // "Executable decorator" setting puts scfa-faf-wrap in front of the game's command line:
 //
 //	"C:\...\scfa-faf-wrap.exe" %s

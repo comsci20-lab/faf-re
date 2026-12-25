@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "remote/wire/BitStream.h"
+#include "remote/wire/WireFloat.h"
 
 #include <bit>
 
@@ -46,7 +47,7 @@ namespace scfa::remote::wire
     const float value
   )
   {
-    WriteBits(std::bit_cast<std::uint32_t>(value), 32);
+    WriteBits(FloatToWire(value), 32);
   }
 
   void BitWriter::WriteBytes(
@@ -131,6 +132,6 @@ namespace scfa::remote::wire
 
   float BitReader::ReadFloatExact() noexcept
   {
-    return std::bit_cast<float>(ReadBits(32));
+    return FloatFromWire(ReadBits(32));
   }
 } // namespace scfa::remote::wire

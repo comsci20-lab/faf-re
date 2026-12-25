@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "legacy/containers/Vector.h"
 #include "platform/Interlocked.h"
 #include "EntityDb.h"
@@ -531,7 +531,7 @@ namespace
     }
 
     unsigned int count = 0;
-    archive->ReadUInt(&count);
+    archive->ReadCount(&count);
     map->clear();
 
     scfa::RType* const idPoolType = scfa::RTypeOf<moho::IdPool>();

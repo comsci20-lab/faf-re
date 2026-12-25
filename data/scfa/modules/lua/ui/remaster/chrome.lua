@@ -96,6 +96,18 @@ end
 -- touch, wherever they hang.
 local groups = {}
 local driver = nil
+
+-- The engine leaves out the driver's frames while no piece has moved, faded or been shown or hidden, for this many at
+-- most (ScfaUi_FrameOnChange, added in our engine implementation); what only Lua knows of wakes it.
+local kQuiet = 15
+local asked = nil -- what the engine was asked last: kQuiet, or 0 for every frame
+local function Quiet(frames)
+    local ask = rawget(_G, 'ScfaUi_FrameOnChange')
+    if ask and driver and not IsDestroyed(driver) and asked ~= frames then
+        asked = frames
+        ask(driver, frames)
+    end
+end
 local draws = {} -- pictures drawn per kind, for tests
 
 -- The group's live pieces; the list is made again only when one has gone (nothing is allocated on a quiet frame).
@@ -264,6 +276,7 @@ local function Cell(anchor)
         entry.noShapes = true
         entry.drawn = nil
         cellAsked = true
+        Quiet(0)
     end
     return entry
 end
@@ -410,13 +423,17 @@ local function Update(delta)
     local skin = UIUtil.GetCurrentSkinName()
     local force = cellAsked
     cellAsked = false
+    local waiting = false
     for kind, group in groups do
         local ok, why = pcall(UpdateGroup, group, delta, skin, force)
         if not ok and not warned[kind] then
             warned[kind] = true
             WARN('scfa-re panel frame ' .. kind .. ': ' .. tostring(why))
         end
+        waiting = waiting or group.waiting or not ok
     end
+    -- a picture waiting for its size to rest counts the time: it needs every frame
+    Quiet((waiting or cellAsked) and 0 or kQuiet)
 end
 
 -- The one frame driver for every group, on the root frame.
@@ -432,6 +449,7 @@ local function Drive()
     driver.Width:Set(1)
     driver.Height:Set(1)
     driver:SetNeedsFrameUpdate(true)
+    asked = nil
     driver.OnFrame = function(self, delta)
         Update(delta)
     end
@@ -519,6 +537,7 @@ end
 local function Leave(control, group)
     rawset(control, '_scfaChrome', nil)
     group.stale = true
+    Quiet(0)
 end
 
 function Swap(control, texture)
@@ -554,9 +573,11 @@ function Swap(control, texture)
     if was ~= group then
         if was then
             was.stale = true
+            Quiet(0)
         end
         rawset(control, '_scfaChrome', group)
         table.insert(group.members, control)
+        Quiet(0)
     end
     return blank
 end

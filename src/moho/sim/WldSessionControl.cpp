@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include <mutex>
 
 #include "moho/net/CClientManagerImpl.h"
@@ -7,6 +7,7 @@
 #include "moho/net/SessionSave.h"
 #include "moho/sim/CWldSessionPrivate.h"
 #if SCFA_SERVER_MODE
+#include "remote/client/InterpBuffer.h"
 #include "remote/client/ServerConnect.h"
 #endif
 
@@ -1382,7 +1383,13 @@ namespace moho
     const float skewRateSample =
       static_cast<float>(std::pow(static_cast<double>(wld_SkewRateAdjustBase), -simDriver->GetSimSpeed()));
     const float clampedSkewRate = std::max(skewRateMin, std::min(wld_SkewRateAdjustMax, skewRateSample));
+#if SCFA_SERVER_MODE
+    // Added in our engine implementation: a server game's display runs at the pace its server was measured at (a
+    // loaded server sends fewer beats a second than the game speed asks), and the skew steers only what is left.
+    return clampedSkewRate * requestedSimScale * static_cast<float>(scfa::remote::client::SessionDisplayPace());
+#else
     return clampedSkewRate * requestedSimScale;
+#endif
   }
 
   /**

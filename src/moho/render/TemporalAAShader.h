@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation.
@@ -9,15 +9,24 @@
 // rebuilds each pixel's world point from the depth and this frame's camera, finds where it was in the last frame's
 // (unshifted) view, reads the history there (bilinear), clips it to the colour range of the pixel's 3x3 neighbourhood
 // this frame (mean +- 1.25 standard deviations, in YCoCg) so a unit that moved doesn't leave a trail, and blends it
-// in. The result is the new history and, through `TaaCompositeVS`/`PS`, the frame. Alpha (the glow amount and the
-// water mask) is left, except with `ren_RenderScale` under 1: the world is then drawn into a smaller area and this
-// pass rebuilds the full view from it (temporal upscaling), alpha taken from the nearest drawn sample.
+// in. The result is the new history and, through `TaaCompositeVS`/`PS`, the frame. Alpha (the glow amount the bloom
+// reads) is blended the same way, its history clipped to the neighbourhood's range: taken from this frame alone it
+// moved with the offset, and thin glowing lines and units a pixel wide blinked in the bloom at every frame. With
+// `ren_RenderScale` under 1 the world is drawn into a smaller area and this pass rebuilds the full view from it
+// (temporal upscaling).
 //
 // The history follows the camera only (no per-unit motion), so it also keeps each pixel's distance along the view
 // (clip w). Where the point a pixel shows now was at another distance in the last frame - a unit moved away from it,
 // or onto it - the history there belongs to something else and is dropped (`ren_TaaReject`), so units leave no trail.
 //
 // The copy of the frame is read at t4, the scene depth at t6 (Vulkan binding 10).
+//
+// `ren_TaaPack` (the source after a `#define TAA_PACKED 1` line): the history holds 16 bits a channel in two words a
+// pixel, half of what four floats read and write; colour and glow are 0 to 1 here, after the tone curve.
+//
+// `ren_TaaTiles` (after a `#define TAA_TILES 1` line): a group of 8x8 pixels first reads the 10x10 pixels of the frame
+// and the depth its neighbourhoods cover into group memory, about 1.6 a pixel where every pixel reading its own nine
+// is 9. Only where the world is drawn at the view's size, so a pixel's sample is its own.
 
 namespace moho
 {
@@ -28,16 +37,39 @@ cbuffer TaaConstants : register(b0)
                                               // without its position: world = p.xyz / p.w + Eye.xyz (EyeRelative.h)
     row_major float4x4 PrevViewProjection;    // the last frame's camera (unshifted)
     float4 ViewRect;  // origin and size of the view (the output), in target pixels
-    float4 Params;    // history weight, 1 when the history is valid, 1 when alpha is written, unused
+    float4 Params;    // history weight, 1 when the history is valid, 1 when upscaling, unused
     float4 LowRect;   // origin and size of the area the world was drawn into (ren_RenderScale; the view at 1)
     float4 Jitter;    // this frame's offset in drawn pixels (x right, y down), 1 to drop history at another distance, unused
     float4 ViewW;     // this frame's view-projection w column (unshifted): a world point's distance along the view
     float4 Eye;       // this frame's camera position, unused
 };
 
-RWStructuredBuffer<float4> HistoryOut : register(u0);
+#ifdef TAA_PACKED
+#define TaaStored uint2
+uint2 TaaStore(float4 c)
+{
+    const uint4 q = uint4(round(saturate(c) * 65535.0));
+    return uint2(q.r | (q.g << 16), q.b | (q.a << 16));
+}
+float4 TaaLoad(uint2 p)
+{
+    return float4(p.x & 0xFFFFu, p.x >> 16, p.y & 0xFFFFu, p.y >> 16) * (1.0 / 65535.0);
+}
+#else
+#define TaaStored float4
+float4 TaaStore(float4 c)
+{
+    return c;
+}
+float4 TaaLoad(float4 c)
+{
+    return c;
+}
+#endif
+
+RWStructuredBuffer<TaaStored> HistoryOut : register(u0);
 RWStructuredBuffer<float> HistoryDistanceOut : register(u1);
-StructuredBuffer<float4> HistoryIn : register(t0);
+StructuredBuffer<TaaStored> HistoryIn : register(t0);
 StructuredBuffer<float> HistoryDistanceIn : register(t1);
 Texture2D<float4> Frame : register(t4);
 #ifdef __spirv__
@@ -55,11 +87,11 @@ float3 FromYCoCg(float3 c)
     return float3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z);
 }
 
-float3 HistoryAt(int2 cell)
+float4 HistoryAt(int2 cell)
 {
     const int2 size = int2(ViewRect.zw);
     cell = clamp(cell, int2(0, 0), size - 1);
-    return HistoryIn[cell.y * size.x + cell.x].rgb;
+    return TaaLoad(HistoryIn[cell.y * size.x + cell.x]);
 }
 
 // How far the last frame's distance at `cell` lies outside [`nearest`, `farthest`], relative to it.
@@ -71,13 +103,45 @@ float OutsideRange(int2 cell, float nearest, float farthest)
     return max(max(nearest - stored, stored - farthest), 0.0) / max(stored, 1.0e-3);
 }
 
+// One drawn pixel as the neighbourhoods use it: its colour in YCoCg with the glow amount, and the distance along the last
+// frame's view of the point it shows.
+float4 ReadSample(int2 cell, out float before)
+{
+    const int2 origin = int2(LowRect.xy);
+    const float4 sampled = Frame.Load(int3(origin + cell, 0));
+    const float2 at = (float2(cell) + 0.5) / LowRect.zw;
+    const float4 around = mul(float4(at.x * 2.0 - 1.0, 1.0 - at.y * 2.0, saturate(SceneDepth.Load(int3(origin + cell, 0))), 1.0), InverseViewProjection);
+    before = mul(float4(around.xyz / around.w + Eye.xyz, 1.0), PrevViewProjection).w;
+    return float4(ToYCoCg(sampled.rgb), sampled.a);
+}
+
+#ifdef TAA_TILES
+static const int kTile = 10; // a group's pixels and one more all round
+groupshared float4 TileColour[kTile * kTile];
+groupshared float TileBefore[kTile * kTile];
+#endif
+
 // Each output pixel takes the drawn sample nearest to it (the drawn area can be smaller than the view: temporal
 // upscaling), weighted by how far that sample's unshifted position lies from the pixel's centre, and the history
 // reprojected from the last frame, clipped to the colour range of the sample's 3x3 neighbourhood this frame.
 [numthreads(8, 8, 1)]
-void TaaCS(uint3 id : SV_DispatchThreadID)
+void TaaCS(uint3 id : SV_DispatchThreadID, uint3 inGroup : SV_GroupThreadID, uint thread : SV_GroupIndex)
 {
     const int2 size = int2(ViewRect.zw);
+#ifdef TAA_TILES
+    const int2 corner = int2(id.xy) - int2(inGroup.xy) - 1;
+    [loop]
+    for (uint part = 0; part < 2; ++part) {
+        const uint slot = thread + part * 64;
+        if (slot < (uint)(kTile * kTile)) {
+            float before;
+            const float4 sampled = ReadSample(clamp(corner + int2(slot % kTile, slot / kTile), int2(0, 0), int2(LowRect.zw) - 1), before);
+            TileColour[slot] = sampled;
+            TileBefore[slot] = before;
+        }
+    }
+    GroupMemoryBarrierWithGroupSync();
+#endif
     if (id.x >= (uint)size.x || id.y >= (uint)size.y) {
         return;
     }
@@ -95,6 +159,7 @@ void TaaCS(uint3 id : SV_DispatchThreadID)
 
     float3 m1 = 0.0;
     float3 m2 = 0.0;
+    float2 glowRange = float2(drawn.a, drawn.a);
     // The neighbourhood's nearest and farthest point along the last frame's view: an edge pixel, whose sample lands on
     // the unit one frame and on the ground behind it the next, keeps a history at either distance.
     float nearestBefore = 1.0e30;
@@ -103,13 +168,18 @@ void TaaCS(uint3 id : SV_DispatchThreadID)
     for (int y = -1; y <= 1; ++y) {
         [unroll]
         for (int x = -1; x <= 1; ++x) {
-            const int2 neighbour = clamp(nearest + int2(x, y), int2(0, 0), lowSize - 1);
-            const float3 s = ToYCoCg(Frame.Load(int3(lowOrigin + neighbour, 0)).rgb);
+#ifdef TAA_TILES
+            const int slot = ((int)inGroup.y + 1 + y) * kTile + (int)inGroup.x + 1 + x;
+            const float4 sampled = TileColour[slot];
+            const float before = TileBefore[slot];
+#else
+            float before;
+            const float4 sampled = ReadSample(clamp(nearest + int2(x, y), int2(0, 0), lowSize - 1), before);
+#endif
+            const float3 s = sampled.rgb;
+            glowRange = float2(min(glowRange.x, sampled.a), max(glowRange.y, sampled.a));
             m1 += s;
             m2 += s * s;
-            const float2 at = (float2(neighbour) + 0.5) / LowRect.zw;
-            const float4 around = mul(float4(at.x * 2.0 - 1.0, 1.0 - at.y * 2.0, saturate(SceneDepth.Load(int3(lowOrigin + neighbour, 0))), 1.0), InverseViewProjection);
-            const float before = mul(float4(around.xyz / around.w + Eye.xyz, 1.0), PrevViewProjection).w;
             nearestBefore = min(nearestBefore, before);
             farthestBefore = max(farthestBefore, before);
         }
@@ -119,7 +189,7 @@ void TaaCS(uint3 id : SV_DispatchThreadID)
     const float3 boxMin = mean - 1.25 * sigma;
     const float3 boxMax = mean + 1.25 * sigma;
 
-    float3 result = drawn.rgb;
+    float4 result = drawn;
     const float depth = SceneDepth.Load(int3(lowOrigin + nearest, 0));
     // This pixel's point in the world, and its distance along this frame's view (kept for the next frame).
     const float2 local = (float2(id.xy) + 0.5) / ViewRect.zw;
@@ -136,9 +206,10 @@ void TaaCS(uint3 id : SV_DispatchThreadID)
                 const float2 base = floor(at);
                 const float2 f = at - base;
                 const int2 c = int2(base);
-                const float3 history = lerp(lerp(HistoryAt(c), HistoryAt(c + int2(1, 0)), f.x),
+                const float4 history = lerp(lerp(HistoryAt(c), HistoryAt(c + int2(1, 0)), f.x),
                                             lerp(HistoryAt(c + int2(0, 1)), HistoryAt(c + int2(1, 1)), f.x), f.y);
-                const float3 clipped = FromYCoCg(clamp(ToYCoCg(history), boxMin, boxMax));
+                const float4 clipped = float4(
+                    FromYCoCg(clamp(ToYCoCg(history.rgb), boxMin, boxMax)), clamp(history.a, glowRange.x, glowRange.y));
                 // The history there showed a point at a distance none of the neighbourhood has (a unit that moved
                 // away, or one that arrived): none of it. The closest of the four samples decides; 3 % covers the
                 // sub-pixel offset and the bilinear step.
@@ -148,11 +219,11 @@ void TaaCS(uint3 id : SV_DispatchThreadID)
                 const float weight = Params.x * keep;
                 const float current = (1.0 - Params.x) * closeness;
                 // No history kept and a far sample: the drawn colour as it is.
-                result = (weight + current > 1.0e-4) ? (clipped * weight + drawn.rgb * current) / (weight + current) : drawn.rgb;
+                result = (weight + current > 1.0e-4) ? (clipped * weight + drawn * current) / (weight + current) : drawn;
             }
         }
     }
-    HistoryOut[id.y * (uint)size.x + id.x] = float4(result, drawn.a);
+    HistoryOut[id.y * (uint)size.x + id.x] = TaaStore(result);
     HistoryDistanceOut[id.y * (uint)size.x + id.x] = distance;
 }
 
@@ -166,8 +237,7 @@ float4 TaaCompositePS(float4 position : SV_Position) : SV_Target
 {
     const int2 size = int2(ViewRect.zw);
     const int2 cell = clamp(int2(floor(position.xy) - ViewRect.xy), int2(0, 0), size - 1);
-    // Alpha (the glow amount, the water mask) is the drawn sample's, written only when the world was drawn smaller.
-    return HistoryIn[cell.y * size.x + cell.x];
+    return TaaLoad(HistoryIn[cell.y * size.x + cell.x]);
 }
 )hlsl";
 } // namespace moho

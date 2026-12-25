@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation (Remastered UI look): the glass behind the interface's panels. The design lays
@@ -13,6 +13,8 @@
 
 namespace moho
 {
+  class ID3DRenderTarget;
+
   // ui_GlassBlur: 1 (default) blurs the world behind the Remastered UI look' glass panels; 0 draws it sharp.
   extern int ui_GlassBlur;
 
@@ -99,12 +101,24 @@ namespace moho
   /** The glass panels of the next frames, replacing the last list (empty: none). */
   void UI_SetBackdropAreas(std::vector<UiBackdropArea> areas);
 
+  /** The panels are where they were: the last areas stay for another frame. */
+  void UI_KeepBackdropAreas();
+
   /** Whether the last frame drew a world behind the interface (none in the menus, so no glass is blurred there). */
   void UI_NoteWorldDrawn(bool drawn);
   [[nodiscard]] bool UI_WorldDrawn();
 
   /** Blurs the world inside the glass panels on `head`'s back buffer; called once the world is drawn. */
   void REN_RenderUiBackdrop(int head);
+
+  /**
+   * Makes the coming REN_RenderUiBackdrop's blur ahead, from the world's own picture before that is scaled up to the
+   * head: `world` holds the head's whole view in its top left `width` x `height` pixels of `targetWidth` x
+   * `targetHeight`. Read from the head, the blur cuts the head's drawing in two, and a GPU that draws in tiles writes
+   * out and reads back the whole screen for that. Nothing happens without glass panels or with `ui_GlassFromWorld` 0.
+   */
+  void
+  REN_BlurUiBackdropAhead(int head, ID3DRenderTarget& world, int width, int height, int targetWidth, int targetHeight);
 
   /** The backdrop's targets belong to a device that is going away. */
   void REN_ReleaseUiBackdrop();

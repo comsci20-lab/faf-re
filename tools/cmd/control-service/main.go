@@ -9,7 +9,7 @@
 //
 //	control-service --config control.yaml [--redis 127.0.0.1:6379 --redis-password-file redis.pass]
 //
-// docs/CONTROL_SERVICE.md describes the configuration and the API.
+// docs/servers/CONTROL_SERVICE.md describes the configuration and the API.
 package main
 
 import (

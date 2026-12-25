@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The map editor's new maps (src/editor/doc/EdNewMap.cpp): start positions in a ring inside the map, the
 // scenario naming every army and the extra ones, and a preview chunk of the layout the game reads.
 

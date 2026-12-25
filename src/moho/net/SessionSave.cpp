@@ -1,7 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (multiplayer saves, issue #575). See
-// SessionSave.h and docs/MULTIPLAYER_SAVES.md.
+// SessionSave.h and docs/playing/MULTIPLAYER_SAVES.md.
 
 #include "SessionSave.h"
 
@@ -147,6 +147,8 @@ namespace moho
       // at the beat where their game leaves them (the eject's agreed cut), before the sim hands their army away.
       bool rehost{false};
       std::vector<int> dropped;
+      // This player's yes to a rehost, kept back until this game has lost the dropped players too.
+      bool yesWaits{false};
     };
 
     // Set by the driver's check when the cut save was taken (issue #580): a cut that passes without it means the save
@@ -155,6 +157,14 @@ namespace moho
 
     std::mutex sLock;
     SVote sVote;
+
+    /// An answer that came before the question: the two travel over different links. The newest one per client.
+    struct SEarlyAnswer
+    {
+      std::uint32_t vote{0};
+      std::int8_t answer{-1};
+    };
+    std::vector<SEarlyAnswer> sEarlyAnswers;
 
     [[nodiscard]] std::filesystem::path PathFromUtf8(
       const std::string& utf8
@@ -400,6 +410,10 @@ namespace moho
         player.army = r.Get<std::int32_t>();
         player.sourceIndex = r.Get<std::int32_t>();
         player.connected = r.Get<std::uint8_t>() != 0u;
+        // Both are indices into this game's lists, or -1 for none; no game has more than 255 of either.
+        if (player.army < -1 || player.army >= 255 || player.sourceIndex < -1 || player.sourceIndex >= 255) {
+          return false;
+        }
       }
       return r.Ok();
     }
@@ -441,13 +455,22 @@ namespace moho
         map = map.substr(0, dot);
       }
       map = safe(map);
-      std::time_t when = static_cast<std::time_t>(info.unixTime);
+      // The time can come from another player. One the calendar can't hold leaves `tm` fields that strftime ends the
+      // process over.
+      constexpr std::int64_t kYear3000 = 32503680000;
+      const std::time_t when =
+        info.unixTime >= 0 && info.unixTime < kYear3000 ? static_cast<std::time_t>(info.unixTime) : std::time_t{0};
       std::tm local{};
 #if SCFA_PLATFORM_WINDOWS
-      localtime_s(&local, &when);
+      const bool converted = localtime_s(&local, &when) == 0;
 #else
-      localtime_r(&when, &local);
+      const bool converted = localtime_r(&when, &local) != nullptr;
 #endif
+      if (!converted) {
+        local = std::tm{};
+        local.tm_year = 70;
+        local.tm_mday = 1;
+      }
       char stamp[32]{};
       std::strftime(stamp, sizeof(stamp), "%Y-%m-%d_%H-%M", &local);
       return std::string("MP_") + stamp + "_" + map + "_" + HexId(info.saveId).substr(0, 8) + "_" +
@@ -637,6 +660,9 @@ namespace moho
     {
       const Clock::time_point lastAsk = sVote.lastLocalAsk;
       const bool askedBefore = sVote.askedBefore && sVote.manager == manager;
+      if (sVote.manager != manager) {
+        sEarlyAnswers.clear();
+      }
       sVote = SVote{};
       sVote.manager = manager;
       sVote.lastLocalAsk = lastAsk;
@@ -1031,6 +1057,63 @@ namespace moho
       return true;
     }
 
+    /// Whether every player the vote names as dropped is one this game has lost too.
+    [[nodiscard]] bool LostDroppedLocked(
+      CClientManagerImpl& manager,
+      const SSessionSaveWorld& world
+    )
+    {
+      const std::vector<int> lost = DroppedPlayers(manager, world);
+      return std::ranges::all_of(sVote.dropped, [&lost](const int index) {
+        return std::ranges::find(lost, index) != lost.end();
+      });
+    }
+
+    void SendAnswerLocked(
+      CClientManagerImpl& manager,
+      const bool yes
+    )
+    {
+      const std::uint32_t vote = sVote.id;
+      SendToPeers(manager, EPeerMessageKind::SaveVoteAnswer, [&](CMessageStream& stream) {
+        stream.Write(vote);
+        stream.Write(static_cast<std::uint8_t>(yes ? 1u : 0u));
+      });
+      scfa::Logf("SAVE: answered %s to vote %u", yes ? "yes" : "no", vote);
+    }
+
+    /// The asking player says everyone agreed: goes on to save, fails the vote or leaves it for the next frame. Under
+    /// the manager's lock and `sLock`.
+    void CheckCommitLocked(
+      const CSimDriver& driver,
+      CClientManagerImpl& manager,
+      const SSessionSaveWorld& world
+    )
+    {
+      SSaveCommitView view;
+      view.local = LocalIndex(manager);
+      view.initiator = sVote.initiator;
+      view.voters = sVote.voters;
+      view.answers = sVote.answers;
+      view.active = ActiveVoters(manager, world);
+      view.rehost = sVote.rehost;
+      view.dropped = sVote.dropped;
+      view.lost = DroppedPlayers(manager, world);
+      ESaveCommitCheck check = SESSIONSAVE_CheckCommit(view);
+      // A beat the game never reaches would keep every later vote waiting.
+      const std::int64_t ahead = static_cast<std::int64_t>(sVote.dispatchBeat) - driver.DiagDispatchBeat();
+      if (!sVote.rehost && (sVote.dispatchBeat < 0 || ahead > kSaveCommitMaxAheadBeats)) {
+        check = ESaveCommitCheck::Refuse;
+      }
+      if (check == ESaveCommitCheck::Refuse) {
+        FailLocked("The player who asked went on without everyone's yes, so this game didn't.");
+      } else if (check == ESaveCommitCheck::Go) {
+        sVote.phase = EPhase::Saving;
+        sVote.text = "Saving the game...";
+        scfa::Logf("SAVE: everyone agreed; saving after beat %d", sVote.dispatchBeat);
+      }
+    }
+
     /// This player's answer to the running vote. Main thread.
     void AnswerVote(
       const bool yes
@@ -1052,16 +1135,16 @@ namespace moho
         return;
       }
       sVote.answers[static_cast<std::size_t>(local)] = yes ? 1 : 0;
-      const std::uint32_t vote = sVote.id;
-      SendToPeers(manager, EPeerMessageKind::SaveVoteAnswer, [&](CMessageStream& stream) {
-        stream.Write(vote);
-        stream.Write(static_cast<std::uint8_t>(yes ? 1u : 0u));
-      });
+      if (yes && sVote.rehost && !LostDroppedLocked(manager, world)) {
+        sVote.yesWaits = true;
+        scfa::Logf("SAVE: yes to vote %u waits until this game has lost the dropped players too", sVote.id);
+        return;
+      }
+      SendAnswerLocked(manager, yes);
       if (sVote.initiator == local && !yes) {
         sVote.wantEnd = true;
         sVote.endReason = ESaveVoteEnd::Refused;
       }
-      scfa::Logf("SAVE: answered %s to vote %u", yes ? "yes" : "no", vote);
     }
 
     /// Test switches (net_SessionSaveTestAsk, net_SessionSaveTestAnswer): scenarios can't click. Main thread.
@@ -1111,6 +1194,45 @@ namespace moho
       }
     }
   } // namespace
+
+  ESaveCommitCheck SESSIONSAVE_CheckCommit(
+    const SSaveCommitView& view
+  )
+  {
+    const auto has = [](const std::vector<int>& list, const int index) {
+      return std::find(list.begin(), list.end(), index) != list.end();
+    };
+    const auto answer = [&](const int index) {
+      return index >= 0 && static_cast<std::size_t>(index) < view.answers.size() ? view.answers[index]
+                                                                                 : std::int8_t{-1};
+    };
+    if (view.voters.empty() || !has(view.voters, view.initiator)) {
+      return ESaveCommitCheck::Refuse;
+    }
+    // This player's own word is never late.
+    if ((has(view.voters, view.local) || has(view.active, view.local)) && answer(view.local) != 1) {
+      return ESaveCommitCheck::Refuse;
+    }
+    if (view.rehost && (view.dropped.empty() || has(view.dropped, view.local) || has(view.dropped, view.initiator))) {
+      return ESaveCommitCheck::Refuse;
+    }
+    bool wait = false;
+    for (const int voter : view.voters) {
+      if (answer(voter) == 0) {
+        return ESaveCommitCheck::Refuse;
+      }
+      wait = wait || answer(voter) != 1;
+    }
+    for (const int index : view.active) {
+      wait = wait || !has(view.voters, index);
+    }
+    if (view.rehost) {
+      for (const int index : view.dropped) {
+        wait = wait || !has(view.lost, index);
+      }
+    }
+    return wait ? ESaveCommitCheck::Wait : ESaveCommitCheck::Go;
+  }
 
   bool SESSIONSAVE_ReadInfo(
     const std::string& path,
@@ -1180,7 +1302,8 @@ namespace moho
       }
       // Two players asking at once: the lower client index wins, on every machine alike.
       const bool running = sVote.phase == EPhase::Voting || sVote.phase == EPhase::Saving;
-      if (running && sVote.id != vote && (sVote.initiator <= initiator || sVote.phase == EPhase::Saving)) {
+      // The running vote asked again would forget the answers it has.
+      if (running && (sVote.id == vote || sVote.initiator <= initiator || sVote.phase == EPhase::Saving)) {
         return;
       }
       ResetLocked(&manager);
@@ -1190,6 +1313,11 @@ namespace moho
       sVote.answers.assign(manager.mClients.size(), -1);
       for (std::size_t i = 0; i < count; ++i) {
         sVote.voters.push_back(static_cast<std::uint8_t>(payload[7 + i]));
+      }
+      for (std::size_t i = 0; i < sEarlyAnswers.size() && i < sVote.answers.size(); ++i) {
+        if (sEarlyAnswers[i].vote == vote && static_cast<int>(i) != local) {
+          sVote.answers[i] = sEarlyAnswers[i].answer;
+        }
       }
       if (static_cast<std::size_t>(initiator) < sVote.answers.size()) {
         sVote.answers[initiator] = 1;
@@ -1212,7 +1340,17 @@ namespace moho
       return;
     }
     case EPeerMessageKind::SaveVoteAnswer: {
-      if (size < 6u || sVote.id != vote || sVote.phase != EPhase::Voting) {
+      if (size < 6u || from < 0) {
+        return;
+      }
+      if (sVote.id != vote) {
+        if (static_cast<std::size_t>(from) < manager.mClients.size()) {
+          sEarlyAnswers.resize(manager.mClients.size());
+          sEarlyAnswers[from] = {vote, static_cast<std::int8_t>(payload[5] != 0 ? 1 : 0)};
+        }
+        return;
+      }
+      if (sVote.phase != EPhase::Voting) {
         return;
       }
       if (static_cast<std::size_t>(from) < sVote.answers.size()) {
@@ -1226,16 +1364,18 @@ namespace moho
       return;
     }
     case EPeerMessageKind::SaveCommit: {
-      if (size < 5u + 4u + 16u + 8u || sVote.id != vote || from != sVote.initiator || sVote.phase != EPhase::Voting) {
+      if (
+        size < 5u + 4u + 16u + 8u || sVote.id != vote || from != sVote.initiator || sVote.phase != EPhase::Voting ||
+        sVote.commitKnown
+      ) {
         return;
       }
       std::memcpy(&sVote.dispatchBeat, payload + 5, sizeof(sVote.dispatchBeat));
       std::memcpy(sVote.saveId.data(), payload + 9, sVote.saveId.size());
       std::memcpy(&sVote.unixTime, payload + 25, sizeof(sVote.unixTime));
+      // Nothing is done on this word alone: the main frame checks it against the answers and links this game has.
       sVote.commitKnown = true;
-      sVote.phase = EPhase::Saving;
-      sVote.text = "Saving the game...";
-      scfa::Logf("SAVE: everyone agreed; saving after beat %d", sVote.dispatchBeat);
+      scfa::Logf("SAVE: client %d:%s says everyone agreed", from, peer.GetNickname().c_str());
       return;
     }
     case EPeerMessageKind::SaveVoteEnd: {
@@ -1302,11 +1442,20 @@ namespace moho
               stream.Write(reason);
             });
             FailLocked(EndText(sVote.endReason));
-          } else if (AllAgreedLocked() && !sVote.commitSent) {
+          } else if (AllAgreedLocked() && !sVote.commitSent && LostDroppedLocked(*manager, world)) {
             commitNow = true;
           }
         } else {
-          if (voterGone(sVote.initiator)) {
+          if (sVote.yesWaits && LostDroppedLocked(*manager, world)) {
+            sVote.yesWaits = false;
+            SendAnswerLocked(*manager, true);
+          }
+          if (sVote.commitKnown) {
+            CheckCommitLocked(*driver, *manager, world);
+          }
+          if (sVote.phase != EPhase::Voting) {
+            // The check settled it.
+          } else if (voterGone(sVote.initiator)) {
             FailLocked(EndText(ESaveVoteEnd::AskerLeft));
           } else if (now > sVote.deadline + std::chrono::seconds(kVoterGraceSeconds)) {
             FailLocked(EndText(ESaveVoteEnd::TimedOut));
@@ -1572,7 +1721,14 @@ namespace moho
       const std::uint64_t rawSize
     )
     {
-      if (rawSize == 0u || rawSize > (std::uint64_t{4} << 30)) {
+      // Checked before the memory is taken: the size is the file's word. The packed frame says it too, and a real
+      // save packs nowhere near this well.
+      constexpr std::uint64_t kMostPerPackedByte = 1000u;
+      if (
+        rawSize == 0u || rawSize > (std::uint64_t{4} << 30) ||
+        rawSize > (std::uint64_t{1} << 20) + packed.size() * kMostPerPackedByte ||
+        ZSTD_getFrameContentSize(packed.data(), packed.size()) != rawSize
+      ) {
         return {};
       }
       std::vector<char> raw(static_cast<std::size_t>(rawSize));
@@ -1604,8 +1760,15 @@ namespace moho
         return false;
       }
       std::shared_ptr<std::FILE> file(raw, SFileStarCloser{});
+      std::error_code sizeError;
+      const std::uint64_t fileBytes = std::filesystem::file_size(PathFromUtf8(path), sizeError);
+      std::uint64_t left = sizeError ? 0u : fileBytes;
       auto read = [&](void* const to, const std::size_t n) {
-        return n == 0u || std::fread(to, n, 1u, raw) == 1u;
+        if (n > left || (n != 0u && std::fread(to, n, 1u, raw) != 1u)) {
+          return false;
+        }
+        left -= n;
+        return true;
       };
       char magic[8]{};
       std::uint32_t version = 0;
@@ -1631,7 +1794,8 @@ namespace moho
       std::uint64_t headerRaw = 0;
       std::uint64_t headerPacked = 0;
       if (
-        !read(&headerRaw, sizeof(headerRaw)) || !read(&headerPacked, sizeof(headerPacked)) || headerPacked > (1u << 28)
+        !read(&headerRaw, sizeof(headerRaw)) || !read(&headerPacked, sizeof(headerPacked)) ||
+        headerPacked > (1u << 28) || headerPacked > left
       ) {
         why = "The save is cut short.";
         return false;
@@ -1653,7 +1817,7 @@ namespace moho
       std::uint64_t gamePacked = 0;
       if (
         !read(&gameRaw, sizeof(gameRaw)) || !read(&gamePacked, sizeof(gamePacked)) ||
-        gamePacked > (std::uint64_t{2} << 30)
+        gamePacked > (std::uint64_t{2} << 30) || gamePacked > left
       ) {
         why = "The save is cut short.";
         return false;
@@ -1692,7 +1856,7 @@ namespace moho
       }
       if (
         !read(&replayPacked, sizeof(replayPacked)) || !read(&replayBeats, sizeof(replayBeats)) ||
-        replayPacked > (std::uint64_t{1} << 30) || replayRaw > (std::uint64_t{1} << 31)
+        replayPacked > (std::uint64_t{1} << 30) || replayRaw > (std::uint64_t{1} << 31) || replayPacked > left
       ) {
         why = "The save's replay is cut short.";
         return false;
@@ -1726,7 +1890,13 @@ namespace moho
       }
       std::unique_ptr<scfa::ReadArchive> archive(scfa::CreateBinaryReadArchive(file));
       const scfa::RRef owner{nullptr, nullptr};
-      archive->Read(SSavedGameHeader::StaticGetClass(), &header, owner);
+      try {
+        archive->Read(SSavedGameHeader::StaticGetClass(), &header, owner);
+      } catch (const std::exception& error) {
+        scfa::Warnf("SAVE: the save's launch settings can't be read: %s", error.what());
+        archive->EndSection(true);
+        return false;
+      }
       archive->EndSection(false);
       return true;
     }
@@ -1969,7 +2139,10 @@ namespace moho
         sessionInfo.mSourceId = toSaved[sessionInfo.mSourceId];
         // The focus army is the local player's saved army, wherever their slot is now.
         for (const SMultiplayerSavePlayer& player : players) {
-          if (static_cast<std::uint32_t>(player.sourceIndex) == sessionInfo.mSourceId && player.army >= 0) {
+          if (
+            static_cast<std::uint32_t>(player.sourceIndex) == sessionInfo.mSourceId && player.army >= 0 &&
+            static_cast<std::size_t>(player.army) < launchInfo.mArmyLaunchInfo.size()
+          ) {
             launchInfo.mCommandSources.mOriginalSource = player.army;
           }
         }
@@ -2105,6 +2278,11 @@ namespace moho
     constexpr std::size_t kWindowChunks = 8u;
     constexpr std::uint64_t kMaxTransferBytes = 512ull << 20;
     constexpr std::size_t kIdBytes = 16u;
+    // A player who asks for more while this much is still unsent isn't taking what they asked for: a player who waits
+    // for each window, as ours do, has none of it unsent.
+    constexpr std::size_t kMaxUnsentBytes = 2u * kChunkBytes * kWindowChunks;
+    // Nothing came for this long: the ask is repeated.
+    constexpr int kAskAgainSeconds = 15;
 
     struct SServedSave
     {
@@ -2129,6 +2307,7 @@ namespace moho
       std::vector<char> bytes;
       std::uint64_t total{0};
       std::uint64_t windowEnd{0};
+      Clock::time_point heard{};
       std::string path;
       std::string text;
     };
@@ -2165,19 +2344,6 @@ namespace moho
       return true;
     }
 
-    [[nodiscard]] std::string FindSavePath(
-      const std::array<std::uint8_t, 16>& id
-    )
-    {
-      for (const std::string& path : SaveFiles()) {
-        SMultiplayerSaveInfo info;
-        if (SESSIONSAVE_ReadInfo(path, info) && info.saveId == id) {
-          return path;
-        }
-      }
-      return {};
-    }
-
     void SendLobby(
       const std::int32_t uid,
       const CByteWriter& message
@@ -2193,6 +2359,7 @@ namespace moho
     )
     {
       sFetch.windowEnd = offset + kChunkBytes * kWindowChunks;
+      sFetch.heard = Clock::now();
       CByteWriter want;
       want.U8(kLobbySaveWant);
       want.Raw(sFetch.id.data(), kIdBytes);
@@ -2305,9 +2472,20 @@ namespace moho
       if (!reader.Ok()) {
         return;
       }
+      if (gSessionSaveLobbyUnsent != nullptr && gSessionSaveLobbyUnsent(peerUid) > kMaxUnsentBytes) {
+        return;
+      }
+      if (!sArmed.armed || sArmed.saveId != id) {
+        // Only the save this lobby restores; the others in the folder are nobody else's business.
+        CByteWriter none;
+        none.U8(kLobbySaveNone);
+        none.Raw(id.data(), kIdBytes);
+        SendLobby(peerUid, none);
+        return;
+      }
       if (sServed.id != id || sServed.bytes.empty()) {
         sServed = SServedSave{};
-        const std::string path = FindSavePath(id);
+        const std::string& path = sArmed.path;
         std::FILE* raw = nullptr;
         if (!path.empty()) {
 #if SCFA_PLATFORM_WINDOWS
@@ -2318,9 +2496,13 @@ namespace moho
           raw = std::fopen(path.c_str(), "rb");
 #endif
         }
+        std::error_code sizeError;
+        const std::uint64_t fileBytes = std::filesystem::file_size(PathFromUtf8(path), sizeError);
         if (raw != nullptr) {
           std::shared_ptr<std::FILE> file(raw, SFileStarCloser{});
-          sServed.bytes = ReadWholeFile(raw);
+          if (!sizeError && fileBytes <= kMaxTransferBytes) {
+            sServed.bytes = ReadWholeFile(raw);
+          }
           sServed.id = id;
         }
         if (sServed.bytes.empty() || sServed.bytes.size() > kMaxTransferBytes) {
@@ -2369,11 +2551,15 @@ namespace moho
       FailFetch("the host sent a file of another size");
       return;
     }
-    if (offset != sFetch.bytes.size() || offset + n > total) {
+    if (offset < sFetch.bytes.size()) {
+      return; // an ask that was repeated got its answer twice
+    }
+    if (offset != sFetch.bytes.size() || n > total - offset) {
       FailFetch("a piece of the file came out of order");
       return;
     }
     sFetch.total = total;
+    sFetch.heard = Clock::now();
     sFetch.bytes.insert(sFetch.bytes.end(), payload + header, payload + size);
     const std::uint64_t got = sFetch.bytes.size();
     if (got == total) {
@@ -2412,6 +2598,9 @@ namespace moho
 
   SSaveFetchState SESSIONSAVE_FetchState()
   {
+    if (sFetch.phase == EFetch::Fetching && Clock::now() - sFetch.heard > std::chrono::seconds(kAskAgainSeconds)) {
+      AskWindow(sFetch.bytes.size());
+    }
     SSaveFetchState out;
     static constexpr const char* kPhases[] = {"idle", "fetching", "done", "failed"};
     out.phase = kPhases[static_cast<int>(sFetch.phase)];
@@ -2485,6 +2674,21 @@ namespace moho
         "SAVE: this game's replay starts with the saved game's: %u beats, %zu bytes",
         save.replayBeats,
         save.replay.size()
+      );
+      return stream;
+    }
+
+    // Issue #725: a player that took its seat mid-game from a save goes on from the recording sent with it, as above.
+    std::vector<char> received;
+    int receivedBeats = 0;
+    if (REJOIN_TakeReceivedRecording(received, receivedBeats)) {
+      std::unique_ptr<scfa::Stream> stream = REJOIN_WrapRecording(std::move(sink));
+      stream->Write(received.data(), received.size());
+      REJOIN_SealRecordingAt(stream.get(), receivedBeats);
+      scfa::Logf(
+        "TAKEOVER: this game's replay starts with the recording that came with the save: %d beats, %zu bytes",
+        receivedBeats,
+        received.size()
       );
       return stream;
     }
@@ -2990,6 +3194,7 @@ namespace
       scfa::Logf("SAVE: the next game starts fresh");
     }
     sArmed = SArmedRestore{};
+    sServed = SServedSave{};
     return 0;
   }
 

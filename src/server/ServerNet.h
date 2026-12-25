@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <atomic>
@@ -20,6 +20,7 @@
 #include "remote/net/GameLinks.h"
 #include "server/RoomRelay.h"
 #include "server/SeatIntake.h"
+#include "server/ViewTail.h"
 
 // Added in our engine implementation, dedicated server (plan WP1.1, WP3.5, WP10.1, WP10.5): the players'
 // network. Its own thread takes what arrives on the socket and hands each player's commands to their seat,
@@ -35,7 +36,7 @@ namespace moho
 
 namespace scfa::remote
 {
-  class CServerClient;
+  class ISeat;
 }
 
 namespace scfa::server
@@ -51,7 +52,8 @@ namespace scfa::server
      * Plan WP10.7: each player's channel keeps a congestion window (`ChannelConfig::congestionControl`), on by default
      * (`--no-congestion-control`), with a queue target of congestionDelayMs (`ChannelConfig::congestionDelayTargetUs`,
      * `--congestion-delay-ms`; 0: Reno's halving on every loss). Without a window the server fills a slow line to the
-     * brim and the player's whole connection waits behind its queue; docs/SWITCHES.md has the bench's numbers.
+     * brim and the player's whole connection waits behind its queue; docs/reference/SWITCHES.md has the bench's
+     * numbers.
      */
     bool congestionControl = true;
     double congestionDelayMs = 50.0;
@@ -60,6 +62,12 @@ namespace scfa::server
      * that offers it (remote/net/StreamCompression.h); 0 sends everything as it is. `srv_ViewCompression`.
      */
     int viewCompression = 0;
+    /**
+     * Added in our engine implementation (issue #721), for a host of carried players: the beats of view messages kept
+     * for a player nobody serves here yet, so one that comes from another host can go on without a whole view
+     * (`ResumeViews`). 0: none kept, as a game server.
+     */
+    std::uint32_t resumeBeats = 0;
     /**
      * Plan WPR.50: in the lobby, a participant heard from for this long counts as away (`TakeLobbyPresence`), well
      * before its channel's own 10 s timeout, so a logical host that is gone is succeeded within 10 s. A client sends
@@ -104,7 +112,7 @@ namespace scfa::server
      * than the given points above its level while they were on: their bytes overflow the player's downlink (a slow
      * line's router queue), so they make the loss they answer. They stay off for the shortest time, twice as long
      * after each stop soon after they came back, up to the longest. Defaults 20 points, 1 minute and 16 minutes; the
-     * bench's numbers are in docs/SWITCHES.md. 0 points: no such limit.
+     * bench's numbers are in docs/reference/SWITCHES.md. 0 points: no such limit.
      */
     double viewRepeatMaxLossRisePercent = 20.0;
     double viewRepeatStopMs = 60000.0;
@@ -118,7 +126,8 @@ namespace scfa::server
     std::optional<std::vector<std::string>> uiModsAllowed;
   };
 
-  /** Plan WP10.13: `srv_ViewCompression` (docs/SWITCHES.md), the zstd level of each player's stream; 0 off. */
+  /** Plan WP10.13: `srv_ViewCompression` (docs/reference/SWITCHES.md), the zstd level of each player's stream; 0 off.
+   */
   [[nodiscard]] int ViewCompressionSwitch() noexcept;
   /** `--view-compression <level>` sets it; the level is kept within zstd's (1 to 19) or 0. */
   void SetViewCompressionSwitch(int level) noexcept;
@@ -131,7 +140,7 @@ namespace scfa::server
     CServerNet(const CServerNet&) = delete;
     CServerNet& operator=(const CServerNet&) = delete;
 
-    void AddSeat(std::int32_t uid, const char* name, const std::string& token, remote::CServerClient& seat);
+    void AddSeat(std::int32_t uid, const char* name, const std::string& token, remote::ISeat& seat);
 
     /** Before `Start`: an address the match knows a player by (`CServerLinks::AllowAddress`). */
     void AllowAddress(
@@ -237,6 +246,9 @@ namespace scfa::server
       bool loaded = false;
       bool lost = false;
       bool gone = false;
+      // Issue #720, on a host of carried players: it has a link here and plays from this host's views (not only
+      // taking its checks, issue #721).
+      bool playsHere = false;
       bool away = false; // quiet in the lobby
       std::uint32_t pingMs = 0;
       // Plan WP17.2, WP17.8: the server's verdicts on what the player's game reported ("" until judged): content
@@ -392,13 +404,19 @@ namespace scfa::server
       };
       std::deque<SViewEnd> viewEnds;
       std::uint32_t lastViewBeat = 0;
-      remote::CServerClient* seat = nullptr;
+      remote::ISeat* seat = nullptr;
       bool joinedEver = false;
       bool loaded = false;
       bool lost = false;
       bool gone = false;
       // A returning player has lost the frames the next one is encoded against, so it waits for a fresh one (WP14.1).
       bool viewBroken = false;
+      // Issue #721 (`resumeBeats`): the view messages nobody took; a player that just joined and may yet say what it
+      // holds (`ResumeViews`); one that wants only the checks (`WatchViews`).
+      CViewTail tail;
+      bool resumeWait = false;
+      std::uint64_t resumeWaitSinceUs = 0;
+      bool checksOnly = false;
       std::uint64_t lostAtUs = 0;
       std::uint64_t lastResyncUs = 0; // its last view sent whole on a `ViewMismatch`
       std::uint64_t bytesSeen = 0;    // its channel's count; a new channel starts again

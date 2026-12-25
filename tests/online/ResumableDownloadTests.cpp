@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The launcher's downloads after the network fails (src/update/ResumableDownload.h): a server on 127.0.0.1 that
 // breaks connections off, answers 503, refuses, ignores a Range request or sends another part; a name that doesn't
 // resolve; and a port where nothing listens for a while.

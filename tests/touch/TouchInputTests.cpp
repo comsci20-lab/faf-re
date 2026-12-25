@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (issue #480): TouchInput's gestures (src/platform/touch/TouchInput.h), as what
 // reaches the game. Each test has a fixture of its own.
 
@@ -345,6 +345,25 @@ namespace
       shownMode = mode;
       shownWaypoints = waypoints;
       shownEndX = count > 0 ? xs[count - 1] : 0;
+    }
+
+    /// How far the map goes under a stroke with the next frame, and how often the game was asked.
+    float mapX = 0;
+    int mapAsked = 0;
+
+    bool StrokeOnMap(
+      const float /*x*/,
+      const float /*y*/,
+      float* const xs,
+      float* const /*ys*/,
+      const int count
+    ) override
+    {
+      ++mapAsked;
+      for (int at = 0; at < count; ++at) {
+        xs[at] += mapX;
+      }
+      return mapX != 0;
     }
 
     void StrokeHover(
@@ -739,8 +758,9 @@ namespace
       input.Moved(clock);
     }
 
-    // --- Griff (docs/TOUCH_CONTROLS.md, "Griff") ---------------------------------------------------------------------
-    // A mm is 10 pixels here: Griff's slop 25, the ladder's reach 60, two fingers' stillness 15.
+    // --- Griff (docs/playing/TOUCH_CONTROLS.md, "Griff")
+    // --------------------------------------------------------------------- A mm is 10 pixels here: Griff's slop 25,
+    // the ladder's reach 60, two fingers' stillness 15.
 
     void Griff()
     {
@@ -1481,6 +1501,72 @@ TEST_F(
   StrokeFirst(100, 50, 400, 50);
   Up(0, 2300);
   EXPECT_EVENTS("route 250 50, 400 50 rail 0");
+}
+
+TEST_F(
+  TouchFixture,
+  TouchGriffARouteGoesOnWithTheMapUnderAFingerThatRestsAtTheEdge
+)
+{
+  Griff();
+  mouse.griffX = 100;
+  mouse.griffY = 50;
+  Down(0, 100, 50, 1000);
+  StrokeFirst(100, 50, 400, 50);
+  EXPECT_EQ(mouse.shownWaypoints, 2);
+  // The camera moved to the right by 300 pixels: the route's start is 200 left of the picture.
+  mouse.mapX = -30;
+  for (int frame = 0; frame < 10; ++frame) {
+    input.Frame(++clock);
+  }
+  EXPECT_EQ(mouse.shownWaypoints, 4) << "it shows as it grows";
+  EXPECT_EQ(mouse.shownEndX, 400) << "to the finger";
+  mouse.mapX = 0;
+  const int shown = mouse.shown;
+  input.Frame(++clock);
+  EXPECT_EQ(mouse.shown, shown) << "a camera that rests adds nothing";
+  Up(0, 2000);
+  EXPECT_EVENTS("route -50 50, 100 50, 250 50, 400 50 rail 0");
+}
+
+TEST_F(
+  TouchFixture,
+  TouchGriffARouteIsTakenBackWhereItsStartIsNow
+)
+{
+  Griff();
+  mouse.griffX = 100;
+  mouse.griffY = 50;
+  Down(0, 100, 50, 1000);
+  StrokeFirst(100, 50, 200, 50);
+  mouse.mapX = 100;
+  input.Frame(++clock);
+  mouse.mapX = 0;
+  // The start went with the map from 100 to 200: a lift there gives nothing.
+  EXPECT_EQ(mouse.shownMode, platform::touch::stroke::kCancel);
+  Up(0, 2000);
+  EXPECT_EVENTS("given up");
+}
+
+TEST_F(
+  TouchFixture,
+  TouchGriffOnlyAStrokeUnderWayGoesWithTheMap
+)
+{
+  Griff();
+  mouse.griffX = 100;
+  mouse.griffY = 50;
+  input.Frame(500);
+  Down(0, 100, 50, 1000);
+  MoveFirst(110, 50);
+  input.Frame(++clock);
+  EXPECT_EQ(mouse.mapAsked, 0) << "within the slop it may still be a tap or the handle's rest";
+  StrokeFirst(110, 50, 300, 50);
+  input.Frame(++clock);
+  EXPECT_EQ(mouse.mapAsked, 1);
+  Up(0, 2000);
+  input.Frame(++clock);
+  EXPECT_EQ(mouse.mapAsked, 1);
 }
 
 TEST_F(
@@ -3509,7 +3595,8 @@ TEST_F(
   EXPECT_EVENTS("move 560 180");
 }
 
-// --- Griff's draft (docs/TOUCH_CONTROLS.md, "The draft") -------------------------------------------------------------
+// --- Griff's draft (docs/playing/TOUCH_CONTROLS.md, "The draft")
+// -------------------------------------------------------------
 
 TEST_F(
   TouchFixture,

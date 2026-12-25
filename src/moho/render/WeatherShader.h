@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation.
@@ -44,7 +44,8 @@ cbuffer WeatherConstants : register(b0)
     float4 ShadowParams;             // 1 when ShadowMap holds this frame's sun shadow, then the map's shadow fill colour
     float4 ShadowCascades[9];        // the effects' scfa_ShadowCascades (scfa/gal/effects/ShadowCascades.h)
     float4 MapSun;                   // SurfaceCS: the map's sun colour and lighting multiplier, as the terrain gets them
-    float4 MapAmbience;              // SurfaceCS: the map's sun ambience, then unused
+    float4 MapAmbience;              // SurfaceCS: the map's sun ambience, then how hard rain falls now (0..1)
+    float4 DayTint;                  // SurfaceCS: the hour's light against the map's own, for snow's colour
 };
 
 RWStructuredBuffer<uint> SurfaceOut : register(u0);
@@ -365,6 +366,16 @@ float3 WaterReflection(float3 n, float3 view, float roughness)
     return sky * fresnel + SunColor.rgb * 2.5 * min(d * sunF * nl / max(4.0 * nv, 1.0e-3), 4.0);
 }
 
+// How far the surface at `pixel` strays from a line through the two points two and four pixels off one way.
+float BendTowards(int2 pixel, int2 way, float3 p, int2 first, int2 last)
+{
+    const int2 a = clamp(pixel + way * 2, first, last);
+    const int2 b = clamp(pixel + way * 4, first, last);
+    const float3 near = ScenePosition(a, SceneDepth.Load(int3(a, 0)));
+    const float3 far = ScenePosition(b, SceneDepth.Load(int3(b, 0)));
+    return length(near * 2.0 - far - p) / (length(far - p) + 1.0e-4);
+}
+
 // How far the depth strays from a plane around `pixel` (two pixels each way), against the span it is measured over,
 // the smaller of the two axes: near 0 on ground and hulls, high on cut-out foliage whose depth jumps between needles.
 float FoliageAt(int2 pixel, float3 p, int2 last)
@@ -380,7 +391,55 @@ float FoliageAt(int2 pixel, float3 p, int2 last)
     const float3 down = ScenePosition(d, SceneDepth.Load(int3(d, 0)));
     const float bendX = length((left + right) * 0.5 - p) / (length(right - left) + 1.0e-4);
     const float bendY = length((up + down) * 0.5 - p) / (length(down - up) + 1.0e-4);
-    return saturate((min(bendX, bendY) - 0.15) / 0.25);
+    const float bend = min(bendX, bendY);
+    [branch] if (bend <= 0.15) {
+        return 0.0;
+    }
+    // The outline of a rock or a hull jumps too, and so does the ground just behind it, but there the surface goes on
+    // smoothly to one side; between needles it does so to none.
+    const float side = min(BendTowards(pixel, int2(-1, 0), p, first, last), BendTowards(pixel, int2(1, 0), p, first, last));
+    const float level = min(BendTowards(pixel, int2(0, -1), p, first, last), BendTowards(pixel, int2(0, 1), p, first, last));
+    return saturate((bend - 0.15) / 0.25) * saturate((max(side, level) - 0.12) / 0.2);
+}
+
+// The slope the depth shows at a pixel, from the nearer of each pair of neighbours, turned to look up.
+float3 DepthNormal(int2 pixel, float depth, float3 p, int2 low, int2 last)
+{
+    const int2 left = int2(max(pixel.x - 1, low.x), pixel.y);
+    const int2 right = int2(min(pixel.x + 1, last.x), pixel.y);
+    const int2 up = int2(pixel.x, max(pixel.y - 1, low.y));
+    const int2 down = int2(pixel.x, min(pixel.y + 1, last.y));
+    const float dl = SceneDepth.Load(int3(left, 0));
+    const float dr = SceneDepth.Load(int3(right, 0));
+    const float du = SceneDepth.Load(int3(up, 0));
+    const float dd = SceneDepth.Load(int3(down, 0));
+    const float3 px = abs(dr - depth) < abs(dl - depth) ? ScenePosition(right, dr) - p : p - ScenePosition(left, dl);
+    const float3 py = abs(dd - depth) < abs(du - depth) ? ScenePosition(down, dd) - p : p - ScenePosition(up, du);
+    const float3 n = normalize(cross(py, px));
+    return n.y < 0.0 ? -n : n;
+}
+
+// The slope of a unit, tree or rock averaged over about a third of a world unit round the pixel: snow rounds a corner,
+// and lies across the large flat faces of a simple model instead of on some of them whole. An outline's own pixels,
+// whose slope the depth can't tell, go by the surface beside them.
+float3 RoundedNormal(int2 pixel, float depth, float3 p, float3 n, int2 low, int2 last)
+{
+    const float across = length(ScenePosition(pixel + int2(1, 0), depth) - p); // the size of a pixel there
+    const float reach = clamp(0.35 / max(across, 1.0e-4), 2.0, 16.0);
+    static const float2 kRound[12] = {float2(1.0, 0.1), float2(0.42, 0.91), float2(-0.58, 0.82),
+                                      float2(-1.0, -0.1), float2(-0.42, -0.91), float2(0.58, -0.82),
+                                      float2(0.44, 0.33), float2(-0.07, 0.55), float2(-0.51, 0.21),
+                                      float2(-0.44, -0.33), float2(0.07, -0.55), float2(0.51, -0.21)};
+    float3 sum = n * 0.5;
+    [unroll] for (int k = 0; k < 12; ++k) {
+        const int2 at = clamp(pixel + int2(round(kRound[k] * reach)), low, last);
+        const float there = SceneDepth.Load(int3(at, 0));
+        const float3 q = ScenePosition(at, there);
+        [branch] if (length(q - p) < reach * across * 2.5 && q.y - FieldHeightAt(q.xz) > 0.1) {
+            sum += DepthNormal(at, there, q, low, last);
+        }
+    }
+    return normalize(sum);
 }
 
 [numthreads(8, 8, 1)]
@@ -401,21 +460,7 @@ void SurfaceCS(uint3 id : SV_DispatchThreadID)
     const float snow = Ambient.w;
     if (!sky) {
         const float3 p = ScenePosition(pixel, depth);
-        // The slope from the nearer of each pair of neighbours, so an edge does not bend it.
-        const int2 left = int2(max(pixel.x - 1, (int)ViewRect.x), pixel.y);
-        const int2 right = int2(min(pixel.x + 1, last.x), pixel.y);
-        const int2 up = int2(pixel.x, max(pixel.y - 1, (int)ViewRect.y));
-        const int2 down = int2(pixel.x, min(pixel.y + 1, last.y));
-        const float dl = SceneDepth.Load(int3(left, 0));
-        const float dr = SceneDepth.Load(int3(right, 0));
-        const float du = SceneDepth.Load(int3(up, 0));
-        const float dd = SceneDepth.Load(int3(down, 0));
-        const float3 px = abs(dr - depth) < abs(dl - depth) ? ScenePosition(right, dr) - p : p - ScenePosition(left, dl);
-        const float3 py = abs(dd - depth) < abs(du - depth) ? ScenePosition(down, dd) - p : p - ScenePosition(up, du);
-        float3 n = normalize(cross(py, px));
-        if (n.y < 0.0) {
-            n = -n;
-        }
+        float3 n = DepthNormal(pixel, depth, p, int2(ViewRect.xy), last);
         const bool inside = p.x >= 0.0 && p.z >= 0.0 && p.x <= Grid.x - 1.0 && p.z <= Grid.y - 1.0;
         // Ground is what lies in a band over the heightfield. Near the eye the terrain follows the heightfield closely
         // (tessellated relief and snow move it by under 0.3), so the band is narrow there and a factory's low deck
@@ -481,6 +526,44 @@ void SurfaceCS(uint3 id : SV_DispatchThreadID)
                 const float3 waterNormal = RainyWaterNormal(p.xz, saturate((40.0 - distance) / 15.0), waterRoughness);
                 spec += WaterReflection(waterNormal, view, waterRoughness) * puddle;
             }
+
+            // While rain falls (MapAmbience.w), near the camera: water runs down the sides of units and buildings in
+            // thin streams, and drops burst into small rings on the ground.
+            const float raining = MapAmbience.w;
+            [branch] if (raining > 0.0 && distance < 70.0) {
+                const float grey = dot(SkyTint.rgb, float3(0.3, 0.59, 0.11));
+                const float side = (1.0 - ground) * saturate((0.8 - facing) / 0.3) * saturate((70.0 - distance) / 40.0);
+                [branch] if (side > 0.01) {
+                    // Columns across the face, some of them with a stream: each drop runs down at its own pace and
+                    // leaves a trail that thins out above it.
+                    const float2 level = float2(-n.z, n.x);
+                    const float along = dot(p.xz, level / max(length(level), 1.0e-3)) / 0.12;
+                    const float column = floor(along);
+                    const float3 r = Hash3((uint)(int)column * 2654435761u);
+                    const float wobble = (Noise2(float2(column * 7.3, p.y / 0.35)) - 0.5) * 0.5;
+                    const float thin = saturate(1.0 - abs(frac(along) - 0.5 - wobble) / 0.25);
+                    const float run = frac(p.y / (1.2 + r.y) + Fall.w * (0.5 + r.z * 0.7) + r.x * 7.0);
+                    const float stream = thin * pow(1.0 - run, 3.0) * step(1.0 - 0.6 * raining, r.x) * side;
+                    Layer(add, keep, 0.0, stream * 0.12);
+                    spec += grey * stream * 0.22 * wet;
+                }
+                const float open = ground * saturate((facing - 0.8) / 0.1) * saturate((45.0 - distance) / 15.0);
+                [branch] if (open > 0.01) {
+                    const float2 at = p.xz / 0.7;
+                    const int2 cell = int2(floor(at));
+                    const float3 r = Hash3((uint)(cell.x * 73856093) ^ (uint)(cell.y * 19349663));
+                    const float phase = Fall.w * (3.0 + r.z * 2.0) + r.x * 5.0;
+                    const float cycle = floor(phase);
+                    const float3 q = Hash3((uint)(cell.x * 83492791) ^ (uint)(cell.y * 2654435761u) ^ (uint)cycle * 131u);
+                    if (q.z < 0.5 * raining) {
+                        // a crown that opens and thins out within a fraction of a second
+                        const float age = phase - cycle;
+                        const float d = length(frac(at) - (0.2 + q.xy * 0.6)) * 0.7;
+                        const float ring = saturate(1.0 - abs(d - age * 0.16) / 0.04) * (1.0 - age) * (1.0 - age);
+                        spec += grey * ring * 0.5 * open * wet;
+                    }
+                }
+            }
         }
         // Snow on what the ground's own snow pass (TWeatherSnow) does not cover: units, the land outside the map, and
         // the ground too when that pass is not there (Box.y 0). The ground pass's drift and melt line at the same place,
@@ -494,9 +577,17 @@ void SurfaceCS(uint3 id : SV_DispatchThreadID)
         if (snow > 0.0 && !dry && groundDrawn < 1.0) {
             const float drift = SnowDrift(p.xz);
             const float onUnit = max(1.0 - ground, foliageHere);
-            const float edge = lerp(lerp(1.12, 0.5, snow), lerp(1.0, 0.8, snow), onUnit) + (drift - 0.5) * 0.18;
+            float lies = facing;
+            [branch] if (inside && onUnit > 0.05 && foliageHere < 0.95) {
+                n = normalize(lerp(n, RoundedNormal(pixel, depth, p, n, int2(ViewRect.xy), last), onUnit * (1.0 - foliageHere)));
+                // a ragged edge: the snow breaks off here and there before the slope does
+                lies = saturate(n.y) + (Noise2(p.xz / 0.4 + p.y * 1.3) * 0.6 + Noise2(p.xz / 0.13 - p.y * 2.1) * 0.4 - 0.5) * 0.24 * onUnit;
+            }
+            const float edge = lerp(lerp(1.12, 0.5, snow), lerp(1.0, 0.5, snow), onUnit) + (drift - 0.5) * 0.18;
             const float melt = 1.0 - snow;
-            const float patches = saturate((drift * 0.85 + 0.3 - melt * 1.15 - 0.12 * melt * onUnit) / 0.2);
+            // the ground's bare bank just above the water (Box.x), as the ground pass leaves it; units keep theirs
+            const float shore = saturate(1.0 - (p.y - Box.x - 0.05) / 1.2) * (1.0 - onUnit);
+            const float patches = saturate((drift * 0.85 + 0.3 - melt * 1.15 - 0.12 * melt * onUnit - shore * 1.3) / 0.2);
             // Trees: needles give no clean upward faces, so on foliage the snow follows the upward share of the
             // surface and clumps along the branches (a world-space noise), more of them as the snow deepens; the sides
             // and undersides stay dark green.
@@ -504,7 +595,7 @@ void SurfaceCS(uint3 id : SV_DispatchThreadID)
             const float clumps = Noise2(p.xz / 0.55 + p.y * 1.7) * 0.6 + Noise2(p.xz / 0.21 - p.y * 2.3 + 5.0) * 0.4;
             const float branchEdge = lerp(0.72, 0.4, snow) + (drift - 0.5) * 0.12;
             const float onBranch = saturate((facing * 0.35 + clumps * 0.65 - branchEdge) / 0.1);
-            const float cover = lerp(saturate((facing - edge) / 0.08), onBranch, foliage) * patches * (1.0 - groundDrawn);
+            const float cover = lerp(saturate((lies - edge) / lerp(0.08, 0.24, onUnit)), onBranch, foliage) * patches * (1.0 - groundDrawn);
             // Lit as the ground pass (TWeatherSnow) lights snow, from the map's own light and shadow fill, against the
             // light level ground gets in the open sun: a sunlit roof is as white as the snow beside it, one in a taller
             // unit's shadow as blue-grey as shaded ground snow. Written as what the HDR pass's curve turns into that
@@ -520,7 +611,7 @@ void SurfaceCS(uint3 id : SV_DispatchThreadID)
             float3 openSun = MapSun.rgb * openLit + sky;
             openSun = MapSun.w * openSun + ShadowParams.yzw * (1.0 - openSun); // the fill too, as the light above
             const float3 relative = min(light / max(openSun, 0.05), 1.15);
-            const float3 snowLight = WeatherSnowDisplay(float3(0.9, 0.92, 0.95) * relative, Box.z);
+            const float3 snowLight = WeatherSnowDisplay(float3(0.9, 0.92, 0.95) * relative * DayTint.rgb, Box.z);
             Layer(add, keep, snowLight, cover);
         }
         // A cold haze while it snows: the air in front of far land, growing with the distance, so the strategic view

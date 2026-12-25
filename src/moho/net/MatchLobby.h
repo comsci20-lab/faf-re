@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <string>
@@ -28,6 +28,7 @@ namespace moho
   struct SSTICommandSource;
 
   class CMatchLobbyPeerFeatures;
+  class CMatchLobbyCarry;
   class INetConnector;
   class INetConnection;
 
@@ -260,6 +261,8 @@ namespace moho
 
     // Added in our engine implementation: who in the lobby runs our engine.
     std::unique_ptr<CMatchLobbyPeerFeatures> mPeerFeatures;
+    // Added in our engine implementation (issue #722): who simulates in a game with carried players.
+    std::unique_ptr<CMatchLobbyCarry> mCarry;
   };
 
   /**

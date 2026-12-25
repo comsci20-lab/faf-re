@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation.
@@ -616,6 +616,12 @@ float4 SkyPS(float4 position : SV_Position) : SV_Target
     return float4(Encode(light), glow);
 }
 
+// ren_SkySimRows: what `SkyPS` gives where every direction points well below the horizon, without its tables.
+float4 SkyDarkPS(float4 position : SV_Position) : SV_Target
+{
+    return float4(0.0, 0.0, 0.0, 0.0);
+}
+
 // The clouds, drawn after the map's sky decals and blended over everything so far (alpha blending with the share of
 // light they stop), so the sun's disc, planets and glare are hidden behind them.
 float4 CloudsPS(float4 position : SV_Position) : SV_Target
@@ -674,7 +680,8 @@ float4 CloudsUpPS(float4 position : SV_Position) : SV_Target
 }
 
 // ren_CloudShadows: per half-resolution sample, the world point the depth shows, then the cloud along the sun's ray
-// from it, four samples through the layer (in km, a world unit taken as 20 m as for the clouds): {darkening, 0, 0, 0}.
+// from it, four samples through the layer (in km, a world unit taken as 20 m as for the clouds): {darkening, whether the
+// sun's shadow map leaves the ground lit, the factor on the frame, 0}. The stones and plants (GrassCover) read it for their own shadows.
 [numthreads(8, 8, 1)]
 void CloudShadowCS(uint3 id : SV_DispatchThreadID)
 {
@@ -685,29 +692,34 @@ void CloudShadowCS(uint3 id : SV_DispatchThreadID)
     const int2 pixel = int2(ViewRect.xy) + int2(id.xy) * 2;
     const float depth = SceneDepth.Load(int3(pixel, 0));
     float shade = 0.0;
+    float seen = 1.0;
+    float factor = 1.0;
     const float3 sun = normalize(Sun.xyz);
     if (depth > 0.0 && depth < 1.0 && sun.y > 0.05) {
         const float2 local = (float2(pixel) + 0.5 - ViewRect.xy) / ViewRect.zw;
         const float4 rel = mul(float4(local.x * 2.0 - 1.0, 1.0 - local.y * 2.0, depth, 1.0), InverseViewProjection);
         const float3 offset = rel.xyz / rel.w; // world units from the camera
+        seen = MeshSunSeen(offset + Eye.xyz, float3(0.0, 1.0, 0.0));
         // The point in the clouds' frame: km on the map, at ground height.
         const float3 p = float3(World.x + offset.x * 0.02, kCameraHeight, World.y + offset.z * 0.02);
         const float tEnter = (Clouds.z - kCameraHeight) / sun.y;
         const float tExit = (Clouds.w - kCameraHeight) / sun.y;
         const float dt = (tExit - tEnter) / 4.0;
         float optical = 0.0;
-        [unroll]
-        for (int i = 0; i < 4; ++i) {
-            optical += CloudDensity(p + sun * (tEnter + (i + 0.5) * dt), false) * dt;
+        [branch] if (World.w > 0.0) {
+            [unroll] for (int i = 0; i < 4; ++i) {
+                optical += CloudDensity(p + sun * (tEnter + (i + 0.5) * dt), false) * dt;
+            }
         }
-        // A cloud takes away the sun's light only: the sky's light stays, and ground the sun's shadow already shades
-        // keeps its shade as it is.
-        shade = (1.0 - exp(-optical)) * World.w * ShadowParams.y * MeshSunSeen(offset + Eye.xyz, float3(0.0, 1.0, 0.0));
+        // A cloud takes away the sun's light only: the sky's light stays.
+        shade = (1.0 - exp(-optical)) * World.w * ShadowParams.y;
+        factor = 1.0 - shade;
     }
-    Out0[id.y * size.x + id.x] = float4(shade, 0.0, 0.0, 0.0);
+    Out0[id.y * size.x + id.x] = float4(shade, seen, factor, 0.0);
 }
 
-// The shadows over the frame (alpha blending towards black, alpha untouched): bilinear between the samples (t1).
+// The shadows over the frame (a factor on its colour, alpha untouched): bilinear between the samples (t1). A unit's or
+// tree's own shadow takes the same factor: under a cloud it was drawn fainter already (SkySim::CloudsOverShadowMap).
 float4 CloudShadowPS(float4 position : SV_Position) : SV_Target
 {
     const uint2 size = uint2((uint)ceil(ViewRect.z * 0.5), (uint)ceil(ViewRect.w * 0.5));
@@ -716,12 +728,12 @@ float4 CloudShadowPS(float4 position : SV_Position) : SV_Target
     const float2 f = at - base;
     const int2 c0 = clamp(int2(base), int2(0, 0), int2(size) - 1);
     const int2 c1 = clamp(int2(base) + 1, int2(0, 0), int2(size) - 1);
-    const float shade = lerp(lerp(MultiScatterTable[c0.y * size.x + c0.x].x, MultiScatterTable[c0.y * size.x + c1.x].x, f.x),
-                             lerp(MultiScatterTable[c1.y * size.x + c0.x].x, MultiScatterTable[c1.y * size.x + c1.x].x, f.x), f.y);
-    if (shade <= 1.0e-3) {
+    const float factor = lerp(lerp(MultiScatterTable[c0.y * size.x + c0.x].z, MultiScatterTable[c0.y * size.x + c1.x].z, f.x),
+                              lerp(MultiScatterTable[c1.y * size.x + c0.x].z, MultiScatterTable[c1.y * size.x + c1.x].z, f.x), f.y);
+    if (abs(factor - 1.0) <= 1.0e-3) {
         discard;
     }
-    return float4(0.0, 0.0, 0.0, shade);
+    return float4(factor.xxx, 1.0);
 }
 )hlsl";
 } // namespace moho

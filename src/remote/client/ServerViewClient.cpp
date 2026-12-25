@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "remote/client/ServerViewClient.h"
 
 #include <algorithm>
@@ -15,7 +15,9 @@
 #include "remote/ViewLanes.h"
 #include "remote/net/Datagram.h"
 #include "remote/net/GameLinks.h"
+#include "remote/wire/BeatState.h"
 #include "remote/wire/BitStream.h"
+#include "platform/NanSign.h"
 
 // Added in our engine implementation, server mode: see ServerViewClient.h.
 
@@ -39,6 +41,8 @@ namespace scfa::remote::client
     at += sizeof(float);
     std::memcpy(&out.mapSizeZ, message.data() + at, sizeof(float));
     at += sizeof(float);
+    out.mapSizeX = platform::NanFromPc(out.mapSizeX);
+    out.mapSizeZ = platform::NanFromPc(out.mapSizeZ);
     std::memcpy(&out.army, message.data() + at, sizeof(std::int32_t));
     at += sizeof(std::int32_t);
     std::memcpy(&out.source, message.data() + at, sizeof(std::uint32_t));
@@ -78,6 +82,7 @@ namespace scfa::remote::client
     out.decals = {};
     out.sounds = {};
     out.pausedBy = -1;
+    out.ticked = -1;
     out.paths = {};
     out.lanesSkipped = 0;
     for (std::size_t lane = 0; !reader.AtEnd(); ++lane) {
@@ -100,14 +105,12 @@ namespace scfa::remote::client
       } else if (lane == 4u) {
         out.sounds = span;
       } else if (lane == 5u) {
-        if (!span.empty()) {
-          net::ByteReader state(span.data(), span.size());
-          const std::uint64_t pausedBy = state.Varint();
-          if (!state.Ok() || pausedBy > 0x7FFFFFFFu) {
-            return false;
-          }
-          out.pausedBy = static_cast<std::int32_t>(pausedBy) - 1;
+        wire::SBeatState state;
+        if (!wire::ReadBeatState(span, state)) {
+          return false;
         }
+        out.pausedBy = state.pausedBy;
+        out.ticked = state.ticked;
       } else if (lane == 6u) {
         out.paths = span;
       } else {

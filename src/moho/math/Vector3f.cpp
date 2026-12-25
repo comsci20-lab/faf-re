@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Vector3f.h"
 #include "legacy/math/X87Math.h"
 
@@ -7,6 +7,7 @@
 #include <limits>
 
 #include "scfa/core/utils/Global.h"
+#include "platform/NanSign.h"
 
 namespace moho
 {
@@ -73,7 +74,7 @@ namespace moho
   ) noexcept
   {
     const float squaredLength = (value.x * value.x) + (value.y * value.y) + (value.z * value.z);
-    return std::fabs(squaredLength - 1.0f) <= 0.001f;
+    return platform::Abs(squaredLength - 1.0f) <= 0.001f;
   }
 
   /**
@@ -98,10 +99,10 @@ namespace moho
     const moho::math::Vector3f& value
   ) noexcept
   {
-    const bool yDominatesX = std::fabs(value.y) > std::fabs(value.x);
+    const bool yDominatesX = platform::Abs(value.y) > platform::Abs(value.x);
     const int dominantAxis = yDominatesX ? 1 : 0;
     const float* const lanes = &value.x;
-    if (std::fabs(value.z) > std::fabs(lanes[dominantAxis])) {
+    if (platform::Abs(value.z) > platform::Abs(lanes[dominantAxis])) {
       return 2;
     }
 
@@ -268,8 +269,8 @@ namespace moho
   )
   {
     const float halfRoll = roll * 0.5f;
-    const float sinHalfRoll = fa::sinf(halfRoll);
-    outQuaternion->w = fa::cosf(halfRoll);
+    const auto [sinHalfRoll, cosHalfRoll] = fa::SinCosX87(halfRoll);
+    outQuaternion->w = cosHalfRoll;
     // `axis * sin` multiplies on the x87 stack, one float store per lane
     // (differs from SSE only for a denormal product).
     fa::ScaleVectorX87(&outQuaternion->x, &axis->x, sinHalfRoll);

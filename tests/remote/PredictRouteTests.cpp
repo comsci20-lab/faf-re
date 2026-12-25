@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Issue #795: the route a server-mode client guesses for its own unit when the player orders it (src/remote/client/
 // PredictRoute.h): straight when nothing stands in the way, round a wall, to the nearest cell when the point is shut
 // in, nothing when the unit is, and a footprint too wide for a gap goes round. The cells a structure takes (its

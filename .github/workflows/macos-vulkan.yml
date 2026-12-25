@@ -1,0 +1,52 @@
+name: Vulkan on macOS
+
+# The engine and SDL load the same Vulkan library, wherever the client is started
+# (https://github.com/Draiget/scfa-re/issues/838): only a Mac has the case, and no other workflow runs a test on one. The
+# program is the start of the window layer and the loader alone, so this takes minutes. A pull request's code runs here
+# with a read-only token and no secrets.
+on:
+  pull_request:
+    paths:
+      - ".github/actions/**"
+      - "CMakeLists.txt"
+      - "CMakePresets.json"
+      - "cmake/**"
+      - ".gitmodules"
+      - "dependencies/**" # only a Mac configure downloads the Vulkan and MoltenVK dependencies among them
+      - "src/platform/**"
+      - "src/scfa/core/**"
+      - "src/legacy/containers/**"
+      - "src/lua/**"
+      - "src/scfa/gal/backends/vulkan/**"
+      - "tests/vulkan/**"
+      - "tests/memory/**"
+      - ".github/workflows/macos-vulkan.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-vulkan-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+cache-mode: read
+jobs:
+  library:
+    if: github.repository == 'Draiget/scfa-re'
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/python
+        with:
+          packages: ninja numpy pillow
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: dependencies/.downloads
+          key: deps-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
+          restore-keys: deps-
+      - run: cmake --preset macos-arm64-test
+      - run: cmake --build --preset macos-arm64-test --target scfa_vulkan_library_tests
+      - run: ctest --test-dir build/macos-arm64-test --output-on-failure --no-tests=error -R "^vulkan_library"

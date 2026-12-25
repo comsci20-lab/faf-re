@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The launcher's notices (data/scfa/modules/lua/ui/launcher/notify.lua) without the launcher: a match found in FAF's
 // matchmaker plays its alert and shows its notice once, also when the game started before the next look (issue #556).
 
@@ -262,5 +262,22 @@ namespace
     EXPECT_EQ(Num("return table.getn(desktop)"), 1.0);
     EXPECT_EQ(Str("return desktop[1]"), "scfa-re - Match found");
     EXPECT_EQ(Num("return table.getn(notifier.notices)"), 3.0);
+  }
+
+  TEST_F(
+    LuaLauncherNotify,
+    ALobbyNoticeUnderTheMainMenuAlsoGoesToTheDesktop
+  )
+  {
+    Run(R"(
+      desktop = {}
+      function FafOnline_DesktopNotice(title, body)
+        table.insert(desktop, title .. ': ' .. body)
+      end
+      notifier:Add('room', 'Ada joined', '2 of 8 players in the lobby')
+    )");
+    EXPECT_EQ(Num("return table.getn(desktop)"), 1.0);
+    EXPECT_EQ(Str("return desktop[1]"), "scfa-re - Ada joined: 2 of 8 players in the lobby");
+    EXPECT_EQ(Str("return notifier.notices[1].kind"), "room");
   }
 } // namespace

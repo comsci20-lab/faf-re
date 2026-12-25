@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/animation/AniPoseBones.h"
 #include "moho/ai/CBuilderArmManipulator.h"
 #include "legacy/math/X87Math.h"
@@ -26,6 +26,7 @@
 #include "moho/unit/core/IUnit.h"
 #include "moho/unit/core/Unit.h"
 #include "scfa/core/reflection/Reflection.h"
+#include "platform/NanSign.h"
 
 namespace
 {
@@ -94,8 +95,8 @@ namespace
 
     // `_copysign(slew, step)` is stored back over the same local, so the
     // heading-motion test reads the slew-limited step.
-    if (std::fabs(step) > maxSlew) {
-      step = std::copysign(maxSlew, step);
+    if (platform::Abs(step) > maxSlew) {
+      step = platform::CopySign(maxSlew, step);
     }
     return step;
   }
@@ -370,9 +371,9 @@ namespace moho
       // decoded in this binary copies lane 0 verbatim and negates lanes 1-3.
       moho::math::Quaternionf inverseOrientation{};
       inverseOrientation.w = compositeTransform.orient_.w;
-      inverseOrientation.x = -compositeTransform.orient_.x;
-      inverseOrientation.y = -compositeTransform.orient_.y;
-      inverseOrientation.z = -compositeTransform.orient_.z;
+      inverseOrientation.x = platform::Minus(compositeTransform.orient_.x);
+      inverseOrientation.y = platform::Minus(compositeTransform.orient_.y);
+      inverseOrientation.z = platform::Minus(compositeTransform.orient_.z);
       MultQuadVec(&transformedTarget, &targetDirection, &inverseOrientation);
     }
 
@@ -408,13 +409,13 @@ namespace moho
 
     std::uint8_t trackingResult = 0u;
     if ((trackingModeFlags & kTrackingModeHeading) != 0u) {
-      if (std::fabs(step) > kHeadingMotionEpsilon) {
+      if (platform::Abs(step) > kHeadingMotionEpsilon) {
         trackingResult |= kTrackingResultHeadingMotion;
       }
 
       // An out-of-line call on `subss next, desired`.
       const float onTargetDelta = NormalizeAngleSignedRadians(nextAngle - desiredAngle);
-      if (std::fabs(onTargetDelta) > kHeadingOnTargetTolerance) {
+      if (platform::Abs(onTargetDelta) > kHeadingOnTargetTolerance) {
         trackingResult |= kTrackingResultOutsideTolerance;
       }
     }
@@ -563,9 +564,9 @@ namespace moho
     if (ResolveWatchBone(const_cast<CBuilderArmManipulator*>(this), 0u) != nullptr) {
       float headingSlew = mHeadingMaxSlew;
       headingSlew *= kQuarterScale;
-      const float desiredAngle = fa::atan2(0.0f, 1.0f);
+      const float desiredAngle = 0.0f; // atan2(+0, 1)
       const float step = ComputeTrackingStep(desiredAngle, mHeading, mHeadingCenter, mHeadingHalfArc, headingSlew);
-      isTracking = std::fabs(step) > kHeadingMotionEpsilon;
+      isTracking = platform::Abs(step) > kHeadingMotionEpsilon;
     }
     return isTracking == mTrackingScriptActive;
   }

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -298,7 +298,7 @@ namespace
       addShape();
     }
 
-    const auto checkBits = [&manager] {
+    const auto checkBits = [&] {
 #if SCFA_ARCH_64BIT
       moho::EntityCollisionCellNode* const* const families[] = {
         manager.mUnitBuckets, manager.mPropBuckets, manager.mEntityBuckets
@@ -312,7 +312,7 @@ namespace
 #endif
     };
 
-    const auto checkRebuild = [&manager, &checkBits] {
+    const auto checkRebuild = [&] {
 #if SCFA_ARCH_64BIT
       for (std::vector<std::uint64_t>& bits : manager.mOccupiedBits) {
         std::fill(bits.begin(), bits.end(), 0xA5A5A5A5A5A5A5A5ull); // stale bits, as before a keyframe load

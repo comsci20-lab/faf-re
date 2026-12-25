@@ -1,4 +1,4 @@
-"""Builds the water-rivers test map (docs/projects/RIVERS.md): a shipped map's terrain with a plateau raised and
+"""Builds the water-rivers test map (docs/modding/RIVERS.md): a shipped map's terrain with a plateau raised and
 three rivers cut into it, each described by a `River` key of a water body in the scenario.
 
     python make_map.py <base map folder> <output maps folder>

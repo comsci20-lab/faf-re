@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (dedicated-server plan WPL.9): the floating-point
 // environment of every POSIX thread is the one the Windows x64 build's threads run with (WPL.8:
 // x87 control word 0x027F, MXCSR 0x1F80 on every thread of headless at beat 1).
@@ -14,13 +14,16 @@
 //   other thread at its start, through `-Wl,--wrap=pthread_create` (cmake/ScfaPosix.cmake):
 //   the legacy threads, std::thread and the sim worker pool all start threads there.
 //
+// On Linux the same wrapper gives a thread the process's CPUs when its creator took CPUs of its own or has an older set
+// of the process's, as Windows starts every thread with the process's (platform/posix/SystemPosix.h, TakeProcessCpus).
+//
 // ARM64:
 //   FPCR 0:          round to nearest, IEEE denormals, NaN propagation, no traps - what
 //                    MXCSR 0x1F80 means on x86 (platform/FpControl.h). The x87 routines are
 //                    software there and set their own precision. A new thread starts at 0 on
 //                    macOS whatever its creator runs with, and with its creator's FPCR on Linux
 //                    (Android), which is 0 for the engine's threads (tests/linux/ToolchainCheck),
-//                    so there is no thread start to intercept (Apple's linker has no --wrap
+//                    so no thread start has to set it (Apple's linker has no --wrap
 //                    either); the main thread is set here, and every simulation thread loads it
 //                    again in platform::SetX87PrecisionControl.
 
@@ -29,6 +32,7 @@
 #include "platform/posix/FpEnvPosix.h"
 
 #include "platform/FpControl.h"
+#include "platform/posix/SystemPosix.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -75,22 +79,26 @@ namespace
 #pragma clang diagnostic pop
 } // namespace
 
-#if SCFA_ARCH_X64
+#if SCFA_PLATFORM_LINUX // lld's --wrap; macOS has no CPU sets and starts threads with the simulation's FPCR
 namespace
 {
   struct ThreadStart
   {
     void* (*routine)(void*);
     void* argument;
+    std::uint32_t cpus; ///< its creator's CpusForNewThread
   };
 
-  void* StartWithSimFloatingPointEnvironment(
+  void* StartAsOnWindows(
     void* const raw
   )
   {
     const ThreadStart start = *static_cast<ThreadStart*>(raw);
     ::operator delete(raw);
+#if SCFA_ARCH_X64
     platform::posix::SetSimFloatingPointEnvironment();
+#endif
+    platform::posix::TakeProcessCpus(start.cpus);
     return start.routine(start.argument);
   }
 } // namespace
@@ -110,13 +118,14 @@ extern "C" int __wrap_pthread_create(
   }
   start->routine = routine;
   start->argument = argument;
-  const int result = __real_pthread_create(thread, attributes, &StartWithSimFloatingPointEnvironment, start);
+  start->cpus = platform::posix::CpusForNewThread();
+  const int result = __real_pthread_create(thread, attributes, &StartAsOnWindows, start);
   if (result != 0) {
     ::operator delete(start);
   }
   return result;
 }
-#endif // SCFA_ARCH_X64
+#endif // SCFA_PLATFORM_LINUX
 
 #if SCFA_PLATFORM_MACOS || SCFA_PLATFORM_ANDROID // small default stacks (PosixCompat.h redirects here)
 #undef pthread_create

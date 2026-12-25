@@ -1,6 +1,6 @@
 # Performance audit harness
 
-The scripts behind [docs/PERFORMANCE_AUDIT.md](../../docs/PERFORMANCE_AUDIT.md): they run the game with the render profile on
+The scripts behind [docs/measurements/PERFORMANCE_AUDIT.md](../../docs/measurements/PERFORMANCE_AUDIT.md): they run the game with the render profile on
 (`SCFA_GPU_PROFILE`), switch features on and off from a test script, and turn the profile lines of the log into tables. Windows,
 PowerShell 7 and Python 3. Nothing here is part of the engine or its tests.
 
@@ -34,7 +34,7 @@ PowerShell 7 and Python 3. Nothing here is part of the engine or its tests.
 A step of a test lasts a few seconds; the first 1.2 s of it are dropped; its value is the median of the profile windows of the rest. A
 feature is compared with the `off` step before it in the same session (`feat_report.py`), three times, so `ft_tables.py` shows the
 median difference and the range. GPU ms is the `Frame` region (first to last GPU timestamp of the frame), CPU ms the render thread's
-`Frame` scope. Both are what the engine measures itself (`docs/SWITCHES.md`, `SCFA_GPU_PROFILE`).
+`Frame` scope. Both are what the engine measures itself (`docs/reference/SWITCHES.md`, `SCFA_GPU_PROFILE`).
 
 ## The second round (`second_round/`, `perf/fix2`)
 

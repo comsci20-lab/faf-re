@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation: the console variables and the shader
 // variable of the banks of water bodies, see WaterBanks.h and WaterBanksBind.h.
 #include "moho/terrain/water/WaterBanksBind.h"
@@ -20,7 +20,8 @@ namespace moho::water
 
   static TConVar<int> gTConVar_ren_WaterBanks(
     "ren_WaterBanks",
-    "The edge of a river or a lake where it meets the ground (docs/WATER_SIMULATION.md, \"Banks\"): 0 the water "
+    "The edge of a river or a lake where it meets the ground (docs/graphics/WATER_SIMULATION.md, \"Banks\"): 0 the "
+    "water "
     "map's block "
     "outline and shore polygons (a staircase), 1 the shoreline cut-out of a water body is the depth test alone, so the "
     "edge is "

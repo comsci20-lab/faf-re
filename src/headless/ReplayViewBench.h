@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <mutex>
@@ -118,6 +118,15 @@ namespace scfa::headless
     void EnableCommands();
     /** Plan WP5.14, `--command-dump <file>` (after `EnableCommands`, serial views): per beat and unit. */
     [[nodiscard]] bool EnableCommandDump(const std::string& path, std::int32_t army, bool lockstep);
+    /**
+     * Added in our engine implementation (issue #718), `--view-bytes <file>`: each lane's size and a hash of its bytes,
+     * per beat and view, so two machines' runs of one replay compare line for line. `WriteLaneDigests` writes the file.
+     */
+    void EnableLaneDigests(const std::string& path);
+    /** Issue #718: for 100 beats from `fromBeat`, every view's effects-lane ops and poses as text (serial views). */
+    void EnableLaneText(const std::string& path, int fromBeat);
+    /** After the last `FinishViews`. False: the file could not be written. */
+    [[nodiscard]] bool WriteLaneDigests();
     [[nodiscard]] std::string Summary() const;
     /** Lanes that did not encode, and what the check found (should stay 0). */
     [[nodiscard]] std::uint64_t Failures() const noexcept;
@@ -263,10 +272,23 @@ namespace scfa::headless
     std::unique_ptr<CReplayPoseDump> mPoseDump;     // `EnablePoseDump`
     std::mutex mPoseDumpTablesLock;
     std::vector<std::vector<std::uint8_t>> mPoseDumpTables; // plan WP8.5: session records for the dump's next view
-    moho::RRuleGameRules* mRules = nullptr;         // the sim's, from the first beat (the pose dump's client)
+    moho::RRuleGameRules* mRules = nullptr;                 // the sim's, from the first beat (the pose dump's client)
     // Plan WP8.4, with poses: each view's pose lane bytes, one entry per beat, by army (each written by its view's
     // own job only).
     std::vector<std::vector<std::uint32_t>> mPoseLaneBytes;
+    // Issue #718, `EnableLaneDigests`: by army, one entry per beat (each written by its view's own job only). The
+    // lanes in order: frame, armies, grids, Lua (the Sync table), team, poses, commands, effects, the Lua lane's log
+    // lines.
+    struct SLaneDigest
+    {
+      std::uint32_t beat = 0;
+      std::array<std::uint32_t, 9> bytes{};
+      std::array<std::uint64_t, 9> hash{};
+    };
+    std::string mLaneDigestPath;
+    std::FILE* mLaneText = nullptr; // left open: the sim may run on past the run's end
+    std::uint32_t mLaneTextFrom = 0;
+    std::vector<std::vector<SLaneDigest>> mLaneDigests;
     float mMapSizeX = 0.0f;
     float mMapSizeZ = 0.0f;
     std::unique_ptr<server::CEffectRoutes> mEffectRoutes;

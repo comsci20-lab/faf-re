@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (issue #620): the POSIX FileTimeToSystemTime and
 // FileTimeToLocalFileTime convert an instant before 1970 as Windows does. FILETIME counts 100 ns
 // ticks from 1601-01-01 UTC.

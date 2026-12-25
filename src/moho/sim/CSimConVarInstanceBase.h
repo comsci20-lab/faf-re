@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cerrno>
@@ -17,6 +17,7 @@
 #include "scfa/core/utils/Logging.h"
 #include "legacy/containers/String.h"
 #include "moho/sim/CSimConCommand.h"
+#include "platform/NanSign.h"
 
 namespace moho
 {
@@ -81,7 +82,7 @@ namespace moho
         if (endPtr == token.c_str() || (endPtr && *endPtr != '\0') || errno == ERANGE) {
           return false;
         }
-        outValue = parsed;
+        outValue = platform::NanFromPc(parsed);
         return true;
       } else if constexpr (std::is_same_v<T, std::uint8_t>) {
         int parsed = 0;

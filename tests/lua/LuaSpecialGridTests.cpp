@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation: FAF's grid of the build menu (/lua/ui/controls/specialgrid.lua) as scfa-lua.nx2
 // ships it (data/fa-lua, the patch ui-specialgrid-holes). A selection whose buttons don't all fit, after one whose
 // buttons did, leaves buttons behind the last one that fits. FAF's own grid destroyed the first of them, met the hole

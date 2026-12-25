@@ -848,7 +848,8 @@ function Build(launcher, page)
                     Theme.SetText(cell.number, tostring(cd))
                     local inMonth = self.mode ~= 'month' or cm == m
                     Theme.SetColor(cell.number, day == self.today and C.accent or (inMonth and C.text or C.subtle))
-                    cell:SetColors(day == self.day and C.hover or (inMonth and C.panel or C.page),
+                    local rest = inMonth and C.panel or C.page
+                    cell:SetColors(day == self.day and Theme.HoverOn(rest) or rest,
                         day == self.today and C.accent or (day == self.day and Theme.WithAlpha(C.accent, 0.5) or C.line))
                     local list = byDay[day]
                     local total = list and table.getn(list) or 0

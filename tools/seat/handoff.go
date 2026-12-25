@@ -11,7 +11,7 @@ import (
 	"faf-main/tools/journal"
 )
 
-// Handoff starts a game of our engine, which has no GPGNet (docs/LAUNCHER_HANDOFF.md): the seat serves the
+// Handoff starts a game of our engine, which has no GPGNet (docs/network/LAUNCHER_HANDOFF.md): the seat serves the
 // handoff on 127.0.0.1, starts the game with `/scfahandoff 127.0.0.1:<port> <nonce>` and the run's stand-in lobby in
 // its environment, and answers the game's hello with a token for this seat's player and what to do. The game signs
 // in to the lobby, hosts or joins the run's game, and runs it as one its in-game launcher started: native peer links
@@ -32,12 +32,12 @@ type Handoff struct {
 	Files string `json:"files,omitempty"`
 }
 
-// ErrHandoffRejoin refuses a rejoin of a handed-over game (docs/LAUNCHER_NATIVE_NETWORK.md, "When the game crashes
+// ErrHandoffRejoin refuses a rejoin of a handed-over game (docs/network/LAUNCHER_NATIVE_NETWORK.md, "When the game crashes
 // in a match"): the game holds its own lobby connection and dies with it, so nothing replays the server's JoinGame
 // and ConnectToPeer to a game that starts again.
 var ErrHandoffRejoin = errors.New("a game started by a handoff can't rejoin its match yet: it holds its own lobby " +
 	"connection and dies with it, so no launcher replays JoinGame and ConnectToPeer to it " +
-	"(docs/LAUNCHER_NATIVE_NETWORK.md, \"When the game crashes in a match\")")
+	"(docs/network/LAUNCHER_NATIVE_NETWORK.md, \"When the game crashes in a match\")")
 
 // IsHandoff reports whether this seat's game is started by a handoff.
 func (s *Seat) IsHandoff() bool { return s.cfg.Handoff != nil }

@@ -10,7 +10,7 @@ a single one). For each probe the script prints, within a disk of radius r pixel
     mean L    the average over the disk, which is steadier than a single pixel
 
 For a point light directly above flat ground the expected peak is  L = c / (1 + c)  with  c = colour x intensity x a x (0.35 + 0.65 a)  and
-a = 1 - (h / radius)^2 for a light at height h (the shader's falloff, docs/DYNAMIC_LIGHTS.md); the disk mean is about 0.8 of that.
+a = 1 - (h / radius)^2 for a light at height h (the shader's falloff, docs/graphics/DYNAMIC_LIGHTS.md); the disk mean is about 0.8 of that.
 """
 import sys
 

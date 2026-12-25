@@ -1,0 +1,64 @@
+name: Script lint
+
+# Looks for faults in scripts, Python and workflows, as `scfa check script-lint` does on a developer's
+# computer: cmake/launch/linters names the programs, their versions and the files they look at.
+# There is no `paths:` here. It would be a second list of the same, and it cannot see a script without an ending.
+# A push to master is looked at too: what gets there without a pull request would otherwise fail in the next one that
+# touches the file (https://github.com/Draiget/scfa-re/issues/1028).
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions: {}
+
+concurrency:
+  group: script-lint-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+cache-mode: none
+jobs:
+  # Asks which kinds of files the change has. With none, the other job does not start.
+  changes:
+    name: Changed kinds
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read # to check the pull request out
+    outputs:
+      kinds: ${{ steps.kinds.outputs.kinds }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      # The commands compare with upstream's master, which a push has moved already: here it is where the push began.
+      - if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: git update-ref refs/worktree/scfa-master "$BEFORE"
+      - id: kinds
+        run: |
+          kinds=$(sh ./scfa check --kinds)
+          echo "$kinds"
+          echo "kinds=$kinds" >> "$GITHUB_OUTPUT"
+
+  lint:
+    name: Linters and formatters
+    needs: changes
+    if: needs.changes.outputs.kinds != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read # to check the pull request out
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      # The commands compare with upstream's master, which a push has moved already: here it is where the push began.
+      - if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: git update-ref refs/worktree/scfa-master "$BEFORE"
+      - run: sh ./scfa check script-lint

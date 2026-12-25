@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation.
@@ -77,9 +77,14 @@ namespace moho
 
     /**
      * Blends the frame (`copy`, the head's colour, also bound as the target) over the view at (`x`, `y`), `width` by
-     * `height`, with the history, and writes the result into the bound target. Reads the bound depth.
+     * `height`, with the history, and writes the result into the bound target, unless `composite` is false and the
+     * caller calls `DrawResult`. Reads the bound depth.
      */
-    [[nodiscard]] bool Resolve(scfa::gal::RenderTarget& copy, int x, int y, int width, int height);
+    [[nodiscard]] bool
+    Resolve(scfa::gal::RenderTarget& copy, int x, int y, int width, int height, bool composite = true);
+
+    /** Draws what the last `Resolve` made for this view into the bound target: colour and glow. */
+    void DrawResult(int x, int y, int width, int height);
 
   private:
     /** Both history buffers hold `width` x `height`; false when they can't. */
@@ -88,8 +93,10 @@ namespace moho
     scfa::gal::Device* mDevice = nullptr;
     bool mSupported = false;
     std::shared_ptr<scfa::gal::GpuProgram> mCompute;
+    std::shared_ptr<scfa::gal::GpuProgram> mTilesCompute; // ren_TaaTiles: the same for a world drawn at full size
     std::shared_ptr<scfa::gal::GpuProgram> mComposite;
-    std::shared_ptr<scfa::gal::GpuProgram> mCompositeAlpha; // writes alpha too (ren_RenderScale under 1)
+    // The history holds 16 bits a channel (ren_TaaPack).
+    bool mPacked = false;
     std::shared_ptr<scfa::gal::GpuBuffer> mHistory[2];
     std::shared_ptr<scfa::gal::GpuBuffer> mHistoryDistance[2]; // each pixel's distance along the view (ren_TaaReject)
     std::uint32_t mHistoryCapacity = 0U;
@@ -113,7 +120,7 @@ namespace moho
     GeomCamera3 mJittered;
     scfa::gal::Matrix mViewProjection{};        // this frame's unmoved view-projection
     scfa::gal::Matrix mInverseViewProjection{}; // and its inverse, without the camera's position (EyeRelative.h)
-    float mEye[3]{};                           // the camera's position for it
-    scfa::gal::Matrix mPrevViewProjection{};   // the last resolved frame's
+    float mEye[3]{};                            // the camera's position for it
+    scfa::gal::Matrix mPrevViewProjection{};    // the last resolved frame's
   };
 } // namespace moho

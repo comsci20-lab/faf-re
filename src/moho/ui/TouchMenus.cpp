@@ -1,10 +1,10 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (issue #480): what FAF's UI and the touch layer tell each other about the fingers
-// in the menus (TouchMenus.h, docs/TOUCH_CONTROLS.md "Fingers as a mouse"). FAF's Lua says whose a game's fingers are
-// and the HUD's factor, and the layer hears of it in a task of its own (SetListener) and reads what is new. A finger
-// that scrolls asks what list is under it, and the list takes its drag on the main thread, where FAF's lists live, in
-// the order of the rest of the input.
+// in the menus (TouchMenus.h, docs/playing/TOUCH_CONTROLS.md "Fingers as a mouse"). FAF's Lua says whose a game's
+// fingers are and the HUD's factor, and the layer hears of it in a task of its own (SetListener) and reads what is new.
+// A finger that scrolls asks what list is under it, and the list takes its drag on the main thread, where FAF's lists
+// live, in the order of the rest of the input.
 
 #include "moho/ui/TouchMenus.h"
 

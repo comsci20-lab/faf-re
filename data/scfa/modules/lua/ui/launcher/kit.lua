@@ -129,7 +129,7 @@ function RatingCard(parent, onHistory, compact)
             return false
         end
         if event.Type == 'MouseEnter' then
-            card:SetColors(C.hover, C.lineStrong)
+            card:SetColors(Theme.HoverOn(C.field), C.lineStrong)
             Theme.SetColor(card.link, C.text)
         elseif event.Type == 'MouseExit' then
             card:SetColors(C.field, C.line)

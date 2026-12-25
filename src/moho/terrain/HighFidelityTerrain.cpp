@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/terrain/HighFidelityTerrain.h"
+#include "moho/render/GeometryDebug.h"
 #include "moho/render/GrassCover.h"
 #include "moho/render/WRenViewport.h"
 #include "moho/terrain/SplatChunkRenderer.h"
@@ -591,9 +592,7 @@ namespace moho
     }
 
     shaderVars.noiseTexture.GetTexture(sHighFidelityNoiseFillTexture);
-    shaderVars.decalMaskTexture.GetTexture(
-      std::static_pointer_cast<CD3DDynamicTextureSheet>(std::static_pointer_cast<ID3DTextureSheet>(mDecalMask))
-    );
+    shaderVars.decalMaskTexture.GetTexture(mDecalMask);
     shaderVars.biCubicLookup.GetTexture(sHighFidelityCubicBlendLookupTexture);
   }
 
@@ -638,7 +637,8 @@ namespace moho
     // (TerrainHeightsMoved), not every frame.
     bool dirty = terrainRes->IsInEditMode() && TerrainHeightsMoved(this);
     if (!dirty) {
-      dirty = mCamera->tranform.Compare(mTerrainTransform) || mTesselator->ShadowGroundChanged();
+      dirty = mCamera->tranform.Compare(mTerrainTransform) || mTesselator->ShadowGroundChanged() ||
+        mTesselator->DetailChanged();
     }
 
     if (!minimapPass || ren_ForceUpdateMinimapTerrain || dirty) {
@@ -937,7 +937,7 @@ namespace moho
       // and the int seed is the game tick, which is the only type-consistent
       // reading of the two values the caller threads through.
       const std::shared_ptr<ID3DTextureSheet> texture = decal.GetTexture(0, deltaSeconds, gameTick);
-      shaderVars.decalNormalTexture.GetTexture(std::static_pointer_cast<CD3DDynamicTextureSheet>(texture));
+      shaderVars.decalNormalTexture.GetTexture(texture);
 
       SubmitTerrainDecalDraw(mTerrainVertexSheet, mTerrainIndexSheet, command);
     };
@@ -1088,8 +1088,8 @@ namespace moho
 
       const std::shared_ptr<ID3DTextureSheet> albedoSheet = decal.GetTexture(0, deltaSeconds, gameTick);
       const std::shared_ptr<ID3DTextureSheet> specSheet = decal.GetTexture(1, deltaSeconds, gameTick);
-      shaderVars.decalAlbedoTexture.GetTexture(std::static_pointer_cast<CD3DDynamicTextureSheet>(albedoSheet));
-      shaderVars.decalSpecTexture.GetTexture(std::static_pointer_cast<CD3DDynamicTextureSheet>(specSheet));
+      shaderVars.decalAlbedoTexture.GetTexture(albedoSheet);
+      shaderVars.decalSpecTexture.GetTexture(specSheet);
 
       if (shaderVars.decalAlpha.Exists()) {
         shaderVars.decalAlpha.SetFloat(command.alpha);
@@ -1115,9 +1115,7 @@ namespace moho
     // uses pass-major chunks, so every existing sheet/index stays in bounds.
     if (splatVertexCount > 10000U) {
       D3D_GetDevice()->SelectTechnique("TSplats");
-      GetTerrainShaderVars().decalAlbedoTexture.GetTexture(
-        std::static_pointer_cast<CD3DDynamicTextureSheet>(sHighFidelityTextureBatcher->GetCompositeTexture())
-      );
+      GetTerrainShaderVars().decalAlbedoTexture.GetTexture(sHighFidelityTextureBatcher->GetCompositeTexture());
       DrawSplatChunksPassMajor(
         D3D_GetDevice(), mDynamicVertexSheet, mDynamicIndexSheet, mSplatVertices.data(), splatVertexCount, 2500
       );
@@ -1132,9 +1130,7 @@ namespace moho
     D3D_GetDevice()->SelectTechnique("TSplats");
 
     auto& shaderVars = GetTerrainShaderVars();
-    shaderVars.decalAlbedoTexture.GetTexture(
-      std::static_pointer_cast<CD3DDynamicTextureSheet>(sHighFidelityTextureBatcher->GetCompositeTexture())
-    );
+    shaderVars.decalAlbedoTexture.GetTexture(sHighFidelityTextureBatcher->GetCompositeTexture());
 
     std::int32_t primitiveType = kTriangleListPrimitiveToken;
 
@@ -1180,9 +1176,7 @@ namespace moho
         shaderVars.decalMatrix.SetMatrix4x4(&decal.mTexMatrix);
       }
 
-      shaderVars.decalAlbedoTexture.GetTexture(
-        std::static_pointer_cast<CD3DDynamicTextureSheet>(decal.GetTexture(0, deltaSeconds, gameTick))
-      );
+      shaderVars.decalAlbedoTexture.GetTexture(decal.GetTexture(0, deltaSeconds, gameTick));
 
       if (shaderVars.decalAlpha.Exists()) {
         shaderVars.decalAlpha.SetFloat(command.alpha);
@@ -1330,9 +1324,7 @@ namespace moho
         shaderVars.decalMatrix.SetMatrix4x4(&decal.mTexMatrix);
       }
 
-      shaderVars.decalAlbedoTexture.GetTexture(
-        std::static_pointer_cast<CD3DDynamicTextureSheet>(decal.GetTexture(0, deltaSeconds, gameTick))
-      );
+      shaderVars.decalAlbedoTexture.GetTexture(decal.GetTexture(0, deltaSeconds, gameTick));
 
       if (shaderVars.decalAlpha.Exists()) {
         shaderVars.decalAlpha.SetFloat(command.alpha);
@@ -1453,6 +1445,8 @@ namespace moho
    */
   void HighFidelityTerrain::DrawTriangles()
   {
+    SCFA_PROFILE_COUNT("terrain.triangles", static_cast<std::int64_t>(mSkirtStartIndex) / 3);
+    geomdebug::NoteGroundDraw(static_cast<std::uint32_t>(mSkirtStartIndex) / 3U);
     DrawTerrainIndexedRange(
       mTerrainVertexSheet,
       mTerrainIndexSheet,

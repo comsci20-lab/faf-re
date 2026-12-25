@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/entity/REntityBlueprintTypeInfo.h"
 
 #include <cstddef>
@@ -197,7 +197,7 @@ namespace
 
     auto* const storage = static_cast<StringVector*>(objectPtr);
     unsigned int count = 0u;
-    archive->ReadUInt(&count);
+    archive->ReadCount(&count);
 
     StringVector loaded{};
     (void)EnsureStringVectorCapacity(loaded, static_cast<std::size_t>(count));

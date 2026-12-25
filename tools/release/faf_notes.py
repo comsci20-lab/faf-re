@@ -85,7 +85,7 @@ def faf_notes(commits):
         elsewhere = bool(paths) and all(path.startswith(NOT_ON_FAF_PATHS) for path in paths)
         for line in lines:
             m = changelog.PLAYER_NOTE_RE.match(line)
-            note = m.group(1).strip() if m else ""
+            note = changelog.strip_type(m.group(1).strip()) if m else ""
             if note and note.lower().rstrip(".") not in changelog.NO_NOTE and note not in seen:
                 seen.add(note)
                 if not elsewhere and on_faf(lines[0], note):

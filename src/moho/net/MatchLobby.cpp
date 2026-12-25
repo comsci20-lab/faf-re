@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/lua/ScrLuaUserData.h"
 #include "moho/lua/CScrLuaInitForm.h"
 #include "MatchLobby.h"
@@ -31,7 +31,9 @@
 #include "INetDatagramSocket.h"
 #include "INetNATTraversalProviderWeakPtrReflection.h"
 #include "legacy/containers/Set.h"
+#include "MatchLobbyCarry.h"
 #include "MatchLobbyPeerFeatures.h"
+#include "moho/app/SimulateStart.h"
 #include "moho/sim/FafGameVersion.h"
 #include "NetConVars.h"
 #include "lua/LuaTableIterator.h"
@@ -336,6 +338,7 @@ CMatchLobby::CMatchLobby(
   , mHasNAT(hasNAT)
   , localUid(localUidArg)
   , mPeerFeatures(std::make_unique<CMatchLobbyPeerFeatures>(*this))
+  , mCarry(std::make_unique<CMatchLobbyCarry>(*this))
 {
   if (localUidArg != -1) {
     scfa::Logf("LOBBY: starting up with local uid %d [%s]", localUidArg, playerName);
@@ -642,6 +645,7 @@ void CMatchLobby::OnJoin(
   }
   connection->Write(accept);
   mPeerFeatures->PeerEstablished(*player);
+  mCarry->PeerEstablished(*player);
 
   LuaPlus::LuaState* l = mLuaObj.GetActiveState();
   const fa::string locMsg = Loc(l, "<LOC Engine0004>Connection to %s established.");
@@ -739,6 +743,7 @@ void CMatchLobby::OnWelcome(
   }
 
   mPeerFeatures->PeerEstablished(*peer);
+  mCarry->PeerEstablished(*peer);
 
   LuaPlus::LuaState* l = mLuaObj.GetActiveState();
   const fa::string locMsg = Loc(l, "<LOC Engine0004>Connection to %s established.");
@@ -914,6 +919,9 @@ void CMatchLobby::OnPeerFeatures(
     return;
   }
 
+  if (mCarry->Receive(*peer, *message)) {
+    return;
+  }
   if (mPeerFeatures->Receive(*peer, localUid, *message)) {
     mPeerFeatures->PaintPeer(mLuaObj.GetActiveState()->m_state, peer->uid);
   }
@@ -2779,6 +2787,8 @@ void CMatchLobby::PullTask()
   // Added in our engine implementation (flow-field pathing): players who never
   // announced.
   CheckSilentFlowFieldPeers();
+  // Added in our engine implementation (issue #722): the host's choice of who simulates follows its players.
+  mCarry->Frame();
 }
 
 /**
@@ -2873,6 +2883,19 @@ void CMatchLobby::BroadcastScriptData(
     throw std::runtime_error("CLobby::BroadcastScriptData(): could not encode the message.");
   }
   BroadcastMessage(msg);
+#if SCFA_SERVER_MODE
+  // Added in our engine implementation, server mode: the map the host's lobby changes to (lobby.lua's SetGameOptions
+  // tells the players here) goes to the server too, which says at once when it can't play it, not at the launch.
+  if (scfa::remote::ServerSessionUid() != 0 && peerConnection == nullptr) {
+    const LuaPlus::LuaObject type = dat["Type"];
+    const LuaPlus::LuaObject options = dat["Options"];
+    if (type.IsString() && std::strcmp(type.GetString(), "GameOptions") == 0 && options.IsTable()) {
+      if (const LuaPlus::LuaObject scenario = options["ScenarioFile"]; scenario.IsString()) {
+        (void)scfa::remote::SendServerMapPick(scenario.GetString());
+      }
+    }
+  }
+#endif
 }
 
 /**
@@ -3047,6 +3070,59 @@ void CMatchLobby::LaunchGame(
     return;
   }
 #endif
+  // Added in our engine implementation (issue #722): a game with carried players. Only the PCs the host's game chose
+  // simulate, each in a program beside its game, and every game plays through a simulating PC's program. A simulating
+  // PC keeps its links to the other simulating PCs, for their programs' link offers; in a game that travels over the
+  // lobby's links (issue #720) every PC keeps the links its part of the game uses.
+  {
+    SSimulateLaunch part;
+    std::string why;
+    const ECarryLaunch carried = mCarry->TakeLaunch(dat, part, why);
+    if (carried == ECarryLaunch::Plain && !why.empty()) {
+      scfa::Logf("LOBBY: %s", why.c_str());
+      Msg(why.c_str());
+    }
+    if (carried == ECarryLaunch::Carried) {
+      if (part.simulating || part.tunnel) {
+        connector->SelectEvent(nullptr);
+        for (SPeer* const peer : peers.owners()) {
+          INetConnection* const link = peer->peerConnection;
+          if (link == nullptr) {
+            continue;
+          }
+          // A link that is connecting again has no player messages yet: a carried player's game that launched first
+          // has closed its links by now, and this lobby began a new one for it.
+          link->DropReceiver(MSGTYPE_MatchLobbyBase, MSGTYPE_MatchLobbyEnd, this);
+          link->DropReceiver(MSGTYPE_MatchLobbyMsgStart, MSGTYPE_MatchLobbyMsgEnd, this);
+          const bool kept = std::ranges::any_of(part.links, [link](const auto& one) {
+            return one.second == link;
+          });
+          if (!kept) {
+            link->ScheduleDestroy();
+          }
+          peer->peerConnection = nullptr;
+        }
+        while (!peers.empty()) {
+          delete static_cast<SPeer*>(peers.mNext);
+        }
+        part.connector = connector;
+        connector = nullptr;
+      }
+      if (!SIMULATE_StartFromLobby(std::move(part), why)) {
+        why = "The game with carried players can't start here: " + why;
+      } else {
+        scfa::Logf("LOBBY: launched a game with carried players.");
+        RunScript("GameLaunched");
+        return;
+      }
+    }
+    if (carried != ECarryLaunch::Plain) {
+      scfa::Logf("LOBBY: launch failed: %s", why.c_str());
+      const char* reason = why.c_str();
+      CallbackStr("LaunchFailed", &reason);
+      return;
+    }
+  }
   // Added in our engine implementation (plan WP2.7): the launch info, army order, client
   // indices and command sources are built by `BuildLaunchInfo`, which a game server shares;
   // the participants are this lobby's peers, given their indices by `AssignClientIndex` /

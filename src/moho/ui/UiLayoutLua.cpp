@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (ui_NativeLayout, F3): the Lua side of moho/ui/UiLayoutSolver.h, called by
 // /scfa/modules/lua/ui/core/ui.lua when one of a build's inputs changed.
 

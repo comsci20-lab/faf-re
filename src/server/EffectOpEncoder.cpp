@@ -1,7 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "server/EffectOpEncoder.h"
 #include "remote/wire/EffectLane.h"
+#include "remote/wire/WireFloat.h"
 
 #include <utility>
 #include <algorithm>
@@ -176,8 +177,7 @@ namespace scfa::server
     }
     for (std::uint32_t i = 0; i < count; ++i) {
       const float value = i < pending.floatCount ? mFloats[pending.floatOffset + i] : 0.0f;
-      std::uint32_t bits = 0;
-      std::memcpy(&bits, &value, sizeof(bits));
+      const std::uint32_t bits = scfa::remote::wire::FloatToWire(value);
       for (int shift = 0; shift < 32; shift += 8) {
         out.push_back(static_cast<std::uint8_t>(bits >> shift));
       }

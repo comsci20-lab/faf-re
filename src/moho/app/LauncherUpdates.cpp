@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation: updates of this engine from its GitHub releases, and the game files of other FAF
 // game versions for replays. Engine side of the launcher's update notice
 // (data/scfa/modules/lua/ui/launcher/updates.lua) and of its Replays page (replays.lua).
@@ -223,8 +223,11 @@ namespace
     }
   };
 
+  // Stopped before the end by `UPDATES_Shutdown`.
   Task gUpdate;
+  // Stopped before the end by `UPDATES_Shutdown`.
   Task gFiles;
+  // Stopped before the end by `UPDATES_Shutdown`.
   Task gLatest; ///< FAF's latest game files staged for the next start (FafGameFiles_Update)
 
   /** Starts `work` on its own thread unless `task` is busy; its answer is the task's result, or why it failed. */
@@ -658,9 +661,12 @@ namespace
         const std::string name = Lower(current[i]);
         if (name == "/replay" || name == "/replayid") {
           ++i;
-        } else if (name != "/scfa_resume") {
+        } else if (name != "/scfa_resume" && name != moho::kBesideFafClientArg) {
           args.push_back(JsonString(current[i]));
         }
+      }
+      if (moho::CFG_FafClientMayBeSignedIn()) {
+        args.push_back(JsonString(moho::kBesideFafClientArg));
       }
       const std::string relaunch = ToJson(JsonObject({
         {"program", JsonString(*program)},

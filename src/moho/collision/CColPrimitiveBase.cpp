@@ -1,11 +1,13 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/math/AxisAlignedBounds.h"
 #include "moho/collision/CColPrimitiveBase.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 
 #include "scfa/core/utils/Global.h"
@@ -16,6 +18,7 @@
 #include "moho/render/camera/VTransform.h"
 #include "moho/math/GeomQueries.h"
 #include "moho/math/Segment3.h"
+#include "platform/NanSign.h"
 
 namespace
 {
@@ -37,29 +40,72 @@ namespace
     return {box.Axis[axisIndex][0], box.Axis[axisIndex][1], box.Axis[axisIndex][2]};
   }
 
-  /**
-   * Projects one oriented box onto a direction and returns the interval it covers - the centre's projection, give or
-   * take the box's radius along that direction.
-   */
-  void ProjectBoxOntoAxis(
-    const moho::math::Box3f& box,
-    const moho::math::Vector3f& axis,
-    float* outMin,
-    float* outMax
+  /// The axes projected at once, and what a comparison of their projections gives.
+  using fa::AxisLanes;
+  constexpr int kAxesAtOnce = static_cast<int>(sizeof(AxisLanes) / sizeof(float));
+
+  /// One component of the next kAxesAtOnce axes. A template, so that only the width in use is compiled.
+  template <class Lanes>
+  [[nodiscard]] Lanes GatherLanes(
+    const moho::math::Vector3f* const axes,
+    float moho::math::Vector3f::* const component
   ) noexcept
   {
-    const moho::math::Vector3f center = BuildBoxCenter(box);
+    if constexpr (sizeof(Lanes) == sizeof(float)) {
+      return axes[0].*component;
+    } else {
+      return {axes[0].*component, axes[1].*component, axes[2].*component, axes[3].*component};
+    }
+  }
 
-    // The centre's projection is SSE, (y, z) then x.
-    const float centerProjection = (axis.y * center.y + axis.z * center.z) + axis.x * center.x;
+  [[nodiscard]] bool AnyLane(
+    const auto separated
+  ) noexcept
+  {
+    if constexpr (kAxesAtOnce == 1) {
+      return separated;
+    } else {
+      return __builtin_reduce_or(separated) != 0;
+    }
+  }
 
-    // The radius is one x87 chain stored once. The SAT hands this
-    // near-degenerate cross axes (two boxes a fraction of a degree apart) whose
-    // products are float denormals.
-    const float radius = fa::BoxRadiusOnAxisX87(&box.Center.x, &axis.x);
+  /**
+   * Projects both boxes onto the next kAxesAtOnce axes and stores how far their intervals overlap on each. False when
+   * one of the axes separates the boxes. Which one doesn't matter, so the axes after it may be projected as well.
+   */
+  [[nodiscard]] bool OverlapOnAxes(
+    const moho::math::Box3f& lhs,
+    const moho::math::Box3f& rhs,
+    const moho::math::Vector3f* const axes,
+    float* const overlaps
+  ) noexcept
+  {
+    const AxisLanes x = GatherLanes<AxisLanes>(axes, &moho::math::Vector3f::x);
+    const AxisLanes y = GatherLanes<AxisLanes>(axes, &moho::math::Vector3f::y);
+    const AxisLanes z = GatherLanes<AxisLanes>(axes, &moho::math::Vector3f::z);
 
-    *outMin = centerProjection - radius;
-    *outMax = centerProjection + radius;
+    // The centres' projections are SSE, (y, z) then x. A radius is one x87 chain
+    // stored once: the axes include near-degenerate cross products (two boxes a
+    // fraction of a degree apart) whose own products are float denormals.
+    const AxisLanes lhsCenter = (y * lhs.Center.y + z * lhs.Center.z) + x * lhs.Center.x;
+    const AxisLanes rhsCenter = (y * rhs.Center.y + z * rhs.Center.z) + x * rhs.Center.x;
+    const AxisLanes lhsRadius = fa::BoxRadiiOnAxesX87(&lhs.Center.x, x, y, z);
+    const AxisLanes rhsRadius = fa::BoxRadiiOnAxesX87(&rhs.Center.x, x, y, z);
+    const AxisLanes lhsMin = lhsCenter - lhsRadius;
+    const AxisLanes lhsMax = lhsCenter + lhsRadius;
+    const AxisLanes rhsMin = rhsCenter - rhsRadius;
+    const AxisLanes rhsMax = rhsCenter + rhsRadius;
+    if (AnyLane((lhsMin > rhsMax) | (rhsMin > lhsMax))) {
+      return false;
+    }
+    // `comiss` selects, not fmin/fmax - an unordered compare keeps the rhs
+    // bound (fmin/fmax would drop a NaN one), and equal bounds give the rhs
+    // one (+0 against -0).
+    const AxisLanes overlapMax = rhsMax > lhsMax ? lhsMax : rhsMax;
+    const AxisLanes overlapMin = lhsMin > rhsMin ? lhsMin : rhsMin;
+    const AxisLanes overlap = overlapMax - overlapMin;
+    std::memcpy(overlaps, &overlap, sizeof(overlap));
+    return true;
   }
 
   /**
@@ -108,38 +154,33 @@ namespace
     const moho::math::Vector3f lhsAxes[3] = {BoxAxis(lhs, 0), BoxAxis(lhs, 2), BoxAxis(lhs, 1)};
     const moho::math::Vector3f rhsAxes[3] = {BoxAxis(rhs, 0), BoxAxis(rhs, 2), BoxAxis(rhs, 1)};
 
-    std::array<moho::math::Vector3f, 15> candidateAxes{};
-    std::array<float, 15> overlapAlongAxis{};
-    int axisCount = 0;
+    // Six face axes, then the nine cross products, and copies of the last one up to a whole step.
+    constexpr int kFaceAxes = 6;
+    constexpr int axisCount = 15;
+    constexpr int kPaddedAxes = (axisCount + kAxesAtOnce - 1) / kAxesAtOnce * kAxesAtOnce;
+    std::array<moho::math::Vector3f, kPaddedAxes> candidateAxes;
+    std::array<float, kPaddedAxes> overlapAlongAxis;
     for (int axisIndex = 0; axisIndex < 3; ++axisIndex) {
-      candidateAxes[axisCount++] = lhsAxes[axisIndex];
-    }
-    for (int axisIndex = 0; axisIndex < 3; ++axisIndex) {
-      candidateAxes[axisCount++] = rhsAxes[axisIndex];
-    }
-    for (int lhsAxisIndex = 0; lhsAxisIndex < 3; ++lhsAxisIndex) {
-      for (int rhsAxisIndex = 0; rhsAxisIndex < 3; ++rhsAxisIndex) {
-        candidateAxes[axisCount++] = moho::math::Vector3f::Cross(lhsAxes[lhsAxisIndex], rhsAxes[rhsAxisIndex]);
-      }
+      candidateAxes[axisIndex] = lhsAxes[axisIndex];
+      candidateAxes[3 + axisIndex] = rhsAxes[axisIndex];
     }
 
-    for (int axisIndex = 0; axisIndex < axisCount; ++axisIndex) {
-      float lhsMin = 0.0f;
-      float lhsMax = 0.0f;
-      float rhsMin = 0.0f;
-      float rhsMax = 0.0f;
-      ProjectBoxOntoAxis(lhs, candidateAxes[axisIndex], &lhsMin, &lhsMax);
-      ProjectBoxOntoAxis(rhs, candidateAxes[axisIndex], &rhsMin, &rhsMax);
-
-      if (lhsMin > rhsMax || rhsMin > lhsMax) {
+    // The face axes separate most pairs that are apart, so the steps that hold nothing
+    // else come before the cross products are formed.
+    int axisStep = 0;
+    for (; axisStep + kAxesAtOnce <= kFaceAxes; axisStep += kAxesAtOnce) {
+      if (!OverlapOnAxes(lhs, rhs, &candidateAxes[axisStep], &overlapAlongAxis[axisStep])) {
         return false;
       }
-      // `comiss` selects, not fmin/fmax - an unordered compare keeps the rhs
-      // bound (fmin/fmax would drop a NaN one), and equal bounds give the rhs
-      // one (+0 against -0).
-      const float overlapMax = rhsMax > lhsMax ? lhsMax : rhsMax;
-      const float overlapMin = lhsMin > rhsMin ? lhsMin : rhsMin;
-      overlapAlongAxis[axisIndex] = overlapMax - overlapMin;
+    }
+    for (int axisIndex = kFaceAxes; axisIndex < kPaddedAxes; ++axisIndex) {
+      const int cross = std::min(axisIndex, axisCount - 1) - kFaceAxes;
+      candidateAxes[axisIndex] = moho::math::Vector3f::Cross(lhsAxes[cross / 3], rhsAxes[cross % 3]);
+    }
+    for (; axisStep < kPaddedAxes; axisStep += kAxesAtOnce) {
+      if (!OverlapOnAxes(lhs, rhs, &candidateAxes[axisStep], &overlapAlongAxis[axisStep])) {
+        return false;
+      }
     }
 
     constexpr float kMaximumContactDepth = 1.0e9f;
@@ -207,7 +248,7 @@ namespace
     const moho::math::Vector3f crossNormalAndRhs = moho::math::Vector3f::Cross(bestAxis, lineAxisRhs);
     const float denominator =
       (lineAxisLhs.z * crossNormalAndRhs.z + lineAxisLhs.y * crossNormalAndRhs.y) + lineAxisLhs.x * crossNormalAndRhs.x;
-    if (std::fabs(denominator) < kAxisLengthSqEpsilon) {
+    if (platform::Abs(denominator) < kAxisLengthSqEpsilon) {
       return false;
     }
 

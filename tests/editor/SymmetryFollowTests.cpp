@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Follow symmetry (src/editor/tools/EdSymmetryFollow.cpp): an object's mirrored copies found by the images of its
 // place, and an edit carried to them through the same images.
 

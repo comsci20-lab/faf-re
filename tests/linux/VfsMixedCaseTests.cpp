@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Issue #530: DiskFindFiles('/mods/RNGAI/', '*.*') on Linux, as a mod checks its own files. The mod's
 // folder is spelled in mixed case on a case-sensitive file system and mounted the way FAF's init file
 // mounts mods (the folder name lowered: "<vault>/mods/rngai" as "/mods/rngai"). The listing has every

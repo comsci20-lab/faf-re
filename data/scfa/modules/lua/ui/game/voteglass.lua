@@ -37,7 +37,7 @@ function Close(kind)
         return
     end
     shown[kind] = nil
-    entry.panel:Destroy()
+    import('/scfa/modules/lua/ui/launcher/anim.lua').Leave(entry.panel)
     if kind == 'recall' and shown.save then
         shown.save.Place()
     end
@@ -93,6 +93,9 @@ function Show(kind, spec)
         panel.Height:Set(math.floor(H * px))
     end
     entry.Place()
+    if not old then
+        import('/scfa/modules/lua/ui/launcher/anim.lua').PanelIn(panel)
+    end
     if kind == 'recall' and shown.save then
         shown.save.Place()
     end

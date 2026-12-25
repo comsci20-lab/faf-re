@@ -3,9 +3,9 @@ name: Nightly release
 # Publishes master's head as the latest release unless more than 5 % of that night's Replay parity desynced anew: the x64 and
 # x86 engine, the commits since the previous nightly, and the parity run it passed. Started by hand
 # it only builds and writes the notes, unless `publish` is ticked; with `release` ticked it makes a release
-# (YYYY.MM.NNN, its changelog on top of the notes) instead of a nightly. tools/release/README.md.
+# (YYYY.MM.NNN, its read-through changelog on top of the notes) instead of a nightly. tools/release/README.md.
 on:
-  workflow_run:
+  workflow_run: # zizmor: ignore[dangerous-triggers] # only after a run on master: no code of a pull request
     workflows: ["Replay parity"]
     types: [completed]
     branches: [master]
@@ -20,11 +20,11 @@ on:
         type: boolean
         default: false
       release:
-        description: A release (YYYY.MM.NNN, with tools/release/changelog/<tag>.md on top of its notes) instead of a nightly (YYYY.MM.NNN-nightly)
+        description: A release (YYYY.MM.NNN, with docs/changelog/data/<tag>.json on top of its notes) instead of a nightly (YYYY.MM.NNN-nightly)
         type: boolean
         default: false
       auto_changelog:
-        description: With release, use a changelog drafted from the commits' Player-Note lines when tools/release/changelog/<tag>.md isn't committed (tools/release/changelog_draft.py)
+        description: With release, use a changelog made from the commits' Player-Note lines when docs/changelog/data/<tag>.json isn't committed (tools/docs/changelog.py)
         type: boolean
         default: false
       faf_develop:
@@ -45,11 +45,7 @@ concurrency:
   group: nightly-release
   cancel-in-progress: false
 
-env:
-  # The clang-cl maintainers build with, as in Replay check; windows-2022 for the same reason.
-  LLVM_VERSION: "22.1.7"
-  PYTHON_VERSION: "3.14"
-
+cache-mode: read
 jobs:
   plan:
     # Only a scheduled parity run that finished: a run by hand may have played any commit or set.
@@ -62,15 +58,23 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-      actions: read  # the parity run's report
+      actions: read # the parity run's report
     outputs:
+      # The tools of the commit to build. One from before cmake/settings/tools.cmake gets this workflow's.
+      windows-llvm: ${{ steps.tools.outputs.windows-llvm }}
+      linux-image: ${{ steps.tools.outputs.linux-image }}
       sha: ${{ steps.plan.outputs.sha }}
       tag: ${{ steps.plan.outputs.tag }}
       previous: ${{ steps.plan.outputs.previous }}
       skip: ${{ steps.plan.outputs.skip }}
+      windows: ${{ steps.packages.outputs.windows }}
+      linux: ${{ steps.packages.outputs.linux }}
+      android: ${{ steps.packages.outputs.android }}
+      macos: ${{ steps.packages.outputs.macos }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
           fetch-tags: true
       - id: plan
@@ -82,7 +86,7 @@ jobs:
           AUTO_CHANGELOG: ${{ inputs.auto_changelog && 'true' || 'false' }}
           FAF_DEVELOP: ${{ inputs.faf_develop && 'true' || 'false' }}
         run: |
-          sha=$(gh api "repos/${{ github.repository }}/commits/$REF" --jq .sha)
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$REF" --jq .sha)
           # YYYY.MM.NNN-nightly, or YYYY.MM.NNN for a release: the month's next number, counting its
           # releases and nightlies alike. Three digits, so it can't be read as a day. The sed pattern
           # leaves out the old YYYY.DD.MM.NNN tags, which have one more part.
@@ -93,9 +97,9 @@ jobs:
           if [ "$RELEASE" = true ]; then suffix=; kind=release; fi
           tag=$(printf '%s.%03d%s' "$month" "$((10#${last:-0} + 1))" "$suffix")
           # A release needs its changelog in the commit it builds (tools/release/README.md).
-          # With auto_changelog the notes use a draft from the commits' Player-Note lines instead.
-          if [ "$RELEASE" = true ] && [ "$AUTO_CHANGELOG" != true ] && ! git cat-file -e "$sha:tools/release/changelog/$tag.md" 2>/dev/null; then
-            echo "No tools/release/changelog/$tag.md at $sha: commit it before making release $tag, or tick auto_changelog." | tee -a "$GITHUB_STEP_SUMMARY"
+          # With auto_changelog the notes use the entries made from the commits' Player-Note lines instead.
+          if [ "$RELEASE" = true ] && [ "$AUTO_CHANGELOG" != true ] && ! git cat-file -e "$sha:docs/changelog/data/$tag.json" 2>/dev/null; then
+            echo "No docs/changelog/data/$tag.json at $sha: commit it before making release $tag (python tools/docs/changelog.py draft), or tick auto_changelog." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
           # A release for FAF Develop also needs its notes for FAF: a short summary under FAF's changelog categories
@@ -120,7 +124,7 @@ jobs:
           # (tools/release/parity_gate.py; crashes and other failures don't count). No report at
           # all fails this step.
           if [ -n "$PARITY_RUN" ]; then
-            gh run download "$PARITY_RUN" -R "${{ github.repository }}" -n report -D parity-report
+            gh run download "$PARITY_RUN" -R "$GITHUB_REPOSITORY" -n report -D parity-report
             gate=0
             line=$(python3 tools/release/parity_gate.py parity-report/report.json) || gate=$?
             echo "Parity run $PARITY_RUN: $line" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -137,6 +141,24 @@ jobs:
             echo "skip=$skip"
           } >> "$GITHUB_OUTPUT"
           echo "$tag on $sha, changes since $previous, skip: $skip" | tee -a "$GITHUB_STEP_SUMMARY"
+      - id: tools
+        uses: $/.github/actions/tools
+        with:
+          commit: ${{ steps.plan.outputs.sha }}
+      # The packages of that commit, one job for each. cmake/settings/processors.cmake decides for which processors.
+      - id: packages
+        env:
+          SHA: ${{ steps.plan.outputs.sha }}
+        run: |
+          git checkout --quiet "$SHA"
+          packages=$(sh ./scfa package --list)
+          # An older commit does not name the words.
+          packages=$(jq -c 'map(.words //= "game --target \(.package) --processor \(.processor)")' <<< "$packages")
+          jq -e 'length > 0 and all(.package and .processor)' <<< "$packages" > /dev/null || { echo "::error::this commit does not say how its packages are made: scfa package --list"; exit 1; }
+          for system in windows linux android macos; do
+            jobs=$(jq --arg system "$system-" -ce 'map(select(.package | startswith($system))) | select(length > 0)' <<< "$packages")
+            echo "$system=$jobs" | tee -a "$GITHUB_OUTPUT"
+          done
 
   # scfa-lua.nx2 made for FAF's files of tonight: tools/fa-lua/refresh.py merges the pull requests in
   # data/fa-lua/sources.txt onto FAF's deploy branches again, so a FAF release that changed one of the
@@ -148,7 +170,7 @@ jobs:
     if: github.repository == 'Draiget/scfa-re' && (needs.plan.outputs.skip != 'true')
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
@@ -184,7 +206,7 @@ jobs:
               echo '```'
             fi
           } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fa-lua
           path: data/fa-lua
@@ -197,13 +219,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - arch: x64
-            exe: main_x64
-          - arch: x86
-            exe: main
+        include: ${{ fromJSON(needs.plan.outputs.windows) }}
+    env:
+      LLVM_VERSION: ${{ needs.plan.outputs.windows-llvm }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.plan.outputs.sha }}
           fetch-depth: 0
@@ -211,144 +231,101 @@ jobs:
           persist-credentials: false
       # The fa-lua job's files, which CMake packs scfa-lua.nx2 from (SCFA_FA_LUA_DIR). Not over the commit's
       # data/fa-lua: an edited tracked file makes the exe "-dirty", and such an exe never updates itself (#525).
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: fa-lua
           path: build/fa-lua-refreshed
-      - id: downloads
-        uses: actions/cache/restore@v6
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             dependencies/.downloads
             llvm-installer
-          key: windows-downloads-${{ env.LLVM_VERSION }}-${{ hashFiles('cmake/ScfaDependencies.cmake', 'cmake/ScfaFafUidKey.cmake') }}
+          key: windows-downloads-${{ env.LLVM_VERSION }}-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
           restore-keys: windows-downloads-${{ env.LLVM_VERSION }}-
-      # Puts its Scripts folder on PATH, for the ninja pip installs.
-      - uses: actions/setup-python@v7
+      - uses: $/.github/actions/windows-build
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
-      - shell: pwsh
-        run: |
-          $exe = "llvm-installer/LLVM-$env:LLVM_VERSION-win64.exe"
-          if (-not (Test-Path $exe)) {
-            New-Item -ItemType Directory -Force llvm-installer | Out-Null
-            Invoke-WebRequest "https://github.com/llvm/llvm-project/releases/download/llvmorg-$env:LLVM_VERSION/LLVM-$env:LLVM_VERSION-win64.exe" -OutFile $exe
-          }
-          Start-Process -FilePath $exe -ArgumentList "/S", "/D=C:\llvm-$env:LLVM_VERSION" -Wait
-          "LLVM_ROOT=C:\llvm-$env:LLVM_VERSION" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-          python -m pip install --disable-pip-version-check ninja pillow numpy
+          commit: ${{ needs.plan.outputs.sha }}
+          downloads: "false"
+          packages: pillow numpy
       # The tag exists only here until the release creates it: the exe reports it as its version.
       - shell: pwsh
         env:
           TAG: ${{ needs.plan.outputs.tag }}
           # FAF's public key for the lobby's unique_id (cmake/ScfaFafUidKey.cmake); without it, read from FAF's faf-uid.
-          SCFA_FAF_UID_PUBLIC_KEY_PEM: ${{ secrets.FAF_UID_PUBLIC_KEY_PEM }}
+          SCFA_FAF_UID_PUBLIC_KEY_PEM: ${{ secrets.FAF_UID_PUBLIC_KEY_PEM }} # zizmor: ignore[secrets-outside-env] # the repository has no environments
+          WORDS: ${{ matrix.words }}
         run: |
           git tag $env:TAG HEAD
-          cmake --preset clang-${{ matrix.arch }}-release "-DSCFA_FA_LUA_DIR=$PWD/build/fa-lua-refreshed" "-DSCFA_EXPECT_VERSION=$env:TAG" -DSCFA_UI_TEXTURES=ON
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          # x64 also builds the server program a player's game hosts its own server games with (docs/CLIENT_SERVER.md),
-          # and scfa-re-setup (tools/setup), which installs either Windows engine.
-          # @(...) around the whole if: a one-name list would come out of it as a string, which @targets splats into
-          # letters ("unknown target 's'").
-          $targets = @(if ("${{ matrix.arch }}" -eq "x64") { "scfa_main", "server", "scfa_re_setup" } else { "scfa_main" })
-          cmake --build --preset clang-${{ matrix.arch }}-release --target @targets
-      - if: steps.downloads.outputs.cache-hit != 'true' && matrix.arch == 'x64'
-        uses: actions/cache/save@v6
+          ./scfa.cmd package $env:WORDS.Split(" ") --version $env:TAG --fa-lua build/fa-lua-refreshed
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
+          name: zip-${{ matrix.name }}
           path: |
-            dependencies/.downloads
-            llvm-installer
-          key: windows-downloads-${{ env.LLVM_VERSION }}-${{ hashFiles('cmake/ScfaDependencies.cmake', 'cmake/ScfaFafUidKey.cmake') }}
-      - shell: pwsh
-        env:
-          TAG: ${{ needs.plan.outputs.tag }}
-        run: |
-          $src = "build/clang-${{ matrix.arch }}-release/src"
-          $pkg = "pkg"
-          New-Item -ItemType Directory -Force $pkg | Out-Null
-          # The engine's own data (the scfa folder and scfa-ui.nx2) is inside the exe as scfa.nx2 (issue #700,
-          # cmake/ScfaDataArchive.cmake), so it isn't packed beside it: a release build leaves loose copies out.
-          foreach ($f in "${{ matrix.exe }}.exe", "${{ matrix.exe }}.pdb", "dxcompiler.dll", "dxil.dll", "scfa-lua.nx2") { Copy-Item "$src/$f" $pkg -ErrorAction Stop }
-          if ("${{ matrix.arch }}" -eq "x64") { Copy-Item "$src/server_x64.exe" $pkg -ErrorAction Stop }
-          $head = "FAF engine $env:TAG (${{ matrix.arch }}), built $(Get-Date -Format yyyy-MM-dd)"
-          ($head, "", (Get-Content "tools/release/INSTALL_${{ matrix.arch }}.txt" -Raw)) -join "`r`n" | Set-Content "$pkg/INSTALL.txt" -NoNewline
-          Compress-Archive -Path "$pkg/*" -DestinationPath "scfa-engine-$env:TAG-${{ matrix.arch }}.zip"
-          # The one-step installer for Windows (tools/setup): it downloads a release's package for the player's
-          # system, checks it against SHA256SUMS.txt and the signed release.json, and installs it.
-          if ("${{ matrix.arch }}" -eq "x64") { Copy-Item "build/clang-x64-release/tools/setup/scfa-re-setup.exe" . -ErrorAction Stop }
-      - uses: actions/upload-artifact@v7
-        with:
-          name: zip-${{ matrix.arch }}
-          path: |
-            scfa-engine-*.zip
-            scfa-re-setup.exe
+            tmp/release/scfa-engine-*.zip
+            tmp/release/scfa-re-setup.exe
           if-no-files-found: error
           retention-days: 7
 
   # The native Linux engine (the Linux client, SCFA_LINUX_CLIENT, issue #255) with the pinned toolchain
-  # (cmake/toolchains/linux-clang-pins.cmake, on Ubuntu 22.04) and the headers SDL3 builds its X11,
-  # Wayland and audio backends against. It links its libraries in and needs glibc 2.34 at run time
+  # (cmake/settings/tools.cmake) and the headers SDL3 builds its X11,
+  # Wayland and audio backends against. It links its libraries in and starts with the oldest glibc that players have
   # (issue #394; tools/release/linux/package.sh checks it). A .tar.gz, as a zip would lose the
   # executable bit.
   build-linux:
     needs: [plan, fa-lua]
     if: github.repository == 'Draiget/scfa-re' && (needs.plan.outputs.skip != 'true')
     runs-on: ubuntu-24.04
-    container: ubuntu:22.04@sha256:076e7bf82319619f28dd0aa9c02ab34b055ad37100395b4f49a2ffba04fb5e11
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.linux) }}
+    container: ${{ needs.plan.outputs.linux-image }} # zizmor: ignore[unpinned-images] # the row LINUX image of cmake/settings/tools.cmake has its digest
     steps:
       # git for the checkout, zstd for the caches the runner's own jobs compress with it.
       - run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates zstd
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.plan.outputs.sha }}
           fetch-depth: 0
           fetch-tags: true
           persist-credentials: false
       # The fa-lua job's files, outside data/fa-lua as in the Windows job.
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: fa-lua
           path: build/fa-lua-refreshed
       - run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           bash tools/linux/toolchain.sh --client
-      - uses: actions/cache/restore@v6
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: dependencies/.downloads
-          key: deps-${{ hashFiles('cmake/ScfaDependencies.cmake', 'cmake/ScfaFafUidKey.cmake') }}
-      # The simulation's dependencies and the client's submodules; the client's configure fetches its downloads.
-      - run: cmake -DSCFA_DEPENDENCIES_ONLY="zlib-1.2.3;monocypher;zstd;vulkan;ffmpeg" -P cmake/ScfaDependencies.cmake
+          key: deps-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
+          restore-keys: deps-
       # The tag exists only here until the release creates it: the engine reports it as its version.
       - env:
           TAG: ${{ needs.plan.outputs.tag }}
           # FAF's public key for the lobby's unique_id (cmake/ScfaFafUidKey.cmake); without it, read from FAF's faf-uid.
-          SCFA_FAF_UID_PUBLIC_KEY_PEM: ${{ secrets.FAF_UID_PUBLIC_KEY_PEM }}
+          SCFA_FAF_UID_PUBLIC_KEY_PEM: ${{ secrets.FAF_UID_PUBLIC_KEY_PEM }} # zizmor: ignore[secrets-outside-env] # the repository has no environments
+          WORDS: ${{ matrix.words }}
+        shell: bash # a container has sh by default, and that has no lists
         run: |
           git tag "$TAG" HEAD
-          cmake --preset linux-clang-x64-release-plain -DSCFA_LINUX_CLIENT=ON "-DSCFA_FA_LUA_DIR=$PWD/build/fa-lua-refreshed" "-DSCFA_EXPECT_VERSION=$TAG"
-          cmake --build --preset linux-clang-x64-release-plain --target scfa_client scfa_re_setup scfa_release_sign
-      - env:
-          TAG: ${{ needs.plan.outputs.tag }}
-        run: bash tools/release/linux/package.sh build/linux-clang-x64-release-plain "$TAG" .
-      # The one-step installer for Linux (tools/setup), on the glibc the engine needs (issue #394); and the tool the
-      # release job signs release.json with (tools/release-sign), with the key the game and setup check against.
-      - run: |
-          cp build/linux-clang-x64-release-plain/setup/scfa-re-setup scfa-re-setup-linux
-          python3 tools/release/linux/elf_glibc_versions.py --max 2.34 --report scfa-re-setup-linux
-          mkdir -p release-tools && cp build/linux-clang-x64-release-plain/release-sign/scfa-release-sign release-tools/
-      - uses: actions/upload-artifact@v7
+          read -ra words <<< "$WORDS"
+          sh ./scfa package "${words[@]}" --version "$TAG" --fa-lua build/fa-lua-refreshed
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: zip-linux-x64
+          name: zip-${{ matrix.name }}
           path: |
-            scfa-engine-*.tar.gz
-            scfa-re-setup-linux
+            tmp/release/scfa-engine-*.tar.gz
+            tmp/release/scfa-re-setup-linux
           if-no-files-found: error
           retention-days: 7
-      - uses: actions/upload-artifact@v7
+      - if: matrix.everybody
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-tools
-          path: release-tools/scfa-release-sign
+          path: tmp/release/scfa-release-sign
           if-no-files-found: error
           retention-days: 7
 
@@ -362,9 +339,11 @@ jobs:
     if: github.repository == 'Draiget/scfa-re' && (needs.plan.outputs.skip != 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.android) }}
     env:
-      # cmake/toolchains/android-pins.cmake
-      NDK_VERSION: "29.0.14206865"
       # The key's name in the keystore. Not a secret: as one, every "scfa" in the job's log would be masked.
       SCFA_ANDROID_KEY_ALIAS: scfa
     steps:
@@ -381,7 +360,7 @@ jobs:
           echo "signed=true" >> "$GITHUB_OUTPUT"
       # The app's versionCode counts the commits (android/app/build.gradle.kts), so the whole history.
       - if: &signed steps.key.outputs.signed == 'true'
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.plan.outputs.sha }}
           fetch-depth: 0
@@ -389,67 +368,58 @@ jobs:
           persist-credentials: false
       # The fa-lua job's files, outside data/fa-lua as in the other build jobs.
       - if: *signed
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: fa-lua
           path: build/fa-lua-refreshed
       - if: *signed
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ninja-build
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
+        uses: $/.github/actions/android-build
+        with:
+          commit: ${{ needs.plan.outputs.sha }}
+          packages: pillow numpy
       - if: *signed
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: dependencies/.downloads
           key: deps-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
-      # scfa-ui.nx2's drawing (tools/ui-textures, Pillow and NumPy; Chrome is the runner's own), as Android client.
+          restore-keys: deps-
+      # Gradle and its downloads, as Android client saves them.
       - if: *signed
-        uses: actions/setup-python@v7
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
+          path: ~/.gradle/wrapper/dists
+          key: android-gradle-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties') }}
       - if: *signed
-        run: python -m pip install --disable-pip-version-check pillow numpy
-      - if: *signed
-        run: cmake -DSCFA_DEPENDENCIES_ONLY="zlib-1.2.3;monocypher;zstd;vulkan;ffmpeg;exo2" -P cmake/ScfaDependencies.cmake
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches
+          key: gradle-caches-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/wrapper/gradle-wrapper.properties', 'android/gradle.properties') }}
+          restore-keys: gradle-caches-
       # The tag exists only here until the release creates it: the engine reports it as its version.
+      # A download that is refused (429) is tried again once after a minute.
       - if: *signed
         env:
           TAG: ${{ needs.plan.outputs.tag }}
-          SCFA_FAF_UID_PUBLIC_KEY_PEM: ${{ secrets.FAF_UID_PUBLIC_KEY_PEM }}
+          SCFA_FAF_UID_PUBLIC_KEY_PEM: ${{ secrets.FAF_UID_PUBLIC_KEY_PEM }} # zizmor: ignore[secrets-outside-env] # the repository has no environments
+          WORDS: ${{ matrix.words }}
         run: |
           git tag "$TAG" HEAD
-          cmake --preset android-arm64-release -DSCFA_POSIX_CLIENT=ON "-DSCFA_FA_LUA_DIR=$PWD/build/fa-lua-refreshed" "-DSCFA_EXPECT_VERSION=$TAG" -DSCFA_UI_TEXTURES=ON
-          cmake --build --preset android-arm64-release --target scfa_client
-      # Gradle's downloads, as Android client saves them.
-      - if: *signed
-        uses: actions/cache/restore@v6
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: gradle-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/wrapper/gradle-wrapper.properties', 'android/gradle.properties') }}
-          restore-keys: gradle-
-      # A refused download (429) is tried again once after a minute.
-      - if: *signed
-        working-directory: android
-        env:
-          TAG: ${{ needs.plan.outputs.tag }}
-          SCFA_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.SCFA_ANDROID_KEYSTORE_PASSWORD }}
-          SCFA_ANDROID_KEY_PASSWORD: ${{ secrets.SCFA_ANDROID_KEY_PASSWORD }}
-        run: |
-          export SCFA_ANDROID_KEYSTORE="$RUNNER_TEMP/scfa-release.p12"
-          ./gradlew --no-daemon assembleRelease "-PscfaVersion=$TAG" || { sleep 60; ./gradlew --no-daemon assembleRelease "-PscfaVersion=$TAG"; }
+          read -ra words <<< "$WORDS"
+          make() { sh ./scfa package "${words[@]}" --version "$TAG" --fa-lua build/fa-lua-refreshed; }
+          make || { sleep 60; make; }
       # Signed with the release key, not a debug key: every signer's certificate is the keystore's own. apksigner's
       # versions name a signer "Signer #1", "V2 Signer:" or "Signer (minSdkVersion=33, ...)".
       - if: *signed
         env:
           TAG: ${{ needs.plan.outputs.tag }}
+          NAME: ${{ matrix.name }}
           SCFA_KS_PW: ${{ secrets.SCFA_ANDROID_KEYSTORE_PASSWORD }}
+          SCFA_KEY_PW: ${{ secrets.SCFA_ANDROID_KEY_PASSWORD }} # zizmor: ignore[secrets-outside-env] # the repository has no environments
         run: |
-          apk="scfa-engine-$TAG-android-arm64.apk"
-          cp android/app/build/outputs/apk/release/app-release.apk "$apk"
+          apk="tmp/release/scfa-engine-$TAG-$NAME.apk"
           apksigner="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)/apksigner"
+          "$apksigner" sign --ks "$RUNNER_TEMP/scfa-release.p12" --ks-type PKCS12 --ks-key-alias "$SCFA_ANDROID_KEY_ALIAS" \
+            --ks-pass env:SCFA_KS_PW --key-pass env:SCFA_KEY_PW "$apk"
           certs=$("$apksigner" verify --print-certs "$apk")
           signer=$(printf '%s\n' "$certs" | sed -nE 's/^.*Signer.*certificate SHA-256 digest: *//p' | sort -u | paste -sd ' ')
           expected=$("${JAVA_HOME:+$JAVA_HOME/bin/}keytool" -list -v -keystore "$RUNNER_TEMP/scfa-release.p12" -storetype PKCS12 -storepass:env SCFA_KS_PW -alias "$SCFA_ANDROID_KEY_ALIAS" \
@@ -461,57 +431,134 @@ jobs:
           fi
           echo "$apk: signed with the release key, certificate SHA-256 $signer" | tee -a "$GITHUB_STEP_SUMMARY"
       - if: *signed
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: zip-android-arm64
-          path: scfa-engine-*-android-arm64.apk
+          name: zip-${{ matrix.name }}
+          path: tmp/release/scfa-engine-*.apk
           if-no-files-found: error
           retention-days: 7
 
   # The Linux download loads on the distributions it is for, each in its own container image
   # (tools/release/linux/check-package.sh): the oldest supported and current ones.
+  # The Mac app, on GitHub's own Mac, so that nobody needs one for a release. Without the secrets of a Developer ID
+  # it is signed for no one in particular, and the release says how a player opens it all the same (#272). The release
+  # does not wait for a Mac job that fails: it goes out without the app and says so, and the run is marked as failed.
+  build-macos:
+    needs: [plan, fa-lua]
+    if: github.repository == 'Draiget/scfa-re' && (needs.plan.outputs.skip != 'true')
+    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.macos) }}
+    outputs:
+      notarized: ${{ steps.sign.outputs.notarized }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+      # The fa-lua job's files, outside data/fa-lua as in the other build jobs.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: fa-lua
+          path: build/fa-lua-refreshed
+      # The Xcode of the releases: the active one of the runner may be newer.
+      - uses: $/.github/actions/tools
+        with:
+          commit: ${{ needs.plan.outputs.sha }}
+      # For the pictures of the interface, which Chrome draws (tools/ui-textures).
+      - uses: $/.github/actions/python
+        with:
+          packages: pillow numpy
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: dependencies/.downloads
+          key: deps-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
+          restore-keys: deps-
+      # The tag exists only here until the release creates it: the engine reports it as its version.
+      - env:
+          TAG: ${{ needs.plan.outputs.tag }}
+          WORDS: ${{ matrix.words }}
+          SCFA_FAF_UID_PUBLIC_KEY_PEM: ${{ secrets.FAF_UID_PUBLIC_KEY_PEM }} # zizmor: ignore[secrets-outside-env] # the repository has no environments
+        run: |
+          git tag "$TAG" HEAD
+          read -ra words <<< "$WORDS"
+          sh ./scfa package "${words[@]}" --version "$TAG" --fa-lua build/fa-lua-refreshed
+      - id: sign
+        env:
+          TAG: ${{ needs.plan.outputs.tag }}
+          NAME: ${{ matrix.name }}
+          SCFA_MACOS_CERTIFICATE_BASE64: ${{ secrets.SCFA_MACOS_CERTIFICATE_BASE64 }} # zizmor: ignore[secrets-outside-env] # the repository has no environments
+          SCFA_MACOS_CERTIFICATE_PASSWORD: ${{ secrets.SCFA_MACOS_CERTIFICATE_PASSWORD }} # zizmor: ignore[secrets-outside-env] # as above
+          SCFA_MACOS_NOTARY_KEY_BASE64: ${{ secrets.SCFA_MACOS_NOTARY_KEY_BASE64 }} # zizmor: ignore[secrets-outside-env] # as above
+          SCFA_MACOS_NOTARY_KEY_ID: ${{ secrets.SCFA_MACOS_NOTARY_KEY_ID }} # zizmor: ignore[secrets-outside-env] # as above
+          SCFA_MACOS_NOTARY_ISSUER: ${{ secrets.SCFA_MACOS_NOTARY_ISSUER }} # zizmor: ignore[secrets-outside-env] # as above
+        run: |
+          if [ -z "$SCFA_MACOS_CERTIFICATE_BASE64$SCFA_MACOS_NOTARY_KEY_BASE64" ]; then
+            echo "::notice::No Developer ID is set: the Mac app goes out unchecked by Apple, and the notes say so (#272)"
+            exit 0
+          fi
+          for app in "tmp/release/$NAME"/*.app; do
+            tools/release/macos/sign.sh "$app" "tmp/release/scfa-engine-$TAG-$NAME.zip"
+          done
+          echo "notarized=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: zip-${{ matrix.name }}
+          path: tmp/release/scfa-engine-*.zip
+          if-no-files-found: error
+          retention-days: 7
+
   check-linux:
     if: github.repository == 'Draiget/scfa-re'
     needs: [plan, build-linux]
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: zip-linux-x64
           path: linux
       - run: bash tools/release/linux/check-package.sh linux/scfa-engine-*-linux-x64.tar.gz
 
   release:
-    if: github.repository == 'Draiget/scfa-re'
-    needs: [plan, build, build-linux, check-linux, build-android]
+    # Everything but the Mac job must have succeeded; that one only must have ended.
+    if: >
+      !cancelled() && github.repository == 'Draiget/scfa-re' && needs.plan.result == 'success' &&
+      needs.build.result == 'success' && needs.build-linux.result == 'success' &&
+      needs.check-linux.result == 'success' && needs.build-android.result == 'success'
+    needs: [plan, build, build-linux, check-linux, build-android, build-macos]
     runs-on: ubuntu-24.04
     permissions:
-      contents: write  # the release and its tag
-      actions: read  # the parity run's report
+      contents: write # the release and its tag
+      actions: read # the parity run's report
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: ${{ needs.plan.outputs.sha }}
           fetch-depth: 0
           fetch-tags: true
-      - uses: actions/setup-python@v7
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
+      - uses: $/.github/actions/python
       # The packages and the installers (scfa-re-setup.exe from the Windows x64 job, scfa-re-setup-linux from the
       # Linux one), the Android APK when its key is set, and the signing tool from the Linux job.
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: zip-*
           path: zips
           merge-multiple: true
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-tools
           path: release-tools
+      # Nobody has played the recorded games with a package called unproved (cmake/settings/released.cmake).
+      - run: python tools/release/release_manifest.py --look zips/*
       # The files players get, each reporting this release's version: a "-dirty" or untagged build stops here, before
       # anything is signed or published (#525).
       - env:
@@ -519,9 +566,9 @@ jobs:
         run: python tools/release/check_version.py --tag "$TAG" zips/scfa-engine-*
       # FAF Develop takes the Windows exe alone, so each one must carry this commit's data/scfa and the interface
       # textures (issue #700), and its package no loose copy, which only a development build would use.
-      - run: python tools/release/check_embedded_data.py --data data/scfa zips/scfa-engine-*.zip
+      - run: python tools/release/check_embedded_data.py --data data/scfa zips/scfa-engine-*-x64*.zip zips/scfa-engine-*-x86*.zip
       - if: github.event_name == 'workflow_run' || inputs.parity_run != ''
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: report
           path: report
@@ -535,6 +582,7 @@ jobs:
           RELEASE: ${{ inputs.release && 'true' || 'false' }}
           # release_manifest.py refuses the mark on a nightly.
           CHANNEL: ${{ inputs.faf_develop && 'faf-develop' || '' }}
+          MACOS_NOTARIZED: ${{ needs.build-macos.outputs.notarized }}
           # faf_notes.py draft looks for the previous release that carries faf-notes.json.
           GH_TOKEN: ${{ github.token }}
           PARITY_RUN: ${{ github.event.workflow_run.id || inputs.parity_run }}
@@ -552,8 +600,8 @@ jobs:
             fi
             python tools/release/faf_notes.py json --tag "$TAG" --in "$faf" --out zips/faf-notes.json --markdown zips/faf-notes.md
           fi
-          # The exes also ship on their own, for replacing one that is already installed.
-          (cd zips && for z in scfa-engine-*.zip; do unzip -j -o "$z" 'main*.exe'; done && sha256sum scfa-engine-*.zip scfa-engine-*.tar.gz scfa-engine-*.apk main*.exe scfa-re-setup* faf-notes.* > SHA256SUMS.txt)
+          # The exes that run on every computer also ship on their own, for replacing one that is already installed.
+          (cd zips && for z in "scfa-engine-$TAG-x64.zip" "scfa-engine-$TAG-x86.zip"; do unzip -j -o "$z" 'main*.exe'; done && sha256sum scfa-engine-*.zip scfa-engine-*.tar.gz scfa-engine-*.apk main*.exe scfa-re-setup* faf-notes.* > SHA256SUMS.txt)
           # What the game's updater and setup read: every file with its SHA-256, and the FAF game versions this
           # release was tested on (tools/release/README.md).
           python tools/release/release_manifest.py --out zips/release.json
@@ -563,7 +611,7 @@ jobs:
       # release still goes out, and players are told an update exists instead of getting it installed.
       # The signing tool is the engine's own code (src/update/ReleaseSigning.h, tools/release-sign).
       - env:
-          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }} # zizmor: ignore[secrets-outside-env] # the repository has no environments
         run: |
           if [ -z "$RELEASE_SIGNING_KEY" ]; then
             echo "::warning::RELEASE_SIGNING_KEY is not set: release.json goes out unsigned, and nothing installs it by itself"
@@ -572,7 +620,7 @@ jobs:
           chmod +x release-tools/scfa-release-sign
           release-tools/scfa-release-sign -in zips/release.json -out zips/release.json.sig
           release-tools/scfa-release-sign -verify -in zips/release.json -sig zips/release.json.sig
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: notes
           path: |
@@ -590,18 +638,46 @@ jobs:
           apk=(zips/scfa-engine-*.apk)
           title="$TAG x64\\x86\\Linux"
           if [ ${#apk[@]} -gt 0 ]; then title="$title\\Android"; fi
+          mac=(zips/scfa-engine-*-macos-*.zip)
+          if [ ${#mac[@]} -gt 0 ]; then
+            title="$title\\macOS"
+          else
+            echo "::error::The Mac job made no app: $TAG goes out without one"
+          fi
           gh release create "$TAG" zips/scfa-engine-*.zip zips/scfa-engine-*.tar.gz "${apk[@]}" zips/main*.exe zips/scfa-re-setup* zips/SHA256SUMS.txt zips/release.json* zips/faf-notes.* player-notes.md --target "$SHA" --latest \
             --title "$title" --notes-file notes.md
           gh release view "$TAG" --json tagName,isPrerelease,url | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # A failed build or publish of a nightly is CI's: Nightly retry re-runs the failed jobs, twice at most.
-  retry:
-    needs: [plan, build, build-linux, check-linux, build-android, release]
-    if: github.repository == 'Draiget/scfa-re' && (failure() && github.run_attempt < 3 && (github.event_name == 'workflow_run' || inputs.publish))
+  # The docs follow what went out: the Docs workflow writes a release's changelog page and its number into every Lua
+  # function that is new in it, brings the other generated pages in step, and builds the website.
+  docs:
+    needs: [plan, release]
+    if: github.repository == 'Draiget/scfa-re' && !cancelled() && needs.release.result == 'success'
     runs-on: ubuntu-24.04
     permissions:
-      actions: write  # starts Nightly retry
+      actions: write # starts Docs
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run nightly-retry.yml -R "$GITHUB_REPOSITORY" --ref master -f run_id=${{ github.run_id }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        # The release is out: trouble with its docs is a warning, not a failed release.
+        run: |
+          set -- docs.yml -R "$GITHUB_REPOSITORY" --ref master
+          case "$TAG" in
+            *-nightly) ;;
+            *) set -- "$@" -f release="$TAG" ;;
+          esac
+          gh workflow run "$@" || echo "::warning::The Docs workflow did not start for $TAG"
+
+  # A failed build or publish of a nightly is CI's: Nightly retry re-runs the failed jobs, twice at most.
+  retry:
+    # Not for the Mac job alone: a second attempt of it would publish the same release again.
+    needs: [plan, fa-lua, build, build-linux, check-linux, build-android, release]
+    if: github.repository == 'Draiget/scfa-re' && (!cancelled() && contains(needs.*.result, 'failure') && github.run_attempt < 3 && (github.event_name == 'workflow_run' || inputs.publish))
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write # starts Nightly retry
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run nightly-retry.yml -R "$GITHUB_REPOSITORY" --ref master -f run_id="$GITHUB_RUN_ID"

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "GeomCamera3.h"
 
 #include <algorithm>
@@ -14,6 +14,7 @@
 
 #include "legacy/containers/Vector.h"
 #include "moho/sim/STIMap.h"
+#include "platform/NanSign.h"
 
 namespace moho
 {
@@ -185,7 +186,7 @@ namespace
       std::sqrt((transformed.x * transformed.x) + (transformed.y * transformed.y) + (transformed.z * transformed.z));
     return {
       {transformed.x * reciprocalLength, transformed.y * reciprocalLength, transformed.z * reciprocalLength},
-      -transformed.w * reciprocalLength,
+      platform::Minus(transformed.w) * reciprocalLength,
     };
   }
 
@@ -267,8 +268,8 @@ namespace
 
     moho::math::Vector3f right = moho::math::Vector3f::Cross(up, forward);
     if (moho::math::Vector3f::Normalize(&right) == 0.0f) {
-      right.x = (forward.z * forward.z) - ((-0.0f - forward.x) * forward.y);
-      right.y = ((-0.0f - forward.x) * forward.x) - (forward.y * forward.z);
+      right.x = (forward.z * forward.z) - (platform::Minus(forward.x) * forward.y);
+      right.y = (platform::Minus(forward.x) * forward.x) - (forward.y * forward.z);
       right.z = (forward.y * forward.y) - (forward.z * forward.x);
       moho::math::Vector3f::Normalize(&right);
     }
@@ -310,8 +311,8 @@ namespace
     const float reciprocalHeight = 1.0f / (top - bottom);
 
     moho::VMatrix4 projectionMatrix{};
-    projectionMatrix.r[2].x = -0.0f - ((left + halfWidth) * reciprocalWidth);
-    projectionMatrix.r[2].y = -0.0f - ((bottom + halfHeight) * reciprocalHeight);
+    projectionMatrix.r[2].x = platform::Minus((left + halfWidth) * reciprocalWidth);
+    projectionMatrix.r[2].y = platform::Minus((bottom + halfHeight) * reciprocalHeight);
     projectionMatrix.r[2].z = farDepth / (nearDepth - farDepth);
     projectionMatrix.r[2].w = -1.0f;
 

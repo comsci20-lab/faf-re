@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "remote/wire/EntityFrame.h"
 
 #include <algorithm>
@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "remote/wire/WireVersion.h"
+#include "remote/wire/WireFloat.h"
 
 // Added in our engine implementation, server mode: see EntityFrame.h.
 //
@@ -38,7 +39,7 @@ namespace scfa::remote::wire
       const float value
     ) noexcept
     {
-      return std::bit_cast<std::uint32_t>(value);
+      return FloatToWire(value);
     }
 
     [[nodiscard]] std::uint32_t ZigZag(

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // scfa/gal/effects/SpirvReflect.h: the stage interface of a SPIR-V module, the input-location patch,
 // the link of a pixel shader's inputs to a vertex shader's outputs, a compute module's work group size
 // and the removal of the reflection decorations. The modules are assembled here word by word from

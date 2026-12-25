@@ -11,7 +11,7 @@ Windows, PowerShell 7, Python 3 with Pillow. Nothing here is part of the engine.
   `stage.ps1 -Name pr02 -Tree <worktree>` copies `build/clang-x64-release/src/main_x64.exe` and `data/scfa` of a tree there and
   appends the two test hooks (`simhook.lua` to `simInit.lua`, a UI hook to `gamemain.lua`). A baseline build is staged the same way
   from a master build.
-* The replays as `<id>.scfareplay` in `SCFA_REPLAYS` (see `docs/PR_REPLAY_CHECK.md`); replay 28041625 needs M28AI v328: an init file
+* The replays as `<id>.scfareplay` in `SCFA_REPLAYS` (see `docs/development/PR_REPLAY_CHECK.md`); replay 28041625 needs M28AI v328: an init file
   that mounts it, `C:/ProgramData/FAForever/bin_x64_ev/init_m28.lua` (a copy of `init_faf.lua` with the two M28 mount lines).
 * Maps of the water scenarios (`faf_re_waterlevels`, `faf_re_waterrivers`, `tools/scenarios/`) in the user's maps folder.
 

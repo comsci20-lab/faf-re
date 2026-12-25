@@ -12,24 +12,32 @@ on:
       - "src/**"
       - "tests/**"
       - "tools/linux/**"
+      - "tools/plan/**" # the planner of `scfa check --plan` (scfa_plan_tests)
       - "tools/difffuzz/**"
       - "tools/setup/**" # scfa-re-setup (scfa_setup_tests)
       - "tools/release-sign/**"
+      - "tools/release/linux/elf_glibc_versions.py" # the glibc versions of the client binary it reports on
       - "tools/fa-lua/**" # the archive packer the client's scfa-lua.nx2 is made with
       - "tools/sync-routing/**" # the sync policy scfa_remote_tests reads, and its generator's test
       - "tools/ui-textures/**" # the interface textures the client packs (cmake/ScfaUiTextures.cmake)
+      - "tools/x87-oracle/**" # scfa_x87_files_tests
       - "tools/ui-vec/**"
-      - "docs/SWITCHES.md" # the switch names every build generates a header from
+      - "docs/reference/SWITCHES.md" # the switch names every build generates a header from
       - "docs/images/logo.png" # the launcher's logo, packed with the interface textures
       - "cmake/**"
-      - "dependencies/patches/**"
+      - "dependencies/**"
+      - ".gitmodules"
+      - ".gitignore" # names what a build makes, which the last step looks at
       - "data/scfa/lua/**" # scfa_lua_tests loads the engine's Lua hooks from this folder (SCFA_HOOK_LUA_DIR)
       - "data/scfa/modules/lua/**" # and its Lua modules (launcher, room view, Griff, game interface)
       - "data/scfa/effects/water_hd.fx" # scfa_water_tests patches the shipped detailed water
       - "data/fa-lua/**" # and the FAF Lua replacements scfa-lua.nx2 ships (the build grid's test)
-      - "CMakeLists.txt"
+      - "**/CMakeLists.txt" # also the root one: `**/` takes zero folders
       - "CMakePresets.json"
+      - "**/*.cmake"
       - ".github/workflows/linux-client.yml"
+      - ".github/workflows/check-files.yml" # runs the rules for each pull request; without it only this job has them
+      - ".github/workflows/x87-reference.yml" # scfa_x87_workflow_tests reads it
   pull_request:
     paths: *paths
   workflow_dispatch:
@@ -41,6 +49,7 @@ concurrency:
   group: linux-client-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+cache-mode: read
 jobs:
   build-and-test:
     if: github.repository == 'Draiget/scfa-re'
@@ -48,20 +57,53 @@ jobs:
     container: ubuntu:22.04@sha256:076e7bf82319619f28dd0aa9c02ab34b055ad37100395b4f49a2ffba04fb5e11
     timeout-minutes: 90
     steps:
-      # git for the checkout, zstd for the caches the runner's own jobs compress with it.
-      - run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates zstd
-      - uses: actions/checkout@v7
+      - &git
+        # git for the checkout, zstd for the caches the runner's own jobs compress with it.
+        run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates zstd
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: |
+      - &toolchain
+        run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           bash tools/linux/toolchain.sh --client
-      - uses: actions/cache/restore@v6
+      - &downloads
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: dependencies/.downloads
           key: deps-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
+          restore-keys: deps-
       - run: cmake --preset linux-clang-x64-release-plain -DSCFA_LINUX_CLIENT=ON
-      - run: cmake --build --preset linux-clang-x64-release-plain --target scfa_client scfa_tests
-      # The release's package must run on glibc 2.34 (tools/release/linux/package.sh, issue #394).
-      - run: python3 tools/release/linux/elf_glibc_versions.py --max 2.34 --report build/linux-clang-x64-release-plain/scfa_client
-      - run: ctest --test-dir build/linux-clang-x64-release-plain --output-on-failure -j 4 --timeout 600
+      - run: cmake --build --preset linux-clang-x64-release-plain --target scfa_tests
+      - run: ctest --test-dir build/linux-clang-x64-release-plain --output-on-failure --no-tests=error -j 4 --timeout 600
+        env:
+          SCFA_CCACHE_NEEDED: 1 # toolchain.sh installed it, so the test of the compiler cache has to run
+      # What this build knows about which file reaches which program and which test. A build of master keeps it for
+      # the plans of later changes (change-plan.yml), which is shadow mode: nothing is chosen by it yet.
+      - run: ./scfa check --plan --graph linux-x64=build/linux-clang-x64-release-plain
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push'
+        with:
+          name: plan-graph-linux-x64
+          path: build/plan/graphs/linux-x64.json
+          retention-days: 30
+      # What a build makes is ignored by git, or `git add .` puts it into somebody's commit.
+      - run: |
+          left=$(git ls-files -o --directory --exclude-per-directory=.gitignore)
+          test -z "$left" || { echo "Not in .gitignore: $left"; exit 1; }
+
+  # The client as people get it: with the profile, ThinLTO and direct virtual calls.
+  released-client:
+    if: github.repository == 'Draiget/scfa-re'
+    runs-on: ubuntu-24.04
+    container: ubuntu:22.04@sha256:076e7bf82319619f28dd0aa9c02ab34b055ad37100395b4f49a2ffba04fb5e11
+    steps:
+      - *git
+      - *checkout
+      - *toolchain
+      - *downloads
+      - run: cmake --preset linux-clang-x64-release -DSCFA_LINUX_CLIENT=ON
+      - run: cmake --build --preset linux-clang-x64-release --target scfa_client
+      # The oldest glibc that players have, the row LINUX oldest-glibc of cmake/settings/tools.cmake.
+      - run: python3 tools/release/linux/elf_glibc_versions.py --report build/linux-clang-x64-release/scfa_client

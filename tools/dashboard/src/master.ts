@@ -2,7 +2,7 @@
 // read from its GET /api/v1/overview every few seconds. The servers it follows (configured and self-registered), their
 // running lobbies, the games players host on their own PCs, counts since the service started and the last day's
 // totals. Read only. The page is served next to the game host dashboard; its web server sends the overview request
-// on with the service's read-only monitor token (docs/CONTROL_SERVICE.md, "Control panel"), so the page holds no token.
+// on with the service's read-only monitor token (docs/servers/CONTROL_SERVICE.md, "Control panel"), so the page holds no token.
 
 import "./style.css";
 import "./app.css";

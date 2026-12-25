@@ -22,14 +22,24 @@ add_executable(scfa_lua_tests EXCLUDE_FROM_ALL
   LuaMathLibTests.cpp
   LuaDebugLibTests.cpp
   LuaObjectApiTests.cpp
+  LuaSaveDialogTests.cpp
+  LuaChatSettingsTests.cpp
+  LuaMissionLogTests.cpp
+  LuaNotifyTests.cpp
+  LuaBattleWindowsTests.cpp
+  LuaWindowMotionTests.cpp
   LuaSerializeTests.cpp
+  LuaKeyframeTests.cpp
   LuaGcTests.cpp
+  LuaGcIncrementalTests.cpp
   LuaLauncherIconsTests.cpp
   LuaLauncherLangTests.cpp
   ScrDebugHooksTests.cpp
+  ScrMauiItemListTests.cpp
   LuaCrashDumpTests.cpp
   LuaLauncherUpdatesTests.cpp
   LuaLauncherWidgetsTests.cpp
+  LuaCountryTipTests.cpp
   LuaLauncherGeneratedMapTests.cpp
   LuaLauncherHostTests.cpp
   LuaLauncherDownloadsTests.cpp
@@ -41,15 +51,20 @@ add_executable(scfa_lua_tests EXCLUDE_FROM_ALL
   LuaLauncherOptionsLogTests.cpp
   LuaLauncherGameSortTests.cpp
   LuaLauncherObserveTests.cpp
+  LuaUiKitTests.cpp
   LuaUiScaleTests.cpp
+  ScrMauiBitmapTests.cpp
   LuaServerFocusNoticeTests.cpp
   LuaMassFabsTests.cpp
   LuaWindowedMenuTests.cpp
   LuaLauncherModsTests.cpp
   LuaLobbyRoomTests.cpp
+  LuaRoomAlertsTests.cpp
   LuaLobbyGlassTests.cpp
   LuaLobbyEntryTests.cpp
   LuaLobbySeatTests.cpp
+  LuaLobbyKickTests.cpp
+  LuaLobbyReloadTests.cpp
   LuaOptionsAdvancedTests.cpp
   LuaOptionsDeviceClassTests.cpp
   LuaPrefsMoveTests.cpp
@@ -58,26 +73,38 @@ add_executable(scfa_lua_tests EXCLUDE_FROM_ALL
   LuaVisualPresetHookTests.cpp
   LuaLobbyWindowedTests.cpp
   LuaBuildModeHookTests.cpp
+  LuaNanSignTests.cpp
   LuaGriffHudTests.cpp
   LuaGriffCameraTests.cpp
   LuaGriffDraftTests.cpp
   LuaGriffKeysTests.cpp
   LuaTouchTipsTests.cpp
+  LuaChatPlaceTests.cpp
   LuaReplayEventsTests.cpp
   LuaLobbyPingTests.cpp
   LuaLobbyEscTests.cpp
   LuaLobbyIceDebugTests.cpp
-  LuaLobbyRatingTests.cpp
+  LuaLobbySeatOrderTests.cpp
   LuaLobbyInvitationsTests.cpp
+  LuaLobbyRatingTests.cpp
   LuaLobbyConnectionTestTests.cpp
   LuaLobbyInstantAssistTests.cpp
+  LuaLobbyCarriedPlayersTests.cpp
   LuaLobbyServerModsTests.cpp
+  LuaLobbyMapTests.cpp
+  LuaLauncherJoinModsTests.cpp
   LuaEscQuitTests.cpp
   LuaCampaignBriefingTests.cpp
+  LuaCampaignTests.cpp
   LuaCoopHostTests.cpp
+  LuaAiTargetTests.cpp
   LuaLanguageOptionTests.cpp
+  LuaRegistryTests.cpp
+  LuaRestrictionsTests.cpp
   ScrImportTests.cpp
+  ScrMauiMovieTests.cpp
   ScrFromLuaTests.cpp
+  ScrSelectUnitsTests.cpp
 )
 if(SCFA_PLATFORM_WINDOWS)
   target_sources(scfa_lua_tests PRIVATE ChatSpeechTests.cpp)

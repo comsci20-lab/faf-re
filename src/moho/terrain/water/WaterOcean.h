@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstdint>
@@ -30,8 +30,8 @@ namespace moho::water
    * The projected grid of the wave simulation (`ren_WaterGrid`) is lifted and shifted by them, the water pixel shaders
    * bend their normals and draw the whitecaps. A map-wide field from the simulation's shore field (depth, distance to
    * land, fetch of the wind) calms shallow water, lakes and lee shores, and the water next to a hull stays at the sea's
-   * level so hulls are not hidden. Render only. Direct3D 12 and Vulkan; off by default. docs/WATER_SIMULATION.md, "The
-   * ocean".
+   * level so hulls are not hidden. Render only. Direct3D 12 and Vulkan; off by default.
+   * docs/graphics/WATER_SIMULATION.md, "The ocean".
    */
   extern int ren_WaterOcean;
 

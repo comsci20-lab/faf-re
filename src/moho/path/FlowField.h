@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstdint>
@@ -12,6 +12,12 @@
 #include "moho/sim/SFootprint.h"
 #include "moho/sim/SOCellPos.h"
 
+namespace scfa
+{
+  class ReadArchive;
+  class WriteArchive;
+} // namespace scfa
+
 namespace scfa::HaStar
 {
   class ClusterMap;
@@ -20,6 +26,7 @@ namespace scfa::HaStar
 namespace moho
 {
   class IPathTraveler;
+  class PathTables;
 
   /**
    * Added in our engine implementation (experimental, `EScfaSimFix::FlowFieldPathing`): flow-field pathing.
@@ -123,6 +130,11 @@ namespace moho
     /// Appends the cells after `cell` down to a goal cell, following the field. `cell` must be settled.
     void AppendPathFrom(const SOCellPos& cell, fa::vector<SOCellPos>& out) const;
 
+    /// The field as it is, half built or complete, for an exact save. The key's `map` is an address, so the reader
+    /// gives it again. A save whose numbers don't fit each other throws.
+    void SaveExact(scfa::WriteArchive* archive) const;
+    void LoadExact(scfa::ReadArchive* archive, const scfa::HaStar::ClusterMap* map);
+
     std::uint32_t mLastUsedTick{0};
 
   private:
@@ -133,6 +145,7 @@ namespace moho
     static constexpr std::uint8_t kCellSettled = 4;
     static constexpr std::size_t kBucketCount = 16; // more than the largest step cost
 
+    void SetWindow();
     void Seed(IPathTraveler& traveler);
     [[nodiscard]] bool IsOpen(int index, IPathTraveler& traveler);
     [[nodiscard]] bool WasOpen(int index) const noexcept;
@@ -202,6 +215,11 @@ namespace moho
 
     /// Drops the fields whose window (or, not yet seeded, whose goal and margin) overlaps `rect`.
     void DropOverlapping(const scfa::Rect2i& rect);
+
+    /// The fields and the one in use, for an exact save (replay keyframes, a rejoin, multiplayer saves): a unit sent to
+    /// a goal that has a field takes its path from it, and without one it searches for itself.
+    void SaveExact(scfa::WriteArchive* archive) const;
+    void LoadExact(scfa::ReadArchive* archive, const PathTables& tables);
 
     std::uint32_t mTick{0};
     std::int32_t mFieldAllowance{0}; // field cells left this tick

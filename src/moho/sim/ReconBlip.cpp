@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/sim/ReconBlip.h"
 #include "moho/sim/SimArchiveMode.h"
 #include "moho/console/CConCommand.h"
@@ -37,6 +37,7 @@
 #include "moho/script/CScriptEvent.h"
 #include "moho/sim/CArmyImpl.h"
 #include "moho/sim/CRandomStream.h"
+#include "moho/sim/EAllianceTypeInfo.h"
 #include "moho/sim/Sim.h"
 #include "moho/sim/UnitUpdateFill.h"
 #include "moho/sim/SimDriver.h"
@@ -1048,6 +1049,7 @@ void ReconBlip::RebuildKnownByArmies() noexcept
   mKnownByArmies = 0u;
   mReconSynced = 0u;
   mSumValid = 0u;
+  mAllyDeltaSync = {};
   mPoseMay = ~0u; // sim_BlipPoseHint: the loaded records may hold poses
   const std::ptrdiff_t count = mReconDat.end() - mReconDat.begin();
   for (std::ptrdiff_t army = 0; army < count && army < 32; ++army) {
@@ -1168,8 +1170,102 @@ void ReconBlip::CreateInterface(
   mInterfaceCreated = 1u;
 #if SCFA_ARCH_64BIT
   mSyncColdSent = 0u; // sim_SyncUnitDelta: a new client unit gets a whole record first
+  mAllyDeltaSync = {};
 #endif
 }
+
+bool moho::IsAlliedBlipArmy(
+  const bool blipIsFake,
+  const IArmy* const creatorArmy,
+  const IArmy* const focusArmy
+) noexcept
+{
+  if (blipIsFake || creatorArmy == nullptr || focusArmy == nullptr || creatorArmy == focusArmy) {
+    return false;
+  }
+
+  return creatorArmy->GetAllianceWith(focusArmy) == ALLIANCE_Ally;
+}
+
+bool moho::IsAlliedBlip(
+  const ReconBlip& blip,
+  const Unit* const creator,
+  const std::int32_t focusArmy
+) noexcept
+{
+  if (creator == nullptr || focusArmy < 0 || blip.SimulationRef == nullptr) {
+    return false;
+  }
+
+  const fa::vector<CArmyImpl*>& armies = blip.SimulationRef->mArmiesList;
+  if (static_cast<std::size_t>(focusArmy) >= armies.size()) {
+    return false;
+  }
+
+  return IsAlliedBlipArmy(blip.IsFake(), creator->ArmyRef, armies[static_cast<std::size_t>(focusArmy)]);
+}
+
+std::optional<SAlliedBlipOverrides> moho::AlliedBlipOverrides(
+  const ReconBlip& blip,
+  const Unit* const creator,
+  const std::int32_t focusArmy
+)
+{
+  if (!IsAlliedBlip(blip, creator, focusArmy)) {
+    return std::nullopt;
+  }
+
+  return SAlliedBlipOverrides{
+    static_cast<const Entity*>(creator)->mVarDat.mIntelAttributes,
+    creator->mUnitVarDat.mScriptbits,
+    creator->GetAttributes().toggleCapsMask
+  };
+}
+
+void moho::ApplyAlliedBlipUnitOverrides(
+  SSTIUnitVariableData& data,
+  const std::uint32_t scriptbits,
+  const std::uint32_t toggleCapsMask
+) noexcept
+{
+  data.mScriptbits = scriptbits;
+  data.mAttributes.toggleCapsMask = toggleCapsMask;
+}
+
+void moho::ApplyAlliedBlipUnitOverrides(
+  SSTIUnitVariableData& data,
+  const std::optional<SAlliedBlipOverrides>& allied
+) noexcept
+{
+  if (allied.has_value()) {
+    ApplyAlliedBlipUnitOverrides(data, allied->mScriptbits, allied->mToggleCapsMask);
+  }
+}
+
+#if SCFA_ARCH_64BIT
+bool moho::UpdateAlliedBlipDeltaSync(
+  const std::optional<SAlliedBlipOverrides>& allied,
+  SAllyDeltaSyncState& state,
+  std::uint8_t& syncColdSent
+) noexcept
+{
+  if (allied.has_value()) {
+    if (state.mActive == 0u || state.mToggleCaps != allied->mToggleCapsMask) {
+      syncColdSent = 0u;
+      state.mToggleCaps = allied->mToggleCapsMask;
+      state.mActive = 1u;
+      return true;
+    }
+    return false;
+  }
+  if (state.mActive != 0u) {
+    state = {};
+    syncColdSent = 0u;
+    return true;
+  }
+  return false;
+}
+#endif
 
 /**
  * Publishes this recon blip's variable state into the sync packet: 1. When the creator unit is alive, copies its Vision
@@ -1197,7 +1293,12 @@ void ReconBlip::SyncInterface(
   const std::int32_t creatorStunTicks =
     creatorAlive ? static_cast<std::int32_t>(creator->mUnitVarDat.mStunTicks != 0) : 0;
 
+  const std::optional<SAlliedBlipOverrides> allied = AlliedBlipOverrides(*this, creator, focusArmy);
 #if SCFA_ARCH_64BIT
+  if (syncData != nullptr) {
+    (void)UpdateAlliedBlipDeltaSync(allied, mAllyDeltaSync, mSyncColdSent);
+  }
+
   // sim_SyncUnitDelta: nothing the short record leaves out has changed since the last whole one.
   if (syncData != nullptr && mSyncColdSent != 0u && !varData.mDidRefresh && SyncUnitDeltaForPacket()) {
     SUnitHotUpdateEntry& hot = syncData->mUnitHotUpdates.emplace_back();
@@ -1209,19 +1310,22 @@ void ReconBlip::SyncInterface(
     if (creatorAlive) {
       hot.mData.mStunTicks = creatorStunTicks;
     }
+    if (allied.has_value()) {
+      hot.mData.mScriptbits = allied->mScriptbits;
+    }
     CheckSyncUnitDelta(id_, varData, false);
   } else {
     if (syncData != nullptr && SyncUnitDeltaForPacket()) {
       mSyncColdSent = 1u;
       CheckSyncUnitDelta(id_, varData, true);
     }
-    QueueBlipWholeUnitRecord(syncData, varData, reconInfo, creatorAlive, creatorStunTicks);
+    QueueBlipWholeUnitRecord(syncData, varData, reconInfo, creatorAlive, creatorStunTicks, allied);
   }
 #else
-  QueueBlipWholeUnitRecord(syncData, varData, reconInfo, creatorAlive, creatorStunTicks);
+  QueueBlipWholeUnitRecord(syncData, varData, reconInfo, creatorAlive, creatorStunTicks, allied);
 #endif
 
-  SyncInterfaceTail(syncData, creator, reconInfo);
+  SyncInterfaceTail(syncData, creator, reconInfo, allied);
 }
 
 void ReconBlip::QueueBlipWholeUnitRecord(
@@ -1229,11 +1333,22 @@ void ReconBlip::QueueBlipWholeUnitRecord(
   SSTIUnitVariableData& varData,
   SPerArmyReconInfo& reconInfo,
   const bool creatorAlive,
-  const std::int32_t creatorStunTicks
+  const std::int32_t creatorStunTicks,
+  const std::optional<SAlliedBlipOverrides>& allied
 )
 {
   // sim_ParallelSync finishes the copy, and these overrides, on workers after the walk.
-  const SUnitUpdateOverrides overrides{&reconInfo.mPriorPose, &reconInfo.mPose, creatorAlive, creatorStunTicks};
+  SUnitUpdateOverrides overrides{};
+  overrides.mPriorPose = &reconInfo.mPriorPose;
+  overrides.mPose = &reconInfo.mPose;
+  overrides.mHasStunTicks = creatorAlive;
+  overrides.mStunTicks = creatorStunTicks;
+  overrides.mHasAllyOverrides = allied.has_value();
+  if (allied.has_value()) {
+    overrides.mScriptbits = allied->mScriptbits;
+    overrides.mToggleCapsMask = allied->mToggleCapsMask;
+  }
+
   SUnitVariableUpdateEntry* entry = QueueUnitVariableUpdateDeferred(syncData, id_, varData, overrides);
   if (entry == nullptr) {
     entry = QueueUnitVariableUpdate(syncData, id_, varData);
@@ -1242,6 +1357,7 @@ void ReconBlip::QueueBlipWholeUnitRecord(
     if (creatorAlive) {
       entry->mVariableData.mStunTicks = creatorStunTicks;
     }
+    ApplyAlliedBlipUnitOverrides(entry->mVariableData, allied);
   }
   SetUnitUpdateReconFlags(entry, static_cast<std::int32_t>(reconInfo.mReconFlags));
 }
@@ -1249,7 +1365,8 @@ void ReconBlip::QueueBlipWholeUnitRecord(
 void ReconBlip::SyncInterfaceTail(
   SSyncData* const syncData,
   Unit* const creator,
-  SPerArmyReconInfo& reconInfo
+  SPerArmyReconInfo& reconInfo,
+  const std::optional<SAlliedBlipOverrides>& allied
 )
 {
   // sim_SyncEntityDelta: whole, as the recon data below is written over it.
@@ -1263,6 +1380,9 @@ void ReconBlip::SyncInterfaceTail(
     reconInfo.mMaybeDead == 0u && (reconInfo.mReconFlags & static_cast<std::uint32_t>(RECON_LOSNow)) != 0u;
   if (copyCreatorScroll) {
     OverrideEntityUpdateScroll(syncData, creator->mVarDat);
+  }
+  if (allied.has_value()) {
+    OverrideEntityUpdateIntel(syncData, allied->mIntelAttributes);
   }
 
   // The record `Entity::SyncInterface` just queued (sim_ParallelEntitySync: the

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <array>
@@ -25,7 +25,7 @@ namespace moho
    * Added in our engine implementation: the peer announcement of PeerFeatures.h
    * while players are still in the lobby, where no game link exists yet. It says
    * which players run our engine, and carries each player's signed style
-   * (docs/PEER_FEATURES.md). All of it is lobby traffic: the sim and replays never
+   * (docs/modding/PEER_FEATURES.md). All of it is lobby traffic: the sim and replays never
    * see it. A retail client ignores `LOBMSG_PeerFeatures` and answers nothing.
    */
   class CMatchLobbyPeerFeatures

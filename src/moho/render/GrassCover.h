@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation (`ren_Grass`): tufts of grass blades on grassy ground near the camera
@@ -15,6 +15,7 @@ namespace scfa::gal
   class GpuBuffer;
   class GpuProgram;
   class RenderTarget;
+  class Texture;
 } // namespace scfa::gal
 
 namespace moho
@@ -34,11 +35,17 @@ namespace moho
     /** `ren_Grass` is on and the renderer reads the bound depth in a dispatch and draws by indirect counts. */
     [[nodiscard]] bool IsActive();
 
+    /** Whether the camera is low enough for tufts to draw in a view `height` pixels tall (past that only the carpet).
+     */
+    [[nodiscard]] static bool
+    TuftsInReach(const GeomCamera3& camera, CHeightField& field, float waterLevel, int height);
+
     /**
      * Lists the tufts in view and draws them into the bound colour and depth targets over the view at (`x`, `y`),
      * `width` by `height`, then shades the grassy ground past them as a meadow (ren_GrassCarpet). `frame` is a copy of
      * the lit colour so far (read, never the bound target); `field` the drawn heightfield; `strata` the map's layers
-     * and their masks (null: the lit colour alone says where grass grows); `waterLevel` very low without water.
+     * and their masks (null: the lit colour alone says where grass grows); `waterLevel` very low without water;
+     * `sunOnGround` SkySim's (null: no clouds' shadows, all ground sunlit).
      */
     void Render(
       const GeomCamera3& camera,
@@ -46,6 +53,7 @@ namespace moho
       CHeightField& field,
       StratumMaterial* strata,
       float waterLevel,
+      scfa::gal::GpuBuffer* sunOnGround,
       int x,
       int y,
       int width,
@@ -68,7 +76,10 @@ namespace moho
     void ReleaseTargets();
 
   private:
-    bool UploadHeights(CHeightField& field);
+    /** The stones' programs and textures are there; loads the textures the first time. */
+    bool LoadStoneTextures();
+    /** The same for the plants. */
+    bool LoadPlantTextures();
     bool CopyHead(std::shared_ptr<CD3DRenderTarget>& into);
 
     scfa::gal::Device* mDevice = nullptr;
@@ -76,15 +87,21 @@ namespace moho
     std::shared_ptr<scfa::gal::GpuProgram> mClear;
     std::shared_ptr<scfa::gal::GpuProgram> mCull;
     std::shared_ptr<scfa::gal::GpuProgram> mDraw;
+    // the stones among the tufts (GroundStonesShader.h): small on screen, then near
+    std::shared_ptr<scfa::gal::GpuProgram> mStoneDraw[2];
+    std::shared_ptr<scfa::gal::GpuProgram> mStoneShadowDraw[2];
+    std::shared_ptr<scfa::gal::Texture> mStoneTextures[3]; // rock, sandstone, snow
+    bool mStoneTexturesTried = false;
+    // leaves (weeds, ferns), then stalks (blades, flowers)
+    std::shared_ptr<scfa::gal::GpuProgram> mPlantDraw[2];
+    std::shared_ptr<scfa::gal::GpuProgram> mPlantShadowDraw[2];
+    std::shared_ptr<scfa::gal::Texture> mPlantTextures[4]; // leafy weed, fern, blades, flowers
+    bool mPlantTexturesTried = false;
+    double mDrawnAt = 0.0; // seconds, when the tufts were last listed
     std::shared_ptr<scfa::gal::GpuBuffer> mArgs;
     std::shared_ptr<scfa::gal::GpuBuffer> mTufts;
     std::uint32_t mTuftCapacity = 0U;
-    std::shared_ptr<scfa::gal::GpuBuffer> mHeights;
-    const CHeightField* mHeightsField = nullptr;
-    std::uint64_t mHeightsRevision = ~0ULL;
-    std::int32_t mFieldWidth = 0; // samples of the uploaded (coarse) field across and down
-    std::int32_t mFieldHeight = 0;
-    std::int32_t mFieldStride = 1; // world units between its samples
+    std::uint32_t mHeightsShape = 0U; // GroundHeights::Shape the tufts' memory was made with
 
     std::shared_ptr<scfa::gal::GpuProgram> mMaskProgram;
     std::shared_ptr<scfa::gal::GpuProgram> mCarpetProgram; // the meadow past the tufts: a factor per pixel

@@ -19,6 +19,8 @@ svg { position: absolute; display: block; overflow: hidden; }
 </style></head><body>
 <svg id="master" viewBox="0 0 1920 1080" xmlns="http://www.w3.org/2000/svg"></svg>
 <script>
+// What goes wrong becomes the page's title, for render.py, which takes nothing from a page that isn't "done".
+addEventListener('error', e => { document.title ||= e.error?.stack || e.message || `No ${e.target.src}`; }, true);
 const blank = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>');
 window.IMG = new Proxy({}, { get: () => blank });
 window.$ = () => null;
@@ -114,7 +116,7 @@ function draw() {
     svg.innerHTML = `<style>${css}</style>` + screenMarkup(job.screen, !!c.sel);
     document.body.appendChild(svg);
   });
-  document.title = 'done';
+  document.title ||= 'done';
 }
 run();
 </script></body></html>

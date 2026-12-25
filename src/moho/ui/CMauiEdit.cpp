@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/ui/UiPrivate.h"
+#include "platform/NanSign.h"
 
 #include <algorithm>
 #include <array>
@@ -338,14 +339,7 @@ namespace
     const moho::math::Vector3f xAxis{1.0f, 0.0f, 0.0f};
     const moho::math::Vector3f yAxis{0.0f, -1.0f, 0.0f};
     (void)edit->mFont->Render(
-      text.c_str(),
-      primBatcher,
-      origin,
-      xAxis,
-      yAxis,
-      edit->AdjustARGBAlpha(color),
-      1.0f,
-      std::numeric_limits<float>::quiet_NaN()
+      text.c_str(), primBatcher, origin, xAxis, yAxis, edit->AdjustARGBAlpha(color), 1.0f, platform::kPositiveNaN
     );
   }
 
@@ -1905,7 +1899,7 @@ moho::CMauiEdit::CMauiEdit(
   moho::CountedPtr<CD3DFont> defaultFont = CD3DFont::Create(DefaultEditFontPoints(), "Courier New");
   ApplyEditFontAndRefreshClip(this, defaultFont);
 
-  mNeedsFrameUpdate = true;
+  SetNeedsFrameUpdate(true);
 }
 
 /**

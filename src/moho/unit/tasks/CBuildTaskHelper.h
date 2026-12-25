@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstddef>
@@ -62,9 +62,10 @@ namespace moho
 
     /**
      * Advances build/repair/enhance work-progress lanes and returns true when
-     * this helper's current work item has finished.
+     * this helper's current work item has finished. Finishing a unit can kill the builder and delete the task that
+     * holds this helper: `taskDestroyed` (the task's `mDestroyFlag`) says so, and the answer is then false.
      */
-    [[nodiscard]] bool UpdateWorkProgress();
+    [[nodiscard]] bool UpdateWorkProgress(const bool* taskDestroyed);
 
     /**
      * Reports whether the build focus still resolves to a live (non-null,

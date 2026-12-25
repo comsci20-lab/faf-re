@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/particles/CParticleTextureCountedPtr.h"
 
 #include <cstddef>
@@ -145,7 +145,7 @@ namespace
     auto& vec = *static_cast<scfa::core::FastVectorInline<moho::CountedPtr_CParticleTexture>*>(objectPtr);
 
     unsigned int count = 0;
-    archive->ReadUInt(&count);
+    archive->ReadCount(&count);
 
     // `fastvector<CountedPtr<CParticleTexture>>::resize`: released on shrink,
     // retained on grow, through CountedPtr's own destructor and copy

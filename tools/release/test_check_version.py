@@ -8,6 +8,7 @@ import tarfile
 import tempfile
 import unittest
 import zipfile
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -108,6 +109,17 @@ class Packages(unittest.TestCase):
         dirty = self.zip("dirty.apk", {"lib/arm64-v8a/libscfa_client.so": program(TAG + "-51b37d2-dirty")})
         self.assertTrue(check_version.check([dirty], TAG)[0])
         self.assertTrue(check_version.check([self.zip("empty.apk", {"classes.dex": b"x"})], TAG)[0])
+
+    def test_the_mac_app_is_read(self):
+        folder = "Forged Alliance.app/Contents/MacOS/"
+        for version, good in ((TAG, True), (TAG + "-51b37d2-dirty", False)):
+            data = io.BytesIO()
+            with zipfile.ZipFile(data, "w") as app:
+                app.writestr(folder + "ForgedAlliance", "#!/bin/bash\n")  # the script that starts the game
+                app.writestr(folder + "scfa_client", program(version))
+            with mock.patch.object(check_version.zipfile, "ZipFile", return_value=zipfile.ZipFile(data)):
+                failures, right = check_version.check(["macos.zip"], TAG)
+            self.assertEqual((bool(right), not failures), (good, good), failures)
 
     def test_one_dirty_package_fails_the_release(self):
         paths = [self.zip("x64.zip", {"main_x64.exe": program(TAG)}),

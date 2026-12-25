@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (dedicated-server plan WPL.2): checks that the Linux,
 // macOS and Android toolchains build code the way the engine's simulation needs, and prints
 // the facts later work depends on (data model, default floating-point environment).
@@ -96,8 +96,11 @@ TEST(
   NoFmaContraction
 )
 {
-  const double x = 1.0 + 0x1p-30;
-  EXPECT_EQ(MulAdd(x, x, -(1.0 + 0x1p-29)), 0.0);
+  // The operands come through volatile objects: with constants a compiler can fold the call at
+  // build time and round the product first, which hides that the build fuses.
+  volatile const double x = 1.0 + 0x1p-30;
+  volatile const double c = -(1.0 + 0x1p-29);
+  EXPECT_EQ(MulAdd(x, x, c), 0.0);
 }
 
 TEST(

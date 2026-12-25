@@ -152,6 +152,11 @@ local function Step(delta)
     StopDriverIfIdle()
 end
 
+--- The screen the driver is on now, or nil.
+function Attached()
+    return DriverAlive() and driver.scfaRoot or nil
+end
+
 --- Makes the driver on `root` (once; the launcher's root).
 function Attach(root)
     local isDestroyed = rawget(_G, 'IsDestroyed')
@@ -162,6 +167,7 @@ function Attach(root)
         old:Destroy()
     end
     local nextDriver = Group(root, 'launcher motion')
+    nextDriver.scfaRoot = root
     driver = nextDriver
     nextDriver:DisableHitTest()
     LayoutHelpers.AtLeftTopIn(nextDriver, root)
@@ -176,6 +182,15 @@ function Attach(root)
             ResetState()
         end
     end
+end
+
+--- Attaches a motion driver to `root` only when no live driver exists.
+function Ensure(root)
+    if DriverAlive() or not root then
+        return false
+    end
+    Attach(root)
+    return true
 end
 
 -- Until this time (GetSystemTimeSeconds) tweens land at once unless opts.always: a launcher built again for the
@@ -255,7 +270,7 @@ end
 --- Critically-damped spring smooth scroll position in `[0, max]` driving `onApply(current)`.
 function SmoothScroll(key, onApply, opts)
     opts = opts or {}
-    local omega = opts.speed or 15
+    local omega = opts.speed or 12
     local epsilon = opts.epsilon or 0.004
     local current = 0
     local target = 0
@@ -420,6 +435,16 @@ end
 function PageIn(page, parent, from)
     local offset = 0
     local Scale = LayoutHelpers.ScaleNumber
+    -- In our engine the page rests in its place at once and the engine slides and fades it as drawn
+    -- (Control:Transition), so no Lua runs each frame and the page is not laid out again on every step.
+    if page.Transition then
+        page.Left:Set(parent.Left)
+        page.Right:Set(parent.Right)
+        if not ReduceMotion() and GetSystemTimeSeconds() >= quietUntil then
+            page:Transition({ alpha = { 0, 1 }, x = { Scale(from or 24), 0 }, seconds = 0.22 })
+        end
+        return
+    end
     page.Left:Set(function() return parent.Left() + offset end)
     page.Right:Set(function() return parent.Right() + offset end)
     Run(page, 0.22, function(t)
@@ -474,7 +499,19 @@ end
 --- A dialog leaving: `root` stops taking input at once and fades out as drawn, then `done()` runs (it destroys
 --- `root`). Without the engine's transitions, or with motion off, `done()` runs at once.
 function DialogOut(root, done)
-    if root.SetHideTransition and not ReduceMotion() then
+    root.scfaLeaving = true -- closed already for whoever counts open dialogs (Widgets.OpenModals) or sends Esc
+    -- a field in it gives the keyboard back now, not after the fade
+    local typing = root.GetCurrentFocusControl and root:GetCurrentFocusControl()
+    local at = typing
+    while at and at ~= root do
+        at = at:GetParent()
+    end
+    if at and typing.AbandonFocus then
+        typing.OnLoseKeyboardFocus = nil
+        typing:AbandonFocus()
+    end
+    -- one hidden already (with the panel it stands in) has nothing to fade, and the engine would never say it is done
+    if root.SetHideTransition and not ReduceMotion() and not root:IsHidden() then
         root:SetHideTransition({ alpha = 0, seconds = 0.14, ease = 'in', notify = true })
         root.OnTransitionDone = function(self, leaving)
             if leaving then
@@ -482,9 +519,27 @@ function DialogOut(root, done)
             end
         end
         root:Hide()
+        -- shown again by the panel it stands in, it would stay: it goes on leaving
+        root.OnHide = function(self, hidden) return not hidden end
         return
     end
     done()
+end
+
+--- `root` leaves as a dialog does and is destroyed once it is gone.
+function Leave(root)
+    DialogOut(root, function()
+        if not IsDestroyed(root) then
+            root:Destroy()
+        end
+    end)
+end
+
+--- A panel without a cover opening (a vote, an offer): it fades in and drops `drop` units (8) into its place.
+function PanelIn(panel, drop)
+    if panel.Transition and not ReduceMotion() and GetSystemTimeSeconds() >= quietUntil then
+        panel:Transition({ alpha = { 0, 1 }, y = { -LayoutHelpers.ScaleNumber(drop or 8), 0 }, seconds = 0.2 })
+    end
 end
 
 --- Rows filling a list: each fades in a little after the one above it (at most `limit` rows staggered).

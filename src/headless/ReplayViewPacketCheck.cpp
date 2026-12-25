@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "headless/ReplayViewPacketCheck.h"
 
 #include <algorithm>
@@ -109,7 +109,15 @@ namespace scfa::headless
       digest.Add(data.mLayerMask);
       digest.Add(data.mUsingAltFootprint);
       digest.Add(data.mUsingAltFootprintSecondary);
+      const moho::SSTIIntelAttributes& intel = data.mIntelAttributes;
       digest.Add(data.mIntelAttributes.GetRange(moho::ENTATTR_Vision));
+      digest.Add(intel.waterVision);
+      digest.Add(intel.radar);
+      digest.Add(intel.sonar);
+      digest.Add(intel.omni);
+      digest.Add(intel.radarStealth);
+      digest.Add(intel.sonarStealth);
+      digest.Add(intel.cloak);
     }
 
     void AddUnitBlock(
@@ -137,6 +145,7 @@ namespace scfa::headless
       digest.Add(data.mGuardedUnit);
       digest.Add(data.mTargetBlip);
       digest.Add(data.mScriptbits);
+      digest.Add(data.mAttributes.toggleCapsMask);
       digest.Add(data.mUnitStates);
       digest.Add(data.mDidRefresh);
       digest.Add(static_cast<std::uint32_t>(data.mCommands.size()));

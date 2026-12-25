@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstddef>
@@ -72,7 +72,15 @@ namespace scfa::remote::client
     std::int32_t mostTarget = 0;   // the deepest target so far
     double lateness95Ms = 0.0;     // the views' lateness, last measured: 95th percentile
     double latenessMedianMs = 0.0; // and median, both against the quickest view of the window
+    double serverPace = 1.0;       // the server's beats against the speed's own, last measured (1: on time)
   };
+
+  /**
+   * The pace `WLD_GetSimRate` runs the session's display at, against the game speed: what a server game's driver
+   * measured last (`CInterpBuffer::ServerPace`), 1 in any other game.
+   */
+  [[nodiscard]] double SessionDisplayPace() noexcept;
+  void SetSessionDisplayPace(double pace) noexcept;
 
   class CInterpBuffer
   {
@@ -83,6 +91,11 @@ namespace scfa::remote::client
     static constexpr std::size_t kWarmup = 20;
     /** A shorter target waits this long before the depth goes down a beat. */
     static constexpr double kShrinkSeconds = 10.0;
+    /**
+     * With two beats or more to give back, each goes after this long: the whole window of views says the depth is
+     * too long (a slow start of the game left it at its most for the first minute and a half).
+     */
+    static constexpr double kShrinkFastSeconds = 2.5;
     /**
      * Beats of slack the depth keeps over the views' lateness: the display takes a beat on the frame after its tick
      * comes, and the clock's steering is never exact.
@@ -99,6 +112,13 @@ namespace scfa::remote::client
     static constexpr double kSkewPerBeat = 1.0;
     /** The most `Skew` either way: past `wld_SkewRateAdjustMax`'s 15 % the session clamps it anyway. */
     static constexpr double kMaxSkew = 5.0;
+    /** Gaps between views that measure the server's pace: 3 s of game at speed 0. */
+    static constexpr std::size_t kPaceWindow = 30;
+    /** Gaps needed before the pace steers the display. */
+    static constexpr std::size_t kPaceWarmup = 10;
+    /** A pace outside these is held to them (a server at half speed; one a quarter fast while it catches up). */
+    static constexpr double kLeastPace = 0.5;
+    static constexpr double kMostPace = 1.25;
 
     void Configure(const SInterpConfig& config) noexcept;
     [[nodiscard]] const SInterpConfig& Config() const noexcept
@@ -110,19 +130,26 @@ namespace scfa::remote::client
 
     /**
      * A view's packet, made in beat order: its stamp. `serverSeconds`: the server's clock when it built the beat (the
-     * frame's stamp); `now`: this client's clock when the view came. Both in seconds, from any start.
+     * frame's stamp); `now`: this client's clock when the view came. Both in seconds, from any start. `stamped` false:
+     * the view had no stamp and `serverSeconds` is a guess, which the server's pace isn't measured from.
      */
-    [[nodiscard]] SBeatStamp OnView(std::int32_t beat, double serverSeconds, double now);
+    [[nodiscard]] SBeatStamp OnView(std::int32_t beat, double serverSeconds, double now, bool stamped = true);
     /**
      * The session wants a beat and the driver holds none: the stamp of one to make up, or none, and the picture stands
-     * still. Asked again each frame the session waits; counted once a display tick.
+     * still. Asked again each frame the session waits; counted once a display tick. `mayMakeUp` false: none is made up
+     * whatever the settings (the game is about to stand: carried on, its units would be drawn past where it stops).
      */
-    [[nodiscard]] std::optional<SBeatStamp> OnUnderrun(double now);
+    [[nodiscard]] std::optional<SBeatStamp> OnUnderrun(double now, bool mayMakeUp = true);
     /** The session took a packet with this stamp. */
     void OnTaken(const SBeatStamp& stamp, double now) noexcept;
 
     /** `ISTIDriver::GetSimSpeed` for `WLD_GetSimRate`'s skew: positive slows the display, negative hurries it. */
     [[nodiscard]] double Skew(double now) const noexcept;
+    /**
+     * The server's beats a second against the game speed's own, over the last views (1 until enough have come, and
+     * with the buffer off). The session's display runs at this times the game speed (`SessionDisplayPace`).
+     */
+    [[nodiscard]] double ServerPace() const noexcept;
     /** The depth the buffer steers to, in beats (0 when off). */
     [[nodiscard]] std::int32_t TargetDepth() const noexcept;
     /** Beats between the newest view and what the display shows now (fractional; negative while it shows made-up
@@ -170,5 +197,16 @@ namespace scfa::remote::client
     double mShorterSince = -1.0;  // since when a shorter target would do (-1: not)
     bool mInOutageBurst = false;  // the views coming now are an outage's burst
     std::deque<double> mTransits; // the window's views: arrival minus the server's stamp, seconds
+    /** One gap between two views: the beats it holds and the seconds of the server's clock it took. */
+    struct SPaceGap
+    {
+      double beats = 0.0;
+      double seconds = 0.0;
+    };
+    std::deque<SPaceGap> mPaceGaps; // the pace window
+    double mPaceBeats = 0.0;        // its sums
+    double mPaceSeconds = 0.0;
+    std::int32_t mPaceBeat = -1; // the last view's beat and server stamp
+    double mPaceServerSeconds = 0.0;
   };
 } // namespace scfa::remote::client

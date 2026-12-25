@@ -1,5 +1,5 @@
 # Added in our engine implementation (Android port): Android arm64-v8a, the phones'
-# ABI. See android-common.cmake for the NDK discovery and android-pins.cmake for the
+# ABI. See android-common.cmake for the NDK discovery and ndk.cmake for the
 # pin.
 
 set(SCFA_ANDROID_ABI arm64-v8a)

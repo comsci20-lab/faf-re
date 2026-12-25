@@ -5,7 +5,7 @@ Every match is Seton's Clutch (8 start spots), sandbox victory so a game runs it
 are the measured players (uids 1001...); the other spots, if any, are AIs, so the sim has fights to run.
 
     match-2p.lua   2 players (one a team) and 6 AIs, 3 a team
-    match-4p.lua   4 players (two a team) and 4 AIs: the 4v4 of docs/SERVER_NETWORK_MEASUREMENTS.md
+    match-4p.lua   4 players (two a team) and 4 AIs: the 4v4 of docs/measurements/SERVER_NETWORK_MEASUREMENTS.md
     match-8p.lua   8 players (four a team), no AI
 """
 

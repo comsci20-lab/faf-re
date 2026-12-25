@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation: the raster cache's bookkeeping (moho/ui/UiRasterCache.h).
 
 #include <gtest/gtest.h>
@@ -271,7 +271,7 @@ namespace
     bool queue = false;
     UiRasterCache::Ticket ticket;
     EXPECT_TRUE(cache.Find(key, 100, 40, slot, queue, &ticket));
-    EXPECT_NE(ticket.entry, nullptr);
+    EXPECT_NE(ticket.serial, 0u);
     return ticket;
   }
 
@@ -327,6 +327,59 @@ namespace
       ASSERT_TRUE(over);
       EXPECT_FALSE(cache.Touch(ticket));
     }
+  }
+
+  TEST(
+    UiRasterCache,
+    ForgettingOnePieceLeavesAnotherPiecesTicketAndTheEpoch
+  )
+  {
+    for (const bool moves : {false, true}) {
+      UiRasterCache cache;
+      cache.SetForgetMovesEpoch(moves);
+      const UiRasterCache::Ticket gone = Ready(cache, "gone");
+      const UiRasterCache::Ticket plate = Ready(cache, "plate");
+      const std::uint32_t epoch = cache.Epoch();
+      ASSERT_EQ(cache.Size(), 2u);
+      // "plate" is touched every frame, "gone" never again
+      bool held = true;
+      for (int frame = 0; frame < static_cast<int>(UiRasterCache::kForget) + 100; ++frame) {
+        held = cache.Touch(plate) && held;
+        (void)Frame(cache, {}, 0, 0);
+      }
+      EXPECT_EQ(cache.Size(), 1u) << moves;
+      EXPECT_FALSE(cache.Touch(gone)) << moves;
+      // the switch's old way ends every ticket with the forgotten piece; the default ends only that piece's
+      EXPECT_EQ(held, !moves);
+      EXPECT_EQ(cache.Touch(plate), !moves);
+      EXPECT_EQ(cache.Epoch() == epoch, !moves);
+      // either way the piece itself is still in the texture
+      EXPECT_TRUE(Frame(cache, {"plate"}, 100, 40)[0]) << moves;
+    }
+  }
+
+  TEST(
+    UiRasterCache,
+    AForgottenPiecesTicketNeverReadsThePieceThatTookItsPlace
+  )
+  {
+    UiRasterCache cache;
+    const UiRasterCache::Ticket old = Ready(cache, "old");
+    for (int frame = 0; frame < static_cast<int>(UiRasterCache::kForget) + 100; ++frame) {
+      (void)Frame(cache, {}, 0, 0);
+    }
+    ASSERT_EQ(cache.Size(), 0u);
+    // the next piece is kept where the forgotten one was
+    const UiRasterCache::Ticket next = Ready(cache, "next");
+    EXPECT_EQ(next.handle, old.handle);
+    EXPECT_NE(next.serial, old.serial);
+    EXPECT_TRUE(cache.Touch(next));
+    EXPECT_FALSE(cache.Touch(old));
+    UiRasterCache::Ticket none;
+    EXPECT_FALSE(cache.Touch(none));
+    UiRasterCache::Ticket far = next;
+    far.handle = 100000u;
+    EXPECT_FALSE(cache.Touch(far));
   }
 
   TEST(

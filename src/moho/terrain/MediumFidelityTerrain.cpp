@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/terrain/MediumFidelityTerrain.h"
+#include "moho/render/GeometryDebug.h"
 #include "moho/render/GrassCover.h"
 #include "moho/terrain/SplatChunkRenderer.h"
 #include "moho/terrain/SplatBudget.h"
@@ -567,13 +568,9 @@ namespace moho
     }
 
     // The noise-fill and bi-cubic-lookup sheets are the shared medium-fidelity
-    // sheet globals; the decal mask is the base-class terrain decal texture,
-    // reinterpreted as a dynamic sheet through the common ID3DTextureSheet base
-    // (both derive from it at offset 0).
+    // sheet globals; the decal mask is the base-class terrain decal texture.
     shaderVars.noiseTexture.GetTexture(sMediumFidelityNoiseFillTexture);
-    shaderVars.decalMaskTexture.GetTexture(
-      std::static_pointer_cast<CD3DDynamicTextureSheet>(std::static_pointer_cast<ID3DTextureSheet>(mDecalMask))
-    );
+    shaderVars.decalMaskTexture.GetTexture(mDecalMask);
     shaderVars.biCubicLookup.GetTexture(sMediumFidelityCubicBlendLookupTexture);
   }
 
@@ -615,6 +612,7 @@ namespace moho
    */
   void MediumFidelityTerrain::DrawTriangles()
   {
+    geomdebug::NoteGroundDraw(static_cast<std::uint32_t>(mSkirtStartIndex) / 3U);
     DrawTerrainIndexedRange(
       mTerrainVertexSheet,
       mTerrainIndexSheet,
@@ -772,7 +770,7 @@ namespace moho
     )
     {
       const std::shared_ptr<ID3DTextureSheet> texture = decal.GetTexture(slot, lod, gameTick);
-      target.GetTexture(std::static_pointer_cast<CD3DDynamicTextureSheet>(texture));
+      target.GetTexture(texture);
     }
   } // namespace
 
@@ -836,9 +834,7 @@ namespace moho
     // uses pass-major chunks, so every existing sheet/index stays in bounds.
     if (splatVertexCount > 10000U) {
       D3D_GetDevice()->SelectTechnique("TSplats");
-      GetTerrainShaderVars().decalAlbedoTexture.GetTexture(
-        std::static_pointer_cast<CD3DDynamicTextureSheet>(sMediumFidelityTextureBatcher->GetCompositeTexture())
-      );
+      GetTerrainShaderVars().decalAlbedoTexture.GetTexture(sMediumFidelityTextureBatcher->GetCompositeTexture());
       DrawSplatChunksPassMajor(
         D3D_GetDevice(), mOverlayVertexSheet, mOverlayIndexSheet, mSplatVertices.data(), splatVertexCount, 2500
       );
@@ -854,9 +850,7 @@ namespace moho
     D3D_GetDevice()->SelectTechnique("TSplats");
 
     auto& shaderVars = GetTerrainShaderVars();
-    shaderVars.decalAlbedoTexture.GetTexture(
-      std::static_pointer_cast<CD3DDynamicTextureSheet>(sMediumFidelityTextureBatcher->GetCompositeTexture())
-    );
+    shaderVars.decalAlbedoTexture.GetTexture(sMediumFidelityTextureBatcher->GetCompositeTexture());
 
     std::int32_t primitiveType = kTriangleListPrimitiveType;
 
@@ -1170,7 +1164,7 @@ namespace moho
 
     // Water ramp texture from the terrain's water shader properties.
     CWaterShaderProperties* const waterProperties = terrainRes->GetWaterShaderProperties();
-    shaderVars.waterRamp.GetTexture(std::static_pointer_cast<CD3DDynamicTextureSheet>(waterProperties->GetWaterRamp()));
+    shaderVars.waterRamp.GetTexture(waterProperties->GetWaterRamp());
 
     // Select the active stratum-material technique.
     const StratumMaterial& stratumMaterial = terrainRes->GetStratumMaterial();
@@ -1250,7 +1244,8 @@ namespace moho
     // (TerrainHeightsMoved), not every frame.
     bool dirty = terrainRes->IsInEditMode() && TerrainHeightsMoved(this);
     if (!dirty) {
-      dirty = mCamera->tranform.Compare(mOverlayTransform) || mTesselator->ShadowGroundChanged();
+      dirty = mCamera->tranform.Compare(mOverlayTransform) || mTesselator->ShadowGroundChanged() ||
+        mTesselator->DetailChanged();
     }
 
     if (!minimapPass || ren_ForceUpdateMinimapTerrain || dirty) {

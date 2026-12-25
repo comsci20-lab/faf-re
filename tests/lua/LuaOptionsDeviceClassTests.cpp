@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // A profile follows the device's class (data/scfa/lua/options/optionslogic.lua, issue #666): a new one starts on the
 // class's options, and one filled for another class takes this one's for every option the player left alone. The engine
 // appends the hook to FAF's optionslogic.lua; the tests run it after stand-ins for what it takes from FAF's files.
@@ -35,6 +35,7 @@ namespace
           GetFromCurrentProfile = function(field) return profile and Copy(profile[field]) end,
           SetToCurrentProfile = function(field, data) if profile then profile[field] = Copy(data) end end,
         }
+        function GetPreference(path) return path == 'profile.current' and profile and 1 or nil end
         -- What applies the options, the start arguments, and what one Lua state leaves the next.
         function SetCurrent(wanted) Prefs.SetToCurrentProfile('options', wanted) end
         applied = 0
@@ -142,6 +143,41 @@ namespace
     Run("class = 'high'");
     EXPECT_EQ(Str("return Held()"), "100 off true true 1");
     EXPECT_TRUE(Bool("return optionItemMap.mainmenu_bgmovie.default"));
+  }
+
+  // Without a profile FAF's Prefs answers with the options' defaults (FAForever/fa#7454), which it takes from the list:
+  // what the hook asks for while it makes the list must not make it again.
+  TEST_F(
+    LuaOptionsDeviceClass,
+    WithoutAProfileTheOptionsAreListedOnce
+  )
+  {
+    Run(R"(
+      profile = nil
+      function Prefs.GetFromCurrentProfile(field)
+        local defaults = {}
+        for _, section in GetOptionsData() do
+          for _, item in section.items do defaults[item.key] = item.default end
+        end
+        return field == 'options' and defaults or nil
+      end
+      local features = GetRenderFeatures
+      made, stored, broken = 0, 'not asked', false
+      function GetRenderFeatures(options)
+        made, stored = made + 1, tostring(options)
+        if broken then error('no device') end
+        movie = Prefs.GetFromCurrentProfile('options').mainmenu_bgmovie -- as FAF's menus do when the hook loads them
+        return features()
+      end
+      GetOptionsData())");
+    EXPECT_EQ(Num("return made"), 1.0);
+    EXPECT_EQ(Str("return stored"), "nil");
+    EXPECT_TRUE(Bool("return movie"));
+    EXPECT_EQ(Str("return tostring(optionItemMap.fps_limit.default)"), "fps60");
+    // A list that failed is made anew the next time.
+    EXPECT_FALSE(Bool("broken = true return (pcall(GetOptionsData))"));
+    EXPECT_TRUE(Bool("broken = false return (pcall(GetOptionsData))"));
+    EXPECT_EQ(Num("return made"), 3.0);
   }
 
   // A phone or tablet without ray tracing hardware was in the Low class before there was a lowest one: the game's own

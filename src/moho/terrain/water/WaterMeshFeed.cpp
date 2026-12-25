@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/terrain/water/WaterMeshFeed.h"
 
 #include <algorithm>
@@ -27,8 +27,8 @@
 #include "moho/terrain/water/WaterSimParams.h"
 #include "moho/terrain/water/WaterSimulation.h"
 
-// What the meshes of the frame do to the water (docs/WATER_SIMULATION.md, "Sources"): the hulls under way leave wakes,
-// every body with a volume pushes the water by it. Render only: nothing here reads or changes game state.
+// What the meshes of the frame do to the water (docs/graphics/WATER_SIMULATION.md, "Sources"): the hulls under way
+// leave wakes, every body with a volume pushes the water by it. Render only: nothing here reads or changes game state.
 namespace moho::water
 {
   static int ren_WaterBodyHold = 5;
@@ -409,7 +409,7 @@ namespace moho::water
     }
 
     // Units standing in the water leave a wake: a disc at the unit that pushes the water in proportion to how fast it
-    // moves (docs/LIGHTING_V2.md).
+    // moves (docs/graphics/LIGHTING_V2.md).
     void AddWaterSource(
       const MeshInstance& instance,
       const MeshLOD& lod,
@@ -477,7 +477,8 @@ namespace moho::water
       // follows the hull: the height of the waves grows with its radius (0.45 units at a radius of 8: a battleship;
       // 0.13 at 2.6: a frigate; next to nothing for a hover tank) and with its speed, the discs widen with it. The push
       // for that height comes from the measured response of the simulation: a disc of R cells raises the water by about
-      // (2.5 + 0.8 R) times its push (ships of radius 0.6, 2.6, 3.4 and 8 sailing the test bay; docs/LIGHTING_V2.md).
+      // (2.5 + 0.8 R) times its push (ships of radius 0.6, 2.6, 3.4 and 8 sailing the test bay;
+      // docs/graphics/LIGHTING_V2.md).
       const float length = std::sqrt(dx * dx + dz * dz);
       const float hx = dx / length;
       const float hz = dz / length;

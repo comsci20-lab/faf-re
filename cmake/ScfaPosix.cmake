@@ -11,7 +11,7 @@
 #
 # The Android toolchains (cmake/toolchains/android-*.cmake) build the Linux project with the NDK
 # against bionic, for arm64-v8a and x86_64: the targets their build presets name (headless,
-# scfa_sim_math_tests, scfa_x87_soft_tests, scfa-sim-link and the toolchain check), not the
+# scfa_sim_math_tests, the four scfa_x87_*_tests, scfa-sim-link and the toolchain check), not the
 # difffuzz dump (scfa_math_dump), which reads x86's cpuid.
 #
 #   cmake --preset android-arm64-release && cmake --build --preset android-arm64-release
@@ -24,103 +24,12 @@ if(SCFA_EXTERNAL_LAUNCH_LINK)
     APPEND PROPERTY COMPILE_DEFINITIONS SCFA_EXTERNAL_LAUNCH_LINK=1)
 endif()
 
-# Added in our engine implementation (#118): a profile-guided build, for a server's speed. The
-# linux-clang-x64-release preset uses the stored profile, linux-clang-x64-release-plain none, -pgogen
-# records one (tools/pgo/record.sh). See docs/SWITCHES.md. SCFA_PGO_GENERATE=ON                counts
-# what the code does; a replay writes the counts on exit (LLVM_PROFILE_FILE names the file),
-# llvm-profdata merges them. SCFA_PGO_PROFILE=<file.profdata>    ThinLTO with those counts. Needs
-# llvm-ar (package llvm-18).
-option(SCFA_PGO_GENERATE "Build headless to record a profile for SCFA_PGO_PROFILE" OFF)
-set(SCFA_PGO_PROFILE "" CACHE FILEPATH "Merged LLVM profile to optimise with")
-option(SCFA_THINLTO "With SCFA_PGO_PROFILE: ThinLTO as well (off measures the profile alone)" ON)
-option(SCFA_WHOLE_PROGRAM_VTABLES "With ThinLTO: devirtualize calls whose class has one implementation (-fwhole-program-vtables)" ON)
-option(SCFA_BOLT_RELOCS "Keep relocations in the linked binaries (-Wl,--emit-relocs), the input llvm-bolt needs" OFF)
-if(SCFA_BOLT_RELOCS)
-  add_link_options(-Wl,--emit-relocs)
-endif()
-if(SCFA_PGO_GENERATE AND SCFA_PGO_PROFILE)
-  message(FATAL_ERROR "SCFA_PGO_GENERATE and SCFA_PGO_PROFILE exclude each other.")
-endif()
-if(SCFA_PGO_GENERATE)
-  add_compile_options(-fprofile-generate)
-  add_link_options(-fprofile-generate)
-  add_compile_definitions(SCFA_COVERAGE_PROFILE=1)
-elseif(SCFA_PGO_PROFILE)
-  # The compiler reads the profile, but nothing tells the build that: a new profile under the same name left every
-  # object as it was. Its hash in a definition makes a changed profile rebuild everything; CMake configures again when
-  # the file changes.
-  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${SCFA_PGO_PROFILE}")
-  file(MD5 "${SCFA_PGO_PROFILE}" _scfa_pgo_profile_md5)
-  add_compile_definitions(SCFA_PGO_PROFILE_ID=${_scfa_pgo_profile_md5})
-  find_program(SCFA_LLVM_AR NAMES llvm-ar HINTS "${SCFA_LINUX_LLVM_ROOT}/bin")
-  find_program(SCFA_LLVM_RANLIB NAMES llvm-ranlib HINTS "${SCFA_LINUX_LLVM_ROOT}/bin")
-  if(NOT SCFA_LLVM_AR OR NOT SCFA_LLVM_RANLIB)
-    message(FATAL_ERROR "A profile-guided build needs llvm-ar and llvm-ranlib: install llvm-18, or use the linux-clang-x64-release-plain preset.")
-  endif()
-  set(CMAKE_AR "${SCFA_LLVM_AR}")
-  set(CMAKE_RANLIB "${SCFA_LLVM_RANLIB}")
-  # A profile from older source still applies to the functions that did not change.
-  add_compile_options("-fprofile-use=${SCFA_PGO_PROFILE}" -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date -Wno-backend-plugin)
-  add_link_options("-fprofile-use=${SCFA_PGO_PROFILE}")
-  if(SCFA_THINLTO)
-    add_compile_options(-flto=thin)
-    add_link_options(-flto=thin)
-    if(SCFA_WHOLE_PROGRAM_VTABLES)
-      # Calls through a virtual function with one implementation in the program become direct (and can inline). The
-      # headless and server binaries link everything statically, so hidden visibility hides nothing anyone uses.
-      # Every object needs -fsplit-lto-unit, the C ones too, or lld refuses to mix them.
-      add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fwhole-program-vtables> -fsplit-lto-unit -fvisibility=hidden)
-      add_link_options(-fwhole-program-vtables)
-    endif()
-  endif()
-endif()
-
-# AddressSanitizer (the linux-clang-x64-asan preset, the asan workflow): every target is built to stop
-# with a report at an out-of-bounds access, a use after free or a double free. Needs the sanitizer
-# runtime (package libclang-rt-18-dev). The x64 small-block pool hides blocks of 4 KB or less from
-# it, so an ASan build starts with the pool off (src/scfa/core/utils/Global.cpp).
-option(SCFA_ASAN "Build with AddressSanitizer" OFF)
-if(SCFA_ASAN)
-  if(SCFA_PGO_GENERATE OR SCFA_PGO_PROFILE)
-    message(FATAL_ERROR "SCFA_ASAN builds without a profile: use the linux-clang-x64-asan preset.")
-  endif()
-  add_compile_options(-fsanitize=address -fno-omit-frame-pointer -fno-optimize-sibling-calls)
-  add_link_options(-fsanitize=address)
-endif()
-
-# ThreadSanitizer (the linux-clang-x64-tsan preset): reports two threads touching the same memory without ordering,
-# among them two flags packed into one byte that sim workers write at once. Like ASan it turns the pool off by itself
-# to see heap blocks of 4 KB or less, and keeps its runtime's global new and delete (src/scfa/core/utils/Global.cpp).
-option(SCFA_TSAN "Build with ThreadSanitizer" OFF)
-if(SCFA_TSAN)
-  if(SCFA_ASAN OR SCFA_PGO_GENERATE OR SCFA_PGO_PROFILE)
-    message(FATAL_ERROR "SCFA_TSAN builds alone, without ASan or a profile: use the linux-clang-x64-tsan preset.")
-  endif()
-  add_compile_options(-fsanitize=thread -fno-omit-frame-pointer)
-  add_link_options(-fsanitize=thread)
-endif()
-
 if(NOT SCFA_PLATFORM_POSIX)
   message(FATAL_ERROR "cmake/ScfaPosix.cmake needs a Linux, macOS or Android toolchain (cmake/toolchains/linux-clang-x64.cmake, macos-clang-arm64.cmake, android-*.cmake).")
 endif()
 if(NOT CMAKE_CXX_COMPILER_ID MATCHES "^(Apple)?Clang$" OR NOT CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "GNU")
   message(FATAL_ERROR "The POSIX build expects clang with the GNU driver: use a linux-clang-*, macos-clang-* or android-* preset.")
 endif()
-# The combinations the build is made for. SCFA_TARGET_ARCH comes from cmake/ScfaPlatform.cmake;
-# Android is Linux there, as in platform/PlatformDefines.h.
-if(NOT ((SCFA_PLATFORM_LINUX AND SCFA_ARCH_X64) OR SCFA_PLATFORM_MACOS_ARM64 OR
-        (SCFA_PLATFORM_ANDROID AND SCFA_ARCH_ARM64)))
-  message(FATAL_ERROR "The POSIX build targets Linux x86_64, macOS arm64 and Android arm64 and x86_64 (this is ${CMAKE_SYSTEM_NAME} ${SCFA_TARGET_ARCH}).")
-endif()
-
-# Every executable links with its whole list of undefined symbols rather than the first few (lld);
-# Apple's ld always lists them all and has no such option.
-if(SCFA_PLATFORM_LINUX)
-  set(SCFA_LINK_ALL_ERRORS -Wl,--error-limit=0)
-else()
-  set(SCFA_LINK_ALL_ERRORS "")
-endif()
-
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}")
 
 # --- Build-wide settings ------------------------------------------------------------
@@ -129,13 +38,6 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_C_STANDARD 17)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-
-# Release optimises as the Windows builds' /O2 does: CMake appends its GNU
-# default (-O3 -DNDEBUG) after the toolchain's -O2, so the later -O3 would win.
-foreach(_lang C CXX ASM)
-  string(REPLACE "-O3" "-O2" CMAKE_${_lang}_FLAGS_RELEASE "${CMAKE_${_lang}_FLAGS_RELEASE}")
-  string(REPLACE "-O2 -DNDEBUG -O2 -DNDEBUG" "-O2 -DNDEBUG" CMAKE_${_lang}_FLAGS_RELEASE "${CMAKE_${_lang}_FLAGS_RELEASE}")
-endforeach()
 
 if(SCFA_PLATFORM_ANDROID)
   # Android's executables link bionic dynamically, as every program on a device does (the
@@ -152,9 +54,17 @@ endif()
 set(SCFA_DEPENDENCIES_DIR "${PROJECT_SOURCE_DIR}/dependencies" CACHE PATH
     "Third-party tree (dependencies/ in the repository)")
 
-include(ScfaCoverage)
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaGlob.cmake")
+# Every option of the compiler and the linker, before the first target: cmake/settings has them.
+include(ScfaApplySettings)
+include(ScfaCompilerCache) # after them: it lets the compiler open the profile that they chose
 include(ScfaCodegen)
-include(ScfaWarnings)
+include(ScfaMemoryFunctions)
+# Not for Android, which counts as Linux here: its NDK brings a library of its own, for the phone's processor, and nobody
+# has stripped that one.
+if(SCFA_PLATFORM_LINUX AND NOT SCFA_PLATFORM_ANDROID)
+  include(ScfaLinuxLibcxx)
+endif()
 
 # --- Toolchain check ------------------------------------------------------------------
 # tests/linux/ToolchainCheck.cpp: data model, char signedness, no FMA
@@ -182,11 +92,6 @@ add_test(NAME linux_toolchain COMMAND scfa-linux-toolchain-check)
 # Microsoft spellings are defined in platform/PlatformDefines.h and PosixCompat.h instead.
 # -fms-volatile stays on both: a volatile access is acquire/release, as MSVC makes it, which
 # matters on ARM64's weaker memory ordering for code that publishes through volatile fields.
-if(SCFA_PLATFORM_MACOS)
-  set(SCFA_POSIX_MS_DIALECT -fms-volatile -DSCFA_NATIVE_DIALECT=1)
-else()
-  set(SCFA_POSIX_MS_DIALECT -fms-extensions -fms-volatile)
-endif()
 
 # --- Dependencies -----------------------------------------------------------------------
 # Fetched and patched first (cmake/ScfaDependencies.cmake; its Windows-only ones are skipped), as
@@ -206,7 +111,8 @@ add_subdirectory("${PROJECT_SOURCE_DIR}/cmake/deps/zstd" "${CMAKE_BINARY_DIR}/de
 add_subdirectory("${PROJECT_SOURCE_DIR}/cmake/deps/googletest" "${CMAKE_BINARY_DIR}/deps/googletest")
 add_subdirectory("${PROJECT_SOURCE_DIR}/src/remote/net" "${CMAKE_BINARY_DIR}/remote/net")
 add_executable(scfa_netchannel_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/remote/net/NetChannelTests.cpp"
-  "${PROJECT_SOURCE_DIR}/tests/remote/net/StreamCompressionTests.cpp")
+  "${PROJECT_SOURCE_DIR}/tests/remote/net/StreamCompressionTests.cpp"
+  "${PROJECT_SOURCE_DIR}/tests/remote/net/CarryTunnelTests.cpp")
 target_link_libraries(scfa_netchannel_tests PRIVATE scfa_netchannel scfa_monocypher gtest_main)
 add_executable(scfa_gamelink_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/remote/net/GameLinkTests.cpp")
 target_link_libraries(scfa_gamelink_tests PRIVATE scfa_netchannel scfa_monocypher gtest_main)
@@ -218,6 +124,13 @@ add_executable(scfa_console_trail_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/
 target_include_directories(scfa_console_trail_tests PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(scfa_console_trail_tests PRIVATE scfa_monocypher gtest_main)
 add_test(NAME console_trail_seal COMMAND scfa_console_trail_tests)
+# The blur behind the interface's glass (moho/render/GlassBlur.h): only the standard library. Its shaders are
+# compiled by the Windows build's scfa_renderscale_tests, which holds the same file.
+add_executable(scfa_glass_blur_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/renderscale/GlassBlurTests.cpp")
+target_include_directories(scfa_glass_blur_tests PRIVATE "${PROJECT_SOURCE_DIR}/src")
+target_compile_features(scfa_glass_blur_tests PRIVATE cxx_std_20)
+target_link_libraries(scfa_glass_blur_tests PRIVATE gtest_main)
+add_test(NAME glass_blur COMMAND scfa_glass_blur_tests)
 
 # --- scfa_sim ----------------------------------------------------------------------------
 # The simulation's translation units (src/sim_sources.cmake), in the engine's
@@ -249,6 +162,13 @@ message(STATUS "scfa_sim: ${_scfa_sim_count} translation units")
 
 file(WRITE "${CMAKE_BINARY_DIR}/win32-alias/windows.h" "#pragma once\n#include <Windows.h>\n")
 
+# Whether the checkout lies on a disk that takes Windows.h and windows.h for one file. It is the disk that decides and
+# not the system: a Mac has both kinds, and Linux meets this one in WSL, where it reads a disk of Windows.
+set(SCFA_DISK_IGNORES_CASE OFF)
+if(EXISTS "${PROJECT_SOURCE_DIR}/cmakelists.TXT")
+  set(SCFA_DISK_IGNORES_CASE ON)
+endif()
+
 # The wire format of server-authoritative sessions (remote/sources.cmake, SCFA_REMOTE_SOURCES),
 # after the engine's sources as in the Windows server-mode build: headless's wire checks
 # use it, and the Linux game server will.
@@ -258,6 +178,34 @@ include("${PROJECT_SOURCE_DIR}/src/remote/sources.cmake")
 foreach(_src IN LISTS SCFA_REMOTE_SOURCES SCFA_REMOTE_CLIENT_SOURCES)
   list(APPEND _scfa_sim_files "${PROJECT_SOURCE_DIR}/src/${_src}")
 endforeach()
+
+# On ARM64 one instruction joins a product and a minus, and turns the sign of a NaN that a PC leaves alone. No program has
+# one in the simulation: cmake/ScfaCheckNanSign.cmake looks at the linked machine code, in seconds. With SHARED_WITH_DRAWING
+# only at the functions that the simulation's own objects define. Only an optimized build says it.
+function(scfa_check_nan_sign _target)
+  if(NOT SCFA_ARCH_ARM64)
+    return()
+  endif()
+  # On a Windows host Git brings it, beside the programs in PATH.
+  find_program(SCFA_GREP grep HINTS "$ENV{ProgramFiles}/Git/usr/bin")
+  mark_as_advanced(SCFA_GREP)
+  if(NOT SCFA_GREP OR NOT CMAKE_OBJDUMP OR NOT CMAKE_NM)
+    message(FATAL_ERROR "An ARM64 build looks at its machine code (cmake/ScfaCheckNanSign.cmake) with grep "
+      "('${SCFA_GREP}'), llvm-objdump ('${CMAKE_OBJDUMP}') and llvm-nm ('${CMAKE_NM}'). Install what is missing, or name "
+      "it: -DSCFA_GREP=<path>, -DCMAKE_OBJDUMP=<path>, -DCMAKE_NM=<path>. On Windows Git has grep in usr/bin.")
+  endif()
+  set(_options "-DOBJDUMP=${CMAKE_OBJDUMP}" "-DGREP=${SCFA_GREP}" "-DPROGRAM=$<TARGET_FILE:${_target}>")
+  if("${ARGN}" STREQUAL "SHARED_WITH_DRAWING")
+    set(_objects "${CMAKE_CURRENT_BINARY_DIR}/nan-sign-objects-$<CONFIG>.txt")
+    file(GENERATE OUTPUT "${_objects}" CONTENT "\"$<JOIN:$<FILTER:$<TARGET_OBJECTS:scfa_sim>,EXCLUDE,[.]pch$>,\"\n\">\"\n")
+    list(APPEND _options "-DNM=${CMAKE_NM}" "-DSIMULATION=${_objects}")
+  endif()
+  add_custom_command(TARGET ${_target} POST_BUILD
+    COMMAND "$<IF:$<CONFIG:Debug>,${CMAKE_COMMAND};-E;true,${CMAKE_COMMAND};${_options};-P;${PROJECT_SOURCE_DIR}/cmake/ScfaCheckNanSign.cmake>"
+    COMMAND_EXPAND_LISTS
+    COMMENT "Checking the machine code of ${_target} for a joined product and minus"
+    VERBATIM)
+endfunction()
 
 add_library(scfa_sim OBJECT ${_scfa_sim_files})
 # Its compile and link settings, which targets built from a few sim sources
@@ -275,24 +223,17 @@ else()
   scfa_build_info(scfa_sim ${SCFA_TARGET_ARCH}-linux)
 endif()
 
-# The 64-bit half of legacy/math/X87Math.cpp (the msvc8_x87_* routines, legacy/math/X87Routines.h):
-# on x86-64 the x87 unit runs them, in GNU syntax for System V (plan WPL.10); without one (ARM64)
-# they are software, bit for bit the same (legacy/math/X87Soft.cpp, #262). SCFA_SOFT_X87 takes the
-# software on x86-64 too, to compare.
-option(SCFA_SOFT_X87 "Run legacy/math's x87 routines in software even where an x87 unit exists" OFF)
-if(SCFA_ARCH_X87 AND NOT SCFA_SOFT_X87)
-  enable_language(ASM)
-  target_sources(scfa_sim PRIVATE "${PROJECT_SOURCE_DIR}/src/legacy/math/X87Math64.S")
-else()
-  target_sources(scfa_sim PRIVATE "${PROJECT_SOURCE_DIR}/src/legacy/math/X87Soft.cpp")
-  target_compile_definitions(scfa_sim_settings INTERFACE SCFA_SOFT_X87=1)
-endif()
+# The x87 math: its implementation and its checks.
+include(ScfaX87)
 # scfa::gal::Math without D3DX (plan WPR.12; Windows' scfa_main links it too, #317).
 target_sources(scfa_sim PRIVATE "${PROJECT_SOURCE_DIR}/src/scfa/gal/MatrixPortable.cpp")
 # The Win32 calls the shared code makes, on POSIX (plan WPL.5).
 target_sources(scfa_sim PRIVATE "${PROJECT_SOURCE_DIR}/src/platform/posix/Win32Shim.cpp")
 # The system services the shim and the diagnostics read, per system (/proc on Linux, Mach on macOS).
 target_sources(scfa_sim PRIVATE "${PROJECT_SOURCE_DIR}/src/platform/posix/SystemPosix.cpp")
+if(SCFA_PLATFORM_MACOS) # the Trash
+  target_link_libraries(scfa_sim PUBLIC "$<LINK_LIBRARY:FRAMEWORK,Foundation,CoreFoundation>" objc)
+endif()
 # platform::net (src/platform/Net.h) on BSD sockets, for moho/net's lockstep transport (issue #259).
 target_sources(scfa_sim PRIVATE "${PROJECT_SOURCE_DIR}/src/platform/posix/NetPosix.cpp")
 # Android's stack walks for the diagnostics below: bionic declares backtrace(3) from API level 33
@@ -313,13 +254,15 @@ target_sources(scfa_sim PRIVATE
 # at x87 precision 64). On ARM64 a new thread starts at FPCR 0, the simulation's value: macOS's
 # default, and on Linux (Android) its creator's, which is 0 for the engine's threads; every
 # simulation thread loads it again (platform/X87Precision.h).
+# The wrapper also starts a thread with the process's CPUs rather than its creator's, on every
+# architecture of Linux and Android: https://github.com/Draiget/scfa-re/issues/633
 target_sources(scfa_sim PRIVATE "${PROJECT_SOURCE_DIR}/src/platform/posix/FpEnvPosix.cpp")
-if(SCFA_ARCH_X64)
+if(NOT SCFA_PLATFORM_MACOS)
   target_link_options(scfa_sim_settings INTERFACE "-Wl,--wrap=pthread_create")
 endif()
 
 # The Windows build's engine definitions without the Win32 ones (WIN32,
-# _WINDOWS, WIN32_LEAN_AND_MEAN, NOMINMAX, UNICODE, _CRT_*).
+# _WINDOWS, WIN32_LEAN_AND_MEAN, UNICODE, _CRT_*).
 target_compile_definitions(scfa_sim_settings INTERFACE
   LUAPLUS_LIB LUA_NUMBER=float
   # The server-mode build, as Windows' scfa_engine with SCFA_SERVER_MODE (src/CMakeLists.txt):
@@ -343,19 +286,9 @@ if(SCFA_PLATFORM_ANDROID)
   target_link_libraries(scfa_sim_settings INTERFACE ${CMAKE_DL_LIBS})
 endif()
 
-set(_scfa_sim_options
-  # SCFA_PLATFORM_LINUX and the other platform macros (see the header).
-  "SHELL:-include platform/PlatformDefines.h"
-  # The Windows names the shared code uses (plan WPL.5).
-  "SHELL:-include platform/PosixCompat.h"
-  ${SCFA_POSIX_MS_DIALECT}
-  # std::thread and the pthread calls in src/legacy/thread.
-  -pthread
-  -Wall
-  ${SCFA_WARNING_OPTIONS}
-  # Options clang 18 does not know yet (the Windows build uses a newer clang).
-  -Wno-unknown-warning-option)
-target_compile_options(scfa_sim_settings INTERFACE "$<$<COMPILE_LANGUAGE:C,CXX>:${_scfa_sim_options}>")
+scfa_options_for(_scfa_sim_options compile own ours)
+target_compile_options(scfa_sim_settings INTERFACE ${_scfa_sim_options})
+target_compile_definitions(scfa_sim_settings INTERFACE $<$<BOOL:${SCFA_PLATFORM_MACOS}>:SCFA_NATIVE_DIALECT=1>)
 
 include(ScfaPrecompiledHeaders)
 scfa_precompile(scfa_sim)
@@ -387,13 +320,15 @@ if(TARGET scfa_mbedtls OR EXISTS "${SCFA_DEPENDENCIES_DIR}/mbedtls/library/ssl_t
     "${PROJECT_SOURCE_DIR}/tests/online/LauncherHandoffTests.cpp"
     "${PROJECT_SOURCE_DIR}/tests/online/DiscordPresenceTests.cpp"
     "${PROJECT_SOURCE_DIR}/tests/online/HostedGameTests.cpp"
+    "${PROJECT_SOURCE_DIR}/tests/online/SimulatingProgramTests.cpp"
     "${PROJECT_SOURCE_DIR}/tests/online/HostReachTests.cpp"
     "${PROJECT_SOURCE_DIR}/tests/online/UpdateRulesTests.cpp"
     "${PROJECT_SOURCE_DIR}/tests/online/MapGeneratorTests.cpp" "${PROJECT_SOURCE_DIR}/src/moho/app/MapGenerator.cpp"
     "${PROJECT_SOURCE_DIR}/tests/online/FetchedFilesTests.cpp" "${PROJECT_SOURCE_DIR}/src/moho/app/FetchedFiles.cpp"
+    "${PROJECT_SOURCE_DIR}/tests/online/KeptReplaysTests.cpp" "${PROJECT_SOURCE_DIR}/src/moho/app/KeptReplays.cpp"
     "${PROJECT_SOURCE_DIR}/tests/online/ResumableDownloadTests.cpp" "${PROJECT_SOURCE_DIR}/tests/online/TlsThreadingTests.cpp"
     "${PROJECT_SOURCE_DIR}/tests/online/SteamLinkTests.cpp" "${PROJECT_SOURCE_DIR}/tests/online/PhoneShareTests.cpp"
-    "${PROJECT_SOURCE_DIR}/tests/online/QrCodeTests.cpp")
+    "${PROJECT_SOURCE_DIR}/src/moho/app/SharedMods.cpp" "${PROJECT_SOURCE_DIR}/tests/online/QrCodeTests.cpp")
   target_include_directories(scfa_online_tests PRIVATE "${PROJECT_SOURCE_DIR}/src")
   target_link_libraries(scfa_online_tests PRIVATE scfa_online scfa_update scfa_mbedtls gtest_main zlib123 scfa_zstd)
   # The Steam client's library and overlay, as stand-ins the Steam status loads (issue #560, SteamLinkTests.cpp).
@@ -403,7 +338,7 @@ if(TARGET scfa_mbedtls OR EXISTS "${SCFA_DEPENDENCIES_DIR}/mbedtls/library/ssl_t
     target_include_directories(${_fake} PRIVATE "${PROJECT_SOURCE_DIR}/src")
   endforeach()
   add_dependencies(scfa_online_tests scfa_fake_steamclient scfa_fake_steamoverlay)
-  target_compile_definitions(scfa_online_tests PRIVATE
+  set_property(SOURCE "${PROJECT_SOURCE_DIR}/tests/online/SteamLinkTests.cpp" APPEND PROPERTY COMPILE_DEFINITIONS
     "SCFA_FAKE_STEAMCLIENT=\"$<TARGET_FILE:scfa_fake_steamclient>\""
     "SCFA_FAKE_STEAMOVERLAY=\"$<TARGET_FILE:scfa_fake_steamoverlay>\"")
   add_test(NAME online COMMAND scfa_online_tests)
@@ -420,9 +355,8 @@ add_executable(scfa_sim_math_tests "${PROJECT_SOURCE_DIR}/tests/sim_math/SimMath
   "${PROJECT_SOURCE_DIR}/tests/sim_math/SimKernelTests.cpp"
   "${PROJECT_SOURCE_DIR}/tests/sim_math/CrtMathPathTests.cpp")
 target_link_libraries(scfa_sim_math_tests PRIVATE scfa_sim gtest)
-target_compile_definitions(scfa_sim_math_tests PRIVATE
-  SCFA_SIM_MATH_GOLDEN="${PROJECT_SOURCE_DIR}/tests/sim_math/golden.txt"
-)
+set_property(SOURCE "${PROJECT_SOURCE_DIR}/tests/sim_math/SimMathTests.cpp" APPEND PROPERTY COMPILE_DEFINITIONS
+  SCFA_SIM_MATH_GOLDEN="${PROJECT_SOURCE_DIR}/tests/sim_math/golden.txt")
 # The platform's recorded differences from the golden file, named as the test names the platform.
 if(SCFA_PLATFORM_MACOS)
   set(_scfa_sim_math_known "${PROJECT_SOURCE_DIR}/tests/sim_math/known_macos-${SCFA_TARGET_ARCH}.txt")
@@ -432,7 +366,8 @@ else()
   set(_scfa_sim_math_known "${PROJECT_SOURCE_DIR}/tests/sim_math/known_linux-${SCFA_TARGET_ARCH}.txt")
 endif()
 if(EXISTS "${_scfa_sim_math_known}")
-  target_compile_definitions(scfa_sim_math_tests PRIVATE SCFA_SIM_MATH_KNOWN="${_scfa_sim_math_known}")
+  set_property(SOURCE "${PROJECT_SOURCE_DIR}/tests/sim_math/SimMathTests.cpp" APPEND PROPERTY COMPILE_DEFINITIONS
+    SCFA_SIM_MATH_KNOWN="${_scfa_sim_math_known}")
 endif()
 set(_scfa_sim_math_args "${PROJECT_SOURCE_DIR}/tests/sim_math/golden.txt")
 if(EXISTS "${_scfa_sim_math_known}")
@@ -474,7 +409,6 @@ include("${PROJECT_SOURCE_DIR}/tools/difffuzz/dump.cmake")
 # empty.
 add_executable(scfa-sim-link "${PROJECT_SOURCE_DIR}/tests/linux/SimLinkMain.cpp")
 target_link_libraries(scfa-sim-link PRIVATE scfa_sim)
-target_link_options(scfa-sim-link PRIVATE ${SCFA_LINK_ALL_ERRORS})
 
 # --- headless (plan WPL.7) --------------------------------------------------------------
 # The headless replay runner on Linux: headless/sources.cmake on every scfa_sim object, as on
@@ -498,8 +432,10 @@ add_executable(headless ${_scfa_headless_files}
 target_compile_definitions(headless PRIVATE SCFA_HEADLESS_NET=1)
 target_link_libraries(headless PRIVATE scfa_netchannel scfa_monocypher)
 target_link_libraries(headless PRIVATE scfa_sim)
+scfa_check_start_order(headless)
+scfa_check_memory_functions(headless)
 target_compile_definitions(headless PRIVATE SCFA_SERVER_MODE=1)
-target_link_options(headless PRIVATE ${SCFA_LINK_ALL_ERRORS})
+scfa_check_nan_sign(headless)
 # Issue #529: headless as one player of a live lockstep game (`--live-match`, src/headless/LiveLockstep.cpp) links
 # the other players over the game's native links (src/netlink on libjuice and libdatachannel), as the client does.
 # Off by default: it needs those downloads, and only the network comparison (tools/netcompare) uses it.
@@ -525,6 +461,10 @@ if(SCFA_HEADLESS_LIVE)
   target_link_libraries(scfa_netlink_tests PRIVATE scfa_netlink scfa_codegen gtest)
   add_test(NAME netlink COMMAND scfa_netlink_tests)
   target_compile_definitions(headless PRIVATE SCFA_HEADLESS_LIVE=1)
+  # The game looks for the simulating program beside itself under this name (moho/app/SimulateStart.cpp).
+  add_custom_command(TARGET headless POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy "$<TARGET_FILE:headless>" "$<TARGET_FILE_DIR:headless>/headless_live"
+    VERBATIM)
 endif()
 
 # --- server (plan WP1.1) --------------------------------------------------------------------
@@ -542,6 +482,7 @@ add_executable(server
   "${PROJECT_SOURCE_DIR}/src/server/RoomRelay.cpp"
   "${PROJECT_SOURCE_DIR}/src/server/RoomScriptData.cpp"
   "${PROJECT_SOURCE_DIR}/src/server/RoomSignaller.cpp"
+  "${PROJECT_SOURCE_DIR}/src/server/HostedLaunch.cpp"
   "${PROJECT_SOURCE_DIR}/src/server/ServerNet.cpp"
   "${PROJECT_SOURCE_DIR}/src/server/ServerViews.cpp"
   "${PROJECT_SOURCE_DIR}/src/server/EffectOpEncoder.cpp"
@@ -554,8 +495,10 @@ add_executable(server
   "${PROJECT_SOURCE_DIR}/src/update/Utf8Path.cpp"
 )
 target_link_libraries(server PRIVATE scfa_sim scfa_netchannel scfa_monocypher)
+scfa_check_nan_sign(server)
+scfa_check_start_order(server)
+scfa_check_memory_functions(server)
 target_compile_definitions(server PRIVATE SCFA_SERVER_MODE=1)
-target_link_options(server PRIVATE ${SCFA_LINK_ALL_ERRORS})
 
 add_executable(scfa_server_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/server/SpeedWatchTests.cpp"
   "${PROJECT_SOURCE_DIR}/tests/server/NftablesTests.cpp")
@@ -570,6 +513,7 @@ add_executable(scfa_seat_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/ser
   "${PROJECT_SOURCE_DIR}/tests/server/ListenerLimitTests.cpp"
   "${PROJECT_SOURCE_DIR}/tests/server/SaveVoteTests.cpp"
   "${PROJECT_SOURCE_DIR}/tests/server/RecoveryTests.cpp"
+  "${PROJECT_SOURCE_DIR}/tests/server/HostedLaunchTests.cpp"
   "${PROJECT_SOURCE_DIR}/src/server/RecoveryFeed.cpp"
   "${PROJECT_SOURCE_DIR}/src/server/ArmyBoard.cpp"
   "${PROJECT_SOURCE_DIR}/src/server/ObserverListener.cpp"
@@ -580,10 +524,11 @@ add_executable(scfa_seat_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/ser
   "${PROJECT_SOURCE_DIR}/src/server/LiveReplaySender.cpp"
   "${PROJECT_SOURCE_DIR}/src/server/RoomRelay.cpp"
   "${PROJECT_SOURCE_DIR}/src/server/RoomScriptData.cpp"
-  "${PROJECT_SOURCE_DIR}/src/server/RoomSignaller.cpp")
+  "${PROJECT_SOURCE_DIR}/src/server/RoomSignaller.cpp"
+  "${PROJECT_SOURCE_DIR}/src/server/HostedLaunch.cpp"
+  "${PROJECT_SOURCE_DIR}/src/update/Utf8Path.cpp")
 target_link_libraries(scfa_seat_tests PRIVATE scfa_sim scfa_netchannel scfa_monocypher gtest_main)
 target_compile_definitions(scfa_seat_tests PRIVATE SCFA_SERVER_MODE=1)
-target_link_options(scfa_seat_tests PRIVATE ${SCFA_LINK_ALL_ERRORS})
 add_test(NAME server_seat COMMAND scfa_seat_tests)
 
 # Plan WP17.2: a client of the control API, for operators and tests.
@@ -591,6 +536,7 @@ add_executable(scfa_server_control EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tools
   "${PROJECT_SOURCE_DIR}/src/server/ControlChannel.cpp")
 target_include_directories(scfa_server_control PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(scfa_server_control PRIVATE scfa_netchannel scfa_monocypher)
+scfa_ours(scfa_server_control)
 
 add_executable(scfa_server_probe EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tools/server-probe/ProbeMain.cpp"
   "${PROJECT_SOURCE_DIR}/src/server/RoomScriptData.cpp"
@@ -599,7 +545,6 @@ add_executable(scfa_server_probe EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tools/s
   "${PROJECT_SOURCE_DIR}/src/headless/ReplayLuaState.cpp")
 target_link_libraries(scfa_server_probe PRIVATE scfa_sim scfa_netchannel scfa_monocypher)
 target_compile_definitions(scfa_server_probe PRIVATE SCFA_SERVER_MODE=1)
-target_link_options(scfa_server_probe PRIVATE ${SCFA_LINK_ALL_ERRORS})
 
 # --- scfa_remote_tests -------------------------------------------------------------------
 # The wire format's tests (tests/remote/WireTests.cpp) on the Linux objects, as Windows'
@@ -629,9 +574,9 @@ add_executable(scfa_remote_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/r
   # Plan WP9.5: a beam's create parameters from the server's recorder, through the lane, into the client's beam.
   "${PROJECT_SOURCE_DIR}/src/server/EffectOpEncoder.cpp" "${PROJECT_SOURCE_DIR}/src/server/EffectOpRecorder.cpp")
 target_link_libraries(scfa_remote_tests PRIVATE scfa_sim gtest_main)
-target_compile_definitions(scfa_remote_tests PRIVATE SCFA_SERVER_MODE=1
+target_compile_definitions(scfa_remote_tests PRIVATE SCFA_SERVER_MODE=1)
+set_property(SOURCE "${PROJECT_SOURCE_DIR}/tests/remote/SyncPolicyTests.cpp" APPEND PROPERTY COMPILE_DEFINITIONS
   SCFA_SYNC_POLICY_DIR="${PROJECT_SOURCE_DIR}/tools/sync-routing/policy")
-target_link_options(scfa_remote_tests PRIVATE ${SCFA_LINK_ALL_ERRORS})
 add_test(NAME remote_wire COMMAND scfa_remote_tests)
 # The Sync routing policy generator (tools/sync-routing/policy_gen.py) and its acceptance rule.
 find_program(SCFA_PYTHON3 NAMES python3 python)
@@ -643,40 +588,56 @@ endif()
 # Win32 shim's GetCommandLine over it: started with an argument holding a space and one holding a quote.
 add_executable(scfa_command_line_quote_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/platform/CommandLineQuoteTests.cpp")
 target_link_libraries(scfa_command_line_quote_tests PRIVATE scfa_sim gtest_main)
-target_link_options(scfa_command_line_quote_tests PRIVATE ${SCFA_LINK_ALL_ERRORS})
 add_test(NAME command_line_quote COMMAND scfa_command_line_quote_tests "two words" "a\"b")
+# The bits of a NaN are a PC's on every machine (src/platform/NanSign.h, issue #978).
+add_executable(scfa_nan_sign_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/platform/NanSignTests.cpp")
+target_include_directories(scfa_nan_sign_tests PRIVATE "${PROJECT_SOURCE_DIR}/src")
+target_link_libraries(scfa_nan_sign_tests PRIVATE gtest_main)
+target_compile_definitions(scfa_nan_sign_tests PRIVATE "SCFA_NAN_SIGN_SOURCE_DIR=\"${PROJECT_SOURCE_DIR}\"")
+add_test(NAME nan_sign COMMAND scfa_nan_sign_tests)
 # platform::net on BSD sockets (issue #259): loopback sockets and the socket events moho/net's
 # lockstep transport waits on.
 add_executable(scfa_platform_net_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/net/PlatformNetTests.cpp")
 target_link_libraries(scfa_platform_net_tests PRIVATE scfa_sim gtest_main)
-target_link_options(scfa_platform_net_tests PRIVATE ${SCFA_LINK_ALL_ERRORS})
 add_test(NAME platform_net COMMAND scfa_platform_net_tests)
 # What the lobby puts on the wire for another player (LOBMSG_NewPeer), as Windows runs it: the
 # Windows game's bytes, which an LP64 u_long does not have.
 add_executable(scfa_lobby_wire_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/net/MatchLobbyWireTests.cpp")
 target_link_libraries(scfa_lobby_wire_tests PRIVATE scfa_sim gtest_main)
-target_link_options(scfa_lobby_wire_tests PRIVATE ${SCFA_LINK_ALL_ERRORS})
 add_test(NAME lobby_wire COMMAND scfa_lobby_wire_tests)
+# Who simulates and who carries whom in a game where the slower PCs are carried (moho/net/CarryChoice.h, issue #722).
+add_executable(
+  scfa_carry_choice_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/net/CarryChoiceTests.cpp"
+  "${PROJECT_SOURCE_DIR}/tests/net/CarryPlanTests.cpp"
+  "${PROJECT_SOURCE_DIR}/tests/net/StateVoteTests.cpp"
+)
+target_link_libraries(scfa_carry_choice_tests PRIVATE scfa_sim gtest_main)
+add_test(NAME carry_choice COMMAND scfa_carry_choice_tests)
 # A multiplayer save passed over the lobby link (moho/net/SessionSave.cpp, issue #576).
 add_executable(scfa_session_save_transfer_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/net/SessionSaveTransferTests.cpp")
 target_link_libraries(scfa_session_save_transfer_tests PRIVATE scfa_sim gtest_main)
-target_link_options(scfa_session_save_transfer_tests PRIVATE ${SCFA_LINK_ALL_ERRORS})
 add_test(NAME session_save_transfer COMMAND scfa_session_save_transfer_tests)
 # Recon blip records: entity update scroll snapshots, and the blip max health a multiplayer save keeps (issue #578).
 add_executable(scfa_recon_scroll_packet_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/sim/ReconScrollPacketTests.cpp")
 target_link_libraries(scfa_recon_scroll_packet_tests PRIVATE scfa_sim gtest_main)
-target_link_options(scfa_recon_scroll_packet_tests PRIVATE ${SCFA_LINK_ALL_ERRORS})
 add_test(NAME recon_scroll_packet COMMAND scfa_recon_scroll_packet_tests)
+# Allied intel range-ring sync overrides (moho/sim/UnitUpdateFill.h).
+add_executable(scfa_allied_range_rings_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/sim/AlliedRangeRingsTests.cpp")
+target_link_libraries(scfa_allied_range_rings_tests PRIVATE scfa_sim gtest_main)
+target_link_options(scfa_allied_range_rings_tests PRIVATE ${SCFA_LINK_ALL_ERRORS})
+add_test(NAME allied_range_rings COMMAND scfa_allied_range_rings_tests)
 # The default animation skeleton saved through a pose's shared_ptr (issue #578).
 add_executable(scfa_default_skeleton_archive_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/sim/DefaultSkeletonArchiveTests.cpp")
 target_link_libraries(scfa_default_skeleton_archive_tests PRIVATE scfa_sim gtest_main)
-target_link_options(scfa_default_skeleton_archive_tests PRIVATE ${SCFA_LINK_ALL_ERRORS})
 add_test(NAME default_skeleton_archive COMMAND scfa_default_skeleton_archive_tests)
+# A pose update reuses the pose it retired earlier once the client let go of it (sim_PoseSpare).
+add_executable(scfa_pose_spare_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/sim/PoseSpareTests.cpp")
+target_link_libraries(scfa_pose_spare_tests PRIVATE scfa_sim gtest_main)
+add_test(NAME pose_spare COMMAND scfa_pose_spare_tests)
 # The game's TCP stream (launcher link's link, a live replay's stream) over loopback sockets, as Windows
 # runs it.
 add_executable(scfa_tcp_stream_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/net/TcpStreamTests.cpp")
 target_link_libraries(scfa_tcp_stream_tests PRIVATE scfa_sim gtest_main)
-target_link_options(scfa_tcp_stream_tests PRIVATE ${SCFA_LINK_ALL_ERRORS})
 add_test(NAME net_tcp_stream COMMAND scfa_tcp_stream_tests)
 # The Win32 shim's handles when one thread closes what another still uses, its shell folders and
 # its shell deletes (Windows' behaviour).
@@ -698,8 +659,16 @@ add_executable(scfa_win32_shim_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tes
   # FAF game files staged by the launcher, put in place at the next start.
   "${PROJECT_SOURCE_DIR}/tests/online/GameFilesUpdateTests.cpp")
 target_link_libraries(scfa_win32_shim_tests PRIVATE scfa_sim gtest_main)
-target_link_options(scfa_win32_shim_tests PRIVATE ${SCFA_LINK_ALL_ERRORS})
 add_test(NAME win32_shim_handles COMMAND scfa_win32_shim_tests)
+# ThreadSanitizer reports locks that are taken in two orders. On macOS it does so only with two options of the preset
+# macos-arm64-races (CMakePresets.json).
+if(SCFA_TSAN)
+  add_executable(scfa_lock_order_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/platform/LockOrderTests.cpp")
+  target_link_libraries(scfa_lock_order_tests PRIVATE scfa_sim gtest_main)
+  set_target_properties(scfa_lock_order_tests PROPERTIES FOLDER "Tests/Platform")
+  add_test(NAME lock_order COMMAND scfa_lock_order_tests)
+  set_tests_properties(lock_order PROPERTIES LABELS "Platform")
+endif()
 # On macOS the worker pools' dispatches ask the kernel for the CPU count at most once per refresh
 # period (issue #633): the test defines sysctlbyname itself and counts the engine's queries. The UI
 # pool belongs to the client, so its one file is compiled in here.
@@ -718,65 +687,111 @@ if(SCFA_PLATFORM_MACOS)
   set_tests_properties(macos_worker_pool_cpu_queries macos_worker_pool_cpu_queries_uncached
     macos_worker_pool_cpu_queries_launch_args PROPERTIES LABELS "Sim")
 endif()
+# The rules of the launch commands and of the caches.
+if(NOT SCFA_PLATFORM_ANDROID)
+  add_subdirectory("${PROJECT_SOURCE_DIR}/tests/launch" "${CMAKE_BINARY_DIR}/launch-tests")
+  # The planner of `scfa check --plan`.
+  add_subdirectory("${PROJECT_SOURCE_DIR}/tests/plan" "${CMAKE_BINARY_DIR}/plan-tests")
+endif()
 # Two CNetUDPConnectors in one process over loopback sockets and through peer transports, as
 # Windows runs them (tests/CMakeLists.txt).
 add_executable(scfa_peer_transport_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/net/PeerTransportTests.cpp")
 target_link_libraries(scfa_peer_transport_tests PRIVATE scfa_sim gtest)
-target_link_options(scfa_peer_transport_tests PRIVATE ${SCFA_LINK_ALL_ERRORS})
 add_test(NAME net_peer_transport COMMAND scfa_peer_transport_tests)
 add_executable(scfa_fast_retransmit_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/net/FastRetransmitTests.cpp")
 target_link_libraries(scfa_fast_retransmit_tests PRIVATE scfa_sim gtest_main)
-target_link_options(scfa_fast_retransmit_tests PRIVATE ${SCFA_LINK_ALL_ERRORS})
 add_test(NAME net_fast_retransmit COMMAND scfa_fast_retransmit_tests)
 # The end of a UDP connector (Destroy, the goodbyes, the connector deleted), as Windows runs it.
 add_executable(scfa_udp_connector_lifetime_tests EXCLUDE_FROM_ALL
   "${PROJECT_SOURCE_DIR}/tests/net/UdpConnectorLifetimeTests.cpp")
 target_link_libraries(scfa_udp_connector_lifetime_tests PRIVATE scfa_sim gtest_main)
-target_link_options(scfa_udp_connector_lifetime_tests PRIVATE ${SCFA_LINK_ALL_ERRORS})
 add_test(NAME net_udp_connector_lifetime COMMAND scfa_udp_connector_lifetime_tests)
 # The network bench (tests/net/NetBench.cpp, tools/netbench): not a test, as on Windows.
 add_executable(scfa_netbench EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/net/NetBench.cpp")
 target_link_libraries(scfa_netbench PRIVATE scfa_sim scfa_netchannel scfa_monocypher)
 target_compile_definitions(scfa_netbench PRIVATE SCFA_SERVER_MODE=1)
-target_link_options(scfa_netbench PRIVATE ${SCFA_LINK_ALL_ERRORS})
 
-# The libm gate (plan WPL.13): the scfa_sim objects call no host libm transcendental outside
-# tests/linux/libm_allowlist.txt; headless is not built while one does. Linux and macOS run it with
-# python3, nm and objdump from PATH. Android runs it with the NDK's llvm-nm and llvm-objdump, which
-# read its objects (AArch64's, and a Windows host has no nm or objdump), so a failure of either
-# fails the gate (LibmGate.py), and with the Python sync_policy_gen runs; the object list goes in
-# a response file, as on a Windows host it is longer than a command line may be.
-if(SCFA_PLATFORM_ANDROID)
-  if(NOT CMAKE_NM OR NOT CMAKE_OBJDUMP OR NOT SCFA_PYTHON3)
-    message(FATAL_ERROR "The libm gate needs the NDK's llvm-nm and llvm-objdump and Python 3 (CMAKE_NM "
-                        "'${CMAKE_NM}', CMAKE_OBJDUMP '${CMAKE_OBJDUMP}', SCFA_PYTHON3 '${SCFA_PYTHON3}').")
-  endif()
-  # One file per configuration, for the multi-configuration generators, without the precompiled
-  # header, which TARGET_OBJECTS lists and no nm reads.
-  set(_scfa_libm_gate_list "${CMAKE_BINARY_DIR}/scfa_sim_objects-$<CONFIG>.rsp")
-  file(GENERATE OUTPUT "${_scfa_libm_gate_list}"
-       CONTENT "$<JOIN:$<FILTER:$<TARGET_OBJECTS:scfa_sim>,EXCLUDE,\\.pch$>,\n>\n")
-  set(_scfa_libm_gate_command "${CMAKE_COMMAND}" -E env "SCFA_NM=${CMAKE_NM}" "SCFA_OBJDUMP=${CMAKE_OBJDUMP}"
-      "${SCFA_PYTHON3}")
-  set(_scfa_libm_gate_objects "@${_scfa_libm_gate_list}")
-else()
-  set(_scfa_libm_gate_command python3)
-  set(_scfa_libm_gate_objects "$<TARGET_OBJECTS:scfa_sim>")
+# The libm gate: the scfa_sim objects call no host libm transcendental outside tests/linux/libm_allowlist.txt; neither
+# headless nor the client is built while one does. nm, objdump and the compiler are of one release, as only they read ThinLTO's objects, and
+# a failure of one fails the gate (tests/linux/LibmGate.py). The objects go in a response file, as on a Windows host
+# their list is longer than a command line may be: one file per configuration, without the precompiled header, which
+# TARGET_OBJECTS lists and no nm reads.
+set(_scfa_libm_gate_inputs "$<TARGET_OBJECTS:scfa_sim>")
+set(_scfa_libm_gate_targets scfa_sim)
+if(NOT SCFA_ARCH_X87 OR SCFA_SOFT_X87) # the software x87 where the simulation runs it
+  list(APPEND _scfa_libm_gate_targets scfa_x87_soft)
+  list(APPEND _scfa_libm_gate_inputs "$<TARGET_OBJECTS:scfa_x87_soft>")
 endif()
+if(NOT CMAKE_NM OR NOT CMAKE_OBJDUMP)
+  message(FATAL_ERROR "The libm gate needs nm and objdump of the compiler's release (CMAKE_NM '${CMAKE_NM}', "
+                      "CMAKE_OBJDUMP '${CMAKE_OBJDUMP}').")
+endif()
+set(_scfa_libm_gate_python python3)
+if(SCFA_PLATFORM_ANDROID)
+  if(NOT SCFA_PYTHON3)
+    message(FATAL_ERROR "The libm gate needs Python 3 (SCFA_PYTHON3 '${SCFA_PYTHON3}').")
+  endif()
+  set(_scfa_libm_gate_python "${SCFA_PYTHON3}")
+endif()
+set(_scfa_libm_gate_list "${CMAKE_BINARY_DIR}/scfa_sim_objects-$<CONFIG>.rsp")
+file(GENERATE OUTPUT "${_scfa_libm_gate_list}"
+     CONTENT "$<JOIN:$<FILTER:${_scfa_libm_gate_inputs},EXCLUDE,\\.pch$>,\n>\n")
 add_custom_target(scfa_sim_libm_gate
-  COMMAND ${_scfa_libm_gate_command} "${PROJECT_SOURCE_DIR}/tests/linux/LibmGate.py"
-          "${PROJECT_SOURCE_DIR}/tests/linux/libm_allowlist.txt" "${_scfa_libm_gate_objects}"
-  DEPENDS scfa_sim
+  COMMAND "${CMAKE_COMMAND}" -E env "SCFA_NM=${CMAKE_NM}" "SCFA_OBJDUMP=${CMAKE_OBJDUMP}"
+          "SCFA_CXX=${CMAKE_CXX_COMPILER}" "SCFA_CXX_TARGET=${CMAKE_CXX_COMPILER_TARGET}"
+          "${_scfa_libm_gate_python}" "${PROJECT_SOURCE_DIR}/tests/linux/LibmGate.py"
+          "${PROJECT_SOURCE_DIR}/tests/linux/libm_allowlist.txt" "@${_scfa_libm_gate_list}"
+  DEPENDS ${_scfa_libm_gate_targets}
   COMMAND_EXPAND_LISTS
   COMMENT "Checking scfa_sim's libm transcendental calls against tests/linux/libm_allowlist.txt"
   VERBATIM)
-add_dependencies(headless scfa_sim_libm_gate)
+set(_scfa_programs "")
+foreach(_scfa_program headless scfa_client server) # each alone: nobody builds headless for the other two
+  if(TARGET ${_scfa_program})
+    list(APPEND _scfa_programs ${_scfa_program})
+  endif()
+endforeach()
+include(ScfaMathCheck)
+scfa_need_math_check(scfa_sim_libm_gate ${_scfa_programs})
+
+# The software x87's objects (legacy/math/x87) call nothing but the compiler's own support: a
+# host math library's results differ between hosts, and a call in a fast path costs more than the path.
+# - __udivti3 and the like: 128-bit integers, in the compiler's runtime.
+if(NOT SCFA_ARCH_X87 OR SCFA_SOFT_X87)
+  set(_scfa_x87_soft_calls "__float(un)?tidf|__u?(div|mod)ti3|bzero|mem(cpy|set|move)")
+  string(APPEND _scfa_x87_soft_calls "|_GLOBAL_OFFSET_TABLE_|__stack_chk_(fail|guard)|__(asan|tsan|ubsan|llvm)_.*")
+  # Unoptimized code still refers to the exception runtime, though nothing in the files throws, and macOS probes the stack
+  # for its larger frames.
+  string(APPEND _scfa_x87_soft_calls
+    "$<$<CONFIG:Debug>:|_Unwind_Resume|_ZSt9terminatev|__cxa_begin_catch|__gxx_personality_v0|__chkstk_darwin>")
+  add_custom_target(scfa_x87_soft_calls_gate
+    COMMAND "${CMAKE_COMMAND}" "-DNM=${CMAKE_NM}" "-DAPPLE_NAMES=$<BOOL:${APPLE}>"
+            "-DOBJECTS=$<TARGET_OBJECTS:scfa_x87_soft>" "-DALLOWED=${_scfa_x87_soft_calls}"
+            -P "${PROJECT_SOURCE_DIR}/cmake/ScfaCheckObjectCalls.cmake"
+    DEPENDS scfa_x87_soft
+    COMMENT "Checking that the software x87 calls no math library"
+    VERBATIM)
+  add_dependencies(headless scfa_x87_soft_calls_gate)
+  # The game links the same objects, and its build does not include headless.
+  if(TARGET scfa_client)
+    add_dependencies(scfa_client scfa_x87_soft_calls_gate)
+  endif()
+endif()
+# How it was compiled: the tests and checks that keep its options and its fast paths' machine code.
+scfa_x87_codegen_guards()
 
 # --- scfa_registration_dump_sim (plan WPL.4) ----------------------------------------------
 # What the static initialisers of the Linux scfa_sim objects registered (tests/registry): its
 # sections must equal Windows' scfa_registration_dump_sim (src/CMakeLists.txt).
 add_executable(scfa_registration_dump_sim EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/registry/RegistrationDump.cpp")
 target_link_libraries(scfa_registration_dump_sim PRIVATE scfa_sim)
+scfa_check_memory_functions(scfa_registration_dump_sim)
+
+# Memory between C++'s library and the engine. The release for macOS runs it (cmake/launch/release/macos.cmake).
+add_executable(scfa_library_memory_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/core/LibraryMemoryTests.cpp")
+target_link_libraries(scfa_library_memory_tests PRIVATE scfa_sim gtest_main)
+scfa_check_memory_functions(scfa_library_memory_tests)
+add_test(NAME library_memory COMMAND scfa_library_memory_tests)
 
 # Regression for lua damage stack; no game data required.
 add_executable(scfa_damage_callback_stack_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/lua/DamageCallbackStackTests.cpp")
@@ -786,8 +801,8 @@ add_test(NAME damage_callback_stack COMMAND scfa_damage_callback_stack_tests)
 set_tests_properties(damage_callback_stack PROPERTIES LABELS "Sim")
 
 # Occupation manager lifecycle, plus a linker-wrap trace of which new/delete
-# overloads it calls; no game data required. Linux only: Apple's ld has no --wrap.
-if(SCFA_PLATFORM_LINUX)
+# overloads it calls; no game data required. Not on macOS: Apple's ld has no --wrap.
+if(SCFA_PLATFORM_LINUX) # Android too
   add_executable(scfa_occupation_manager_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/collision_allocator/OccupationManagerTests.cpp")
   target_link_libraries(scfa_occupation_manager_tests PRIVATE scfa_sim gtest_main)
   set_target_properties(scfa_occupation_manager_tests PROPERTIES FOLDER "Tests/Sim")
@@ -797,12 +812,12 @@ if(SCFA_PLATFORM_LINUX)
   target_link_options(scfa_occupation_manager_tests PRIVATE -Wl,--wrap=_Znwm -Wl,--wrap=_Znam -Wl,--wrap=_ZdlPv -Wl,--wrap=_ZdaPv)
 endif()
 
-# RScmResource::GetSkeleton from eight threads at once (#396); no game data required.
-add_executable(scfa_skeleton_build_thread_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/resource/SkeletonBuildThreadTests.cpp")
-target_link_libraries(scfa_skeleton_build_thread_tests PRIVATE scfa_sim gtest_main)
-set_target_properties(scfa_skeleton_build_thread_tests PROPERTIES FOLDER "Tests/Sim")
-add_test(NAME skeleton_build_threads COMMAND scfa_skeleton_build_thread_tests)
-set_tests_properties(skeleton_build_threads PROPERTIES LABELS "Sim")
+# The skeleton of a model made in memory, asked for by one thread and by eight together; no game data required.
+add_executable(scfa_scm_skeleton_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/resource/ScmSkeletonTests.cpp")
+target_link_libraries(scfa_scm_skeleton_tests PRIVATE scfa_sim gtest_main)
+set_target_properties(scfa_scm_skeleton_tests PROPERTIES FOLDER "Tests/Sim")
+add_test(NAME scm_skeleton COMMAND scfa_scm_skeleton_tests)
+set_tests_properties(scm_skeleton PROPERTIES LABELS "Sim")
 
 # The sim job stream's FinishAll with the pool's one worker held by an older job; no game data required.
 add_executable(scfa_jobstream_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/sim/JobStreamTests.cpp")
@@ -818,13 +833,30 @@ set_target_properties(scfa_sim_load_trace_tests PROPERTIES FOLDER "Tests/Sim")
 add_test(NAME sim_load_trace COMMAND scfa_sim_load_trace_tests)
 set_tests_properties(sim_load_trace PROPERTIES LABELS "Sim")
 
+# Headless plays a replay only with the mod versions it was recorded with; no game data required.
+add_executable(scfa_replay_mod_check_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/sim/ReplayModCheckTests.cpp"
+  "${PROJECT_SOURCE_DIR}/src/headless/ReplayModCheck.cpp")
+target_link_libraries(scfa_replay_mod_check_tests PRIVATE scfa_sim gtest_main)
+set_target_properties(scfa_replay_mod_check_tests PROPERTIES FOLDER "Tests/Sim")
+add_test(NAME replay_mod_check COMMAND scfa_replay_mod_check_tests)
+set_tests_properties(replay_mod_check PROPERTIES LABELS "Sim")
+
 # The sim-speed probe's curve text and when it is measured again (issue #779); no game data required.
 add_executable(scfa_sim_probe_curve_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/sim/SimProbeCurveTests.cpp"
+  "${PROJECT_SOURCE_DIR}/tests/sim/SimProbePumpTests.cpp"
   "${PROJECT_SOURCE_DIR}/src/headless/SimProbeCurve.cpp")
 target_link_libraries(scfa_sim_probe_curve_tests PRIVATE scfa_sim gtest_main)
 set_target_properties(scfa_sim_probe_curve_tests PROPERTIES FOLDER "Tests/Sim")
 add_test(NAME sim_probe_curve COMMAND scfa_sim_probe_curve_tests)
 set_tests_properties(sim_probe_curve PROPERTIES LABELS "Sim")
+
+# A packed keyframe is there only when it is whole and within its limits; no game data required.
+add_executable(scfa_keyframe_file_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/sim/KeyframeFileTests.cpp"
+  "${PROJECT_SOURCE_DIR}/src/headless/KeyframeFile.cpp")
+target_link_libraries(scfa_keyframe_file_tests PRIVATE scfa_sim gtest_main)
+set_target_properties(scfa_keyframe_file_tests PROPERTIES FOLDER "Tests/Sim")
+add_test(NAME keyframe_file COMMAND scfa_keyframe_file_tests)
+set_tests_properties(keyframe_file PROPERTIES LABELS "Sim")
 
 # The lobby's sim-speed prediction against tools/simspeed/lobby.py (issue #779); no game data required.
 add_executable(scfa_sim_speed_predict_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/sim/SimSpeedPredictTests.cpp"
@@ -856,6 +888,13 @@ set_target_properties(scfa_cluster_build_tests PROPERTIES FOLDER "Tests/Sim")
 add_test(NAME cluster_build COMMAND scfa_cluster_build_tests)
 set_tests_properties(cluster_build PROPERTIES TIMEOUT 30 LABELS "Sim")
 
+# A path search without the cluster edges that can't change it (sim_PathSkipReached).
+add_executable(scfa_path_reached_nodes_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/sim/PathReachedNodesTests.cpp")
+target_link_libraries(scfa_path_reached_nodes_tests PRIVATE scfa_sim gtest_main)
+set_target_properties(scfa_path_reached_nodes_tests PROPERTIES FOLDER "Tests/Sim")
+add_test(NAME path_reached_nodes COMMAND scfa_path_reached_nodes_tests)
+set_tests_properties(path_reached_nodes PROPERTIES TIMEOUT 60 LABELS "Sim")
+
 # Same-walk retries for attached entities: a parked parent ends the child's retries at once (issue #672).
 add_executable(scfa_task_stage_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/sim/TaskStageTests.cpp")
 target_link_libraries(scfa_task_stage_tests PRIVATE scfa_sim gtest_main)
@@ -871,7 +910,8 @@ add_test(NAME intel_grid_deferred COMMAND scfa_intel_grid_deferred_tests)
 set_tests_properties(intel_grid_deferred PROPERTIES TIMEOUT 60 LABELS "Sim")
 
 # A scenario whose map didn't load is loaded again on the next request.
-add_executable(scfa_wld_session_loader_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/sim/WldSessionLoaderTests.cpp")
+add_executable(scfa_wld_session_loader_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/sim/WldSessionLoaderTests.cpp"
+  "${PROJECT_SOURCE_DIR}/tests/sim/MapFileLimitsTests.cpp")
 target_link_libraries(scfa_wld_session_loader_tests PRIVATE scfa_sim gtest_main)
 set_target_properties(scfa_wld_session_loader_tests PROPERTIES FOLDER "Tests/Sim")
 add_test(NAME wld_session_loader COMMAND scfa_wld_session_loader_tests)
@@ -890,7 +930,28 @@ function(_scfa_linux_portable_test target test)
 endfunction()
 _scfa_linux_portable_test(scfa_shadow_fit_tests shadow_stable_fit tests/render/ShadowStableFitTests.cpp tests/render/ShadowCasterRegionTests.cpp)
 _scfa_linux_portable_test(scfa_adapter_pick_tests adapter_pick tests/gal/AdapterPickTests.cpp)
+# Which state calls a recording command list already holds (d3d_StateFilter).
+_scfa_linux_portable_test(scfa_repeated_state_tests repeated_state tests/gal/RepeatedStateTests.cpp)
+_scfa_linux_portable_test(scfa_dynamic_resolution_tests dynamic_resolution tests/gal/DynamicResolutionTests.cpp)
 _scfa_linux_portable_test(scfa_append_capped_tests append_capped tests/render/AppendCappedTests.cpp)
+_scfa_linux_portable_test(scfa_shield_ripple_tests shield_ripple_math tests/render/ShieldRippleMathTests.cpp)
+# Units behind the ground (ren_HiddenUnits): which materials count and the pass's constants; its shader runs on Windows.
+_scfa_linux_portable_test(scfa_hidden_units_tests hidden_units tests/render/HiddenUnitsTests.cpp)
+# How many points the ray-traced passes trace over a view (ren_RayPoints); its filter's shader runs on Windows.
+_scfa_linux_portable_test(scfa_ray_points_tests ray_points tests/render/RayPointsGridTests.cpp)
+# The ground's shaders read only the layers that show (ren_TerrainStrataSkip): the patch of terrain.fx, text in, text out.
+_scfa_linux_portable_test(scfa_terrain_strata_tests terrain_strata_patch
+  tests/terrain/TerrainStrataPatchTests.cpp src/moho/terrain/TerrainStrataPatch.cpp
+  src/moho/terrain/TerrainDecalPatch.cpp src/moho/render/lighting/ModernLightingPatch.cpp
+  src/moho/render/lights/LightTexture.cpp src/moho/render/shadow/ShadowEffectPatch.cpp
+  src/moho/render/lights/LightEffectPatch.cpp src/moho/terrain/water/TerrainWaterLevelPatch.cpp
+  src/moho/terrain/water/WaterEffectPatch.cpp)
+# Which call of a view draws the light layer (ren_LightLayer); its shaders run on Windows.
+_scfa_linux_portable_test(scfa_light_layer_tests light_layer tests/render/LightLayerPlanTests.cpp)
+# Which rows of a view the computed sky shows in (ren_SkySimRows); the passes' shaders run on Windows.
+_scfa_linux_portable_test(scfa_frame_chain_tests frame_chain tests/render/SkyRowsTests.cpp)
+# The circles of vision the fog of war leaves out (ren_FogCover).
+_scfa_linux_portable_test(scfa_vision_cover_tests vision_cover tests/render/VisionCoverTests.cpp)
 # The /NUMA node search with the CPU counts large Linux hosts report (issue #639).
 _scfa_linux_portable_test(scfa_numa_node_search_tests numa_node_search tests/sim/NumaNodeSearchTests.cpp)
 # Which units an order of FAF's orders panel goes to: factories alone get an attack-move as their rally point.
@@ -933,69 +994,38 @@ _scfa_linux_portable_test(scfa_vulkan_surface_lifecycle_tests vulkan_surface_lif
 _scfa_linux_portable_test(scfa_vulkan_cache_schedule_tests vulkan_pipeline_cache_schedule
   tests/vulkan/PipelineCacheScheduleTests.cpp)
 
-# The software x87 (legacy/math/X87Soft.cpp, #262): its double fast path against its exact model,
-# on every target.
-add_executable(scfa_x87_soft_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/x87_soft/X87SoftTests.cpp"
-  "${PROJECT_SOURCE_DIR}/src/legacy/math/X87Soft.cpp")
-target_include_directories(scfa_x87_soft_tests PRIVATE "${PROJECT_SOURCE_DIR}/src")
-target_compile_options(scfa_x87_soft_tests PRIVATE "SHELL:-include platform/PlatformDefines.h")
-target_link_libraries(scfa_x87_soft_tests PRIVATE scfa_codegen gtest_main)
-add_test(NAME x87_soft COMMAND scfa_x87_soft_tests)
-set_target_properties(scfa_x87_soft_tests PROPERTIES FOLDER "Tests/Sim")
-set_tests_properties(x87_soft PROPERTIES LABELS "Sim")
-# The tools that measure it (tools/x87-oracle): one hash per routine over every float input and a seeded corpus: equal on x86-64 and ARM64 means
-# the ARM64 build gives the bits the oracle below proves against the x87 unit.
-add_executable(scfa_x87_soft_digest EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tools/x87-oracle/X87SoftDigest.cpp"
-  "${PROJECT_SOURCE_DIR}/src/legacy/math/X87Soft.cpp")
-target_include_directories(scfa_x87_soft_digest PRIVATE "${PROJECT_SOURCE_DIR}/src")
-target_compile_options(scfa_x87_soft_digest PRIVATE "SHELL:-include platform/PlatformDefines.h")
-target_link_libraries(scfa_x87_soft_digest PRIVATE scfa_codegen -pthread)
-# The same routines against the x87 unit itself (legacy/math/X87Math64.S), where there is one: all
-# 2^32 inputs of the one-argument routines and random corpora of the rest (tools/x87-oracle/X87Oracle.cpp).
-if(SCFA_ARCH_X87)
-  enable_language(ASM)
-  add_executable(scfa_x87_oracle EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tools/x87-oracle/X87Oracle.cpp"
-    "${PROJECT_SOURCE_DIR}/src/legacy/math/X87Soft.cpp" "${PROJECT_SOURCE_DIR}/src/legacy/math/X87Math64.S")
-  target_include_directories(scfa_x87_oracle PRIVATE "${PROJECT_SOURCE_DIR}/src")
-  target_compile_options(scfa_x87_oracle PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:SHELL:-include platform/PlatformDefines.h>")
-  target_link_libraries(scfa_x87_oracle PRIVATE scfa_codegen -pthread)
-endif()
-
-file(GLOB _scfa_core_test_sources "${PROJECT_SOURCE_DIR}/tests/core/*.cpp")
+scfa_glob_pattern(_scfa_root_pattern "${PROJECT_SOURCE_DIR}")
+file(GLOB _scfa_core_test_sources "${_scfa_root_pattern}/tests/core/*.cpp")
 add_executable(scfa_core_tests EXCLUDE_FROM_ALL ${_scfa_core_test_sources})
 target_link_libraries(scfa_core_tests PRIVATE scfa_sim gtest_main)
-target_link_options(scfa_core_tests PRIVATE ${SCFA_LINK_ALL_ERRORS})
 add_test(NAME core COMMAND scfa_core_tests)
 
 add_executable(scfa_netcore_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/netcore/NetCoreTests.cpp"
   "${PROJECT_SOURCE_DIR}/tests/netcore/NetStampTests.cpp")
 target_link_libraries(scfa_netcore_tests PRIVATE scfa_sim gtest_main)
-target_link_options(scfa_netcore_tests PRIVATE ${SCFA_LINK_ALL_ERRORS})
 add_test(NAME netcore COMMAND scfa_netcore_tests /rejoinkeyfile "${CMAKE_CURRENT_BINARY_DIR}/rejoin_test_seat.key")
 
 # The touch controls' gestures and the touch scheme Griff's rules (issue #480), as tests/CMakeLists.txt builds them on
 # Windows; no engine, SDL or system needed, so CI's Linux job runs them.
-file(GLOB _scfa_touch_test_sources "${PROJECT_SOURCE_DIR}/tests/touch/*.cpp")
+file(GLOB _scfa_touch_test_sources "${_scfa_root_pattern}/tests/touch/*.cpp")
 add_executable(scfa_touch_tests EXCLUDE_FROM_ALL ${_scfa_touch_test_sources}
   "${PROJECT_SOURCE_DIR}/src/platform/touch/TouchInput.cpp" "${PROJECT_SOURCE_DIR}/src/platform/touch/Stroke.cpp"
   "${PROJECT_SOURCE_DIR}/src/platform/touch/Rail.cpp" "${PROJECT_SOURCE_DIR}/src/platform/touch/Draft.cpp"
   "${PROJECT_SOURCE_DIR}/src/platform/touch/PageInput.cpp")
 target_include_directories(scfa_touch_tests PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(scfa_touch_tests PRIVATE scfa_codegen gtest_main)
-target_link_options(scfa_touch_tests PRIVATE ${SCFA_LINK_ALL_ERRORS})
 add_test(NAME touch_controls COMMAND scfa_touch_tests)
 
-file(GLOB _scfa_container_test_sources "${PROJECT_SOURCE_DIR}/tests/containers/*.cpp")
+file(GLOB _scfa_container_test_sources "${_scfa_root_pattern}/tests/containers/*.cpp")
 add_executable(scfa_container_tests EXCLUDE_FROM_ALL ${_scfa_container_test_sources})
 target_link_libraries(scfa_container_tests PRIVATE scfa_sim gtest_main)
-target_link_options(scfa_container_tests PRIVATE ${SCFA_LINK_ALL_ERRORS})
 add_test(NAME containers COMMAND scfa_container_tests)
 
-file(GLOB _scfa_reflection_test_sources "${PROJECT_SOURCE_DIR}/tests/reflection/*.cpp")
+file(GLOB _scfa_reflection_test_sources "${_scfa_root_pattern}/tests/reflection/*.cpp")
 add_executable(scfa_reflection_tests EXCLUDE_FROM_ALL ${_scfa_reflection_test_sources})
 target_link_libraries(scfa_reflection_tests PRIVATE scfa_sim gtest_main)
-target_link_options(scfa_reflection_tests PRIVATE ${SCFA_LINK_ALL_ERRORS})
 add_test(NAME reflection COMMAND scfa_reflection_tests)
+include("${PROJECT_SOURCE_DIR}/tests/reflection/AloneTests.cmake")
 
 # Recorded games played back by headless (tests/replay/ReplayPlaybackTests.cpp); skipped without SCFA_REPLAY_DATA.
 add_executable(scfa_replay_playback_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/replay/ReplayPlaybackTests.cpp")
@@ -1017,10 +1047,13 @@ add_test(NAME replay_pacing COMMAND scfa_replay_pacing_tests)
 
 # The Lua VM, parser, libraries and LuaObject API (tests/lua/Lua*.cpp; the folder's two other
 # files are executables of their own).
-file(GLOB _scfa_lua_test_sources "${PROJECT_SOURCE_DIR}/tests/lua/Lua*.cpp")
-# A profile as a file is the client's (moho/app); its text's two sources need nothing else of it.
+file(GLOB _scfa_lua_test_sources "${_scfa_root_pattern}/tests/lua/Lua*.cpp")
+# A profile as a file, the folder of a mod (moho/app) and the reader of a control's handler for the touch controls
+# (moho/ui) are the client's; their sources need nothing else of it.
 add_executable(scfa_lua_tests EXCLUDE_FROM_ALL ${_scfa_lua_test_sources}
-  "${PROJECT_SOURCE_DIR}/src/moho/app/ProfileFile.cpp" "${PROJECT_SOURCE_DIR}/src/online/Json.cpp")
+  "${PROJECT_SOURCE_DIR}/src/moho/app/ProfileFile.cpp" "${PROJECT_SOURCE_DIR}/src/online/Json.cpp"
+  "${PROJECT_SOURCE_DIR}/src/moho/app/ModFolder.cpp" "${PROJECT_SOURCE_DIR}/src/moho/app/LauncherPaths.cpp"
+  "${PROJECT_SOURCE_DIR}/src/update/Utf8Path.cpp" "${PROJECT_SOURCE_DIR}/src/moho/ui/TouchHandlers.cpp")
 target_link_libraries(scfa_lua_tests PRIVATE scfa_sim gtest_main)
 target_compile_definitions(scfa_lua_tests PRIVATE
   "SCFA_LAUNCHER_UPDATES_LUA=\"${PROJECT_SOURCE_DIR}/data/scfa/modules/lua/ui/launcher/updates.lua\""
@@ -1030,7 +1063,6 @@ target_compile_definitions(scfa_lua_tests PRIVATE
   "SCFA_USER_INIT_LUA=\"${PROJECT_SOURCE_DIR}/data/scfa/lua/userInit.lua\""
   "SCFA_HOOK_LUA_DIR=\"${PROJECT_SOURCE_DIR}/data/scfa/lua\""
   "SCFA_FA_LUA_DIR=\"${PROJECT_SOURCE_DIR}/data/fa-lua\"")
-target_link_options(scfa_lua_tests PRIVATE ${SCFA_LINK_ALL_ERRORS})
 add_test(NAME lua COMMAND scfa_lua_tests)
 
 # The startup helpers' path tests (tests/startup), as Windows runs them: scfa_sim compiles
@@ -1039,7 +1071,6 @@ add_test(NAME lua COMMAND scfa_lua_tests)
 add_executable(scfa_startup_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/startup/StartupPathTests.cpp"
   "${PROJECT_SOURCE_DIR}/tests/startup/EnvNamesTests.cpp")
 target_link_libraries(scfa_startup_tests PRIVATE scfa_sim gtest_main)
-target_link_options(scfa_startup_tests PRIVATE ${SCFA_LINK_ALL_ERRORS})
 add_test(NAME startup COMMAND scfa_startup_tests)
 
 # scfa-lua.nx2 and the mounted archives (tests/zip), as Windows runs them: scfa_sim compiles the zip
@@ -1048,7 +1079,6 @@ add_test(NAME startup COMMAND scfa_startup_tests)
 include("${PROJECT_SOURCE_DIR}/cmake/ScfaLuaArchive.cmake")
 add_executable(scfa_fa_lua_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/zip/ScfaLuaOverridesTests.cpp")
 target_link_libraries(scfa_fa_lua_tests PRIVATE scfa_sim gtest_main)
-target_link_options(scfa_fa_lua_tests PRIVATE ${SCFA_LINK_ALL_ERRORS})
 add_dependencies(scfa_fa_lua_tests scfa_fa_lua_archive)
 target_compile_definitions(scfa_fa_lua_tests PRIVATE
   "SCFA_FA_LUA_ARCHIVE=\"${SCFA_FA_LUA_ARCHIVE}\"" "SCFA_FA_LUA_SOURCE=\"${SCFA_FA_LUA_DIR}\"")
@@ -1059,7 +1089,6 @@ set_tests_properties(fa_lua_overrides PROPERTIES LABELS "Zip")
 # Formation instances given units that are not Unit (the UI's own), as Windows runs them.
 add_executable(scfa_formation_iunit_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/ai/FormationInstanceIUnitTests.cpp")
 target_link_libraries(scfa_formation_iunit_tests PRIVATE scfa_sim gtest_main)
-target_link_options(scfa_formation_iunit_tests PRIVATE ${SCFA_LINK_ALL_ERRORS})
 add_test(NAME formation_iunit COMMAND scfa_formation_iunit_tests)
 
 # --- scfa_tests --------------------------------------------------------------------------

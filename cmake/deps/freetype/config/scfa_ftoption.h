@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 /* FreeType's options, minus everything MSDF text doesn't use (issue #305): a font can come from a
  * mod, so a parser that isn't compiled in can't be attacked. Outlines load with FT_LOAD_NO_SCALE. */
 #ifndef SCFA_FTOPTION_H

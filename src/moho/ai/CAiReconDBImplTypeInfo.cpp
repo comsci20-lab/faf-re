@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/ai/CAiReconDBImplTypeInfo.h"
 #include "scfa/core/reflection/Reflection.h"
 
@@ -349,7 +349,7 @@ namespace
     auto* const storage = static_cast<fa::vector<ReconBlip*>*>(objectPtr);
 
     unsigned int count = 0;
-    archive->ReadUInt(&count);
+    archive->ReadCount(&count);
 
     const scfa::RRef owner = ownerRef ? *ownerRef : scfa::RRef{};
 
@@ -400,7 +400,7 @@ namespace
     auto* const storage = static_cast<ReconBlipMap*>(objectPtr);
 
     unsigned int count = 0;
-    archive->ReadUInt(&count);
+    archive->ReadCount(&count);
     storage->clear();
 
     scfa::RType* const keyType = CachedSReconKeyType();

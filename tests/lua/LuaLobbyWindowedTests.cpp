@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The classic lobby's windowed mode (data/scfa/lua/ui/lobby/lobby.lua): FAF's SetWindowedLobby goes through Windowed
 // Menu & Lobby (windowedmenu.lua), a new lobby applies that choice, and a launch the server refused goes back to it.
 

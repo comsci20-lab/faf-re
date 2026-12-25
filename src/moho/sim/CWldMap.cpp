@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "CWldMap.h"
 #include "legacy/math/X87Math.h"
 #include <cstdio>
@@ -33,6 +33,7 @@
 #include "moho/math/QuaternionMath.h"
 #include "moho/console/CVarAccess.h"
 #include "moho/sim/CBackgroundTaskControl.h"
+#include "moho/sim/MapFileLimits.h"
 #include "moho/sim/STIMap.h"
 #include "moho/sim/WldSessionInfo.h"
 
@@ -194,6 +195,8 @@ namespace moho
     std::uint32_t entryCount = 0;
     reader.ReadExact(entryCount);
 
+    // A prop is its path, up to the NUL, and 15 floats.
+    MAP_RequireBytes(reader, entryCount, 1u + 15u * sizeof(float));
     mEntries.resize(entryCount, MakeDefaultWldPropEntry());
 
     for (std::uint32_t index = 0; index < entryCount; ++index) {
@@ -569,6 +572,22 @@ namespace moho
    * preview/terrain/props stages with background progress updates.
    */
   bool CWldMap::MapLoad(
+    const scfa::StrArg mapName,
+    LuaPlus::LuaState* const state,
+    const bool previewOnly,
+    CBackgroundTaskControl& loadControl
+  )
+  {
+    // Added in our engine implementation: a file cut short, or whose sizes are wrong, is a map that doesn't load.
+    try {
+      return LoadFile(mapName, state, previewOnly, loadControl);
+    } catch (const scfa::BinaryReader::PrematureEOF&) {
+      scfa::Warnf("The map %s is damaged: it ends early or says a wrong size.", mapName != nullptr ? mapName : "");
+      return false;
+    }
+  }
+
+  bool CWldMap::LoadFile(
     const scfa::StrArg mapName,
     LuaPlus::LuaState* const state,
     const bool previewOnly,

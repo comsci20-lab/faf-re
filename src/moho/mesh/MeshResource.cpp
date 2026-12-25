@@ -1,6 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/mesh/MeshPrivate.h"
+
+#include "scfa/gal/RenderProfiler.h"
 
 namespace moho
 {
@@ -263,6 +265,8 @@ namespace moho
    */
   void MeshLOD::Clear()
   {
+    autoLevels.reset();
+    autoLevelsTried = false;
     res.reset();
     lodBlueprintCopy.reset();
     mat = MeshMaterial();
@@ -337,6 +341,30 @@ namespace moho
     }
     outBatch = dynamicBatch;
     return outBatch;
+  }
+
+  const autolod::LevelSet* MeshLOD::AutoLevels()
+  {
+    if (!autoLevelsTried) {
+      autoLevelsTried = true;
+      const SScmFile* const file = res ? res->mFile.get() : nullptr;
+      if (file != nullptr) {
+        const scfa::gal::CpuProfileScope profile("MeshAutoLodBuild");
+        auto made = std::make_shared<autolod::LevelSet>(autolod::Generate(
+          scm_file::GetVertices(*file),
+          file->mVertexCount,
+          scm_file::GetIndices(*file),
+          file->mIndexCount,
+          autolod::Options{}
+        ));
+        if (!made->levels.empty()) {
+          autoLevels = std::move(made);
+          // Batches made before hold only the model's own indices.
+          ResetBatches();
+        }
+      }
+    }
+    return autoLevels.get();
   }
 
   /**

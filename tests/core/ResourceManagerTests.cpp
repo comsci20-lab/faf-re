@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Issue #782: a resource whose load throws must fail, not leave its record loading for good.
 
 #include <atomic>
@@ -66,10 +66,22 @@ namespace
     int value;
   };
 
+  struct NamedProbe
+  {
+    int value;
+  };
+
+  struct OtherNamedProbe
+  {
+    int value;
+  };
+
   ProbeTypeInfo<ThrowingProbe> gThrowingProbeType("scfa::ResourceManagerTestsThrowingProbe");
   ProbeTypeInfo<DecodeProbe> gDecodeProbeType("scfa::ResourceManagerTestsDecodeProbe");
   ProbeTypeInfo<DecodeBytes> gDecodeBytesType("scfa::ResourceManagerTestsDecodeBytes");
   ProbeTypeInfo<BlockingProbe> gBlockingProbeType("scfa::ResourceManagerTestsBlockingProbe");
+  ProbeTypeInfo<NamedProbe> gNamedProbeType("scfa::ResourceManagerTestsNamedProbe");
+  ProbeTypeInfo<OtherNamedProbe> gOtherNamedProbeType("scfa::ResourceManagerTestsOtherNamedProbe");
 
   /** Every load and preload throws, as the texture factory does for a file its decoder refuses. */
   class ThrowingFactory final : public moho::ResourceFactory<ThrowingProbe>
@@ -149,7 +161,34 @@ namespace
     std::shared_future<void> go = release.get_future().share();
   };
 
+  /** Every load succeeds and is counted. */
+  template <class T>
+  class CountingFactory final : public moho::ResourceFactory<T>
+  {
+  public:
+    std::shared_ptr<T> LoadImpl(
+      scfa::StrArg
+    ) override
+    {
+      ++loads;
+      return std::make_shared<T>();
+    }
+
+    std::shared_ptr<T> PreloadImpl(
+      scfa::StrArg
+    ) override
+    {
+      ++preloads;
+      return std::make_shared<T>();
+    }
+
+    std::atomic<int> loads{0};
+    std::atomic<int> preloads{0};
+  };
+
   // Built before main, as the engine's factories are: they wait in the manager's pending list until activation.
+  CountingFactory<NamedProbe> gNamedFactory;
+  CountingFactory<OtherNamedProbe> gOtherNamedFactory;
   ThrowingFactory gThrowingFactory;
   DecodeFactory gDecodeFactory;
   BlockingFactory gBlockingFactory;
@@ -344,4 +383,62 @@ TEST_F(
   EXPECT_EQ(second.get().resource, nullptr);
   EXPECT_EQ(gDecodeFactory.decodes, 1);
   EXPECT_EQ(gDecodeFactory.loads, 0) << "the failed decode is kept; the file isn't read again without its bytes";
+}
+
+// One record for a name, whatever the case of its letters, and its type: the manager's index by name finds the record
+// its ordered set holds, and no other.
+TEST_F(
+  ResourceManagerThrowingLoad,
+  ANameInAnotherCaseIsTheSameResourceAndAnotherTypeIsAnother
+)
+{
+  const scfa::RType* const named = scfa::RTypeOf<NamedProbe>();
+  const scfa::RType* const otherNamed = scfa::RTypeOf<OtherNamedProbe>();
+  const std::shared_ptr<void> first = moho::RES_GetResource("resource-manager-tests/Named.Probe", nullptr, named);
+  ASSERT_NE(first, nullptr);
+  EXPECT_EQ(moho::RES_GetResource("resource-manager-tests/Named.Probe", nullptr, named), first);
+  EXPECT_EQ(moho::RES_GetResource("RESOURCE-MANAGER-TESTS/named.probe", nullptr, named), first);
+  EXPECT_EQ(gNamedFactory.loads, 1) << "the name in another case is the file already loaded";
+
+  const std::shared_ptr<void> other = moho::RES_GetResource("resource-manager-tests/named.probe", nullptr, otherNamed);
+  ASSERT_NE(other, nullptr);
+  EXPECT_NE(other, first) << "the same name with another type is another resource";
+  EXPECT_EQ(moho::RES_GetResource("Resource-Manager-Tests/NAMED.PROBE", nullptr, otherNamed), other);
+  EXPECT_EQ(gOtherNamedFactory.loads, 1);
+
+  const std::shared_ptr<void> longer = moho::RES_GetResource("resource-manager-tests/named.probe2", nullptr, named);
+  ASSERT_NE(longer, nullptr);
+  EXPECT_NE(longer, first) << "a longer name is another file";
+  EXPECT_EQ(gNamedFactory.loads, 2);
+  EXPECT_EQ(moho::RES_GetResource("resource-manager-tests/named.probe", nullptr, named), first);
+  EXPECT_EQ(gNamedFactory.loads, 2);
+}
+
+// The two prefetch entries find the same record as a request does, in whatever case each spells the name.
+TEST_F(
+  ResourceManagerThrowingLoad,
+  APrefetchAndARequestInAnotherCaseAreOfOneRecord
+)
+{
+  const scfa::RType* const otherNamed = scfa::RTypeOf<OtherNamedProbe>();
+  moho::ResourceManager& manager = *moho::RES_GetResourceManager();
+  const int preloadsBefore = gOtherNamedFactory.preloads;
+  const int loadsBefore = gOtherNamedFactory.loads;
+  const moho::PrefetchHandleBase handle = manager.PrefetchResource("Resource-Manager-Tests/Fetched.Probe", otherNamed);
+  ASSERT_TRUE(WaitFor([&] {
+    return manager.IsPrefetched(handle);
+  }));
+  const moho::PrefetchHandleBase again =
+    manager.PrefetchResourceSoon("resource-manager-tests/FETCHED.probe", otherNamed);
+  ASSERT_TRUE(WaitFor([&] {
+    return manager.IsPrefetched(again);
+  }));
+  EXPECT_EQ(gOtherNamedFactory.preloads - preloadsBefore, 1) << "the second prefetch found the first one's record";
+
+  const std::shared_ptr<void> first =
+    moho::RES_GetResource("RESOURCE-MANAGER-TESTS/fetched.probe", nullptr, otherNamed);
+  ASSERT_NE(first, nullptr);
+  EXPECT_EQ(moho::RES_GetResource("resource-manager-tests/fetched.probe", nullptr, otherNamed), first);
+  EXPECT_EQ(gOtherNamedFactory.preloads - preloadsBefore, 1);
+  EXPECT_EQ(gOtherNamedFactory.loads - loadsBefore, 0) << "the request took what the prefetch had read";
 }

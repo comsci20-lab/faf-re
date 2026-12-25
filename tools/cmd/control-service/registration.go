@@ -1,6 +1,6 @@
 package main
 
-// Self-registration (docs/CONTROL_SERVICE.md "Registration"): server hosts run by operators the configuration names
+// Self-registration (docs/servers/CONTROL_SERVICE.md "Registration"): server hosts run by operators the configuration names
 // register themselves with an operator key and keep their entry alive by registering again (a heartbeat); the service
 // then follows them as it follows the configured hosts. Signed-in players list the games their own game hosts (a
 // player-hosted server game) the same way. An entry nobody renewed for three heartbeats is dropped.

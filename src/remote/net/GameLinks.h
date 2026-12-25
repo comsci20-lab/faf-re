@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <array>
@@ -181,6 +181,18 @@ namespace scfa::remote::net
      * the names. A game that doesn't know it ignores it and reads them through its own tables.
      */
     ContentNames = 26,
+    /**
+     * Added in our engine implementation (issue #721). Player to a host of carried players, reliable: it plays from
+     * another host's views and wants only this host's `ViewCheck`s, to check the other host against.
+     */
+    WatchViews = 27,
+    /**
+     * Added in our engine implementation (issue #721). Player to a host of carried players, reliable, first thing
+     * after joining or after `WatchViews`: it holds another host's views and wants this host's from there on, without
+     * a whole view. Three varints: the last beat it holds a `View` of, a `SessionTables` message of, and a `LuaSync`
+     * of. The host goes on from them when it still has those beats' messages; otherwise the next view comes whole.
+     */
+    ResumeViews = 28,
   };
 
   /** What became of a player's command. */
@@ -427,6 +439,12 @@ namespace scfa::remote::net
     /** Starts a new session with new keys, as after a lost link or a restart. */
     void Reconnect();
     /**
+     * Issue #721: the player's host is `server` from now on (another simulating player took the carried player over):
+     * a new session with it, counted as a reconnect. The reconnect window runs from the first loss, so a player moved
+     * between servers that are all gone ends with a lost link.
+     */
+    void MoveTo(const SEndpoint& server, std::uint64_t nowUs);
+    /**
      * Issue #529, tests only (`net_DebugServerLinkLoss`): drop this share (0-1) of the server's channel datagrams as
      * they arrive, in runs of `meanRun` on average, as a lossy downlink would. 0: none.
      */
@@ -462,6 +480,12 @@ namespace scfa::remote::net
     }
 
     bool SendReliable(const void* data, std::size_t size);
+    /** Bytes `SendReliable` took that the server hasn't acknowledged. */
+    [[nodiscard]] std::uint64_t ReliableUnacked() const
+    {
+      const std::scoped_lock lock(mLock);
+      return mChannel ? mChannel->ReliableUnacked() : 0u;
+    }
     bool TakeUnreliable(std::vector<std::uint8_t>& out);
     /** The next message, a `Compressed` one decoded (plan WP10.13). A message that doesn't decode loses the link. */
     bool TakeReliable(std::vector<std::uint8_t>& out);

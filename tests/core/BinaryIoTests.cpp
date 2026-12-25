@@ -1,9 +1,10 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // scfa::BinaryWriter and scfa::BinaryReader over in-memory streams: every primitive and string form they offer,
 // written and read back, with the bytes checked against the raw little-endian layout they document, and the
 // short-read behaviour (PrematureEOF) of each read form.
 
+#include <bit>
 #include <array>
 #include <cstdint>
 #include <cstring>
@@ -15,6 +16,7 @@
 #include "scfa/core/streams/BinaryReader.h"
 #include "scfa/core/streams/BinaryWriter.h"
 #include "scfa/core/streams/MemBufferStream.h"
+#include "platform/NanSign.h"
 
 namespace
 {
@@ -28,6 +30,13 @@ namespace
     std::uint8_t d;
   };
   static_assert(sizeof(Packed) == 8u);
+} // namespace
+
+template <>
+inline constexpr bool platform::kNoFloats<Packed> = true;
+
+namespace
+{
 
   std::string ContentOf(
     const scfa::MemBufferStream& stream
@@ -68,8 +77,10 @@ namespace
     writer.Write(0.5f);
     writer.Write(-2.0);
     writer.Write(true);
-    writer.Write(Packed{0x11223344, 0x5566, 0x77, 0x88});
-    writer.Write(std::array<std::uint16_t, 3>{1u, 2u, 0xFFFFu});
+    const Packed packed{0x11223344, 0x5566, 0x77, 0x88};
+    writer.Write(static_cast<const void*>(&packed), sizeof(packed));
+    const std::uint16_t values[3] = {1u, 2u, 0xFFFFu};
+    writer.Write(values, sizeof(values));
   }
 
   const unsigned char kEveryPrimitive[] = {
@@ -107,7 +118,8 @@ namespace
     EXPECT_EQ(reader.ReadExact<float>(), 0.5f);
     EXPECT_EQ(reader.ReadExact<double>(), -2.0);
     EXPECT_TRUE(reader.ReadExact<bool>());
-    const Packed packed = reader.ReadExact<Packed>();
+    Packed packed{};
+    reader.ReadWithoutFloats(packed);
     EXPECT_EQ(packed.a, 0x11223344);
     EXPECT_EQ(packed.b, 0x5566u);
     EXPECT_EQ(packed.c, 0x77u);
@@ -161,7 +173,7 @@ namespace
     scfa::MemBufferStream stream(64u);
     const scfa::BinaryWriter writer(&stream);
     const std::uint32_t words[4] = {1u, 2u, 3u, 0x80000000u};
-    writer.Write(words);
+    writer.Write(words, sizeof(words));
     writer.Write("tail", 4u);
     writer.Write("", 0u);
 
@@ -294,4 +306,76 @@ namespace
     EXPECT_EQ(reader.stream(), &stream);
     EXPECT_EQ(static_cast<const scfa::BinaryReader&>(reader).stream(), &stream);
   }
+  // Files and orders hold floats as a PC does (src/platform/NanSign.h).
+  TEST(
+    BinaryIo,
+    AFloatLeavesAndComesAsAPcHoldsIt
+  )
+  {
+    using Pair = std::array<float, 2>;
+    const float none = platform::kPositiveNaN;
+    const float invalid = platform::NanFromPc(std::bit_cast<float>(0xFFC00000u));
+    scfa::MemBufferStream stream(64u);
+    const scfa::BinaryWriter writer(&stream);
+    writer.Write(none);
+    writer.Write(invalid);
+    writer.WriteFloats(Pair{none, 1.5f});
+    writer.Write(invalid);
+
+    const scfa::BinaryReader reader(&stream);
+    std::uint32_t bytes[4] = {};
+    reader.ReadExactArray(bytes, 4u);
+    EXPECT_EQ(bytes[0], 0x7FC00000u);
+    EXPECT_EQ(bytes[1], 0xFFC00000u);
+    EXPECT_EQ(bytes[2], 0x7FC00000u);
+    EXPECT_EQ(bytes[3], 0x3FC00000u);
+    EXPECT_EQ(std::bit_cast<std::uint32_t>(reader.ReadExact<float>()), std::bit_cast<std::uint32_t>(invalid));
+  }
+
+  TEST(
+    BinaryIo,
+    EachWayInTurnsWhatAPcWrote
+  )
+  {
+    const std::uint32_t onPc[6] = {0xFFC00000u, 0x7FC00000u, 0xFFC00000u, 0x3F800000u, 0x7FC00000u, 0xFFC00001u};
+    scfa::MemBufferStream stream(64u);
+    scfa::BinaryWriter(&stream).Write(onPc, sizeof(onPc));
+    const auto inEngine = [&onPc](const std::size_t index) {
+      return std::bit_cast<std::uint32_t>(platform::NanFromPc(std::bit_cast<float>(onPc[index])));
+    };
+
+    const scfa::BinaryReader reader(&stream);
+    const auto structure = reader.ReadFloats<std::array<float, 2>>();
+    EXPECT_EQ(std::bit_cast<std::uint32_t>(structure[0]), inEngine(0));
+    EXPECT_EQ(std::bit_cast<std::uint32_t>(structure[1]), inEngine(1));
+    float several[2] = {};
+    reader.ReadExactArray(several, 2u);
+    EXPECT_EQ(std::bit_cast<std::uint32_t>(several[0]), inEngine(2));
+    EXPECT_EQ(std::bit_cast<std::uint32_t>(several[1]), inEngine(3));
+    std::array<float, 2> array{};
+    reader.ReadExact(array);
+    EXPECT_EQ(std::bit_cast<std::uint32_t>(array[0]), inEngine(4));
+    EXPECT_EQ(std::bit_cast<std::uint32_t>(array[1]), inEngine(5));
+  }
+
+  struct Mixed
+  {
+    float value;
+    std::uint32_t flags;
+  };
+
+  template <class Type>
+  concept ComesByItsBytes = requires(const scfa::BinaryReader& reader, Type* out) { reader.Read(out, sizeof(Type)); };
+  template <class Type>
+  concept LeavesByItsBytes =
+    requires(const scfa::BinaryWriter& writer, const Type* in) { writer.Write(in, sizeof(Type)); };
+
+  // A float that passes a gate on one way and not on the other changes its sign with each save.
+  static_assert(!ComesByItsBytes<float> && !ComesByItsBytes<double> && !ComesByItsBytes<Mixed>);
+  static_assert(!LeavesByItsBytes<float> && !LeavesByItsBytes<double> && !LeavesByItsBytes<Mixed>);
+  static_assert(ComesByItsBytes<std::uint32_t> && ComesByItsBytes<char> && LeavesByItsBytes<std::uint8_t>);
+  // Its flags would lose their bits as floats, its value the right sign without: it has to go field by field.
+  static_assert(!platform::kNoFloats<Mixed> && !platform::kNoFloats<float> && !platform::kNoFloats<double>);
+  static_assert(!platform::kFloatsAlone<Mixed> && !platform::kFloatsAlone<std::array<std::uint32_t, 2>>);
+
 } // namespace

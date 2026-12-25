@@ -108,7 +108,8 @@ function Build(launcher, page)
     users.Right:Set(body.Right)
     users.Top:Set(body.Top)
     users.Bottom:Set(body.Bottom)
-    LayoutHelpers.SetWidth(users, low and 160 or 200)
+    -- Wide enough for a flag, the picture FAF gave the player, a clan tag and a name of 16 letters, FAF's longest.
+    LayoutHelpers.SetWidth(users, low and 160 or 248)
     users.Left:Set(function() return users.Right() - users.Width() end)
     users.Height:Set(function() return users.Bottom() - users.Top() end)
     view.userList = Widgets.VirtualList(users, {

@@ -9,6 +9,8 @@ whose engine patches the engine carries).
 
 The release workflow signs the file it writes (release.json.sig, Ed25519 over its bytes); the game and setup install a
 release by themselves only when that signature checks against the key compiled into them (tools/release/README.md).
+
+release_manifest.py --look zips/* only refuses the packages that no release may publish.
 """
 
 import argparse
@@ -28,6 +30,8 @@ PACKAGES = (
     (re.compile(r"^scfa-engine-.+-linux-x64\.tar\.gz$"), "linux-x64"),
     # The Android app, installed whole by the phone's own installer: no updater unpacks it.
     (re.compile(r"^scfa-engine-.+-android-arm64\.apk$"), "android-arm64"),
+    # The Mac app, which a player puts into Applications: no updater unpacks it either.
+    (re.compile(r"^scfa-engine-.+-macos-arm64\.zip$"), "macos-arm64"),
 )
 SETUPS = {"scfa-re-setup.exe": "windows", "scfa-re-setup-linux": "linux"}
 
@@ -82,7 +86,20 @@ def release_channel(tag, marked):
     return "release"
 
 
+def refuse_unproved(names):
+    """A package whose game nobody has played the recorded games with (cmake/settings/released.cmake) is for trials."""
+    found = sorted(os.path.basename(name) for name in names if "-unproved" in os.path.basename(name))
+    if found:
+        sys.exit(
+            "release_manifest: not published, as no three recorded games came out equal with it yet: "
+            + ", ".join(found)
+            + ". Play the core replays of docs/development/PR_REPLAY_CHECK.md with it, "
+            + "then name them in cmake/settings/released.cmake"
+        )
+
+
 def build(tag, sha, sums, folder, report, run, root, marked=""):
+    refuse_unproved(sums)
     files = {}
     for name, digest in sorted(sums.items()):
         entry = {"sha256": digest}
@@ -126,11 +143,17 @@ def build(tag, sha, sums, folder, report, run, root, marked=""):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--out", required=True)
+    parser.add_argument("--out")
+    parser.add_argument("--look", nargs="+", metavar="PACKAGE", help="only refuse those that may not be published")
     parser.add_argument("--sums", default="zips/SHA256SUMS.txt")
     parser.add_argument("--report", default="report/report.json")
     parser.add_argument("--root", default=ROOT, help="the source tree (default: this checkout)")
     args = parser.parse_args()
+    if args.look:
+        refuse_unproved(args.look)
+        return
+    if not args.out:
+        parser.error("--out or --look is needed")
     report = None
     if os.path.isfile(args.report):
         with open(args.report, encoding="utf-8") as f:

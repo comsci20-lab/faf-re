@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Part of Sim.cpp, included there: debug and stat helpers.
 
 [[nodiscard]] float ConvertSignedStorageLaneToFloat(
@@ -129,9 +129,9 @@ int Sim::AddImpulse(
   }
 
   const moho::math::Vector3f impulse{
-    static_cast<float>(std::atof(commandArgs->at(1).c_str())),
-    static_cast<float>(std::atof(commandArgs->at(2).c_str())),
-    static_cast<float>(std::atof(commandArgs->at(3).c_str()))
+    platform::NanFromPc(static_cast<float>(std::atof(commandArgs->at(1).c_str()))),
+    platform::NanFromPc(static_cast<float>(std::atof(commandArgs->at(2).c_str()))),
+    platform::NanFromPc(static_cast<float>(std::atof(commandArgs->at(3).c_str())))
   };
 
   ForEachSelectedUnit(selectedUnits, [&impulse](Unit& unit) {
@@ -412,9 +412,9 @@ int Sim::AddLightParticle(
       }
 
       if (key == "lifetime") {
-        lifetime = static_cast<float>(std::atof(value->c_str()));
+        lifetime = platform::NanFromPc(static_cast<float>(std::atof(value->c_str())));
       } else if (key == "size") {
-        size = static_cast<float>(std::atof(value->c_str()));
+        size = platform::NanFromPc(static_cast<float>(std::atof(value->c_str())));
       } else if (key == "texture") {
         texturePrimary.assign_owned(value->c_str());
       }
@@ -553,7 +553,7 @@ int Sim::sim_Gravity(
     float newGravity = 0.0f;
     const std::string& argument = commandArgs->at(1);
     if (::sscanf_s(argument.c_str(), "%f", &newGravity) == 1) {
-      gravity.y = -newGravity;
+      gravity.y = -platform::NanFromPc(newGravity);
       sim->Printf("Altering gravity to %.2f ogrids/(second^2) down.", newGravity);
     } else {
       sim->Printf("Illegal number: %s", argument.c_str());

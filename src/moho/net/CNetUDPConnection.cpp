@@ -1,5 +1,5 @@
 ﻿// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // ReSharper disable CppTooWideScope
 #include "CNetUDPConnection.h"
 #include <utility>
@@ -146,6 +146,11 @@ float CNetUDPConnection::GetTime()
 
   const std::int64_t now = mConnector->GetTime();
   return static_cast<float>(now - mLastRecv) * 0.001f;
+}
+
+size_t CNetUDPConnection::UnsentBytes()
+{
+  return mPendingOutputData.GetLength();
 }
 
 /**

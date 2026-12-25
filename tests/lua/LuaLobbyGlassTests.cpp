@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The lobby's glass buttons (data/scfa/modules/lua/ui/room/roomview.lua GlassButton) on the launcher's own buttons
 // (ui/launcher/theme.lua) in both looks (ui/launcher/look.lua): their labels are light on the dark glass.
 
@@ -66,6 +66,10 @@ namespace
           ['/scfa/modules/lua/ui/remaster/glass.lua'] = { TitleFont = 'title' },
           -- The remastered interface's pieces: none on an engine that can't draw them.
           ['/scfa/modules/lua/ui/remaster/frame.lua'] = { Attach = function(control, base)
+            if glassDraws and string.find(base, '_over$') then
+              lit = control -- the piece that carries a button's lit frame
+              lit.frameStyle = base
+            end
             return glassDraws and { style = base, Set = function(self, style) self.style = style end } or nil
           end },
         }
@@ -161,5 +165,20 @@ namespace
     EXPECT_EQ(Str("return Leave('windows', 'uef').color"), "ffffb0a6");
     // Without the glass, Modern's own faint red fill keeps its red label.
     EXPECT_TRUE(Bool("return Leave('android', nil).color == theme.Colors.bad"));
+  }
+
+  TEST_F(
+    LuaLobbyGlass,
+    UnderTheMouseAGlassButtonShowsItsLitFrameAndNoWash
+  )
+  {
+    Run("Launch('windows', 'uef')");
+    EXPECT_TRUE(Bool("return lit.frameStyle == 'hbtn_over' and lit.lightOn == false"));
+    EXPECT_TRUE(Bool("button:Paint(true) return lit.lightOn == true and button.over == true"));
+    EXPECT_TRUE(Bool("button:Paint(false) return lit.lightOn == false"));
+    // Greyed, it does not light.
+    EXPECT_TRUE(Bool("button:SetEnabled(false) button:Paint(true) return lit.lightOn == false"));
+    Run("Leave('windows', 'uef')");
+    EXPECT_TRUE(Bool("button:Paint(true) return lit.frameStyle == 'hbtn_red_over' and lit.lightOn == true"));
   }
 } // namespace

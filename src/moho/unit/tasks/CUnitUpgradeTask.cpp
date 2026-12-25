@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/unit/tasks/CUnitUpgradeTask.h"
 #include "moho/entity/EntityDb.h"
 
@@ -211,7 +211,7 @@ namespace moho
         return 10;
       }
 
-      if (mBuildHelper.UpdateWorkProgress()) {
+      if (mBuildHelper.UpdateWorkProgress(mDestroyFlag)) {
         mTaskState = AdvanceTaskState(mTaskState);
         return -1;
       }

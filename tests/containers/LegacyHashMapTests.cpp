@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // fa::hash_map and fa::hash_set (src/legacy/containers/HashMap.h) against std::unordered_map
 // and std::unordered_set, across many bucket splits.
 

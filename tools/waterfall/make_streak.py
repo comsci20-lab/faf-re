@@ -1,4 +1,4 @@
-"""Writes the streak texture of the waterfall curtain (src/moho/terrain/water/Waterfall.cpp, docs/projects/RIVERS.md).
+"""Writes the streak texture of the waterfall curtain (src/moho/terrain/water/Waterfall.cpp, docs/modding/RIVERS.md).
 
     python make_streak.py [output.dds]
 

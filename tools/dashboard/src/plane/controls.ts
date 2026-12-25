@@ -1,4 +1,4 @@
-// A lobby's control ops (docs/SERVER_DASHBOARD.md, "A lobby's page"): start now, the lobby's game settings (set_options)
+// A lobby's control ops (docs/servers/SERVER_DASHBOARD.md, "A lobby's page"): start now, the lobby's game settings (set_options)
 // as the settings form with the catalog's keys and values, pause and resume, end with results, the player ops (eject,
 // set player, substitute, timeouts) on the seat picked on its card, the answers to observers' requests to watch, and the
 // handshake allowlist. lobby.ts owns the

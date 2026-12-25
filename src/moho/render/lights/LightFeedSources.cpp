@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -23,10 +23,10 @@
 #include "moho/render/lights/LightTextureCache.h"
 #include "moho/resource/CParticleTexture.h"
 
-// The feeds of the light pool that read the effect records of the sim (docs/DYNAMIC_LIGHTS.md, "Sources of light"):
-// what each effect draws is measured, not declared, so a modded effect lights up the same way a stock one does. Colour
-// comes from the effect textures (the DDS files are read here, see LightTexture.h): the hue of the texture times the
-// ramp at the particle age. Render side only.
+// The feeds of the light pool that read the effect records of the sim (docs/graphics/DYNAMIC_LIGHTS.md, "Sources of
+// light"): what each effect draws is measured, not declared, so a modded effect lights up the same way a stock one
+// does. Colour comes from the effect textures (the DDS files are read here, see LightTexture.h): the hue of the texture
+// times the ramp at the particle age. Render side only.
 namespace moho::lights
 {
   namespace

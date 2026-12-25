@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // scfa/gal/effects/EffectText.h: the scanner the effect parser and the HLSL rewrite share. Inputs are
 // written the way the effect preprocessor leaves them (every token spaced); the expected values are
 // what the header promises for each helper, worked out by hand.

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The table library: the eight 5.0 functions and the four FAF adds through its opener:
 // getsize, empty, unpack, clone. Lengths follow 5.0's
 // luaL_getn: the `n` field, then the weak sizes table, then a count from 1 up to the first nil.

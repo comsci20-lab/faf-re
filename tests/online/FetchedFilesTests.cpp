@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation: which maps and mods the launcher puts into the app's cache on Android
 // (moho/app/FetchedFiles.h).
 
@@ -12,6 +12,12 @@
 #include <vector>
 
 #include "moho/app/FetchedFiles.h"
+#include "platform/PlatformDefines.h"
+#if SCFA_PLATFORM_POSIX
+#include <sys/resource.h>
+
+#include <csignal>
+#endif
 
 namespace
 {
@@ -163,3 +169,25 @@ namespace
     EXPECT_FALSE(std::filesystem::exists(folder / ".whole")) << "FAF's client reads this folder too";
   }
 } // namespace
+
+#if SCFA_PLATFORM_POSIX
+TEST_F(
+  FetchedFiles,
+  AWriteThatFailsOnlyWhenTheFileIsClosedIsAnError
+)
+{
+  // A limit on a file's size stands in for a full disk. The bytes fit the stream's buffer, so that nothing goes to the
+  // disk before the file is closed.
+  rlimit before{};
+  ASSERT_EQ(::getrlimit(RLIMIT_FSIZE, &before), 0);
+  const auto handler = std::signal(SIGXFSZ, SIG_IGN);
+  rlimit small = before;
+  small.rlim_cur = 100;
+  ASSERT_EQ(::setrlimit(RLIMIT_FSIZE, &small), 0);
+  const auto written = moho::fetched::WriteWhole(mFolders.own / "replay", std::string(500, 'r'));
+  ASSERT_EQ(::setrlimit(RLIMIT_FSIZE, &before), 0);
+  (void)std::signal(SIGXFSZ, handler);
+  EXPECT_FALSE(written);
+  EXPECT_TRUE(std::filesystem::is_empty(mFolders.own)); // neither the file nor a part of it
+}
+#endif

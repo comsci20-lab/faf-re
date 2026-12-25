@@ -19,22 +19,26 @@ fun git(vararg args: String): String =
         workingDir = repoRoot
     }.standardOutput.asText.get().trim()
 
-// The NDK the engine is built with (cmake/toolchains/android-pins.cmake): AGP strips the libraries with that NDK's
-// llvm-strip.
-val androidPins: String = repoRoot.resolve("cmake/toolchains/android-pins.cmake").readText()
-fun androidPin(name: String): String =
-    Regex("""set\($name\s+"?([^")\s]+)"?\)""").find(androidPins)?.groupValues?.get(1)
-        ?: throw GradleException("cmake/toolchains/android-pins.cmake sets no $name")
+// The NDK that the engine was built with: AGP strips the libraries with its llvm-strip, and the app takes its libc++.
+val engineNdk: File = File(
+    scfaBuildDir.resolve("CMakeCache.txt").takeIf { it.isFile }
+        ?.useLines { lines -> lines.firstOrNull { it.startsWith("SCFA_ANDROID_NDK:") } }?.substringAfter("=")
+        ?: throw GradleException("$scfaBuildDir names no NDK: build the engine first (scfa package)")
+)
+val engineNdkRevision: String = engineNdk.resolve("source.properties").useLines { lines ->
+    lines.first { it.startsWith("Pkg.Revision") }.substringAfter("=").trim()
+}
 
 android {
     namespace = "dev.draiget.scfare"
     compileSdk = 35
-    ndkVersion = androidPin("SCFA_ANDROID_PINNED_NDK_REVISION")
+    ndkVersion = engineNdkRevision
+    ndkPath = engineNdk.path
 
     defaultConfig {
         applicationId = "dev.draiget.scfare"
         // Android 13: its Vulkan loader is the first at 1.3, which the renderer asks for (DeviceVulkan.cpp's
-        // CreateInstance). The libraries are built for an older API level (android-pins.cmake), which runs there.
+        // CreateInstance). The libraries are built for an older API level (ndk.cmake), which runs there.
         minSdk = 33
         targetSdk = 35
         // Grows with every commit of a branch, so a newer build installs over an older one.
@@ -88,7 +92,7 @@ val prepareMapJava by tasks.registering(Exec::class) {
     val script = rootDir.resolve("map_java.py")
     inputs.file(script)
     inputs.property("abi", scfaAbi)
-    inputs.property("ndk", androidPin("SCFA_ANDROID_PINNED_NDK_REVISION"))
+    inputs.property("ndk", engineNdkRevision)
     outputs.dir(mapJava)
     commandLine(if (File.separator == "\\") "python" else "python3", script, scfaAbi, mapJava.get().asFile)
 }

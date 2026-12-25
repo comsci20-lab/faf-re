@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/app/NetworkTray.h"
 
 #include "moho/console/CConCommand.h"
@@ -613,7 +613,8 @@ namespace moho
 
     Tray& TheTray()
     {
-      static Tray tray; // its destructor removes the icon at exit
+      // Stopped before the end by `NETTRAY_Stop`, which NETLINK_Shutdown calls and which removes the icon.
+      static Tray tray;
       return tray;
     }
   } // namespace

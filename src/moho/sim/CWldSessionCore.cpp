@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/net/CClientManagerImpl.h"
 #include "moho/sim/SimDriver.h"
 #include "moho/sim/SimKeyframe.h"
@@ -11,6 +11,7 @@
 #include "moho/sim/CWldMap.h"
 #include "moho/sim/STIMap.h"
 #include "moho/render/DynamicLights.h"
+#include "moho/render/environment/Environment.h"
 #include "moho/render/lights/LightFeeds.h"
 #include "moho/render/WRenViewport.h"
 #include "moho/sim/PlannedFactoryProxy.h"
@@ -364,29 +365,35 @@ namespace moho
     UserUnit::ClearAllTransportPreOrderState();
     ReleasePreOrderGraph();
 
+    // Added in our engine implementation (docs/modding/MAP_ENVIRONMENT.md): what this game's scripts asked of the
+    // environment goes with it.
+    Environment::Get().EndSession(this);
+
     // Viewport-owned border meshes borrow the session's blueprints and must be
     // retired before any session owners.
     if (ren_Viewport != nullptr) {
       ren_Viewport->mMapImager.ClearBorder();
     }
 
-    // The very first thing the session unwinds is its army-mirror table. Every
-    // populated slot is deleted - `~UserArmy` followed by `operator delete` -
-    // and every slot is then blanked, occupied or not.
+    // Added in our engine implementation: what is left goes with the session, while the armies and the blueprints it
+    // points at are live. After a lockstep game that is little, as the sim's last sync has deleted what the sim had:
+    // the orphans, and the planned factories (`ui_FactoryPreOrders`), which no sim knows. A server game has no sim here
+    // to send that sync, and a sim that failed sends none, so there it is everything. An entity that outlived them kept
+    // its mesh in the renderer's cache under a freed blueprint's address, so the next game's blueprint at that address
+    // was drawn with that mesh; and on a map of the same size the entity itself was still drawn.
+    mSelection.Clear(); // a dying unit hands its selection on, and the interface that would hear of it is gone
+    if (!mEntities.empty()) {
+      scfa::Logf("Session: %zu entities the sim never deleted went with it", mEntities.size());
+    }
+    DeleteEntitiesAndOrders();
+
+    // Then the army-mirror table: every populated slot is deleted - `~UserArmy` followed by `operator delete` -
+    // and every slot is blanked, occupied or not.
     for (std::size_t armyIndex = 0; armyIndex < userArmies.size(); ++armyIndex) {
       if (UserArmy* const army = userArmies[armyIndex]; army != nullptr) {
         delete army;
       }
       userArmies[armyIndex] = nullptr;
-    }
-
-    // Orphan entities still own render instances. Advance before deletion
-    // because the entity destructor removes its weak registration. These
-    // instances must die while their blueprints are live.
-    for (auto orphan = mOrphans.begin(); orphan != mOrphans.end();) {
-      UserEntity* const entity = *orphan;
-      ++orphan;
-      delete entity;
     }
 
     mSimResources.reset();
@@ -1425,6 +1432,24 @@ namespace moho
   }
 #endif
 
+  void CWldSession::DeleteEntitiesAndOrders()
+  {
+    while (!mEntities.empty()) {
+      UserEntity* const entity = mEntities.begin()->second;
+      RemoveEntity(entity);
+      delete entity;
+    }
+    // The cursor steps on before each delete, as the entity's destructor takes it out of the set.
+    for (auto orphan = mOrphans.begin(); orphan != mOrphans.end();) {
+      UserEntity* const entity = *orphan;
+      ++orphan;
+      delete entity;
+    }
+    while (!mCommandManager->mCommands.empty()) {
+      delete mCommandManager->mCommands.begin()->second;
+    }
+  }
+
   /**
    * Added in our engine implementation (replay timeline): drops everything the last sim
    * published, just before the opening sync of the sim that replaces it.
@@ -1439,6 +1464,8 @@ namespace moho
       mState
     );
     SetSelection(WeakSet<UserEntity>());
+    // Added in our engine implementation (docs/modding/MAP_ENVIRONMENT.md): the new sim's scripts ask afresh.
+    Environment::Get().SimReplaced();
     // Added in our engine implementation (`ui_FactoryPreOrders`): every entity goes below, planned
     // factories' units with them.
     PlannedFactoryManager::Get().ForgetAll();
@@ -1447,19 +1474,7 @@ namespace moho
     sWorldParticles.ClearRenderBuckets();
     gFormationPreviews.clear();
 
-    while (!mEntities.empty()) {
-      UserEntity* const entity = mEntities.begin()->second;
-      RemoveEntity(entity);
-      delete entity;
-    }
-    for (auto orphan = mOrphans.begin(); orphan != mOrphans.end();) {
-      UserEntity* const entity = *orphan;
-      ++orphan;
-      delete entity;
-    }
-    while (!mCommandManager->mCommands.empty()) {
-      delete mCommandManager->mCommands.begin()->second;
-    }
+    DeleteEntitiesAndOrders();
     for (std::size_t armyIndex = 0; armyIndex < userArmies.size(); ++armyIndex) {
       delete userArmies[armyIndex];
       userArmies[armyIndex] = nullptr;
@@ -1574,6 +1589,9 @@ namespace moho
 
     TickBeatUnits(beat);
 
+    // Added in our engine implementation (`ui_QueueOverDying`): building orders whose place is free now.
+    UserUnit::SendHeldOrders(*this, UI_DraggedCommandId());
+
     // Added in our engine implementation (`ui_FactoryPreOrders`): after the units' ticks
     // noted the new ones.
     PlannedFactoryManager::Get().Update(*this);
@@ -1626,10 +1644,15 @@ namespace moho
         *static_cast<const SParticleBuffer*>(beat.mParticleBuffer.get()), beat.mCurTick
       );
       sWorldParticles.AddParticlesOverFrames(std::static_pointer_cast<const SParticleBuffer>(beat.mParticleBuffer));
-      // Dynamic Lights (docs/DYNAMIC_LIGHTS.md), render only: the irradiance field's own feed of the same beat. While
-      // it is on, the screen-space effect lights above neither collect nor draw (DynamicLights::IsActive), so the two
-      // never run together.
+      // Dynamic Lights (docs/graphics/DYNAMIC_LIGHTS.md), render only: the irradiance field's own feed of the same
+      // beat. While it is on, the screen-space effect lights above neither collect nor draw (DynamicLights::IsActive),
+      // so the two never run together.
       lights::FeedParticleBuffer(*static_cast<const SParticleBuffer*>(beat.mParticleBuffer.get()), beat.mCurTick);
+      // The map environment (docs/modding/MAP_ENVIRONMENT.md), render only: what the sim's scripts ask as of this beat.
+      const auto& effects = *static_cast<const SParticleBuffer*>(beat.mParticleBuffer.get());
+      for (const SWorldEnvironment& asked : effects.mEnvironment) {
+        Environment::Get().TakeSimSpec(asked.spec, asked.serial);
+      }
     }
 
     auto* const decalManager = static_cast<CDecalManager*>(terrainRes->GetDecalManager());
@@ -1651,7 +1674,7 @@ namespace moho
 
     if (worldCamera != nullptr) {
       terrainRes->UpdateWaveSystem(worldCamera->CameraGetView(), worldCamera->CameraGetTargetZoom(), mGameTick);
-      // Added in our engine implementation (docs/projects/RIVERS.md): the curtains of the waterfalls in view, added
+      // Added in our engine implementation (docs/modding/RIVERS.md): the curtains of the waterfalls in view, added
       // after the renderer cleared its beams for this beat; a beat in which the game did not advance (a pause)
       // keeps the last ones.
       water::falls::OnBeat(worldCamera->CameraGetView(), beat.mAdvanced, static_cast<std::int32_t>(beat.mCurTick));

@@ -1,11 +1,11 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <algorithm>
 
-// Added in our engine implementation: how big the dynamic sheet of a stratum mask is (docs/RENDERER_BACKENDS.md,
-// "Stratum mask resolution"), one axis.
+// Added in our engine implementation: how big the dynamic sheet of a stratum mask is
+// (docs/graphics/RENDERER_BACKENDS.md, "Stratum mask resolution"), one axis.
 //
 // `saved` is the size the map file stores the mask at, `half` half the map's size in cells and `cells` the map's size
 // in cells. The mask keeps what it was saved with, but

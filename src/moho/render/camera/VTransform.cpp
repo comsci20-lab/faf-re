@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "VTransform.h"
 
 #include "moho/console/CConCommand.h"
@@ -19,6 +19,7 @@
 #include "moho/math/VMatrix4.h"
 #include "moho/math/Vector3.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
+#include "platform/NanSign.h"
 
 namespace
 {
@@ -138,14 +139,14 @@ namespace moho
   {
     VTransform inverted{};
     inverted.orient_.w = orient_.w;
-    inverted.orient_.x = -orient_.x;
-    inverted.orient_.y = -orient_.y;
-    inverted.orient_.z = -orient_.z;
+    inverted.orient_.x = platform::Minus(orient_.x);
+    inverted.orient_.y = platform::Minus(orient_.y);
+    inverted.orient_.z = platform::Minus(orient_.z);
 
     const moho::math::Vector3f negatedPosition{
-      -pos_.x,
-      -pos_.y,
-      -pos_.z,
+      platform::Minus(pos_.x),
+      platform::Minus(pos_.y),
+      platform::Minus(pos_.z),
     };
     MultQuadVec(&inverted.pos_, &negatedPosition, &inverted.orient_);
     return inverted;
@@ -218,7 +219,7 @@ namespace moho
     outTransform->pos_.y = 0.0f;
     outTransform->pos_.z = 0.0f;
 
-    reader->Read(outTransform, sizeof(VTransform));
+    *outTransform = reader->ReadFloats<VTransform>();
     return outTransform;
   }
 

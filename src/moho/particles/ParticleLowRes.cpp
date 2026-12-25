@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/particles/ParticleLowRes.h"
 #include "platform/EnvNames.h"
 
@@ -399,7 +399,9 @@ namespace moho
     // second, smaller view does not drop the patch and a resize to a big window takes it again.
     bool sViewportMeasured = false;
     std::uint64_t sBigViewportUntil = 0U;
-    bool sBuiltWanted = false; // what the particle effect in use was built for (the last answer of PatchWanted)
+    // What the particle effect in use was built for: the last answers of PatchWanted and VerticesWanted.
+    bool sBuiltWanted = false;
+    bool sBuiltVertices = false;
 
     [[nodiscard]] bool ViewportCanTakeLowRes()
     {
@@ -784,10 +786,17 @@ namespace moho
       return wanted;
     }
 
+    bool VerticesWanted()
+    {
+      sBuiltVertices = ParticleVerticesWanted();
+      return sBuiltVertices;
+    }
+
     bool ApplyLive()
     {
       const bool wanted = PatchWantedNow();
-      if (wanted == sBuiltWanted) {
+      const bool vertices = ParticleVerticesWanted(); // turned off, their techniques may stay: nothing selects them
+      if (wanted == sBuiltWanted && (!vertices || sBuiltVertices)) {
         return false;
       }
       scfa::gal::Device* const galDevice = scfa::gal::Device::GetInstance();
@@ -798,6 +807,7 @@ namespace moho
         return false;
       }
       sBuiltWanted = wanted; // set first: a failed rebuild must not repeat every frame
+      sBuiltVertices = vertices;
       const auto started = std::chrono::steady_clock::now();
       const bool rebuilt = static_cast<CD3DDeviceResources*>(resources)->ReloadEffectNamed("particle");
       scfa::Logf(
@@ -1142,6 +1152,14 @@ namespace moho
       DrawParticleBucket(bucket, ParticleDrawPass::SmallOnly);
       SetMode(state, 0);
       return true;
+    }
+
+    bool MayTakeBucket(
+      const SParticleRenderBucket& bucket
+    ) noexcept
+    {
+      const State& state = GetState();
+      return state.active && state.lowActive && ParticleLowResEligible(bucket);
     }
 
     void End()

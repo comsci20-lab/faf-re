@@ -8,6 +8,7 @@ on:
   push:
     branches: [master]
     paths: &paths
+      - ".github/actions/**"
       - "tools/cmd/control-service/**"
       - "tools/cmd/server-host/**"
       - "tools/opsig/**"
@@ -27,23 +28,37 @@ concurrency:
   group: game-hosting-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+cache-mode: read
 jobs:
   test:
+    cache-mode: write
     if: github.repository == 'Draiget/scfa-re'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
       redis:
-        image: redis:7
+        image: redis:7.4.12@sha256:19f8c410eb398a34e767a57c9fd37cb9fb6e8c7b34439db8e8b856d861c10669
         ports: ["6379:6379"]
         options: >-
           --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 3s --health-retries 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: tools/go.mod
-          cache-dependency-path: tools/go.sum
+          cache: false # it would save by itself, past save-cache
+      # Go checks what it finds there itself. The names are for its size: another image or version uses nothing of the old.
+      - id: go
+        run: echo "key=go-$ImageOS-$RUNNER_ARCH-$(go env GOVERSION)" >> "$GITHUB_OUTPUT"
+      - id: go-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: ${{ steps.go.outputs.key }}-${{ hashFiles('tools/go.mod', 'tools/go.sum') }}
       - name: Vet
         working-directory: tools
         run: go vet ./cmd/control-service/ ./cmd/server-host/ ./opsig/
@@ -55,3 +70,10 @@ jobs:
         env:
           CONTROL_TEST_REDIS: 127.0.0.1:6379
         run: go test -count=1 ./cmd/control-service/
+      - if: steps.go-cache.outputs.cache-hit != 'true'
+        uses: $/.github/actions/save-cache
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: ${{ steps.go.outputs.key }}-${{ hashFiles('tools/go.mod', 'tools/go.sum') }}

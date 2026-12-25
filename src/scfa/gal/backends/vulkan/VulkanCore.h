@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation.
@@ -19,6 +19,8 @@
 
 #include "VulkanLoader.h"
 #include "VulkanMemoryAllocator.h"
+#include "VulkanPassClear.h"
+#include "VulkanWorkOrder.h"
 
 namespace scfa::gal::vulkan
 {
@@ -120,6 +122,9 @@ namespace scfa::gal::vulkan
     std::uint32_t mipLevels = 1;
     std::uint32_t layers = 1;
     bool owned = true; // swap-chain images belong to the swap chain
+    /// The view a pass draws in the image through, when that view is all of the image; null: its clears aren't noted.
+    VkImageView wholeView = VK_NULL_HANDLE;
+    ImageContents contents;
   };
 
   struct TrackedBuffer
@@ -128,5 +133,6 @@ namespace scfa::gal::vulkan
     Allocation memory;
     VkDeviceSize size = 0;
     bool written = false; // a transfer wrote it since the last draw-side barrier
+    BufferOrder order;    // by DeviceVulkan::RecordingSerial: may work on it go before the recording?
   };
 } // namespace scfa::gal::vulkan

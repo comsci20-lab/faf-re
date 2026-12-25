@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 
 // The launcher's Discord status (src/online/DiscordPresence.h, issue #561): the frames and commands it writes, the
 // join secret FAF's Java client also reads, and whole sessions with a stand-in Discord app on a local pipe or socket

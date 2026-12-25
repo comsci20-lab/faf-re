@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // scfa/gal/backends/d3d11/EffectSourceD3D11.h: the override layer every effect passes through before
 // the Direct3D 11, 12 and Vulkan backends see it. Inputs are written as the effect preprocessor
 // leaves the game's effects with d3d10states.compat (technique -> technique10, ps_2_0 -> ps_4_0);

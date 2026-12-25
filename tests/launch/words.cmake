@@ -1,0 +1,27 @@
+# Reads the words of a command as `scfa` does and starts nothing: cmake -DHOST=<os>-<arch> -P words.cmake -- <do> <words>
+# Ends with an error and the refusal when the table of cmake/settings/parts.cmake has no such command. For the test
+# PartRules.EachWrittenCommandRuns.
+cmake_minimum_required(VERSION 3.25)
+cmake_path(SET SCFA_ROOT NORMALIZE "${CMAKE_CURRENT_LIST_DIR}/../..")
+set(SCFA_COMMAND scfa)
+set(SCFA_HOST "${HOST}")
+include("${SCFA_ROOT}/cmake/launch/steps.cmake")
+
+set(words "")
+set(after OFF)
+math(EXPR last "${CMAKE_ARGC} - 1")
+foreach(index RANGE ${last})
+  if(after)
+    scfa_pack(word "${CMAKE_ARGV${index}}")
+    list(APPEND words "${word}")
+  elseif("${CMAKE_ARGV${index}}" STREQUAL "--")
+    set(after ON)
+  endif()
+endforeach()
+list(POP_FRONT words do)
+if(do IN_LIST SCFA_DOES)
+  scfa_read_words(it "${do}" ${words})
+  message("${do} ${it_HOW} ${it_PARTS}")
+elseif(NOT EXISTS "${SCFA_ROOT}/cmake/launch/commands/${do}.cmake" AND NOT do STREQUAL "help")
+  message(FATAL_ERROR "There is no command ${do}.")
+endif()

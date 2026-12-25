@@ -1,18 +1,15 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
+
+#if SCFA_SOFT_X87
+#include "legacy/math/X87Soft.h"
+#endif
 
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <type_traits>
-
-/**
- * The CRT's SSE2 math lane (`_set_SSE2_enable`): CScApp turns it off unless
- * /sse2 is given, so the `_CI*` entries fa::acos, asin and pow reproduce take
- * their x87 bodies. Defined in X87Math.cpp next to the helpers that read it.
- */
-extern "C" int global_mode_sse2;
-extern "C" int __cdecl SetSse2Mode(int enableSse2);
 
 namespace fa
 {
@@ -29,8 +26,32 @@ namespace fa
    * Outside the int range the `fistp` stores the integer indefinite 0x80000000, and a NaN floors to 0x7FFFFFFF.
    * `static_cast<int>(floor(x))` is undefined there.
    */
+#if SCFA_ARCH_ARM64
+  // Inline: the grid and terrain code converts coordinates in hot loops, and a call costs more than the conversion.
+  // Inside the int range the original's frndint, borrow and fistp are floor (one fcvtms) and ceil (one fcvtps).
+  [[nodiscard]] inline std::int32_t FloorToIntX87(
+    const float value
+  ) noexcept
+  {
+    if (value >= -0x1p31f && value < 0x1p31f) [[likely]] {
+      return static_cast<std::int32_t>(std::floor(value));
+    }
+    // A NaN takes the borrow of its unordered compare.
+    return value != value ? 0x7FFFFFFF : std::numeric_limits<std::int32_t>::min();
+  }
+  [[nodiscard]] inline std::int32_t CeilToIntX87(
+    const float value
+  ) noexcept
+  {
+    if (value >= -0x1p31f && value < 0x1p31f) [[likely]] {
+      return static_cast<std::int32_t>(std::ceil(value));
+    }
+    return std::numeric_limits<std::int32_t>::min();
+  }
+#else
   [[nodiscard]] std::int32_t FloorToIntX87(float value) noexcept;
   [[nodiscard]] std::int32_t CeilToIntX87(float value) noexcept;
+#endif
   /**
    * The MSVC8 CRT's `__ftol2_sse`: truncation toward zero, and the integer indefinite 0x80000000 for
    * NaN or a value outside the int32 range.
@@ -90,6 +111,32 @@ namespace fa
    * `(|axis.A2|*e2 + |axis.A1|*e1) + |axis.A0|*e0`, each dot summed (y, z) then x.
    */
   [[nodiscard]] float BoxRadiusOnAxisX87(const float* boxLanes, const float* axisLanes) noexcept;
+#if SCFA_SOFT_X87
+  /// As many axes as BoxRadiiOnAxesX87() takes at once: the software projects four in the time of one.
+  using AxisLanes = x87::FloatLanes;
+  [[nodiscard]] inline AxisLanes BoxRadiiOnAxesX87(
+    const float* const boxLanes,
+    const AxisLanes axesX,
+    const AxisLanes axesY,
+    const AxisLanes axesZ
+  ) noexcept
+  {
+    return x87::BoxRadiiOnAxes(boxLanes, axesX, axesY, axesZ);
+  }
+#else
+  /// The x87 unit projects one axis at a time.
+  using AxisLanes = float;
+  [[nodiscard]] inline AxisLanes BoxRadiiOnAxesX87(
+    const float* const boxLanes,
+    const AxisLanes axisX,
+    const AxisLanes axisY,
+    const AxisLanes axisZ
+  ) noexcept
+  {
+    const float axis[3] = {axisX, axisY, axisZ};
+    return BoxRadiusOnAxisX87(boxLanes, axis);
+  }
+#endif
 
   /**
    * The MSVC8 CRT's `fmod` (`_CIfmod`, x87 table dispatch): a zero dividend returns +0 for a finite non-zero divisor,
@@ -140,6 +187,17 @@ namespace fa
    */
   [[nodiscard]] float sinf(float x) noexcept;
   [[nodiscard]] float cosf(float x) noexcept;
+#if SCFA_SOFT_X87
+  using x87::SineCosine;
+#else
+  struct SineCosine
+  {
+    float sine;
+    float cosine;
+  };
+#endif
+  /// sinf(x) and cosf(x). The software x87 reduces the angle once for both.
+  [[nodiscard]] SineCosine SinCosX87(float x) noexcept;
   [[nodiscard]] float tanf(float x) noexcept;
   [[nodiscard]] float atanf(float x) noexcept;
   [[nodiscard]] float atan2f(float y, float x) noexcept;
@@ -179,21 +237,24 @@ namespace fa
   [[nodiscard]] float CosTimesCos(float firstArg, float secondArg) noexcept;
 
   /**
-   * Except for the legacy-dispatched acos overload below, these float functions go through a double routine and round
-   * once, which is what the x86 CRT's own float overloads do.
+   * Except for acosf and AsinfX87 below, these float functions go through a double routine and round once, which is
+   * what the x86 CRT's own float overloads do.
    */
   [[nodiscard]] float asinf(float x) noexcept;
+  /// `acos(double)` below, its result stored as a float.
   [[nodiscard]] float acosf(float x) noexcept;
-  // Legacy CRT dispatch: the engine's /sse2 option selects the SSE lane;
-  // simulation otherwise uses x87 arithmetic with single precision control.
+  /// The MSVC8 CRT's `acos` (`_CIacos`): its x87 body for |x| <= 1, at the caller's
+  /// precision on x86, which is 24 bits in the game, and at 24 bits elsewhere.
   [[nodiscard]] double acos(double x) noexcept;
   /**
-   * The MSVC8 CRT's `asin` (`_CIasin`) under the same dispatch as `acos`. With the SSE2 lane off (the game's setting)
+   * The MSVC8 CRT's `asin` (`_CIasin`).
    * |x| <= 1 takes the x87 body: atan2(x, sqrt((1 + x) * (1 - x))), whose adds.
    */
   [[nodiscard]] double asin(double x) noexcept;
+  /// `asin(double)` above, its result stored as a float. asinf() is another function: it never takes the x87 body.
+  [[nodiscard]] float AsinfX87(float x) noexcept;
   /**
-   * The MSVC8 CRT's `pow` (`_CIpow`) under the same dispatch as `acos`. With the SSE2 lane off (the engine's default) a
+   * The MSVC8 CRT's `pow` (`_CIpow`). A
    * positive finite base takes the x87 body: `fyl2x`, then `frndint`/`f2xm1`/`fscale`.
    */
   [[nodiscard]] double pow(double x, double y) noexcept;
@@ -308,3 +369,7 @@ namespace fa
     requires(!(std::is_same_v<B, float> && std::is_same_v<E, float>))
   float pow(B base, E exponent) = delete;
 } // namespace fa
+
+#if SCFA_SOFT_X87
+#include "legacy/math/X87MathSoft.h"
+#endif

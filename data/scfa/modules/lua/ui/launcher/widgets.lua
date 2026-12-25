@@ -455,16 +455,18 @@ function Chips(parent, entries, onPick, height, wrapRight)
         chip.Left:Set(function() return chips.Left() + Flow()[index].x end)
         chip.Top:Set(function() return chips.Top() + (Flow()[index].row - 1) * (Scale(rowHeight) + Scale(gap)) end)
         chip.Bottom:Set(function() return chip.Top() + chip.Height() end)
+        chip.wash = Theme.Wash(chip)
         Theme.HitArea(chip, function(self, event)
             if event.Type == 'MouseEnter' then
                 chip.over = true
-                chips:Paint()
+                chips:Paint(true)
             elseif event.Type == 'MouseExit' then
                 chip.over = false
-                chips:Paint()
+                chips:Paint(true)
             elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
                 if chips.chosen ~= chip.key then
                     Theme.ClickSound()
+                    Theme.Press(chip)
                     chips:Set(chip.key)
                     onPick(chip.key)
                 end
@@ -493,11 +495,12 @@ function Chips(parent, entries, onPick, height, wrapRight)
         end
         return width
     end
-    chips.Paint = function(self)
+    --- `ease`: the mouse came or went, so the wash under it fades.
+    chips.Paint = function(self, ease)
         for _, chip in self.items do
             local chosen = chip.key == self.chosen
-            chip:SetColors(chosen and C.selected or (chip.over and C.raised or C.field), chosen and C.accent or
-                (chip.over and C.lineStrong or C.line))
+            chip:SetColors(chosen and C.selected or C.field, chosen and C.accent or C.line)
+            chip.wash:Light(chip.over and not chosen, not ease)
             Theme.SetColor(chip.label, chosen and C.accent or (chip.over and C.text or C.muted))
         end
     end
@@ -544,22 +547,21 @@ function Tabs(parent, entries, onPick)
             local before = tabs.items[i - 1]
             tab.Left:Set(function() return before.Right() + Scale(28) end)
         end
-        tab.underline = Theme.Rect(tab, C.accent)
+        -- The quiet line the mouse lights under a tab not chosen, where the strip's own line would lie.
+        tab.underline = Theme.Lightable(Theme.Underline(tab, true))
         tab.underline.Left:Set(tab.Left)
         tab.underline.Right:Set(tab.Right)
         tab.underline.Bottom:Set(tab.Bottom)
-        tab.underline.Height:Set(Scale(2))
         tab.underline.Width:Set(function() return tab.underline.Right() - tab.underline.Left() end)
-        tab.underline:DisableHitTest()
         tab.key = key
         Theme.HitArea(tab, function(self, event)
             if event.Type == 'MouseEnter' then
                 tab.over = true
-                tabs:Paint()
+                tabs:Paint(true)
                 if tabs.onHover then tabs.onHover(key) end
             elseif event.Type == 'MouseExit' then
                 tab.over = false
-                tabs:Paint()
+                tabs:Paint(true)
             elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
                 Theme.ClickSound()
                 onPick(key)
@@ -569,7 +571,8 @@ function Tabs(parent, entries, onPick)
         end)
         tabs.items[i] = tab
     end
-    -- One underline for the strip, sliding from the tab left to the tab chosen (anim.lua); each tab's own stays hidden.
+    -- One underline for the strip, sliding from the tab left to the tab chosen (anim.lua); a tab's own is the quiet one
+    -- under the mouse.
     -- Metal: a light tube; Modern: a rounded bar of the accent.
     local slider = Theme.Underline(tabs)
     slider.Bottom:Set(tabs.Bottom)
@@ -578,12 +581,13 @@ function Tabs(parent, entries, onPick)
     slider.Width:Set(function() return slider.Right() - slider.Left() end)
     slider:DisableHitTest()
     tabs.slider = slider
-    tabs.Paint = function(self)
+    --- `ease`: the mouse came or went, so the line under it fades.
+    tabs.Paint = function(self, ease)
         local chosenTab = nil
         for _, tab in self.items do
             local chosen = tab.key == self.chosen
             Theme.SetColor(tab.label, chosen and Theme.ChosenText() or (tab.over and C.text or C.muted))
-            Theme.SetVisible(tab.underline, false)
+            tab.underline:Light(tab.over and not chosen and not self:IsHidden(), not ease)
             if chosen then
                 chosenTab = tab
             end
@@ -598,12 +602,13 @@ function Tabs(parent, entries, onPick)
             end
             if from then
                 local fromLeft, fromRight = from.Left(), from.Right()
-                import('/scfa/modules/lua/ui/launcher/anim.lua').Run(slider, 0.22, function(t)
+                local Anim = import('/scfa/modules/lua/ui/launcher/anim.lua')
+                Anim.Run(slider, 0.24, function(t)
                     local left = math.floor(fromLeft + (to.Left() - fromLeft) * t)
                     local right = math.floor(fromRight + (to.Right() - fromRight) * t)
                     slider.Left:Set(left)
                     slider.Right:Set(right)
-                end, Rest)
+                end, Rest, { ease = Anim.Ease.inOut })
             else
                 Rest()
             end
@@ -1244,6 +1249,64 @@ function FlagPath(country)
     return nil
 end
 
+--- A country's name as FAF's lobby says it, the code itself where FAF has no name for it, or nil for none (or FAF's
+--- "world").
+function CountryName(country)
+    local code = string.lower(country or '')
+    if code == '' or code == 'world' then
+        return nil
+    end
+    local name = import('/lua/ui/help/tooltips-country.lua').tooltip[code]
+    return name and LOC(name) or string.upper(code)
+end
+
+--- The tip that `flag`'s screen says its countries in, made the first time the mouse is on a flag there.
+local function CountryTip(flag)
+    local screen, frame = flag:GetParent(), flag:GetRootFrame()
+    while screen:GetParent() ~= frame do
+        screen = screen:GetParent()
+    end
+    local tip = screen.countryTip
+    if not tip then
+        tip = Theme.Tip(screen)
+        screen.countryTip = tip
+        -- The mouse sends nothing when it stays and what is under it goes: the flag's row gets another player or
+        -- scrolls, its page or its dialog closes. A hidden tip gets no frames.
+        tip:SetNeedsFrameUpdate(true)
+        tip.OnFrame = function(self)
+            local on = self.flag
+            if IsDestroyed(on) or on:IsHidden() or on.country ~= self.country or on.Left() ~= self.flagLeft or
+                on.Top() ~= self.flagTop then
+                self:Quiet()
+            end
+        end
+    end
+    return tip
+end
+
+--- Lets a flag's picture say its country, the code in flag.country, while the mouse is on it. The mouse still does what
+--- it did there: every event goes on to `under`, the Theme.HitArea that took the mouse at the flag's place (a tag's, a
+--- lobby row's; nil for none), and then up the flag's parents.
+function FlagTip(flag, under)
+    if under then
+        flag.Depth:Set(function() return under.Depth() + 1 end)
+    end
+    flag.HandleEvent = function(self, event)
+        local tip = CountryTip(self)
+        if event.Type == 'MouseMotion' then
+            local name = not tip.saying and CountryName(self.country)
+            if name then
+                tip.flag, tip.country, tip.flagLeft, tip.flagTop = self, self.country, self.Left(), self.Top()
+                tip.Depth:Set(self.Depth() + 400) -- over the flag's dialog too, which is over the screen
+                tip:Say(name, C.text, self)
+            end
+        else
+            tip:Quiet() -- the mouse comes or left, or its click opens something, or its wheel scrolls
+        end
+        return under and under:HandleEvent(event) or false
+    end
+end
+
 --- What FAF's lobby told us about a player (FafOnline_Player: country, clan, ratings), or an empty table.
 function PlayerFacts(login)
     if login and login ~= '' and rawget(_G, 'FafOnline_Player') then
@@ -1252,16 +1315,26 @@ function PlayerFacts(login)
     return {}
 end
 
---- A player as the launcher shows one everywhere: flag, [clan] and name, the name clickable (onClick(login)) when
---- given. :Set{login=, country=, clan=, color=} (country and clan from FAF's lobby when not given); :Width() follows.
+--- A player as the launcher shows one everywhere: flag, the picture FAF gave the player (avatars.lua), [clan] and
+--- name, the name clickable (onClick(login)) when given. :Set{login=, country=, clan=, color=, avatar=} (country,
+--- clan and picture from FAF's lobby when not given; avatar = false for none); :Width() follows. tag.roomRight (an
+--- edge, optional): the picture is left out when the name would pass it.
 function PlayerTag(parent, size, onClick)
+    local Avatars = import('/scfa/modules/lua/ui/launcher/avatars.lua')
     local tag = Group(parent)
     tag:DisableHitTest()
     tag.flag = Bitmap(tag)
-    tag.flag:DisableHitTest()
     LayoutHelpers.SetDimensions(tag.flag, 20, 14)
     LayoutHelpers.AtLeftIn(tag.flag, tag, 0)
     LayoutHelpers.AtVerticalCenterIn(tag.flag, tag)
+    -- The picture at its own size (FAF's are 40 by 20, sharp only unscaled); a tag in small type has it smaller.
+    local avatarHigh = (size or 13) >= 12 and Avatars.Height or 16
+    tag.avatar = Bitmap(tag)
+    tag.avatar:DisableHitTest()
+    LayoutHelpers.SetDimensions(tag.avatar, avatarHigh * 2, avatarHigh)
+    LayoutHelpers.AtVerticalCenterIn(tag.avatar, tag)
+    tag.avatar.Left:Set(function() return tag.Left() end)
+    Theme.SetVisible(tag.avatar, false)
     tag.clan = Theme.Text(tag, '', size or 13, C.accent)
     LayoutHelpers.AtVerticalCenterIn(tag.clan, tag)
     tag.name = Theme.Text(tag, '', size or 13, C.text)
@@ -1272,6 +1345,41 @@ function PlayerTag(parent, size, onClick)
     LayoutHelpers.SetHeight(tag, (size or 13) + 8)
     tag.Width:Set(function() return tag.name.Right() - tag.Left() end)
     local flagCountry, flagPath, hasClan = nil, nil, false
+    local avatarPath = nil
+    -- The flag, then the picture, then the clan: each takes its room only when it is there.
+    local function Place()
+        local afterFlag = flagPath and Scale(26) or 0
+        local afterAvatar = afterFlag + (avatarPath and Scale(avatarHigh * 2 + 6) or 0)
+        tag.avatar.Left:Set(function() return tag.Left() + afterFlag end)
+        tag.clan.Left:Set(function() return tag.Left() + afterAvatar end)
+    end
+    -- In a column or a row with something after the name (tag.roomRight, the edge the tag may reach): whether flag,
+    -- picture, clan and name fit before it. The picture gives way first, the name never.
+    local function Fits()
+        if not tag.roomRight then
+            return true
+        end
+        local need = (flagPath and Scale(26) or 0) + Scale(avatarHigh * 2 + 6) + tag.clan.Width() +
+            (hasClan and Scale(5) or 0) + tag.name.Width()
+        return tag.Left() + need <= tag.roomRight()
+    end
+    local function ShowAvatar(self)
+        local path = self.avatarUrl and Avatars.Get(self.avatarUrl, self) or nil
+        if path and not Fits() then
+            path = nil
+        end
+        if path ~= avatarPath then
+            if path then
+                self.avatar:SetTexture(path)
+                LayoutHelpers.SetDimensions(self.avatar, avatarHigh * 2, avatarHigh)
+            end
+            avatarPath = path
+            Place()
+        end
+        Theme.SetVisible(self.avatar, path ~= nil)
+    end
+    --- Its picture finished downloading (avatars.lua).
+    tag.AvatarCame = ShowAvatar
     tag.Set = function(self, player)
         local country, clan = player and player.country, player and player.clan
         if player and (country == nil or clan == nil) then
@@ -1288,11 +1396,17 @@ function PlayerTag(parent, size, onClick)
                 self.flag:SetTexture(flag)
                 LayoutHelpers.SetDimensions(self.flag, 20, 14)
             end
-            self.clan.Left:Set(function() return self.Left() + (flag and Scale(26) or 0) end)
             flagPath = flag
+            Place()
         end
         flagCountry = country
+        self.flag.country = country
         Theme.SetVisible(self.flag, flag ~= nil)
+        local avatar = player and player.avatar
+        if player and avatar == nil then
+            avatar = Avatars.Of(player.login)
+        end
+        self.avatarUrl = avatar or nil
         clan = clan or ''
         Theme.SetText(self.clan, clan ~= '' and ('[' .. clan .. ']') or '')
         if hasClan ~= (clan ~= '') then
@@ -1301,9 +1415,11 @@ function PlayerTag(parent, size, onClick)
         end
         Theme.SetText(self.name, self.login or '')
         Theme.SetColor(self.name, self.color)
+        ShowAvatar(self) -- after the texts: it asks whether it fits beside them
     end
+    local area = nil
     if onClick then
-        local area = Theme.HitArea(tag, function(self, event)
+        area = Theme.HitArea(tag, function(self, event)
             if not tag.login or tag.login == '' then
                 return false
             end
@@ -1320,6 +1436,7 @@ function PlayerTag(parent, size, onClick)
         end)
         area.Width:Set(tag.Width)
     end
+    FlagTip(tag.flag, area)
     return tag
 end
 
@@ -1330,7 +1447,8 @@ local covers = {}
 --- Those still there: one that went with its screen drops out here.
 local function OpenCovers()
     for i = table.getn(covers), 1, -1 do
-        if IsDestroyed(covers[i]) then
+        local cover = covers[i]
+        if IsDestroyed(cover) or (cover.root and cover.root.scfaLeaving) then -- gone, or fading out
             table.remove(covers, i)
         end
     end
@@ -1346,6 +1464,16 @@ function OpenModals()
         end
     end
     return count
+end
+
+--- Whether a dialog on `root` or a list (Dropdown) is open: a screen that is built again takes both along.
+function OpenOver(root)
+    for _, cover in OpenCovers() do
+        if not cover.panel or cover.root == root then
+            return true
+        end
+    end
+    return false
 end
 
 --- Closes the newest open dialog or list, through its cover's Close where it has one, and says whether there was one:
@@ -1412,6 +1540,7 @@ function Modal(root, width, height, opts)
         Theme.Brackets(panel, C.accent, true)
     end
     cover.panel = panel
+    cover.root = root
     cover.see = opts.see
     table.insert(covers, cover)
     import('/scfa/modules/lua/ui/launcher/anim.lua').DialogIn(cover, panel, root, opts.place)
@@ -1586,7 +1715,7 @@ function DialogHeight(most)
     return math.min(most, height - (Theme.Low() and 16 or 60))
 end
 
---- Lets a finger dragged over `area` take `list` along, row by row (docs/TOUCH_CONTROLS.md, "Menus"): area says what
+--- Lets a finger dragged over `area` take `list` along, row by row (docs/playing/TOUCH_CONTROLS.md, "Menus"): area says what
 --- FAF's own lists say of themselves. list:Scrolled() -> first, shown, total; ScrollTo(first) shows it from that row on.
 function FollowFinger(area, list, ScrollTo)
     area.IsScrollable = function(self, axis)
@@ -2071,7 +2200,7 @@ function VirtualList(parent, columns, onPick, opts)
 
     local function PaintRowColor(row)
         local selected = row.item and row.item.key == list.selectedKey
-        local color = selected and C.selected or (row.item and list.hoverRow == row and C.raised or C.clear)
+        local color = selected and C.selected or (row.item and list.hoverRow == row and Theme.HoverFill() or C.clear)
         if color ~= row.rowColor then
             row.rowColor = color
             row:SetSolidColor(color)
@@ -2104,6 +2233,7 @@ function VirtualList(parent, columns, onPick, opts)
             if column.kind == 'player' then
                 cell = PlayerTag(row, 13)
                 cell.Left:Set(leftEdges[c])
+                cell.roomRight = rightEdges[c] -- the player's picture shows only while the name stays in its column
             elseif column.kind == 'badge' then
                 cell = Theme.Tag(row, '', C.muted)
                 cell.Left:Set(leftEdges[c])
@@ -2352,7 +2482,8 @@ end
 
 --- Cards in rows over `area`, scrolled by `view.top` rows (0 at the first) with view:Paint(): the wheel, a finger that
 --- takes the rows along, and in a low window a scroll bar, beside which the cards grow to fill the area.
-function CardList(area, view)
+function CardList(area, view, opts)
+    opts = opts or {}
     local low = Theme.Low()
     area:SetClip(true)
     local offsetAnchor = ScrollContent(area)
@@ -2371,7 +2502,7 @@ function CardList(area, view)
         elseif mark then
             mark:Update()
         end
-    end, { epsilon = 0.004 })
+    end, { speed = opts.speed, epsilon = opts.epsilon or 0.001 })
     offsetAnchor:StopOnDestroy(scroller)
     function cards:Scrolled()
         return self.scrollOffset + 1, self.exactShown or self.shown, self.total
@@ -2403,7 +2534,11 @@ function CardList(area, view)
             return
         end
         scroller:SetMax(math.max(0, self.total - (self.exactShown or self.shown)), true)
-        scroller:ScrollBy(notches * 0.65)
+        local step = opts.wheelStep
+        if not step and opts.wheelUnits then
+            step = math.max(0.25, math.min(0.9, Scale(opts.wheelUnits) / math.max(1, self.rowPitchPx)))
+        end
+        scroller:ScrollBy(notches * (step or 0.65))
     end
     cards.ScrollWheel = cards.Wheel
     Theme.WheelArea(area, function(_, _, event)
@@ -2599,7 +2734,7 @@ function Dropdown(anchor, items, onPick, opts)
                 list:ScrollWheel(event)
                 return true
             elseif event.Type == 'MouseEnter' then
-                self:SetSolidColor(C.raised)
+                self:SetSolidColor(Theme.HoverFill())
             elseif event.Type == 'MouseExit' then
                 self:SetSolidColor(C.clear)
             elseif event.Type == 'ButtonPress' and event.Modifiers.Left then

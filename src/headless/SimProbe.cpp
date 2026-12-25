@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "headless/SimProbe.h"
 
 #include "headless/ReplayRunner.h"
@@ -88,6 +88,7 @@ namespace
     }
   };
 
+  // Stopped before the end by `gStopBackgroundSim`, which is PROBE_StopAndWait.
   SProbeThread gProbe;
 
   /** The engine's Lua serialization of a replay header value (VCR reads it back). */
@@ -589,6 +590,7 @@ namespace
     options.replayPath = replay.string();
     options.label = "simprobe";
     options.timeoutMinutes = 10;
+    options.anyModVersion = true; // the probe's replay is written above and names no mod
     options.tearDown = true;
     options.loader = &loader;
     options.stop = &gStop;

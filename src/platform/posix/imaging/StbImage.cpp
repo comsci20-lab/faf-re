@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (issue #255): stb_image and stb_image_write's
 // implementations for the Linux client, which reads and writes PNG, BMP and JPG with them where
 // Windows uses WIC (scfa/gal/backends/common/ImageCodecDirectXTex.cpp). Only the formats the

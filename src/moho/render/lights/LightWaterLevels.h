@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <algorithm>
@@ -8,8 +8,8 @@
 #include <cstdint>
 #include <vector>
 
-// The water level of each 2 x 2 block of a map with water bodies, for the light field (docs/LIGHTING_V2.md "Water
-// bodies"). A map with bodies has a level per water (the sea and each lake or pool): the light a point receives
+// The water level of each 2 x 2 block of a map with water bodies, for the light field (docs/graphics/LIGHTING_V2.md
+// "Water bodies"). A map with bodies has a level per water (the sea and each lake or pool): the light a point receives
 // through the water above it, the surface the field's layers hang from and the depth the sun is dimmed over all need
 // the level of the water over that point, not one number for the map. The field's compute shader reads the level
 // from the words appended to its height buffer: one 16-bit value per block (1 / 128 world unit, like the heights),

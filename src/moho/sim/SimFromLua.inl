@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Part of Sim.cpp, included there: resolving the sim and armies from Lua, and placement checks.
 
 /**
@@ -378,9 +378,9 @@ namespace moho
         !candidate->IsUnitState(UNITSTATE_Immobile)
       ) {
         const moho::math::Vector3f candidateImpulse{
-          (-pushDir.x * pushMagnitude) * candidateShare,
-          (-pushDir.y * pushMagnitude) * candidateShare,
-          (-pushDir.z * pushMagnitude) * candidateShare,
+          (platform::Minus(pushDir.x) * pushMagnitude) * candidateShare,
+          (platform::Minus(pushDir.y) * pushMagnitude) * candidateShare,
+          (platform::Minus(pushDir.z) * pushMagnitude) * candidateShare,
         };
         candidate->UnitMotion->AddImpulse(candidateImpulse, false);
       }

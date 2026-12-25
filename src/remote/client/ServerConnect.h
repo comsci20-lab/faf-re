@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstdint>
@@ -19,7 +19,7 @@ namespace moho
   class RRuleGameRules;
 } // namespace moho
 
-// Added in our engine implementation, server mode (docs/SWITCHES.md, "Server mode"): the
+// Added in our engine implementation, server mode (docs/reference/SWITCHES.md, "Server mode"): the
 // client's entry into a server-authoritative session. Built only with SCFA_SERVER_MODE;
 // without `/connectserver` on the command line, the client takes every lockstep startup path
 // exactly as before.
@@ -37,6 +37,9 @@ namespace scfa::remote
     // The player's own name, as the launcher they signed in with knows it: their name in a player-hosted lobby, where
     // the server's is the seat's ("Player 2"). Empty: the server's.
     std::string playerName;
+    // Issue #721, `/fallbackserver`: a second simulating player that serves this player too, as address and port; the
+    // game goes on with it when its own host falls silent. Empty: none.
+    std::string fallback;
   };
 
   enum class EServerConnectArgs
@@ -120,6 +123,11 @@ namespace scfa::remote
    * `LuaObject::ToByteStream` writes them). False outside a server session.
    */
   bool SendServerLaunchRequest(std::span<const std::uint8_t> configuration);
+  /**
+   * The lobby's host picked the map of scenario file `scenario`: the server answers whether it can play it
+   * (`ERoomSignal::MapTaken`, `MapRefused`). False outside a server session.
+   */
+  bool SendServerMapPick(std::string_view scenario);
   /**
    * Plan WP11: the next message from the server for the game's session (`LaunchInfo`, `GameInfo`, `View`, `Beat`,
    * `CommandAnswer`, `ViewCheck`; not a lobby frame), in arrival order.

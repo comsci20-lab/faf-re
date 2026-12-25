@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstddef>
@@ -286,9 +286,10 @@ namespace moho
 
     /**
      * Added in our engine implementation: FXAA, sharpening and grading (ren_Fxaa, ren_Sharpen,
-     * ren_Grade) over the world view being drawn, inside its viewport, before its overlay pass.
+     * ren_Grade) over the world view being drawn, inside its viewport, before its overlay pass. `inFrameCopy`: the
+     * view's picture is in its frame copy and not in the head yet (ren_OutputDirect, HdrRenderer::EndView).
      */
-    void RenderWorldViewPostEffects();
+    void RenderWorldViewPostEffects(bool inFrameCopy);
 
     void UpdateRenderViewportCoordinates();
 
@@ -333,7 +334,6 @@ namespace moho
 
     DECLARE_EVENT_TABLE()
   };
-
 
   extern WRenViewport* ren_Viewport;
 

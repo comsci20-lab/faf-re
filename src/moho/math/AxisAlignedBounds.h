@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 // Engine helpers around moho::math::AxisAlignedBox3f: the bounds of an oriented
 // box, the empty box (`moho::Empty<T>()`), and the ray slab clip of the spatial

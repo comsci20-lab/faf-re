@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include <algorithm>
 #include <atomic>
 #include <vector>
@@ -534,9 +534,9 @@ namespace
 
     // `-0.0f - g` per lane, then `moho::math::Vector3f::Normalize`.
     moho::math::Vector3f oppositeGravityDirection{
-      -gravity.x,
-      -gravity.y,
-      -gravity.z,
+      platform::Minus(gravity.x),
+      platform::Minus(gravity.y),
+      platform::Minus(gravity.z),
     };
     moho::math::Vector3f::Normalize(&oppositeGravityDirection);
     const moho::math::Vector3f& n = oppositeGravityDirection;
@@ -894,4 +894,5 @@ namespace moho
 #include "UnitEconomy.inl"
 
 #include "UnitInterface.inl"
+#include "platform/NanSign.h"
 #include <utility>

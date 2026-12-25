@@ -1,23 +1,34 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The flow-field pathing grid field (src/moho/path/FlowField.h, CFlowField): every settled cell's distance against a
 // plain reference Dijkstra with the same steps, costs and corner rule, on seeded random obstacle maps; the path walked
 // downhill from every settled cell; a field built a little at a time against one built at once; the window at the
-// map's edge.
+// map's edge; a field and the crowd's records (NavRangeStop.h) through an exact save.
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdio>
+#include <functional>
 #include <limits>
+#include <memory>
 #include <queue>
 #include <random>
+#include <string>
 #include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
 
 #include "moho/ai/CAiPathFinder.h"
+#include "moho/ai/NavRangeStop.h"
 #include "moho/path/FlowField.h"
 #include "moho/path/IPathTraveler.h"
+#include "moho/path/SNavGoal.h"
+#include "moho/unit/core/Unit.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/reflection/Reflection.h"
+#include "scfa/core/reflection/SerializationError.h"
 
 namespace
 {
@@ -242,6 +253,77 @@ namespace
     }
   }
 
+  /// A file with what `save` writes, at its start: with the plain archive, or the fast one most saves use.
+  std::shared_ptr<std::FILE> Saved(
+    const bool fast,
+    const std::function<void(scfa::WriteArchive*)>& save
+  )
+  {
+    const std::shared_ptr<std::FILE> file(std::tmpfile(), [](std::FILE* const f) {
+      if (f != nullptr) {
+        std::fclose(f);
+      }
+    });
+    if (file != nullptr) {
+      const std::unique_ptr<scfa::WriteArchive> archive(
+        fast ? scfa::CreateFastBinaryWriteArchive(file) : scfa::CreateBinaryWriteArchive(file)
+      );
+      save(archive.get());
+      archive->Close();
+      std::rewind(file.get());
+    }
+    return file;
+  }
+
+  /// What `save` writes, read back by `load`.
+  void ThroughAnArchive(
+    const bool fast,
+    const std::function<void(scfa::WriteArchive*)>& save,
+    const std::function<void(scfa::ReadArchive*)>& load
+  )
+  {
+    const std::shared_ptr<std::FILE> file = Saved(fast, save);
+    ASSERT_NE(file, nullptr);
+    const std::unique_ptr<scfa::ReadArchive> archive(scfa::CreateBinaryReadArchive(file));
+    load(archive.get());
+  }
+
+  /// The crowd's records through an exact save, into an empty session as a new game has it.
+  void ReloadCrowd()
+  {
+    ThroughAnArchive(false, &moho::NAV_SaveExact, [](scfa::ReadArchive* const archive) {
+      moho::NAV_ResetSession();
+      moho::NAV_LoadExact(archive);
+    });
+  }
+
+  /// The bytes the crowd's records take in an exact save.
+  std::string CrowdBytes()
+  {
+    const std::shared_ptr<std::FILE> file = Saved(false, &moho::NAV_SaveExact);
+    std::string bytes;
+    if (file != nullptr) {
+      for (int byte = std::fgetc(file.get()); byte != EOF; byte = std::fgetc(file.get())) {
+        bytes.push_back(static_cast<char>(byte));
+      }
+    }
+    return bytes;
+  }
+
+  /// A unit in no game, constructed as a load does it; it stands at the map's corner.
+  std::unique_ptr<moho::Unit> LoneUnit()
+  {
+    std::unique_ptr<moho::Unit> unit;
+    ThroughAnArchive(false, [](scfa::WriteArchive* const archive) {
+      scfa::WriteRawPointer(archive, scfa::RRef{}, scfa::TrackedPointerState::Unowned, scfa::RRef{}); // its Sim: none
+    }, [&](scfa::ReadArchive* const archive) {
+      scfa::SerConstructResult result;
+      moho::Unit::MemberConstruct(*archive, 0, scfa::RRef{}, result);
+      unit.reset(static_cast<moho::Unit*>(result.mInfo.object));
+    });
+    return unit;
+  }
+
   /// Every settled cell's distance against the reference, and every downhill path legal and as long as its distance.
   void CheckField(
     const CFlowField& field,
@@ -405,4 +487,128 @@ TEST(
   float cost = 0.0f;
   EXPECT_FALSE(field.SettledCost(inside, cost));
   CheckField(field, traveler);
+}
+
+// Saved before its first cell, half built and complete, a field goes on as if it had not been.
+TEST(
+  FlowFieldGrid,
+  GoesOnFromAnExactSave
+)
+{
+  GridTraveler traveler(90, 90);
+  RandomMap(traveler, 7, 20);
+  for (const bool fast : {false, true}) {
+    for (const int settledFirst : {0, 500, 1 << 20}) {
+      CFlowField saved(KeyFor(traveler), CFlowField::kWindowMargin);
+      std::uint64_t settled = 0;
+      if (int budget = settledFirst; budget > 0) {
+        (void)saved.Build(budget, traveler, settled);
+      }
+      saved.mLastUsedTick = 42u;
+
+      CFlowField loaded(SFlowFieldKey{}, 0);
+      ThroughAnArchive(fast, [&](scfa::WriteArchive* const archive) {
+        saved.SaveExact(archive);
+      }, [&](scfa::ReadArchive* const archive) {
+        loaded.LoadExact(archive, nullptr);
+      });
+      SCOPED_TRACE(settledFirst);
+      EXPECT_EQ(loaded.Key(), saved.Key());
+      EXPECT_EQ(loaded.mLastUsedTick, 42u);
+      EXPECT_EQ(loaded.Complete(), saved.Complete());
+      EXPECT_EQ(BuildAll(loaded, traveler, 100), BuildAll(saved, traveler, 100));
+      CheckField(loaded, traveler);
+    }
+  }
+}
+
+// The numbers of a save are checked, as in the rest of an exact load: with four bytes of it overwritten, a field is
+// refused, or it still builds to its end inside its window.
+TEST(
+  FlowFieldGrid,
+  ADamagedSaveIsRefusedOrHarmless
+)
+{
+  GridTraveler traveler(90, 90);
+  RandomMap(traveler, 7, 20);
+  CFlowField saved(KeyFor(traveler), CFlowField::kWindowMargin);
+  std::uint64_t settled = 0;
+  int budget = 500;
+  ASSERT_FALSE(saved.Build(budget, traveler, settled));
+
+  constexpr std::uint32_t kBad = 0xFFFFFFFFu;
+  int refused = 0;
+  long size = 0;
+  // Every number at both ends, where the key, the lengths and the open cells are, and a few of the cells between.
+  for (long at = 0; at == 0 || at + 4 <= size; at += (at < 200 || at > size - 2000) ? 4 : 1000) {
+    const std::shared_ptr<std::FILE> file = Saved(false, [&](scfa::WriteArchive* const archive) {
+      saved.SaveExact(archive);
+    });
+    ASSERT_NE(file, nullptr);
+    std::fseek(file.get(), 0, SEEK_END);
+    size = std::ftell(file.get());
+    std::fseek(file.get(), at, SEEK_SET);
+    ASSERT_EQ(std::fwrite(&kBad, sizeof(kBad), 1, file.get()), 1u);
+    std::rewind(file.get());
+
+    const std::unique_ptr<scfa::ReadArchive> archive(scfa::CreateBinaryReadArchive(file));
+    CFlowField loaded(SFlowFieldKey{}, 0);
+    try {
+      loaded.LoadExact(archive.get(), nullptr);
+    } catch (const scfa::SerializationError&) {
+      ++refused;
+      continue;
+    }
+    (void)BuildAll(loaded, traveler, 100);
+    EXPECT_TRUE(loaded.Complete()) << at;
+  }
+  EXPECT_GT(refused, 0);
+}
+
+// The records of units held by a crowd belong to the save too: a formation one tick short of settling settles then.
+TEST(
+  CrowdRecords,
+  GoOnFromAnExactSave
+)
+{
+  constexpr std::uint32_t kLeader = 7u;
+  moho::NAV_ResetSession();
+  for (std::uint32_t tick = 1u; tick < static_cast<std::uint32_t>(moho::kFormationSettleTicks); ++tick) {
+    ASSERT_FALSE(moho::NAV_FormationSettled(kLeader, tick, 10, 10));
+  }
+  ReloadCrowd();
+  EXPECT_TRUE(moho::NAV_FormationSettled(kLeader, moho::kFormationSettleTicks, 10, 10));
+  moho::NAV_ResetSession();
+}
+
+// All four tables are in the save, and come back from it: every record makes the save longer, and a save made after the
+// load has the same bytes.
+TEST(
+  CrowdRecords,
+  EveryTableIsInAnExactSave
+)
+{
+  const std::unique_ptr<moho::Unit> unit = LoneUnit();
+  ASSERT_NE(unit, nullptr);
+  const moho::SNavGoal goal(moho::SOCellPos{40, 40});
+  moho::NAV_ResetSession();
+  std::string saved = CrowdBytes();
+  const auto expectInTheSave = [&](const char* const record) {
+    const std::size_t before = saved.size();
+    saved = CrowdBytes();
+    EXPECT_GT(saved.size(), before) << record;
+  };
+
+  (void)moho::NAV_FormationSettled(7u, 1u, 10, 10);
+  expectInTheSave("a formation that settles");
+  moho::NAV_SetBuildRangeStop(*unit, *unit);
+  expectInTheSave("a builder's stop");
+  (void)moho::NAV_CrowdArrived(*unit, goal);
+  expectInTheSave("a walk");
+  moho::NAV_NoteArrival(*unit, goal);
+  expectInTheSave("an arrival");
+
+  ReloadCrowd();
+  EXPECT_EQ(CrowdBytes(), saved);
+  moho::NAV_ResetSession();
 }

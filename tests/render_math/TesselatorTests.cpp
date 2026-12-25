@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The terrain tesselator's vertex cache, collision quads, adaptive shore-budget rebuild
 // (moho/render/tess/CTesselator.h), and terrain index-sheet budgeting helpers (moho/terrain/TerrainIndexBudget.h),
 // without a GPU device.

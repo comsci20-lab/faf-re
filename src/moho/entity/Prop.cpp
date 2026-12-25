@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Prop.h"
 #include "moho/lua/CScrLuaInitForm.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
@@ -33,6 +33,7 @@
 #include "moho/math/QuaternionMath.h"
 #include "scfa/core/containers/String.h"
 #include "scfa/core/containers/ArchiveSerialization.h"
+#include "platform/NanSign.h"
 
 namespace
 {
@@ -571,7 +572,7 @@ namespace moho
             moho::math::Vector3f localOffset{};
             localOffset.x = childScale.x * rootBone->mBoneTransform.pos_.x;
             localOffset.y = childScale.y * rootBone->mBoneTransform.pos_.z;
-            localOffset.z = childScale.z * (-0.0f - rootBone->mBoneTransform.pos_.y);
+            localOffset.z = childScale.z * platform::Minus(rootBone->mBoneTransform.pos_.y);
 
             moho::math::Vector3f rotatedOffset{};
             MultQuadVec(&rotatedOffset, &localOffset, &composed.orient_);

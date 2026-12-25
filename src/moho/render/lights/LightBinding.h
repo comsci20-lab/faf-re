@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include "scfa/gal/Matrix.h"
@@ -7,9 +7,9 @@
 #include "moho/render/lights/LightGrid.h"
 
 // Owns the two dynamic light textures, fills them from a LightGridImage and binds them, with their parameters, to the
-// effects that declare them (docs/DYNAMIC_LIGHTS.md). Stage 2: the variables below do not exist in any shader yet (the
-// translator step of stage 3 adds them to the lit techniques), so every bind is a no-op until then; the upload still
-// runs, which exercises the Float4 dynamic texture on each backend.
+// effects that declare them (docs/graphics/DYNAMIC_LIGHTS.md). Stage 2: the variables below do not exist in any shader
+// yet (the translator step of stage 3 adds them to the lit techniques), so every bind is a no-op until then; the upload
+// still runs, which exercises the Float4 dynamic texture on each backend.
 //
 // Effect parameters (declared by the injected HLSL, both in the "mesh" and the "terrain" effect):
 //   Texture dynLightData      RGBA32F, see LightGrid.h
@@ -25,8 +25,12 @@ namespace moho::lights
   // false the cell table and lists (`image.grid`) are not uploaded: the irradiance field does not read them.
   void UpdateBinding(const LightGridImage& image, bool uploadGrid = true);
 
-  // Binds (or, when `frame` is not valid, switches off) the irradiance field the shaders sample: docs/LIGHTING_V2.md.
+  // Binds (or, when `frame` is not valid, switches off) the irradiance field the shaders sample:
+  // docs/graphics/LIGHTING_V2.md.
   void BindField(const FieldFrame& frame);
+
+  // How much brighter than its lit colour a light may make the ground (ren_DynLightsRelative), 0.1 to 4.
+  [[nodiscard]] float RelativeLimit() noexcept;
 
   // How the lights sit on the ground of the view about to draw (ren_DynLightsGround, ren_DynLightsRoom); `hdrCurve`:
   // the HDR pass maps this view's frame with its own curve, so bright ground may go past 1 before it turns white.

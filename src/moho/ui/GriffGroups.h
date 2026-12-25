@@ -1,9 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-// Added in our engine implementation (issue #480): the touch scheme Griff's groups (docs/TOUCH_CONTROLS.md, "The
-// groups"), Supreme Commander 2's on a console: the units one gesture ordered together, and the units one factory
+// Added in our engine implementation (issue #480): the touch scheme Griff's groups (docs/playing/TOUCH_CONTROLS.md,
+// "The groups"), Supreme Commander 2's on a console: the units one gesture ordered together, and the units one factory
 // order made, are a group, which one round icon shows at their middle in the world while the game draws strategic
 // icons; a tap on it selects the group. The game keeps the groups and places their icons each frame
 // (src/moho/ui/Griff.cpp), FAF's UI draws them (griffgroups.lua); here the rules alone, for their tests

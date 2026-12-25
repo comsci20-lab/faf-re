@@ -93,6 +93,7 @@ set(SCFA_ENGINE_SOURCES
   scfa/gal/backends/common/LockShadow.cpp
   scfa/gal/backends/common/RuntimeInfo.cpp
   scfa/gal/backends/common/WindowsCursor.cpp
+  scfa/gal/backends/d3d12/CommandRecorderD3D12.cpp
   scfa/gal/backends/d3d12/D3D12Core.cpp
   scfa/gal/backends/d3d12/ResourcesD3D12.cpp
   scfa/gal/backends/d3d12/DeviceD3D12.cpp
@@ -129,7 +130,6 @@ set(SCFA_ENGINE_SOURCES
   lua/LuaDump.cpp
   lua/LuaError.cpp
   lua/LuaObject.cpp
-  lua/LuaIncrementalGc.cpp
   lua/LuaParser.cpp
   lua/LuaObjectTypeInfo.cpp
   lua/LuaRuntimeTypeInfo.cpp
@@ -245,6 +245,7 @@ set(SCFA_ENGINE_SOURCES
   moho/render/textures/SBatchTextureDataFactory.cpp
   moho/render/textures/UiTexturePrefetch.cpp
   moho/render/textures/UiTexturePrefetchList.cpp
+  moho/misc/EventPump.cpp
   moho/misc/FileWaitHandleSet.cpp
   moho/net/Common.cpp
   platform/windows/NetWindows.cpp
@@ -296,6 +297,8 @@ set(SCFA_ENGINE_SOURCES
   moho/render/lights/LightEffectPatch.cpp
   moho/render/lights/LightBinding.cpp
   moho/render/lights/PropsMaterialPatch.cpp
+  moho/render/lights/WreckGlow.cpp
+  moho/render/lights/WreckGlowPatch.cpp
   moho/render/lighting/ModernLighting.cpp
   moho/render/lighting/MapGroundColour.cpp
   moho/render/lighting/ModernLightingPatch.cpp
@@ -365,6 +368,8 @@ set(SCFA_ENGINE_SOURCES
   moho/terrain/TerrainDynamicTextureHelpers.cpp
   moho/terrain/TerrainFactory.cpp
   moho/terrain/TerrainShaderVars.cpp
+  moho/terrain/TerrainStrataPatch.cpp
+  moho/terrain/TerrainStrataSkip.cpp
   moho/terrain/TerrainTessellation.cpp
   moho/terrain/water/CWaterShaderProperties.cpp
   moho/terrain/water/HighFidelityWater.cpp
@@ -468,6 +473,7 @@ set(SCFA_ENGINE_SOURCES
   moho/sim/SimStartupRegistrations.cpp
   moho/sim/UserStartupRegistrations.cpp
   moho/sim/Sim.cpp
+  moho/sim/SimStateVote.cpp
   moho/sim/SimTick.cpp
   moho/sim/SimWaterEvents.cpp
   moho/sim/SimLuaGetters.cpp
@@ -526,6 +532,7 @@ set(SCFA_ENGINE_SOURCES
   moho/sim/IArmyTypeInfo.cpp
   moho/sim/SimDriver.cpp
   moho/sim/SimKeyframe.cpp
+  moho/sim/SimKeyframeHeader.cpp
   moho/sim/SimDriverNetworkStats.cpp
   moho/sim/SimWorkerPool.cpp
   moho/sim/DesyncRecorder.cpp
@@ -787,7 +794,12 @@ set(SCFA_ENGINE_SOURCES
   moho/debug/RDebugNavWaypointsTypeInfo.cpp
   moho/debug/RDebugNavSteering.cpp
   moho/debug/RDebugNavSteeringTypeInfo.cpp
+  moho/mesh/MeshAutoLod.cpp
   moho/mesh/MeshBatch.cpp
+  moho/render/GeometryDebug.cpp
+  moho/render/GeometryDebugText.cpp
+  moho/mesh/MeshBoneEffectPatch.cpp
+  moho/mesh/MeshBoneTextureSwitch.cpp
   moho/mesh/HardwareMeshBatch.cpp
   moho/mesh/MeshBatchKey.cpp
   moho/mesh/MeshEnvironment.cpp
@@ -998,10 +1010,17 @@ set(SCFA_ENGINE_SOURCES
   moho/render/Atmosphere.cpp
   moho/render/BounceLight.cpp
   moho/render/GrassCover.cpp
+  moho/render/GroundHeights.cpp
+  moho/render/HitMarks.cpp
+  moho/render/ShieldRipples.cpp
+  moho/render/WreckGround.cpp
+  moho/render/GroundInterface.cpp
+  moho/render/HiddenUnits.cpp
   moho/render/DynamicLights.cpp
   moho/render/TemporalAA.cpp
   moho/render/FrameLimiter.cpp
   moho/render/Backdrop.cpp
+  moho/render/DynamicResolution.cpp
   moho/render/RenderFeatures.cpp
   moho/render/ImageQualityFeatures.cpp
   moho/render/DeviceClass.cpp
@@ -1016,6 +1035,11 @@ set(SCFA_ENGINE_SOURCES
   moho/render/SkySim.cpp
   moho/render/EnvPrefilter.cpp
   moho/render/Weather.cpp
+  moho/render/environment/Environment.cpp
+  moho/render/environment/EnvironmentLua.cpp
+  moho/render/environment/EnvironmentModel.cpp
+  moho/render/environment/EnvironmentSpec.cpp
+  moho/render/environment/EnvironmentUserLua.cpp
   moho/render/WideBloomRenderer.cpp
   moho/render/UiBackdrop.cpp
   moho/render/BoxRenderer.cpp
@@ -1047,6 +1071,8 @@ set(SCFA_ENGINE_SOURCES
   moho/ui/UiVecRaster.cpp
   moho/ui/UiVecLuaPictures.cpp
   moho/ui/UiVecSvg.cpp
+  moho/ui/UiKeptBlocks.cpp
+  moho/ui/UiQuietFrames.cpp
   moho/ui/UiRasterCache.cpp
   moho/ui/UiTransition.cpp
   moho/ui/UiTransitionSpec.cpp
@@ -1064,6 +1090,7 @@ set(SCFA_ENGINE_SOURCES
   moho/ui/UiKeyMapping.cpp
   moho/ui/CMauiEventMapper.cpp
   moho/ui/CScriptLazyVar.cpp
+  moho/ui/UiLazyVar.cpp
   moho/ui/UiFactoryQueue.cpp
   moho/unit/core/IUnit.cpp
   moho/ui/CMauiControlTypeInfo.cpp
@@ -1098,6 +1125,11 @@ set(SCFA_ENGINE_SOURCES
   moho/net/CWldUiInterface.cpp
   moho/net/CHostManager.cpp
   moho/net/MatchLobby.cpp
+  moho/net/CarryChoice.cpp
+  moho/net/CarryPlan.cpp
+  moho/net/CarryMatch.cpp
+  moho/net/MatchLobbyCarry.cpp
+  moho/net/StateVote.cpp
   moho/net/LaunchInfoBuilder.cpp
   moho/net/CDiscoveryServiceTypeInfo.cpp
   moho/net/SPeer.cpp
@@ -1129,10 +1161,14 @@ set(SCFA_ENGINE_SOURCES
   moho/render/SelectionBracketGpuRenderer.cpp
   moho/render/WorldShapeGpuRenderer.cpp
   moho/render/RangeGpuRenderer.cpp
+  moho/render/RangeField.cpp
+  moho/render/RangeFieldRenderer.cpp
   moho/ui/UiWorldShapes.cpp
   moho/render/ProjectileIconRenderer.cpp
   moho/render/GpuPathSettings.cpp
   moho/render/RenderInfo.cpp
+  moho/render/LightLayer.cpp
+  moho/render/RayPoints.cpp
   moho/render/RayScene.cpp
   moho/render/Shadow.cpp
   moho/render/shadow/ShadowEffectPatch.cpp
@@ -1202,17 +1238,21 @@ set(SCFA_ENGINE_SOURCES
   moho/movie/sfd/SfdHeaderInfo.cpp
   moho/app/CScApp.cpp
   moho/app/FetchedFiles.cpp
+  moho/app/KeptReplays.cpp
   moho/app/LauncherLibrary.cpp
   moho/app/LauncherPaths.cpp
   moho/app/LauncherPhoneShare.cpp
   moho/app/LauncherProfile.cpp
   moho/app/LauncherUpdates.cpp
   moho/app/MapGenerator.cpp
+  moho/app/ModFolder.cpp
   moho/app/OnlineLauncher.cpp
   moho/app/ProfileFile.cpp
+  moho/app/SharedMods.cpp
   moho/app/SteamStatus.cpp
   moho/app/OutsideLaunch.cpp
   moho/app/ServerRoomUi.cpp
+  moho/app/SimulateStart.cpp
   moho/app/UserWorkerPool.cpp
   moho/app/CWaitHandleSet.cpp
   moho/app/IWinApp.cpp
@@ -1257,7 +1297,7 @@ set(SCFA_ENGINE_SOURCES
   platform/sdl/MemorySdl.cpp
   platform/sdl/PowerSdl.cpp
   platform/windows/WindowSdlWindows.cpp
-  # The touch controls (issue #480, docs/TOUCH_CONTROLS.md): the window system's touch host, the gestures, the touch
+  # The touch controls (issue #480, docs/playing/TOUCH_CONTROLS.md): the window system's touch host, the gestures, the touch
   # layer and the touch scheme Griff: client only (sim_sources.cmake).
   platform/sdl/TouchSdl.cpp
   platform/touch/Draft.cpp
@@ -1267,6 +1307,7 @@ set(SCFA_ENGINE_SOURCES
   platform/touch/TouchInput.cpp
   moho/ui/Griff.cpp
   moho/ui/GriffShown.cpp
+  moho/ui/TouchHandlers.cpp
   moho/ui/TouchLayer.cpp
   moho/ui/TouchMenus.cpp
   moho/ui/TouchMouse.cpp

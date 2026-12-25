@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (issue #258): the XACT engine the Linux client's audio code
 // talks to (moho::IXACTEngine, IXACTSoundBank, IXACTCue, IXACTWaveBank in
 // moho/audio/AudioEngine.h), on FAudio's FACT, which reimplements XACT call for call (Wine's XACT

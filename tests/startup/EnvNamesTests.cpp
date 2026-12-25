@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // platform/EnvNames.h: an environment switch is read as SCFA_<name>, and as FAF_<name>, its name before
 // 2026-12-08, when only that is set.
 #include <cstdlib>

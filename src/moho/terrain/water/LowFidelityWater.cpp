@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/terrain/water/LowFidelityWater.h"
 
 #include <cstdint>
@@ -13,6 +13,7 @@
 #include "moho/render/d3d/CD3DIndexSheet.h"
 #include "moho/render/d3d/CD3DVertexSheet.h"
 #include "moho/render/textures/CD3DDynamicTextureSheet.h"
+#include "moho/render/environment/Environment.h"
 #include "moho/sim/CWldMap.h"
 #include "moho/sim/STIMap.h"
 #include "moho/terrain/water/CWaterShaderProperties.h"
@@ -72,7 +73,7 @@ namespace moho
       const std::shared_ptr<ID3DTextureSheet>& texture
     )
     {
-      shaderVar.GetTexture(std::static_pointer_cast<CD3DDynamicTextureSheet>(texture));
+      shaderVar.GetTexture(texture);
     }
   } // namespace
 
@@ -205,17 +206,26 @@ namespace moho
 
     const WaterShaderNumericState& shaderState = shaderProperties->mNumericState;
 
-    SetShaderVarMem(GetWater2WaterColorShaderVar(), 3U, shaderState.mWaterColor);
+    const float* const hourTint = Environment::Get().DisplayTint();
+    const float waterColor[3] = {
+      shaderState.mWaterColor[0] * hourTint[0],
+      shaderState.mWaterColor[1] * hourTint[1],
+      shaderState.mWaterColor[2] * hourTint[2],
+    };
+    SetShaderVarMem(GetWater2WaterColorShaderVar(), 3U, waterColor);
     SetShaderVarMem(GetWater2WaterLerpShaderVar(), 2U, shaderState.mWaterLerp);
     GetWater2SunShininessShaderVar().SetFloat(shaderState.mSunShininess);
     GetWater2SunReflectionAmountShaderVar().SetFloat(shaderState.mSunReflectionAmount);
-    SetShaderVarMem(GetWater2SunDirectionShaderVar(), 3U, shaderState.mSunDirection);
-
-    const float sunColor[3] = {
+    // Added in our engine implementation (docs/modding/MAP_ENVIRONMENT.md): while a day runs, the water's sun
+    // moves and dims with the map's, and its own colour takes the hour's light as the ground does.
+    float sunDirection[3] = {shaderState.mSunDirection[0], shaderState.mSunDirection[1], shaderState.mSunDirection[2]};
+    float sunColor[3] = {
       shaderState.mSunColor[0] * shaderState.mSunReflectionAmount,
       shaderState.mSunColor[1] * shaderState.mSunReflectionAmount,
       shaderState.mSunColor[2] * shaderState.mSunReflectionAmount,
     };
+    Environment::Get().WaterSun(sunDirection, sunColor);
+    SetShaderVarMem(GetWater2SunDirectionShaderVar(), 3U, sunDirection);
     SetShaderVarMem(GetWater2SunColorShaderVar(), 3U, sunColor);
 
     GetWater2WorldToViewShaderVar().SetMatrix4x4(&camera->view);

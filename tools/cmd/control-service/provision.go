@@ -1,6 +1,6 @@
 package main
 
-// Provisioning (docs/PROVISIONING.md): the plane makes and removes its hosts' machines at cloud providers as demand
+// Provisioning (docs/servers/PROVISIONING.md): the plane makes and removes its hosts' machines at cloud providers as demand
 // asks. A provider is a small API subset (Provider: create, list, delete by tag), so any cloud, or an operator's own
 // script, fits behind it. Per region the plane keeps enough hosts for the rooms the master reserved here plus a warm
 // spare, removes a machine it made once it has been idle long enough, and removes one that never registered.

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/lua/CScrLuaInitForm.h"
 #include "moho/math/AxisAlignedBounds.h"
 #include "moho/render/camera/CameraImpl.h"
@@ -1209,8 +1209,8 @@ namespace
   namespace camera_clear = moho::griff::camera_clear;
 
   /**
-   * Added in our engine implementation (issue #480, docs/TOUCH_CONTROLS.md "Past the map's edges"): how near the world
-   * camera's focus may come to the map's edges at `zoom`.
+   * Added in our engine implementation (issue #480, docs/playing/TOUCH_CONTROLS.md "Past the map's edges"): how near
+   * the world camera's focus may come to the map's edges at `zoom`.
    */
   [[nodiscard]] camera_clear::Spans ClearSpans(
     const moho::CameraImpl& camera,

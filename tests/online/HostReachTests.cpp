@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Whether other players can reach a server game the player hosts (src/online/HostReach.h, issue #802): the STUN
 // Binding messages against RFC 5769's test vectors, the address kinds, and what the listing and the player are told

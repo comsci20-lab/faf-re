@@ -1,0 +1,145 @@
+{
+ "about": "Every page of docs/, by subject. kind: guide = how to use or do something, reference = a list to look things up in, design = how a part of the engine works and why, report = measurements taken at a date, plan = work not finished. Kept by hand; `python tools/docs/index.py render` writes docs/README.md from it and fills in each page's title.",
+ "groups": [
+  {
+   "title": "Start here",
+   "about": "What the project is and the rules for changing it. Both pages stand at the top of the repository.",
+   "pages": [
+    {"file": "../README.md", "title": "scfa-re", "kind": "guide", "about": "What scfa-re is, what it adds to Forged Alliance, how to install and run it."},
+    {"file": "../CONTRIBUTING.md", "title": "Contributing", "kind": "guide", "about": "The project's rules for changes: simulation parity, commit titles, player notes, pull requests."}
+   ]
+  },
+  {
+   "title": "Changelog",
+   "folder": "changelog",
+   "about": "Every release: what is new, changed, faster, fixed and removed.",
+   "pages": [
+    {"file": "changelog/README.md", "title": "Changelog", "kind": "reference", "about": "Every release: what is new, changed, faster, fixed and removed, each entry with its commit."}
+   ]
+  },
+  {
+   "title": "Reference",
+   "folder": "reference",
+   "about": "Lists to look things up in: Lua functions, graphics options, switches, commands. Most are written by a tool from the source.",
+   "pages": [
+    {"file": "reference/README.md", "title": "Reference", "kind": "reference", "about": "The index of the generated reference: Lua functions, graphics features, switches."},
+    {"file": "reference/lua-added.md", "title": "Lua functions this engine adds", "kind": "reference", "about": "The Lua functions this engine adds for mods and FAF's Lua, with arguments, return values and the release each came in."},
+    {"file": "reference/graphics.md", "title": "Graphics features", "kind": "reference", "about": "Every row the engine adds to Options > Video: choices, default, console variable, renderers, and what each preset sets."},
+    {"file": "reference/SWITCHES.md", "title": "Switches", "kind": "reference", "about": "Every console variable, start-up flag, environment variable and build option the engine adds, explained in full with measurements."},
+    {"file": "reference/switches-by-area.md", "title": "Switches by area", "kind": "reference", "about": "The switches by area, one sentence each."},
+    {"file": "reference/COMMAND-REFERENCE.md", "title": "Each command, with all its arguments", "kind": "reference", "about": "What `scfa help <command>` prints for every command, and the systems each runs on."}
+   ]
+  },
+  {
+   "title": "Playing",
+   "folder": "playing",
+   "about": "Features a player meets, and how to use them.",
+   "pages": [
+    {"file": "playing/MACOS.md", "title": "Forged Alliance (scfa-re) on a Mac", "kind": "guide", "about": "The Mac app: installing it, what it downloads, building it yourself."},
+    {"file": "playing/DISPLAY.md", "title": "Display, full screen and graphics card", "kind": "guide", "about": "Where the window goes, the full-screen modes, and which graphics card draws the game."},
+    {"file": "playing/TOUCH_CONTROLS.md", "title": "Touch controls", "kind": "design", "about": "Playing with fingers on a phone or tablet: the touch schemes and every gesture."},
+    {"file": "playing/PHONE_SHARE.md", "title": "Share to phone", "kind": "guide", "about": "Sending the game's files from a computer to the Android app over the local network."},
+    {"file": "playing/REPLAY_VIEWER.md", "title": "Replay viewer", "kind": "design", "about": "How the replay timeline moves back and forward through a game."},
+    {"file": "playing/MULTIPLAYER_SAVES.md", "title": "Multiplayer saves", "kind": "design", "about": "Saving a multiplayer game together and continuing it later from a lobby."},
+    {"file": "playing/CONNECTION_TEST.md", "title": "Lobby connection test", "kind": "guide", "about": "The lobby's Lag Test: what it measures and how to read its rows."},
+    {"file": "playing/MAP_EDITOR.md", "title": "Map editor", "kind": "guide", "about": "The map editor program: its tools and panels, and the files it reads and writes."}
+   ]
+  },
+  {
+   "title": "Modding",
+   "folder": "modding",
+   "about": "What a mod or a map can use that the original game doesn't have.",
+   "pages": [
+    {"file": "modding/MOD_FONTS.md", "title": "Fonts and text scale for mods", "kind": "guide", "about": "Loading a mod's own font and following the interface's text scale."},
+    {"file": "modding/WATER_BODIES.md", "title": "Water bodies: lakes at their own levels", "kind": "guide", "about": "Lakes, pools and rivers at their own water levels, set in a map's scenario file."},
+    {"file": "modding/PEER_FEATURES.md", "title": "Peer features", "kind": "design", "about": "Features that need every player on this engine: which they are, how players learn what the others have, how to add one."},
+    {"file": "modding/RIVERS.md", "title": "Rivers: sloped water, flow and falls", "kind": "design", "about": "A map's water body as a river: a surface that follows a centreline downhill, a flow direction, and falls."},
+    {"file": "modding/MAP_ENVIRONMENT.md", "title": "Map environment: time of day, weather, fog and exposure", "kind": "guide", "about": "The hour of the day, the weather, the fog and the exposure a map's environment file or its scripts set, and what the player's options allow of it."}
+   ]
+  },
+  {
+   "title": "Graphics",
+   "folder": "graphics",
+   "about": "How the renderers and each graphics feature work. The list of features with their settings is reference/graphics.md.",
+   "pages": [
+    {"file": "graphics/RENDERER_BACKENDS.md", "title": "Renderer backends", "kind": "design", "about": "The Direct3D 11, Direct3D 12 and Vulkan renderers: how one is chosen, how effects are translated, the feature registry, image quality."},
+    {"file": "graphics/DYNAMIC_LIGHTS.md", "title": "Dynamic lights", "kind": "design", "about": "Light from explosions, weapons, beams and fire on the ground, units and water."},
+    {"file": "graphics/LIGHTING_V2.md", "title": "Lighting V2: lights without caps, shadows from every light, cost independent of the light count", "kind": "design", "about": "The second version of the dynamic lights: no cap on the number of lights, shadows from every light."},
+    {"file": "graphics/MODERN_LIGHTING.md", "title": "Modern lighting", "kind": "design", "about": "Units and ground lit in linear light with sky light, exposure and a film curve."},
+    {"file": "graphics/SHADOW_FILTERING.md", "title": "Shadow filtering", "kind": "design", "about": "Softer, filtered shadows, a larger shadow map, and shadows cast by hills."},
+    {"file": "graphics/AMBIENT_OCCLUSION.md", "title": "Ambient occlusion", "kind": "design", "about": "Darkening where geometry closes in: under units, at the feet of buildings."},
+    {"file": "graphics/RAY_TRACING.md", "title": "Ray tracing (ambient light, bounce light, water reflections)", "kind": "design", "about": "Ray-traced ambient light, bounce light and water reflections on cards that trace rays."},
+    {"file": "graphics/WATER_SIMULATION.md", "title": "Water simulation", "kind": "design", "about": "Water that moves: waves, wakes, splashes, foam, and the reflection quality setting."},
+    {"file": "graphics/WATER_REFLECTIONS.md", "title": "What the water shows of the scene around it", "kind": "design", "about": "What the water shows of the scene: terrain, buildings and trees in the reflection, depth, caustics."},
+    {"file": "graphics/SCFA_SFD_COMPATIBILITY.md", "title": "FAF SFD movies", "kind": "design", "about": "The engine's own player for the game's SFD movies, built on FFmpeg, and what it doesn't do yet."}
+   ]
+  },
+  {
+   "title": "Multiplayer network",
+   "folder": "network",
+   "about": "How players' games connect to each other and to FAF.",
+   "pages": [
+    {"file": "network/LAUNCHER_NATIVE_NETWORK.md", "title": "The game's own network (native mode)", "kind": "design", "about": "The game running every peer link itself, with no ICE adapter beside it."},
+    {"file": "network/NET_CHANNEL.md", "title": "Net channel", "kind": "design", "about": "The transport under server games and links between two of our builds: reliable and unreliable messages over UDP, encryption."},
+    {"file": "network/LAUNCHER_HANDOFF.md", "title": "Starting the game from a FAF client (handoff)", "kind": "design", "about": "How a FAF client hands a match to the game when it starts it."},
+    {"file": "network/LEGACY_GPGNET.md", "title": "Starting the game from FAF's Java client (legacy GPGNet launch)", "kind": "design", "about": "Starting the game from FAF's unchanged Java client over GPGNet, as the original game is started."},
+    {"file": "network/LAUNCHER_LINK_MESSAGES.md", "title": "GPGNet messages", "kind": "reference", "about": "Every message between the game and the FAF client, ICE adapter and lobby server, as a JSON Schema per message."},
+    {"file": "network/FAF_CLIENT_INTEGRATION.md", "title": "Running the engine from FAF's client: a staged plan", "kind": "plan", "about": "The stages from today's FAF client to games where the engine runs its own network."},
+    {"file": "network/DESYNC_DIAGNOSTICS.md", "title": "Desync diagnostics", "kind": "guide", "about": "Finding why players' simulations stopped agreeing: the recorder, the reports and the tools that compare them."},
+    {"file": "network/CARRIED_PLAYERS_TAKEOVER.md", "title": "Carried players: a carried player becomes a simulating one", "kind": "design", "about": "Games where only some players' PCs simulate: how a carried player takes over when a simulating one leaves."},
+    {"file": "network/CARRIED_PLAYERS_LOBBY.md", "title": "Carried players in a P2P lobby", "kind": "design", "about": "Games where only some players' PCs simulate: how a lobby chooses who simulates and how each PC starts its part of the game."}
+   ]
+  },
+  {
+   "title": "Game servers",
+   "folder": "servers",
+   "about": "Games where one server runs the simulation, and the services around it.",
+   "pages": [
+    {"file": "servers/CLIENT_SERVER.md", "title": "Client-server games", "kind": "design", "about": "Server games: where the simulation runs, what a player's game receives, and how it stays smooth."},
+    {"file": "servers/SERVER_DASHBOARD.md", "title": "Running dedicated servers with the dashboard", "kind": "guide", "about": "Running dedicated servers on a host and driving them from the web dashboard."},
+    {"file": "servers/CONTROL_SERVICE.md", "title": "Control service", "kind": "design", "about": "The web side of the servers: sign-in with a FAF account, roles, tournaments, hosts, lobbies."},
+    {"file": "servers/MASTER_LINK.md", "title": "Working under a master server", "kind": "design", "about": "How an operator's control service works under a master server."},
+    {"file": "servers/PROVISIONING.md", "title": "Provisioning game hosts", "kind": "guide", "about": "Letting a control service make and remove its game hosts' machines at cloud providers."},
+    {"file": "servers/FOCUS_GATE.md", "title": "Focus gate", "kind": "guide", "about": "The replay check that a server's simulation gives the same game whichever army it watches."}
+   ]
+  },
+  {
+   "title": "Development",
+   "folder": "development",
+   "about": "Getting a build, how the engine is put together, the commands, and the replay checks a change has to pass.",
+   "pages": [
+    {"file": "development/DEVELOPING.md", "title": "From nothing to your first pull request, fast", "kind": "guide", "about": "From an empty machine to a first pull request, with the smallest command that proves each step."},
+    {"file": "development/BUILDING.md", "title": "How to build right", "kind": "guide", "about": "Which build command to use, which settings may change and which may not."},
+    {"file": "development/ARCHITECTURE.md", "title": "Architecture", "kind": "design", "about": "How the engine is put together, in diagrams, with links into the detail pages."},
+    {"file": "development/COMMANDS.md", "title": "The launch commands: decisions and reasons", "kind": "design", "about": "The launch commands: what was decided about each, why, and what a change needs."},
+    {"file": "development/TOOLCHAINS.md", "title": "Toolchains", "kind": "reference", "about": "Where every tool's version is set, for each system."},
+    {"file": "development/PR_REPLAY_CHECK.md", "title": "PR replay check", "kind": "guide", "about": "The replays to play before a pull request that can change the simulation, and how to read the result."},
+    {"file": "development/RETAIL_REPLAY_PARITY.md", "title": "Retail replay parity", "kind": "report", "about": "How replays are checked bit for bit against the original game, and the latest results."},
+    {"file": "development/X87_MATH.md", "title": "x87 math", "kind": "design", "about": "How the simulation gets an Intel x87 unit's exact results on every processor, and how that is proved."}
+   ]
+  },
+  {
+   "title": "Project rules",
+   "folder": "rules",
+   "about": "The rules the build, the commands and the checks follow, one page for each.",
+   "pages": [
+    {"file": "rules/", "title": "rules/", "kind": "reference", "about": "The project's build and tooling rules, one short page each."}
+   ]
+  },
+  {
+   "title": "Measurements and studies",
+   "folder": "measurements",
+   "about": "Numbers taken at a date, and experiments with their results. A report says what was true when it was measured.",
+   "pages": [
+    {"file": "measurements/PERFORMANCE.md", "title": "Performance", "kind": "report", "about": "How fast the engine simulates and draws against the original game, and what each speed-up gave."},
+    {"file": "measurements/PERFORMANCE_AUDIT.md", "title": "Performance audit of the render stack", "kind": "report", "about": "What each render feature cost on three renderers, November 2026."},
+    {"file": "measurements/RESEARCH_PERF_BOTTLENECKS.md", "title": "Simulation bottlenecks", "kind": "report", "about": "Where a simulation tick's time goes, and what the speed-up experiments found."},
+    {"file": "measurements/NETWORK_MEASUREMENTS.md", "title": "Network: four ways to connect, a model of each, and bench measurements", "kind": "report", "about": "The four ways to connect players compared on simulated networks, with a model that predicts each figure."},
+    {"file": "measurements/NETWORK_COMPARISON.md", "title": "Four ways to connect: the same games, the same networks", "kind": "report", "about": "Whole 4-player games played four ways on the same simulated networks."},
+    {"file": "measurements/SERVER_NETWORK_MEASUREMENTS.md", "title": "Client-server: network measurements", "kind": "report", "about": "The server design measured on its own: one real internet path and simulated links."},
+    {"file": "measurements/CARRIED_PLAYERS_MEASUREMENTS.md", "title": "Carried players: lab measurements", "kind": "report", "about": "What a game gains when its slow PC doesn't simulate, measured in the lab."},
+    {"file": "measurements/VIRTUAL_GEOMETRY.md", "title": "Virtualized geometry: what was measured, what was kept", "kind": "report", "about": "Whether a Nanite-like system would help Forged Alliance: what was measured and what was kept."}
+   ]
+  }
+ ]
+}

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 /*
  * The few glibc 2.36 and 2.38 functions Microsoft's Linux build of DXC (libdxcompiler.so, libdxil.so;
  * built on Ubuntu 24.04) calls, so the Linux download runs on glibc 2.34 (issue #394; from Julian

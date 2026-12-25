@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation: when DeviceVulkan::TestCooperativeLevel lets go of a head's window surface
 // and takes the next, and what it answers (src/scfa/gal/backends/vulkan/VulkanSurfaceLifecycle.h): the routes an
 // Android activity's surface takes, played without a device or a window.

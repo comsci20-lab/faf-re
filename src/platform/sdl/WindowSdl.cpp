@@ -1,11 +1,13 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (issues #256, #407): platform::window (src/platform/Window.h)
 // on SDL3, for every platform. Windows are SDL windows; their events become platform::window
 // events. What one system alone needs is behind platform/sdl/WindowSdlPlatform.h.
 
 #include "platform/Window.h"
 
+#include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <condition_variable>
 #include <cstdint>
@@ -38,6 +40,8 @@ namespace
   std::deque<platform::window::Event> gQueued;
   platform::window::EventFilter gEventFilter = nullptr;
   platform::window::sdl::ToolEventHook gToolEventHook = nullptr;
+  // Added in our engine implementation: platform::window::EventsTakenCount.
+  std::atomic<std::uint64_t> gEventsTaken{0U};
   platform::window::CursorRequestHandler gCursorRequestHandler = nullptr;
 
   struct RelativeMouse
@@ -229,10 +233,28 @@ namespace
     }
   }
 
-  [[nodiscard]] std::uint32_t ModifiersOf(
-    const SDL_Keymod mod
+  // The modifier keys that were down as one of our windows got the keyboard, and still are. SDL lets go of all keys
+  // when a window loses it, and on Windows hears of a held modifier again only as it comes up. Without these, Ctrl held
+  // while a developer window opens and closes would count for the first key alone.
+  SDL_Keymod gCarriedModifiers = SDL_KMOD_NONE;
+
+  void FollowCarriedModifiers(
+    const bool gotKeyboard
   )
   {
+    if (gotKeyboard) {
+      gCarriedModifiers = platform::window::sdl::HeldModifiers();
+    } else if (gCarriedModifiers != SDL_KMOD_NONE) {
+      gCarriedModifiers &= platform::window::sdl::HeldModifiers();
+    }
+  }
+
+  // The modifiers the engine is told with an event that has `mod` of SDL.
+  [[nodiscard]] std::uint32_t ModifiersOf(
+    SDL_Keymod mod
+  )
+  {
+    mod |= gCarriedModifiers;
     std::uint32_t modifiers = 0;
     if ((mod & SDL_KMOD_SHIFT) != 0) {
       modifiers |= platform::window::kModifierShift;
@@ -564,7 +586,14 @@ namespace
       return true;
     }
     SDL_Event source{};
-    while (SDL_PollEvent(&source)) {
+    // each poll may take messages from the window system, after which the keyboard state can differ
+    const auto poll = [&source] {
+      const bool got = SDL_PollEvent(&source);
+      gEventsTaken.fetch_add(1U, std::memory_order_relaxed);
+      FollowCarriedModifiers(got && source.type == SDL_EVENT_WINDOW_FOCUS_GAINED);
+      return got;
+    };
+    while (poll()) {
       if (gToolEventHook != nullptr && gToolEventHook(&source)) {
         continue;
       }
@@ -596,6 +625,15 @@ namespace platform::window::sdl
   )
   {
     gToolEventHook = hook;
+  }
+
+  int EngineKeyOf(
+    const SDL_KeyboardEvent& key,
+    std::uint32_t& modifiers
+  )
+  {
+    modifiers = ModifiersOf(key.mod);
+    return VirtualKeyOf(key.key);
   }
 
   void QueueEvent(
@@ -1249,7 +1287,18 @@ namespace platform::window
       return true;
     }
     SDL_PumpEvents();
+    gEventsTaken.fetch_add(1U, std::memory_order_relaxed);
     return SDL_HasEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST) || !gQueued.empty();
+  }
+
+  std::uint64_t EventsTakenCount() noexcept
+  {
+    return gEventsTaken.load(std::memory_order_relaxed);
+  }
+
+  void NoteEventsTaken() noexcept
+  {
+    gEventsTaken.fetch_add(1U, std::memory_order_relaxed);
   }
 
   bool PollEvent(
@@ -1514,6 +1563,7 @@ namespace platform::window
           }
         }
         SDL_PumpEvents();
+        gEventsTaken.fetch_add(1U, std::memory_order_relaxed);
         SDL_Delay(10);
       }
     } else {
@@ -1583,7 +1633,10 @@ namespace platform::window
     data.numbuttons = buttonCount;
     data.buttons = buttons;
     int chosen = 0;
-    return SDL_ShowMessageBox(&data, &chosen) && chosen == 1;
+    const bool shown = SDL_ShowMessageBox(&data, &chosen);
+    // the box took messages in its own loop
+    NoteEventsTaken();
+    return shown && chosen == 1;
   }
 
   void sdl::AnswerNextFolderPick(
@@ -1634,6 +1687,30 @@ namespace platform::window
     }
     *width = bounds.w;
     *height = bounds.h;
+    return true;
+  }
+
+  bool GetDesktopSize(
+    int* const width,
+    int* const height
+  )
+  {
+    const std::vector<DisplayInfo> displays = ListDisplays();
+    if (displays.empty()) {
+      return false;
+    }
+    int left = displays.front().x;
+    int top = displays.front().y;
+    int right = left;
+    int bottom = top;
+    for (const DisplayInfo& display : displays) {
+      left = std::min(left, display.x);
+      top = std::min(top, display.y);
+      right = std::max(right, display.x + std::max(display.width, display.pixelWidth));
+      bottom = std::max(bottom, display.y + std::max(display.height, display.pixelHeight));
+    }
+    *width = right - left;
+    *height = bottom - top;
     return true;
   }
 

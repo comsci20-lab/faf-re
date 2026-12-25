@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Options > Interface > Language without the game (data/scfa/modules/lua/ui/language.lua, issue #729): a language
 // chosen in the menus or over the launcher's battle applies at once; in a match it waits for the restart it asks for,
 // and the menus after the match take it up.

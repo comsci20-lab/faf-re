@@ -23,3 +23,26 @@ table.insert(globalOpts, {
         },
     },
 })
+
+-- Carried players (docs/network/CARRIED_PLAYERS_LOBBY.md, issue #722): the lobby host's choice of a game in which only
+-- the fastest PCs simulate. The host's game tells the engine (lobby.lua, CLobby.SetCarriedPlayers), which chooses who
+-- simulates from what every player's game announced; the option itself changes nothing in the sim. A game server
+-- simulates for everyone, so its own list of settings (server --describe-settings) doesn't have the option.
+if not rawget(_G, 'ServerProgramSettings') then table.insert(globalOpts, {
+    default = 1,
+    label = "Carried Players",
+    help = "When a PC would slow the game down, only the fastest PCs simulate it and the others are carried: a carried PC gets what its player sees from a simulating PC and sends its orders through it. Every player needs this engine. It changes nothing in a game on a server or restored from a save.",
+    key = 'ScfaCarriedPlayers',
+    values = {
+        {
+            text = "Off",
+            help = "Every PC simulates the game, as in the original game.",
+            key = 'Off',
+        },
+        {
+            text = "On",
+            help = "The fastest PCs simulate and carry the slower ones. The chat and the sim speed column say who.",
+            key = 'On',
+        },
+    },
+}) end

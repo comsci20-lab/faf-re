@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The Windows cursor of the Direct3D 12 and Vulkan backends (backends/common/WindowsCursor.h): with
 // ren_CursorIconCache on, a cursor texture is locked (on D3D12 a read-back that waits for the GPU) once per texture
 // and hotspot, not at every cursor change; off, at every change as before. ShowWindowsCursor ends in a bounded

@@ -1,9 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation (issue #480): what the touch scheme Griff shows that the touch layer and the
-// game know of (docs/TOUCH_CONTROLS.md "Griff", src/moho/ui/GriffShown.cpp): the numbers of each piece, which
+// game know of (docs/playing/TOUCH_CONTROLS.md "Griff", src/moho/ui/GriffShown.cpp): the numbers of each piece, which
 // FAF's UI draws in FAF's look each frame (data/scfa/modules/lua/ui/griff/griffmap.lua, Griff_Shown).
 
 #include <vector>

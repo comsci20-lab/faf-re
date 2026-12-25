@@ -98,9 +98,6 @@ local kinds = {
         if spec.height then
             LayoutHelpers.SetHeight(list, spec.height)
         end
-        if spec.items then
-            list:SetItems(spec.items)
-        end
         return list
     end,
     -- a hairline across its place (give it left and right): spec.color, the theme's line colour otherwise
@@ -578,6 +575,12 @@ function Build(parent, children, dialog)
         end
         if kind == 'field' and spec.focus then
             control.edit:AcquireFocus()
+        end
+    end
+    -- A list fills the height it has: its items once every node it may lean on is placed.
+    for _, entry in made do
+        if entry.kind == 'list' and entry.spec.items then
+            entry.control:SetItems(entry.spec.items)
         end
     end
     return nodes

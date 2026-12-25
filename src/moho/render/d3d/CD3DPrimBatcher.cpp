@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "CD3DPrimBatcher.h"
 
 #include "moho/render/d3d/PrimClip.h"
@@ -190,6 +190,8 @@ namespace
 
 namespace moho
 {
+  std::uint32_t gPrimBatcherFlushes = 0u;
+
   /**
    * Initializes one prim-batcher runtime lane, allocates three dynamic vertex sheets and one dynamic index sheet from
    * device resources, and seeds identity view/projection/composite matrices.
@@ -459,17 +461,14 @@ namespace moho
   {
     auto* const runtime = this;
 
-    const std::shared_ptr<CD3DDynamicTextureSheet> derivedSheet =
-      std::static_pointer_cast<CD3DDynamicTextureSheet>(sheet);
-
-    if (!runtime->mVertices.empty() && runtime->mDynamicTexSheet.get() != derivedSheet.get()) {
+    if (!runtime->mVertices.empty() && runtime->mDynamicTexSheet.get() != sheet.get()) {
       ProfileFlushReason(FlushReason::Texture);
       SCFA_PROFILE_COUNT("prim.flush.texture.sheet", 1);
       Flush();
     }
 
     runtime->mTexture.reset();
-    runtime->mDynamicTexSheet = derivedSheet;
+    runtime->mDynamicTexSheet = std::move(sheet);
 
     runtime->mP2x = 0.0f;
     runtime->mP2y = 0.0f;
@@ -870,6 +869,7 @@ namespace moho
     // SCFA_GPU_PROFILE: this flush's time and what it uploads; flushes by reason are counted where they are requested.
     // The prim batcher draws the world's overlays as well as the interface, so these aren't UI-only. Vertices, not
     // quads: a line batch has 2 indices per primitive, a quad batch 6.
+    ++gPrimBatcherFlushes;
     scfa::gal::CpuProfileScope profileFlush("PrimFlush");
     const scfa::gal::RenderProfileScope profileFlushGpu("PrimDraws");
     SCFA_PROFILE_COUNT("prim.vertices", runtime->mVertices.size());

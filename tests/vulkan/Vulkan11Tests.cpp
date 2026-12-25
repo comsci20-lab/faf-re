@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // What Vulkan11.cpp makes of the backend's Vulkan 1.3 calls on an older device: the actual compilation unit over a
 // table whose Vulkan 1.1 functions only note how they are called. No driver and no GPU.
 #include <gtest/gtest.h>
@@ -29,6 +29,10 @@ namespace
     std::uintptr_t made = 0U;       // the last handle given out
     std::uintptr_t nextView = 100U; // the handle of the next view
     std::vector<VkFormat> passFormats;
+    std::vector<VkAttachmentLoadOp> passLoads; // of each attachment in passFormats, and its stencil's
+    std::vector<VkAttachmentLoadOp> passStencilLoads;
+    std::vector<VkAttachmentStoreOp> passStores;
+    std::vector<VkClearValue> clears; // what the last pass begun came with
     std::vector<VkRenderPass> passesGone;
     std::vector<std::vector<VkImageView>> framebufferViews;
     std::vector<VkFramebuffer> framebuffersGone;
@@ -87,8 +91,10 @@ namespace
         ) -> VkResult {
         for (std::uint32_t index = 0U; index < info->attachmentCount; ++index) {
           const VkAttachmentDescription& attachment = info->pAttachments[index];
-          EXPECT_EQ(attachment.loadOp, VK_ATTACHMENT_LOAD_OP_LOAD);
-          EXPECT_EQ(attachment.storeOp, VK_ATTACHMENT_STORE_OP_STORE);
+          gCalls.passLoads.push_back(attachment.loadOp);
+          gCalls.passStencilLoads.push_back(attachment.stencilLoadOp);
+          gCalls.passStores.push_back(attachment.storeOp);
+          EXPECT_EQ(attachment.stencilStoreOp, attachment.storeOp);
           EXPECT_EQ(attachment.initialLayout, attachment.finalLayout);
           gCalls.passFormats.push_back(attachment.format);
         }
@@ -113,6 +119,7 @@ namespace
       };
       gTable.vkCmdBeginRenderPass = [](VkCommandBuffer, const VkRenderPassBeginInfo* const info, VkSubpassContents) {
         gCalls.begun = *info;
+        gCalls.clears.assign(info->pClearValues, info->pClearValues + info->clearValueCount);
       };
       gTable.vkCmdPipelineBarrier = [](
                                       VkCommandBuffer,
@@ -172,21 +179,31 @@ namespace
       return view;
     }
 
-    /** Begins a 64 by 32 pass that draws in the two. */
+    /** Begins a 64 by 32 pass that draws in the two, their contents loaded or cleared; the stencil's is loaded. */
     static void Draw(
       const VkImageView color,
-      const VkImageView depth
+      const VkImageView depth,
+      const VkAttachmentLoadOp load = VK_ATTACHMENT_LOAD_OP_LOAD,
+      const VkAttachmentStoreOp depthStore = VK_ATTACHMENT_STORE_OP_STORE
     )
     {
-      VkRenderingAttachmentInfo attachments[2]{};
+      VkRenderingAttachmentInfo attachments[3]{};
       attachments[0].imageView = color;
+      attachments[0].loadOp = load;
+      attachments[0].clearValue.color.float32[1] = 0.5f;
       attachments[1].imageView = depth;
+      attachments[1].loadOp = load;
+      attachments[1].storeOp = depthStore;
+      attachments[1].clearValue.depthStencil = {1.0f, 7U};
+      attachments[2] = attachments[1];
+      attachments[2].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
       VkRenderingInfo info{};
       info.renderArea.extent = {64U, 32U};
       info.layerCount = 1U;
       info.colorAttachmentCount = (color != VK_NULL_HANDLE) ? 1U : 0U;
       info.pColorAttachments = &attachments[0];
       info.pDepthAttachment = (depth != VK_NULL_HANDLE) ? &attachments[1] : nullptr;
+      info.pStencilAttachment = (depth != VK_NULL_HANDLE) ? &attachments[2] : nullptr;
       gTable.vkCmdBeginRendering(nullptr, &info);
     }
   };
@@ -241,6 +258,39 @@ TEST_F(
   Draw(VK_NULL_HANDLE, depth);
   EXPECT_NE(gCalls.pipelinePass, gCalls.begun.renderPass);
   EXPECT_EQ(gCalls.framebufferViews.back(), std::vector{depth});
+}
+
+TEST_F(
+  Vulkan11Test,
+  APassThatBeginsWithAClearLoadsNothing
+)
+{
+  const VkImageView color = View(100U, VK_FORMAT_B8G8R8A8_UNORM);
+  const VkImageView depth = View(101U, VK_FORMAT_D24_UNORM_S8_UINT);
+  Draw(color, depth);
+  const VkRenderPass loads = gCalls.begun.renderPass;
+  Draw(color, depth, VK_ATTACHMENT_LOAD_OP_CLEAR);
+  EXPECT_NE(gCalls.begun.renderPass, loads);
+  constexpr VkAttachmentLoadOp kLoad = VK_ATTACHMENT_LOAD_OP_LOAD;
+  constexpr VkAttachmentLoadOp kClear = VK_ATTACHMENT_LOAD_OP_CLEAR;
+  EXPECT_EQ(gCalls.passLoads, (std::vector{kLoad, kLoad, kClear, kClear}));
+  // The stencil's is its own: a clear of the depth alone leaves it.
+  EXPECT_EQ(gCalls.passStencilLoads, (std::vector{kLoad, kLoad, kLoad, kLoad}));
+  ASSERT_EQ(gCalls.clears.size(), 2U);
+  EXPECT_EQ(gCalls.clears[0].color.float32[1], 0.5f);
+  EXPECT_EQ(gCalls.clears[1].depthStencil.depth, 1.0f);
+  // The framebuffer goes with every pass of its formats, and so does a pipeline.
+  EXPECT_EQ(gCalls.framebufferViews.size(), 1U);
+
+  // The interface's passes keep the colour alone.
+  Draw(color, depth, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_DONT_CARE);
+  constexpr VkAttachmentStoreOp kStore = VK_ATTACHMENT_STORE_OP_STORE;
+  EXPECT_EQ(gCalls.passStores, (std::vector{kStore, kStore, kStore, kStore, kStore, VK_ATTACHMENT_STORE_OP_DONT_CARE}));
+
+  // A shadow map's pass has its depth's clear alone.
+  Draw(VK_NULL_HANDLE, depth, VK_ATTACHMENT_LOAD_OP_CLEAR);
+  ASSERT_EQ(gCalls.clears.size(), 1U);
+  EXPECT_EQ(gCalls.clears[0].depthStencil.stencil, 7U);
 }
 
 TEST_F(

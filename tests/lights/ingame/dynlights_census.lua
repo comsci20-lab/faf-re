@@ -1,4 +1,4 @@
--- Staged battle for the light census (docs/DYNAMIC_LIGHTS.md, "Census"). Not part of the engine: copy this file as
+-- Staged battle for the light census (docs/graphics/DYNAMIC_LIGHTS.md, "Census"). Not part of the engine: copy this file as
 -- <exe folder>/scfa/lua/test/dynlights_test.lua (the name the sim hook looks for) and dynlights_camera.lua next to it for the camera
 -- (the hook tests/lights/ingame/hooks/gamemain.lua runs it in the user interface), then start a skirmish with /con "ren_DynLights=4;ren_DynLightsCensus=900".
 --

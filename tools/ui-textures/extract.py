@@ -7,10 +7,7 @@ Used by build.py; on its own, `python extract.py <out> [screen]` writes them for
 """
 import json
 import os
-import shutil
-import subprocess
 import sys
-import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -56,36 +53,17 @@ def controls(entries, is_control):
     return out
 
 
-def run(faction, screen, job_controls):
-    """{texture spec: svg text or None} for one faction."""
-    work = tempfile.mkdtemp(prefix='ui-extract-')
-    try:
-        spec = os.path.join(work, 'job.js')
-        with open(spec, 'w', encoding='utf-8') as f:
-            f.write('window.JOB = ' + json.dumps({'screen': screen, 'controls': job_controls}) + ';')
-        url = 'file:///' + os.path.join(HERE, 'extract.html').replace('\\', '/') + '#%s/%s' % (
-            faction, 'file:///' + spec.replace('\\', '/'))
-        cmd = [render.chrome(), '--headless=new', '--disable-gpu', '--no-first-run', '--hide-scrollbars',
-               '--user-data-dir=' + os.path.join(work, 'profile'), '--allow-file-access-from-files',
-               '--window-size=1920,1080', '--virtual-time-budget=8000', '--dump-dom', url]
-        r = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', timeout=300)
-        dom = r.stdout
-        start = dom.find('<pre id="out">', dom.find('<body'))
-        end = dom.find('</pre>', start)
-        if start < 0 or end < 0:
-            raise RuntimeError('the design page gave no controls:\n' + r.stderr[-2000:])
-        import html
-        return json.loads(html.unescape(dom[start + len('<pre id="out">'):end]))
-    finally:
-        shutil.rmtree(work, ignore_errors=True)
-
-
-def write(out, screen, entries, is_control):
+def ask(painter, screen, entries, is_control):
+    """Asks for the drawings of the screen's controls: {faction: the future of {texture spec: svg text or None}}."""
     job = controls(entries, is_control)
+    return {faction: painter.controls(faction, screen, job) for faction in FACTIONS}
+
+
+def write(out, screen, drawings):
+    """Writes the drawings that ask() asked for."""
     written = missing = 0
-    for faction in FACTIONS:
-        docs = run(faction, screen, job)
-        for key, svg in docs.items():
+    for faction, docs in drawings.items():
+        for key, svg in json.loads(docs.result()).items():
             if not svg:
                 missing += 1
                 continue
@@ -103,4 +81,5 @@ if __name__ == '__main__':
     out = os.path.abspath(sys.argv[1])
     screen = sys.argv[2] if len(sys.argv) > 2 else 'hud'
     m = json.load(open(os.path.join(HERE, 'maps', screen + '.json'), encoding='utf-8'))
-    write(out, screen, m['entries'], build.is_control)
+    with render.Painter(build.SCALE) as painter:
+        write(out, screen, ask(painter, screen, m['entries'], build.is_control))

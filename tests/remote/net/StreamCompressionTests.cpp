@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation: tests for the compression of what a game server sends each player
 // (src/remote/net/ StreamCompression.h, plan WP10.13): one stream per channel, flushed after each message, decoded in
 // order; the offer; what a broken or hostile piece does. The links themselves, over real sockets: GameLinkTests.cpp.

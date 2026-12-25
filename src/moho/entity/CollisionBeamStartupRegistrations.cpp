@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/entity/CollisionBeamStartupRegistrations.h"
 #include "legacy/math/X87Math.h"
 
@@ -33,10 +33,10 @@ namespace moho
 {
   bool dbg_CollisionBeam = false;
 
-  float gCollisionBeamConeCosine = 0.0f;
-  float gCollisionBeamConeAxisScaleX = 0.0f;
-  float gCollisionBeamConeSine = 0.0f;
-  float gCollisionBeamConeAxisScaleY = 0.0f;
+  [[maybe_unused]] float gCollisionBeamConeCosine = 0.0f;
+  [[maybe_unused]] float gCollisionBeamConeAxisScaleX = 0.0f;
+  [[maybe_unused]] float gCollisionBeamConeSine = 0.0f;
+  [[maybe_unused]] float gCollisionBeamConeAxisScaleY = 0.0f;
 
   // `ManyToOneBroadcaster_ECollisionBeamEvent::sType` and its listener twin are
   // `inline static` on the templates in moho/misc/ManyToOneBroadcaster.h now;

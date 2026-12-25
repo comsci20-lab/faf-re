@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Part of LuaObject.cpp, included there: the C API (lapi).
 
 /**
@@ -54,6 +54,7 @@ TObject* negindex(
   if (idx < kRegistryIntegerIndexBase) {
     auto* const registry = static_cast<Table*>(L->l_G->_registry.value.p);
     LuaTableWritten(registry); // Added in our engine implementation (lua_GcCleanLists): the slot may be written through
+    LuaGcBarrierTable(L, registry); // Added in our engine implementation: and so may the incremental collector's
     return const_cast<TObject*>(luaH_getnum(registry, kRegistryIntegerIndexBase - idx));
   }
 
@@ -188,8 +189,11 @@ void lua_replace(
 {
   const TObject* const source = state->top - 1;
   *luaA_index(state, idx) = *source;
-  if (source->tt >= LUA_TSTRING) {
-    scfa_lua51_gc_mark_object(state->l_G, static_cast<GCObject*>(source->value.p));
+  // Added in our engine implementation: an upvalue pseudo-index (below the globals, above negindex's
+  // registry-by-integer range) is an edge of the running C closure (Lua 5.1's lua_replace barrier).
+  constexpr int kRegistryIntegerIndexBase = -40000;
+  if (idx < LUA_GLOBALSINDEX && idx >= kRegistryIntegerIndexBase) {
+    LuaGcBarrierValue(state, static_cast<GCObject*>(state->base[-1].value.p), *source);
   }
   --state->top;
 }
@@ -283,7 +287,7 @@ void lua_pushnumber(
 )
 {
   TObject* const top = state->top;
-  top->value.n = static_cast<float>(n);
+  top->value.n = platform::NanToPc(static_cast<float>(n));
   top->tt = LUA_TNUMBER;
   api_incr_top(state);
 }
@@ -351,11 +355,6 @@ void lua_pushcclosure(
 
   for (int upvalueIndex = n - 1; upvalueIndex >= 0; --upvalueIndex) {
     closure->c.upvalue[upvalueIndex] = state->top[upvalueIndex];
-    scfa_lua51_gc_barrier_value(
-      state,
-      valtogco(closure),
-      &closure->c.upvalue[upvalueIndex]
-    ); // Lua 5.1.5 lapi.c: lua_pushcclosure()
   }
 
   TObject* const top = state->top;
@@ -415,6 +414,16 @@ void lua_setgcthreshold(
 )
 {
   global_State* const globalState = state->l_G;
+  // Added in our engine implementation (LuaGcIncremental.h): a threshold already passed runs a whole incremental cycle.
+  if (lua::igc::IsOn(globalState)) {
+    const lu_mem threshold = static_cast<std::uint32_t>(newThreshold) <= 0x3FFFFFu
+      ? static_cast<lu_mem>(static_cast<std::uint32_t>(newThreshold) << 10)
+      : lu_mem{0xFFFFFFFFu};
+    if (globalState->gcTraversalLockDepth == 0) {
+      lua::igc::SetThreshold(state, threshold);
+    }
+    return;
+  }
   if (static_cast<std::uint32_t>(newThreshold) <= 0x3FFFFFu) {
     globalState->GCthreshold = static_cast<std::uint32_t>(newThreshold) << 10;
   } else {
@@ -537,17 +546,16 @@ extern "C" const char* lua_setupvalue(
     return nullptr;
   }
 
+  // Added in our engine implementation: the object the value goes into, a C closure or a Lua closure's upvalue.
+  const TObject* const functionObject =
+    functionIndex <= 0 ? negindex(state, functionIndex) : &state->base[functionIndex - 1];
+  GCObject* const owner = functionObject->tt == LUA_CFUNCTION
+    ? static_cast<GCObject*>(functionObject->value.p)
+    : valtogco(static_cast<LClosure*>(functionObject->value.p)->upvals[upvalueIndex - 1]);
+
   --state->top;
   *valueSlot = *state->top;
-  if (
-    const TObject* const function = luaA_index(state, functionIndex); function != nullptr && function->tt >= LUA_TSTRING
-  ) {
-    scfa_lua51_gc_barrier_value(
-      state,
-      static_cast<GCObject*>(function->value.p),
-      state->top
-    ); // Lua 5.1.5 lapi.c: lua_setupvalue()
-  }
+  LuaGcBarrierValue(state, owner, *valueSlot); // Added in our engine implementation: Lua 5.1's lua_setupvalue barrier
 
   return upvalueName;
 }
@@ -707,7 +715,7 @@ lua_Number lua_tonumber(
     }
   }
 
-  return object->value.n;
+  return platform::NanFromPc(object->value.n);
 }
 
 /**
@@ -1067,11 +1075,8 @@ int lua_setfenv(
   }
 
   static_cast<GCObject*>(object->value.p)->cl.l.g = *state->top;
-  scfa_lua51_gc_barrier_value(
-    state,
-    static_cast<GCObject*>(object->value.p),
-    state->top
-  ); // Lua 5.1.5 lapi.c: lua_replace()/setfenv barrier
+  // Added in our engine implementation: Lua 5.1's lua_setfenv barrier.
+  LuaGcBarrierValue(state, static_cast<GCObject*>(object->value.p), *state->top);
   return 1;
 }
 
@@ -1327,10 +1332,10 @@ void luaS_resize(
   const int newsize
 )
 {
-  if (scfa_lua51_gc_sweep_string_active(state)) {
+  // Added in our engine implementation: Lua 5.1's luaS_resize waits while the incremental sweep walks the buckets.
+  if (lua::igc::StringSweepInProgress(state->l_G)) {
     return;
   }
-
   GCObject** const newHash = luaM_newvector<GCObject*>(state, static_cast<lu_mem>(newsize));
   global_State* const globalState = state->l_G;
   if (newsize > 0) {
@@ -1370,13 +1375,7 @@ void luaS_resize(
   TString* const stringObject = &object->ts;
   stringObject->len = length;
   stringObject->hash = hashValue;
-  stringObject->marked = 0u;
-  if (moho::lua_IncrementalGC && moho::lua_incremental::IsUiState(state->l_G)) {
-    const auto* const incremental = moho::lua_incremental::Find(state->l_G);
-    stringObject->marked = (incremental != nullptr && incremental->initialized)
-      ? moho::lua_incremental::White(*incremental)
-      : moho::lua_incremental::kWhite0Bit;
-  }
+  stringObject->marked = lua::igc::NewObjectMark(state->l_G); // Added in our engine implementation: 0, or the white
   stringObject->tt = LUA_TSTRING;
   stringObject->reserved = 0;
 

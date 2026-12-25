@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/sim/CDamage.h"
+#include "platform/NanSign.h"
 
 #include <cmath>
 #include <cstdlib>
@@ -120,7 +121,7 @@ namespace moho
     mMaxRadius = 0.0f;
     mInstigator.ResetFromObject(nullptr);
     mTarget.ResetFromObject(nullptr);
-    mAmount = std::numeric_limits<float>::quiet_NaN();
+    mAmount = platform::kPositiveNaN;
     mDamageFriendly = 1;
     mDamageNeutral = 1;
     mDamageSelf = 0;
@@ -237,7 +238,7 @@ namespace moho
         debugCanvas->DebugDrawLine(debugLine);
 
         const float scaledAmount = damage.mAmount * 0.0099999998f;
-        if (std::fabs(0.000001f) <= std::fabs(scaledAmount)) {
+        if (platform::Abs(0.000001f) <= platform::Abs(scaledAmount)) {
           const moho::math::Vector3f upAxis{0.0f, 1.0f, 0.0f};
           debugCanvas->AddWireSphere(targetPosition, upAxis, scaledAmount, static_cast<std::uint32_t>(-65536));
         }

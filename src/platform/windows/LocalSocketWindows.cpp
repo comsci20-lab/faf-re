@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (issue #561): platform::local on named pipes (src/platform/LocalSocket.h). Reads
 // wait by looking at the pipe (PeekNamedPipe) every few milliseconds rather than with overlapped I/O: the traffic is a
 // few small messages a minute, and a handle without overlapped I/O keeps writes plain.

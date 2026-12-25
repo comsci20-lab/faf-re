@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstddef>
@@ -28,6 +28,9 @@
 #include "moho/sim/CWldSession.h"
 #include "moho/resource/blueprints/RUnitBlueprintCapabilityEnums.h"
 #include "moho/script/CScriptObject.h"
+#include "moho/ui/UiFrameList.h"
+#include "moho/ui/UiKeptBlocks.h"
+#include "moho/ui/UiQuietFrames.h"
 #include "moho/ui/UiStateTypes.h"
 #include "moho/math/Quaternion.h"
 
@@ -233,6 +236,11 @@ namespace moho
    * `/lua/ui/controls/worldview.lua`'s WorldViewParams by CUIWorldView's ctor.
    */
   extern float ui_SelectTolerance;
+  /**
+   * Camera zoom threshold below which props (trees, rocks, wrecks) can be
+   * picked for reclaim. Default is 150.0.
+   */
+  extern float ui_ReclaimPropZoom;
   /**
    * World-view extractor snap tolerance (world units); seeded to 20.0,
    * overridden from WorldViewParams by CUIWorldView's ctor.
@@ -628,6 +636,10 @@ namespace moho
     std::shared_ptr<UICommandGraph> mGraph;
   };
 
+  /// Added in our engine implementation (`ui_QueueOverDying`): the command whose marker the player is dragging now, -1
+  /// for none.
+  [[nodiscard]] CmdId UI_DraggedCommandId();
+
   class CMauiFrame;
 
   /**
@@ -735,6 +747,12 @@ namespace moho
    * the `Ctrl-` / `Alt-` / `Shift-` prefixes in that order, then the key name.
    */
   [[nodiscard]] fa::scoped_string IN_DescribeKeyBinding(std::uint32_t keyMask);
+
+  /**
+   * Whether the player has a key, by its Windows virtual-key code and the modifiers held
+   * (platform::window::kModifierShift and the rest), for a console command.
+   */
+  [[nodiscard]] bool IN_KeyRunsCommand(int virtualKey, std::uint32_t modifiers, const char* command);
 
   /**
    * The `IN_DumpKeyBindings` console command ("Shows all the key bindings"): prints every entry of `gUiKeyActionMap` as
@@ -1264,6 +1282,49 @@ namespace moho
     std::uint16_t mLayoutRetryIn = 0;
     std::uint16_t mLayoutRetryWait = 1;
 
+    /// Added in our engine implementation (ui_KeptBlocks, UiKeptBlocks.h): what this control draws changes. Called by
+    /// everything that sets a member DoRender reads, and when its layout changes; its block is drawn anew.
+    void LookChanged() noexcept
+    {
+      if (mWatched) {
+        UI_WatchedChanged();
+      }
+      DrawingChanged();
+    }
+
+    /** Added in our engine implementation: it is drawn differently this frame though its layout is the same. */
+    void DrawingChanged() noexcept
+    {
+      mLookFrame = gUiKeptFrame;
+      if (mKeptBlock != 0u) {
+        UI_KeptBlockStale(mKeptBlock);
+        mKeptBlock = 0u;
+      }
+    }
+
+    /** Added in our engine implementation: a transition acts on it this frame, which ends the block it lies in. */
+    void EffectChanged() noexcept
+    {
+      DrawingChanged();
+      if (mSpanBlock != 0u) {
+        UI_KeptBlockStale(mSpanBlock);
+        mSpanBlock = 0u;
+      }
+    }
+    /// The frame it last changed, and the block it is kept in (0: none).
+    std::uint32_t mLookFrame = 0;
+    std::uint32_t mKeptBlock = 0;
+    /// Added in our engine implementation (ui_TransitionFast): the last UI_MarkTransitionSubtrees that found it under
+    /// a control with a transition.
+    std::uint32_t mEffectMark = 0;
+    /// Added in our engine implementation: the kept block a control that draws nothing lies in (0: none). A change of
+    /// its layout leaves that block alone; a transition starting on it ends it (EffectChanged).
+    std::uint32_t mSpanBlock = 0;
+    /// Added in our engine implementation (UiQuietFrames.h): ScfaUi_Edges reads it, so its changes are counted; and its
+    /// own OnFrame is called on such a change only.
+    bool mWatched = false;
+    bool mFrameOnChange = false;
+
   private:
     [[nodiscard]] float LayoutRead(LayoutField field); // Layout when the copy can't be used yet
     [[nodiscard]] CScriptLazyVar_float& LayoutVar(LayoutField field);
@@ -1589,6 +1650,8 @@ namespace moho
     TDatList<CMauiControl, void> mDeletedControlList{};
     CMauiEventMapper* mEventHandler = nullptr;
     std::int32_t mTargetHead = -1;
+    /// Added in our engine implementation (UiFrameList.h): the controls under this frame that asked for frames.
+    UiFrameList<CMauiControl> mFrameList;
   };
 
   struct UiShapeLayer;     // moho/ui/UiShape.h
@@ -1754,6 +1817,12 @@ namespace moho
     std::shared_ptr<MsdfRetained> mRetained;
     std::uint32_t mRetainedInputs[12] = {};
     std::uint32_t mShapeSerial = 0u;
+    /// Added in our engine implementation: the shapes or plots changed, so what was drawn of them can't be reused.
+    void ShapesChanged() noexcept
+    {
+      ++mShapeSerial;
+      LookChanged();
+    }
   };
 
   class CMauiGroup : public CMauiControl

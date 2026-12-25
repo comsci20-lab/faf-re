@@ -3,12 +3,22 @@
 # normalise that away and the patches would only apply inside this work tree.
 dependencies/patches/*.patch -text
 
-# The Linux build's stored profile, and the script that records it on Linux.
-cmake/pgo/*.profdata binary
-tools/pgo/*.sh text eol=lf
+# No shell takes Windows line ends, and a checkout made on Windows also works in WSL. It reads the first line of a
+# program too, to find the one that runs it.
+*.sh text eol=lf
+*.py text eol=lf
+android/gradlew text eol=lf
+cmake/launch/posix-path.cmake text eol=lf
+launch/macos/*.command text eol=lf
+/scfa text eol=lf
+tools/release/linux/scfa-launch text eol=lf
 
-# The macOS app's scripts (cmake/ScfaMacosApp.cmake), run by macOS's bash wherever the checkout was made.
-tools/release/macos/*.sh text eol=lf
+# Its content is in the names of entries of GitHub's cache. The job that deletes replaced ones runs on Linux, and makes
+# the same name as Windows only from the same bytes.
+cmake/ScfaDependencies.cmake text eol=lf
+
+# The Linux build's stored profile.
+cmake/pgo/*.profdata binary
 
 # Stored call hashes (tests/replay_sets): binary, and the list keeps its LF.
 tests/replay_sets/*.sets binary
@@ -17,5 +27,15 @@ tests/replay_sets/*.tsv text eol=lf
 # FAF Lua that scfa-re ships (tools/fa-lua/refresh.py): kept byte for byte as FAF has it (LF).
 data/fa-lua/** -text
 
-# A game host's first-boot script (docs/PROVISIONING.md), run by the machine's Linux shell.
+# A game host's first-boot script (docs/servers/PROVISIONING.md), run by the machine's Linux shell.
 tools/provision/*.tmpl text eol=lf
+
+# cmd finds the labels of a script reliably only with Windows line ends.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# The work of others, which the linters leave as it is (cmake/launch/lint.cmake).
+dependencies/** linguist-vendored
+android/gradlew linguist-vendored
+android/gradlew.bat linguist-vendored
+android/gradle/wrapper/** linguist-vendored

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <memory>
@@ -7,6 +7,7 @@
 namespace scfa::gal
 {
   class Device;
+  class GpuBuffer;
   class GpuProgram;
   class RenderTarget;
 } // namespace scfa::gal
@@ -18,6 +19,7 @@ namespace moho
   extern float ren_GradeVibrance;
   extern float ren_GradeContrast;
   extern float ren_GradeColour;
+  extern int ren_OutputDirect;
 
   /**
    * Added in our engine implementation (`ren_Sharpen`, `ren_Grade`): contrast-adaptive sharpening and a
@@ -39,9 +41,19 @@ namespace moho
      */
     void Render(scfa::gal::RenderTarget& copy, int width, int height);
 
+    /** ren_OutputDirect: whether `RenderDirect` draws this frame. */
+    [[nodiscard]] bool TakesDirect();
+
+    /**
+     * `Render` for a view (origin, size) whose picture is only in `copy` and not in the bound target: writes the glow
+     * amount too and reads nothing beside the view.
+     */
+    void RenderDirect(scfa::gal::RenderTarget& copy, const int view[4], int width, int height);
+
   private:
     scfa::gal::Device* mDevice = nullptr;
     bool mSupported = false;
     std::shared_ptr<scfa::gal::GpuProgram> mProgram;
+    std::shared_ptr<scfa::gal::GpuProgram> mDirectProgram;
   };
 } // namespace moho

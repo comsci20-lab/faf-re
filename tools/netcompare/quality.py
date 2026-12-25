@@ -3,13 +3,13 @@
 
     quality.py <run folder>...    one Markdown row per run
 
-Per player, per minute of wall-clock time from 20 s on (as report.py, docs/NETWORK_COMPARISON.md "Method"):
+Per player, per minute of wall-clock time from 20 s on (as report.py, docs/measurements/NETWORK_COMPARISON.md "Method"):
     stalls     how often the picture stood still 150 ms or more past a beat's 100 ms, and for how long in all
     delay      the median time from an order to the screen in that minute
 For the server, a second set of stalls counts only what is left after the client's two made-up beats (200 ms) cover
 the start of each gap, as report.py's "left" does: the most the made-up beats can hide.
 
-The score follows the ideas of research on perceived quality (docs/NETWORK_COMPARISON.md, "What a player would
+The score follows the ideas of research on perceived quality (docs/measurements/NETWORK_COMPARISON.md, "What a player would
 notice"), with weights that were NOT fitted to any player's rating; it ranks runs, it is not an opinion score:
     minute     Q_m = 1 + 4 * exp(-(A * n_m + B * t_m))   n_m stalls, t_m seconds stood still in the minute
                (each stall costs a fixed part, A, and a part for its length, B; quality falls exponentially with them)

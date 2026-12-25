@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Host test of the render side of rivers (src/moho/terrain/water/RiverFlow.h, docs/projects/RIVERS.md stages S3 and
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+// Host test of the render side of rivers (src/moho/terrain/water/RiverFlow.h, docs/modding/RIVERS.md stages S3 and
 // S4): the speed of a river from the height gradient and the depth, the white water, the flow of a block from the
 // levels around it, the packing of the flow texture's texels, the two phases of the scrolled normals (nothing pops),
 // the corners of a river block's mesh, and the source patch of water2.fx (it must refuse text it does not recognise and

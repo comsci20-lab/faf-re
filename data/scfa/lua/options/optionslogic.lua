@@ -9,6 +9,10 @@
 --
 -- The Lua blocks of options.lua (and FAF's own file) keep working next to the registry: a feature whose key is already an option of the tab
 -- (a block of options.lua, or FAF's file) is left out here, so every option shows once and a profile that stores the key keeps working.
+
+-- FAF's own list: the answer to a question while the list below is being made (the end of this file).
+local fafGetOptionsData = GetOptionsData
+
 -- Visual preset glue (issue #553). The engine decides the presets, their keys for each entry and every default
 -- (src/moho/render/VisualPreset.cpp); the screen only has to show them: picking a preset puts its keys on the entries
 -- (they wait for Apply like any change), and changing one of those entries by hand to a key the chosen preset doesn't
@@ -79,32 +83,35 @@ local function ScfaMsaaEntry(video)
     end
 end
 
--- Options > Video, easy to read: first the screen rows (graphics card, display, frame rate, render resolution) and the
--- Graphics preset, which sets everything below it; then every other row under a named group, in the order listed
--- here. A row in no group (a new render feature or an options.lua block marked `advanced`) goes under More. FAF's
--- Fidelity presets row is left out: the Graphics preset sets its rows too (options.lua), so one choice sets them all.
+-- Options > Video, easy to read: first the screen rows (graphics card, display, frame rate, render resolution and
+-- the frame rate it holds) and the Graphics preset, which sets everything below it; then every other row under a
+-- named group, in the order listed here. A row in no group (a new render feature or an options.lua block marked
+-- `advanced`) goes under More. FAF's Fidelity presets row is left out: the Graphics preset sets its rows too
+-- (options.lua), so one choice sets them all.
 local scfaVisualPresetKey = 'scfa_visual_preset'
 local scfaFafPresetKey = 'fidelity_presets'
 local scfaFafPresetDropped = false
 -- render features that stay with the screen rows, each moved after the row named, in this order
-local scfaBasicOrder = { { 'fps_limit', 'vsync' }, { 'render_scale', 'fps_limit' } }
+local scfaBasicOrder = { { 'fps_limit', 'vsync' }, { 'render_scale', 'fps_limit' },
+    { 'render_scale_fps', 'render_scale' } }
 local scfaBasicFeatures = {}
 for _, pair in scfaBasicOrder do
     scfaBasicFeatures[pair[1]] = pair[2]
 end
 local scfaVideoGroups = {
-    { name = 'detail', keys = { 'fidelity', 'texture_level', 'texture_anisotropy', 'level_of_detail',
+    { name = 'detail', keys = { 'fidelity', 'texture_level', 'texture_anisotropy', 'ground_relief', 'level_of_detail',
         'splat_budget_tier' } },
-    { name = 'lighting', keys = { 'modern_lighting', 'hdr', 'hdr_auto_exposure', 'ambient_occlusion',
-        'ray_traced_ao_optin', 'ray_bounce_optin', 'atmosphere' } },
+    { name = 'lighting', keys = { 'modern_lighting', 'hdr', 'hdr_auto_exposure', 'hdr_exposure_level', 'hdr_contrast',
+        'ambient_occlusion', 'ray_traced_ao_optin', 'ray_bounce_optin', 'atmosphere' } },
     { name = 'glow', keys = { 'hdr_bloom', 'bloom_render', 'bloom_intensity', 'bloom_wide_level', 'grade_on' } },
     { name = 'effects', keys = { 'dynamic_lights_optin', 'dynlights_quality', 'particle_quality', 'soft_particles',
-        'splat_stack' } },
+        'splat_stack', 'wreck_glow', 'hit_marks', 'shield_ripples', 'hidden_units' } },
     { name = 'shadows', keys = { 'shadow_quality', 'shadow_resolution', 'shadow_render_distance', 'shadow_filtering',
         'shadow_cascades', 'hill_shadows', 'cloud_shadows' } },
     { name = 'water', keys = { 'water_quality', 'water_reflections', 'ray_water_optin', 'water_detail',
         'water_caustics', 'water_sim', 'water_sim_foam', 'water_sim_wakes' } },
-    { name = 'world', keys = { 'render_skydome', 'sky_sim', 'world_border', 'grass_tufts', 'weather' } },
+    { name = 'world', keys = { 'render_skydome', 'sky_sim', 'world_border', 'grass_tufts', 'weather',
+        'day_night' } },
     { name = 'image', keys = { 'antialiasing', 'fxaa_on', 'taa', 'sharpen_level', 'render_scale_fast' } },
 }
 local scfaGroupTitles = {
@@ -267,8 +274,9 @@ do
     function GetOptionsData()
         local data = baseGetOptionsData()
         if GetRenderFeatures then
-            -- The profile's options as stored (raw): the engine sets the Visual preset entry's default from them.
-            local info = GetRenderFeatures(Prefs.GetFromCurrentProfile('options'))
+            -- The profile's options as stored (raw): the engine sets the Visual preset entry's default from them. Without a
+            -- profile there are none, and FAF's Prefs would answer with the options' defaults, which it asks this function for.
+            local info = GetRenderFeatures(GetPreference('profile.current') and Prefs.GetFromCurrentProfile('options'))
             local video = data and data.video
             if info.api ~= '' and video and video.items then
                 ScfaMsaaEntry(video)
@@ -289,7 +297,7 @@ do
                     video.items = kept
                 end
             end
-            -- Options marked requiresGpuPasses draw with passes only Direct3D 12 and Vulkan have (grass): left out elsewhere.
+            -- Options marked requiresGpuPasses draw with passes only Direct3D 12 and Vulkan have: left out elsewhere.
             if info.api ~= '' and info.api ~= 'd3d12' and info.api ~= 'vulkan' then
                 local video = data and data.video
                 if video and video.items then
@@ -639,6 +647,113 @@ do
                     end
                 end
             end
+        end
+        return data
+    end
+end
+
+-- Added in our engine implementation: the options in the player's language. The rows of Options > Video are named
+-- from the launcher's optionhelp.lua (a row whose title the game translates itself, `<LOC ...>`, is left to it; one
+-- the game has no string for in this language is not) and so are the group headers. A row without an entry in FAF's
+-- tooltip table gets one: FAF's options screen shows only that table, and names a row without an entry "No
+-- Description". Its text is read when it is shown: the help in the player's language, else the row's own tip.
+local scfaTipRows = {} -- option key -> the row listed last under it (a new sync of the render features makes new rows)
+local function ScfaRowTooltip(key)
+    return setmetatable({}, {
+        __index = function(_, field)
+            local item = scfaTipRows[key]
+            if not item then
+                return nil
+            end
+            if field == 'title' then
+                return item.title
+            elseif field == 'description' then
+                local ok, help = pcall(import, '/scfa/modules/lua/ui/launcher/optionhelp.lua')
+                local known = ok and type(help) == 'table'
+                local text = known and help.Translated and help.Translated(item.key) or item.tip
+                return text or (known and help.Help and help.Help(item.key)) or ''
+            end
+        end,
+    })
+end
+
+-- Whether the game's own strings translate `title`: it carries a `<LOC key>` tag and LOC gives another text for it
+-- than the English one after the tag.
+local function ScfaGameTranslates(title)
+    if string.sub(title, 1, 5) ~= '<LOC ' then
+        return false
+    end
+    local translate = rawget(_G, 'LOC')
+    local close = string.find(title, '>', 1, true)
+    if not translate or not close then
+        return true
+    end
+    local ok, text = pcall(translate, title)
+    return not ok or text ~= string.sub(title, close + 1)
+end
+
+-- Global for tests/lua/LuaOptionsAdvancedTests.cpp.
+function ScfaTranslateRows(data)
+    local okHelp, help = pcall(import, '/scfa/modules/lua/ui/launcher/optionhelp.lua')
+    if not okHelp or type(help) ~= 'table' then
+        help = {}
+    end
+    local okTips, tips = pcall(import, '/lua/ui/help/tooltips.lua')
+    local tooltips = okTips and type(tips) == 'table' and type(tips.Tooltips) == 'table' and tips.Tooltips or nil
+    for _, tab in data or {} do
+        if type(tab) == 'table' and type(tab.items) == 'table' then
+            for _, item in tab.items do
+                if item.scfaAdvancedHeader then
+                    item.title = ScfaGroupTitle(item.scfaGroup) or item.title
+                elseif type(item.key) == 'string' and item.key ~= '' and type(item.title) == 'string' then
+                    local own = help.Title and help.Title(item.key) or nil
+                    if own or item.scfaOwnTitle then
+                        -- the row's own title is kept: English, and any language without one, shows it again
+                        item.scfaOwnTitle = item.scfaOwnTitle or item.title
+                        if own and ScfaGameTranslates(item.scfaOwnTitle) then
+                            own = nil
+                        end
+                        item.title = own or item.scfaOwnTitle
+                    end
+                    local tipKey = 'options_' .. item.key
+                    scfaTipRows[item.key] = item
+                    if tooltips and rawget(tooltips, tipKey) == nil
+                        and (item.tip or (help.Help and help.Help(item.key) ~= '')) then
+                        tooltips[tipKey] = ScfaRowTooltip(item.key)
+                    end
+                end
+            end
+        end
+    end
+end
+
+-- Each time the options are listed, so a language chosen in Options shows at the next listing.
+do
+    local baseGetOptionsData = GetOptionsData
+
+    function GetOptionsData()
+        local data = baseGetOptionsData()
+        ScfaTranslateRows(data)
+        return data
+    end
+end
+
+-- FAF's Prefs answers with the options' defaults while there is no profile (FAForever/fa#7454), so whatever the blocks
+-- above load or ask for can want the options again while they are being listed: FAF's menus read the UI scale as they
+-- load. It then gets them as FAF has them, instead of listing them without end.
+do
+    local baseGetOptionsData = GetOptionsData
+    local listing = false
+
+    function GetOptionsData()
+        if listing then
+            return fafGetOptionsData()
+        end
+        listing = true
+        local ok, data = pcall(baseGetOptionsData)
+        listing = false
+        if not ok then
+            error(data, 0)
         end
         return data
     end

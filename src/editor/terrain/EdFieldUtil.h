@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // shared helpers of the stage T7 op files (EdFieldGen.cpp, EdFieldFilt.cpp, EdFieldEro2.cpp). Header only, engine
 // independent. The helpers are private copies of the small things EdFieldCore.cpp keeps in its anonymous namespace
 // (noise hashing, edge sampling, row chunks), so the T7 files do not touch the core.

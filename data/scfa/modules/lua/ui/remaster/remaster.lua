@@ -92,6 +92,10 @@ function OnChosen(value, startup)
         WaitSeconds(0)
         local was = Enabled()
         chosen = value
+        -- the panel frames and their glass follow the look: they are looked at in the next frame
+        if rawget(_G, 'ScfaUi_QuietFrames') then
+            ScfaUi_QuietFrames(true)
+        end
         InterfaceText.Apply()
         if On(value) == was then
             return

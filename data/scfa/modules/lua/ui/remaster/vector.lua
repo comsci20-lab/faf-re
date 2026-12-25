@@ -473,6 +473,15 @@ local function HoloTitle(T, cx, y, w, tw)
     return s
 end
 
+--- The design's signs that more than one panel draws (kit.js), SVG on a 48-unit square in the colour given to it.
+Glyphs = {
+    clock = '<circle cx="24" cy="24" r="19" fill="currentColor"/><path d="M24 12V24L32 28" fill="none" ' ..
+        'stroke="#0b1114" stroke-width="3.6"/>',
+    tank = '<g transform="translate(-.3 -2.3)"><path d="M12.5 24.5L16 16.5H27L29.5 19H46.5V21.6H31L32.5 24.5Z" ' ..
+        'fill="currentColor"/><path fill-rule="evenodd" d="M4.5 26.3H41L43.5 29.5L39.5 36H8L2 30.5ZM10 30.2V32.4H37V30.2Z" ' ..
+        'fill="currentColor"/></g>',
+}
+
 --- The design's parts, for pictures drawn elsewhere (the game's options window, optionsglass.lua).
 Parts = { N = N, Box = Box, Notched = Notched, Tube = Tube, Glass = Glass, Wash = Wash, Bracket = Bracket,
     HButton = HButton, Node = Node, Hair = Hair, Clip = Clip, Rect = Rect, Bolt = Bolt, Window = Window,

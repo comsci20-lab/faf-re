@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // scfa/gal/effects/EffectRuntime.h: the effect objects of the Direct3D 12 and Vulkan backends, up to
 // the point where a pass needs the device (BeginTechnique asks the device; compiling is in
 // ShaderCompilerTests.cpp). The program is built from the shared kDrawEffect; what each call must
@@ -10,12 +10,19 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <atomic>
+#include <chrono>
 #include <cstdint>
+#include <exception>
 #include <functional>
+#include <future>
 #include <memory>
+#include <new>
+#include <semaphore>
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -95,6 +102,82 @@ namespace
       return error.what();
     }
     return "<no error>";
+  }
+
+  /** Lets every preparation call `fault` first, as long as it lives. */
+  class PrepareFault
+  {
+  public:
+    explicit PrepareFault(
+      void (*const fault)(std::uint32_t entry)
+    )
+    {
+      effects::EffectProgram::SetPrepareFaultForTests(fault);
+    }
+    ~PrepareFault()
+    {
+      effects::EffectProgram::SetPrepareFaultForTests(nullptr);
+    }
+    PrepareFault(const PrepareFault&) = delete;
+    PrepareFault& operator=(const PrepareFault&) = delete;
+  };
+
+  constexpr std::chrono::seconds kLongEnough{10}; // for a thread that goes on; one that hangs is given up
+
+  std::atomic<int> gPreparations{0};
+  std::binary_semaphore gPreparing{0};
+  std::binary_semaphore gMayThrow{0};
+
+  using EntryFuture = std::future<const effects::CompiledEntry*>;
+
+  /** Shader(entry) on a thread nobody joins, so that one that waits for ever fails the test instead of holding it. */
+  EntryFuture ShaderOnAnotherThread(
+    const std::shared_ptr<effects::EffectProgram>& program,
+    const std::uint32_t entry
+  )
+  {
+    std::promise<const effects::CompiledEntry*> answer;
+    EntryFuture future = answer.get_future();
+    std::thread([program, entry, answer = std::move(answer)]() mutable {
+      try {
+        answer.set_value(&program->Shader(entry));
+      } catch (...) {
+        answer.set_exception(std::current_exception());
+      }
+    }).detach();
+    return future;
+  }
+
+  /** The entry, or null when the thread doesn't come back or an exception does. */
+  const effects::CompiledEntry* Answer(
+    EntryFuture& future
+  )
+  {
+    if (future.wait_for(kLongEnough) != std::future_status::ready) {
+      ADD_FAILURE() << "the thread still waits for the shader";
+      return nullptr;
+    }
+    try {
+      return future.get();
+    } catch (const std::exception& error) {
+      ADD_FAILURE() << "Shader() threw: " << error.what();
+      return nullptr;
+    }
+  }
+
+  /** The entry once the workers are done with it; null when that takes too long. */
+  const effects::CompiledEntry* WaitForWorkers(
+    effects::EffectProgram& program,
+    const std::uint32_t entry
+  )
+  {
+    const auto end = std::chrono::steady_clock::now() + kLongEnough;
+    const effects::CompiledEntry* prepared = program.PreparedShader(entry);
+    while (prepared == nullptr && std::chrono::steady_clock::now() < end) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+      prepared = program.PreparedShader(entry);
+    }
+    return prepared;
   }
 } // namespace
 
@@ -237,6 +320,77 @@ technique Overlay
   EXPECT_EQ(drawnAt("ColorPS(3)"), (std::array{true, true, true}));
   EXPECT_EQ(drawnAt("ColorPS(4)"), (std::array{true, true, true}));
   EXPECT_FALSE(program->DrawsAtFidelity(vertex, -1, 2));
+}
+
+TEST(
+  GalEffectProgram,
+  APreparationThatThrowsFailsTheEntryAndTheThreadThatWaitsGoesOn
+)
+{
+  gPreparations = 0;
+  const PrepareFault fault([](std::uint32_t) {
+    ++gPreparations;
+    gPreparing.release();
+    static_cast<void>(gMayThrow.try_acquire_for(kLongEnough));
+    throw std::bad_alloc();
+  });
+  const std::shared_ptr<effects::EffectProgram> program = MakeProgram();
+  EntryFuture drawing = ShaderOnAnotherThread(program, 0U);
+  ASSERT_TRUE(gPreparing.try_acquire_for(kLongEnough));
+  EntryFuture waiting = ShaderOnAnotherThread(program, 0U);
+  EXPECT_EQ(waiting.wait_for(std::chrono::milliseconds(100)), std::future_status::timeout) << "it waits";
+  gMayThrow.release();
+
+  const effects::CompiledEntry* const drawn = Answer(drawing);
+  const effects::CompiledEntry* const waited = Answer(waiting);
+  EntryFuture asking = ShaderOnAnotherThread(program, 0U);
+  const effects::CompiledEntry* const again = Answer(asking);
+  ASSERT_NE(drawn, nullptr);
+  EXPECT_EQ(waited, drawn);
+  EXPECT_EQ(again, drawn);
+  EXPECT_TRUE(drawn->attempted);
+  EXPECT_FALSE(drawn->preparing);
+  EXPECT_FALSE(drawn->succeeded);
+  EXPECT_EQ(gPreparations, 1) << "a failed entry isn't prepared again";
+}
+
+TEST(
+  GalEffectProgram,
+  TheWorkersGoOnAfterPreparationsThatThrow
+)
+{
+  const PrepareFault fault([](std::uint32_t) {
+    throw std::bad_alloc();
+  });
+  // More jobs than there are workers (at most 4), so one of them takes a job after one that threw.
+  const std::array programs{MakeProgram(), MakeProgram(), MakeProgram()};
+  for (const std::shared_ptr<effects::EffectProgram>& program : programs) {
+    for (std::uint32_t entry = 0U; entry < program->Modern().entries.size(); ++entry) {
+      effects::EffectProgram::PrepareSoon(program, entry);
+    }
+  }
+  for (const std::shared_ptr<effects::EffectProgram>& program : programs) {
+    for (std::uint32_t entry = 0U; entry < program->Modern().entries.size(); ++entry) {
+      const effects::CompiledEntry* const prepared = WaitForWorkers(*program, entry);
+      ASSERT_NE(prepared, nullptr) << entry;
+      EXPECT_FALSE(prepared->succeeded) << entry;
+    }
+  }
+}
+
+TEST(
+  GalEffectProgram,
+  AnEntryThatThrowsDoesNotKeepTheWorkerFromReadingTheNext
+)
+{
+  const PrepareFault fault([](std::uint32_t) {
+    throw std::bad_alloc();
+  });
+  const std::shared_ptr<effects::EffectProgram> program = MakeProgram();
+  effects::EffectProgram::PrepareInBackground(program);
+  for (std::uint32_t entry = 0U; entry < program->Modern().entries.size(); ++entry) {
+    EXPECT_NE(WaitForWorkers(*program, entry), nullptr) << entry;
+  }
 }
 
 TEST(

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (replay timeline): the keyframes the viewer saves itself keep saving to 5% of
 // the time (moho/sim/ReplayKeyframePacing.h). At normal speed the ticks decide, faster the time does, and neither
 // leaves more than the most ticks without a keyframe.

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/render/shadow/ShadowEffectPatch.h"
 
 #include <cstddef>
@@ -47,10 +47,21 @@ namespace moho::shadowfilter
     // of it, see ShadowLookup) and the receiver-plane term: a bias as large as a unit's leaves a lit strip between a
     // unit's base and its shadow, where the caster's surface is closer to the ground than the bias.
     constexpr const char* kLookupCode = R"HLSL(
-// ---- FAF shadow filter (ShadowEffectPatch): filtered shadow-map lookup, see docs/SHADOW_FILTERING.md ----
+// ---- FAF shadow filter (ShadowEffectPatch): filtered shadow-map lookup, see docs/graphics/SHADOW_FILTERING.md ----
 float4 @FILTER@;    // x taps (0 = shipped lookup), y radius (texels), z largest radius (texels), w penumbra scale (uv per depth unit)
 float4 @FILTER2@;   // x constant bias scale, y receiver-plane bias scale
 float4 @FILTER3@;   // the fade before the shadow distance: a shadow keeps 1 - saturate(dot(@FILTER3@, (u, v, depth, 1))); 0 = none
+float4 @CLOUDS@[4]; // how much fainter the clouds make a shadow, at 4 by 4 points over the map (a row along u, then v)
+
+// Under a cloud the light comes from the whole sky, and a shadow is faint.
+float ShadowUnderClouds(float lit, float2 uv)
+{
+    float2 at = saturate(uv) * 3.0;
+    float4 u = saturate(1.0 - abs(at.x - float4(0, 1, 2, 3)));
+    float4 v = saturate(1.0 - abs(at.y - float4(0, 1, 2, 3)));
+    float4 rows = float4(dot(@CLOUDS@[0], u), dot(@CLOUDS@[1], u), dot(@CLOUDS@[2], u), dot(@CLOUDS@[3], u));
+    return lerp(lit, 1.0, dot(rows, v));
+}
 
 float4 ShadowFilterTile(float2 uv)
 {
@@ -66,21 +77,21 @@ float2 ShadowFilterTexSize()
 // (G is 1) is moved @FILTER2@.z away from the light: the terrain the map holds is the terrain's mesh as seen from the light, not the surface
 // the ground pixels are shaded on to the last triangle (the two disagree by a fraction of a triangle's height on curved ground), and
 // without the margin every curved slope speckles and blocks out in shadow of itself. A hill still shades what is behind it.
-float ShadowFilterFetch(float2 q)
+float ShadowFilterFetch(float2 q, float2 size)
 {
-    float2 size = ShadowFilterTexSize();
     q = (floor(q * size) + 0.5) / size;
     float2 texel = @FETCH@;
     return texel.x + (texel.y > 0.5 ? @FILTER2@.z : 0.0);
 }
 
-// Point i of n on a unit disk, rotated by `rot` (cos, sin).
-float2 ShadowFilterDisk(float i, float n, float2 rot)
+// Point i of n on the unit disk lies sqrt((i + 0.5) / n) from its middle, the golden angle (2.39996323) on from the point before it. This
+// turns a point's direction (cos, sin) into the next one's: a cosine and a sine for each tap cost more than the tap's texture read.
+float2 ShadowFilterNext(float2 direction)
 {
-    float r = sqrt((i + 0.5) / n);
-    float a = i * 2.39996323;
-    float2 d = r * float2(cos(a), sin(a));
-    return float2(d.x * rot.x - d.y * rot.y, d.x * rot.y + d.y * rot.x);
+    return float2(
+        direction.x * -0.737368878 - direction.y * 0.675490294,
+        direction.x * 0.675490294 + direction.y * -0.737368878
+    );
 }
 
 // The lit fraction (1 = sun, 0 = shadow) at a shadow coordinate: xy = uv in the whole-view shadow map, z = depth from the light. Needs
@@ -120,15 +131,17 @@ float ShadowFilterLookup(float4 coords)
         // blocker search: the average depth of the casters in front of the receiver within the largest radius
         float blockerSum = 0.0;
         float blockers = 0.0;
+        float2 toward = rot;
         for (int j = 0; j < 8; ++j)
         {
-            float2 o = ShadowFilterDisk((float)j, 8.0, rot) * (@FILTER@.z * texel);
-            float depth = ShadowFilterFetch(p + o);
+            float2 o = toward * (sqrt(((float)j + 0.5) / 8.0) * @FILTER@.z * texel);
+            float depth = ShadowFilterFetch(p + o, size);
             if (depth + bias < z + dot(slope, o))
             {
                 blockerSum += depth;
                 blockers += 1.0;
             }
+            toward = ShadowFilterNext(toward);
         }
         if (blockers < 0.5)
         {
@@ -140,19 +153,20 @@ float ShadowFilterLookup(float4 coords)
 
     int taps = @TAPS@;
     float lit = 0.0;
-    float weights = 0.0;
+    float2 direction = rot;
     for (int i = 0; i < taps; ++i)
     {
-        float2 d = ShadowFilterDisk((float)i, (float)taps, rot);
-        float2 o = d * (radius * texel);
-        float depth = ShadowFilterFetch(p + o);
-        float w = 1.0 - 0.5 * dot(d, d);   // the rim counts less: a smoother falloff than a flat disk
+        float squared = ((float)i + 0.5) / (float)taps;   // the point's distance from the middle, squared
+        float2 o = direction * (sqrt(squared) * radius * texel);
+        float depth = ShadowFilterFetch(p + o, size);
+        float w = 1.0 - 0.5 * squared;   // the rim counts less: a smoother falloff than a flat disk
         lit += (depth + bias >= z + dot(slope, o)) ? w : 0.0;
-        weights += w;
+        direction = ShadowFilterNext(direction);
     }
+    float weights = 0.75 * (float)taps;   // the sum of w
     // past the shadow distance the map holds no casters for the ground: fade out before it
     float keep = saturate(1.0 - dot(@FILTER3@, float4(uv, z, 1.0)));
-    return lerp(1.0, lit / weights, keep);
+    return ShadowUnderClouds(lerp(1.0, lit / weights, keep), uv);
 }
 )HLSL";
 
@@ -186,6 +200,7 @@ float ShadowFilterLookup(float4 coords)
       code = Replace(code, "@FILTER2@", filter2);
       code = Replace(code, "@FILTER3@", filter3);
       code = Replace(code, "@FILTER@", filter);
+      code = Replace(code, "@CLOUDS@", string(filter) + "Clouds");
       code = Replace(code, "@TAPS@", "(int)" + string(filter) + ".x");
       if (tileAware) {
         code = Replace(code, "@TILE@", "tex2Dtile(" + string(sampler) + ", uv)");

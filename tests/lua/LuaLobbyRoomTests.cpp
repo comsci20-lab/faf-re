@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // scfa-re's lobby screen (data/scfa/modules/lua/ui/room/roomview.lua) without a lobby: which seats Fill with AI fills,
 // and the chat's lines.
 
@@ -24,6 +24,7 @@ namespace
       Run(
         R"(
         function LOG() end
+        window, touch = { 1920, 1080 }, false
         -- FAF's WrapText: words on lines as wide as width(line) allows.
         function WrapText(text, width, advance)
           local lines, line = {}, ''
@@ -42,7 +43,14 @@ namespace
           if path == '/scfa/modules/lua/ui/launcher/theme.lua' then
             return { Colors = {}, Scale = function(n) return n end,
                      SetVisible = function(cell, visible) cell.visible = visible end,
+                     Low = function() return window[2] < 600 end, Touch = function() return touch end,
                      SetText = function(cell, text) cell.shown = text end, SetColor = function() end }
+          elseif path == '/scfa/modules/lua/ui/launcher/widgets.lua' then
+            return { FrameUnits = function() return window[1], window[2] end, OpenOver = function() return over end }
+          elseif path == '/scfa/modules/lua/ui/launcher/anim.lua' then
+            return { Quiet = function() quiet = true end }
+          elseif path == '/lua/user/prefs.lua' then
+            return { GetFromCurrentProfile = function() return false end }
           elseif path == '/lua/maui/text.lua' then
             return { WrapText = WrapText }
           end
@@ -190,6 +198,7 @@ namespace
         markers[slot] = { OnRollover = function(self, state) table.insert(fafSaw, index .. state) end }
       end
       room = setmetatable({ preview = { startPositions = markers }, rows = { { slot = 1 }, { slot = 2 }, { slot = 3 } },
+        api = { GameInfo = function() return { PlayerOptions = {} } end },
         PaintSlot = function(self, row) table.insert(painted, tostring(row.slot)) end }, Room)
       room:LightRowsFromMap()
       function Hover(slot, state)
@@ -289,7 +298,7 @@ namespace
       local shiftCalls = {}
       local markUpdates = 0
       room = setmetatable({
-        api = {}, -- no rating order: every row keeps the place of its slot
+        api = {},
         rowsArea = {
           Top = function() return 100 end,
           Height = function() return 70 end,
@@ -316,17 +325,125 @@ namespace
     EXPECT_EQ(Str("return State()"), "20:1:0:true,true,true,false");
   }
 
-  // The classic lobby's rating order (data/scfa/lua/ui/lobby/lobby.lua), which the room's rows follow on screen, and a
-  // room of three slots whose first two hold players with ratings in `players`.
-  constexpr const char* kRatedRoom = R"(
+  // The rows' height and whether the panels take turns under tabs, for a window in units and its seats.
+  TEST_F(
+    LuaLobbyRoom,
+    ASmallWindowOrManySeatsPutThePanelsUnderTabsBesideThePlayers
+  )
+  {
+    Run("function Fit(w, h, seats) local row, tabs = RoomFor(w, h, seats) return row .. (tabs and ' tabs' or '') end");
+    EXPECT_EQ(Str("return Fit(1920, 1080, 8)"), "44");
+    EXPECT_EQ(Str("return Fit(1536, 864, 16)"), "26"); // 1920 x 1080 at 125 %: every seat and the panels
+    EXPECT_EQ(Str("return Fit(1280, 720, 8)"), "32");
+    EXPECT_EQ(Str("return Fit(1280, 720, 16)"), "26 tabs");
+    EXPECT_EQ(Str("return Fit(1033, 750, 16)"), "26 tabs");
+    EXPECT_EQ(Str("return Fit(1033, 1080, 4)"), "44 tabs"); // too narrow for the map's card beside the players
+    Run("touch = true");                                    // rows a finger hits
+    EXPECT_EQ(Str("return Fit(1536, 864, 16)"), "34 tabs");
+  }
+
+  TEST_F(
+    LuaLobbyRoom,
+    TheScreenIsLaidOutAgainOnceTheWindowKeepsANewSize
+  )
+  {
+    Run(R"(
+      local Room
+      for i = 1, 100 do
+        local name, value = debug.getupvalue(Create, i)
+        if name == 'LobbyView' then Room = value end
+      end
+      function IsDestroyed(control) return control.gone or false end
+      seats = 8
+      room = setmetatable({ api = { NumSlots = function() return seats end }, low = false, tight = false,
+                            builtFor = WindowKey() }, Room)
+      assert(not room:LayoutIsOld())
+      window = { 1033, 750 }
+      assert(not room:LayoutIsOld()) -- the player may still be dragging its edge
+      window = { 1033, 700 }
+      assert(not room:LayoutIsOld())
+      assert(room:LayoutIsOld())
+      -- a page open over the room keeps it until it closes
+      room.optionsPage = {}
+      assert(not room:LayoutIsOld())
+      room.optionsPage.gone = true
+      assert(room:LayoutIsOld())
+      -- so does a dialog or a list, also across the line to a low window
+      over = true
+      assert(not room:LayoutIsOld())
+      window = { 1033, 500 }
+      assert(not room:LayoutIsOld())
+      over = false
+      assert(room:LayoutIsOld())
+
+      -- the same window, a map with seats that need the other layout
+      window = { 1280, 720 }
+      room.builtFor, room.optionsPage = WindowKey(), nil
+      assert(not room:LayoutIsOld() and not room:LayoutIsOld())
+      seats = 16
+      assert(room:LayoutIsOld())
+      room.tight = true
+      assert(not room:LayoutIsOld())
+
+      -- a phone's keyboard makes its low window lower
+      window, touch, room.low, room.tight = { 900, 560 }, true, true, false
+      room.builtFor = WindowKey()
+      window = { 900, 420 }
+      assert(not room:LayoutIsOld() and not room:LayoutIsOld())
+      touch = false
+      assert(room:LayoutIsOld())
+    )");
+  }
+
+  TEST_F(
+    LuaLobbyRoom,
+    ARoomLaidOutAgainKeepsTheMessageBeingTypedAndWhatItAlreadyTold
+  )
+  {
+    Run(R"(
+      function IsDestroyed(control) return control.gone or false end
+      local function Control() return { Destroy = function(self) self.gone = true end } end
+      local focused
+      local LobbyView
+      for i = 1, 100 do
+        local name, value = debug.getupvalue(Create, i)
+        if name == 'LobbyView' then LobbyView = value end
+      end
+      function LobbyView:Build()
+        self.root, self.backButton = Control(), Control()
+        self.depth = self.depth or 40
+        self.chatField = { edit = {
+          text = '', GetText = function(edit) return edit.text end, SetText = function(edit, text) edit.text = text end,
+          AcquireFocus = function(edit) focused = edit end, GetCurrentFocusControl = function() return focused end } }
+      end
+      function LobbyView:SetClassic() end
+
+      local first = Create({})
+      assert(not quiet and not first.side and focused == nil)
+      first.side, first.unread, first.linkStates = 'map', 2, { ['7'] = 'relay' }
+      first.chat[1] = 'hello'
+      local second = Create({}, first)
+      assert(first.root.gone and quiet and second.depth == 40 and second.unread == 2 and second.side == 'map')
+      assert(second.linkStates['7'] == 'relay' and second.chat[1] == 'hello' and focused == nil)
+
+      -- a message half typed: its text and the keyboard stay, with the chat in front
+      second.chatField.edit.text = 'half a mess'
+      focused = second.chatField.edit
+      local third = Create({}, second)
+      assert(third.chatField.edit.text == 'half a mess' and focused == third.chatField.edit and third.side == 'chat')
+    )");
+  }
+
+  // A room of three seats, those with a player in `players`.
+  constexpr const char* kThreeSeats = R"(
     local Room
     for i = 1, 100 do
       local name, value = debug.getupvalue(Create, i)
       if name == 'LobbyView' then Room = value end
     end
-    players = { { Human = true, PL = 500 }, { Human = true, PL = 900 } }
+    players = { { Human = true }, { Human = true } }
     function MakeRoom(fields)
-      fields.api = { RatedSlotOrder = function() return ScfaRatingOrder(players, {}, 3) end }
+      fields.api = {}
       fields.rowPitch = 20
       fields.rows = {}
       for i = 1, 3 do
@@ -337,152 +454,49 @@ namespace
       end
       return setmetatable(fields, Room)
     end
-    function Slots(rows)
-      for i, row in rows do assert(row.slot == i) end
-      return true
-    end
   )";
 
-  [[nodiscard]] std::string RatingOrderSource()
-  {
-    const std::string path = std::string(SCFA_LAUNCHER_LUA_DIR) + "/../../../../lua/ui/lobby/lobby.lua";
-    std::ifstream in(path, std::ios::binary);
-    EXPECT_TRUE(in.good()) << path;
-    const std::string lobby{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-    const std::size_t begin = lobby.find("function ScfaRatingOrder");
-    const std::size_t end = begin == std::string::npos ? begin : lobby.find("\nend", begin);
-    EXPECT_NE(end, std::string::npos) << "ScfaRatingOrder in " << path;
-    return end == std::string::npos ? std::string() : lobby.substr(begin, end + 4 - begin);
-  }
-
+  // The mouse, still on the map after the click that changed the seat, lights the new row before the rows are
+  // refreshed: https://github.com/Draiget/scfa-re/issues/967
   TEST_F(
     LuaLobbyRoom,
-    RowsFollowTheRatingOrderWithoutMovingAPlayerToAnotherSlot
+    AChangeOfSeatShowsThePlayerOnceWhenTheMouseLightsTheNewRowFirst
   )
   {
-    Run(RatingOrderSource());
-    Run(kRatedRoom);
+    Run(kThreeSeats);
     Run(R"(
-      room = MakeRoom({ rowsArea = { Top = function() return 10 end }, slotsShown = 2 })
-      room:PlaceRows()
-      assert(room.rows[2].at() == 10 and room.rows[1].at() == 30 and room.rows[3].at() == 50)
-      assert(room.rows[2].visible and room.rows[1].visible and not room.rows[3].visible)
-      players[1].PL = 1000
-      room:PlaceRows()
-      assert(room.rows[1].at() == 10 and room.rows[2].at() == 30 and not room.rows[3].visible)
-    )");
-    EXPECT_TRUE(Bool("return Slots(room.rows)"));
-  }
-
-  // A map with more start spots raises the seat count before the next refresh builds rows for it.
-  TEST_F(
-    LuaLobbyRoom,
-    ASeatCountAheadOfTheRowsKeepsTheSlotOrderUntilTheRowsAreBuilt
-  )
-  {
-    Run(RatingOrderSource());
-    Run(kRatedRoom);
-    Run(R"(
-      room = MakeRoom({ rowsArea = { Top = function() return 10 end }, slotsShown = 3 })
-      players[5] = { Human = true, PL = 2000 }
-      room.api.RatedSlotOrder = function() return ScfaRatingOrder(players, {}, 5) end
-      room:PlaceRows()
-      assert(room.rows[1].at() == 10 and room.rows[2].at() == 30 and room.rows[3].at() == 50)
-    )");
-    EXPECT_TRUE(Bool("return Slots(room.rows)"));
-  }
-
-  // The room refreshes every 0.3 s; its rows are laid out again only when the rating order changes.
-  TEST_F(
-    LuaLobbyRoom,
-    ARefreshPlacesTheRowsOnlyWhenTheRatingOrderChanges
-  )
-  {
-    Run(RatingOrderSource());
-    Run(kRatedRoom);
-    Run(R"(
+      local me = { Human = true }
+      local function Seats(list) list.pairs = pairs players = list end
+      Seats({ me })
       room = MakeRoom({ rowsArea = { Top = function() return 10 end }, slotsShown = 3, builtSlots = 3 })
       room.api.NumSlots = function() return 3 end
-      room.PaintSlot = function() end
-      sets = 0
-      for _, row in room.rows do
-        local set = row.Top.Set
-        row.Top.Set = function(self, at) sets = sets + 1 set(self, at) end
-      end
-      room:RefreshRows()
-      assert(sets == 3 and room.rows[2].at() == 10)
-      room:RefreshRows()
-      room:RefreshRows()
-      assert(sets == 3)
-      players[1].PL = 1000
-      room:RefreshRows()
-      assert(sets == 6 and room.rows[1].at() == 10)
-    )");
-  }
-
-  TEST_F(
-    LuaLobbyRoom,
-    AJoinKeepsTheHoveredRowInPlaceUntilThePointerLeavesAndItsMenuCloses
-  )
-  {
-    Run(RatingOrderSource());
-    Run(kRatedRoom);
-    Run(R"(
-      function IsDestroyed(menu) return menu.closed end
-      room = MakeRoom({ rowsArea = { Top = function() return 10 end }, slotsShown = 3, builtSlots = 3 })
-      room.api.NumSlots = function() return 3 end
-      room.PaintSlot = function(_, row) row.player = players[row.slot] end
-      room:RefreshRows()
-      local target = room.rows[2]
-      assert(target.at() == 10)
-      target.over = true
-      players[3] = { Human = true, PL = 1500 }
-      room:RefreshRows()
-      assert(target.at() == 10 and target.player == players[2])
-      assert(room.rows[3].player == players[3])
-      target.over = false
-      room:RefreshRows()
-      assert(room.rows[3].at() == 10 and target.at() == 30)
-
-      target.overPart = 'team'
-      players[2].PL = 2000
-      room:PlaceRows() -- scrolling also places rows
-      assert(target.at() == 30)
-      room.slotMenu = {}
-      target.overPart = nil
-      room:RefreshRows()
-      assert(target.at() == 30)
-      room.slotMenu.closed = true
-      room:RefreshRows()
-      assert(target.at() == 10)
-    )");
-    EXPECT_TRUE(Bool("return Slots(room.rows)"));
-  }
-
-  TEST_F(
-    LuaLobbyRoom,
-    AScrolledRoomMovesOnlyTheRowsARatingChangeReorders
-  )
-  {
-    Run(RatingOrderSource());
-    Run(kRatedRoom);
-    Run(R"(
-      shift = nil
-      room = MakeRoom({ rowsArea = { Top = function() return 10 end, Height = function() return 40 end },
-                        rowsContent = { Top = function() return 100 end,
-                                        SetShift = function(_, px) shift = px end },
-                        slots = { top = 1, mark = { Update = function() end } } })
+      room.api.GameInfo = function() return { PlayerOptions = players } end
+      local painted = 0
+      room.PaintSlot = function(_, row) painted, row.player = painted + 1, players[row.slot] end
       room:PlaceRows()
-      -- The higher rating first: slot 2's row on top, slot 1's below it, slot 3's left where its slot put it.
-      assert(room.rows[2].at() == 100 and room.rows[1].at() == 120 and room.rows[3].at == nil)
-      assert(room.rows[2].visible and room.rows[1].visible and not room.rows[3].visible)
-      players[1].PL = 1000
-      room.slots.top = 2
-      room:PlaceRows()
-      assert(shift == 20 and room.rows[1].at() == 100 and room.rows[2].at() == 120)
-      assert(not room.rows[1].visible and room.rows[2].visible and room.rows[3].visible)
+      assert(room:SeatsChanged()) -- never painted yet
+      room:RefreshRows()
+      assert(painted == 3 and not room:SeatsChanged())
+      room:MapHover(2)
+      assert(painted == 4 and not room:SeatsChanged())
+
+      Seats({ nil, me }) -- the click on start position 2
+      room:MapHover(nil)
+      room:PaintHover(room.rows[1])
+      assert(painted == 4 and room:SeatsChanged()) -- the list is still the old one, as a whole
+      assert(room.rows[1].player == me and room.rows[2].player == nil and room.rows[1].at() == 10)
+
+      room:RefreshRows()
+      assert(room.rows[1].player == nil and room.rows[2].player == me and not room:SeatsChanged())
+      assert(room.rows[1].at() == 10 and room.rows[2].at() == 30)
+
+      -- No refresh paints the rows then, so none is asked for, or it would run on every frame.
+      Seats({ me })
+      room.classic = true
+      assert(not room:SeatsChanged())
+      room.classic, players.pairs = false, nil -- the game launches
+      assert(not room:SeatsChanged())
     )");
-    EXPECT_TRUE(Bool("return Slots(room.rows)"));
   }
 
   // A skirmish's maps on a tablet (780 units high, the panel 173): the filters took the whole panel, and the list under
@@ -492,7 +506,7 @@ namespace
     ALowMapsPanelHasItsListBesideTheFilters
   )
   {
-    Run(kRatedRoom);
+    Run(kThreeSeats);
     Run(R"(
       -- A control's edges as values that are worked out when they are read, as FA's lazy variables are.
       local function Var(value)

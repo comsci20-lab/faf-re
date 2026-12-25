@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/audio/SAudioRequest.h"
 
 #include <cstddef>
@@ -86,7 +86,7 @@ namespace
     }
 
     unsigned int count = 0;
-    archive->ReadUInt(&count);
+    archive->ReadCount(&count);
 
     auto& vec = *static_cast<scfa::core::FastVectorInline<moho::SAudioRequest>*>(objectPtr);
     moho::SAudioRequest fill{};

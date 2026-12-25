@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 
 #include <cstddef>
 #include <typeinfo>
@@ -8,6 +8,7 @@
 #include "moho/sim/CInfluenceMap.h"
 #include "moho/sim/CArmyImpl.h"
 #include "scfa/core/reflection/Reflection.h"
+#include "scfa/core/reflection/SerializationError.h"
 
 namespace
 {
@@ -57,6 +58,13 @@ namespace moho
     archive->ReadInt(&mGridSize);
     archive->Read(scfa::CachedLookup<fa::map<std::uint32_t, std::int32_t>>(gBlipCellMapType), &mBlipCells, owner);
     archive->Read(scfa::CachedLookup<fa::vector<moho::InfluenceGrid>>(gInfluenceGridVectorType), &mMapEntries, owner);
+    // Cells are looked up by these sizes, so the list has to have as many as they say.
+    const bool sized = mTotal <= 0 ? mMapEntries.size() == 0u
+                                   : mWidth > 0 && mHeight > 0 && mGridSize > 0 &&
+        static_cast<std::int64_t>(mWidth) * mHeight == mTotal && mMapEntries.size() == static_cast<std::size_t>(mTotal);
+    if (!sized) {
+      throw scfa::SerializationError("State check did not pass: an influence map has the cells its size says");
+    }
 #if SCFA_ARCH_64BIT
     mBlipIndexValid = false;  // sim_ThreatBlipIndex: rebuilt from the loaded trees
     mCellThreatsZero.clear(); // sim_ThreatZeroCells: the loaded rows are unknown

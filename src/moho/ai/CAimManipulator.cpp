@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/animation/AniPoseBones.h"
 #include "moho/core/PartSlab.h"
 #include "moho/ai/CAimManipulator.h"
@@ -48,6 +48,7 @@
 #include "moho/unit/core/Unit.h"
 #include "moho/unit/core/UnitWeapon.h"
 #include "scfa/core/reflection/Reflection.h"
+#include "platform/NanSign.h"
 
 namespace moho
 {
@@ -223,8 +224,8 @@ namespace
 
     // `_copysign(slew, step)` is stored back over the same local, so the
     // heading-motion test reads the slew-limited step.
-    if (std::fabs(step) > maxAngleSlew) {
-      step = std::copysign(maxAngleSlew, step);
+    if (platform::Abs(step) > maxAngleSlew) {
+      step = platform::CopySign(maxAngleSlew, step);
     }
     return step;
   }
@@ -405,7 +406,7 @@ namespace
                       ) *
         invHorizontalSpeed;
       // `|delta| > 0.1`; a NaN delta stops the refinement.
-      if (!(std::fabs(interceptTime - previousTime) > kInterceptIterationDeltaEpsilon)) {
+      if (!(platform::Abs(interceptTime - previousTime) > kInterceptIterationDeltaEpsilon)) {
         break;
       }
     }
@@ -432,7 +433,7 @@ namespace
     const float dz = targetPosition.z - muzzlePosition.z;
     const float horizontalDistance =
       std::sqrt((dz * dz) + ((targetPosition.x - muzzlePosition.x) * (targetPosition.x - muzzlePosition.x)));
-    const float pitchScalar = (-0.0f - ((horizontalDistance * horizontalDistance) * physConstants.mGravity.y)) /
+    const float pitchScalar = platform::Minus((horizontalDistance * horizontalDistance) * physConstants.mGravity.y) /
       ((muzzleVelocity * muzzleVelocity) * 2.0f);
     const float negDistance = -0.0f - horizontalDistance;
     const float discriminant =
@@ -620,7 +621,7 @@ moho::CAimManipulator::CAimManipulator(
 
       // A steep watch-bone orientation sets the flag. With the flag set and
       // both watch bones equal, Track runs its pitch pass before heading.
-      if (std::fabs(((ori.z * ori.y) - (ori.x * ori.w)) * 2.0f) > 0.70700002f) {
+      if (platform::Abs(((ori.z * ori.y) - (ori.x * ori.w)) * 2.0f) > 0.70700002f) {
         this->mSteepWatchBone = true;
       }
     }
@@ -847,10 +848,11 @@ bool moho::CAimManipulator::IsPoseJobQuiet(
   // `Track(forward, kTrackingModeWorldSpace)`: both of its paths take the heading from watch bone 0.
   bool headingMotion = false;
   if (ResolveWatchBone(const_cast<CAimManipulator*>(this), 0u) != nullptr) {
-    const float desiredAngle = fa::Atan2Plus(0.0f, 1.0f, this->mHeadingOffset);
+    // atan2(+0, 1) is +0; adding it keeps the sum's rules for a negative zero and a NaN.
+    const float desiredAngle = this->mHeadingOffset + 0.0f;
     const float step =
       ComputeTrackingStep(desiredAngle, this->mHeading, this->mMinHeading, this->mMaxHeading, this->mHeadingMaxSlew);
-    headingMotion = std::fabs(step) > kTrackingMotionEpsilon;
+    headingMotion = platform::Abs(step) > kTrackingMotionEpsilon;
   }
   return headingMotion == this->mIsTracking;
 }
@@ -1023,7 +1025,7 @@ bool moho::CAimManipulator::TrackWouldHold(
                                               this->mPitchMaxSlew,
                                               static_cast<std::uint8_t>(trackingModeFlags | mode)
                                             );
-    if (heading && std::fabs(tracked.mStep) > kTrackingMotionEpsilon) {
+    if (heading && platform::Abs(tracked.mStep) > kTrackingMotionEpsilon) {
       headingMotion = true;
     }
     return SameBits(tracked.mNext, heading ? this->mHeading : this->mPitch);
@@ -1365,7 +1367,7 @@ std::uint8_t moho::CAimManipulator::CheckTracking(
   *((trackingModeFlags & kTrackingModeHeading) != 0u ? &this->mHeading : &this->mPitch) = nextAngle;
 
   std::uint8_t trackingResult = 0u;
-  if ((trackingModeFlags & kTrackingModeHeading) != 0u && std::fabs(step) > kTrackingMotionEpsilon) {
+  if ((trackingModeFlags & kTrackingModeHeading) != 0u && platform::Abs(step) > kTrackingMotionEpsilon) {
     trackingResult |= kTrackingResultHeadingMotion;
   }
 
@@ -1374,7 +1376,7 @@ std::uint8_t moho::CAimManipulator::CheckTracking(
 
   if (!skipToleranceForPitchOnly) {
     const float toleranceDelta = NormalizeAngleSignedRadians(nextAngle - desiredAngle);
-    if (std::fabs(toleranceDelta) > tolerance) {
+    if (platform::Abs(toleranceDelta) > tolerance) {
       trackingResult |= kTrackingResultOutsideTolerance;
     }
   }

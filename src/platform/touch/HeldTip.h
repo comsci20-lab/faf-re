@@ -1,14 +1,14 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation (issue #480): a hover tip that a finger held on the screen stays after the lift
-// (docs/TOUCH_CONTROLS.md, "Fingers as a mouse"). A finger has no hover: FAF shows a control's tooltip while the finger
-// is on it, and the pointer leaves what it is over 300 ms after the last finger lifted (TouchInput::kLeaveMilliseconds,
-// moho::touch::mouse::PointerLeaveAfterLift), which took the tip away as soon as the finger no longer covered it. A tip
-// that had shown for kReadMilliseconds when the finger lifted was being read: the pointer stays with it, and leaves
-// when the next finger comes, ahead of what that finger does, or when the tip goes by itself. A tap's tip goes as
-// before, so that a tap on a button leaves none.
+// (docs/playing/TOUCH_CONTROLS.md, "Fingers as a mouse"). A finger has no hover: FAF shows a control's tooltip while
+// the finger is on it, and the pointer leaves what it is over 300 ms after the last finger lifted
+// (TouchInput::kLeaveMilliseconds, moho::touch::mouse::PointerLeaveAfterLift), which took the tip away as soon as the
+// finger no longer covered it. A tip that had shown for kReadMilliseconds when the finger lifted was being read: the
+// pointer stays with it, and leaves when the next finger comes, ahead of what that finger does, or when the tip goes by
+// itself. A tap's tip goes as before, so that a tap on a button leaves none.
 //
 // A finger that rests on a control and lifts is a click of the right button there, which most of FAF's controls take
 // as they take the left one: reading the tip of Stop stopped the units. While a tip shows, a rest was for reading it

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (issue #259): the POSIX Win32 shim's handles behave as
 // Windows' do when one thread closes a handle another thread still uses. ~CSimDriver closes its
 // connection event while the UDP connector's thread may still signal it

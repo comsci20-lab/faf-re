@@ -1,10 +1,10 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-// Added in our engine implementation (issue #480): the menus' fingers on the main thread (docs/TOUCH_CONTROLS.md
-// "Fingers as a mouse"): what FAF's Lua declares for the fingers, which the touch layer reads (TouchLayer.cpp), and
-// a list's share of a finger's drag.
+// Added in our engine implementation (issue #480): the menus' fingers on the main thread
+// (docs/playing/TOUCH_CONTROLS.md "Fingers as a mouse"): what FAF's Lua declares for the fingers, which the touch layer
+// reads (TouchLayer.cpp), and a list's share of a finger's drag.
 
 namespace moho::touch::menus
 {

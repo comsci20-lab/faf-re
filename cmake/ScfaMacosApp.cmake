@@ -1,13 +1,13 @@
 # Added in our engine implementation (macOS milestone, #272): the macOS app, "Forged Alliance (scfa-re).app", built
-# on the Mac it runs on from a client build (SCFA_POSIX_CLIENT=ON), as docs/MACOS.md describes:
+# on the Mac it runs on from a client build (SCFA_POSIX_CLIENT=ON), as docs/playing/MACOS.md describes:
 #
 #   cmake --preset macos-clang-arm64-release -DSCFA_POSIX_CLIENT=ON
 #   cmake --build --preset macos-clang-arm64-release --target scfa_macos_app
 #
 # The app holds the client, its libraries (MoltenVK, DXC), the engine's own data (scfa/, scfa-lua.nx2, scfa-ui.nx2 when
 # built), the server that hosts a game "On my PC", scfa-re-setup for FAF's game files, and its start script
-# (tools/release/macos/launcher.sh) as the app's program: everything the engine looks for beside its program sits in
-# Contents/MacOS. The icon is the project's logo (docs/images/logo.png); Info.plist carries the build's version
+# (tools/release/macos/launcher.sh) as the app's program: everything the engine looks for beside its program is in
+# Contents/MacOS, the data as links to Contents/Resources. The icon is the project's logo (docs/images/logo.png); Info.plist carries the build's version
 # (cmake/ScfaBuildInfo.cmake). The app is signed with SCFA_MACOS_SIGN_IDENTITY: "-" signs it for the Mac that built it
 # only; a Developer ID identity also turns on the hardened runtime that notarization asks for (not tried yet, #272).
 # tools/release/macos/build.sh builds it and copies it into Applications.
@@ -15,6 +15,7 @@
 # The same file is the target's script (cmake -P), which assembles the app in a fresh folder and then replaces the
 # old one, so a failed step leaves the previous app as it was.
 
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaGlob.cmake")
 if(CMAKE_SCRIPT_MODE_FILE)
   # --- Script mode: APP, CLIENT, SETUP, SERVER (may be empty), SOURCE_DIR, BUILD_INFO, MIN_MACOS, IDENTITY -----------
   get_filename_component(_client_dir "${CLIENT}" DIRECTORY)
@@ -31,15 +32,33 @@ if(CMAKE_SCRIPT_MODE_FILE)
   if(SERVER)
     file(COPY "${SERVER}" DESTINATION "${_macos}" USE_SOURCE_PERMISSIONS)
   endif()
-  file(GLOB _libraries "${_client_dir}/*.dylib")
+  scfa_glob_pattern(pattern "${_client_dir}")
+  file(GLOB _libraries "${pattern}/*.dylib")
   if(NOT _libraries)
     message(FATAL_ERROR "No libraries beside ${CLIENT}: the client's build copies MoltenVK and DXC there")
   endif()
   file(COPY ${_libraries} DESTINATION "${_macos}" FOLLOW_SYMLINK_CHAIN)
-  file(COPY "${_client_dir}/scfa" DESTINATION "${_macos}")
-  foreach(_archive scfa-lua.nx2 scfa-ui.nx2)
-    if(EXISTS "${_client_dir}/${_archive}")
-      file(COPY "${_client_dir}/${_archive}" DESTINATION "${_macos}")
+  # MoltenVK comes for Intel too, which the game is not built for: only what the client itself is for stays.
+  execute_process(COMMAND xcrun lipo -archs "${CLIENT}" OUTPUT_VARIABLE _arch OUTPUT_STRIP_TRAILING_WHITESPACE
+    COMMAND_ERROR_IS_FATAL ANY)
+  foreach(_library IN LISTS _libraries)
+    get_filename_component(_library "${_library}" NAME)
+    execute_process(COMMAND xcrun lipo -archs "${_macos}/${_library}" OUTPUT_VARIABLE _archs
+      OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+    if(NOT _archs STREQUAL _arch AND NOT IS_SYMLINK "${_macos}/${_library}")
+      execute_process(COMMAND xcrun lipo "${_macos}/${_library}" -thin "${_arch}" -output "${_macos}/${_library}"
+        COMMAND_ERROR_IS_FATAL ANY)
+    endif()
+  endforeach()
+  # macOS takes each file beside the programs for a program and keeps its signature in the file's attributes, which many
+  # unpackers lose: the app was then "damaged". In Resources the data is sealed by the app's own list, and a link lets
+  # the engine find it beside its program.
+  foreach(_data scfa scfa-lua.nx2 scfa-ui.nx2)
+    if(EXISTS "${_client_dir}/${_data}")
+      file(COPY "${_client_dir}/${_data}" DESTINATION "${_resources}")
+      file(CREATE_LINK "../Resources/${_data}" "${_macos}/${_data}" SYMBOLIC)
+    elseif(NOT _data STREQUAL "scfa-ui.nx2") # a computer without Chrome cannot make that one (cmake/ScfaUiTextures.cmake)
+      message(FATAL_ERROR "No ${_data} beside ${CLIENT}")
     endif()
   endforeach()
   file(COPY_FILE "${SOURCE_DIR}/tools/release/macos/launcher.sh" "${_macos}/ForgedAlliance")
@@ -81,8 +100,7 @@ if(CMAKE_SCRIPT_MODE_FILE)
   set(SCFA_APP_MIN_MACOS "${MIN_MACOS}")
   configure_file("${SOURCE_DIR}/tools/release/macos/Info.plist.in" "${_work}/Contents/Info.plist" @ONLY)
 
-  # Everything in the app at once (--deep): Contents/MacOS holds the engine's data beside its programs, which a
-  # signature of the programs alone leaves unsealed. A Developer ID gets the hardened runtime and a timestamp, as
+  # Everything in the app at once (--deep): the programs and libraries, then the app with its data. A Developer ID gets the hardened runtime and a timestamp, as
   # notarization asks; "-" signs for this Mac only.
   set(_sign codesign --force --deep --sign "${IDENTITY}")
   if(NOT IDENTITY STREQUAL "-")

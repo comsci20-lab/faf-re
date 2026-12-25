@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstddef>
@@ -14,11 +14,12 @@ namespace moho
   class ID3DTextureSheet;
 } // namespace moho
 
-// Water that moves when things move in it (docs/WATER_SIMULATION.md): a damped height-field wave simulation on the GPU,
-// a toroidal grid of 1024 x 1024 cells of one world unit that follows the camera over the water. Units standing in the
-// water leave wakes, the impacts and explosions at the surface throw rings. The result (slope and height, one RGBA16F
-// texture) bends the normal the water pixel shader uses, so the reflection, the refraction, the sun glints and the
-// light glints of the field all see the waves, and pushes the wave crest colour (foam) where the water is high.
+// Water that moves when things move in it (docs/graphics/WATER_SIMULATION.md): a damped height-field wave simulation on
+// the GPU, a toroidal grid of 1024 x 1024 cells of one world unit that follows the camera over the water. Units
+// standing in the water leave wakes, the impacts and explosions at the surface throw rings. The result (slope and
+// height, one RGBA16F texture) bends the normal the water pixel shader uses, so the reflection, the refraction, the sun
+// glints and the light glints of the field all see the waves, and pushes the wave crest colour (foam) where the water
+// is high.
 //
 // Render only: the simulation never sees any of it (replays stay in step), and nothing here feeds back to the units.
 // Cost: one compute dispatch of 1024 x 1024 cells per step (at most 6 steps a frame, 90 a second) and one copy draw.
@@ -85,7 +86,7 @@ namespace moho::water
   // Once per frame before the water is drawn: steps the simulation, makes the texture and binds it to the water effect.
   void StepWaterSimulation(const GeomCamera3& camera);
 
-  // The projected grid (docs/WATER_SIMULATION.md): while the simulation is on.
+  // The projected grid (docs/graphics/WATER_SIMULATION.md): while the simulation is on.
   bool BindWaterGrid(const GeomCamera3& camera, float mapExtentX, float mapExtentZ);
 
   // One water of a map with water bodies, for the grid: the level, the number of the water (0 the sea), its rectangle

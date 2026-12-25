@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Crash reports sent on the next start (src/moho/sim/CrashUpload.cpp): what a report says about itself, the upload's
 // name, which reports are sent (the crash window's marker, /telemetry, already sent, age), and the gzip they go up in.
 // CrashUpload.DISABLED_SendsAMarkedReport sends one to a real receiver: run it by hand with SCFA_CRASH_E2E_ENDPOINT.

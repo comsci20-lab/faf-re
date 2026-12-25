@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "SimDriver.h"
 
 #include "moho/sim/ReplayTimeline.h"
@@ -37,6 +37,7 @@
 #include "moho/entity/SSTIEntityVariableData.h"
 #include "moho/console/CConCommand.h"
 #include "moho/misc/CZipFile.h"
+#include "moho/misc/EventPump.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/misc/StatItem.h"
 #include "moho/misc/Stats.h"
@@ -56,6 +57,7 @@
 #include "moho/sim/SimKeyframe.h"
 #include "legacy/thread/Mutex.h"
 #include "legacy/thread/Thread.h"
+#include "platform/NanSign.h"
 
 using namespace moho;
 
@@ -174,7 +176,7 @@ namespace
   )
   {
     const float maxLagMs = std::max(0.0f, wld_SkewMaxLag) * 1000.0f;
-    return std::clamp(lagMs, -maxLagMs, maxLagMs);
+    return std::clamp(lagMs, platform::Minus(maxLagMs), maxLagMs);
   }
 
   /// The display-clock factor `WLD_GetSimRate` makes of a lag, for the log.
@@ -1107,8 +1109,12 @@ void CSimDriver::ExecuteDispatchStepLocked(
   // the display clock.
   gLeadSimSpeedEstimate.store(simRateEstimate, std::memory_order_relaxed);
   const int updatedSimRate = RATE_GameRateToSpeed(simRateEstimate);
-  if (updatedSimRate != mCurrentSimRate) {
-    mCurrentSimRate = updatedSimRate;
+  mCurrentSimRate = updatedSimRate;
+  // Added in our engine implementation (issue #720): the carried players this player hosts can't show the game faster
+  // than their own limit, so the speed reported for this player is the lower of the two.
+  const int reportedSimRate = std::min(updatedSimRate, mCarriedSpeedLimit.load(std::memory_order_relaxed));
+  if (reportedSimRate != mReportedSimRate) {
+    mReportedSimRate = reportedSimRate;
 
     // This is a measurement of how fast this client *can* run -- the debug
     // readout below calls it "max speed", and `SessionStartup` reports the same
@@ -1126,7 +1132,7 @@ void CSimDriver::ExecuteDispatchStepLocked(
     // min(runaway mGameSpeed, mSimRate's default 50) = 50, giving
     // `simRateScale` 100000 and 0.0010 ms per beat, which is why the sim ran
     // about eleven times real time.
-    mClientManager->BroadcastIntParam(updatedSimRate);
+    mClientManager->BroadcastIntParam(reportedSimRate);
   }
 }
 
@@ -1760,7 +1766,7 @@ void CSimDriver::GetSyncData(
     // The shared start is measured against, and the display clock corrected, in network sessions
     // only: a paused replay issues no beats, so its pause would read as lag, and a lead-paced
     // session's display follows the sim's measured speed, not the rate this clock counts by. The
-    // correction only pays off when every player runs it, so it asks them (docs/PEER_FEATURES.md).
+    // correction only pays off when every player runs it, so it asks them (docs/modding/PEER_FEATURES.md).
     const bool network = gDriverSessionPacing.load(std::memory_order_relaxed) == ESimSessionPacing::Network;
     bool correcting = false;
     if (network && wld_SkewCorrection != 0) {
@@ -2228,7 +2234,7 @@ void CSimDriver::DrawNetworkStats(
 }
 
 /**
- * Performs one client-manager beat, pumps wx pending/idle events, then sleeps alertably.
+ * Performs one client-manager beat, runs the client's event pump when the main thread waits, then sleeps alertably.
  */
 DWORD CSimDriver::PerformNextEvent(
   const DWORD sleepMilliseconds
@@ -2239,12 +2245,8 @@ DWORD CSimDriver::PerformNextEvent(
     mClientManager->DoBeat();
   }
 
-  // Added in our engine implementation (dedicated-server plan WPL.4): the window-library
-  // pending/idle pump is the client's (WinApp.h sAppPumpEvents); without a client there is
-  // none.
-  if (sAppPumpEvents != nullptr) {
-    sAppPumpEvents();
-  }
+  // Added in our engine implementation: the pump is the client's, and runs on the main thread only.
+  APP_PumpEvents();
 
   return SleepEx(sleepMilliseconds, TRUE);
 }

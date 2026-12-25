@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Part of Sim.cpp, included there: unit creation and running Lua in the sim.
 
 /**
@@ -575,7 +575,7 @@ int Sim::DamageUnit(
 
   CDamage damage(sim);
   damage.mMethod = CDamage_SINGLE_TARGET;
-  damage.mAmount = static_cast<float>(std::atof(commandArgs->at(1).c_str()));
+  damage.mAmount = platform::NanFromPc(static_cast<float>(std::atof(commandArgs->at(1).c_str())));
 
   // The instigator the CDamage constructor installed is unlinked again, so
   // debug damage is attributed to nobody.

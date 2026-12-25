@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation.
@@ -69,12 +69,41 @@ namespace scfa::gal
       bool forMemory = false; // and for nothing else
     };
 
-    void Write() const; // under mMutex
+    void Write() const noexcept; // under mMutex
 
     mutable std::mutex mMutex;
     std::string mPath;
     std::string mDriver;
     std::map<std::string, Build> mBuilding;
     std::map<std::string, std::uint32_t, std::less<>> mFailed; // how often, by the shaders' code
+  };
+
+  /**
+   * Added in our engine implementation: a build from PipelineBuildWatch::Begin to End. An exception on the way ends it
+   * too, or the next run would take the pipeline for the one this run ended in.
+   */
+  class PipelineBuildScope
+  {
+  public:
+    PipelineBuildScope(
+      PipelineBuildWatch& watch,
+      const std::string& line,
+      const std::size_t memory
+    )
+      : mWatch(watch)
+      , mLine(line)
+    {
+      mWatch.Begin(mLine, memory);
+    }
+    ~PipelineBuildScope()
+    {
+      mWatch.End(mLine);
+    }
+    PipelineBuildScope(const PipelineBuildScope&) = delete;
+    PipelineBuildScope& operator=(const PipelineBuildScope&) = delete;
+
+  private:
+    PipelineBuildWatch& mWatch;
+    const std::string& mLine;
   };
 } // namespace scfa::gal

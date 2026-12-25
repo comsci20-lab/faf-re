@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include <cstddef>
 #include "moho/ai/IAiTransport.h"
 
@@ -489,7 +489,7 @@ void scfa::RVectorType_int::SerLoad(
   }
 
   unsigned int count = 0;
-  archive->ReadUInt(&count);
+  archive->ReadCount(&count);
 
   IntVector loaded{};
   loaded.reserve(count);
@@ -633,7 +633,7 @@ void scfa::RVectorType_SAiReservedTransportBone::SerLoad(
   }
 
   unsigned int count = 0;
-  archive->ReadUInt(&count);
+  archive->ReadCount(&count);
 
   ReservedTransportBoneVector loaded{};
   loaded.reserve(static_cast<std::size_t>(count));
@@ -791,7 +791,7 @@ void scfa::RVectorType_SAttachPoint::SerLoad(
   }
 
   unsigned int count = 0;
-  archive->ReadUInt(&count);
+  archive->ReadCount(&count);
 
   AttachPointVector loaded{};
   loaded.reserve(count);

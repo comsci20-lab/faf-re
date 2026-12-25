@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation: see PhoneShare.h.
 #include "online/PhoneShare.h"
 
@@ -9,9 +9,11 @@
 #include <condition_variable>
 #include <fstream>
 #include <list>
+#include <map>
 #include <mutex>
 #include <random>
 #include <set>
+#include <sstream>
 #include <system_error>
 #include <thread>
 #include <utility>
@@ -40,9 +42,12 @@ namespace
   constexpr std::array<std::string_view, 10> kFafPackages =
     {"effects", "env", "etc", "loc", "lua", "meshes", "mods", "projectiles", "textures", "units"};
   constexpr std::size_t kMaxHead = 8 * 1024;
-  // The app takes four files at once (PcShare.AT_ONCE); a phone whose Wi-Fi dropped comes back while its lost
+  // The app takes eight files at once (PcShare.AT_ONCE); a phone whose Wi-Fi dropped comes back while its lost
   // connections still wait for their timeout here.
-  constexpr std::size_t kMaxConnections = 16;
+  constexpr std::size_t kMaxConnections = 32;
+  // Of one address: a phone that showed the PIN, and anybody else (a browser opens a few at once).
+  constexpr std::size_t kMaxFromPhone = 24;
+  constexpr std::size_t kMaxFromStranger = 6;
   constexpr std::size_t kChunk = 1 << 20;
   // The Android app's package (android/app/build.gradle), which the page's link opens.
   constexpr std::string_view kAppPackage = "dev.draiget.scfare";
@@ -338,6 +343,48 @@ std::expected<std::vector<PhoneShareFile>, std::string> scfa::online::PhoneShare
   return files;
 }
 
+scfa::online::PhoneShareModFiles scfa::online::PhoneShareMods(
+  const std::vector<std::filesystem::path>& folders,
+  std::string list
+)
+{
+  PhoneShareModFiles mods;
+  for (const std::filesystem::path& folder : folders) {
+    const std::string name = Utf8(folder.filename());
+    std::error_code error;
+    if (!std::filesystem::is_directory(folder, error)) {
+      mods.leftOut.push_back(name + ": " + (error ? error.message() : "it is no folder"));
+      continue;
+    }
+    const std::string root = "mods/" + name + "/";
+    std::vector<PhoneShareFile> files;
+    std::filesystem::recursive_directory_iterator below(folder, error);
+    for (; !error && below != std::filesystem::recursive_directory_iterator(); below.increment(error)) {
+      if (Utf8(below->path().filename()).starts_with('.')) {
+        below.disable_recursion_pending();
+        continue;
+      }
+      if (!below->is_regular_file()) {
+        continue;
+      }
+      const std::uint64_t size = below->file_size(error);
+      if (error) {
+        break;
+      }
+      files.push_back({root + Utf8(below->path().lexically_relative(folder)), below->path(), size});
+    }
+    if (error) {
+      mods.leftOut.push_back(name + ": " + error.message());
+    } else {
+      std::ranges::move(files, std::back_inserter(mods.files));
+    }
+  }
+  std::ranges::sort(mods.files, {}, &PhoneShareFile::name);
+  const std::uint64_t size = list.size();
+  mods.files.push_back({"mods/list.json", {}, size, std::move(list)});
+  return mods;
+}
+
 std::vector<std::string> scfa::online::PhoneShareAddresses()
 {
   // The address, and whether its network has a gateway (Windows says; elsewhere none is preferred).
@@ -487,6 +534,11 @@ struct scfa::online::PhoneShare::Impl
   {
     std::thread thread;
     link::SocketHandle socket = link::kInvalidSocket;
+    std::string address;
+    /** It showed the PIN or a session. */
+    std::atomic<bool> phone{false};
+    /** It has to end: another connection needs its place. */
+    std::atomic<bool> dropped{false};
     std::atomic<bool> done{false};
   };
   /** Only the accept thread changes it, and Stop once that thread has ended. */
@@ -494,7 +546,11 @@ struct scfa::online::PhoneShare::Impl
 
   mutable std::mutex stateLock;
   std::set<std::string> sessions;
-  int wrongPins = 0;
+  /** Wrong PINs, by address and in all; the same one again is no new try. */
+  std::map<std::string, std::set<std::string>> wrongPins;
+  int wrongPinsInAll = 0;
+  /** The addresses that showed the PIN. */
+  std::set<std::string> phones;
   std::string stopped;
   std::string phone;
   /** When a request came or a connection ended: the idle time counts from there, and not while a file goes out. */
@@ -503,6 +559,10 @@ struct scfa::online::PhoneShare::Impl
   /** Per file, whether it went out to its last byte; a resumed file counts once its rest has gone. */
   std::vector<bool> whole;
   int filesSent = 0;
+  std::uint64_t apkSize = 0;
+  std::atomic<std::uint64_t> apkSent{0};
+  std::atomic<std::uint64_t> apkReached{0}; ///< contiguous bytes sent from offset 0
+  std::atomic<bool> apkDownloaded{false};
   std::atomic<bool> announcing{false};
 
   void StopBySelf(
@@ -541,13 +601,50 @@ struct scfa::online::PhoneShare::Impl
     }
   }
 
+  /**
+   * Whether a new connection from `address` gets a place. When all are taken, the oldest one that hasn't shown the PIN
+   * has to go: strangers' connections never keep a phone out.
+   */
+  bool MakeRoom(
+    const std::string& address
+  )
+  {
+    bool known = false;
+    {
+      std::lock_guard<std::mutex> guard(stateLock);
+      known = phones.contains(address);
+    }
+    const auto fromIt = static_cast<std::size_t>(std::ranges::count_if(connections, [&](const Connection& connection) {
+      return !connection.dropped.load() && connection.address == address;
+    }));
+    if (fromIt >= (known ? kMaxFromPhone : kMaxFromStranger)) {
+      return false;
+    }
+    const auto held = static_cast<std::size_t>(std::ranges::count_if(connections, [](const Connection& connection) {
+      return !connection.dropped.load();
+    }));
+    if (held < kMaxConnections) {
+      return true;
+    }
+    for (Connection& connection : connections) {
+      if (!connection.phone.load() && !connection.dropped.load()) {
+        connection.dropped = true;
+        ShutDown(connection.socket, false);
+        return true;
+      }
+    }
+    return false;
+  }
+
   void Accept()
   {
     while (!stop.load()) {
       const int ready = link::WaitReadable(listener, 500);
       Reap(false);
       bool idle = false;
-      if (connections.empty()) {
+      if (std::ranges::none_of(connections, [](const Connection& connection) {
+        return connection.phone.load();
+      })) {
         std::lock_guard<std::mutex> guard(stateLock);
         idle = std::chrono::steady_clock::now() - lastActive > settings.idle;
       }
@@ -564,7 +661,10 @@ struct scfa::online::PhoneShare::Impl
         continue;
       }
       link::NoSigPipe(socket);
-      if (connections.size() >= kMaxConnections) {
+      const std::string address = Text(peer.sin_addr);
+      if (!MakeRoom(address)) {
+        // Whoever fills the share must not hold it up: a peer that doesn't read is not waited for.
+        SetTimeouts(socket, 1, 1);
         Respond(socket, 503, "Service Unavailable", "text/plain", "too many connections at once\n");
         link::SocketHandle closing = socket;
         link::CloseSocket(closing);
@@ -572,8 +672,9 @@ struct scfa::online::PhoneShare::Impl
       }
       Connection& connection = connections.emplace_back();
       connection.socket = socket;
-      connection.thread = std::thread([this, &connection, address = Text(peer.sin_addr)] {
-        const bool fromPhone = Serve(connection.socket, address);
+      connection.address = address;
+      connection.thread = std::thread([this, &connection] {
+        const bool fromPhone = Serve(connection);
         // The answer's end now; the socket closes when the accept thread reaps it.
         ShutDown(connection.socket, true);
         if (fromPhone) {
@@ -636,23 +737,41 @@ struct scfa::online::PhoneShare::Impl
     link::CloseSocket(s);
   }
 
-  /** Whether `pin` is the share's. A wrong one counts, and the last one allowed stops the share. */
-  bool PinRight(
-    const std::string& pin
+  enum class EPin
+  {
+    Right,
+    Wrong,
+    Refused, ///< too many wrong ones came from the address
+  };
+
+  /**
+   * Whether `pin` is the share's, from `peer`. A wrong one counts against its address, which is refused after a few so
+   * that it can't stop the share for everyone; the last one allowed from everywhere stops the share. The same one again
+   * doesn't count: a browser may ask for the APK over and over with the PIN of a share that has ended.
+   */
+  EPin CheckPin(
+    const std::string& pin,
+    const std::string& peer
   )
   {
     bool stopNow = false;
     {
       std::lock_guard<std::mutex> guard(stateLock);
-      if (pin == settings.pin) {
-        return true;
+      const auto wrong = wrongPins.find(peer);
+      if (wrong != wrongPins.end() && wrong->second.size() >= kPhoneShareWrongPins) {
+        return EPin::Refused;
       }
-      stopNow = ++wrongPins >= kPhoneShareWrongPins;
+      if (pin == settings.pin) {
+        return EPin::Right;
+      }
+      if (wrongPins[peer].insert(pin).second) {
+        stopNow = ++wrongPinsInAll >= kPhoneShareWrongPinsInAll;
+      }
     }
     if (stopNow) {
-      StopBySelf("Stopped after " + std::to_string(kPhoneShareWrongPins) + " wrong PINs");
+      StopBySelf("Stopped after " + std::to_string(kPhoneShareWrongPinsInAll) + " wrong PINs");
     }
-    return false;
+    return EPin::Wrong;
   }
 
   /**
@@ -661,26 +780,28 @@ struct scfa::online::PhoneShare::Impl
    * came with the PIN or a session, the only kind that holds off the idle stop.
    */
   bool Serve(
-    const link::SocketHandle socket,
-    const std::string& peer
+    Connection& connection
   )
   {
+    const link::SocketHandle socket = connection.socket;
     SetTimeouts(socket, 10, 30);
     NoDelay(socket);
     std::string received;
     bool fromPhone = false;
     for (bool keep = true; keep;) {
       keep = false;
-      const std::optional<PhoneShareRequest> request = ReadRequest(socket, received);
+      const std::optional<PhoneShareRequest> request = ReadRequest(connection, received);
       if (!request || stop.load()) {
         break;
       }
       if (request->method == "POST" && request->path == "/api/localsend/v2/prepare-download") {
-        fromPhone |= PrepareDownload(socket, *request, peer);
+        fromPhone |= PrepareDownload(connection, *request);
       } else if (request->method == "GET" && request->path == "/api/localsend/v2/download") {
-        fromPhone |= Download(socket, *request, peer, keep);
+        fromPhone |= Download(connection, *request, keep);
+      } else if (request->method == "GET" && request->path == "/apk") {
+        fromPhone |= ServeApk(connection, *request);
       } else if (request->method == "GET" && request->path == "/") {
-        fromPhone |= Page(socket, *request, peer);
+        fromPhone |= Page(connection, *request);
       } else {
         Respond(socket, 404, "Not Found", "text/plain", "nothing here\n");
       }
@@ -688,17 +809,34 @@ struct scfa::online::PhoneShare::Impl
     return fromPhone;
   }
 
-  /** The connection's next request, from `received` on, which keeps what came after it; nothing when none comes. */
+  /**
+   * The connection's next request, from `received` on, which keeps what came after it; nothing when none comes. The
+   * time is for the whole head, so one sent a byte at a time doesn't hold a connection.
+   */
   std::optional<PhoneShareRequest> ReadRequest(
-    const link::SocketHandle socket,
+    Connection& connection,
     std::string& received
   )
   {
+    const link::SocketHandle socket = connection.socket;
+    const auto until = std::chrono::steady_clock::now() + settings.requestTime;
     char buffer[2048];
     std::size_t end = 0;
     while ((end = received.find("\r\n\r\n")) == std::string::npos) {
       if (received.size() > kMaxHead) {
         Respond(socket, 431, "Request Header Fields Too Large", "text/plain", "the request's head is too long\n");
+        return std::nullopt;
+      }
+      const auto left =
+        std::chrono::duration_cast<std::chrono::milliseconds>(until - std::chrono::steady_clock::now()).count();
+      if (left <= 0 || stop.load() || connection.dropped.load()) {
+        return std::nullopt;
+      }
+      const int ready = link::WaitReadable(socket, static_cast<int>(std::min<long long>(left, 250)));
+      if (ready == 0) {
+        continue;
+      }
+      if (ready < 0) {
         return std::nullopt;
       }
       const int got = static_cast<int>(::recv(socket, buffer, sizeof(buffer), 0));
@@ -730,30 +868,44 @@ struct scfa::online::PhoneShare::Impl
   /** A request from the phone, one that knew the PIN or holds a session: the launcher names it, and the idle time
    * starts again. */
   void Seen(
-    const std::string& peer
+    Connection& connection
   )
   {
+    connection.phone = true;
     std::lock_guard<std::mutex> guard(stateLock);
-    phone = peer;
+    phone = connection.address;
+    phones.insert(connection.address);
     lastActive = std::chrono::steady_clock::now();
   }
 
   bool PrepareDownload(
-    const link::SocketHandle socket,
-    const PhoneShareRequest& request,
-    const std::string& peer
+    Connection& connection,
+    const PhoneShareRequest& request
   )
   {
+    const link::SocketHandle socket = connection.socket;
     const auto pin = request.query.find("pin");
     if (pin == request.query.end() || pin->second.empty()) {
       Respond(socket, 401, "Unauthorized", "application/json", R"({"message":"PIN required"})");
       return false;
     }
-    if (!PinRight(pin->second)) {
+    switch (CheckPin(pin->second, connection.address)) {
+    case EPin::Right:
+      break;
+    case EPin::Wrong:
       Respond(socket, 401, "Unauthorized", "application/json", R"({"message":"wrong PIN"})");
       return false;
+    case EPin::Refused:
+      Respond(
+        socket,
+        429,
+        "Too Many Requests",
+        "application/json",
+        R"({"message":"too many wrong PINs from this phone: start sharing again on the computer"})"
+      );
+      return false;
     }
-    Seen(peer);
+    Seen(connection);
     const std::string session = RandomHex(16);
     {
       std::lock_guard<std::mutex> guard(stateLock);
@@ -787,21 +939,23 @@ struct scfa::online::PhoneShare::Impl
 
   /** Sends a file; `keep` once all of it went out and the connection can take the next request. */
   bool Download(
-    const link::SocketHandle socket,
+    Connection& connection,
     const PhoneShareRequest& request,
-    const std::string& peer,
     bool& keep
   )
   {
+    const link::SocketHandle socket = connection.socket;
     const auto session = request.query.find("sessionId");
+    bool open = false;
     {
       std::lock_guard<std::mutex> guard(stateLock);
-      if (session == request.query.end() || sessions.count(session->second) == 0) {
-        Respond(socket, 403, "Forbidden", "text/plain", "no such session: ask with the PIN first\n");
-        return false;
-      }
+      open = session != request.query.end() && sessions.contains(session->second);
     }
-    Seen(peer);
+    if (!open) {
+      Respond(socket, 403, "Forbidden", "text/plain", "no such session: ask with the PIN first\n");
+      return false;
+    }
+    Seen(connection);
     const auto id = request.query.find("fileId");
     const std::string digits = id == request.query.end() ? std::string() : id->second;
     if (
@@ -820,7 +974,14 @@ struct scfa::online::PhoneShare::Impl
     }
     const std::size_t index = std::stoul(digits);
     const PhoneShareFile& file = settings.files[index];
-    std::ifstream in(file.path, std::ios::binary);
+    std::ifstream onDisk;
+    std::istringstream held;
+    if (file.text) {
+      held.str(*file.text);
+    } else {
+      onDisk.open(file.path, std::ios::binary);
+    }
+    std::istream& in = file.text ? static_cast<std::istream&>(held) : onDisk;
     if (!in) {
       Respond(socket, 500, "Internal Server Error", "text/plain", "can't read " + file.name + "\n");
       return true;
@@ -876,18 +1037,108 @@ struct scfa::online::PhoneShare::Impl
     return true;
   }
 
-  /** The page a phone's camera opens from the QR code: with the PIN in its address, the link into the app. */
-  bool Page(
-    const link::SocketHandle socket,
-    const PhoneShareRequest& request,
-    const std::string& peer
+  /** Sends the optional APK at GET /apk?pin=<PIN>, supporting Range requests. */
+  bool ServeApk(
+    Connection& connection,
+    const PhoneShareRequest& request
   )
   {
+    const link::SocketHandle socket = connection.socket;
+    if (apkSize == 0) {
+      Respond(socket, 404, "Not Found", "text/plain", "no APK available\n");
+      return false;
+    }
+    const auto pin = request.query.find("pin");
+    if (pin == request.query.end() || pin->second.empty()) {
+      Respond(socket, 401, "Unauthorized", "text/plain", "PIN required\n");
+      return false;
+    }
+    switch (CheckPin(pin->second, connection.address)) {
+    case EPin::Right:
+      break;
+    case EPin::Wrong:
+      Respond(socket, 401, "Unauthorized", "text/plain", "wrong PIN\n");
+      return false;
+    case EPin::Refused:
+      Respond(
+        socket,
+        429,
+        "Too Many Requests",
+        "text/plain",
+        "too many wrong PINs from this phone: start sharing again on the computer\n"
+      );
+      return false;
+    }
+    Seen(connection);
+    std::ifstream in(settings.apkPath, std::ios::binary);
+    if (!in) {
+      Respond(socket, 500, "Internal Server Error", "text/plain", "can't read APK\n");
+      return true;
+    }
+    const std::uint64_t from = request.rangeFrom.value_or(0);
+    if (request.rangeFrom && from >= apkSize) {
+      (void)Send(
+        socket,
+        Head(
+          416, "Range Not Satisfiable", "text/plain", 0, "Content-Range: bytes */" + std::to_string(apkSize) + "\r\n"
+        )
+      );
+      return true;
+    }
+    std::string extra = "Content-Disposition: attachment; filename=\"scfa-re.apk\"\r\n";
+    if (request.rangeFrom) {
+      extra += "Content-Range: bytes " + std::to_string(from) + "-" + std::to_string(apkSize - 1) + "/" +
+        std::to_string(apkSize) + "\r\n";
+    }
+    if (!Send(
+          socket,
+          Head(
+            request.rangeFrom ? 206 : 200,
+            request.rangeFrom ? "Partial Content" : "OK",
+            "application/vnd.android.package-archive",
+            apkSize - from,
+            extra,
+            false
+          )
+        )) {
+      return true;
+    }
+    in.seekg(static_cast<std::streamoff>(from));
+    std::vector<char> chunk(kChunk);
+    std::uint64_t pos = from;
+    std::uint64_t left = apkSize - from;
+    while (left > 0 && !stop.load()) {
+      in.read(chunk.data(), static_cast<std::streamsize>(std::min<std::uint64_t>(left, chunk.size())));
+      const auto read = static_cast<std::size_t>(in.gcount());
+      if (read == 0 || !link::SendAll(socket, chunk.data(), read)) {
+        return true;
+      }
+      const std::uint64_t end = pos + read;
+      std::uint64_t reached = apkReached.load();
+      while (pos <= reached && end > reached && !apkReached.compare_exchange_weak(reached, end)) {}
+      pos = end;
+      left -= read;
+      apkSent += read;
+    }
+    if (apkReached.load() >= apkSize) {
+      apkDownloaded = true;
+    }
+    return true;
+  }
+
+  /** The page a phone's camera opens from the QR code: with the PIN in its address, the link into the app. */
+  bool Page(
+    Connection& connection,
+    const PhoneShareRequest& request
+  )
+  {
+    const link::SocketHandle socket = connection.socket;
     const auto pin = request.query.find("pin");
     const bool asked = pin != request.query.end() && !pin->second.empty();
-    const bool right = asked && PinRight(pin->second);
+    const EPin checked = asked ? CheckPin(pin->second, connection.address) : EPin::Wrong;
+    const bool right = checked == EPin::Right;
     if (right) {
-      Seen(peer);
+      Seen(connection);
     }
     std::string body =
       "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, "
@@ -901,25 +1152,38 @@ struct scfa::online::PhoneShare::Impl
     // The address the phone reached this page on is the one the app can reach too.
     if (right && !request.host.empty()) {
       const std::string& host = request.host;
-      const std::string page =
-        "http://" + host + ":" + std::to_string(port) + "/?pin=" + UrlEncode(settings.pin) + "&page";
-      const std::string link = "intent://share?host=" + UrlEncode(host) + "&port=" + std::to_string(port) +
-        "&pin=" + UrlEncode(settings.pin) + "&name=" + UrlEncode(settings.alias) +
-        "#Intent;scheme=scfare;package=" + std::string(kAppPackage) + ";S.browser_fallback_url=" + UrlEncode(page) +
-        ";end";
-      // On Android the code's address goes on into the app at once: the browser follows a redirect to an intent://
-      // link in a page another app (the camera) opened, and without the app it opens the fallback, this page.
-      const bool fallback = request.query.contains("page");
-      if (!fallback && request.userAgent.find("Android") != std::string::npos) {
-        (void)Send(socket, Head(302, "Found", "text/plain", 0, "Location: " + link + "\r\n"));
-        return true;
+      if (settings.files.empty() && apkSize > 0) {
+        const std::string apkUrl = "/apk?pin=" + UrlEncode(settings.pin);
+        body += "<a class=\"open\" href=\"" + HtmlEscape(apkUrl) +
+          "\">DOWNLOAD APK</a><p class=\"muted\">Install the scfa-re app, then transfer the game files from this "
+          "computer.</p>";
+      } else {
+        const std::string page =
+          "http://" + host + ":" + std::to_string(port) + "/?pin=" + UrlEncode(settings.pin) + "&page";
+        const std::string link = "intent://share?host=" + UrlEncode(host) + "&port=" + std::to_string(port) +
+          "&pin=" + UrlEncode(settings.pin) + "&name=" + UrlEncode(settings.alias) +
+          "#Intent;scheme=scfare;package=" + std::string(kAppPackage) + ";S.browser_fallback_url=" + UrlEncode(page) +
+          ";end";
+        // On Android the code's address goes on into the app at once: the browser follows a redirect to an intent://
+        // link in a page another app (the camera) opened, and without the app it opens the fallback, this page.
+        const bool fallback = request.query.contains("page");
+        if (!fallback && request.userAgent.find("Android") != std::string::npos) {
+          (void)Send(socket, Head(302, "Found", "text/plain", 0, "Location: " + link + "\r\n"));
+          return true;
+        }
+        const char* const note = fallback
+          ? "The scfa-re app isn't on this phone yet. Install it, then press the button or scan the code again."
+          : "The scfa-re app takes Forged Alliance's files and FAF's game files from this computer. If the button does "
+            "nothing, install the app first.";
+        body +=
+          "<a class=\"open\" href=\"" + HtmlEscape(link) + "\">OPEN IN THE APP</a><p class=\"muted\">" + note + "</p>";
+        if (apkSize > 0) {
+          const std::string apkUrl = "/apk?pin=" + UrlEncode(settings.pin);
+          body += "<a class=\"open\" href=\"" + HtmlEscape(apkUrl) + "\">DOWNLOAD APK</a>";
+        }
       }
-      const char* const note = fallback
-        ? "The scfa-re app isn't on this phone yet. Install it, then press the button or scan the code again."
-        : "The scfa-re app takes Forged Alliance's files and FAF's game files from this computer. If the button does "
-          "nothing, install the app first.";
-      body +=
-        "<a class=\"open\" href=\"" + HtmlEscape(link) + "\">OPEN IN THE APP</a><p class=\"muted\">" + note + "</p>";
+    } else if (checked == EPin::Refused) {
+      body += "<p>Too many wrong PINs came from this phone. Start sharing again on the computer.</p>";
     } else if (asked && !right) {
       body += "<p>The PIN in this address is wrong. Scan the code on the computer's screen again.</p>";
     } else {
@@ -954,8 +1218,18 @@ std::expected<void, std::string> scfa::online::PhoneShare::Start(
   for (const PhoneShareFile& file : settings.files) {
     impl->total += file.size;
   }
+  if (!settings.apkPath.empty()) {
+    std::error_code error;
+    if (std::filesystem::is_regular_file(settings.apkPath, error)) {
+      impl->apkSize = std::filesystem::file_size(settings.apkPath, error);
+      if (error) {
+        impl->apkSize = 0;
+      }
+    }
+  }
   impl->fingerprint = RandomHex(16);
-  impl->listener = link::ListenTcp(settings.address.c_str(), settings.port);
+  // A long queue: with a short one, a burst of connections leaves the phone's to be tried again seconds later.
+  impl->listener = link::ListenTcp(settings.address.c_str(), settings.port, SOMAXCONN);
   if (impl->listener == link::kInvalidSocket) {
     return std::unexpected(
       "port " + std::to_string(settings.port) +
@@ -1015,6 +1289,10 @@ scfa::online::PhoneShareState scfa::online::PhoneShare::State() const
   state.filesSent = mImpl->filesSent;
   state.total = mImpl->total;
   state.files = static_cast<int>(mImpl->settings.files.size());
+  state.hasApk = mImpl->apkSize > 0;
+  state.apkSize = mImpl->apkSize;
+  state.apkSent = mImpl->apkSent.load();
+  state.apkDownloaded = mImpl->apkDownloaded.load();
   state.announcing = mImpl->announcing.load();
   return state;
 }

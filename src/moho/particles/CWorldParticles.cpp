@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include <algorithm>
 #include <memory>
 #include "moho/particles/CWorldParticles.h"
@@ -858,6 +858,23 @@ namespace moho
         (void)moho::RenderParticleBucket(bucket, frameValue, suppressTLight != 0);
       }
     };
+    // Added in our engine implementation (`ren_ParticleBatch`): the buckets this call draws take their new particles
+    // and send their gathered copies to the card first, all uploads before all draws. Not those the two-resolution
+    // path may take: it draws them buffer by buffer.
+    if (moho::ParticleBatchActive()) {
+      for (const auto& [bucketKey, bucket] : mParticleBuckets) {
+        if (!renderAboveSurface && bucketKey.sortScalar > waterSurface) {
+          break;
+        }
+        if (bucket == nullptr || (renderAboveSurface && bucketKey.sortScalar < waterSurface)) {
+          continue;
+        }
+        if (!particlePass || !moho::particlelowres::MayTakeBucket(*bucket)) {
+          moho::PrepareParticleBucketAhead(*bucket, static_cast<float>(tick));
+        }
+      }
+      moho::GatherParticleBucketsAhead();
+    }
     for (const auto& [bucketKey, bucket] : mParticleBuckets) {
       if (renderAboveSurface) {
         if (bucketKey.sortScalar >= waterSurface && bucket != nullptr) {
@@ -919,6 +936,16 @@ namespace moho
       shaderVarParticleBackgroundTexture.SetRenderTargetTexture(backgroundTexture);
     }
 
+    // Added in our engine implementation (`ren_ParticleBatch`): as in RenderEffects, all uploads before all draws.
+    if (moho::ParticleBatchActive()) {
+      for (const auto& [bucketKey, bucket] : mRefractingParticleBuckets) {
+        (void)bucketKey;
+        if (bucket != nullptr) {
+          moho::PrepareParticleBucketAhead(*bucket, static_cast<float>(tick));
+        }
+      }
+      moho::GatherParticleBucketsAhead();
+    }
     for (const auto& [bucketKey, bucket] : mRefractingParticleBuckets) {
       (void)bucketKey;
       if (bucket != nullptr) {

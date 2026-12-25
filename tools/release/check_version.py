@@ -2,11 +2,12 @@
 
 usage: check_version.py --tag 2026.11.017 zips/scfa-engine-*.zip zips/scfa-engine-*.tar.gz zips/scfa-engine-*.apk
 
-Opens each package and reads the game's program in it (main_x64.exe, main.exe, ForgedAlliance, and the Android app's
-libscfa_client.so), or takes a program given by itself. The version the program reports (scfa::diag::BuildVersion, cmake/ScfaBuildInfo.cmake) must be the tag
-itself. Any "-dirty" or "<tag>-<commit>" in it fails: such an exe counts as a development build, so it never updates
-itself (src/moho/app/LauncherUpdates.cpp, issue #525). A package with no program in it fails too, so a renamed exe can't
-pass unread.
+Opens each package and reads the game's program in it (main_x64.exe, main.exe, ForgedAlliance, the Mac app's
+scfa_client and the Android app's libscfa_client.so), or takes a program given by itself. The version the program
+reports (scfa::diag::BuildVersion, cmake/ScfaBuildInfo.cmake) must be the tag itself. Any "-dirty" or "<tag>-<commit>"
+in it fails: such an exe counts as a development build, so it never updates itself
+(src/moho/app/LauncherUpdates.cpp, issue #525). A package with no program in it fails too, so a renamed exe can't pass
+unread.
 """
 
 import argparse
@@ -17,7 +18,7 @@ import sys
 import tarfile
 import zipfile
 
-PROGRAMS = ("main_x64.exe", "main.exe", "ForgedAlliance", "libscfa_client.so")
+PROGRAMS = ("main_x64.exe", "main.exe", "ForgedAlliance", "scfa_client", "libscfa_client.so")
 TAG = re.compile(r"\d{4}\.\d{2}\.\d{3,}(-nightly)?")
 # The label compiled into every build: "scfa-re, Draiget & contributors, build 2026.11.016 x64" (BuildInfo.cpp).
 LABEL = re.compile(rb"Draiget & contributors, build ([^\s\0]+) [^\0]{1,40}\0")
@@ -70,7 +71,9 @@ def programs(path):
         with zipfile.ZipFile(path) as package:
             for name in package.namelist():
                 if os.path.basename(name) in PROGRAMS:
-                    yield name, package.read(name)
+                    data = package.read(name)
+                    if not data.startswith(b"#!"):  # the Mac app starts with a script, ForgedAlliance
+                        yield name, data
     elif path.endswith(".tar.gz"):
         with tarfile.open(path) as package:
             for member in package:

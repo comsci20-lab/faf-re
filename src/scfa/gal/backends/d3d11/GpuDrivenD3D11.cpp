@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (see GpuDrivenD3D11.h).
 
 #include "GpuDrivenD3D11.h"
@@ -118,15 +118,15 @@ namespace scfa::gal
       D3D11_RENDER_TARGET_BLEND_DESC& target = blend.RenderTarget[0];
       target.BlendEnable = desc.blend != GpuBlend::Opaque ? TRUE : FALSE;
       const bool premultiplied = desc.blend == GpuBlend::PremultipliedOver;
-      target.SrcBlend = desc.blend == GpuBlend::Opaque || premultiplied ? D3D11_BLEND_ONE
-        : desc.blend == GpuBlend::Multiply                              ? D3D11_BLEND_ZERO
-        : desc.blend == GpuBlend::Brighten                              ? D3D11_BLEND_DEST_COLOR
-                                                                        : D3D11_BLEND_SRC_ALPHA;
-      target.DestBlend = desc.blend == GpuBlend::AlphaBlend || premultiplied   ? D3D11_BLEND_INV_SRC_ALPHA
-        : desc.blend == GpuBlend::Additive || desc.blend == GpuBlend::Brighten ? D3D11_BLEND_ONE
-        : desc.blend == GpuBlend::Multiply                                     ? D3D11_BLEND_SRC_COLOR
-                                                                               : D3D11_BLEND_ZERO;
-      target.BlendOp = D3D11_BLEND_OP_ADD;
+      target.SrcBlend = desc.blend == GpuBlend::Opaque || premultiplied              ? D3D11_BLEND_ONE
+        : desc.blend == GpuBlend::Multiply                                           ? D3D11_BLEND_ZERO
+        : desc.blend == GpuBlend::Brighten || desc.blend == GpuBlend::MultiplyDouble ? D3D11_BLEND_DEST_COLOR
+                                                                                     : D3D11_BLEND_SRC_ALPHA;
+      target.DestBlend = desc.blend == GpuBlend::AlphaBlend || premultiplied         ? D3D11_BLEND_INV_SRC_ALPHA
+        : desc.blend == GpuBlend::Additive || desc.blend == GpuBlend::Brighten       ? D3D11_BLEND_ONE
+        : desc.blend == GpuBlend::Multiply || desc.blend == GpuBlend::MultiplyDouble ? D3D11_BLEND_SRC_COLOR
+                                                                                     : D3D11_BLEND_ZERO;
+      target.BlendOp = desc.blend == GpuBlend::Darken ? D3D11_BLEND_OP_MIN : D3D11_BLEND_OP_ADD;
       target.SrcBlendAlpha = D3D11_BLEND_ONE;
       target.DestBlendAlpha = premultiplied ? D3D11_BLEND_INV_SRC_ALPHA : D3D11_BLEND_ZERO;
       target.BlendOpAlpha = D3D11_BLEND_OP_ADD;

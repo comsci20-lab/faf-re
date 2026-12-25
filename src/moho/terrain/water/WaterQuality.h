@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstdint>
@@ -13,8 +13,8 @@ namespace moho
   class CD3DDepthStencil;
 } // namespace moho
 
-// Added in our engine implementation: water reflection and refraction quality (docs/WATER_SIMULATION.md). The console
-// variable ren_WaterQuality (0..3) picks three things per level:
+// Added in our engine implementation: water reflection and refraction quality (docs/graphics/WATER_SIMULATION.md). The
+// console variable ren_WaterQuality (0..3) picks three things per level:
 //   - the size of the reflection render target relative to the screen (the shipped game draws the mirrored units into a
 //   screen-sized target);
 //   - the number of taps of the footprint filter the water pixel shader takes from the reflection map, and from the

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstddef>
@@ -17,6 +17,7 @@
 #include "moho/misc/RangeExtractor.h"
 #include "moho/misc/WeakPtr.h"
 #include "moho/render/CRenFrame.h"
+#include "moho/render/RangeField.h"
 #include "moho/render/RenderGeometryBuffers.h"
 
 namespace moho
@@ -39,10 +40,18 @@ namespace moho
   };
 
   /**
+   * Allied range-ring group a profile participates in (`None` for own-army-only profiles).
+   */
+  enum class EAlliedRangeGroup : std::uint8_t
+  {
+    None = 0,
+    Intel,
+  };
+
+  /**
    * Profile payload consumed by the three ring-render passes
    * (build/selected/highlighted) and by extract/submit chains.
-   */
-  /**
+   *
    * The implicit copy assignment MSVC emits for this record: the extractor
    * name's `_Tidy`-then-assign, the category filter's word-vector rebind, and
    * a straight copy of the three colours and two radius pairs. No source line
@@ -57,6 +66,7 @@ namespace moho
     RangeRingColor mHighlightedRingColor;
     RangeRingRadiusParams mInnerRingParams;
     RangeRingRadiusParams mOuterRingParams;
+    EAlliedRangeGroup mAlliedGroup = EAlliedRangeGroup::None;
   };
 
   /**
@@ -64,6 +74,8 @@ namespace moho
    * was registered under.
    */
   using SRangeRenderProfileMap = fa::map<fa::string, SRangeRenderProfile>;
+
+  struct RangeFieldView; // moho/render/RangeFieldRenderer.h
 
   class RangeRenderer
   {
@@ -95,6 +107,25 @@ namespace moho
     void Render(CWldSession* worldSession, CameraImpl* camera, unsigned int viewportHeadIndex, float alpha);
 
     /**
+     * Added in our engine implementation (`ren_RangeOnePass`): Render for a world view whose terrain is in the bound
+     * depth; its rings are drawn in one pass where that is on.
+     */
+    void RenderInView(
+      CWldSession* worldSession,
+      CameraImpl* camera,
+      unsigned int viewportHeadIndex,
+      float alpha,
+      const RangeFieldView& view
+    );
+
+    /**
+     * Added in our engine implementation: false when no ring's line crosses the ground in view, so the passes around
+     * the rings aren't needed. The rings it gathers are kept for the view's `RenderInView`.
+     */
+    [[nodiscard]] bool
+    GatherInView(CWldSession* worldSession, CameraImpl* camera, unsigned int viewportHeadIndex, float alpha);
+
+    /**
      * Rebuilds the visible-profile vector from category-name keys using the
      * profile map tree.
      */
@@ -115,6 +146,9 @@ namespace moho
     std::uint32_t mDynamicRingVertexCount;
     std::shared_ptr<scfa::gal::VertexBuffer> mDynamicVertexBuffer;
     CRenFrame mFrame;
+    RangeFieldBounds mGatheredBounds; // the ground GatherInView gathered over
+    bool mGathered = false;           // for the next RenderInView
+    int mShowsFor = 0;                // views GatherInView takes the rings to show for without looking
   };
 
   /**
@@ -136,6 +170,28 @@ namespace moho
    * Output ring extraction payload vector accepted by `func_ExtractRanges`.
    */
   using SRangeExtractionPayloadVector = fa::vector<SRangeExtractionPayload>;
+
+  /**
+   * Controls which allied units contribute rings to range overlays.
+   */
+  enum class EAlliedRangeMode : int
+  {
+    Off = 0,
+    BuildingsOnly = 1,
+    AllUnits = 2,
+  };
+
+  /**
+   * Returns which allied range-ring group `extractorName` belongs to
+   * (`Intel` for `Radar`, `Sonar`, `Omni`, `CounterIntel`, `AllIntel`; `None` otherwise).
+   */
+  [[nodiscard]] EAlliedRangeGroup AlliedRangeGroupForProfile(std::string_view extractorName) noexcept;
+
+  /**
+   * Returns whether an allied unit with `blueprint` is included under `alliedMode`.
+   */
+  [[nodiscard]] bool
+  ShouldIncludeAlliedBlueprint(const RUnitBlueprint& blueprint, EAlliedRangeMode alliedMode) noexcept;
 
   /**
    * Per-visible-profile extraction pass: resolves the registered range extractor for the profile's extractor name,

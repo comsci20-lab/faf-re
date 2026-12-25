@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/sim/UnitUpdateFill.h"
 
 #include "moho/animation/CAniPose.h"
@@ -54,6 +54,7 @@ namespace moho
       const SPerArmyReconInfo* mReconOverrides;
       bool mConstruct = false; // sim_ParallelSyncWalk: the record itself too, for entity mEntityId
       EntId mEntityId = 0;
+      bool mHasIntelOverride = false; // intel attributes captured in the queued record
     };
     SEntityUpdateFill sEntityUpdateFills[kMaxUnitUpdateFills];
     std::size_t sEntityUpdateFillCount = 0;
@@ -164,6 +165,9 @@ namespace moho
       if (overrides.mHasStunTicks) {
         payload.mStunTicks = overrides.mStunTicks;
       }
+      if (overrides.mHasAllyOverrides) {
+        ApplyAlliedBlipUnitOverrides(payload, overrides.mScriptbits, overrides.mToggleCapsMask);
+      }
     }
   }
 
@@ -207,13 +211,20 @@ namespace moho
       }
       SSTIEntityVariableData& payload = mSyncData->mEntityUpdates[fill.mIndex].mVariableData;
       // Snapshot only initialized override values; ordinary deferred records do
-      // not need their default scroll lanes read. Queue storage may have moved.
-      if (fill.mHasScrollOverride) {
-        const auto scrollStart = payload.mScrollBeatStart;
-        const auto scrollEnd = payload.mScrollBeatEnd;
+      // not need their default scroll or intel lanes read. Queue storage may have moved.
+      if (fill.mHasScrollOverride || fill.mHasIntelOverride) {
+        const auto scrollStart =
+          fill.mHasScrollOverride ? payload.mScrollBeatStart : decltype(payload.mScrollBeatStart){};
+        const auto scrollEnd = fill.mHasScrollOverride ? payload.mScrollBeatEnd : decltype(payload.mScrollBeatEnd){};
+        const EntityAttributes intelOverride = fill.mHasIntelOverride ? payload.mIntelAttributes : EntityAttributes{};
         payload = *fill.mSource;
-        payload.mScrollBeatStart = scrollStart;
-        payload.mScrollBeatEnd = scrollEnd;
+        if (fill.mHasScrollOverride) {
+          payload.mScrollBeatStart = scrollStart;
+          payload.mScrollBeatEnd = scrollEnd;
+        }
+        if (fill.mHasIntelOverride) {
+          payload.mIntelAttributes = intelOverride;
+        }
       } else {
         payload = *fill.mSource;
       }
@@ -351,6 +362,23 @@ namespace moho
       SEntityUpdateFill& last = sEntityUpdateFills[sEntityUpdateFillCount - 1u];
       if (last.mIndex + 1u == syncData->mEntityUpdates.size()) {
         last.mHasScrollOverride = true;
+      }
+    }
+  }
+
+  void OverrideEntityUpdateIntel(
+    SSyncData* const syncData,
+    const EntityAttributes& sourceIntel
+  )
+  {
+    if (syncData == nullptr || syncData->mEntityUpdates.empty()) {
+      return;
+    }
+    syncData->mEntityUpdates.back().mVariableData.mIntelAttributes = sourceIntel;
+    if (syncData == sActiveSyncData && sEntityUpdateFillCount != 0u) {
+      SEntityUpdateFill& last = sEntityUpdateFills[sEntityUpdateFillCount - 1u];
+      if (last.mIndex + 1u == syncData->mEntityUpdates.size()) {
+        last.mHasIntelOverride = true;
       }
     }
   }

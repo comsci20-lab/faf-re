@@ -1,0 +1,35 @@
+# All rules of https://docs.astral.sh/ruff/rules/ but those below. A rule that is wrong at one place is disabled there,
+# with the reason behind it.
+line-length = 120
+target-version = 'py39' # the oldest that tools/ui-textures runs on
+
+[lint]
+select = ['ALL']
+ignore = [
+  # Ruff's own formatter decides these: https://docs.astral.sh/ruff/formatter/#conflicting-lint-rules
+  'COM812', 'D206', 'D300', 'E111', 'E114', 'E117', 'ISC002', 'Q', 'W191',
+  # Only another way to write the same.
+  'EM', 'FBT', 'N818', 'PTH', 'TRY003', 'UP031',
+  # A `try` in a loop costs nothing that these programs would feel.
+  'PERF203',
+  # Whether a file names its licence is for the review.
+  'CPY001',
+  # Counts of branches, arguments and numbers: what is too much is for the review.
+  'C901', 'PLR09', 'PLR2004',
+  # No program here reads types.
+  'ANN',
+  # What to explain, and how, is for the review.
+  'D',
+  # These files are programs, not packages: they print, and import what a part needs only there.
+  'INP001', 'PLC0415', 'T20',
+  # Every start of a program, also with fixed words. The unsafe ones have rules of their own, S602 and S604 to S606.
+  'S404', 'S603', 'S607',
+  # The tests use Python's own unittest.
+  'PT',
+]
+
+[lint.per-file-ignores]
+'**/test_*.py' = ['S101', 'SLF001'] # a test asserts, and looks inside
+
+[format]
+quote-style = 'preserve' # both are at home here, and one line in the other style would only stand out

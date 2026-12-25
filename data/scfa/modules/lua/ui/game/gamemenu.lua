@@ -218,12 +218,7 @@ local function OpenRemastered(entries, actions, onClose, gameOver)
         end
         closed = true
         -- it fades out as drawn and takes no more clicks; gone once the fade ends
-        Anim.DialogOut(root, function()
-            local isDestroyed = rawget(_G, 'IsDestroyed')
-            if not (isDestroyed and isDestroyed(root)) then
-                root:Destroy()
-            end
-        end)
+        Anim.Leave(root)
         if onClose then
             pcall(onClose)
         end
@@ -280,11 +275,16 @@ function Open(entries, actions, onClose, gameOver)
         before = button
     end
 
+    local closed = false
     function menu:Close()
         if current == menu then
             current = false
         end
-        root:Destroy()
+        if closed then
+            return
+        end
+        closed = true
+        Anim.Leave(root)
         if onClose then
             pcall(onClose)
         end
@@ -344,6 +344,9 @@ local function OpenGlass()
     local dialog = { cover = cover }
     currentOptions = dialog
     function dialog:Close(applied)
+        if self.closed then
+            return
+        end
         self.closed = true
         if currentOptions == dialog then
             currentOptions = false
@@ -351,7 +354,7 @@ local function OpenGlass()
         if not applied and self.view and self.view.Revert then
             pcall(self.view.Revert, self.view) -- live previews (volumes) go back
         end
-        root:Destroy()
+        Anim.Leave(root)
     end
     cover.Close = function() dialog:Close() end
     local built, why = pcall(Glass.Build, panel, dialog)
@@ -511,7 +514,7 @@ function OpenOptions(tab)
     cover:SetNeedsFrameUpdate(true)
     cover.OnFrame = function(self, delta)
         since = since + delta
-        if since > 0.25 and view and view.Refresh then
+        if since > 0.25 and view and view.Refresh and not dialog.closed then
             since = 0
             pcall(view.Refresh, view)
         end
@@ -521,7 +524,11 @@ function OpenOptions(tab)
         if currentOptions == dialog then
             currentOptions = false
         end
-        root:Destroy()
+        if self.closed then
+            return
+        end
+        self.closed = true
+        Anim.Leave(root)
     end
 
     cover.Close = function() dialog:Close() end

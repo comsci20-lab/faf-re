@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "remote/client/ServerRelayConnector.h"
 
 #include <algorithm>
@@ -69,6 +69,12 @@ namespace scfa::remote
       if (!mClosed && data != nullptr && data->size() != 0u) {
         mConnector.Send(mUid, data->data(), data->size());
       }
+    }
+
+    /** One link carries what goes to everyone, so this is each participant's share of what it still holds. */
+    std::size_t UnsentBytes() override
+    {
+      return mConnector.UnsentShare();
     }
 
     void Close() override
@@ -417,6 +423,12 @@ namespace scfa::remote
   {
     (void)since;
     return {0u, 0u}; // as CNetNullConnector: no send stamps
+  }
+
+  std::size_t CServerRelayConnector::UnsentShare() const
+  {
+    const std::uint64_t unacked = mChannel != nullptr ? mChannel->UnackedBytes() : 0u;
+    return static_cast<std::size_t>(unacked / std::max<std::size_t>(1u, mConnections.size()));
   }
 
   void CServerRelayConnector::Send(

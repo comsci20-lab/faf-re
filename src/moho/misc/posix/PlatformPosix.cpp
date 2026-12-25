@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (dedicated-server plan WPL.5): the platform services of
 // moho/misc/WinPlatform.cpp for the Linux build, which leaves that file out (it is built on
 // dbghelp, message boxes and the crash-report attachment list).
@@ -30,7 +30,6 @@
 // Declared in WinApp.h; the client's TUs set them (none on Linux).
 moho::OkBoxPresenterHook moho::sOkBoxPresenter = nullptr;
 moho::AppExitMainLoopHook moho::sAppExitMainLoop = nullptr;
-moho::AppPumpEventsHook moho::sAppPumpEvents = nullptr;
 moho::AppPumpStepHook moho::sAppPumpStep = nullptr;
 
 namespace

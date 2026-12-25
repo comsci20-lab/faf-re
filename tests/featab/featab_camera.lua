@@ -41,16 +41,26 @@ ForkThread(function()
     local last = nil
     for i, step in AB_STEPS do
         local p = AB_PRESETS[step[3]]
-        if camera and p and step[3] ~= last then
-            Mark(0)
-            camera:SnapTo({ AB_TX + p[4], AB_TY, AB_TZ + p[5] }, { p[3], p[2], 0 }, p[1])
+        if camera and p and p[6] then
+            -- a sixth value glides the camera there over that many seconds, inside the step (pans and zooms as played)
+            for _, cmd in step[2] do ConExecute(cmd) end
+            Mark(i)
+            LOG('FEATAB: step ' .. i .. ' ' .. step[1])
+            camera:MoveTo({ AB_TX + p[4], AB_TY, AB_TZ + p[5] }, { p[3], p[2], 0 }, p[1], p[6])
             last = step[3]
-            WaitSeconds(4)
+            WaitSeconds(p[6] + AB_HOLD)
+        else
+            if camera and p and step[3] ~= last then
+                Mark(0)
+                camera:SnapTo({ AB_TX + p[4], AB_TY, AB_TZ + p[5] }, { p[3], p[2], 0 }, p[1])
+                last = step[3]
+                WaitSeconds(4)
+            end
+            for _, cmd in step[2] do ConExecute(cmd) end
+            Mark(i)
+            LOG('FEATAB: step ' .. i .. ' ' .. step[1])
+            WaitSeconds(AB_HOLD)
         end
-        for _, cmd in step[2] do ConExecute(cmd) end
-        Mark(i)
-        LOG('FEATAB: step ' .. i .. ' ' .. step[1])
-        WaitSeconds(AB_HOLD)
     end
     LOG('FEATAB: ab done')
 end)

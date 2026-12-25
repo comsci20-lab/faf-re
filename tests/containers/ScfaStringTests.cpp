@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The scfa string helpers (src/scfa/core/containers/String.h, String.cpp): UTF-8 walking and
 // coding, tokens, word starts, prefix and case tests, wildcards, filenames, printf.
 

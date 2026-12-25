@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // scfa-re-setup (tools/setup, issue #648): the FAF sign-in it hands to the game, and FAF's game files it downloads
 // for a computer without FAF's client, against a stand-in for FAF's sign-in, API and content server on 127.0.0.1.
 // Ported from the Go installer's tests; how a single download survives the network is tested where it lives

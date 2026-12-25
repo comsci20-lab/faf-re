@@ -1,5 +1,5 @@
 ﻿// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstddef>
@@ -99,7 +99,6 @@ namespace moho
         StringAnnotationTree mStringAnnotations;
       };
 
-
       /**
        * Initializes one technique with name text and three implementation lanes.
        */
@@ -170,6 +169,9 @@ namespace moho
      * tree sentinel when no exact match exists.
      */
     [[nodiscard]] TechniqueSet::iterator GetFidelityDefinitions(const Technique& technique);
+
+    /** Added in our engine implementation: whether `SetTechnique` finds a technique of this name. */
+    [[nodiscard]] bool HasTechnique(const char* techniqueName);
 
     /**
      * Selects one technique on the backing gal effect, using the current

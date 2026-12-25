@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // moho/math: the vector, quaternion, checked against the maths they implement (a rotation keeps
 // lengths, a quaternion and its matrix rotate alike, a point found on a box is on the box).
 

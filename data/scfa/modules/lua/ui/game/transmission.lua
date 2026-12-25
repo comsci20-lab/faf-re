@@ -128,12 +128,12 @@ local function IconButton(canvas, list, x, y, s, icon, label, onClick)
                 '" fill="none" stroke="#' .. T.core .. '" stroke-width="1.6"/></g>'
         end)
     end
-    looks[2]:Hide()
+    local Light = Glass.Lights(looks[1], looks[2])
     local hit = canvas.Area(list, x, y, s, s, 20, function(event)
         if event.Type == 'MouseEnter' then
-            looks[1]:Hide() looks[2]:Show()
+            Light(true)
         elseif event.Type == 'MouseExit' then
-            looks[2]:Hide() looks[1]:Show()
+            Light(false)
         elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
             onClick()
             return true

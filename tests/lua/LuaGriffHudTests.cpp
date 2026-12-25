@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The buttons of the touch scheme Griff in FAF's UI (data/scfa/modules/lua/ui/griff/griffhud.lua): Time and a replay's
 // timeline bar, the key actions' rows, the draft's tick with Plus's + and a pressed button's glow. FAF's controls,
 // layout and skin are stand-ins that take whatever is asked of them.
@@ -195,6 +195,7 @@ namespace
       keys = {
         Pinned = function() return {{'spreadattack', 'Spread', 'attack'}} end,
         Run = function(name) ran = name end,
+        Waiting = function() return waiting end,
       }
       function import(name)
         if name == '/scfa/modules/lua/ui/griff/griffkeys.lua' then return keys end
@@ -213,6 +214,13 @@ namespace
     EXPECT_NEAR(Num("return glow.alpha"), 0.28, 1e-6) << "it fades";
     Run("for i = 1, 3 do Frame({}, 0.1, anchors, false, false, false) end");
     EXPECT_EQ(Num("return glow.alpha"), 0.0);
+    // An action that waits for a tap on the map lights its button, or Keys where it has none in the rail.
+    Run("waiting = 'spreadattack' Frame({}, 0.1, anchors, false, false, false)");
+    EXPECT_TRUE(Bool("return buttons.spreadattack.lit == true and buttons.keys.lit == false"));
+    Run("waiting = 'cap' Frame({}, 0.1, anchors, false, false, false)");
+    EXPECT_TRUE(Bool("return buttons.spreadattack.lit == false and buttons.keys.lit == true"));
+    Run("waiting = false Frame({}, 0.1, anchors, false, false, false)");
+    EXPECT_TRUE(Bool("return buttons.spreadattack.lit == false and buttons.keys.lit == false"));
   }
 
   // A finger on Box lights its glow at its brightest at once, which a quick tap wouldn't reach rising from nothing, and
@@ -235,5 +243,184 @@ namespace
     EXPECT_NEAR(Num("return glow.alpha"), 0.16, 1e-6) << "lifted, it fades from where it was";
     Run("for i = 1, 2 do Frame({}, 0.1, anchors, false, false, false) end");
     EXPECT_EQ(Num("return glow.alpha"), 0.0);
+  }
+
+  // The rail is 212 by 150 at (10, 145), on a picture of 1280 by 768 whose lowest 120 are FAF's panels'.
+  TEST_F(
+    LuaGriffHud,
+    TheRailStandsBesideAWindowOnItsPlace
+  )
+  {
+    Run(R"(
+      function Rail(windows, right, bottom, kept)
+        local left, top = Stand(10, 145, 212, 150, 2, windows, kept or {{}}, right or 1280, bottom or 648)
+        return left .. ' ' .. top
+      end)");
+    EXPECT_EQ(Str("return Rail({})"), "10 145");
+    // The minimap where FAF opens it: the rail goes under it.
+    EXPECT_EQ(Str("return Rail({0, 160, 250, 365})"), "10 367");
+    // On a phone's low picture there is no room under it: right of it.
+    EXPECT_EQ(Str("return Rail({0, 160, 250, 365}, 1280, 480)"), "252 145");
+    // One that the player dragged away leaves it alone, also where it only touches it.
+    EXPECT_EQ(Str("return Rail({800, 160, 1050, 365})"), "10 145");
+    EXPECT_EQ(Str("return Rail({222, 160, 472, 365})"), "10 145");
+    // Under the minimap lies the chat: right of the minimap, and with a third there under the chat.
+    EXPECT_EQ(Str("return Rail({0, 160, 250, 365, 0, 370, 400, 600})"), "252 145");
+    EXPECT_EQ(Str("return Rail({0, 160, 250, 300, 0, 310, 400, 480, 260, 100, 700, 290})"), "10 482");
+    // A window over all of it: it stays, and its pieces step aside.
+    EXPECT_EQ(Str("return Rail({0, 0, 1280, 768})"), "10 145");
+    // A mission's speaker under the minimap, and the unit view under the rail's place there: right of the minimap.
+    EXPECT_EQ(Str("return Rail({0, 160, 250, 365}, 1280, 648, {{0, 373, 250, 480}})"), "252 145");
+    // Where the unit view may come leaves no place: it goes where that isn't now, and stays where it is.
+    EXPECT_EQ(Str("return Rail({0, 160, 250, 365}, 1280, 648, {{0, 200, 700, 648}, {}})"), "10 367");
+    EXPECT_EQ(Str("return Rail({0, 160, 250, 365}, 1280, 648, {{0, 200, 700, 648}, {0, 200, 700, 648}})"), "10 145");
+  }
+
+  // The rail in a layout that reckons: FAF's edges as MAUI's, values or functions of others, at a scale of its own.
+  TEST_F(
+    LuaGriffHud,
+    TheRailMovesForTheMinimapAndGoesBackAtTheScaleOfThen
+  )
+  {
+    Run(R"(
+      scale = 1
+      local others = import
+      local Any = getmetatable(others('any'))
+      local function Edge(value)
+        return setmetatable({Set = function(edge, to) edge.value = to end},
+          {__index = {value = value or 0}, __call = function(edge)
+            return type(edge.value) == 'number' and edge.value or edge.value()
+          end})
+      end
+      groups = {}
+      local function Control()
+        local control = {Left = Edge(), Top = Edge(), Width = Edge(), Height = Edge()}
+        control.Right = Edge(function() return control.Left() + control.Width() end)
+        control.Bottom = Edge(function() return control.Top() + control.Height() end)
+        setmetatable(control, {__index = Any.__index, __newindex = Any.__newindex})
+        return control
+      end
+      local layout = setmetatable({
+        ScaleNumber = function(units) return units * scale end,
+        AtLeftTopIn = function(control, parent, left, top)
+          control.Left:Set(function() return parent.Left() + (left or 0) * scale end)
+          control.Top:Set(function() return parent.Top() + (top or 0) * scale end)
+        end,
+        RightOf = function(control, left, gap)
+          control.Left:Set(function() return left.Right() + (gap or 0) * scale end)
+          control.Top:Set(left.Top)
+        end,
+        Below = function(control, above, gap)
+          control.Left:Set(above.Left)
+          control.Top:Set(function() return above.Bottom() + (gap or 0) * scale end)
+        end,
+        SetDimensions = function(control, width, height)
+          control.Width:Set(function() return width * scale end)
+          control.Height:Set(function() return height * scale end)
+        end,
+      }, {__index = Any.__index})
+      unitView = Control()
+      unitView.Width:Set(330)
+      unitView.Height:Set(130)
+      function IsDestroyed() return false end
+      function import(name)
+        if name == '/lua/maui/layouthelpers.lua' then return layout end
+        if name == '/lua/maui/group.lua' then
+          return {Group = function() table.insert(groups, Control()) return groups[table.getn(groups)] end}
+        end
+        if name == '/lua/maui/bitmap.lua' then return {Bitmap = Control} end
+        if name == '/lua/ui/game/missiontext.lua' then return {controls = {movieBrackets = speaker or false}} end
+        if name == '/lua/ui/game/unitview.lua' then return {controls = {bg = unitView}} end
+        if name == '/scfa/modules/lua/ui/griff/griffkeys.lua' then
+          return {Pinned = function() return {} end, Waiting = function() return false end}
+        end
+        if name == '/scfa/modules/lua/ui/griff/opened.lua' then
+          return {Shows = function(control) return control.shown == true end}
+        end
+        return others(name)
+      end)");
+    LoadHud();
+    StandInsForFrame();
+    Run(R"(
+      function Griff_DraftPlans() return -1 end
+      picture = import('/lua/maui/group.lua').Group()
+      picture.Width:Set(1280)
+      picture.Height:Set(768)
+      Create(picture)
+      row = groups[2]
+      function At(windows)
+        Frame(windows or {}, 0.1, anchors, false, '', false, windows)
+        return row.Left() .. ' ' .. row.Top()
+      end
+      minimap = {0, 160, 250, 365})");
+    EXPECT_EQ(Str("return At()"), "10 145");
+    EXPECT_EQ(Str("return At(minimap)"), "10 367");
+    // A mission's speaker comes up under the minimap, and goes.
+    EXPECT_EQ(
+      Str(
+        "speaker = import('/lua/maui/group.lua').Group() speaker.shown = true speaker.Top:Set(373) "
+        "speaker.Width:Set(250) speaker.Height:Set(110) return At(minimap)"
+      ),
+      "252 145"
+    );
+    EXPECT_EQ(Str("speaker.shown = false return At(minimap)"), "10 367");
+    // The minimap closed: the rail's own place, which goes with the interface's scale as before.
+    EXPECT_EQ(Str("return At()"), "10 145");
+    EXPECT_EQ(Str("scale = 2 return At()"), "20 290");
+  }
+
+  // opened.lua: the minimap is a window the player may keep open, a popup is not.
+  TEST_F(
+    LuaGriffHud,
+    WhatThePlayerOpenedTellsItsWindowsApart
+  )
+  {
+    const std::string path = std::string(SCFA_GRIFF_LUA_DIR) + "/opened.lua";
+    std::ifstream in(path, std::ios::binary);
+    ASSERT_TRUE(in.good()) << path;
+    Run(std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()));
+    Run(R"(
+      function IsDestroyed() return false end
+      function import() return {ModalBoxes = function() return {} end} end
+      function Opened(left, top, right, bottom)
+        local function Edge(at) return function() return at end end
+        return {hidden = false, IsHidden = function(self) return self.hidden end, GetParent = function() end,
+          Left = Edge(left), Top = Edge(top), Right = Edge(right), Bottom = Edge(bottom)}
+      end
+      minimap, popup = Opened(0, 160, 250, 365), Opened(400, 200, 800, 500)
+      Add(minimap, false, true)
+      Add(popup)
+      function Said()
+        local boxes, windows = Boxes()
+        local text = table.getn(boxes) / 4 .. ' opened, windows'
+        for _, value in windows do text = text .. ' ' .. value end
+        return text
+      end)");
+    EXPECT_EQ(Str("return Said()"), "2 opened, windows 0 160 250 365");
+    EXPECT_EQ(Str("minimap.hidden = true return Said()"), "1 opened, windows");
+  }
+
+  // The hook of FAF's windows: the rail moves beside each but the chat's, by the names FAF gives them.
+  TEST_F(
+    LuaGriffHud,
+    TheChatIsNoWindowTheRailMovesBeside
+  )
+  {
+    const std::string path = std::string(SCFA_HOOK_LUA_DIR) + "/maui/window.lua";
+    std::ifstream in(path, std::ios::binary);
+    ASSERT_TRUE(in.good()) << path;
+    Run("Window = {__init = function() end}");
+    Run(std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()));
+    Run(R"(
+      function import() return {Add = function(_, covers, window) beside = window end} end
+      function Beside(name)
+        beside = nil
+        Window.__init({}, 'parent', 'title', false, true, true, false, false, name)
+        return tostring(beside)
+      end)");
+    EXPECT_EQ(Str("return Beside('mini_ui_minimap')"), "true");
+    EXPECT_EQ(Str("return Beside()"), "true");
+    EXPECT_EQ(Str("return Beside('chat_window_v2')"), "false");
+    EXPECT_EQ(Str("return Beside('chat_window')"), "false");
   }
 } // namespace

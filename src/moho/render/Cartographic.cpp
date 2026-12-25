@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/render/Cartographic.h"
 
 #include "scfa/gal/HalfFloat.h"
@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <chrono>
 #include <cstddef>
 #include <cstring>
 #include <limits>
@@ -60,6 +61,7 @@
 #include "moho/render/camera/CameraImpl.h"
 #include "moho/render/camera/GeomCamera3.h"
 #include "moho/render/d3d/CD3DDevice.h"
+#include "moho/render/d3d/CD3DRenderTarget.h"
 #include "moho/render/d3d/CD3DEffectTechnique.h"
 #include "moho/render/d3d/RD3DTextureResource.h"
 #include "moho/sim/CWldMap.h"
@@ -778,6 +780,11 @@ namespace moho
     mListSentinel = nullptr;
   }
 
+  namespace
+  {
+    void DropMinimapKeeps();
+  } // namespace
+
   /**
    * Clears cartographic decal batches, releases render/runtime handles, resets
    * projection state, and marks the runtime uninitialized.
@@ -785,6 +792,8 @@ namespace moho
   void Cartographic::Shutdown()
   {
     ClearCartographicBatchList(*this);
+
+    DropMinimapKeeps();
 
     mHypsometricTexture.reset();
     mTopographicTexture.reset();
@@ -921,17 +930,12 @@ namespace moho
     for (std::int32_t remaining = decalCount; remaining > 0; --remaining) {
       CartographicDecal decal{};
 
-      reader.Read(&decal.mVertexData[0], 8u);
+      reader.ReadExactArray(&decal.mVertexData[0], std::size(decal.mVertexData));
 
-      float lane2 = 0.0f;
-      reader.Read(&lane2, 4u);
-      decal.mVertexData[2] = lane2;
-
-      reader.Read(&decal.mVertexData[3], 8u);
-      reader.Read(&decal.mVertexData[5], 8u);
-      reader.Read(&decal.mVertexData[7], 8u);
-
-      AppendCartographicDecalListNodeBeforeSentinel(mDecals, decal);
+      // More than the instance buffer holds are read but not kept.
+      if (mDecals.mDecalCount < static_cast<std::int32_t>(kCartographicMaxDecalInstances)) {
+        AppendCartographicDecalListNodeBeforeSentinel(mDecals, decal);
+      }
     }
   }
 
@@ -1643,6 +1647,65 @@ namespace moho
     &ren_MinimapDebugOverlays
   );
 
+  /// Added in our engine implementation: how often the minimap is drawn anew.
+  int ren_MinimapFps = 60;
+  TConVar<int> gTConVar_ren_MinimapFps(
+    "ren_MinimapFps",
+    "How many times a second the minimap is drawn anew (60 by default); on the frames between, the picture kept "
+    "from its last draw is shown again, which saves its share of the frame. A game running slower than this draws "
+    "it every frame as before. A change of the minimap's own camera or place draws it at once, and the main "
+    "camera's outline on it is drawn every frame. 0 draws it every frame.",
+    &ren_MinimapFps
+  );
+
+  namespace
+  {
+    /// Added in our engine implementation (`ren_MinimapFps`): the minimap's last drawn picture on one head.
+    struct MinimapKeep
+    {
+      ID3DDeviceResources::RenderTargetHandle picture;
+      const IRenderWorldView* view = nullptr;
+      RECT place{};
+      std::uint32_t headWidth = 0;
+      std::uint32_t headHeight = 0;
+      scfa::gal::Matrix viewProjection{};
+      std::chrono::steady_clock::time_point due{}; // when the next draw is due
+      bool valid = false;
+    };
+    std::array<MinimapKeep, 4> sMinimapKeep;
+
+    /// The view's rectangle on the head, or false when it is not wholly on it or too small to be worth keeping.
+    [[nodiscard]] bool MinimapPlace(
+      const D3DVIEWPORT9& viewport,
+      const scfa::gal::Head& head,
+      RECT& place
+    )
+    {
+      place.left = static_cast<LONG>(viewport.X);
+      place.top = static_cast<LONG>(viewport.Y);
+      place.right = static_cast<LONG>(viewport.X + viewport.Width);
+      place.bottom = static_cast<LONG>(viewport.Y + viewport.Height);
+      return viewport.Width >= 8 && viewport.Height >= 8 && place.right <= static_cast<LONG>(head.mWidth) &&
+        place.bottom <= static_cast<LONG>(head.mHeight);
+    }
+
+    [[nodiscard]] bool SameRect(
+      const RECT& a,
+      const RECT& b
+    )
+    {
+      return a.left == b.left && a.top == b.top && a.right == b.right && a.bottom == b.bottom;
+    }
+
+    /// Releases the kept pictures with the rest of the minimap's device objects.
+    void DropMinimapKeeps()
+    {
+      for (MinimapKeep& keep : sMinimapKeep) {
+        keep = MinimapKeep{};
+      }
+    }
+  } // namespace
+
   /**
    * Draws one whole cartographic ("strategic") frame for one device head. - forces `ui_AlwaysRenderStrategicIcons` on
    * for the duration and restores the caller's value on the way out.
@@ -1683,6 +1746,43 @@ namespace moho
 
     const D3DVIEWPORT9 fullHeadViewport =
       MakeCartographicViewport(0, 0, static_cast<std::int32_t>(head.mWidth), static_cast<std::int32_t>(head.mHeight));
+
+    // Added in our engine implementation (`ren_MinimapFps`): between two draws of the minimap its kept picture is
+    // copied back, and the depth and stencil are left as a full draw leaves them.
+    MinimapKeep* keep = nullptr;
+    RECT place{};
+    const auto now = std::chrono::steady_clock::now();
+    std::chrono::steady_clock::duration interval{};
+    bool sameMinimap = false;
+    if (
+      ren_MinimapFps > 0 && headIndex < sMinimapKeep.size() && worldView->IsMiniMap() &&
+      MinimapPlace(worldViewViewport, head, place)
+    ) {
+      keep = &sMinimapKeep[headIndex];
+      interval = std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+        std::chrono::duration<double>(1.0 / ren_MinimapFps)
+      );
+      sameMinimap = keep->valid && keep->picture != nullptr && keep->view == worldView &&
+        SameRect(keep->place, place) && keep->headWidth == head.mWidth && keep->headHeight == head.mHeight &&
+        std::memcmp(&keep->viewProjection, &cameraView.viewProjection, sizeof(scfa::gal::Matrix)) == 0;
+      // A frame that ends within a quarter of the interval before the due time draws: the game's frames rarely
+      // line up with the interval, and waiting for the next one would halve the rate.
+      if (sameMinimap && now + interval / 4 < keep->due) {
+        const scfa::gal::RenderProfileScope profileKept("CartoKept"); // FAF instrumentation
+        ID3DRenderTarget::SurfaceHandle keptSurface{};
+        keep->picture->GetSurface(keptSurface);
+        const RECT whole{0, 0, place.right - place.left, place.bottom - place.top};
+        device->StretchRect(keptSurface, headOutputContext.surface, &whole, &place);
+        device->ClearTarget(&headOutputContext);
+        device->SetViewport(&worldViewViewport);
+        device->Clear(
+          false, true, true, kCartographicHeadClearColor, kCartographicClearDepth, kCartographicClearStencil
+        );
+        device->SetViewport(&fullHeadViewport);
+        ui_AlwaysRenderStrategicIcons = previousAlwaysRenderStrategicIcons;
+        return;
+      }
+    }
 
     {
       const scfa::gal::OutputContext cartographicTarget(colorTarget, depthStencilTarget);
@@ -1765,6 +1865,37 @@ namespace moho
     // belong on the screen, where WRenViewport::RenderUI draws them anyway.
     if (ren_MinimapDebugOverlays) {
       REN_DebugStuff(primBatcher, static_cast<int>(headIndex));
+    }
+
+    // Added in our engine implementation (`ren_MinimapFps`): the finished minimap is kept for the frames between.
+    if (keep != nullptr) {
+      const scfa::gal::RenderProfileScope profileKeep("CartoKeep"); // FAF instrumentation
+      const int width = static_cast<int>(place.right - place.left);
+      const int height = static_cast<int>(place.bottom - place.top);
+      if (keep->picture == nullptr || !SameRect(keep->place, place)) {
+        keep->picture.reset();
+        constexpr int kHeadTargetFormat = 2; // the format of the viewport's own head copies
+        if (CD3DDevice* const d3dDevice = D3D_GetDevice(); d3dDevice != nullptr) {
+          if (ID3DDeviceResources* const resources = d3dDevice->GetResources(); resources != nullptr) {
+            resources->CreateRenderTarget(keep->picture, width, height, kHeadTargetFormat);
+          }
+        }
+      }
+      keep->valid = keep->picture != nullptr;
+      if (keep->valid) {
+        ID3DRenderTarget::SurfaceHandle keptSurface{};
+        keep->picture->GetSurface(keptSurface);
+        const RECT whole{0, 0, width, height};
+        device->StretchRect(headOutputContext.surface, keptSurface, &place, &whole);
+        device->ClearTarget(&headOutputContext);
+        keep->view = worldView;
+        keep->place = place;
+        keep->headWidth = head.mWidth;
+        keep->headHeight = head.mHeight;
+        keep->viewProjection = cameraView.viewProjection;
+        // The due times keep their rhythm while the game keeps up, and start again from now when it does not.
+        keep->due = sameMinimap ? std::max(keep->due + interval, now + interval / 2) : now + interval;
+      }
     }
 
     device->SetViewport(&fullHeadViewport);

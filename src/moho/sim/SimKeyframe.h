@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <atomic>
@@ -14,6 +14,11 @@ namespace LuaPlus
   class LuaObject;
   class LuaState;
 } // namespace LuaPlus
+
+namespace scfa
+{
+  class WriteArchiveSink;
+} // namespace scfa
 
 namespace moho
 {
@@ -93,6 +98,8 @@ namespace moho
   void SIM_CaptureKeyframeHeader(const Sim& sim, SSimKeyframeHeader& header);
 
   [[nodiscard]] bool SIM_WriteKeyframeHeader(std::FILE* file, const SSimKeyframeHeader& header);
+  /** The same bytes, for a file that is packed while it is saved. */
+  [[nodiscard]] bool SIM_WriteKeyframeHeader(scfa::WriteArchiveSink& out, const SSimKeyframeHeader& header);
   [[nodiscard]] bool SIM_ReadKeyframeHeader(std::FILE* file, SSimKeyframeHeader& header);
 
   /** The compression of the keyframes the replay viewer keeps. */

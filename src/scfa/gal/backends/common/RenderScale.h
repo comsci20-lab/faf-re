@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <algorithm>
@@ -9,9 +9,9 @@
 
 // Added in our engine implementation: render scale. The 3D world is drawn into a target that is a fraction of the
 // window and then upscaled into the back buffer before the interface, which is drawn at native resolution
-// (docs/RENDERER_BACKENDS.md, "Render scale"). This header holds the quality table, the pure arithmetic around the pass
-// and the HLSL (shared by Direct3D 11, 12 and Vulkan through the GPU programs of GpuDriven.h); a host test runs the
-// same source on a software device.
+// (docs/graphics/RENDERER_BACKENDS.md, "Render scale"). This header holds the quality table, the pure arithmetic around
+// the pass and the HLSL (shared by Direct3D 11, 12 and Vulkan through the GPU programs of GpuDriven.h); a host test
+// runs the same source on a software device.
 //
 // The upscaler is our own, in the spirit of an edge-adaptive spatial upscaler:
 //   - Upscale: the 4x4 source texels around the sample point are weighted with a Lanczos-2 style kernel whose axes
@@ -58,13 +58,12 @@ namespace scfa::gal
   }
 
   /**
-   * Whether ren_RenderScaleFast's one pass may stand in for the upscale, its sharpening, FXAA and Post: switched on,
-   * the automatic scale (`requested` 0), no TAA, FXAA or no post-process anti-aliasing (not SMAA), no grading,
-   * Sharpening Low (0.25) or off, and not the diagnostic sharpness (< 0).
+   * Whether ren_RenderScaleFast's one pass may stand in for the upscale, its sharpening, FXAA and Post, at any scale
+   * below 1: switched on, no TAA, FXAA or no post-process anti-aliasing (not SMAA), no grading, Sharpening Low (0.25)
+   * or off, and not the diagnostic sharpness (< 0).
    */
   [[nodiscard]] inline bool CanUseFastScale(
     bool enabled,
-    float requested,
     int taa,
     int aa,
     int grade,
@@ -72,8 +71,8 @@ namespace scfa::gal
     float scaleSharpness
   ) noexcept
   {
-    return enabled && requested == 0.0f && taa == 0 && (aa == 0 || aa == 1) && grade == 0 && sharpen >= 0.0f &&
-      sharpen <= 0.25f && scaleSharpness >= 0.0f;
+    return enabled && taa == 0 && (aa == 0 || aa == 1) && grade == 0 && sharpen >= 0.0f && sharpen <= 0.25f &&
+      scaleSharpness >= 0.0f;
   }
 
   /** Size of the scaled target for a window extent: rounded up, at least 1. */

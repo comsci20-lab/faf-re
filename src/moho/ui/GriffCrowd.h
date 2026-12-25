@@ -1,11 +1,11 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-// Added in our engine implementation (issue #480): Griff Enhanced's tap in a crowd (docs/TOUCH_CONTROLS.md, "Griff
-// Enhanced"): where units of several kinds stand under a fingertip, a tap takes the nearest, and a further tap there
-// the nearest of another kind. The game finds the units (src/moho/ui/Griff.cpp); here the choice alone, for its tests
-// (tests/touch/GriffCrowdTests.cpp).
+// Added in our engine implementation (issue #480): Griff Enhanced's tap in a crowd (docs/playing/TOUCH_CONTROLS.md,
+// "Griff Enhanced"): where units of several kinds stand under a fingertip, a tap takes the nearest, and a further tap
+// there the nearest of another kind. The game finds the units (src/moho/ui/Griff.cpp); here the choice alone, for its
+// tests (tests/touch/GriffCrowdTests.cpp).
 
 #include <algorithm>
 #include <optional>

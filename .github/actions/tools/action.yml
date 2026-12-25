@@ -1,0 +1,41 @@
+name: Versions of the tools
+description: >-
+  What cmake/settings/tools.cmake names, for the steps after this one. On a Mac it also chooses the newest Xcode that has the clang of that file.
+  docs/development/TOOLCHAINS.md
+inputs:
+  commit:
+    description: Takes the versions of this commit, which the checkout has or can fetch; its file is only read. Without it, the commit of the workflow
+    default: ""
+outputs:
+  windows-llvm:
+    description: The LLVM that builds for Windows
+    value: ${{ steps.read.outputs.windows-llvm }}
+  linux-image:
+    description: The container that builds for Linux
+    value: ${{ steps.read.outputs.linux-image }}
+  windows-llvm-sha256:
+    description: The digest of its installer
+    value: ${{ steps.read.outputs.windows-llvm-sha256 }}
+  android-ndk:
+    description: The NDK that builds for Android
+    value: ${{ steps.read.outputs.android-ndk }}
+  android-ndk-sha256:
+    description: The digest of its archive for Linux
+    value: ${{ steps.read.outputs.android-ndk-sha256 }}
+  python:
+    description: The Python of the scripts
+    value: ${{ steps.read.outputs.python }}
+  faf-game:
+    description: The version of FAF's game whose replays are played
+    value: ${{ steps.read.outputs.faf-game }}
+  faf-game-of-call-hashes:
+    description: The version that made the hashes in tests/replay_sets
+    value: ${{ steps.read.outputs.faf-game-of-call-hashes }}
+runs:
+  using: composite
+  steps:
+    - id: read
+      shell: bash
+      env:
+        COMMIT: ${{ inputs.commit }}
+      run: cmake "-DCOMMIT=$COMMIT" "-DOUTPUTS=$GITHUB_OUTPUT" -P "$GITHUB_ACTION_PATH/../../../cmake/ScfaTools.cmake"

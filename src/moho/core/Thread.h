@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <memory>
@@ -43,7 +43,7 @@ namespace moho
 
   /**
    * Pins the current thread to one processor selected from the current process
-   * affinity mask. Not on Linux and Android: the threads it starts would be pinned with it.
+   * affinity mask. Not on Linux and Android: on most phones the lowest one is a slow core.
    */
   void THREAD_SetAffinity(bool preferLowest) noexcept;
 

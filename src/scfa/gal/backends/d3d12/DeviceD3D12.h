@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation.
@@ -35,6 +35,7 @@
 #include <d3d12.h>
 #include <wrl/client.h>
 
+#include "CommandRecorderD3D12.h"
 #include "D3D12Core.h"
 #include "GpuDrivenD3D12.h"
 #include "PipelineCacheD3D12.h"
@@ -404,7 +405,13 @@ namespace scfa::gal
     Microsoft::WRL::ComPtr<ID3D12Device> mDevice;
     Microsoft::WRL::ComPtr<ID3D12InfoQueue> mInfoQueue;
     Microsoft::WRL::ComPtr<ID3D12CommandQueue> mQueue;
-    Microsoft::WRL::ComPtr<ID3D12GraphicsCommandList> mList;
+    Microsoft::WRL::ComPtr<ID3D12GraphicsCommandList> mRealList;
+    // What every command is recorded through: the list itself, or a stream that a draw thread replays into it
+    // (CommandRecorderD3D12.h). mList2 and mList4 are the same recorder, set while the list has those interfaces.
+    d3d12::CommandRecorder mRecorder;
+    d3d12::CommandRecorder* mList = &mRecorder;
+    /** Closes the list, executes it and signals `serial` behind it. */
+    void ExecuteRecorded(std::uint64_t serial, const char* during);
     Microsoft::WRL::ComPtr<ID3D12Fence> mFence;
     HANDLE mFenceEvent = nullptr;
     std::uint64_t mSubmittedSerial = 0;
@@ -565,7 +572,8 @@ namespace scfa::gal
     };
     bool mRayQuery = false;
     Microsoft::WRL::ComPtr<ID3D12Device5> mDevice5;
-    Microsoft::WRL::ComPtr<ID3D12GraphicsCommandList4> mList4;
+    Microsoft::WRL::ComPtr<ID3D12GraphicsCommandList4> mRealList4;
+    d3d12::CommandRecorder* mList4 = nullptr;
     RayArena mRayArena;
     std::unordered_map<RayGeometryId, RayGeometryD3D12> mRayGeometries;
     std::vector<RayFree> mRayFrees;
@@ -619,6 +627,7 @@ namespace scfa::gal
 
     // ---- GPU-driven programs -------------------------------------------------
     std::uint32_t mGpuFeatures = 0U;
+    bool mIntegratedGpu = false;                                       // memory shared with the processor (UMA)
     Microsoft::WRL::ComPtr<ID3D12RootSignature> mGpuRootSignatures[3]; // by GpuSampler
     Microsoft::WRL::ComPtr<ID3D12CommandSignature> mDrawIndirectSignature;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> mGpuNullHeap;
@@ -662,7 +671,8 @@ namespace scfa::gal
     // With DRED: numbered markers around each draw, dispatch and copy, written
     // by the GPU into system memory that survives a device removal (reached
     // at [0], finished at [1]).
-    Microsoft::WRL::ComPtr<ID3D12GraphicsCommandList2> mList2;
+    Microsoft::WRL::ComPtr<ID3D12GraphicsCommandList2> mRealList2;
+    d3d12::CommandRecorder* mList2 = nullptr;
     Microsoft::WRL::ComPtr<ID3D12Resource> mDrawMarkerBuffer;
     volatile std::uint32_t* mDrawMarkers = nullptr;
     std::uint32_t mDrawMarkerId = 0;

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The map editor's army units (src/editor/doc/EdUnits.cpp): an army's `Units` group reads into groups and units and
 // writes back as the game's saves write it. With SCFA_RETAIL_MAPS set to the game's maps folder.
 

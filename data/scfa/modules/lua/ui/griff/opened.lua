@@ -1,18 +1,21 @@
--- What FAF shows that the player opened, which nothing of the touch scheme Griff's may cover (docs/TOUCH_CONTROLS.md
+-- What FAF shows that the player opened, which nothing of the touch scheme Griff's may cover (docs/playing/TOUCH_CONTROLS.md
 -- "Griff"): its windows (the chat, its options, the minimap), its popups (each question box), the dropouts of its
 -- multifunction panel (the overlay filters, the map's options, the team colours) and the content of its tabs (FAF's
 -- Menu, the diplomacy); and the launcher's dialogs: the game menu and the others cover the whole screen, the game's
 -- options page only its window. The hooks of the files that make FAF's say each one here as it is made; griff.lua
 -- looks at those that show each frame and reports them where they changed, and Griff's pieces over the picture (the
--- rail's buttons, the undo's pill, the draft's tick and cross) step aside from them until they are gone. Nothing here
+-- rail's buttons, the undo's pill, the draft's tick and cross) step aside from them until they are gone. A window may
+-- stay open the whole game, as the minimap does: the rail moves beside one instead (griffhud.lua Stand). Nothing here
 -- imports FAF's files at load: a window of the front end says itself here too.
 
--- Each control said, weakly: what it covers, a function that gives its box, or false for the control's own box.
+-- Each control said, weakly: what it covers, a function that gives its box, or false for the control's own box; and
+-- whether it is a window.
 local said = setmetatable({}, {__mode = 'k'})
 
 --- `control` was opened, and covers its own box; or the box `covers(control)` gives, left, top, right and bottom.
-function Add(control, covers)
-    said[control] = covers or false
+--- `window`: it is a window of FAF's that the player may keep open.
+function Add(control, covers, window)
+    said[control] = {covers = covers or false, window = window or false}
 end
 
 local function OwnBox(control)
@@ -20,7 +23,7 @@ local function OwnBox(control)
 end
 
 --- Whether the control shows: it is not destroyed, and neither it nor a control that holds it is hidden.
-local function Shows(control)
+function Shows(control)
     if IsDestroyed(control) then
         return false
     end
@@ -43,20 +46,22 @@ local function LauncherDialogBoxes()
     return ok and boxes or {}
 end
 
---- The boxes of those that show now, in the picture's pixels: left, top, right and bottom of each in one list. One
---- whose box cannot be worked out is left out, as it is drawn nowhere either.
+--- The boxes of those that show now, in the picture's pixels: left, top, right and bottom of each in one list, and the
+--- windows' among them in a second. One whose box cannot be worked out is left out, as it is drawn nowhere either.
 function Boxes()
-    local boxes = LauncherDialogBoxes()
-    for control, covers in said do
+    local boxes, windows = LauncherDialogBoxes(), {}
+    for control, opened in said do
         if Shows(control) then
-            local ok, left, top, right, bottom = pcall(covers or OwnBox, control)
+            local ok, left, top, right, bottom = pcall(opened.covers or OwnBox, control)
             if ok and right > left and bottom > top then
-                table.insert(boxes, left)
-                table.insert(boxes, top)
-                table.insert(boxes, right)
-                table.insert(boxes, bottom)
+                for _, list in opened.window and {boxes, windows} or {boxes} do
+                    table.insert(list, left)
+                    table.insert(list, top)
+                    table.insert(list, right)
+                    table.insert(list, bottom)
+                end
             end
         end
     end
-    return boxes
+    return boxes, windows
 end

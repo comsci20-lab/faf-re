@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The map editor's start screen (src/editor/ui/EdHomeModel.cpp): same-size cards filling a row, the search over the
 // maps here, the vault searches it runs, how long ago a map changed, and New's five kinds.
 

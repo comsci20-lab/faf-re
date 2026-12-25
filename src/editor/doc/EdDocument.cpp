@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "scfa/gal/backends/common/ImageCodec.h"
 #include "editor/tools/EdHeightFile.h"
 #include "editor/doc/EdScenarioInfo.h"
@@ -39,6 +39,7 @@
 #include "moho/resource/blueprints/RPropBlueprint.h"
 #include "moho/terrain/water/WaveSystem.h"
 #include "moho/render/SkyDome.h"
+#include "moho/render/environment/Environment.h"
 #include "moho/lua/CScrLuaInitForm.h"
 #include "moho/misc/CVirtualFileSystem.h"
 #include "moho/misc/FileWaitHandleSet.h"
@@ -1380,6 +1381,7 @@ namespace scfa::editor
       return lighting;
     }
     const moho::IWldTerrainRes& terrain = *mMap->mTerrainRes;
+    const moho::Environment::OwnLightScope ownLight; // the map's own light, whatever hour a play is at
     const auto three = [](const moho::math::Vector3f& v, float (&out)[3]) {
       out[0] = v.x;
       out[1] = v.y;

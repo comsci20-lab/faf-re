@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Charts and tables of docs/NETWORK_MEASUREMENTS.md: the four ways to connect on the bench, next to the model.
+"""Charts and tables of docs/measurements/NETWORK_MEASUREMENTS.md: the four ways to connect on the bench, next to the model.
 
     fourway.py --model <netmodel check output>... --runs <bench.jsonl>... --images <folder> --tables <file.md>
 

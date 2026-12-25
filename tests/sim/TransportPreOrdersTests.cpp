@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include <gtest/gtest.h>
 #include <algorithm>
 #include <cstddef>
@@ -590,7 +590,7 @@ namespace
     bool fallbackCalled = false;
     std::vector<std::uint32_t> resultingSelection;
 
-    auto resolveSelection = [&](bool isShift, const std::vector<std::uint32_t>& currentSel) {
+    auto resolveSelection = [&]() {
       if (!liveUnitsInDragSolid.empty()) {
         // Vanilla path: select live units (or merge/deselect for shift)
         resultingSelection = liveUnitsInDragSolid;
@@ -601,13 +601,13 @@ namespace
       }
     };
 
-    resolveSelection(false, {});
+    resolveSelection();
     EXPECT_FALSE(fallbackCalled);
     EXPECT_EQ(resultingSelection, liveUnitsInDragSolid);
 
     // When no live units in drag solid, fallback triggers
     liveUnitsInDragSolid.clear();
-    resolveSelection(false, {});
+    resolveSelection();
     EXPECT_TRUE(fallbackCalled);
     EXPECT_EQ(resultingSelection, hologramsInDragRect);
   }

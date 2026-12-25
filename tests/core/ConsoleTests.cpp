@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // moho/console/CConCommand: parsing and unparsing console lines, the typed console variables' argument forms, the
 // command registry (lookup, prefix matches, listing, register and unregister), semicolon chains, the saved-command
 // history and a failing command. The engine's own test variables (con_TestVar, con_TestVarBool, con_TestVarUByte,

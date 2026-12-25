@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (in-game launcher plan, .plans/ingame-launcher, WP4-WP5): the in-game
 // launcher's online service (src/moho/app/OnlineLauncher.h).
 
@@ -33,6 +33,7 @@
 #include "scfa/core/diagnostics/BuildInfo.h"
 #include "scfa/core/utils/Logging.h"
 #include "lua/LuaObject.h"
+#include "moho/app/KeptReplays.h"
 #include "moho/app/LauncherPaths.h"
 #include "moho/app/NetworkTray.h"
 #include "moho/audio/AudioEngine.h"
@@ -49,6 +50,7 @@
 #if SCFA_SERVER_MODE
 #include "moho/app/ServerRoomUi.h"
 #include "remote/client/ServerConnect.h"
+#include "remote/net/RoomSignals.h"
 #endif
 #include "online/ControlService.h"
 #include "online/DiscordPresence.h"
@@ -66,6 +68,7 @@
 #include "platform/SecretStore.h"
 #include "platform/shell/app.h"
 #include "update/FafServers.h"
+#include "update/UpdateRules.h"
 
 namespace
 {
@@ -121,15 +124,15 @@ namespace
   }
 
   /**
-   * Our master server (docs/CLIENT_SERVER.md), the one this build lists when control-services.txt doesn't exist: its
-   * public name, reachable from anywhere (builds before it followed c2s-scfa.draiget.dev, which stays). Until it
-   * answers once it stays out of sight (ControlServiceClient::SetQuietUntilLive).
+   * Our master server (docs/servers/CLIENT_SERVER.md), the one this build lists when control-services.txt doesn't
+   * exist: its public name, reachable from anywhere (builds before it followed c2s-scfa.draiget.dev, which stays).
+   * Until it answers once it stays out of sight (ControlServiceClient::SetQuietUntilLive).
    */
   constexpr const char* kBuiltInControlService = "https://scfare-master.draiget.dev";
 
   /**
-   * Our control services (docs/CONTROL_SERVICE.md) whose lobbies the launcher lists beside FAF's games: one address per
-   * line in control-services.txt in DataFolder() ('#' starts a comment), else kBuiltInControlService.
+   * Our control services (docs/servers/CONTROL_SERVICE.md) whose lobbies the launcher lists beside FAF's games: one
+   * address per line in control-services.txt in DataFolder() ('#' starts a comment), else kBuiltInControlService.
    */
   std::vector<std::string> ControlServiceAddresses()
   {
@@ -238,6 +241,17 @@ namespace
       gServerName = scfa::update::ReadServerChoice(DataFolder());
     }
     return scfa::update::FafServerNamed(gServerName);
+  }
+
+  /**
+   * Whether the lobby is FAF's main one, whose games the player keeps a copy of. FAF's test server and a test's
+   * stand-in number their games on their own: the Replays page would show another game's players and result beside such
+   * a copy.
+   */
+  bool OnFafMainLobby()
+  {
+    return std::string_view(CurrentServer().name) == "main" && TestSetting(SCFA_ENV("ONLINE_WS")).empty() &&
+      TestSetting(SCFA_ENV("ONLINE_USER_SERVICE")).empty();
   }
 
   /** The account a server's kept sign-in is for; empty when it keeps none (never signed in, signed out, refused). */
@@ -407,14 +421,16 @@ namespace
     std::atomic<bool> left{false};
     std::thread worker;
   };
+  // Stopped before the end by `ONLINE_Shutdown`.
   std::shared_ptr<ServerRequestJob> gServerRequest;
 
   /**
-   * Added in our engine implementation (docs/CLIENT_SERVER.md "The master server"): the server game this player's
-   * game hosts (FafOnline_HostServerGame), its server a child of this process; and whether the host still waits to
-   * join it (the server loads the game's files first).
+   * Added in our engine implementation (docs/servers/CLIENT_SERVER.md "The master server"): the server game this
+   * player's game hosts (FafOnline_HostServerGame), its server a child of this process; and whether the host still
+   * waits to join it (the server loads the game's files first).
    */
 #if SCFA_SERVER_MODE
+  // Stopped before the end by `ONLINE_Shutdown`.
   std::unique_ptr<scfa::online::HostedGame> gHostedGame;
   bool gHostedJoinPending = false;
 
@@ -452,6 +468,8 @@ namespace
 #endif
   /// A player-hosted game's lobby key in the games list: this, then the master server's id for it.
   [[maybe_unused]] constexpr const char* kPlayerGameKey = "player/";
+  /// The game this player hosts, joined over the loopback address.
+  [[maybe_unused]] constexpr const char* kOwnGameKey = "player/own";
   /// The server program beside the game's own.
 #if SCFA_PLATFORM_WINDOWS && SCFA_ARCH_X64
   [[maybe_unused]] constexpr const char* kServerProgram = "server_x64.exe";
@@ -463,6 +481,8 @@ namespace
 
   // A closing socket can outlive the account that opened it. Keep the one-viewer limit
   // across sign-out and server changes without joining its HTTP or WebSocket work here.
+  // The program can stand at its end when it waits for this thread:
+  // https://github.com/Draiget/scfa-re/issues/913
   std::future<void> gClosingViewer;
 
   struct Service
@@ -629,8 +649,7 @@ namespace
     std::future<void> viewerTokenRead;
     std::chrono::steady_clock::time_point liveDeadline;
     bool liveSessionSeen = false;
-    std::unique_ptr<ReplayRelay> finishingRelay; ///< the last match's, sending its last bytes
-    std::chrono::steady_clock::time_point finishingSince;
+    std::vector<std::unique_ptr<ReplayRelay>> finishingRelays; ///< earlier matches', sending their last bytes
     bool endedFromLobby = false;
     /// The match is a game on one of our servers (FafOnline_JoinServer), not a FAF one: no launcher link, nothing to
     /// FAF.
@@ -759,7 +778,7 @@ namespace
           gShellApp->ExitMainLoop();
         }
       } else if (fixedToken.empty()) {
-        if (moho::CFG_FafClientStart()) {
+        if (moho::CFG_FafClientMayBeSignedIn()) {
           // FAF's client keeps its own lobby session on this account, and FAF ends the older of two sessions.
           LogLine("started by FAF's client: no automatic sign-in");
         } else {
@@ -831,6 +850,9 @@ namespace
 
     ~Service()
     {
+      // First, as their threads ask Tokens(), which needs members that are gone before these.
+      relay.reset();
+      finishingRelays.clear();
       CancelLiveViewer();
       if (viewerTokenRead.valid()) {
         viewerTokenRead.wait(); // only Tokens() needs this service, not the subsequent network handshake
@@ -887,6 +909,7 @@ namespace
     }
   };
 
+  // Stopped before the end by `ONLINE_Shutdown`.
   std::unique_ptr<Service> gService;
 
   Service& TheService()
@@ -917,6 +940,14 @@ namespace
       {"target", JsonString("game")},
       {"args", JsonArray({JsonString("Ended")})},
     }));
+  }
+
+  /** FAF's lobby reads its switches when it loads (lobby.lua's argv), so each game loads it and what holds it again. */
+  void ForgetLobbyModules(
+    LuaPlus::LuaState* const state
+  )
+  {
+    (void)moho::SCR_LuaDoString("import('/scfa/modules/lua/ui/lobby/reload.lua').ForgetLobby()", state);
   }
 
   /** A start that failed half way: everything it began goes, and FAF hears the game is over for this player. */
@@ -1166,7 +1197,7 @@ namespace
       std::string body;
       if (const auto sent = platform::http::Request(call, status, body); sent && status == 200) {
         if (const auto session = ParseJson(body)) {
-          s.iceJson = body; // the game takes the session object as it is (docs/LAUNCHER_NATIVE_NETWORK.md)
+          s.iceJson = body; // the game takes the session object as it is (docs/network/LAUNCHER_NATIVE_NETWORK.md)
           s.forceRelay = session->Bool("forceRelay");
         }
       } else {
@@ -1214,6 +1245,23 @@ namespace
     relaySettings.userServiceUrl = GameLobbySettings().userServiceUrl; // the chosen server's
     s.relay = std::make_unique<ReplayRelay>(relaySettings);
     s.relay->SetLog(LogLine);
+    if (OnFafMainLobby()) {
+      moho::kept::Game match;
+      match.uid = s.launch.uid;
+      match.login = s.haveMe ? s.me.login : s.auth.UserName();
+      match.featuredMod = s.launch.featuredMod;
+      s.relay->SetKeep([watched = s.lobby.Watch(s.launch.uid),
+                        folder = moho::NativeFolder(moho::USER_GetReplayDir().c_str()) / "FAF",
+                        match](const std::string_view recording, const bool whole) {
+        moho::kept::Game game = match;
+        game.whole = whole;
+        game.listed = watched->Get();
+        const auto file = moho::kept::Keep(folder, game, recording);
+        const std::string what = file ? ": its replay is " + moho::PathToUtf8(*file)
+                                      : ": its replay wasn't kept on this computer: " + file.error();
+        LogLine(("match " + game.uid + what).c_str());
+      });
+    }
     const auto replayPort = s.relay->Listen();
     if (replayPort) {
       s.relay->Start(s.Tokens());
@@ -1253,12 +1301,7 @@ namespace
       AbortMatch(s, "the UI couldn't take the lobby");
       return;
     }
-    // FAF's lobby reads its switches when it loads (lobby.lua's argv), so each match loads it again.
-    (void)moho::SCR_LuaDoString(
-      "if __modules then __modules['/lua/ui/lobby/lobby.lua'] = nil __modules['/lua/ui/lobby/autolobby.lua'] = nil "
-      "__modules['/lua/multiplayer/gpgnet.lua'] = nil end",
-      state
-    );
+    ForgetLobbyModules(state);
     if (!moho::SCR_LuaDoString("import('/lua/multiplayer/gpgnet.lua').CreateUI()", state)) {
       AbortMatch(s, "FAF's lobby didn't start");
       return;
@@ -1306,8 +1349,8 @@ namespace
       s.link.reset();
     }
     if (s.relay) {
-      s.finishingRelay = std::move(s.relay); // its last bytes go out while the launcher runs
-      s.finishingSince = std::chrono::steady_clock::now();
+      s.relay->GameEnded();
+      s.finishingRelays.push_back(std::move(s.relay)); // its last bytes go out while the launcher runs
     }
     s.match = MatchState::Idle;
     s.matchMessage.clear();
@@ -1549,8 +1592,9 @@ namespace
     }
     SetField(L, "secondsLeft", static_cast<double>(s.auth.SecondsLeft()));
     SetField(L, "login", s.haveMe ? s.me.login : s.auth.UserName());
-    // A game FAF's client started never opens FAF's lobby (ONLINE_Frame): a sign-in by hand says why, not "connecting".
-    const bool lobbyKeptByFafClient = s.SignedIn() && !s.lobbyStarted && moho::CFG_FafClientStart();
+    // Beside a signed-in FAF client the game never opens FAF's lobby (ONLINE_Frame): a sign-in by hand says why, not
+    // "connecting".
+    const bool lobbyKeptByFafClient = s.SignedIn() && !s.lobbyStarted && moho::CFG_FafClientMayBeSignedIn();
     SetField(L, "lobby", lobbyKeptByFafClient ? "failed" : LobbyStateName(s.lobby.GetState()));
     SetField(
       L,
@@ -1708,9 +1752,31 @@ namespace
   /** ok = FafOnline_RetryLobby(): connects to FAF's lobby again now, when it failed. */
   void PushResult(lua_State* L, const std::expected<void, std::string>& result);
 
+  /** url, tip = FafOnline_Avatar(login): the picture FAF gave that player and what it is for; nothing without one. */
+  int AvatarBody(
+    lua_State* const L
+  )
+  {
+    Service& s = TheService();
+    const std::string login = lua_isstring(L, 1) ? lua_tostring(L, 1) : "";
+    const LaunchPlayer* found = nullptr;
+    if (const auto it = s.players.find(login); it != s.players.end()) {
+      found = &it->second;
+    } else if (s.haveMe && s.me.login == login) {
+      found = &s.me;
+    }
+    if (found == nullptr || found->avatarUrl.empty()) {
+      return 0;
+    }
+    lua_pushstring(L, found->avatarUrl.c_str());
+    lua_pushstring(L, found->avatarTip.c_str());
+    return 2;
+  }
+
   /**
    * table|nil FafOnline_Player(login): what FAF's lobby told us about that player (its player_info, or the signed-in
-   * player's welcome): id, login, country (ISO code, lower case), clan (tag), ratings = {[type] = {mean, deviation.
+   * player's welcome): id, login, country (ISO code, lower case), clan (tag), avatar and avatarTip (FafOnline_Avatar),
+   * ratings = {[type] = {mean, deviation.
    */
   int PlayerBody(
     lua_State* const L
@@ -1733,6 +1799,10 @@ namespace
     SetField(L, "login", found->login);
     SetField(L, "country", Lower(found->country));
     SetField(L, "clan", found->clan);
+    if (!found->avatarUrl.empty()) {
+      SetField(L, "avatar", found->avatarUrl);
+      SetField(L, "avatarTip", found->avatarTip);
+    }
     lua_pushstring(L, "ratings");
     lua_newtable(L);
     for (const auto& [type, rating] : found->ratings) {
@@ -2769,6 +2839,7 @@ namespace
   /**
    * Starts this program again with the same switches on another init file (`init`), with `extra` after them. Dropped
    * from the current ones: /init, /replay, /replayid and the switches a restart adds (/scfa_resume, /scfa_return_init).
+   * A FAF client that can be signed in beside this game still is beside the next one (kBesideFafClientArg).
    */
   std::expected<void, std::string> RestartOnInit(
     const std::string& init,
@@ -2798,9 +2869,12 @@ namespace
         log.replace_filename(moho::PathFromUtf8(stem + "." + tag + moho::PathToUtf8(log.extension())));
         args.push_back(current[i - 1]);
         args.push_back(moho::PathToUtf8(log));
-      } else if (name != kResumeArg) {
+      } else if (name != kResumeArg && name != moho::kBesideFafClientArg) {
         args.push_back(current[i]);
       }
+    }
+    if (moho::CFG_FafClientMayBeSignedIn()) {
+      args.push_back(moho::kBesideFafClientArg);
     }
     args.push_back("/init");
     args.push_back(init);
@@ -3293,11 +3367,7 @@ namespace
   bool StartLauncherServerLobby()
   {
     if (LuaPlus::LuaState* const state = moho::USER_GetLuaState()) {
-      (void)moho::SCR_LuaDoString(
-        "if __modules then __modules['/lua/ui/lobby/lobby.lua'] = nil __modules['/lua/ui/lobby/autolobby.lua'] = nil "
-        "__modules['/lua/multiplayer/gpgnet.lua'] = nil end",
-        state
-      );
+      ForgetLobbyModules(state);
     }
     return moho::SERVERROOM_StartForLauncher();
   }
@@ -3350,7 +3420,7 @@ namespace
       }
     }
     gHostedJoinPending = false;
-    if (auto joined = BeginServerJoin(s, std::string(kPlayerGameKey) + "own", gHostedGame->HostJoinLine()); !joined) {
+    if (auto joined = BeginServerJoin(s, kOwnGameKey, gHostedGame->HostJoinLine()); !joined) {
       Fail(s, joined.error());
     }
   }
@@ -3446,7 +3516,8 @@ namespace
         lua_rawseti(L, -2, index++);
       }
 #if SCFA_SERVER_MODE
-      // Player-hosted games the master server lists (docs/CLIENT_SERVER.md): their seats are claimed when joined.
+      // Player-hosted games the master server lists (docs/servers/CLIENT_SERVER.md): their seats are claimed when
+      // joined.
       const Service& s = TheService();
       const std::string myUid = s.haveMe ? s.me.id : std::string();
       for (const PlayerGame& game : control->PlayerGames()) {
@@ -3852,6 +3923,7 @@ namespace
     if (moho::gSessionSaveFolder != nullptr) {
       spec.saveFolder = moho::gSessionSaveFolder(); // issue #577: the host's lobby may restore one of these saves
     }
+    spec.mapsFolder = moho::PathToUtf8(moho::LIBRARY_MapsFolder());
     spec.version = scfa::diag::BuildVersion();
     // The address comes from the STUN check, else the master fills in the one the listing comes from.
     spec.publicHost.clear();
@@ -4235,7 +4307,17 @@ namespace
       &Binding<&PlayerBody>,
       nullptr,
       "<global>",
-      "table FafOnline_Player(login) - what FAF's lobby said about a player: id, country, clan, ratings; or nil."
+      "table FafOnline_Player(login) - what FAF's lobby said about a player: id, country, clan, avatar, ratings; or "
+      "nil."
+    );
+    static CScrLuaBinder avatar(
+      moho::SCR_UserLuaInitSet(),
+      "FafOnline_Avatar",
+      &Binding<&AvatarBody>,
+      nullptr,
+      "<global>",
+      "string, string FafOnline_Avatar(login) - the address of the picture FAF gave a player and its tip; nothing "
+      "without."
     );
     static CScrLuaBinder players(
       moho::SCR_UserLuaInitSet(),
@@ -4907,6 +4989,19 @@ namespace
 
 } // namespace
 
+void moho::ONLINE_HostedMapChanged(
+  const std::string& scenario
+)
+{
+#if SCFA_SERVER_MODE
+  if (gHostedGame && gService && gService->serverGameKey == kOwnGameKey) { // not the map of another's game
+    gHostedGame->SetMap(scfa::remote::net::MapFolderOf(scenario));
+  }
+#else
+  (void)scenario;
+#endif
+}
+
 bool moho::ONLINE_Running()
 {
   return static_cast<bool>(gService);
@@ -4978,8 +5073,8 @@ void moho::ONLINE_Frame()
     }
   }
   // Signed in: into FAF's lobby and our control services' event streams; signed out: out of them.
-  // Not in a game FAF's client started: its lobby session is on the same account, and a second one would end it.
-  if (s.SignedIn() && !s.lobbyStarted && !moho::CFG_FafClientStart()) {
+  // Not beside a signed-in FAF client: its lobby session is on the same account, and a second one would end it.
+  if (s.SignedIn() && !s.lobbyStarted && !moho::CFG_FafClientMayBeSignedIn()) {
     s.lobby.Connect(s.Tokens());
     s.lobbyStarted = true;
     for (const std::string& address : ControlServiceAddresses()) {
@@ -5387,14 +5482,10 @@ void moho::ONLINE_Frame()
     }
   }
   UpdateDiscord(s);
-  if (
-    s.finishingRelay &&
-    (s.finishingRelay->Finish(std::chrono::milliseconds(0)) ||
-     std::chrono::steady_clock::now() - s.finishingSince > std::chrono::seconds(70))
-  ) {
-    s.finishingRelay->Stop();
-    s.finishingRelay.reset();
-  }
+  // Never waited for here, in a frame, nor told to hurry: a relay ends by itself when nothing moves any more.
+  std::erase_if(s.finishingRelays, [](const std::unique_ptr<ReplayRelay>& relay) {
+    return relay->Ended();
+  });
 }
 
 bool moho::ONLINE_ReturnToLauncherInsteadOfQuitting()

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/render/lights/LightTextureCache.h"
 #include "platform/EnvNames.h"
 
@@ -182,6 +182,8 @@ namespace moho::lights
       }
     };
 
+    // The program can stand at its end when it waits for this thread:
+    // https://github.com/Draiget/scfa-re/issues/913
     Worker gWorker;
     std::unordered_set<std::string> gPending; // render thread only: asked for, not taken into the cache yet
 

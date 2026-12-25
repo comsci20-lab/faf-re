@@ -1,11 +1,14 @@
 #!/bin/bash
 # Packs the Linux download, scfa-engine-<tag>-linux-x64.tar.gz, from a scfa_client build made with the
-# pinned toolchain (tools/linux/toolchain.sh --client, which also installs patchelf). The nightly's
-# Linux job runs it; it runs as well in tools/linux/Dockerfile's image.
+# pinned toolchain (tools/linux/toolchain.sh --client, which also installs patchelf). `scfa package`
+# runs it (cmake/launch/release/linux.cmake).
 #
-#   tools/release/linux/package.sh <build dir> <tag> <out dir>
+#   tools/release/linux/package.sh <build dir> <tag> <out dir> [-<processor>]
 #
-# The download must run on glibc 2.34 (issue #394): the engine is checked to need nothing newer, and
+# The last one goes into the names: a package that only newer processors run.
+#
+# The download must run on the oldest glibc that players have, the row LINUX oldest-glibc of
+# cmake/settings/tools.cmake (issue #394): the engine is checked to need nothing newer, and
 # Microsoft's DXC libraries, built on glibc 2.38, get libfaf-glibc-compat.so (glibc_compat.c) and
 # weak GLIBC_2.35+ requirements (elf_glibc_versions.py). The step fails when any file still needs a
 # newer glibc, or when DXC needs a function from a newer glibc that the compat library lacks.
@@ -15,10 +18,12 @@ set -euo pipefail
 build="$1"
 tag="$2"
 out="$3"
-glibc_max=2.34
+suffix="${4:-}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(cd "$here/../../.." && pwd)"
-llvm=/usr/lib/llvm-18/bin
+glibc_max=$(cmake "-DTOOL=LINUX oldest-glibc RELEASE" -P "$root/cmake/ScfaTools.cmake")
+llvm=$(cmake "-DTOOL=LINUX llvm RELEASE" -P "$root/cmake/ScfaTools.cmake")
+llvm="/usr/lib/llvm-${llvm%%.*}/bin"
 
 stage="$(mktemp -d)/pkg"
 mkdir -p "$stage" "$out"
@@ -29,9 +34,14 @@ install -m 0644 "$build/scfa-lua.nx2" "$stage/"
 # The interface textures, when the build could draw them (it needs Chrome, which the container lacks).
 if [ -f "$build/scfa-ui.nx2" ]; then install -m 0644 "$build/scfa-ui.nx2" "$stage/"; fi
 install -m 0755 "$here/scfa-launch" "$stage/scfa-launch"
-{ echo "FAF engine $tag (Linux x64), built $(date +%F)"; echo; cat "$root/tools/release/INSTALL_linux-x64.txt"; } > "$stage/INSTALL.txt"
+today=$(date +%F)
+{
+  echo "FAF engine $tag (Linux x64$suffix), built $today"
+  echo
+  cat "$root/tools/release/INSTALL_linux-x64.txt"
+} > "$stage/INSTALL.txt"
 
-# The engine itself must not need more than glibc 2.34.
+# The engine itself must not need more than that.
 python3 "$here/elf_glibc_versions.py" --max "$glibc_max" --report "$stage/ForgedAlliance"
 "$llvm/llvm-readelf" -d "$stage/ForgedAlliance" | grep NEEDED
 
@@ -50,9 +60,9 @@ python3 "$here/elf_glibc_versions.py" --max "$glibc_max" --report \
 # Every symbol bound to a weakened (newer) version must be one the compat library defines.
 provided="$(nm -D --defined-only "$stage/libfaf-glibc-compat.so" | awk '{print $3}' | sort -u)"
 for lib in libdxcompiler.so libdxil.so; do
-  needed="$(objdump -T "$stage/$lib" | awk '/\*UND\*/ && /\(GLIBC_[0-9.]+\)/ {
-      v = $0; sub(/.*\(GLIBC_/, "", v); sub(/\).*/, "", v); split(v, p, ".");
-      if (p[1] > 2 || (p[1] == 2 && p[2] > 34)) print $NF }' | sort -u)"
+  needed="$(objdump -T "$stage/$lib" | awk -v oldest="$glibc_max" '/\*UND\*/ && /\(GLIBC_[0-9.]+\)/ {
+      v = $0; sub(/.*\(GLIBC_/, "", v); sub(/\).*/, "", v); split(v, p, "."); split(oldest, o, ".");
+      if (p[1] + 0 > o[1] + 0 || (p[1] == o[1] && p[2] + 0 > o[2] + 0)) print $NF }' | sort -u)"
   for symbol in $needed; do
     if ! grep -qx "$symbol" <<<"$provided"; then
       echo "package: $lib needs $symbol from a glibc newer than $glibc_max, and libfaf-glibc-compat.so lacks it" >&2
@@ -65,5 +75,5 @@ done
 find "$stage" -type d -exec chmod 0755 {} +
 find "$stage" -type f -exec chmod 0644 {} +
 chmod 0755 "$stage/ForgedAlliance" "$stage/scfa-launch" "$stage"/*.so
-tar --sort=name --owner=0 --group=0 --numeric-owner -czf "$out/scfa-engine-$tag-linux-x64.tar.gz" -C "$stage" .
-echo "package: $out/scfa-engine-$tag-linux-x64.tar.gz"
+tar --sort=name --owner=0 --group=0 --numeric-owner -czf "$out/scfa-engine-$tag-linux-x64$suffix.tar.gz" -C "$stage" .
+echo "package: $out/scfa-engine-$tag-linux-x64$suffix.tar.gz"

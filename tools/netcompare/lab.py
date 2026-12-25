@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The network lab for the server / lockstep comparison (issue #529, docs/NETWORK_COMPARISON.md).
+"""The network lab for the server / lockstep comparison (issue #529, docs/measurements/NETWORK_COMPARISON.md).
 
 Runs one game in Linux network namespaces on one machine (as root, in a container started with --privileged) and
 collects every log. The same topology serves both designs:

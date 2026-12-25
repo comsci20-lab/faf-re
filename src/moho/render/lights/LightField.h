@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstdint>
@@ -18,11 +18,11 @@ namespace moho
   struct GeomCamera3;
 }
 
-// Lighting V2, stage 2 (docs/LIGHTING_V2.md): a world-fixed irradiance field of the visible ground. A compute shader
-// evaluates every light of the frame for each cell of the field (cells of 0.5 to 16 world units, a few layers of height
-// above the terrain); the result goes into an RGBA16F atlas that the terrain and mesh shaders sample once at their
-// world position instead of looping over the lights of a grid cell. The cost depends on the size of the field, not on
-// the number of lights or of the passes that read it.
+// Lighting V2, stage 2 (docs/graphics/LIGHTING_V2.md): a world-fixed irradiance field of the visible ground. A compute
+// shader evaluates every light of the frame for each cell of the field (cells of 0.5 to 16 world units, a few layers of
+// height above the terrain); the result goes into an RGBA16F atlas that the terrain and mesh shaders sample once at
+// their world position instead of looping over the lights of a grid cell. The cost depends on the size of the field,
+// not on the number of lights or of the passes that read it.
 //
 // Atlas layout (width = cells * layers, height = 3 * cells): layer l, cell (x, y) is at pixel (l * cells + x, y) for
 // the first part, (l * cells + x, cells + y) for the second and (l * cells + x, 2 * cells + y) for the third (x = how
@@ -31,7 +31,7 @@ namespace moho
 //   terrain height at
 //                the cell, of layer 1 = the surface height (the water surface over water, else the terrain)
 // Layers: 0 the terrain 0.5 above it (the sea bed under water), 1 to 4 the surface 0.3, 3, 10 and 30 above it. Over
-// water the lights are weakened by the water between them and the point (red first): docs/LIGHTING_V2.md.
+// water the lights are weakened by the water between them and the point (red first): docs/graphics/LIGHTING_V2.md.
 //   second half  xyz = sum of luminance x attenuation x direction to the light, w = sum of luminance x attenuation
 //   third part   x = how much of the sun reaches the cell; y = the water level over the cell (a map with water bodies
 //                has one per water: LightWaterLevels.h; kNoWaterLevel where there is none)
@@ -41,7 +41,7 @@ namespace moho
 // Render thread only.
 namespace moho::lights
 {
-  // 1 (the default): the irradiance field; 0: the light grid and the shader loops of docs/DYNAMIC_LIGHTS.md.
+  // 1 (the default): the irradiance field; 0: the light grid and the shader loops of docs/graphics/DYNAMIC_LIGHTS.md.
   extern int ren_DynLightsMode;
   // 1 (the default): a map with water bodies is lit with the water level of each cell; 0: the sea level for all.
   extern int ren_DynLightsWaterLevels;

@@ -1,4 +1,4 @@
--- Griff's groups (docs/TOUCH_CONTROLS.md, "The groups"), Supreme Commander 2's on a console: the units one gesture
+-- Griff's groups (docs/playing/TOUCH_CONTROLS.md, "The groups"), Supreme Commander 2's on a console: the units one gesture
 -- ordered together, and the units a factory makes of one order, are a group, which one round icon shows at their middle
 -- on the map while the game draws strategic icons; a tap on it selects the group. The icon is FAF's own strategic icon
 -- art: its round icon (its experimentals'), in the colour the game draws one's own icons in, with its selected look

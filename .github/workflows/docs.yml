@@ -1,0 +1,156 @@
+name: Docs
+
+# The pages of docs/. On a change to them: every page is in docs/index.json, the generated pages still come out of
+# their tools, and the website made from them (tools/docs/website.py) has no dead link. On master, once a day and
+# after a release (the release workflow starts this with the release's tag) it also brings the generated pages in
+# step with the source (tools/docs/build.py), commits them when the repository has given it a key for that, and
+# publishes the website on GitHub Pages when the repository has turned that on. docs/reference/README.md says what
+# each setting is.
+on:
+  push:
+    branches: [master]
+    paths: &paths
+      - "docs/**"
+      - "README.md" # their links are checked with those of docs/
+      - "CONTRIBUTING.md"
+      - "tools/docs/**"
+      - "tools/release/changelog_draft.py"
+      - ".github/actions/**"
+      - "cmake/ScfaTools.cmake" # the Python of our action comes from it, through cmake/settings/tools.cmake
+      - "cmake/settings/tools.cmake"
+      - ".github/workflows/docs.yml"
+  pull_request:
+    paths: *paths
+  schedule:
+    # After a day's commits: what they added to the source shows in the pages and on the website.
+    - cron: "40 4 * * *"
+  workflow_dispatch:
+    inputs:
+      release:
+        description: A release that was just published (YYYY.MM.NNN). Its changelog page is written, and its number into every Lua function that is new in it
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+cache-mode: none
+jobs:
+  pages:
+    name: Pages and website
+    if: github.repository == 'Draiget/scfa-re'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      publish: ${{ steps.site.outputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The changelog reads the commits since the newest release: a pull request's pages need only the files.
+          fetch-depth: ${{ github.event_name == 'pull_request' && '1' || '0' }}
+          fetch-tags: ${{ github.event_name != 'pull_request' }}
+      - uses: $/.github/actions/python
+      - name: Every page is in docs/index.json
+        run: python tools/docs/index.py render --check
+      # A pull request's pages are taken as they are: its author need not run the tools. On master the pages are
+      # written from the source of the day, which the ones in the repository may be behind, and the changelog's
+      # page of what is not released yet gets the notes of the commits that came since.
+      - name: The generated pages, in step with the source
+        id: render
+        env:
+          RELEASE: ${{ inputs.release }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ -n "$RELEASE" ]; then
+            python tools/docs/build.py release "$RELEASE" --sha "$RELEASE"
+          elif [ "$EVENT" != pull_request ]; then
+            python tools/docs/build.py next
+          fi
+          git add --all -- docs
+          if git diff --cached --quiet; then
+            echo "The generated pages are in step with the source." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            git diff --cached --stat | tee -a "$GITHUB_STEP_SUMMARY"
+            git diff --cached --binary > "$RUNNER_TEMP/docs-pages.patch"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: The website, with no dead link
+        id: site
+        env:
+          PUBLISH: ${{ github.ref == 'refs/heads/master' && vars.DOCS_PAGES == 'true' }}
+        run: |
+          python tools/docs/build.py site --out tmp/docs-site
+          echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docs-site
+          path: tmp/docs-site
+          include-hidden-files: true
+          retention-days: 7
+      - if: steps.site.outputs.publish == 'true'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: tmp/docs-site
+      - if: steps.render.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docs-pages
+          path: ${{ runner.temp }}/docs-pages.patch
+          retention-days: 14
+      # The branch rules let only admins and keys they allowed write to master, so the pages go in with the deploy
+      # key of the secret DOCS_PUSH_KEY. Without it the patch above is what a person applies: git apply docs-pages.patch.
+      - name: The pages into master
+        if: steps.render.outputs.changed == 'true' && github.ref == 'refs/heads/master'
+        env:
+          PUSH_KEY: ${{ secrets.DOCS_PUSH_KEY }} # zizmor: ignore[secrets-outside-env] # the repository has no environments
+          RELEASE: ${{ inputs.release }}
+        run: |
+          if [ -z "$PUSH_KEY" ]; then
+            echo "No DOCS_PUSH_KEY: the pages are in the artifact docs-pages, to apply with git apply docs-pages.patch." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          key="$RUNNER_TEMP/docs-key"
+          (umask 077 && printf '%s\n' "$PUSH_KEY" > "$key")
+          export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+          remote="git@github.com:$GITHUB_REPOSITORY.git"
+          title="docs: generated pages in step with the source"
+          if [ -n "$RELEASE" ]; then
+            title="docs: generated pages for release $RELEASE"
+          fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit --quiet --message "$title"
+          # Master moves many times a day: put the commit on top of what arrived meanwhile and try again.
+          for attempt in 1 2 3; do
+            if git push "$remote" HEAD:master; then
+              echo "Pushed: $title" | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "Attempt $attempt: master moved"
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              pull --rebase "$remote" master
+          done
+          echo "::error::master kept moving: the pages are in the artifact docs-pages"
+          exit 1
+
+  # Off until the repository turns GitHub Pages on (Settings > Pages > Source: GitHub Actions) and sets the variable
+  # DOCS_PAGES to true.
+  publish:
+    name: GitHub Pages
+    needs: pages
+    if: github.repository == 'Draiget/scfa-re' && needs.pages.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write # publishes the website
+      id-token: write # tells Pages which workflow publishes it
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "scfa/gal/RenderScalePass.h"
 
 #include <algorithm>
@@ -238,7 +238,10 @@ namespace scfa::gal
       }
     }
 
+    // Into the back buffer with the depth buffer that is bound with it, though the pass uses none: what is drawn over
+    // the world next has both bound, and a phone's GPU would load and store the whole back buffer between the two.
     const std::shared_ptr<DepthStencilTarget> noDepth;
+    const std::shared_ptr<DepthStencilTarget>& backDepth = (saved.surface == back) ? saved.depthStencil : noDepth;
     RenderScaleConstants constants = BuildRenderScaleConstants(source, dest, sharpness);
     if (useFast) {
       constants.params[1] = 1.0f / static_cast<float>(mWidth);
@@ -248,7 +251,7 @@ namespace scfa::gal
 
     const auto draw =
       [&](GpuProgram* const program, const std::shared_ptr<RenderTarget>& output, RenderTarget* const input) {
-      const OutputContext target(output, noDepth);
+      const OutputContext target(output, (output == back) ? backDepth : noDepth);
       device.ClearTarget(&target);
       const D3DVIEWPORT9 viewport = MakeViewport(dest);
       device.SetViewport(&viewport);

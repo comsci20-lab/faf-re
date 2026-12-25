@@ -33,7 +33,7 @@ var clientSwitchPrefixes = []string{"ren_", "ui_", "range_", "cam_", "user_", "s
 var headerFields = [][2]string{
 	{"build", "commit"}, {"build", "arch"}, {"build", "dirty"},
 	{"game", "faf_game_version"}, {"game", "sim_fixes"}, {"game", "map"}, {"game", "game_mods_md5"},
-	{"settings", "sim_ChecksumPeriod"}, {"settings", "sim_workers_in_use"}, {"settings", "sse2"},
+	{"settings", "sim_ChecksumPeriod"}, {"settings", "sim_workers_in_use"}, {"settings", "sse2"}, // builds before the switch lost its effect
 	{"settings", "x87_control"}, {"settings", "mxcsr"},
 	{"settings", "x87_control_at_start"}, {"settings", "mxcsr_at_start"},
 }

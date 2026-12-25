@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // scfa-re-setup (tools/setup, issue #648): the command line, its small readers (sums, tags, Steam, glibc), unpacking,
 // installing with its undo and keeping what it wrote over, updating, uninstalling, the signed release.json, and what
 // the game's updater asks of it (--result, --relaunch-file, --adopt). Ported from the Go installer's tests.
@@ -377,6 +377,9 @@ TEST_F(
   const std::string body = Read(dir / "pkg.zip");
   const std::string good = scfa::update::FileSha256(dir / "pkg.zip");
   std::string sums = good + "  scfa-engine-9.9-x64.zip\n";
+  const std::string manifest =
+    Read(WriteSignedManifest(dir.Path(), "9.9", TestSeed(), {{"scfa-engine-9.9-x64.zip", good}}));
+  const std::string signature = Read(dir / "release.json.sig");
   std::mutex lock;
   TestServer server([&](const Request& r) {
     std::lock_guard<std::mutex> guard(lock);
@@ -385,6 +388,10 @@ TEST_F(
       answer.body = body;
     } else if (r.path == "/dl/sums") {
       answer.body = sums;
+    } else if (r.path == "/dl/release") {
+      answer.body = manifest;
+    } else if (r.path == "/dl/sig") {
+      answer.body = signature;
     } else {
       answer.status = 404;
     }
@@ -397,7 +404,9 @@ TEST_F(
     if (r.path == "/repo/releases/latest") {
       answer.body = R"({"tag_name": "9.9", "assets": [{"name": "scfa-engine-9.9-x64.zip", "browser_download_url": ")" +
         url + R"(/dl/pkg", "size": )" + std::to_string(body.size()) +
-        R"(}, {"name": "SHA256SUMS.txt", "browser_download_url": ")" + url + R"(/dl/sums"}]})";
+        R"(}, {"name": "SHA256SUMS.txt", "browser_download_url": ")" + url +
+        R"(/dl/sums"}, {"name": "release.json", "browser_download_url": ")" + url +
+        R"(/dl/release"}, {"name": "release.json.sig", "browser_download_url": ")" + url + R"(/dl/sig"}]})";
     } else {
       answer.status = 404;
     }
@@ -424,13 +433,78 @@ TEST_F(
     std::lock_guard<std::mutex> guard(lock);
     sums = std::string(64, '1') + "  scfa-engine-9.9-x64.zip\n";
   }
+  EXPECT_FALSE(ResolvePackage(s, Options{}).has_value());
+  {
+    std::lock_guard<std::mutex> guard(lock);
+    sums = good + "  scfa-engine-9.9-x64.zip\n";
+  }
   p = ResolvePackage(s, Options{});
   ASSERT_TRUE(p.has_value()) << p.error();
+  p->sha256 = std::string(64, '1');
   TempDir other;
   System elsewhere = s;
   elsewhere.installDir = other / "bin_x64";
   EXPECT_FALSE(Install(elsewhere, Quiet(), *p).has_value());
   EXPECT_FALSE(Exists(elsewhere.installDir / "main_x64.exe"));
+}
+
+// A release without its signed release.json, or without the signature, isn't installed: a page somebody changed would
+// otherwise only have to leave them out. The releases from before signing go only by their own version.
+TEST_F(
+  SetupInstallTest,
+  AReleaseMustBeSigned
+)
+{
+  const std::string sum(64, 'a');
+  std::string tag;
+  std::string extra;
+  std::string url;
+  TestServer server([&](const Request& r) {
+    if (r.path == "/dl/sums") {
+      return Response{200, sum + "  scfa-engine-" + tag + "-x64.zip\n"};
+    }
+    if (r.path.starts_with("/repo/releases/")) {
+      return Response{
+        200,
+        R"({"tag_name": ")" + tag + R"(", "assets": [{"name": "scfa-engine-)" + tag +
+          R"(-x64.zip", "browser_download_url": ")" + url +
+          R"(/dl/pkg", "size": 5}, {"name": "SHA256SUMS.txt", "browser_download_url": ")" + url + R"(/dl/sums"})" +
+          extra + "]}"
+      };
+    }
+    return Response{404};
+  });
+  url = server.Url();
+  CurrentHooks().githubApi = url + "/repo";
+  const System s = FakeSystem("-x64.zip", "main_x64.exe");
+  const auto resolve = [&](const std::string& release, const std::string& asked, const std::string& assets) {
+    tag = release;
+    extra = assets;
+    Options o;
+    o.tag = asked;
+    return ResolvePackage(s, o);
+  };
+  const std::string manifestOnly = R"(, {"name": "release.json", "browser_download_url": ")" + url + R"(/dl/none"})";
+  const std::string signatureOnly =
+    R"(, {"name": "release.json.sig", "browser_download_url": ")" + url + R"(/dl/none"})";
+  for (const std::string& assets : {std::string(), manifestOnly, signatureOnly}) {
+    const auto newest = resolve("2026.12.004", "", assets);
+    ASSERT_FALSE(newest.has_value()) << assets;
+    EXPECT_NE(newest.error().find("isn't signed"), std::string::npos) << newest.error();
+    EXPECT_FALSE(resolve("2026.12.004", "2026.12.004", assets).has_value()) << assets;
+    EXPECT_FALSE(resolve("2026.11.016", "2026.11.016", assets).has_value()) << assets;
+  }
+  // The newest release can't be one from before signing, and the page must be the version asked for.
+  EXPECT_FALSE(resolve("2026.11.015", "", "").has_value());
+  EXPECT_FALSE(resolve("2026.11.015", "2026.12.004", "").has_value());
+  for (const char* const old : {"2026.11.015", "2026.11.001-nightly", "2026.05.11.001-nightly", "v1.1.2"}) {
+    const auto p = resolve(old, old, "");
+    ASSERT_TRUE(p.has_value()) << old << ": " << p.error();
+    EXPECT_EQ(p->sha256, sum);
+  }
+  for (const char* const odd : {"2026", "2026.11", "x", "2026.11.x", "2027.01.001", "-1.1.1"}) {
+    EXPECT_FALSE(resolve(odd, odd, "").has_value()) << odd;
+  }
 }
 
 // An update (--no-shortcut, as the game's updater runs it) remakes the shortcuts an earlier install made while the

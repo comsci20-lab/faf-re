@@ -1,11 +1,13 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "MeshBatch.h"
 
 #include "scfa/core/utils/Logging.h"
 #include "scfa/gal/Device.hpp"
 #include "scfa/gal/DeviceContext.hpp"
+#include "scfa/gal/RenderProfiler.h"
 #include "moho/mesh/Mesh.h"
+#include "moho/render/GeometryDebug.h"
 #include "moho/render/d3d/CD3DDevice.h"
 #include "moho/misc/ID3DDeviceResources.h"
 #include "moho/render/d3d/CD3DEffectTechnique.h"
@@ -213,10 +215,35 @@ namespace moho
 
     MeshInstance** current = begin;
     while (current != end) {
-      const std::int32_t packedCount = FillBatch(current, end, reflectedOnly);
+      std::int32_t packedCount = 0;
+      {
+        const scfa::gal::CpuProfileScope profileFill("MeshFill");
+        packedCount = FillBatch(current, end, reflectedOnly);
+      }
+      const scfa::gal::CpuProfileScope profileDraw("MeshDraw");
       DrawBatch(packedCount);
+      SCFA_PROFILE_COUNT("mesh.draws", packedCount != 0 ? 1 : 0);
+      SCFA_PROFILE_COUNT("mesh.instances", packedCount);
+      const std::int32_t drawnTriangles =
+        mDrawRange.count != 0U ? static_cast<std::int32_t>(mDrawRange.count / 3U) : mTriangleCount;
+      SCFA_PROFILE_COUNT("mesh.triangles", static_cast<std::int64_t>(packedCount) * drawnTriangles);
+      geomdebug::NoteMeshDraw(packedCount, drawnTriangles, mTriangleCount, mDrawLevel);
     }
 
     EndBatch();
+    SelectAutoLevel(0U);
+  }
+
+  void MeshBatch::SelectAutoLevel(
+    const std::uint8_t level
+  ) noexcept
+  {
+    if (level != 0U && level <= mAutoLevelRanges.size()) {
+      mDrawRange = mAutoLevelRanges[level - 1U];
+      mDrawLevel = level;
+    } else {
+      mDrawRange = IndexRange{};
+      mDrawLevel = 0U;
+    }
   }
 } // namespace moho

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Global.h"
 #include "platform/EnvNames.h"
 #include "scfa/core/profiling/Profiler.h"
@@ -9,6 +9,10 @@
 #if SCFA_PLATFORM_LINUX // madvise(MADV_HUGEPAGE) is Linux's transparent huge page advice
 #include <cstdlib>
 #include <sys/mman.h>
+#endif
+#if defined(SCFA_BLOCKS_FROM_MALLOC)
+#include <cstdlib>
+#include <malloc.h> // _msize
 #endif
 
 #include <algorithm>
@@ -43,29 +47,45 @@
 #define SCFA_THREAD_SANITIZER 0
 #endif
 
+/// AddressSanitizer on Windows passes over HeapAlloc, so its build takes the engine's blocks from malloc: the row
+/// engine-blocks of cmake/settings/diagnose.cmake. Without it a fault in such a block would go unseen, and with it a
+/// released game would have another allocator.
+#if SCFA_PLATFORM_WINDOWS
+#if defined(__SANITIZE_ADDRESS__)
+#define SCFA_WATCHED_BLOCKS 1
+#elifdef __has_feature
+#if __has_feature(address_sanitizer)
+#define SCFA_WATCHED_BLOCKS 1
+#endif
+#endif
+#if defined(SCFA_WATCHED_BLOCKS) != defined(SCFA_BLOCKS_FROM_MALLOC)
+#error "SCFA_BLOCKS_FROM_MALLOC belongs to the build with AddressSanitizer, and to no other"
+#endif
+#endif
+
 /// Same class either way; `mem_SmallBlockIndexTable` (registered in Sim.cpp).
 bool scfa::mem_SmallBlockIndexTable = true;
 
 namespace
 {
+  scfa::mem_hook_t gMemHook = nullptr;
+
+#if !SCFA_ARCH_64BIT
+  // The original's allocator, for the 32-bit game alone: a 64-bit one allocates from the pool and the system heap
+  // below.
   constexpr std::uint32_t kPageShift = 12u;
   constexpr std::uint32_t kPageSizeBytes = (1u << kPageShift);
-#if SCFA_ARCH_64BIT
-  constexpr std::uint32_t kMaxPageIndex = 0xC0000u;
-  constexpr std::uint32_t kPageOwnerMapBytes = 0x3FF000u;
-#else
   // One owner per 4 KiB page in the x86 address space, including LAA addresses.
   // The coalescing limit is exclusive: page 0x100000 is beyond 4 GiB.
   constexpr std::uint32_t kMaxPageIndex = 0x100000u;
   constexpr std::uint32_t kPageOwnerMapBytes = 0x400000u;
   static_assert(kPageOwnerMapBytes / 4u == kMaxPageIndex);
-#endif
   constexpr std::uint32_t kSmallBlockClassCount = 44u;
   constexpr std::uint32_t kFreeRegionBucketCount = 256u;
   constexpr std::uint32_t kPrimaryHeapReserveBytes = 0x20000000u;
   constexpr std::uint32_t kThreadCacheSizeBytes = 0x214u;
   constexpr std::uint32_t kHeapRecordSizeBytes = 0x28u;
-  [[maybe_unused]] constexpr std::uint32_t kThreadCacheTrimBytes = 0x200000u;
+  constexpr std::uint32_t kThreadCacheTrimBytes = 0x200000u;
 
   constexpr std::uintptr_t kRecordTagFree = 0u;
   constexpr std::uintptr_t kRecordTagSmallBlocks = 1u;
@@ -160,8 +180,6 @@ namespace
 
   ThreadHeapCache* const kThreadCacheDisabled = reinterpret_cast<ThreadHeapCache*>(~std::uintptr_t(0));
 
-  scfa::mem_hook_t gMemHook = nullptr;
-
   CRITICAL_SECTION gAllocatorSentinel{};
   bool gAllocatorSentinelIsCritical = false;
 
@@ -183,8 +201,6 @@ namespace
 
   HeapRecord* gNextAvailableHeapRecord = nullptr;
   HeapRecord* gLargeAllocationList = nullptr;
-
-  void __stdcall TlsCallback_1(void* moduleHandle, DWORD reason, void* reserved);
 
   thread_local ThreadHeapCache* gThreadHeapCache = nullptr;
 
@@ -277,6 +293,7 @@ namespace
     }
     return node;
   }
+#endif // !SCFA_ARCH_64BIT
 
 #if SCFA_ARCH_64BIT
   // x64 always allocates from a system heap. Every entry point funnels through
@@ -301,6 +318,7 @@ namespace
 
   HighMemoryReservation gHighMemoryReservation;
 
+#if SCFA_PLATFORM_WINDOWS // begun by the image's TLS callback, which only Windows has
   [[nodiscard]] bool HighMemoryModeRequested() noexcept
   {
     char value[4] = {};
@@ -310,26 +328,18 @@ namespace
 
   [[nodiscard]] bool ImageIsLargeAddressAware() noexcept
   {
-#if !SCFA_PLATFORM_WINDOWS
-    // Added in our engine implementation (dedicated-server plan WPL.5): a 64-bit ELF
-    // process has the whole address space.
-    return true;
-#else
     const HMODULE image = ::GetModuleHandleW(nullptr);
     const auto* const dosHeader = reinterpret_cast<const IMAGE_DOS_HEADER*>(image);
     // PE header walk: the NT headers sit `e_lfanew` bytes into the image.
     const auto* const ntHeaders =
       reinterpret_cast<const IMAGE_NT_HEADERS*>(reinterpret_cast<const std::uint8_t*>(dosHeader) + dosHeader->e_lfanew);
     return (ntHeaders->FileHeader.Characteristics & IMAGE_FILE_LARGE_ADDRESS_AWARE) != 0;
-#endif
   }
 
   void ReserveAddressSpaceBelow4Gb() noexcept
   {
-#if INTPTR_MAX != INT32_MAX
     // Lua's objects live below 4 GB on purpose, so their range goes first.
     lua::ArenaReserve();
-#endif
     constexpr std::uintptr_t kLowAddressLimit = 0x100000000ull;
     constexpr std::uintptr_t kAllocationGranularity = 0x10000u;
 
@@ -371,7 +381,9 @@ namespace
     gHighMemoryReservation.engineHeap = ::HeapCreate(0, 0, 0);
     gHighMemoryReservation.active = true;
   }
+#endif // SCFA_PLATFORM_WINDOWS
 
+#if !defined(SCFA_BLOCKS_FROM_MALLOC)
   /// The heap the x64 allocator path draws from: the SCFA_HIGHMEM private heap
   /// when that mode is active, the process heap otherwise.
   [[nodiscard]] HANDLE EngineSystemHeap() noexcept
@@ -381,6 +393,7 @@ namespace
     }
     return ::GetProcessHeap();
   }
+#endif
 
   // While a system heap serves every engine block the engine allocator never
   // starts, so its counters stay zero and the `Heap_*` engine stats would read
@@ -396,7 +409,11 @@ namespace
   ) noexcept
   {
     const std::size_t bytes = (size != 0u) ? size : 1u;
+#if defined(SCFA_BLOCKS_FROM_MALLOC)
+    void* const block = std::malloc(bytes);
+#else
     void* const block = ::HeapAlloc(EngineSystemHeap(), 0, bytes);
+#endif
     if (block != nullptr) {
       gSystemHeapBytesInUse.fetch_add(SystemHeapSize(block), std::memory_order_relaxed);
     }
@@ -408,15 +425,23 @@ namespace
   ) noexcept
   {
     gSystemHeapBytesInUse.fetch_sub(SystemHeapSize(ptr), std::memory_order_relaxed);
+#if defined(SCFA_BLOCKS_FROM_MALLOC)
+    std::free(ptr);
+#else
     (void)::HeapFree(EngineSystemHeap(), 0, ptr);
+#endif
   }
 
   [[nodiscard]] std::size_t SystemHeapSize(
     void* const ptr
   ) noexcept
   {
+#if defined(SCFA_BLOCKS_FROM_MALLOC)
+    return ::_msize(ptr);
+#else
     const SIZE_T heapSize = ::HeapSize(EngineSystemHeap(), 0, ptr);
     return (heapSize == static_cast<SIZE_T>(-1)) ? 0u : static_cast<std::size_t>(heapSize);
+#endif
   }
 
   /**
@@ -823,10 +848,11 @@ namespace
   }
 #endif
 
+#if !SCFA_ARCH_64BIT
   /**
    * Pushes one node to the lane head and increments lane count.
    */
-  [[maybe_unused]] void PushLaneNode(
+  void PushLaneNode(
     ThreadSmallBlockLane& lane,
     SmallBlockNode* const node
   )
@@ -836,7 +862,7 @@ namespace
     ++lane.count;
   }
 
-  [[maybe_unused]] [[nodiscard]] ThreadSmallBlockLane& GetLane(
+  [[nodiscard]] ThreadSmallBlockLane& GetLane(
     ThreadHeapCache* const cache,
     const std::uint32_t kind
   )
@@ -876,7 +902,6 @@ namespace
 
   [[nodiscard]] bool AllocateNewBlock(std::uint32_t kindPages);
   [[nodiscard]] HeapRecord* AllocateFreeRegion(std::uint32_t pages, bool canGrow);
-  [[nodiscard]] HeapRecord* AllocateAndSplitFreeRegion(std::uint32_t pages);
   [[nodiscard]] void* AllocateLargeRegion(std::uint32_t bytes);
 
   void AllocateSmallBlocksAmount(SmallBlockRequestLane* request, std::uint32_t kind, std::int32_t count, bool canGrow);
@@ -1074,7 +1099,7 @@ namespace
   /**
    * Optionally enters allocator critical section and marks lock state.
    */
-  [[maybe_unused]] [[nodiscard]] AllocatorLockToken* EnterAllocatorLock(
+  [[nodiscard]] AllocatorLockToken* EnterAllocatorLock(
     AllocatorLockToken* const token,
     const bool shouldLock
   )
@@ -1090,7 +1115,7 @@ namespace
   /**
    * Leaves allocator critical section if lock token still owns it.
    */
-  [[maybe_unused]] void LeaveAllocatorLock(
+  void LeaveAllocatorLock(
     AllocatorLockToken* const token
   )
   {
@@ -1308,9 +1333,12 @@ namespace
     gThreadHeapCache = kThreadCacheDisabled;
     ::LeaveCriticalSection(&gAllocatorSentinel);
   }
+#endif // !SCFA_ARCH_64BIT
 
+#if SCFA_PLATFORM_WINDOWS
   /**
-   * On thread detach (`reason == 3`), flushes current thread allocator cache.
+   * 32 bits: on thread detach (`reason == 3`), flushes current thread allocator cache.
+   * 64 bits: begins the high-memory mode before the CRT starts.
    */
   void __stdcall TlsCallback_1(
     void* const moduleHandle,
@@ -1325,34 +1353,15 @@ namespace
     if (reason == DLL_PROCESS_ATTACH) {
       BeginHighMemoryMode();
     }
-#endif
+#else
     if (reason == DLL_THREAD_DETACH) {
       FlushCurrentThreadHeapCache();
     }
-  }
-
-#if !SCFA_PLATFORM_WINDOWS
-  /** Added in our engine implementation (dedicated-server plan WPL.5): an ELF image has no TLS callback directory. */
-  void FlushThreadHeapCacheAtThreadExit(
-    void*
-  )
-  {
-    TlsCallback_1(nullptr, DLL_THREAD_DETACH, nullptr);
-  }
-
-  void RegisterThreadHeapCacheExit(
-    ThreadHeapCache* const cache
-  )
-  {
-    static const pthread_key_t exitKey = [] {
-      pthread_key_t key{};
-      (void)::pthread_key_create(&key, &FlushThreadHeapCacheAtThreadExit);
-      return key;
-    }();
-    (void)::pthread_setspecific(exitKey, cache);
-  }
 #endif
+  }
+#endif // SCFA_PLATFORM_WINDOWS
 
+#if !SCFA_ARCH_64BIT
   /**
    * Reserves additional heap pages and seeds free-region metadata records.
    */
@@ -1529,23 +1538,9 @@ namespace
   }
 
   /**
-   * Allocates a free-region record and splits any leftover pages.
-   */
-  [[maybe_unused]] [[nodiscard]] HeapRecord* AllocateAndSplitFreeRegion(
-    const std::uint32_t pages
-  )
-  {
-    HeapRecord* const block = AllocateFreeRegion(pages, true);
-    if (block != nullptr) {
-      SplitHeapRecord(pages, block);
-    }
-    return block;
-  }
-
-  /**
    * Allocates a large block (>= 4 KiB) and tracks it in the large-allocation list.
    */
-  [[maybe_unused]] [[nodiscard]] void* AllocateLargeRegion(
+  [[nodiscard]] void* AllocateLargeRegion(
     const std::uint32_t bytes
   )
   {
@@ -1666,7 +1661,7 @@ namespace
   /**
    * Returns current thread heap-cache object, allocating it on first use.
    */
-  [[maybe_unused]] [[nodiscard]] ThreadHeapCache* GetOrCreateThreadHeapCache()
+  [[nodiscard]] ThreadHeapCache* GetOrCreateThreadHeapCache()
   {
     if (gThreadHeapCache != nullptr) {
       return gThreadHeapCache;
@@ -1687,9 +1682,6 @@ namespace
 
     if (request.head != nullptr) {
       gThreadHeapCache = ResetThreadHeapCache(reinterpret_cast<ThreadHeapCache*>(request.head));
-#if !SCFA_PLATFORM_WINDOWS
-      RegisterThreadHeapCacheExit(gThreadHeapCache);
-#endif
       if (hasLock != 0) {
         ::LeaveCriticalSection(&gAllocatorSentinel);
       }
@@ -1701,6 +1693,7 @@ namespace
     }
     return nullptr;
   }
+#endif // !SCFA_ARCH_64BIT
 } // namespace
 
 /**
@@ -1735,7 +1728,7 @@ namespace
 #pragma const_seg(".CRT$XLB")
 extern "C" const PIMAGE_TLS_CALLBACK gAllocatorTlsCallbackEntry = &TlsCallback_1;
 #pragma const_seg()
-#endif // _WIN32 (POSIX: RegisterThreadHeapCacheExit)
+#endif // SCFA_PLATFORM_WINDOWS
 
 #if SCFA_ARCH_64BIT
 void scfa::LogHighMemoryReservation()
@@ -2206,7 +2199,18 @@ extern "C" void __cdecl free_crt(
  * engine's small-block lanes and free into the CRT debug heap.
  */
 #if !SCFA_THREAD_SANITIZER
-void* __cdecl operator new(
+// GUARDED(crash): on a Mac no linker drops one of these operators.
+//   Why: C++'s library is a file of the system there and calls them too, which the linker does not see. Without the
+//     mark it dropped `operator delete` from the released headless and kept `operator new`.
+//   Guard: cmake/ScfaMemoryFunctions.cmake looks at each optimized program after its link.
+//   To change it: a new form of the operators takes the mark as well. On the other systems C++'s library is inside the
+//     program, and an operator that is dropped there has no caller.
+#if SCFA_PLATFORM_MACOS // the library of C++ is a file of the system on macOS only
+#define SCFA_KEPT_FOR_LIBRARIES [[gnu::used]]
+#else
+#define SCFA_KEPT_FOR_LIBRARIES
+#endif
+SCFA_KEPT_FOR_LIBRARIES void* __cdecl operator new(
   const std::size_t size
 )
 {
@@ -2231,7 +2235,7 @@ void* __cdecl operator new(
   }
 }
 
-void __cdecl operator delete(
+SCFA_KEPT_FOR_LIBRARIES void __cdecl operator delete(
   void* const ptr
 ) noexcept
 {
@@ -2241,7 +2245,7 @@ void __cdecl operator delete(
 /**
  * Global array `operator delete`; a tail-jump to the scalar form.
  */
-void __cdecl operator delete[](
+SCFA_KEPT_FOR_LIBRARIES void __cdecl operator delete[](
   void* const ptr
 ) noexcept
 {
@@ -2251,7 +2255,7 @@ void __cdecl operator delete[](
 /**
  * Sized and array forms C++14 onward lets the compiler emit.
  */
-void __cdecl operator delete(
+SCFA_KEPT_FOR_LIBRARIES void __cdecl operator delete(
   void* const ptr,
   std::size_t
 ) noexcept
@@ -2259,7 +2263,7 @@ void __cdecl operator delete(
   ::operator delete(ptr);
 }
 
-void __cdecl operator delete[](
+SCFA_KEPT_FOR_LIBRARIES void __cdecl operator delete[](
   void* const ptr,
   std::size_t
 ) noexcept
@@ -2267,7 +2271,7 @@ void __cdecl operator delete[](
   ::operator delete(ptr);
 }
 
-void* __cdecl operator new[](
+SCFA_KEPT_FOR_LIBRARIES void* __cdecl operator new[](
   const std::size_t size
 )
 {
@@ -2278,7 +2282,7 @@ void* __cdecl operator new[](
  * The nothrow forms (fa::string grows through `new (std::nothrow)`, legacy/containers/String.cpp). The library's own
  * nothrow `new` already calls the scalar form above.
  */
-void* __cdecl operator new(
+SCFA_KEPT_FOR_LIBRARIES void* __cdecl operator new(
   const std::size_t size,
   const std::nothrow_t&
 ) noexcept
@@ -2290,7 +2294,7 @@ void* __cdecl operator new(
   }
 }
 
-void* __cdecl operator new[](
+SCFA_KEPT_FOR_LIBRARIES void* __cdecl operator new[](
   const std::size_t size,
   const std::nothrow_t&
 ) noexcept
@@ -2302,7 +2306,7 @@ void* __cdecl operator new[](
   }
 }
 
-void __cdecl operator delete(
+SCFA_KEPT_FOR_LIBRARIES void __cdecl operator delete(
   void* const ptr,
   const std::nothrow_t&
 ) noexcept
@@ -2310,13 +2314,14 @@ void __cdecl operator delete(
   ::operator delete(ptr);
 }
 
-void __cdecl operator delete[](
+SCFA_KEPT_FOR_LIBRARIES void __cdecl operator delete[](
   void* const ptr,
   const std::nothrow_t&
 ) noexcept
 {
   ::operator delete(ptr);
 }
+#undef SCFA_KEPT_FOR_LIBRARIES
 #endif // !SCFA_THREAD_SANITIZER
 
 /**

@@ -1,13 +1,13 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-// Added in our engine implementation (issue #480): where the touch scheme Griff's handle goes (docs/TOUCH_CONTROLS.md,
-// "The handle and routes"): beside the selection so that it covers none of its units, or, where the group is out of
-// view or under a panel, on the free map towards the view's middle with room for its arrow at the group, and where
-// that way is covered up to the middle, at the free place nearest the middle. The free map is what the caller makes of
-// the UI (src/moho/ui/Griff.cpp); the choice alone, for its tests (tests/touch/GriffPlaceTests.cpp). In the picture's
-// pixels.
+// Added in our engine implementation (issue #480): where the touch scheme Griff's handle goes
+// (docs/playing/TOUCH_CONTROLS.md, "The handle and routes"): beside the selection so that it covers none of its units,
+// or, where the group is out of view or under a panel, on the free map towards the view's middle with room for its
+// arrow at the group, and where that way is covered up to the middle, at the free place nearest the middle. The free
+// map is what the caller makes of the UI (src/moho/ui/Griff.cpp); the choice alone, for its tests
+// (tests/touch/GriffPlaceTests.cpp). In the picture's pixels.
 
 #include <algorithm>
 #include <cmath>
@@ -274,7 +274,6 @@ namespace moho::griff::place
     const float startY = std::clamp(middleY, middles.top, middles.bottom);
     const float centreX = (view.left + view.right) / 2;
     const float centreY = (view.top + view.bottom) / 2;
-    // sqrt, not std::hypot: glibc 2.35 versioned hypot anew, and the Linux package must run on glibc 2.34 (#394).
     const float dx = centreX - startX;
     const float dy = centreY - startY;
     const int steps = static_cast<int>(std::sqrt(dx * dx + dy * dy) / reach) + 1;

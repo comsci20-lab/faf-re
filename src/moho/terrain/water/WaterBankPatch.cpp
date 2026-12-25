@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The source patch of water2.fx for the banks of water bodies: see WaterBanks.h. Pure text in, text out (no engine
 // types), so the host tests compile it on its own.
 #include <cstddef>
@@ -35,7 +35,7 @@ namespace moho::water
     // intersection of the level with the ground and not the outline of the water map's blocks.
     // y 1 = the colour pass of such a body is being drawn (the detailed water leaves its soft waterline out then).
     constexpr const char* kDeclarations =
-      R"HLSL(// ---- FAF banks of water bodies (WaterBankPatch.cpp, docs/WATER_SIMULATION.md): the cut-out of a body is the depth test alone ----
+      R"HLSL(// ---- FAF banks of water bodies (WaterBankPatch.cpp, docs/graphics/WATER_SIMULATION.md): the cut-out of a body is the depth test alone ----
 float4 waterBankParams;
 
 )HLSL";

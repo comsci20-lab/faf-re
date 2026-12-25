@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (lua_LeanInterpreter): the lean form of luaV_execute, included
 // by LuaObjectVm.inl after LuaExecute<kThreaded>, whose handlers it repeats. Off, nothing here
 // runs.
@@ -371,10 +371,7 @@ op_SetUpval:
       SCFA_LEAN_NEXT();
     }
     *cl->upvals[upIndex]->v = *ra;
-    // The barrier does nothing without the incremental collector.
-    if (moho::lua_IncrementalGC) {
-      scfa_lua51_gc_barrier_value(L, valtogco(cl->upvals[upIndex]), ra); // Lua 5.1.5 lvm.c: OP_SETUPVAL
-    }
+    LuaGcBarrierValue(L, valtogco(cl->upvals[upIndex]), *ra); // Added in our engine implementation
   }
   SCFA_LEAN_NEXT();
 
@@ -391,11 +388,8 @@ op_SetTable:
       if (slot != nullptr && slot->tt != LUA_TNIL) {
         h->flags = 0;
         *slot = *SCFA_LEAN_RKC();
-        LuaTableWritten(h); // lua_GcCleanLists: the barrier below, which also marks it, is skipped without it
-        // The barrier does nothing without the incremental collector.
-        if (moho::lua_IncrementalGC) {
-          scfa_lua51_gc_barrier_back(L, h);
-        }
+        LuaTableWritten(h);      // lua_GcCleanLists
+        LuaGcBarrierTable(L, h); // Added in our engine implementation
         SCFA_LEAN_NEXT();
       }
     }
@@ -454,7 +448,7 @@ op_Add:
     const TObject* const b = SCFA_LEAN_RKB();
     const TObject* const c = SCFA_LEAN_RKC();
     if (b->tt == LUA_TNUMBER && c->tt == LUA_TNUMBER) {
-      ra->value.n = c->value.n + b->value.n;
+      ra->value.n = platform::ScriptResult(c->value.n + b->value.n, c->value.n, b->value.n);
       ra->tt = LUA_TNUMBER;
     } else {
       SCFA_LEAN_SAVEPC();
@@ -469,7 +463,7 @@ op_Sub:
     const TObject* const b = SCFA_LEAN_RKB();
     const TObject* const c = SCFA_LEAN_RKC();
     if (b->tt == LUA_TNUMBER && c->tt == LUA_TNUMBER) {
-      ra->value.n = b->value.n - c->value.n;
+      ra->value.n = platform::ScriptResult(b->value.n - c->value.n, b->value.n, c->value.n);
       ra->tt = LUA_TNUMBER;
     } else {
       SCFA_LEAN_SAVEPC();
@@ -484,7 +478,7 @@ op_Mul:
     const TObject* const b = SCFA_LEAN_RKB();
     const TObject* const c = SCFA_LEAN_RKC();
     if (b->tt == LUA_TNUMBER && c->tt == LUA_TNUMBER) {
-      ra->value.n = c->value.n * b->value.n;
+      ra->value.n = platform::ScriptResult(c->value.n * b->value.n, c->value.n, b->value.n);
       ra->tt = LUA_TNUMBER;
     } else {
       SCFA_LEAN_SAVEPC();
@@ -499,7 +493,7 @@ op_Div:
     const TObject* const b = SCFA_LEAN_RKB();
     const TObject* const c = SCFA_LEAN_RKC();
     if (b->tt == LUA_TNUMBER && c->tt == LUA_TNUMBER) {
-      ra->value.n = b->value.n / c->value.n;
+      ra->value.n = platform::ScriptResult(b->value.n / c->value.n, b->value.n, c->value.n);
       ra->tt = LUA_TNUMBER;
     } else {
       SCFA_LEAN_SAVEPC();
@@ -569,7 +563,7 @@ op_Unm:
         SCFA_LEAN_NEXT();
       }
     }
-    ra->value.n = -0.0f - operand->value.n;
+    ra->value.n = platform::Minus(operand->value.n); // a NaN keeps its sign
     ra->tt = LUA_TNUMBER;
   }
   SCFA_LEAN_NEXT();
@@ -930,11 +924,8 @@ op_SetListO:
     const int batchBase = bc & ~static_cast<int>(kLuaFieldsPerFlushM1);
     for (; n > 0; --n) {
       *luaH_setnum(L, table, batchBase + n) = ra[n];
-      LuaTableWritten(table); // lua_GcCleanLists: the barrier below, which also marks it, is skipped without it
-      // The barrier does nothing without the incremental collector.
-      if (moho::lua_IncrementalGC) {
-        scfa_lua51_gc_barrier_back(L, table); // Lua 5.1.5 lvm.c: OP_SETLIST
-      }
+      LuaTableWritten(table);      // lua_GcCleanLists
+      LuaGcBarrierTable(L, table); // Added in our engine implementation
     }
   }
   SCFA_LEAN_NEXT();
@@ -957,10 +948,7 @@ op_Closure:
     for (int up = 0; up < nups; ++up, ++pc) {
       const int index = LuaGetArgB(*pc);
       closure->l.upvals[up] = (LuaGetOpcode(*pc) == kOpGetUpval) ? cl->upvals[index] : luaF_findupval(L, base + index);
-      // The barrier does nothing without the incremental collector.
-      if (moho::lua_IncrementalGC) {
-        scfa_lua51_gc_barrier_f(L, valtogco(closure), valtogco(closure->l.upvals[up])); // Lua 5.1.5 lvm.c: OP_CLOSURE
-      }
+      LuaGcBarrierObject(L, valtogco(closure), valtogco(closure->l.upvals[up])); // Added in our engine implementation
     }
 
     ra->tt = static_cast<int>(closure->l.tt);

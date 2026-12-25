@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (issues #632, #633): the sim and UI worker pools' dispatches ask
 // the kernel for the process's CPUs at most once per refresh period, and at every dispatch with
 // `/nocpucountcache`. On macOS GetProcessAffinityMask asks sysctlbyname("hw.logicalcpu"); this program
@@ -51,8 +51,8 @@ extern "C" int sysctlbyname(
 namespace
 {
   // Places the main thread before any pool starts a worker, as the client does, so the workers only read the
-  // placement mode it settles. Joins both pools' workers once the tests are done: a worker still starting
-  // would read the engine's statics while exit destroys them, and those first used mid-run go first.
+  // placement mode it settles. Joins both pools' workers once the tests are done, so
+  // that none runs while exit destroys the statics that the tests used first.
   class PoolWorkersEnvironment final : public testing::Environment
   {
   public:

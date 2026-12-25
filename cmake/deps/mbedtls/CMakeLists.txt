@@ -2,17 +2,19 @@
 # (cmake/deps/libdatachannel) and scfa_online's HTTPS and WebSocket on Linux and macOS (src/platform/posix/HttpPosix.cpp)
 # use it. Built only for what links it.
 
+include("${CMAKE_CURRENT_LIST_DIR}/../../ScfaGlob.cmake")
 set(_mbed "${SCFA_DEPENDENCIES_DIR}/mbedtls")
 if(NOT EXISTS "${_mbed}/library/ssl_tls.c")
   message(FATAL_ERROR "${_mbed}/library/ssl_tls.c not found (cmake -P cmake/ScfaDependencies.cmake)")
 endif()
-file(GLOB _mbed_sources CONFIGURE_DEPENDS "${_mbed}/library/*.c")
+scfa_glob_pattern(_scfa_pattern "${_mbed}")
+file(GLOB _mbed_sources CONFIGURE_DEPENDS "${_scfa_pattern}/library/*.c")
 add_library(scfa_mbedtls STATIC ${_mbed_sources})
-target_include_directories(scfa_mbedtls PUBLIC "${_mbed}/include")
+target_include_directories(scfa_mbedtls PUBLIC "${_mbed}/include" "${CMAKE_CURRENT_SOURCE_DIR}")
 target_include_directories(scfa_mbedtls PRIVATE "${_mbed}/library")
 # scfa_mbedtls_config.h: DTLS-SRTP on, which libdatachannel's DTLS code uses.
-target_compile_definitions(scfa_mbedtls PUBLIC
-  "MBEDTLS_USER_CONFIG_FILE=\"${CMAKE_CURRENT_SOURCE_DIR}/scfa_mbedtls_config.h\"")
+target_compile_definitions(scfa_mbedtls PUBLIC "MBEDTLS_USER_CONFIG_FILE=\"scfa_mbedtls_config.h\"")
+target_link_libraries(scfa_mbedtls PRIVATE scfa_codegen)
 set_target_properties(scfa_mbedtls PROPERTIES C_STANDARD 99 FOLDER "dependencies")
 if(SCFA_PLATFORM_POSIX)
   target_compile_options(scfa_mbedtls PRIVATE -w)

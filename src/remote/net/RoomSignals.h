@@ -1,10 +1,11 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstdint>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // Added in our engine implementation, server mode (plan WP2.12, WP2.13; design research/WP2.13-lobby-relay-design.md):
@@ -33,6 +34,12 @@ namespace scfa::remote::net
     LaunchRefused = 5,
     /** To everyone in the lobby (plan WP2.14): the server is starting the match. */
     Launching = 6,
+    /** To everyone in the lobby: the game is on another map now, which its host picked; `text` is its scenario file. */
+    MapTaken = 7,
+    /** To the host: the server can't play the map it picked; `text` says why. The game stays on the map before. */
+    MapRefused = 8,
+    /** To one in the lobby: `text` is a line for its chat. */
+    Notice = 9,
   };
 
   /**
@@ -40,6 +47,8 @@ namespace scfa::remote::net
    * `CMatchLobby::LaunchGame` was given, in the lobby's own Lua byte form (`LuaObject::ToByteStream`).
    */
   constexpr std::uint8_t kLobbyLaunchRequest = 16;
+  /** Player to server, likewise: the host picked a map; the byte, then its scenario file as the lobby names it. */
+  constexpr std::uint8_t kLobbyMapPick = 17;
 
   enum ELobbySignalFlags : std::uint8_t
   {
@@ -72,4 +81,15 @@ namespace scfa::remote::net
   /** True for a launch request; `configuration` is then its bytes. */
   [[nodiscard]] bool
   IsLaunchRequest(std::span<const std::uint8_t> message, std::span<const std::uint8_t>& configuration);
+
+  /** The message of a map pick: `kLobbyMapPick`, then `scenario`. */
+  [[nodiscard]] std::vector<std::uint8_t> EncodeMapPick(std::string_view scenario);
+  /** True for a map pick of at most `kLobbySignalMaxText` bytes; `scenario` is then its scenario file. */
+  [[nodiscard]] bool IsMapPick(std::span<const std::uint8_t> message, std::string& scenario);
+
+  /**
+   * The folder of a map by its scenario file: "scmp_009" for "/maps/scmp_009/scmp_009_scenario.lua". Empty for any
+   * other path: one that isn't a `_scenario.lua` right in a folder of /maps, or that leaves it.
+   */
+  [[nodiscard]] std::string MapFolderOf(std::string_view scenario);
 } // namespace scfa::remote::net

@@ -5,9 +5,8 @@
 # copies and never removes. The project's own settings go through cmake/ScfaLegacyNames.cmake.
 foreach(_scfa_name
     LLVM_ROOT MSVC_TOOLS_DIR WINSDK_DIR WINSDK_VERSION
-    LINUX_LLVM_ROOT LINUX_ALLOW_UNPINNED_TOOLCHAIN
-    MACOS_ALLOW_UNPINNED_TOOLCHAIN
-    ANDROID_NDK ANDROID_ALLOW_UNPINNED_NDK)
+    LINUX_LLVM_ROOT
+    ANDROID_NDK)
   if(NOT DEFINED SCFA_${_scfa_name} AND DEFINED FAF_${_scfa_name})
     set(SCFA_${_scfa_name} "${FAF_${_scfa_name}}")
   endif()

@@ -1,4 +1,4 @@
-//! netmodel: the network model of docs/NETWORK_MEASUREMENTS.md.
+//! netmodel: the network model of docs/measurements/NETWORK_MEASUREMENTS.md.
 //!
 //!   netmodel check <bench.jsonl>... [--out <file.json>] [--eps-plain ms] [--eps-channel ms] [--eps-server ms]
 //!       every (profile, configuration) cell of tools/netbench runs: the model's prediction from the run's own

@@ -1,8 +1,13 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation: see TerrainTessellation.h.
 
 #include "moho/terrain/TerrainTessellation.h"
+
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/GpuDriven.h"
+#include "moho/render/d3d/CD3DDevice.h"
+#include "moho/render/d3d/CD3DDeviceResources.h"
 
 #include <array>
 #include <cctype>
@@ -132,5 +137,40 @@ namespace moho
       logged = summary;
       scfa::Logf("terrain: tessellation relief per layer:%s", summary.c_str());
     }
+  }
+
+  namespace
+  {
+    bool gBuiltKnown = false; // terrain.fx was built at least once
+    bool gBuiltWith = false;  // with the tessellated techniques asked for
+  } // namespace
+
+  void TERRAIN_SetTessellationBuilt(
+    const bool built
+  )
+  {
+    gBuiltKnown = true;
+    gBuiltWith = built;
+  }
+
+  bool TERRAIN_ApplyTessellationLive()
+  {
+    // Turned off, the effect draws its plain techniques again by itself.
+    if (!gBuiltKnown || gBuiltWith || !ren_TerrainTessellation) {
+      return false;
+    }
+    const scfa::gal::Device* const gal = scfa::gal::Device::GetInstance();
+    if (gal == nullptr || (gal->GetGpuDrivenFeatures() & scfa::gal::kGpuFeatureTessellation) == 0U) {
+      return false;
+    }
+    CD3DDevice* const device = D3D_GetDevice();
+    ID3DDeviceResources* const resources = device != nullptr ? device->GetResources() : nullptr;
+    if (resources == nullptr) {
+      return false;
+    }
+    gBuiltWith = true; // first: a failed rebuild must not repeat every frame
+    const bool rebuilt = static_cast<CD3DDeviceResources*>(resources)->ReloadEffectNamed("terrain");
+    scfa::Logf("terrain: terrain.fx rebuilt with tessellation (%s)", rebuilt ? "ok" : "it could not be rebuilt");
+    return rebuilt;
   }
 } // namespace moho

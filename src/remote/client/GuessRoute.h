@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <array>
@@ -12,7 +12,7 @@
 
 namespace moho
 {
-  struct STIMap;
+  class STIMap;
 }
 
 // Added in our engine implementation, server mode (issue #795): the route a server-mode client guesses for one of its

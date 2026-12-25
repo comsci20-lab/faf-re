@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/render/DynamicLights.h"
 
 #include "moho/render/Atmosphere.h"
@@ -10,7 +10,9 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <iterator>
 #include <map>
+#include <string>
 #include <string_view>
 #include <tuple>
 
@@ -18,6 +20,7 @@
 #include "scfa/gal/Device.hpp"
 #include "scfa/gal/DeviceContext.hpp"
 #include "scfa/gal/GpuDriven.h"
+#include "scfa/gal/RenderProfiler.h"
 #include "scfa/gal/backends/common/ImageCodec.h"
 #include "moho/console/CConCommand.h"
 #include "moho/console/CVarAccess.h"
@@ -26,7 +29,11 @@
 #include "moho/particles/SParticleBuffer.h"
 #include "moho/render/BoundDepthSupport.h"
 #include "moho/render/DynamicLightsShader.h"
+#include "moho/render/LightLayer.h"
+#include "moho/render/LightLayerShader.h"
+#include "moho/render/RayPointsShader.h"
 #include "moho/render/camera/GeomCamera3.h"
+#include "moho/render/lights/LightBinding.h"
 #include "moho/render/lights/LightFeeds.h"
 #include "moho/render/d3d/CD3DDevice.h"
 #include "moho/resource/CParticleTexture.h"
@@ -44,6 +51,7 @@ namespace moho
   float ren_DynamicLightRadius = 1.0f;
   float ren_DynamicLightTest = 0.0f;
   float ren_DynamicLightRoom = 0.7f;
+  int ren_DynamicLightTiles = 1;
 
   namespace
   {
@@ -70,6 +78,13 @@ namespace moho
       "default). Below 1 bright ground never turns white under a light, so the effect stays visible over it.",
       &ren_DynamicLightRoom
     );
+    TConVar<int> gTConVar_ren_DynamicLightTiles(
+      "ren_DynamicLightTiles",
+      "ren_DynamicLights: only the parts of the screen a light can reach are computed and blended, with the same "
+      "picture. 1 on (default), 0 the whole view every frame, 2 a check picture: the whole view is computed and a "
+      "skipped pixel that has light turns magenta, 3 that picture with every pixel skipped (where the lights are).",
+      &ren_DynamicLightTiles
+    );
     TConVar<float> gTConVar_ren_DynamicLightRadius(
       "ren_DynamicLightRadius",
       "ren_DynamicLights: how far the lights reach, times their size (1 the default).",
@@ -84,10 +99,14 @@ namespace moho
       float bufferSize[4];
       float eye[4];
       float params[4];
+      float limits[4];
       float lights[kDynamicLightSlots * 2][4];
+      std::uint32_t drawTiles[kDynamicLightTileWords];    // one bit per screen tile a light can change
+      std::uint32_t computeTiles[kDynamicLightTileWords]; // those and the tiles around them
+      float rayGrid[4];                                   // ren_LightLayer: only the layer's program declares it
     };
     static_assert(
-      sizeof(LightConstants) == 64 + 4 * 16 + kDynamicLightSlots * 2 * 16,
+      sizeof(LightConstants) == 64 + 5 * 16 + kDynamicLightSlots * 2 * 16 + 2 * kDynamicLightTileWords * 4 + 16,
       "LightConstants matches the shader's cbuffer"
     );
     static_assert(
@@ -99,6 +118,215 @@ namespace moho
     constexpr float kCellSize = 3.0f;
     // A light lasts no longer than this many ticks, whatever its source's life (smoke that glows for seconds).
     constexpr float kMaxLifetime = 12.0f;
+
+    /** Side of a screen tile in pixels, even, so that the view fits the tile grid of the constants. */
+    [[nodiscard]] int LightTileSize(
+      const int width,
+      const int height
+    )
+    {
+      const int size = std::max(
+        {16,
+         (width + kDynamicLightTileColumns - 1) / kDynamicLightTileColumns,
+         (height + kDynamicLightTileRows - 1) / kDynamicLightTileRows}
+      );
+      return (size + 1) & ~1;
+    }
+
+    enum class LightReach
+    {
+      None,  // behind the camera
+      Box,   // inside the pixel box returned
+      Whole, // partly behind the camera: anywhere in the view
+    };
+
+    /**
+     * The view's pixels a light's sphere can cover, from the corners of the box round it: a point lit by the light
+     * lies inside the sphere, so its pixel lies inside the box's outline on screen.
+     */
+    [[nodiscard]] LightReach LightPixelBox(
+      const scfa::gal::Matrix& viewProjection,
+      const DynamicLights::LitLight& light,
+      const int width,
+      const int height,
+      double box[4]
+    )
+    {
+      double low[2] = {1.0e30, 1.0e30};
+      double high[2] = {-1.0e30, -1.0e30};
+      int behind = 0;
+      for (int corner = 0; corner < 8; ++corner) {
+        const double radius = light.radius;
+        const double x = light.position[0] + ((corner & 1) != 0 ? radius : -radius);
+        const double y = light.position[1] + ((corner & 2) != 0 ? radius : -radius);
+        const double z = light.position[2] + ((corner & 4) != 0 ? radius : -radius);
+        const auto& r = viewProjection.r;
+        const double clipX = x * r[0].x + y * r[1].x + z * r[2].x + r[3].x;
+        const double clipY = x * r[0].y + y * r[1].y + z * r[2].y + r[3].y;
+        const double clipW = x * r[0].w + y * r[1].w + z * r[2].w + r[3].w;
+        if (clipW <= 1.0e-4) {
+          ++behind;
+          continue;
+        }
+        const double pixelX = (clipX / clipW * 0.5 + 0.5) * width;
+        const double pixelY = (0.5 - clipY / clipW * 0.5) * height;
+        low[0] = std::min(low[0], pixelX);
+        low[1] = std::min(low[1], pixelY);
+        high[0] = std::max(high[0], pixelX);
+        high[1] = std::max(high[1], pixelY);
+      }
+      if (behind == 8) {
+        return LightReach::None;
+      }
+      if (behind != 0) {
+        return LightReach::Whole;
+      }
+      box[0] = low[0];
+      box[1] = low[1];
+      box[2] = high[0];
+      box[3] = high[1];
+      return LightReach::Box;
+    }
+
+    /**
+     * Marks the tiles `light` can change in `drawTiles` and those plus their neighbours in `computeTiles` (a pixel's
+     * blur reads samples up to 4 pixels away, less than a tile). False when the light reaches no pixel of the view.
+     */
+    [[nodiscard]] bool MarkLightTiles(
+      const scfa::gal::Matrix& viewProjection,
+      const DynamicLights::LitLight& light,
+      const int width,
+      const int height,
+      const int tileSize,
+      std::uint32_t* const drawTiles,
+      std::uint32_t* const computeTiles
+    )
+    {
+      const int columns = (width + tileSize - 1) / tileSize;
+      const int rows = (height + tileSize - 1) / tileSize;
+      int first[2] = {0, 0};
+      int last[2] = {columns - 1, rows - 1};
+      double box[4]{};
+      switch (LightPixelBox(viewProjection, light, width, height, box)) {
+      case LightReach::None:
+        return false;
+      case LightReach::Whole:
+        break;
+      case LightReach::Box: {
+        // the blur's reach, a pixel for the rounding of the sample's place and one for the jitter of the view
+        constexpr double kMargin = 8.0;
+        if (
+          box[2] + kMargin < 0.0 || box[3] + kMargin < 0.0 || box[0] - kMargin >= width || box[1] - kMargin >= height
+        ) {
+          return false;
+        }
+        first[0] = std::clamp(static_cast<int>(std::floor((box[0] - kMargin) / tileSize)), 0, columns - 1);
+        first[1] = std::clamp(static_cast<int>(std::floor((box[1] - kMargin) / tileSize)), 0, rows - 1);
+        last[0] = std::clamp(static_cast<int>(std::floor((box[2] + kMargin) / tileSize)), 0, columns - 1);
+        last[1] = std::clamp(static_cast<int>(std::floor((box[3] + kMargin) / tileSize)), 0, rows - 1);
+        break;
+      }
+      }
+      // A row of tiles is 64 bits in two words: the light's columns as one mask, put on each of its rows.
+      const auto columnsMask = [](const int from, const int to) {
+        const std::uint64_t upTo = to >= 63 ? ~0ULL : (1ULL << (to + 1)) - 1ULL;
+        return upTo & ~((1ULL << from) - 1ULL);
+      };
+      const std::uint64_t drawMask = columnsMask(first[0], last[0]);
+      const std::uint64_t computeMask = columnsMask(std::max(first[0] - 1, 0), std::min(last[0] + 1, columns - 1));
+      for (int row = std::max(first[1] - 1, 0); row <= std::min(last[1] + 1, rows - 1); ++row) {
+        computeTiles[row * 2] |= static_cast<std::uint32_t>(computeMask);
+        computeTiles[row * 2 + 1] |= static_cast<std::uint32_t>(computeMask >> 32);
+        if (row >= first[1] && row <= last[1]) {
+          drawTiles[row * 2] |= static_cast<std::uint32_t>(drawMask);
+          drawTiles[row * 2 + 1] |= static_cast<std::uint32_t>(drawMask >> 32);
+        }
+      }
+      return true;
+    }
+
+    /** This frame's lights and the tiles of the view they reach; false when they reach none. */
+    [[nodiscard]] bool FillLights(
+      LightConstants& constants,
+      const GeomCamera3& camera,
+      const std::vector<DynamicLights::LitLight>& lit,
+      const int x,
+      const int y,
+      const int width,
+      const int height,
+      const bool overCopy
+    )
+    {
+      constants.inverseViewProjection = EyeRelativeInverseViewProjection(camera);
+      constants.viewRect[0] = static_cast<float>(x);
+      constants.viewRect[1] = static_cast<float>(y);
+      constants.viewRect[2] = static_cast<float>(width);
+      constants.viewRect[3] = static_cast<float>(height);
+      constants.eye[0] = camera.inverseView.r[3].x;
+      constants.eye[1] = camera.inverseView.r[3].y;
+      constants.eye[2] = camera.inverseView.r[3].z;
+      constants.eye[3] = static_cast<float>(lit.size());
+      float over[4]{};
+      DynamicLights::OverLimits(over);
+      // the most light a pixel takes: over the copy the room up to white limits it; with the blend the output's 0..1
+      // clamp does (twice its own colour)
+      constants.params[0] = overCopy ? over[0] : 1.0f;
+      constants.params[1] = std::max(ren_DynamicLightTest, 0.0f);
+      constants.params[2] = over[1];
+      constants.params[3] = over[2];
+      constants.limits[0] = over[3];
+      // Added in our engine implementation (ren_DynamicLightTiles): the tiles of the view a light can reach; the rest
+      // is neither computed nor blended, and a light that reaches no pixel is left out. The test light is anywhere.
+      const bool tiles = ren_DynamicLightTiles > 0 && ren_DynamicLightTest <= 0.0f;
+      const int tileSize = LightTileSize(width, height);
+      std::size_t sent = 0U;
+      for (std::size_t index = 0U; index < lit.size(); ++index) {
+        const bool reaches = !tiles ||
+          MarkLightTiles(
+            camera.viewProjection, lit[index], width, height, tileSize, constants.drawTiles, constants.computeTiles
+          );
+        if (!reaches && ren_DynamicLightTiles < 2) {
+          continue; // the check pictures keep it, to show that it lights nothing
+        }
+        float* const position = constants.lights[sent * 2U];
+        float* const color = constants.lights[sent * 2U + 1U];
+        position[0] = lit[index].position[0];
+        position[1] = lit[index].position[1];
+        position[2] = lit[index].position[2];
+        position[3] = lit[index].radius;
+        color[0] = lit[index].color[0];
+        color[1] = lit[index].color[1];
+        color[2] = lit[index].color[2];
+        ++sent;
+      }
+      if (tiles) {
+        if (sent == 0U) {
+          return false; // every light is outside the view
+        }
+        if (ren_DynamicLightTiles > 2) {
+          std::memset(constants.drawTiles, 0, sizeof(constants.drawTiles));
+        }
+        constants.eye[3] = static_cast<float>(sent);
+        constants.limits[1] = static_cast<float>(tileSize);
+        if (ren_DynamicLightTiles > 1) {
+          constants.limits[2] = 1.0f;
+          std::memset(constants.computeTiles, 0xFF, sizeof(constants.computeTiles));
+        }
+      }
+      return true;
+    }
+
+    void FillSamples(
+      LightConstants& constants,
+      const std::uint32_t across,
+      const std::uint32_t down
+    )
+    {
+      constants.bufferSize[0] = static_cast<float>(across);
+      constants.bufferSize[1] = static_cast<float>(down);
+      constants.bufferSize[2] = 1.0f / static_cast<float>(across);
+      constants.bufferSize[3] = 1.0f / static_cast<float>(down);
+    }
 
   } // namespace
 
@@ -199,9 +427,9 @@ namespace moho
     const int tick
   )
   {
-    // The dynamic lights of the irradiance field (docs/DYNAMIC_LIGHTS.md) light the world from the same effects: while
-    // they are on, this screen-space version draws nothing, so the ground is never lit twice. The fog volume
-    // (ren_AtmosphereVolume) still glows round the lights collected here.
+    // The dynamic lights of the irradiance field (docs/graphics/DYNAMIC_LIGHTS.md) light the world from the same
+    // effects: while they are on, this screen-space version draws nothing, so the ground is never lit twice. The fog
+    // volume (ren_AtmosphereVolume) still glows round the lights collected here.
     const bool drawsLights = ren_DynamicLights > 0 && !lights::Enabled();
     if (!drawsLights && ren_AtmosphereVolume <= 0) {
       mLights.clear();
@@ -324,6 +552,40 @@ namespace moho
 
   bool DynamicLights::IsActive()
   {
+    return IsOn() && !LightLayer::Get().LampsWait();
+  }
+
+  bool DynamicLights::JoinsLayer()
+  {
+    if (!IsOn()) {
+      return false;
+    }
+    if (!mLayerProgramTried) {
+      mLayerProgramTried = true;
+      const std::string source = std::string("#define SCFA_RAY_POINTS 1\n#define SCFA_LIGHT_LAYER 1\n") +
+        kRayPointsShaderHelpers + kLightLayerShaderHelpers + kDynamicLightsShaderSource;
+      scfa::gal::GpuProgramDesc compute{};
+      compute.name = "DynamicLightsLayer";
+      compute.source = source.c_str();
+      compute.sourceBytes = source.size();
+      compute.computeEntry = "LightsCS";
+      mLayerCompute = mDevice->CreateGpuProgram(compute);
+    }
+    return mLayerCompute != nullptr;
+  }
+
+  void DynamicLights::OverLimits(
+    float (&limits)[4]
+  )
+  {
+    limits[0] = 4.0f;
+    limits[1] = std::clamp(ren_DynamicLightRoom, 0.0f, 1.0f);
+    limits[2] = HdrRenderer::Get().InView() && ren_HdrCurve != 0 ? 1.6f : 1.0f; // white: above 1 under the HDR curve
+    limits[3] = lights::RelativeLimit();
+  }
+
+  bool DynamicLights::IsOn()
+  {
     if (ren_DynamicLights <= 0 || lights::Enabled()) {
       return false;
     }
@@ -339,6 +601,8 @@ namespace moho
       mOver.reset();
       mTerms.reset();
       mTermCapacity = 0U;
+      mLayerCompute.reset();
+      mLayerProgramTried = false;
       constexpr std::uint32_t kNeeded = scfa::gal::kGpuFeatureVertexPulling | scfa::gal::kGpuFeatureCompute;
       if (BackendReadsBoundDepth(*device) && (device->GetGpuDrivenFeatures() & kNeeded) == kNeeded) {
         scfa::gal::GpuProgramDesc compute{};
@@ -458,6 +722,62 @@ namespace moho
     }
   }
 
+  bool DynamicLights::InView(
+    const GeomCamera3& camera,
+    const int width,
+    const int height
+  )
+  {
+    if (!IsOn() || width < 8 || height < 8 || (mLights.empty() && ren_DynamicLightTest <= 0.0f)) {
+      return false;
+    }
+    std::vector<LitLight> lit;
+    Collect(camera, static_cast<std::size_t>(kDynamicLightSlots), lit);
+    LightConstants constants{};
+    return (!lit.empty() || ren_DynamicLightTest > 0.0f) &&
+      FillLights(constants, camera, lit, 0, 0, width, height, true);
+  }
+
+  bool DynamicLights::RenderInLayer(
+    const GeomCamera3& camera,
+    const int x,
+    const int y,
+    const int width,
+    const int height
+  )
+  {
+    if (!JoinsLayer() || width < 8 || height < 8 || (mLights.empty() && ren_DynamicLightTest <= 0.0f)) {
+      return false;
+    }
+    std::vector<LitLight> lit;
+    Collect(camera, static_cast<std::size_t>(kDynamicLightSlots), lit);
+    LightConstants constants{};
+    if (
+      (lit.empty() && ren_DynamicLightTest <= 0.0f) || !FillLights(constants, camera, lit, x, y, width, height, true)
+    ) {
+      return false;
+    }
+    LightLayer& layer = LightLayer::Get();
+    scfa::gal::GpuBuffer* const points = layer.TakeLamps(camera, x, y, width, height);
+    if (points == nullptr) {
+      return false;
+    }
+    const RayPointGrid& grid = layer.Grid();
+    FillSamples(constants, grid.across, grid.down);
+    std::copy(std::begin(grid.shader), std::end(grid.shader), constants.rayGrid);
+    scfa::gal::GpuDispatch dispatch{};
+    dispatch.program = mLayerCompute.get();
+    dispatch.bindings.constants = &constants;
+    dispatch.bindings.constantBytes = sizeof(constants);
+    dispatch.bindings.writeBuffers[0] = points;
+    dispatch.bindings.readBoundDepth = true;
+    dispatch.groupsX = (grid.across + 7U) / 8U;
+    dispatch.groupsY = (grid.down + 7U) / 8U;
+    const scfa::gal::RenderProfileScope profileSamples("LightsSamples"); // render profile: the light per point
+    mDevice->DispatchGpuProgram(dispatch);
+    return true;
+  }
+
   void DynamicLights::Render(
     const GeomCamera3& camera,
     const int x,
@@ -467,10 +787,18 @@ namespace moho
     scfa::gal::RenderTarget* const frameCopy
   )
   {
+    // Added in our engine implementation (ren_LightLayer): the view's ambient light waits for this call; the lamps go
+    // into its layer when a copy of the frame is there to put them over.
+    if (LightLayer& layer = LightLayer::Get(); layer.HoldsAmbient()) {
+      const bool inLayer = frameCopy != nullptr && RenderInLayer(camera, x, y, width, height);
+      layer.Draw(camera, x, y, width, height, inLayer ? frameCopy : nullptr);
+      if (inLayer) {
+        return;
+      }
+    }
     if (!mSupported || width < 8 || height < 8 || (mLights.empty() && ren_DynamicLightTest <= 0.0f)) {
       return;
     }
-    const float eye[3] = {camera.inverseView.r[3].x, camera.inverseView.r[3].y, camera.inverseView.r[3].z};
     std::vector<LitLight> lit;
     Collect(camera, static_cast<std::size_t>(kDynamicLightSlots), lit);
     if (lit.empty() && ren_DynamicLightTest <= 0.0f) {
@@ -493,39 +821,12 @@ namespace moho
       }
     }
 
-    LightConstants constants{};
-    constants.inverseViewProjection = EyeRelativeInverseViewProjection(camera);
-    constants.viewRect[0] = static_cast<float>(x);
-    constants.viewRect[1] = static_cast<float>(y);
-    constants.viewRect[2] = static_cast<float>(width);
-    constants.viewRect[3] = static_cast<float>(height);
-    constants.bufferSize[0] = static_cast<float>(samplesAcross);
-    constants.bufferSize[1] = static_cast<float>(samplesDown);
-    constants.bufferSize[2] = 1.0f / static_cast<float>(samplesAcross);
-    constants.bufferSize[3] = 1.0f / static_cast<float>(samplesDown);
-    constants.eye[0] = eye[0];
-    constants.eye[1] = eye[1];
-    constants.eye[2] = eye[2];
-    constants.eye[3] = static_cast<float>(lit.size());
     const bool over = frameCopy != nullptr && mOver != nullptr;
-    // the most light a pixel takes: over the copy the room up to white limits it; with the blend the output's 0..1
-    // clamp does (twice its own colour)
-    constants.params[0] = over ? 4.0f : 1.0f;
-    constants.params[1] = std::max(ren_DynamicLightTest, 0.0f);
-    constants.params[2] = std::clamp(ren_DynamicLightRoom, 0.0f, 1.0f);
-    constants.params[3] =
-      HdrRenderer::Get().InView() && ren_HdrCurve != 0 ? 1.6f : 1.0f; // white: above 1 under the HDR curve
-    for (std::size_t index = 0U; index < lit.size(); ++index) {
-      float* const position = constants.lights[index * 2U];
-      float* const color = constants.lights[index * 2U + 1U];
-      position[0] = lit[index].position[0];
-      position[1] = lit[index].position[1];
-      position[2] = lit[index].position[2];
-      position[3] = lit[index].radius;
-      color[0] = lit[index].color[0];
-      color[1] = lit[index].color[1];
-      color[2] = lit[index].color[2];
+    LightConstants constants{};
+    if (!FillLights(constants, camera, lit, x, y, width, height, over)) {
+      return;
     }
+    FillSamples(constants, samplesAcross, samplesDown);
 
     scfa::gal::GpuDispatch dispatch{};
     dispatch.program = mCompute.get();
@@ -535,7 +836,10 @@ namespace moho
     dispatch.bindings.readBoundDepth = true;
     dispatch.groupsX = (samplesAcross + 7U) / 8U;
     dispatch.groupsY = (samplesDown + 7U) / 8U;
-    mDevice->DispatchGpuProgram(dispatch);
+    {
+      const scfa::gal::RenderProfileScope profileSamples("LightsSamples"); // render profile: the light per sample
+      mDevice->DispatchGpuProgram(dispatch);
+    }
 
     scfa::gal::GpuDrawCall draw{};
     draw.program = over ? mOver.get() : mComposite.get();
@@ -545,6 +849,7 @@ namespace moho
     draw.bindings.targets[0] = over ? frameCopy : nullptr;
     draw.vertexCountPerInstance = 3U;
     draw.instanceCount = 1U;
+    const scfa::gal::RenderProfileScope profileBlend("LightsBlend"); // render profile: the light put on the frame
     mDevice->DrawGpuProgram(draw);
   }
 } // namespace moho

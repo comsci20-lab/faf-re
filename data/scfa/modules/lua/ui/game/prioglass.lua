@@ -112,13 +112,13 @@ local function Chip(canvas, list, x, y, w, h, name, on, size, onClick)
     local lit = canvas.Picture(list, x - 2, y - 2, w + 4, h + 4, 5, 'prlit' .. N(w) .. 'x' .. N(h), function()
         return '<path d="' .. P.Box(x, y, w, h, 5) .. '" fill="#' .. T.glow .. '" fill-opacity=".18"/>'
     end)
-    lit:Hide()
+    local Light = Glass.Lights(nil, lit)
     canvas.Text(list, x + w / 2, y + h / 2 + size * 0.36, Label(name), size, on and 'ffffffff' or Argb(T.text), true, 'middle')
     canvas.Area(list, x, y, w, h, 20, function(event)
         if event.Type == 'MouseEnter' then
-            lit:Show()
+            Light(true)
         elseif event.Type == 'MouseExit' then
-            lit:Hide()
+            Light(false)
         elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
             onClick()
             return true
@@ -175,6 +175,7 @@ function Attach(popup, units, base)
             Chip(canvas, list, L + (c - 1) * 108, 100 + (r - 1) * 30, 100, 26, name, on == name, 13, Pick(name))
         end
     end
+    import('/scfa/modules/lua/ui/launcher/anim.lua').PanelIn(panel)
     return panel
 end
 

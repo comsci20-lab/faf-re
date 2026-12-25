@@ -23,6 +23,7 @@ add_library(scfa_online STATIC
   PortMapping.cpp
   QrCode.cpp
   ReplayRelay.cpp
+  SimulatingProgram.cpp
   SteamLink.cpp
   "${PROJECT_SOURCE_DIR}/src/online/link/LinkWire.cpp"
   Url.cpp
@@ -30,6 +31,7 @@ add_library(scfa_online STATIC
   # Paths as UTF-8 text (issue #833: the server a player hosts, from a folder named outside ASCII); scfa_update, built
   # on this library, shares it.
   "${PROJECT_SOURCE_DIR}/src/update/Utf8Path.cpp")
+scfa_ours(scfa_online)
 # Utf8Path.cpp reads the environment with plain _wgetenv, as scfa_update does.
 set_source_files_properties("${PROJECT_SOURCE_DIR}/src/update/Utf8Path.cpp" PROPERTIES
   COMPILE_DEFINITIONS _CRT_SECURE_NO_WARNINGS)
@@ -83,6 +85,7 @@ set_target_properties(scfa_online PROPERTIES FOLDER "net")
 
 # scfa-online-probe: signs in to FAF's lobby and prints what it sees (WP2's check, local stacks and the live server).
 add_executable(scfa_online_probe EXCLUDE_FROM_ALL probe/ProbeMain.cpp)
+scfa_ours(scfa_online_probe)
 target_link_libraries(scfa_online_probe PRIVATE scfa_online scfa_codegen)
 # The token and data folders come from plain getenv, as scfa_netlink reads its settings.
 target_compile_definitions(scfa_online_probe PRIVATE _CRT_SECURE_NO_WARNINGS)

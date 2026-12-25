@@ -1,6 +1,6 @@
 name: 3p-rejoin-native-wrongkey
 description: >
-  3p-rejoin-wrongkey with no ICE adapter (docs/LAUNCHER_NATIVE_NETWORK.md): a game on a real
+  3p-rejoin-wrongkey with no ICE adapter (docs/network/LAUNCHER_NATIVE_NETWORK.md): a game on a real
   link holding another player's key gets nothing. SCFA_TEST_BIND: see 2p-contract-bridge.yaml.
   Run with -advertise and -turn-ip set to that address. Player 2 offers to player 3 and answers
   player 1, so the refusal from player 3 comes before player 1's next offer: player 1 sees no proof.

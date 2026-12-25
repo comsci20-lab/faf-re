@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <atomic>
@@ -143,6 +143,7 @@ namespace scfa::remote
     /**
      * Plan WP14.1, on the sim thread between beats: `army`'s client holds nothing any more (it reconnected), so its
      * next beat's frames, army lane and grids go whole. Its Lua lane can't: that needs the client's resync (WP6.8).
+     * Before the first beat the views don't exist yet: the request waits for them (issue #720).
      */
     void RequestFresh(
       std::size_t army
@@ -150,6 +151,8 @@ namespace scfa::remote
     {
       if (army < mClients.size()) {
         mClients[army].fresh = true;
+      } else {
+        mFreshBeforeViews.push_back(army);
       }
     }
 
@@ -308,6 +311,7 @@ namespace scfa::remote
 
     const wire::SContentTables& mTables;
     std::vector<SClient> mClients;
+    std::vector<std::size_t> mFreshBeforeViews; // `RequestFresh` before `mClients` exist
     // Plan WP5.14 (`EnableCommandRecords`). The book is written on the sim thread in `OnCommandsPublished`, read by the
     // views' work after `mCommandBeat` names their beat (under `mCommandLock`).
     std::unique_ptr<CCommandBook> mCommandBook;

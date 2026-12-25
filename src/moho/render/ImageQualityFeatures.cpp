@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation: the Options > Video entries of the image-quality features (anti-aliasing,
 // sharpening, colour grading, the wide glow, texture filtering and the render scale) in the render feature registry
 // (RenderFeatures.h), and of the scene effects upstream added as Lua blocks of options.lua: temporal anti-aliasing,
@@ -123,6 +123,9 @@ namespace moho::render
           "last frames; otherwise it is upscaled by a sharp filter. A cheap way to gain frame rate on a weak graphics "
           "card or at 4K. Automatic takes the size that leaves about 1.5 million pixels, and the whole window where it "
           "has fewer. Render only, never affects the game. Takes effect at once.";
+#if SCFA_PLATFORM_ANDROID // ren_RenderScaleFps is -1 there
+        feature.tip += " Automatic goes lower, down to 50%, while the frame rate limit doesn't hold otherwise.";
+#endif
         feature.console = "ren_RenderScale";
         feature.numericKeys = true;
         feature.after = "texture_anisotropy";
@@ -136,6 +139,36 @@ namespace moho::render
         };
         feature.defaultLevel = 1; // 100%; a Lowest or Low class device starts on Automatic (DeviceClass.cpp)
         SupportOn(feature, true, true, true);
+        RegisterFeature(feature);
+      }
+      {
+        // Added in our engine implementation: the frame rate the render resolution is chosen to hold
+        // (DynamicResolution.cpp), listed right under the Render resolution row it works within.
+        Feature feature;
+        feature.key = "render_scale_fps";
+        feature.title = "Hold frame rate";
+        feature.tip =
+          "Holds this frame rate by drawing the 3D world at a lower resolution while the graphics card is too slow "
+          "for it, and at the Render resolution chosen above again when it has time to spare. It never goes below "
+          "half the window's width and height, and the interface and text stay sharp. Works with Temporal "
+          "anti-aliasing on, or with a Render resolution below 100%. Render only, never affects the game. Takes effect "
+          "at once.";
+        feature.console = "ren_RenderScaleFps";
+        feature.numericKeys = true;
+        feature.after = "render_scale";
+        feature.states = {
+          {"Off", "0", "0"},
+          {"60 fps", "60", "60"},
+          {"90 fps", "90", "90"},
+          {"120 fps", "120", "120"},
+          {"144 fps", "144", "144"}
+        };
+        feature.defaultLevel = 0;
+#if SCFA_PLATFORM_ANDROID // the default there: -1, the frame rate limit
+        feature.states.insert(feature.states.begin(), {"Automatic", "-1", "-1"});
+        feature.tip += " Automatic holds the frame rate limit while Render resolution is Automatic too.";
+#endif
+        SupportOn(feature, false, true, true, "needs Direct3D 12 or Vulkan");
         RegisterFeature(feature);
       }
       // Registered last of the anti-aliasing group: each entry that names `fxaa_on` goes right after it, so this one

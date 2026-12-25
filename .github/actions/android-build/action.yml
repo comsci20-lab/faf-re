@@ -1,0 +1,30 @@
+name: What a build for Android needs
+description: >-
+  The NDK of cmake/settings/tools.cmake under $ANDROID_HOME, where cmake/toolchains/android-common.cmake and the app's
+  build look first, and Ninja.
+inputs:
+  commit:
+    description: Takes the version from this commit, as .github/actions/tools does
+    default: ""
+  packages:
+    description: More packages of Python, as in .github/actions/python
+    default: ""
+outputs:
+  android-ndk:
+    description: The release of the NDK
+    value: ${{ steps.tools.outputs.android-ndk }}
+runs:
+  using: composite
+  steps:
+    - id: tools
+      uses: $/.github/actions/tools
+      with:
+        commit: ${{ inputs.commit }}
+    - uses: $/.github/actions/python
+      with:
+        packages: ninja ${{ inputs.packages }}
+    - shell: bash
+      env:
+        NDK_VERSION: ${{ steps.tools.outputs.android-ndk }}
+        NDK_SHA256: ${{ steps.tools.outputs.android-ndk-sha256 }}
+      run: bash "$GITHUB_ACTION_PATH/get-ndk.sh"

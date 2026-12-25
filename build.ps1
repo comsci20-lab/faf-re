@@ -218,89 +218,89 @@ function Initialize-TestDir([hashtable]$t) {
 }
 
 function Copy-Build([hashtable]$t, [string]$destDir, [string]$exeName) {
-  $src = Join-Path $repo "build\$($t.Preset)\src"
-  $exe = Join-Path $src "$($t.Exe).exe"
-  if (-not (Test-Path $exe)) { throw "$exe not found; build it first (drop -NoBuild)." }
-  New-Item -ItemType Directory -Force -Path $destDir | Out-Null
+    $src = Join-Path $repo "build\$($t.Preset)\src"
+    $exe = Join-Path $src "$($t.Exe).exe"
+    if (-not (Test-Path $exe)) { throw "$exe not found; build it first (drop -NoBuild)." }
+    New-Item -ItemType Directory -Force -Path $destDir | Out-Null
 
-  $destExe = Join-Path $destDir "$exeName.exe"
-  if (Test-Path $destExe) {
-    # A running game keeps its exe locked; say so instead of failing halfway through the copy.
-    try { [IO.File]::Open($destExe, 'Open', 'ReadWrite', 'None').Close() }
-    catch { throw "$destExe is in use (is the game running?). Close it, or pass -Name <other> to copy beside it." }
-  }
-
-  Copy-Item $exe $destExe -Force
-  $pdb = Join-Path $src "$($t.Exe).pdb"
-  if (Test-Path $pdb) { Copy-Item $pdb (Join-Path $destDir "$exeName.pdb") -Force }
-
-  $hooks = Join-Path $src 'scfa'
-  if (Test-Path $hooks) {
-    # Replaced, not copied over: a hook file left from an older build would still be appended
-    # to the FAF file of its path.
-    $destHooks = Join-Path $destDir 'scfa'
-    if (Test-Path $destHooks) { Remove-Item $destHooks -Recurse -Force }
-    Copy-Item $hooks $destDir -Recurse -Force
-  }
-
-  # scfa-lua.nx2: FAF UI Lua that scfa-re ships until FAF releases it (cmake/ScfaLuaArchive.cmake).
-  # A running game keeps it open; the one there stays then.
-  $luaArchive = Join-Path $src 'scfa-lua.nx2'
-  if (Test-Path $luaArchive) {
-    try { Copy-Item $luaArchive $destDir -Force -ErrorAction Stop }
-    catch { Write-Warning "$(Join-Path $destDir 'scfa-lua.nx2') not replaced (in use by a running game)." }
-  }
-  # scfa-ui.nx2: the engine's interface textures, when the build made them (cmake/ScfaUiTextures.cmake).
-  $uiArchive = Join-Path $src 'scfa-ui.nx2'
-  if (Test-Path $uiArchive) {
-    try { Copy-Item $uiArchive $destDir -Force -ErrorAction Stop }
-    catch { Write-Warning "$(Join-Path $destDir 'scfa-ui.nx2') not replaced (in use by a running game)." }
-  }
-
-  # headless (the console replay player, docs/SWITCHES.md) beside it: <name>_headless with
-  # -Name, headless_x64 / headless otherwise (_profile for a Profile build).
-  $headless = Join-Path $src "$($t.Headless).exe"
-  if (Test-Path $headless) {
-    $headlessName = if ($Name) { "${exeName}_headless" }
-                    elseif ($Configuration -eq 'Profile') { "$($t.Headless)_profile" }
-                    else { $t.Headless }
-    $destHeadless = Join-Path $destDir "$headlessName.exe"
-    try {
-      Copy-Item $headless $destHeadless -Force
-      $headlessPdb = Join-Path $src "$($t.Headless).pdb"
-      if (Test-Path $headlessPdb) { Copy-Item $headlessPdb (Join-Path $destDir "$headlessName.pdb") -Force }
-      Write-Host "   -> $destHeadless" -ForegroundColor Green
+    $destExe = Join-Path $destDir "$exeName.exe"
+    if (Test-Path $destExe) {
+        # A running game keeps its exe locked; say so instead of failing halfway through the copy.
+        try { [IO.File]::Open($destExe, 'Open', 'ReadWrite', 'None').Close() }
+        catch { throw "$destExe is in use (is the game running?). Close it, or pass -Name <other> to copy beside it." }
     }
-    catch { Write-Warning "$destHeadless not replaced (in use?): $($_.Exception.Message)" }
-  }
 
-  # The server program a hosted game starts from the game's own folder (docs/CLIENT_SERVER.md, "On my PC"): x64 builds
-  # it by default. Its name is fixed, as the game looks for server_x64.exe beside itself.
-  $server = Join-Path $src 'server_x64.exe'
-  if ($t.Exe -eq 'main_x64' -and (Test-Path $server)) {
-    $destServer = Join-Path $destDir 'server_x64.exe'
-    try {
-      Copy-Item $server $destServer -Force
-      $serverPdb = Join-Path $src 'server_x64.pdb'
-      if (Test-Path $serverPdb) { Copy-Item $serverPdb (Join-Path $destDir 'server_x64.pdb') -Force }
-      Write-Host "   -> $destServer" -ForegroundColor Green
+    Copy-Item $exe $destExe -Force
+    $pdb = Join-Path $src "$($t.Exe).pdb"
+    if (Test-Path $pdb) { Copy-Item $pdb (Join-Path $destDir "$exeName.pdb") -Force }
+
+    $hooks = Join-Path $src 'scfa'
+    if (Test-Path $hooks) {
+        # Replaced, not copied over: a hook file left from an older build would still be appended
+        # to the FAF file of its path.
+        $destHooks = Join-Path $destDir 'scfa'
+        if (Test-Path $destHooks) { Remove-Item $destHooks -Recurse -Force }
+        Copy-Item $hooks $destDir -Recurse -Force
     }
-    catch { Write-Warning "$destServer not replaced (in use?): $($_.Exception.Message)" }
-  }
 
-  # The DXC runtime the build staged next to the exe (named, so leftovers of older
-  # builds in the same folder are not copied along).
-  foreach ($dll in @('dxcompiler.dll', 'dxil.dll' | ForEach-Object { Get-Item (Join-Path $src $_) -ErrorAction SilentlyContinue })) {
-    $target = Join-Path $destDir $dll.Name
-    # A DLL a running game holds open is the same file; skip it rather than fail.
-    if ((Test-Path $target) -and (Get-Item $target).Length -eq $dll.Length -and
-        (Get-Item $target).LastWriteTimeUtc -ge $dll.LastWriteTimeUtc) { continue }
-    # A game running from the folder keeps an older copy open; the exe carries its own DXC
-    # (EmbeddedFiles.rc), so keep going with the one there.
-    try { Copy-Item $dll.FullName $target -Force }
-    catch { Write-Warning "$target not replaced (in use by a running game)." }
-  }
-  Write-Host "   -> $destExe" -ForegroundColor Green
+    # scfa-lua.nx2: FAF UI Lua that scfa-re ships until FAF releases it (cmake/ScfaLuaArchive.cmake).
+    # A running game keeps it open; the one there stays then.
+    $luaArchive = Join-Path $src 'scfa-lua.nx2'
+    if (Test-Path $luaArchive) {
+        try { Copy-Item $luaArchive $destDir -Force -ErrorAction Stop }
+        catch { Write-Warning "$(Join-Path $destDir 'scfa-lua.nx2') not replaced (in use by a running game)." }
+    }
+    # scfa-ui.nx2: the engine's interface textures, when the build made them (cmake/ScfaUiTextures.cmake).
+    $uiArchive = Join-Path $src 'scfa-ui.nx2'
+    if (Test-Path $uiArchive) {
+        try { Copy-Item $uiArchive $destDir -Force -ErrorAction Stop }
+        catch { Write-Warning "$(Join-Path $destDir 'scfa-ui.nx2') not replaced (in use by a running game)." }
+    }
+
+    # headless (the console replay player, docs/reference/SWITCHES.md) beside it: <name>_headless with
+    # -Name, headless_x64 / headless otherwise (_profile for a Profile build).
+    $headless = Join-Path $src "$($t.Headless).exe"
+    if (Test-Path $headless) {
+        $headlessName = if ($Name) { "${exeName}_headless" }
+        elseif ($Configuration -eq 'Profile') { "$($t.Headless)_profile" }
+        else { $t.Headless }
+        $destHeadless = Join-Path $destDir "$headlessName.exe"
+        try {
+            Copy-Item $headless $destHeadless -Force
+            $headlessPdb = Join-Path $src "$($t.Headless).pdb"
+            if (Test-Path $headlessPdb) { Copy-Item $headlessPdb (Join-Path $destDir "$headlessName.pdb") -Force }
+            Write-Host "   -> $destHeadless" -ForegroundColor Green
+        } catch { Write-Warning "$destHeadless not replaced (in use?): $($_.Exception.Message)" }
+    }
+
+    # The server program a hosted game starts from the game's own folder (docs/servers/CLIENT_SERVER.md, "On my PC"):
+    # x64 builds it by default. Its name is fixed, as the game looks for server_x64.exe beside itself.
+    $server = Join-Path $src 'server_x64.exe'
+    if ($t.Exe -eq 'main_x64' -and (Test-Path $server)) {
+        $destServer = Join-Path $destDir 'server_x64.exe'
+        try {
+            Copy-Item $server $destServer -Force
+            $serverPdb = Join-Path $src 'server_x64.pdb'
+            if (Test-Path $serverPdb) { Copy-Item $serverPdb (Join-Path $destDir 'server_x64.pdb') -Force }
+            Write-Host "   -> $destServer" -ForegroundColor Green
+        } catch { Write-Warning "$destServer not replaced (in use?): $($_.Exception.Message)" }
+    }
+
+    # The DXC runtime the build staged next to the exe (named, so leftovers of older
+    # builds in the same folder are not copied along).
+    $dlls = @('dxcompiler.dll', 'dxil.dll' |
+            ForEach-Object { Get-Item (Join-Path $src $_) -ErrorAction SilentlyContinue })
+    foreach ($dll in $dlls) {
+        $target = Join-Path $destDir $dll.Name
+        # A DLL a running game holds open is the same file; skip it rather than fail.
+        if ((Test-Path $target) -and (Get-Item $target).Length -eq $dll.Length -and
+            (Get-Item $target).LastWriteTimeUtc -ge $dll.LastWriteTimeUtc) { continue }
+        # A game running from the folder keeps an older copy open; the exe carries its own DXC
+        # (EmbeddedFiles.rc), so keep going with the one there.
+        try { Copy-Item $dll.FullName $target -Force }
+        catch { Write-Warning "$target not replaced (in use by a running game)." }
+    }
+    Write-Host "   -> $destExe" -ForegroundColor Green
 }
 
 function Copy-Editor([hashtable]$t, [string]$destDir) {

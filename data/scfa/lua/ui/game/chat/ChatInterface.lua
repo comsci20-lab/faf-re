@@ -95,11 +95,11 @@ do
             local unitView = import('/lua/ui/game/unitview.lua').controls
             local minimap = import('/lua/ui/game/minimap.lua').controls
             local height = LayoutHelpers.ScaleNumber(kRect.Bottom - kRect.Top)
-            local left, right = LayoutHelpers.ScaleNumber(kRect.Left), LayoutHelpers.ScaleNumber(kRect.Right)
             win._scfaWanted = function()
+                local left, right = LayoutHelpers.ScaleNumber(kRect.Left), LayoutHelpers.ScaleNumber(kRect.Right)
                 local below = unitView and unitView.bg
                 if not below or IsDestroyed(below) then
-                    return LayoutHelpers.ScaleNumber(kRect.Top), LayoutHelpers.ScaleNumber(kRect.Bottom)
+                    return LayoutHelpers.ScaleNumber(kRect.Top), LayoutHelpers.ScaleNumber(kRect.Bottom), left, right
                 end
                 local bottom = below.Top() - math.floor(6 * px())
                 local top = math.max(parent.Top() + LayoutHelpers.ScaleNumber(100), bottom - height)
@@ -108,9 +108,9 @@ do
                     map.Bottom() < bottom then
                     top = math.max(top, map.Bottom() + math.floor(6 * px()))
                 end
-                return top, bottom
+                return top, bottom, left, right
             end
-            local top, bottom = win._scfaWanted()
+            local top, bottom, left, right = win._scfaWanted()
             win.Left:Set(left)
             win.Right:Set(right)
             win.Top:Set(top)
@@ -318,20 +318,12 @@ do
             fafMoveSet(self)
         end
         -- The design's place again when it changed (the UI scale, the minimap shown or hidden), drawn for the new size.
+        local ChatPlace = import('/scfa/modules/lua/ui/game/chatplace.lua')
         local function AutoPlace()
-            if not win._scfaWanted then
-                return
-            end
-            local top, bottom = win._scfaWanted()
-            if top ~= win.Top() or bottom ~= win.Bottom() then
-                local resized = bottom - top ~= win.Bottom() - win.Top()
-                win.Top:Set(top)
-                win.Bottom:Set(bottom)
-                -- the parts are pinned to the window's corner: a move needs nothing more, a new height new drawings
-                if resized then
-                    Build()
-                    lines:OnResizeFinished()
-                end
+            -- the parts are pinned to the window's corner: a move needs nothing more, a new size new drawings
+            if ChatPlace.Follow(win) then
+                Build()
+                lines:OnResizeFinished()
             end
         end
         -- asked every frame, also while the window is closed: the lines shown then (the feed) stand in its place, and the

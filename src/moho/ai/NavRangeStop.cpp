@@ -1,11 +1,12 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/ai/NavRangeStop.h"
 
 #include <array>
 #include <cmath>
 #include <iterator>
 #include <map>
+#include <type_traits>
 #include <unordered_map>
 
 #include "moho/console/CConCommand.h"
@@ -16,6 +17,8 @@
 #include "moho/sim/SFootprint.h"
 #include "moho/sim/Sim.h"
 #include "moho/unit/core/Unit.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
 
 namespace moho
 {
@@ -244,6 +247,60 @@ namespace moho
     Stops().clear();
     Walks().clear();
     Arrivals().clear();
+  }
+
+  namespace
+  {
+    template <class Records>
+    void SaveRecords(
+      scfa::WriteArchive* const archive,
+      const Records& records
+    )
+    {
+      static_assert(std::is_trivially_copyable_v<typename Records::key_type>);
+      static_assert(std::is_trivially_copyable_v<typename Records::mapped_type>);
+      archive->WriteUInt(static_cast<std::uint32_t>(records.size()));
+      for (const auto& [key, record] : records) {
+        archive->WriteBytes(&key, sizeof(key));
+        archive->WriteBytes(&record, sizeof(record));
+      }
+    }
+
+    template <class Records>
+    void LoadRecords(
+      scfa::ReadArchive* const archive,
+      Records& records
+    )
+    {
+      records.clear();
+      std::uint32_t count = 0;
+      archive->ReadCount(&count);
+      for (std::uint32_t index = 0; index < count; ++index) {
+        typename Records::key_type key{};
+        archive->ReadBytes(&key, sizeof(key));
+        archive->ReadBytes(&records[key], sizeof(typename Records::mapped_type));
+      }
+    }
+  } // namespace
+
+  void NAV_SaveExact(
+    scfa::WriteArchive* const archive
+  )
+  {
+    SaveRecords(archive, Settles());
+    SaveRecords(archive, Stops());
+    SaveRecords(archive, Walks());
+    SaveRecords(archive, Arrivals());
+  }
+
+  void NAV_LoadExact(
+    scfa::ReadArchive* const archive
+  )
+  {
+    LoadRecords(archive, Settles());
+    LoadRecords(archive, Stops());
+    LoadRecords(archive, Walks());
+    LoadRecords(archive, Arrivals());
   }
 
   void NAV_ForgetWalk(

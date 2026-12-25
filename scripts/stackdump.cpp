@@ -1,4 +1,6 @@
-// stackdump - walk every thread of a live 32-bit process and print a
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+// stackdump - walk every thread of a live process and print a
 // symbolised call stack for each one.
 //
 // Why this exists: a crash leaves a record (WinApp's TopLevelExceptionFilter
@@ -8,8 +10,11 @@
 // This attaches read-only, suspends each thread just long enough to walk it,
 // and tells you exactly where the process is stuck.
 //
-// Build (32-bit, to match main.exe):
+// Build for the kind of process it reads, 32-bit or 64-bit: a 32-bit one for
+// main.exe is
 //   scripts\buildsd.bat
+// and the tests of a 64-bit build have a 64-bit one beside them, which
+// tools/testwatch starts for a test that stands.
 //
 // Usage:
 //   stackdump <pid>
@@ -98,6 +103,11 @@ void WalkThread(HANDLE process, DWORD threadId)
     return;
   }
 
+  if (::GetProcessIdOfThread(thread) != ::GetProcessId(process)) {
+    ::CloseHandle(thread); // it has ended, and another program's thread has its number
+    return;
+  }
+
   // Suspending is what makes the context coherent; it is released below no
   // matter which way this function exits.
   if (::SuspendThread(thread) == static_cast<DWORD>(-1)) {
@@ -111,39 +121,59 @@ void WalkThread(HANDLE process, DWORD threadId)
   context.ContextFlags = CONTEXT_FULL;
 
   if (!::GetThreadContext(thread, &context)) {
-    std::printf("thread %lu: GetThreadContext failed (%lu)\n", threadId, ::GetLastError());
+    const DWORD error = ::GetLastError();
     ::ResumeThread(thread);
     ::CloseHandle(thread);
+    std::printf("thread %lu: GetThreadContext failed (%lu)\n", threadId, error);
     return;
   }
 
   STACKFRAME64 frame;
   ::memset(&frame, 0, sizeof(frame));
-  frame.AddrPC.Offset = context.Eip;
+#if defined(_M_X64) || defined(__x86_64__)
+  const DWORD machine = IMAGE_FILE_MACHINE_AMD64;
+  const DWORD64 place = context.Rip;
+  const DWORD64 base = context.Rbp;
+  const DWORD64 top = context.Rsp;
+#else
+  const DWORD machine = IMAGE_FILE_MACHINE_I386;
+  const DWORD64 place = context.Eip;
+  const DWORD64 base = context.Ebp;
+  const DWORD64 top = context.Esp;
+#endif
+  frame.AddrPC.Offset = place;
   frame.AddrPC.Mode = AddrModeFlat;
-  frame.AddrFrame.Offset = context.Ebp;
+  frame.AddrFrame.Offset = base;
   frame.AddrFrame.Mode = AddrModeFlat;
-  frame.AddrStack.Offset = context.Esp;
+  frame.AddrStack.Offset = top;
   frame.AddrStack.Mode = AddrModeFlat;
 
-  std::printf("\n--- thread %lu  eip=0x%08lX esp=0x%08lX ---\n",
-              threadId,
-              static_cast<unsigned long>(context.Eip),
-              static_cast<unsigned long>(context.Esp));
-
-  for (int depth = 0; depth < 128; ++depth) {
-    if (!::StackWalk64(IMAGE_FILE_MACHINE_I386, process, thread, &frame, &context,
+  const int kMaxDepth = 128;
+  DWORD64 places[kMaxDepth];
+  int count = 0;
+  while (count < kMaxDepth) {
+    if (!::StackWalk64(machine, process, thread, &frame, &context,
                        NULL, ::SymFunctionTableAccess64, ::SymGetModuleBase64, NULL)) {
       break;
     }
     if (frame.AddrPC.Offset == 0) {
       break;
     }
-    PrintFrame(process, frame.AddrPC.Offset, depth);
+    places[count++] = frame.AddrPC.Offset;
   }
 
+  // The thread goes on before anything is printed or a name is looked up: both
+  // can take long, and the reader of the output may itself wait.
   ::ResumeThread(thread);
   ::CloseHandle(thread);
+
+  std::printf("\n--- thread %lu  ip=0x%08llX sp=0x%08llX ---\n",
+              threadId,
+              static_cast<unsigned long long>(place),
+              static_cast<unsigned long long>(top));
+  for (int depth = 0; depth < count; ++depth) {
+    PrintFrame(process, places[depth], depth);
+  }
 }
 
 } // namespace
@@ -151,7 +181,7 @@ void WalkThread(HANDLE process, DWORD threadId)
 int main(int argc, char** argv)
 {
   if (argc < 2) {
-    std::printf("usage: stackdump <pid | image-name>\n");
+    std::printf("usage: stackdump <pid | image-name> [<symbols> [<when it began>]]\n");
     return 2;
   }
 
@@ -170,6 +200,22 @@ int main(int argc, char** argv)
     std::printf("OpenProcess(%lu) failed (%lu) - run from an elevated shell if needed\n",
                 pid, ::GetLastError());
     return 1;
+  }
+  // Windows gives the number of a process that ended to a new one, but not while a handle to it is open. So this
+  // look decides for all that follows.
+  if (argc >= 4) {
+    FILETIME made{};
+    FILETIME ended{};
+    FILETIME kernel{};
+    FILETIME user{};
+    const bool known = ::GetProcessTimes(process, &made, &ended, &kernel, &user) != 0;
+    const unsigned long long begun =
+      static_cast<unsigned long long>(made.dwHighDateTime) << 32 | made.dwLowDateTime;
+    if (!known || begun != ::strtoull(argv[3], nullptr, 10)) {
+      std::printf("process %lu has ended\n", pid);
+      ::CloseHandle(process);
+      return 1;
+    }
   }
 
   ::SymSetOptions(SYMOPT_LOAD_LINES | SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS);

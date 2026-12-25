@@ -1,5 +1,5 @@
 ﻿// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstdint>
@@ -423,6 +423,13 @@ namespace scfa::gal
      * since its last discard lock, which may be several frames old.
      */
     virtual void CopyWrittenOnly(VertexBuffer& buffer);
+
+    /**
+     * Added in our engine implementation (ui_GlassFromWorld): `target` is drawn, and a later draw reads it. A backend
+     * that changes the target for that does so now: in the later draw's turn it would end the pass that draw is in, and
+     * a GPU that draws in tiles writes out and reads back the whole picture for it. Nothing here.
+     */
+    virtual void PrepareToRead(RenderTarget& target);
 
     /**
      * Added in our engine implementation (ren_RayTracing, RayTracing.h; GpuDrivenFeature::kGpuFeatureRayQuery):

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <array>
@@ -64,6 +64,9 @@ namespace moho
 
     /** One command-stream message `sender` sent, in stream order. */
     void Append(int sender, const CMessage& message);
+
+    /** Issue #725: `sender`'s seat starts a new stream (a carried player takes it): nothing of an old one counts. */
+    void ResetStream(int sender);
 
     /**
      * `sender`'s stream reached `queuedBeat` (the message just appended was its `CMDST_Advance`). Returns the hash to

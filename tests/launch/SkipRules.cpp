@@ -1,0 +1,164 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+// A test that is left out on one system, or under a sanitizer, says why: with the issue that brings it back, or with
+// what makes it impossible there. Else a fault hides behind a green line, and nobody looks for it again.
+
+#include "Rules.h"
+
+#include <utility>
+
+using namespace rules;
+
+namespace
+{
+  /** Each GTEST_SKIP that stands directly behind an `#if` with a system or a sanitizer, without an issue or a reason.
+   */
+  Breaches SkipsWithoutAReason(
+    const Texts& texts
+  )
+  {
+    static const std::regex condition(R"(^\s*#\s*(if|elif)\b.*(SCFA_PLATFORM_|SCFA_ARCH_|_sanitizer))");
+    static const std::regex reason(R"(https://github\.com/Draiget/scfa-re/issues/\d+|"cannot work here: [^"]{20,})");
+    Breaches breaches;
+    for (const auto& [file, text] : texts) {
+      bool decided = false; // the last line that is no comment was such an #if
+      const auto lines = Lines(text);
+      for (std::size_t at = 0; at < lines.size(); ++at) {
+        const auto& [number, line] = lines[at];
+        const std::size_t begin = line.find_first_not_of(' ');
+        if (begin == std::string::npos || line.compare(begin, 2, "//") == 0) {
+          continue;
+        }
+        const bool here = std::exchange(decided, std::regex_search(line, condition));
+        if (here && line.contains("GTEST_SKIP()")) {
+          std::string words;
+          for (std::size_t next = at; next < lines.size(); ++next) {
+            words += lines[next].second;
+            if (lines[next].second.ends_with(";")) {
+              break;
+            }
+          }
+          if (!std::regex_search(words, reason)) {
+            breaches.push_back(
+              {file,
+               number,
+               "a test is left out on a system or under a sanitizer without its reason",
+               "a fault can hide behind it, and nobody brings the test back",
+               "Name the open issue that cures it, or write \"cannot work here: \" and what makes it impossible"}
+            );
+          }
+        }
+      }
+    }
+    return breaches;
+  }
+
+  const Texts& Tests()
+  {
+    static const Texts texts = [] {
+      Texts all;
+      Read(all, "tests", std::regex(R"(.*\.(cpp|h|inl))"));
+      std::erase_if(all, [](const auto& one) {
+        return one.first.starts_with("tests/launch/"); // whose texts are examples
+      });
+      return all;
+    }();
+    return texts;
+  }
+
+  TEST(
+    SkipRules,
+    ATestThatIsLeftOutSaysWhy
+  )
+  {
+    const Breaches breaches = SkipsWithoutAReason(Tests());
+    EXPECT_TRUE(breaches.empty()) << Tell(breaches);
+  }
+
+  TEST(
+    SkipRules,
+    ATestThatIsLeftOutSaysWhy_FindsEachMistake
+  )
+  {
+    const std::string file = "tests/core/HeapTests.cpp";
+    const auto with = [&](const std::string& text) {
+      Texts texts = Tests();
+      texts[file] += text;
+      return texts;
+    };
+    const std::string what = "without its reason";
+    const std::string mac = "#if SCFA_PLATFORM_MACOS\n";
+    ExpectFound(SkipsWithoutAReason, with(mac + "  GTEST_SKIP();\n#endif\n"), file, what);
+    ExpectFound(SkipsWithoutAReason, with(mac + "  GTEST_SKIP() << \"red here\";\n#endif\n"), file, what);
+    ExpectFound(SkipsWithoutAReason, with(mac + "  GTEST_SKIP() << \"cannot work here: no\";\n#endif\n"), file, what);
+    ExpectFound(
+      SkipsWithoutAReason, with("#if __has_feature(thread_sanitizer)\n  GTEST_SKIP()\n    << 1;\n#endif\n"), file, what
+    );
+    ExpectFound(SkipsWithoutAReason, with("#if 0\n#elif SCFA_ARCH_X86\n  GTEST_SKIP();\n#endif\n"), file, what);
+
+    EXPECT_TRUE(SkipsWithoutAReason(with("  GTEST_SKIP() << \"no screen\";\n")).empty());
+    EXPECT_TRUE(
+      SkipsWithoutAReason(
+        with(mac + "  GTEST_SKIP() << \"x: https://github.com/Draiget/scfa-re/issues/822\";\n#endif\n  GTEST_SKIP();\n")
+      )
+        .empty()
+    );
+  }
+
+  constexpr auto kRaces = "cmake/launch/commands/test/races.cmake";
+
+  /** The tests that `scfa test races` leaves out by name, without a word on them in the comment above the list. */
+  Breaches LeftOutOfTheRacesUnsaid(
+    const Texts& texts
+  )
+  {
+    constexpr std::string_view kList = "set(SCFA_TESTS_OF_ONE_THREAD ";
+    std::string comment;
+    std::string list;
+    for (const auto& [number, line] : Lines(texts.at(kRaces))) {
+      if (line.starts_with(kList) || !list.empty()) {
+        list += (list.empty() ? line.substr(kList.size()) : line) + ' '; // it may go on in the next line
+        if (const std::size_t end = list.find(')'); end != std::string::npos) {
+          list.resize(end);
+          break;
+        }
+        continue;
+      }
+      comment = line.starts_with("#") ? comment + line + '\n' : "";
+    }
+    if (list.empty()) {
+      return {{kRaces, 1, "SCFA_TESTS_OF_ONE_THREAD is gone", "this rule reads nothing", "Name the new list here"}};
+    }
+    Breaches breaches;
+    std::istringstream names(list);
+    for (std::string name; names >> name;) {
+      if (!comment.contains("- `" + name + "`: ")) {
+        breaches.push_back(
+          {kRaces,
+           1,
+           "the race tests leave out " + name + " without its reason",
+           "a race in it stays unseen, and nobody knows that it was passed over",
+           "Write \"# - `" + name + "`: \" and why it has nothing to find above the list, or take it out of the list"}
+        );
+      }
+    }
+    return breaches;
+  }
+
+  TEST(
+    SkipRules,
+    TheRaceTestsSayWhatTheyLeaveOut
+  )
+  {
+    Texts texts = Checkout();
+    const Breaches breaches = LeftOutOfTheRacesUnsaid(texts);
+    EXPECT_TRUE(breaches.empty()) << Tell(breaches);
+    std::string& races = texts[kRaces];
+    races = std::regex_replace(races, std::regex(R"(\(SCFA_TESTS_OF_ONE_THREAD )"), "(SCFA_TESTS_OF_ONE_THREAD jobs ");
+    ExpectFound(LeftOutOfTheRacesUnsaid, texts, kRaces, "the race tests leave out jobs without its reason");
+    races = std::regex_replace(
+      races, std::regex(R"(\(SCFA_TESTS_OF_ONE_THREAD jobs )"), "(SCFA_TESTS_OF_ONE_THREAD math_dump\n  core "
+    );
+    ExpectFound(LeftOutOfTheRacesUnsaid, texts, kRaces, "the race tests leave out core without its reason");
+  }
+} // namespace

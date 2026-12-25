@@ -1,0 +1,22 @@
+--- a/src/video/windows/SDL_windowsmodes.c
++++ b/src/video/windows/SDL_windowsmodes.c
+@@ -612,10 +612,15 @@
+                 SDL_VideoDisplay *existing_display = _this->displays[i];
+                 SDL_Rect bounds;
+ 
+-                SDL_ResetFullscreenDisplayModes(existing_display);
+-                SDL_SetDesktopDisplayMode(existing_display, &mode);
+-                // The mode is owned by the video subsystem
+-                mode.internal = NULL;
++                // scfa-re: a full-screen window's own mode is one of the list's, and resetting the list says that the
++                // desktop's mode is on: leaving the window's mode then changed nothing, and the display stayed in it.
++                // SDL_SetDesktopDisplayMode takes no mode for the same time, which leaves this one to be freed below.
++                if (!existing_display->fullscreen_active) {
++                    SDL_ResetFullscreenDisplayModes(existing_display);
++                    SDL_SetDesktopDisplayMode(existing_display, &mode);
++                    // The mode is owned by the video subsystem
++                    mode.internal = NULL;
++                }
+                 if (WIN_GetDisplayBounds(_this, existing_display, &bounds) &&
+                     SDL_memcmp(&internal->bounds, &bounds, sizeof(bounds)) != 0) {
+                     changed_bounds = true;

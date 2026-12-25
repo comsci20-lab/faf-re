@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #ifdef __cplusplus
@@ -22,6 +22,7 @@ extern "C" {
 
 #include "legacy/containers/String.h"
 #include "lua/LuaArena.h"
+#include "platform/NanSign.h"
 
 #ifndef LUA_MULTRET
 #define LUA_MULTRET (-1)
@@ -342,7 +343,7 @@ namespace LuaPlus
     )
       : tt{LUA_TNUMBER}
     {
-      value.n = number;
+      value.n = platform::NanToPc(number);
     }
     TObject(
       bool boolean

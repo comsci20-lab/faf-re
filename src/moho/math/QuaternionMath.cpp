@@ -1,7 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "QuaternionMath.h"
 #include "legacy/math/X87Math.h"
+#include "platform/NanSign.h"
 
 #include <cstddef>
 #include <cmath>
@@ -61,9 +62,9 @@ namespace moho
   {
     moho::math::Quaternionf result{};
     result.w = q.w;
-    result.x = -q.x;
-    result.y = -q.y;
-    result.z = -q.z;
+    result.x = platform::Minus(q.x);
+    result.y = platform::Minus(q.y);
+    result.z = platform::Minus(q.z);
     return result;
   }
 
@@ -115,9 +116,9 @@ namespace moho
   {
     moho::math::Quaternionf conjugate{};
     conjugate.w = quaternionLanes[0];
-    conjugate.x = -quaternionLanes[1];
-    conjugate.y = -quaternionLanes[2];
-    conjugate.z = -quaternionLanes[3];
+    conjugate.x = platform::Minus(quaternionLanes[1]);
+    conjugate.y = platform::Minus(quaternionLanes[2]);
+    conjugate.z = platform::Minus(quaternionLanes[3]);
     moho::MultQuadVec(outVector, sourceVector, &conjugate);
     return outVector;
   }
@@ -152,8 +153,8 @@ namespace moho
   ) noexcept
   {
     constexpr float kEps = 1.0e-6f;
-    return std::fabs(lhs.x - rhs.x) <= kEps && std::fabs(lhs.y - rhs.y) <= kEps && std::fabs(lhs.z - rhs.z) <= kEps &&
-      std::fabs(lhs.w - rhs.w) <= kEps;
+    return platform::Abs(lhs.x - rhs.x) <= kEps && platform::Abs(lhs.y - rhs.y) <= kEps &&
+      platform::Abs(lhs.z - rhs.z) <= kEps && platform::Abs(lhs.w - rhs.w) <= kEps;
   }
 
   /**
@@ -341,10 +342,10 @@ namespace moho
     const float oneMinusAmount = 1.0f - amount;
     const float dot = (((q2->w * q1w) + (q2->x * q1x)) + (q2->y * q1y)) + (q2->z * q1z);
     if (dot < 0.0f) {
-      q1x = -q1x;
-      q1y = -q1y;
-      q1z = -q1z;
-      q1w = -q1w;
+      q1x = platform::Minus(q1x);
+      q1y = platform::Minus(q1y);
+      q1z = platform::Minus(q1z);
+      q1w = platform::Minus(q1w);
     }
 
     out->x = (q2->x * oneMinusAmount) + (amount * q1x);
@@ -387,27 +388,24 @@ namespace moho
     // Take the shortest arc.
     if (dot < 0.0f) {
       dot = -dot;
-      rhs.x = -rhs.x;
-      rhs.y = -rhs.y;
-      rhs.z = -rhs.z;
-      rhs.w = -rhs.w;
+      rhs.x = platform::Minus(rhs.x);
+      rhs.y = platform::Minus(rhs.y);
+      rhs.z = platform::Minus(rhs.z);
+      rhs.w = platform::Minus(rhs.w);
     }
 
     const float oneMinusT = 1.0f - tClamped;
 
     // Spherical path gates, each falling back to the lerp+normalize path:
-    // `1 - dot > 0.001`; the unrounded `acos(dot)` is `>= 0.001` (`fcomi` +
-    // `jb`); `pi - (float)angle >= 0.001`; and `_finite(angle)`. All three
-    // compares reject NaN.
+    // `1 - dot > 0.001`; `acos(dot) >= 0.001` (`fcomi` + `jb`, before the
+    // float store: the first gate leaves angles above 0.044, so the store
+    // can't change it); `pi - angle >= 0.001`; and `_finite(angle)`. All
+    // three compares reject NaN.
     constexpr float kSpreadEpsilon = 0.001f;
     constexpr float kPi = 3.1415927f;
     if ((1.0f - dot) > kSpreadEpsilon) {
-      const double angleExact = fa::acos(static_cast<double>(dot));
-      const float angle = static_cast<float>(angleExact);
-      if (
-        angleExact >= static_cast<double>(kSpreadEpsilon) && (kPi - angle) >= kSpreadEpsilon &&
-        std::isfinite(angleExact)
-      ) {
+      const float angle = fa::acosf(dot);
+      if (angle >= kSpreadEpsilon && (kPi - angle) >= kSpreadEpsilon && std::isfinite(angle)) {
         // The sines, `1/sin(angle)`, both weights and every `q1*w1 + rhs*w2`
         // stay on the x87 stack (24-bit mantissa, extended exponent) until the
         // one float store per lane. Rounding the weights to float first
@@ -439,7 +437,7 @@ namespace moho
   {
     constexpr float kHalfPi = 1.5707964f;
 
-    const float halfAngle = std::fabs(rads * 0.5f);
+    const float halfAngle = platform::Abs(rads * 0.5f);
     if (halfAngle >= kHalfPi) {
       return false;
     }
@@ -448,7 +446,8 @@ namespace moho
     const float qy = quat->y;
     const float qz = quat->z;
 
-    float sinHalf = fa::sinf(halfAngle);
+    const fa::SineCosine half = fa::SinCosX87(halfAngle);
+    float sinHalf = half.sine;
     const float axisLenSq = (qz * qz) + (qx * qx) + (qy * qy);
     // `comiss` + `jbe`: unordered (NaN) lanes reject too.
     if (!(axisLenSq > (sinHalf * sinHalf))) {
@@ -468,7 +467,7 @@ namespace moho
     quat->x = axis.x * sinHalf;
     quat->y = axis.y * sinHalf;
     quat->z = axis.z * sinHalf;
-    quat->w = fa::cosf(halfAngle);
+    quat->w = half.cosine;
 
     return true;
   }
@@ -548,7 +547,7 @@ namespace moho
     if (!(quaternion.w > -1.0f)) {
       halfAngle = kPi;
     } else if (quaternion.w < 1.0f) {
-      halfAngle = static_cast<float>(fa::acos(static_cast<double>(quaternion.w)));
+      halfAngle = fa::acosf(quaternion.w);
     }
 
     *angleRadiansOut = halfAngle * 2.0f;
@@ -568,9 +567,9 @@ namespace moho
   {
     const float angle = moho::math::Vector3f::Normalize(&axisAngle);
     const float halfAngle = angle * 0.5f;
-    const float sinHalfAngle = fa::sinf(halfAngle);
+    const auto [sinHalfAngle, cosHalfAngle] = fa::SinCosX87(halfAngle);
 
-    quat->w = fa::cosf(halfAngle);
+    quat->w = cosHalfAngle;
     // `axis * sin` multiplies on the x87 stack, one float store per lane
     // (differs from SSE only for a denormal product).
     fa::ScaleVectorX87(&quat->x, &axisAngle.x, sinHalfAngle);
@@ -597,9 +596,9 @@ namespace moho
     // keeps lane 0 and forms lanes 1-3 as `-0.0 - t`).
     const moho::math::Quaternionf& c = goalOrientation;
     const moho::math::Quaternionf& t = currentOrientation;
-    const float tcx = -t.x;
-    const float tcy = -t.y;
-    const float tcz = -t.z;
+    const float tcx = platform::Minus(t.x);
+    const float tcy = platform::Minus(t.y);
+    const float tcz = platform::Minus(t.z);
 
     // delta = current * conj(target).
     moho::math::Quaternionf delta{};
@@ -665,12 +664,9 @@ namespace moho
     const float roll
   ) noexcept
   {
-    const float ch = fa::cosf(heading);
-    const float sh = fa::sinf(heading);
-    const float cp = fa::cosf(pitch);
-    const float sp = fa::sinf(pitch);
-    const float cr = fa::cosf(roll);
-    const float sr = fa::sinf(roll);
+    const auto [sh, ch] = fa::SinCosX87(heading);
+    const auto [sp, cp] = fa::SinCosX87(pitch);
+    const auto [sr, cr] = fa::SinCosX87(roll);
 
     const moho::math::Vector3f headingMatrix[3] = {
       moho::math::Vector3f{ch, 0.0f, sh}, moho::math::Vector3f{0.0f, 1.0f, 0.0f}, moho::math::Vector3f{-sh, 0.0f, ch}
@@ -738,7 +734,7 @@ namespace moho
       const float value
     ) noexcept
     {
-      return std::fabs(static_cast<double>(value));
+      return platform::Abs(static_cast<double>(value));
     }
 
     /**

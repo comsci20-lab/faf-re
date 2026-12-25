@@ -1,4 +1,4 @@
--- Griff, the touch scheme (docs/TOUCH_CONTROLS.md): where the selection is on the screen, for the handle that the
+-- Griff, the touch scheme (docs/playing/TOUCH_CONTROLS.md): where the selection is on the screen, for the handle that the
 -- engine places beside it; the camera's moves that its gestures make, as the UI moves the camera (a glide after a pan,
 -- a flight to the group, a pinch), not the simulation; the few things its gestures ask of FAF's UI; the draft's part
 -- that only FAF's UI knows: the build icon that opens it, its builders, the tick's build mode and selection; and what a
@@ -85,6 +85,36 @@ local function ReportView()
     Griff_Box(0, 0, 0, 0, 0, 0, 0, view.Left(), view.Top(), view.Right(), view.Bottom())
 end
 
+--- What a unit takes on the view, in its pixels, where one of the world's lengths takes `scale` of them: the place it
+--- stands at, and the left, top, right and bottom of its box. A tall one, such as an experimental on legs, stands far
+--- above its feet, and leans away from the view's middle there. Some buildings are drawn far taller than what a shot
+--- hits of them: a UEF land factory is 4.5 high, and 0.6 of that is hit.
+function Extent(view, unit, scale)
+    local position = unit:GetPosition()
+    local place = view:Project(position)
+    local x, y = place[1], place[2]
+    local blueprint = unit:GetBlueprint()
+    local wide = 0.5 * math.max(blueprint.SizeX or 1, blueprint.SizeZ or 1)
+    local tall = blueprint.SizeY or 1
+    local half = math.max(wide, 0.5 * tall) * scale
+    local left, top, right, bottom = x - half, y - half, x + half, y + half
+    local height = math.max((blueprint.CollisionOffsetY or 0) + tall, (blueprint.Physics or {}).MeshExtentsY or 0)
+    if height * scale > half then
+        local head = view:Project(Vector(position[1], position[2] + height, position[3]))
+        -- A head behind the camera projects below the feet; so does one in front of it, low on the screen of a camera
+        -- that looks steeply down. Behind it is only one as tall there as most of the view, at the closest zoom; measured
+        -- at its own place, as `scale` may be that of a unit further away.
+        if head[2] > y and height * PixelsPerLength(view, position) > 0.5 * (view.Bottom() - view.Top()) then
+            -- The body goes on past the view's top.
+            top = math.min(top, 0)
+        else
+            left, right = math.min(left, head[1] - wide * scale), math.max(right, head[1] + wide * scale)
+            top, bottom = math.min(top, head[2]), math.max(bottom, head[2])
+        end
+    end
+    return x, y, left, top, right, bottom
+end
+
 --- The selection's units on the screen, in the picture's pixels: their middle and the box they take, with their sizes
 --- (a factory is large on the screen), and the map's view again; with nothing selected the view's own report stands.
 local function Report()
@@ -100,16 +130,13 @@ local function Report()
     local sumX, sumY, sampled = 0, 0, 0
     local minX, minY, maxX, maxY = 1e9, 1e9, -1e9, -1e9
     for at = 1, count, math.ceil(count / SampledUnits) do
-        local unit = units[at]
-        local place = view:Project(unit:GetPosition())
-        local x, y = place[1] + left, place[2] + top
-        local blueprint = unit:GetBlueprint()
-        local half = 0.5 * scale * math.max(blueprint.SizeX or 1, blueprint.SizeY or 1, blueprint.SizeZ or 1)
+        local x, y, unitLeft, unitTop, unitRight, unitBottom = Extent(view, units[at], scale)
         sumX, sumY, sampled = sumX + x, sumY + y, sampled + 1
-        minX, maxX = math.min(minX, x - half), math.max(maxX, x + half)
-        minY, maxY = math.min(minY, y - half), math.max(maxY, y + half)
+        minX, maxX = math.min(minX, unitLeft), math.max(maxX, unitRight)
+        minY, maxY = math.min(minY, unitTop), math.max(maxY, unitBottom)
     end
-    Griff_Box(count, sumX / sampled, sumY / sampled, minX, minY, maxX, maxY, left, top, right, bottom)
+    Griff_Box(count, left + sumX / sampled, top + sumY / sampled, left + minX, top + minY, left + maxX, top + maxY, left,
+        top, right, bottom)
 end
 
 -- --- The camera ------------------------------------------------------------------------------------------------------
@@ -564,29 +591,34 @@ function BuildIconClicked(item, modifiers)
     Griff_Draft(item.id)
 end
 
---- The draft ended (ticked, dropped, ended by an order mode): its builders are forgotten, but for the undo of a drop.
+--- Whether FAF's command mode takes the next click on the map as the draft would take the tap: an order's, or that of
+--- its pings, which the key actions wait in too (griffkeys.lua). The build mode is the draft's own.
+local function WaitsForAClick(mode)
+    return mode == 'order' or mode == 'ping'
+end
+
+--- The draft ended (ticked, dropped, ended by such a mode): its builders are forgotten, but for the undo of a drop.
 function DraftEnded()
     draft.ended = draft.builders
     draft.builders = false
 end
 
---- The undo's button brought the dropped draft back (the engine's DraftBack): its builders are the draft's again. An
---- order mode armed since the drop ends first, as OrderWhileDrafting keeps none armed while plans wait: the draft comes
---- first.
+--- The undo's button brought the dropped draft back (the engine's DraftBack): its builders are the draft's again. A
+--- mode armed since the drop ends first, as ModeWhileDrafting keeps none armed while plans wait: the draft comes first.
 function DraftBack()
-    if CommandMode.GetCommandMode()[1] == 'order' then
+    if WaitsForAClick(CommandMode.GetCommandMode()[1]) then
         CommandMode.EndCommandMode(true)
     end
     draft.builders = draft.ended
     draft.ended = false
 end
 
---- An order mode armed while the draft is open (FAF's orders panel, a key): with plans the draft comes first, by its
---- tick or cross, and nothing is armed; an empty draft ends and the mode stays. FAF's own start behaviours have run
---- before this one, as its identifier puts it after them.
-function OrderWhileDrafting(mode, data)
+--- An order armed, or a ping or a key action that waits for a tap, while the draft is open: with plans the draft comes
+--- first, by its tick or cross, and nothing is armed; an empty draft ends and the mode stays. FAF's own start behaviours
+--- have run before this one, as its identifier puts it after them.
+function ModeWhileDrafting(mode, data)
     -- The undo's own modes, which give orders back, are none of the draft's.
-    if mode ~= 'order' or not Griff_Wanted() or undo then
+    if not WaitsForAClick(mode) or not Griff_Wanted() or undo then
         return
     end
     local plans = Griff_DraftPlans()
@@ -733,11 +765,14 @@ end
 
 --- What the player opened of FAF's that shows (opened.lua), as the engine last heard it.
 local openedSaid = {}
+--- The windows among them, which Griff's rail moves beside.
+local openedWindows = {}
 
 --- The engine hears what the player opened of FAF's that shows, where it changed: Griff's pieces step aside from it, as
 --- do Griff's in FAF's UI (griffhud.lua).
 local function ReportOpened()
-    local boxes = Opened.Boxes()
+    local boxes, windows = Opened.Boxes()
+    openedWindows = windows
     local same = table.getn(boxes) == table.getn(openedSaid)
     for index, value in boxes do
         same = same and value == openedSaid[index]
@@ -836,12 +871,12 @@ function Start(parent)
             if not ok then
                 WARN('Griff: opened: ' .. tostring(problem))
                 Griff_Opened()
-                openedSaid = {}
+                openedSaid, openedWindows = {}, {}
                 opening = false
             end
         end
         if showing then
-            local ok, problem = pcall(Hud.Frame, openedSaid, delta, anchors, hidden, colour, queues)
+            local ok, problem = pcall(Hud.Frame, openedSaid, delta, anchors, hidden, colour, queues, openedWindows)
             if not ok then
                 WARN('Griff: hud: ' .. tostring(problem))
                 showing = false
@@ -893,7 +928,7 @@ function Start(parent)
         Griff_Ended()
     end
     reporter:SetNeedsFrameUpdate(true)
-    CommandMode.AddStartBehavior(OrderWhileDrafting, 'griff')
+    CommandMode.AddStartBehavior(ModeWhileDrafting, 'griff')
     -- The orders FAF's UI gives, which the engine hears of for the gestures' undo (Ordered). A FAF without
     -- OnCommandIssued costs those, and nothing else of Griff's.
     local watched, unwatched = pcall(function()
@@ -1018,6 +1053,12 @@ function TapKind()
         kind = kind + 4
     end
     Griff_Answer(kind)
+end
+
+--- A tap on the map while a command mode is armed: Yes where it was for the key action that waits for one, which has run
+--- (griffkeys.lua), No where it is FAF's click.
+function TapForKey()
+    Griff_Answer(import('/scfa/modules/lua/ui/griff/griffkeys.lua').Tapped() and Yes or No)
 end
 
 --- Whether the selection has troops, for FAF's reach for a unit beside a tap.

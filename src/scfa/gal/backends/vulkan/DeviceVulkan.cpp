@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation: the Vulkan gal device.
 
 #include "DeviceVulkan.h"
@@ -33,6 +33,7 @@
 #include "scfa/gal/backends/common/BackendErrors.h"
 #include "scfa/gal/backends/common/BlockCompression.h"
 #include "scfa/gal/backends/common/CopyRegion.h"
+#include "scfa/gal/backends/common/DynamicResolution.h"
 #include "scfa/gal/backends/common/ImageCodec.h"
 #include "scfa/gal/backends/common/ImageCodecDirectXTex.h"
 #include "scfa/gal/backends/common/RuntimeInfo.h"
@@ -80,6 +81,10 @@ namespace scfa::gal
       const char* name;
       const char* value;
     };
+
+    // Android's queue takes a picture only when the card is done with the one before it, so a slow card holds the frame
+    // thread in the present, before a frame slot runs out.
+    constexpr bool kPresentWaitsForCard = SCFA_PLATFORM_ANDROID != 0;
 
     // The Direct3D 10 effect dialect (see DeviceD3D12), plus one naming this backend.
     constexpr MacroPair kInjectedMacros[] = {
@@ -569,6 +574,7 @@ namespace scfa::gal
         }
         frame = Frame{};
       }
+      mAhead = VK_NULL_HANDLE; // gone with its pool
       if (mPipelineCache != VK_NULL_HANDLE) {
         mPipelineCacheFile.Close(mDevice, mPipelineCache);
         Vk().vkDestroyPipelineCache(mDevice, mPipelineCache, nullptr);
@@ -1984,7 +1990,7 @@ namespace scfa::gal
     }
   }
 
-  void DeviceVulkan::BeginCommandBuffer()
+  VkCommandBuffer DeviceVulkan::NextCommandBuffer()
   {
     Frame& frame = mFrames[mFrameIndex];
     if (frame.used == frame.buffers.size()) {
@@ -1997,11 +2003,31 @@ namespace scfa::gal
       CheckFrame(__LINE__, Vk().vkAllocateCommandBuffers(mDevice, &info, &buffer), "allocating a command buffer");
       frame.buffers.push_back(buffer);
     }
-    mCommands = frame.buffers[frame.used++];
+    const VkCommandBuffer next = frame.buffers[frame.used++];
     VkCommandBufferBeginInfo begin{};
     begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-    CheckFrame(__LINE__, Vk().vkBeginCommandBuffer(mCommands, &begin), "beginning a command buffer");
+    CheckFrame(__LINE__, Vk().vkBeginCommandBuffer(next, &begin), "beginning a command buffer");
+    return next;
+  }
+
+  VkCommandBuffer DeviceVulkan::WorkAhead(
+    const bool wait
+  )
+  {
+    const bool first = mAhead == VK_NULL_HANDLE;
+    if (first) {
+      mAhead = NextCommandBuffer();
+    }
+    if (first || wait) {
+      TransferBarrier(mAhead);
+    }
+    return mAhead;
+  }
+
+  void DeviceVulkan::BeginCommandBuffer()
+  {
+    mCommands = NextCommandBuffer();
     mViewportDirty = true;
   }
 
@@ -2012,6 +2038,11 @@ namespace scfa::gal
   {
     EndRendering();
     CheckFrame(__LINE__, Vk().vkEndCommandBuffer(mCommands), "ending a command buffer");
+    const VkCommandBuffer ahead = std::exchange(mAhead, nullptr);
+    if (ahead != VK_NULL_HANDLE) {
+      TransferBarrier(ahead);
+      CheckFrame(__LINE__, Vk().vkEndCommandBuffer(ahead), "ending the work ahead");
+    }
 
     std::vector<VkSemaphoreSubmitInfo> waits;
     std::vector<VkSemaphoreSubmitInfo> signals;
@@ -2042,15 +2073,20 @@ namespace scfa::gal
     timeline.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
     signals.push_back(timeline);
 
-    VkCommandBufferSubmitInfo commands{};
-    commands.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO;
-    commands.commandBuffer = mCommands;
+    VkCommandBufferSubmitInfo commands[2]{};
+    std::uint32_t commandCount = 0U;
+    for (const VkCommandBuffer buffer : {ahead, mCommands}) {
+      if (buffer != VK_NULL_HANDLE) {
+        commands[commandCount].sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO;
+        commands[commandCount++].commandBuffer = buffer;
+      }
+    }
     VkSubmitInfo2 submit{};
     submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2;
     submit.waitSemaphoreInfoCount = static_cast<std::uint32_t>(waits.size());
     submit.pWaitSemaphoreInfos = waits.data();
-    submit.commandBufferInfoCount = 1U;
-    submit.pCommandBufferInfos = &commands;
+    submit.commandBufferInfoCount = commandCount;
+    submit.pCommandBufferInfos = commands;
     submit.signalSemaphoreInfoCount = static_cast<std::uint32_t>(signals.size());
     submit.pSignalSemaphoreInfos = signals.data();
     CheckFrame(__LINE__, Vk().vkQueueSubmit2(mQueue, 1U, &submit, VK_NULL_HANDLE), "submitting");
@@ -2240,7 +2276,9 @@ namespace scfa::gal
     return buffer;
   }
 
-  void DeviceVulkan::TransferBarrier()
+  void DeviceVulkan::TransferBarrier(
+    const VkCommandBuffer commands
+  )
   {
     // Copies just recorded are visible to everything after (vertex input, shaders, later copies).
     VkMemoryBarrier2 barrier{};
@@ -2253,7 +2291,7 @@ namespace scfa::gal
     dependency.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
     dependency.memoryBarrierCount = 1U;
     dependency.pMemoryBarriers = &barrier;
-    Vk().vkCmdPipelineBarrier2(mCommands, &dependency);
+    Vk().vkCmdPipelineBarrier2(commands, &dependency);
   }
 
   void DeviceVulkan::HostReadBarrier()
@@ -2284,10 +2322,17 @@ namespace scfa::gal
     const std::lock_guard<std::recursive_mutex> lock(mMutex);
     const vulkan::UploadAllocation upload = AllocateUpload(bytes, 16U);
     std::memcpy(upload.cpu, data, static_cast<std::size_t>(bytes));
+    const VkBufferCopy region{upload.offset, offset, bytes};
+    if (gVulkanWorkAhead && destination.order.MayGoAhead(RecordingSerial())) {
+      // The render pass the caller is in goes on.
+      const VkCommandBuffer ahead = WorkAhead(destination.order.WorkAhead(RecordingSerial()));
+      Vk().vkCmdCopyBuffer(ahead, upload.buffer, destination.buffer, 1U, &region);
+      return;
+    }
+    destination.order.WorkInOrder(RecordingSerial());
     EndRendering();
     // Earlier draws may still read the old contents (write-after-read).
     TransferBarrier();
-    VkBufferCopy region{upload.offset, offset, bytes};
     Vk().vkCmdCopyBuffer(mCommands, upload.buffer, destination.buffer, 1U, &region);
     TransferBarrier();
   }
@@ -2327,6 +2372,14 @@ namespace scfa::gal
     static_cast<IndexBufferVulkan&>(buffer).Storage().CopyLockedRangeOnly();
   }
 
+  void DeviceVulkan::PrepareToRead(
+    RenderTarget& target
+  )
+  {
+    const std::lock_guard<std::recursive_mutex> lock(mMutex);
+    Transition(static_cast<RenderTargetVulkan&>(target).Current().image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+  }
+
   bool DeviceVulkan::CopyVertexBufferRegion(
     VertexBuffer& destination,
     const std::uint32_t destinationOffset,
@@ -2355,6 +2408,7 @@ namespace scfa::gal
     if (sourceBuffer == VK_NULL_HANDLE) {
       return false;
     }
+    target->order.WorkInOrder(RecordingSerial());
     // Copies are not allowed inside dynamic rendering; the barriers order the
     // copy after earlier draws and writes (write-after-read on the
     // destination, read-after-write on the source) and before later draws.
@@ -2410,7 +2464,11 @@ namespace scfa::gal
     // Already TRANSFER_DST - an upload or copy wrote it earlier and nothing
     // read it since: Transition records no barrier then, so order the two
     // transfer writes here (write-after-write).
-    if (image.image != VK_NULL_HANDLE && image.layout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL) {
+    if (
+      image.image != VK_NULL_HANDLE && image.layout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL &&
+      !image.contents.OnlyNoted()
+    ) {
+      image.contents.Overwritten();
       EndRendering();
       TransferBarrier();
       return;
@@ -2423,8 +2481,16 @@ namespace scfa::gal
     const VkImageLayout layout
   )
   {
+    const bool forPass =
+      layout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL || layout == VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+    if (image.image != VK_NULL_HANDLE && image.contents.OnlyNoted() && !forPass) {
+      StoreClear(image);
+    }
     if (image.image == VK_NULL_HANDLE || image.layout == layout) {
       return;
+    }
+    if (layout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL || layout == VK_IMAGE_LAYOUT_GENERAL) {
+      image.contents.Overwritten(); // what comes next writes it
     }
     EndRendering();
     VkImageMemoryBarrier2 barrier{};
@@ -2659,80 +2725,188 @@ namespace scfa::gal
     }
   }
 
-  void DeviceVulkan::BeginRendering()
+  DeviceVulkan::PassTargets DeviceVulkan::BoundTargets()
   {
+    PassTargets targets;
     VkFormat colorFormat = VK_FORMAT_UNDEFINED;
-    vulkan::TrackedImage* colorImage = nullptr;
     std::uint32_t width = 0x7FFFFFFFU;
     std::uint32_t height = 0x7FFFFFFFU;
-    const VkImageView color = TargetView(colorFormat, colorImage, width, height);
-    VkImageView depth = VK_NULL_HANDLE;
-    vulkan::TrackedImage* depthImage = nullptr;
+    targets.color = TargetView(colorFormat, targets.colorImage, width, height);
     if (outputContext_.depthStencil != nullptr) {
       auto* const target = static_cast<DepthStencilTargetVulkan*>(outputContext_.depthStencil.get());
-      depth = target->View();
-      depthImage = &target->Image();
-      width = std::min(width, depthImage->width);
-      height = std::min(height, depthImage->height);
+      targets.depth = target->View();
+      targets.depthImage = &target->Image();
+      width = std::min(width, targets.depthImage->width);
+      height = std::min(height, targets.depthImage->height);
     }
-    if (mRendering && color == mRenderingColor && depth == mRenderingDepth) {
+    if (width != 0x7FFFFFFFU) {
+      targets.width = width;
+      targets.height = height;
+    }
+    return targets;
+  }
+
+  bool DeviceVulkan::RendersTo(
+    const PassTargets& targets
+  ) const noexcept
+  {
+    return mRendering && targets.color == mRenderingColor && targets.depth == mRenderingDepth;
+  }
+
+  void DeviceVulkan::PrepareAttachment(
+    vulkan::TrackedImage* const image,
+    const VkImageLayout layout
+  )
+  {
+    if (image == nullptr || image->image == VK_NULL_HANDLE) {
       return;
     }
-    EndRendering();
-    // A new dynamic-rendering instance has no implicit dependency on the
-    // previous instance. A layout change supplies one through Transition;
-    // an attachment kept in the same layout still needs its stores made
-    // visible to this instance's load, depth tests and blending.
-    VkImageMemoryBarrier2 attachmentBarriers[2]{};
-    std::uint32_t attachmentBarrierCount = 0U;
-    const auto prepareAttachment = [&](vulkan::TrackedImage* image, const VkImageLayout layout) {
-      if (image == nullptr || image->image == VK_NULL_HANDLE) {
-        return;
-      }
-      if (image->layout != layout) {
-        Transition(*image, layout);
-        return;
-      }
-      attachmentBarriers[attachmentBarrierCount++] =
-        vulkan::AttachmentWriteBarrier(image->image, layout, AspectOf(image->format));
-    };
-    prepareAttachment(colorImage, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
-    prepareAttachment(depthImage, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
-    if (attachmentBarrierCount != 0U) {
-      VkDependencyInfo dependency{};
-      dependency.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
-      dependency.imageMemoryBarrierCount = attachmentBarrierCount;
-      dependency.pImageMemoryBarriers = attachmentBarriers;
-      Vk().vkCmdPipelineBarrier2(mCommands, &dependency);
+    if (image->layout != layout) {
+      Transition(*image, layout);
+      return;
     }
+    // A new dynamic-rendering instance has no implicit dependency on the previous instance. A layout change supplies
+    // one through Transition; an attachment kept in the same layout still needs its stores made visible to this
+    // instance's load, depth tests and blending.
+    const VkImageMemoryBarrier2 barrier = vulkan::AttachmentWriteBarrier(image->image, layout, AspectOf(image->format));
+    VkDependencyInfo dependency{};
+    dependency.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+    dependency.imageMemoryBarrierCount = 1U;
+    dependency.pImageMemoryBarriers = &barrier;
+    Vk().vkCmdPipelineBarrier2(mCommands, &dependency);
+  }
+
+  bool DeviceVulkan::NoteClear(
+    vulkan::TrackedImage& image,
+    const PassTargets& targets,
+    const vulkan::PassClear& clear
+  )
+  {
+    if (image.wholeView == VK_NULL_HANDLE || image.width != targets.width || image.height != targets.height) {
+      return false;
+    }
+    const VkImageAspectFlags aspects = AspectOf(image.format);
+    if ((aspects & VK_IMAGE_ASPECT_COLOR_BIT) != 0U) {
+      VkClearValue value{};
+      value.color = clear.color;
+      image.contents.Clear(value);
+      return true;
+    }
+    // The depth without its stencil, or the other way round: the rest has to be known too.
+    if ((aspects & ~clear.aspects) != 0U && !image.contents.Cleared()) {
+      return false;
+    }
+    VkClearValue value = image.contents.Cleared().value_or(VkClearValue{});
+    if ((clear.aspects & VK_IMAGE_ASPECT_DEPTH_BIT) != 0U) {
+      value.depthStencil.depth = clear.depthStencil.depth;
+    }
+    if ((clear.aspects & VK_IMAGE_ASPECT_STENCIL_BIT) != 0U) {
+      value.depthStencil.stencil = clear.depthStencil.stencil;
+    }
+    image.contents.Clear(value);
+    return true;
+  }
+
+  void DeviceVulkan::StoreClear(
+    vulkan::TrackedImage& image
+  )
+  {
+    EndRendering();
+    const bool color = AspectOf(image.format) == VK_IMAGE_ASPECT_COLOR_BIT;
+    PrepareAttachment(
+      &image, color ? VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL
+    );
+    VkRenderingAttachmentInfo attachment{};
+    attachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+    attachment.imageView = image.wholeView;
+    attachment.imageLayout = image.layout;
+    attachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+    attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    attachment.clearValue = *image.contents.Cleared();
+    VkRenderingInfo info{};
+    info.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
+    info.renderArea = {{0, 0}, {image.width, image.height}};
+    info.layerCount = 1U;
+    info.colorAttachmentCount = color ? 1U : 0U;
+    info.pColorAttachments = color ? &attachment : nullptr;
+    info.pDepthAttachment = color ? nullptr : &attachment;
+    info.pStencilAttachment = (!color && vulkan::HasStencil(image.format)) ? &attachment : nullptr;
+    Vk().vkCmdBeginRendering(mCommands, &info);
+    Vk().vkCmdEndRendering(mCommands);
+    image.contents.Stored();
+  }
+
+  void DeviceVulkan::BeginRendering(
+    const bool writesDepth,
+    const vulkan::PassClear* const clear
+  )
+  {
+    const PassTargets targets = BoundTargets();
+    if (RendersTo(targets) && !(writesDepth && mPassDropsDepth)) {
+      return;
+    }
+    const auto& [color, depth, colorImage, depthImage, width, height] = targets;
+    EndRendering();
+    // What the pass does with each image's memory. A pass over a part of an image, or one that begins with a clear that
+    // couldn't be noted, works on the memory: what was only noted goes there first.
+    const auto opsFor = [&](vulkan::TrackedImage* const image, const bool written, const bool cleared) {
+      if (image == nullptr) {
+        return vulkan::PassOps{};
+      }
+      if (!cleared && image->width == width && image->height == height) {
+        return image->contents.BeginPass(written);
+      }
+      if (image->contents.OnlyNoted()) {
+        StoreClear(*image);
+      }
+      if (written) {
+        image->contents.Overwritten();
+      }
+      return vulkan::PassOps{};
+    };
+    const VkImageAspectFlags clears = (clear != nullptr) ? clear->aspects : 0U;
+    const vulkan::PassOps colorOps = opsFor(colorImage, true, (clears & VK_IMAGE_ASPECT_COLOR_BIT) != 0U);
+    const vulkan::PassOps depthOps =
+      opsFor(depthImage, writesDepth, (clears & ~VkImageAspectFlags{VK_IMAGE_ASPECT_COLOR_BIT}) != 0U);
+    PrepareAttachment(colorImage, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    PrepareAttachment(depthImage, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
     VkRenderingAttachmentInfo colorAttachment{};
     colorAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
     colorAttachment.imageView = color;
     colorAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-    colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD; // Vulkan11.cpp's render passes load and store too
-    colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    colorAttachment.loadOp = colorOps.load;
+    colorAttachment.storeOp = colorOps.store;
+    colorAttachment.clearValue = colorOps.cleared;
     VkRenderingAttachmentInfo depthAttachment{};
     depthAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
     depthAttachment.imageView = depth;
     depthAttachment.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-    depthAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
-    depthAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    depthAttachment.loadOp = depthOps.load;
+    depthAttachment.storeOp = depthOps.store;
+    depthAttachment.clearValue = depthOps.cleared;
+    VkRenderingAttachmentInfo stencilAttachment = depthAttachment;
+    if ((clears & VK_IMAGE_ASPECT_COLOR_BIT) != 0U) {
+      colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+      colorAttachment.clearValue.color = clear->color;
+    }
+    if ((clears & ~VkImageAspectFlags{VK_IMAGE_ASPECT_COLOR_BIT}) != 0U) {
+      depthAttachment.loadOp = vulkan::LoadOpFor(clear, VK_IMAGE_ASPECT_DEPTH_BIT);
+      stencilAttachment.loadOp = vulkan::LoadOpFor(clear, VK_IMAGE_ASPECT_STENCIL_BIT);
+      depthAttachment.clearValue.depthStencil = stencilAttachment.clearValue.depthStencil = clear->depthStencil;
+    }
     VkRenderingInfo info{};
     info.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
-    if (width == 0x7FFFFFFFU) {
-      width = 1U;
-      height = 1U;
-    }
     info.renderArea = {{0, 0}, {width, height}};
     info.layerCount = 1U;
     info.colorAttachmentCount = (color != VK_NULL_HANDLE) ? 1U : 0U;
     info.pColorAttachments = (color != VK_NULL_HANDLE) ? &colorAttachment : nullptr;
     info.pDepthAttachment = (depth != VK_NULL_HANDLE) ? &depthAttachment : nullptr;
     info.pStencilAttachment =
-      (depth != VK_NULL_HANDLE && depthImage != nullptr && vulkan::HasStencil(depthImage->format)) ? &depthAttachment
+      (depth != VK_NULL_HANDLE && depthImage != nullptr && vulkan::HasStencil(depthImage->format)) ? &stencilAttachment
                                                                                                    : nullptr;
     Vk().vkCmdBeginRendering(mCommands, &info);
     mRendering = true;
+    mPassDropsDepth = depth != VK_NULL_HANDLE && depthOps.store == VK_ATTACHMENT_STORE_OP_DONT_CARE;
     mRenderingColor = color;
     mRenderingDepth = depth;
     mRenderingWidth = width;
@@ -3819,6 +3993,10 @@ namespace scfa::gal
     EndProfileFrame();
     Submit(false, true);
 
+    // The time the frame thread stands still for the card (ren_RenderScaleFps reads it): the wait for the next frame
+    // slot, and the present where that waits for the card too. A wait for the display, when the next image is acquired,
+    // is not part of it.
+    std::chrono::steady_clock::time_point waitStart = std::chrono::steady_clock::now();
     for (std::size_t index = 0U; index < mSwapChains.size(); ++index) {
       SwapChain& swapChain = mSwapChains[index];
       if (!swapChain.hasImage) {
@@ -3851,7 +4029,11 @@ namespace scfa::gal
     mFrameIndex = (mFrameIndex + 1U) % vulkan::kFramesInFlight;
     ++mFrameCount;
     Frame& frame = mFrames[mFrameIndex];
+    if constexpr (!kPresentWaitsForCard) {
+      waitStart = std::chrono::steady_clock::now();
+    }
     WaitForSerial(frame.serial);
+    NoteFramePresented(waitStart);
     CollectCompleted();
     CheckFrame(__LINE__, Vk().vkResetCommandPool(mDevice, frame.pool, 0U), "resetting a command pool");
     frame.used = 0U;
@@ -3953,42 +4135,36 @@ namespace scfa::gal
   )
   {
     const std::lock_guard<std::recursive_mutex> lock(mMutex);
-    BeginRendering();
-    constexpr float kScale = 1.0f / 255.0f;
-    VkClearAttachment attachments[2]{};
-    std::uint32_t count = 0U;
-    if (clearColor && mRenderingColor != VK_NULL_HANDLE) {
-      VkClearAttachment& color = attachments[count++];
-      color.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-      color.colorAttachment = 0U;
-      color.clearValue.color.float32[0] = static_cast<float>((packedColor >> 16U) & 0xFFU) * kScale;
-      color.clearValue.color.float32[1] = static_cast<float>((packedColor >> 8U) & 0xFFU) * kScale;
-      color.clearValue.color.float32[2] = static_cast<float>(packedColor & 0xFFU) * kScale;
-      color.clearValue.color.float32[3] = static_cast<float>((packedColor >> 24U) & 0xFFU) * kScale;
+    const PassTargets targets = BoundTargets();
+    vulkan::PassClear clear;
+    if (clearColor && targets.color != VK_NULL_HANDLE) {
+      constexpr float kScale = 1.0f / 255.0f;
+      clear.aspects |= VK_IMAGE_ASPECT_COLOR_BIT;
+      clear.color.float32[0] = static_cast<float>((packedColor >> 16U) & 0xFFU) * kScale;
+      clear.color.float32[1] = static_cast<float>((packedColor >> 8U) & 0xFFU) * kScale;
+      clear.color.float32[2] = static_cast<float>(packedColor & 0xFFU) * kScale;
+      clear.color.float32[3] = static_cast<float>((packedColor >> 24U) & 0xFFU) * kScale;
     }
-    if ((clearDepth || clearStencil) && mRenderingDepth != VK_NULL_HANDLE) {
-      VkClearAttachment& depthStencil = attachments[count++];
-      auto* const target = static_cast<DepthStencilTargetVulkan*>(outputContext_.depthStencil.get());
-      depthStencil.aspectMask = (clearDepth ? VK_IMAGE_ASPECT_DEPTH_BIT : 0U) |
-        ((clearStencil && vulkan::HasStencil(target->Image().format)) ? VK_IMAGE_ASPECT_STENCIL_BIT : 0U);
-      depthStencil.clearValue.depthStencil = {depth, static_cast<std::uint32_t>(stencil & 0xFF)};
-      if (depthStencil.aspectMask == 0U) {
-        --count;
-      }
+    if (targets.depth != VK_NULL_HANDLE) {
+      clear.aspects |= (clearDepth ? VK_IMAGE_ASPECT_DEPTH_BIT : 0U) |
+        ((clearStencil && vulkan::HasStencil(targets.depthImage->format)) ? VK_IMAGE_ASPECT_STENCIL_BIT : 0U);
+      clear.depthStencil = {depth, static_cast<std::uint32_t>(stencil & 0xFF)};
     }
-    if (count == 0U) {
+    // The engine binds a target by a clear of nothing (CD3DDevice::SetRenderTarget1): that begins no pass, which a
+    // phone's GPU would load and store whole.
+    if (clear.aspects == 0U) {
       return;
     }
     // D3D9's Clear covers the viewport, clipped to the targets.
     const std::int32_t left =
-      std::min<std::int32_t>(static_cast<std::int32_t>(mViewport.X), static_cast<std::int32_t>(mRenderingWidth));
+      std::min<std::int32_t>(static_cast<std::int32_t>(mViewport.X), static_cast<std::int32_t>(targets.width));
     const std::int32_t top =
-      std::min<std::int32_t>(static_cast<std::int32_t>(mViewport.Y), static_cast<std::int32_t>(mRenderingHeight));
+      std::min<std::int32_t>(static_cast<std::int32_t>(mViewport.Y), static_cast<std::int32_t>(targets.height));
     const std::int32_t right = std::min<std::int32_t>(
-      static_cast<std::int32_t>(mViewport.X + mViewport.Width), static_cast<std::int32_t>(mRenderingWidth)
+      static_cast<std::int32_t>(mViewport.X + mViewport.Width), static_cast<std::int32_t>(targets.width)
     );
     const std::int32_t bottom = std::min<std::int32_t>(
-      static_cast<std::int32_t>(mViewport.Y + mViewport.Height), static_cast<std::int32_t>(mRenderingHeight)
+      static_cast<std::int32_t>(mViewport.Y + mViewport.Height), static_cast<std::int32_t>(targets.height)
     );
     if (right <= left || bottom <= top) {
       return;
@@ -3997,6 +4173,35 @@ namespace scfa::gal
     rect.rect = {{left, top}, {static_cast<std::uint32_t>(right - left), static_cast<std::uint32_t>(bottom - top)}};
     rect.baseArrayLayer = 0U;
     rect.layerCount = 1U;
+    const VkImageAspectFlags depthAspects = clear.aspects & ~VkImageAspectFlags{VK_IMAGE_ASPECT_COLOR_BIT};
+    if (!RendersTo(targets) && vulkan::CoversPass(rect.rect, targets.width, targets.height)) {
+      // The draws of a pass that goes on in one of the two came before this clear.
+      if (mRendering && (targets.color == mRenderingColor || targets.depth == mRenderingDepth)) {
+        EndRendering();
+      }
+      if ((clear.aspects & VK_IMAGE_ASPECT_COLOR_BIT) != 0U && NoteClear(*targets.colorImage, targets, clear)) {
+        clear.aspects &= ~VkImageAspectFlags{VK_IMAGE_ASPECT_COLOR_BIT};
+      }
+      if (depthAspects != 0U && NoteClear(*targets.depthImage, targets, clear)) {
+        clear.aspects &= ~depthAspects;
+      }
+      if (clear.aspects != 0U) {
+        BeginRendering(depthAspects != 0U, &clear);
+      }
+      return;
+    }
+    BeginRendering(depthAspects != 0U);
+    VkClearAttachment attachments[2]{};
+    std::uint32_t count = 0U;
+    if ((clear.aspects & VK_IMAGE_ASPECT_COLOR_BIT) != 0U) {
+      attachments[count].aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+      attachments[count].colorAttachment = 0U;
+      attachments[count++].clearValue.color = clear.color;
+    }
+    if (depthAspects != 0U) {
+      attachments[count].aspectMask = depthAspects;
+      attachments[count++].clearValue.depthStencil = clear.depthStencil;
+    }
     Vk().vkCmdClearAttachments(mCommands, count, attachments, 1U, &rect);
   }
 
@@ -4427,10 +4632,12 @@ namespace scfa::gal
             kept = &kNoTextureBinding;
           }
         } else if (binding.renderTarget != nullptr && slot.dimension == effects::TextureDimension::Texture2D) {
-          if (binding.renderTarget.get() == outputContext_.surface.get()) {
-            kept = &kNoTextureBinding; // a pass sampling its own target reads zero (D3D10/11)
+          const VkImageView targetView = static_cast<RenderTargetVulkan*>(binding.renderTarget.get())->Current().view;
+          if (binding.renderTarget.get() == outputContext_.surface.get() || targetView == VK_NULL_HANDLE) {
+            // A pass sampling its own target reads zero (D3D10/11), and so does a back buffer whose head has no image.
+            kept = &kNoTextureBinding;
           } else {
-            view = static_cast<RenderTargetVulkan*>(binding.renderTarget.get())->Current().view;
+            view = targetView;
           }
         } else if (binding.depthStencil != nullptr && slot.dimension == effects::TextureDimension::Texture2D) {
           // A sampled depth target (EffectVariable::SetDepthStencil); never the one bound as the depth output.
@@ -4624,19 +4831,21 @@ namespace scfa::gal
         info.flags = (way == PipelineBuildWay::Unoptimized) ? VK_PIPELINE_CREATE_DISABLE_OPTIMIZATION_BIT : 0U;
         return Vk().vkCreateGraphicsPipelines(device, cache, 1U, &info, nullptr, &pipeline);
       };
-      watch.Begin(recorded, memory);
-      VkResult result = build();
-      if (result != VK_SUCCESS && way == PipelineBuildWay::Normal) {
-        watch.Blame(recorded);
-        scfa::Warnf(
-          "Vulkan: pipeline %s failed: %s; trying without the driver's optimizer",
-          line.c_str(),
-          vulkan::ResultName(result)
-        );
-        way = PipelineBuildWay::Unoptimized;
+      VkResult result = VK_SUCCESS;
+      {
+        const PipelineBuildScope watched(watch, recorded, memory);
         result = build();
+        if (result != VK_SUCCESS && way == PipelineBuildWay::Normal) {
+          watch.Blame(recorded);
+          scfa::Warnf(
+            "Vulkan: pipeline %s failed: %s; trying without the driver's optimizer",
+            line.c_str(),
+            vulkan::ResultName(result)
+          );
+          way = PipelineBuildWay::Unoptimized;
+          result = build();
+        }
       }
-      watch.End(recorded);
       if (result != VK_SUCCESS) {
         watch.Blame(recorded);
       }
@@ -5300,7 +5509,7 @@ namespace scfa::gal
       }
       return false;
     }
-    BeginRendering();
+    BeginRendering(mCurrent.depthStencil.Writes());
 
     Vk().vkCmdBindPipeline(mCommands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
     Vk().vkCmdBindDescriptorSets(

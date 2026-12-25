@@ -1,0 +1,49 @@
+Test project build/macos-arm64-play
+      Start  1: sim_math
+      Start  2: lobby
+1/6 Test #1: sim_math .........................   Passed    0.41 sec
+      Start  3: online
+2/6 Test #2: lobby ............................***Failed    1.20 sec
+[==========] Running 2 tests from 1 test suite.
+[----------] 2 tests from Lobby
+[ RUN      ] Lobby.Joins
+joined as player 1
+[       OK ] Lobby.Joins (3 ms)
+[ RUN      ] Lobby.Leaves
+tests/lobby/LobbyTests.cpp:12: Failure
+Value of: left
+  Actual: false
+Expected: true
+[  FAILED  ] Lobby.Leaves (1 ms)
+[----------] 2 tests from Lobby (4 ms total)
+
+[==========] 2 tests from 1 test suite ran. (4 ms total)
+[  PASSED  ] 1 test.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] Lobby.Leaves
+
+      Start  4: remote_wire
+3/6 Test #3: online ...........................***Exception: SegFault  0.10 sec
+[ RUN      ] Online.Sends
+[       OK ] Online.Sends (0 ms)
+[ RUN      ] Online.Receives
+received 3 bytes
+
+      Start  5: gpu
+4/6 Test #5: gpu ..............................***Skipped   0.00 sec
+no graphics card
+5/6 Test #4: remote_wire ......................***Failed    2.00 sec
+[ RUN      ] Wire.Packs
+WARNING: ThreadSanitizer: data race (pid=1)
+  Write of size 1 at 0x000104 by thread T1: src/net/Wire.cpp:8
+[       OK ] Wire.Packs (5 ms)
+[  PASSED  ] 1 test.
+
+      Start  6: math_dump
+6/6 Test #6: math_dump ........................***Not Run   0.00 sec
+
+33% tests passed, 4 tests failed out of 6
+
+The following tests FAILED:
+	  2 - lobby (Failed)
+Errors while running CTest

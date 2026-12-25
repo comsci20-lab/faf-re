@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/ai/CAiBuilderImplTypeInfo.h"
 
 #include <cstddef>
@@ -133,7 +133,7 @@ namespace
     auto* const map = static_cast<SBuilderRebuildMap*>(objectPtr);
 
     unsigned int count = 0u;
-    archive->ReadUInt(&count);
+    archive->ReadCount(&count);
     map->clear();
 
     const scfa::RRef owner = ownerRef ? *ownerRef : scfa::RRef{};

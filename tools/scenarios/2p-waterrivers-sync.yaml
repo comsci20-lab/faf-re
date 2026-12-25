@@ -1,6 +1,6 @@
 name: 2p-waterrivers-sync
 description: >
-  Rivers (docs/projects/RIVERS.md) in a two-client game: both clients play the water-rivers test map with
+  Rivers (docs/modding/RIVERS.md) in a two-client game: both clients play the water-rivers test map with
   sim_FixWaterBodies and sim_FixRivers on and run the map script (25 checks: sloped surface, fall cells, ships, hover,
   submarine, amphibious and land units over the falls). The level field, the falls and every unit's path come out of
   the scenario text on each client, so any difference shows as a checksum mismatch, a GPGNet "Desync" report.

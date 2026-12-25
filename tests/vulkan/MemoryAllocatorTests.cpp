@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Host regression: actual allocator compilation unit and Vulkan function signatures.
 // No driver, GPU, logging, or gal::Error transport is exercised.
 #include <gtest/gtest.h>
@@ -176,6 +176,7 @@ namespace Native
   inline std::uint64_t budgetBytes = ~0ULL;
   inline VkResult allocateFailure = VK_SUCCESS, mapFailure = VK_SUCCESS;
   inline bool errorTranslationBadAlloc = false;
+  inline bool sharedMemory = false; // the CPU and the GPU share it: one type is device-local and host-visible
   inline std::array<unsigned char, 64 * MiB> mappedToken{};
   inline void Reset() noexcept
   {
@@ -186,6 +187,7 @@ namespace Native
     budgetBytes = ~0ULL;
     allocateFailure = mapFailure = VK_SUCCESS;
     errorTranslationBadAlloc = false;
+    sharedMemory = false;
     HeapFault::Disarm();
   }
   inline void VKAPI_CALL GetProperties(
@@ -197,6 +199,8 @@ namespace Native
     out->memoryTypeCount = 2;
     out->memoryTypes[0].propertyFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
     out->memoryTypes[1].propertyFlags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+    if (sharedMemory)
+      out->memoryTypes[0].propertyFlags |= out->memoryTypes[1].propertyFlags;
   }
   inline VkResult VKAPI_CALL Allocate(
     VkDevice device,
@@ -702,5 +706,26 @@ namespace
   )
   {
     Normal();
+  }
+  // A mapping tells the caller to write in place, without waiting for the GPU's frames: DeviceVulkan::UpdateGpuBuffer
+  // moved the strategic icons of the frame the GPU still drew on such devices.
+  TEST(
+    VulkanAllocator,
+    SharedMemoryIsMappedOnlyForACallerThatWritesIt
+  )
+  {
+    Native::Reset();
+    Native::sharedMemory = true;
+    TestAllocator a;
+    a.Initialize(Handle<VkPhysicalDevice>(7), Handle<VkDevice>(19));
+    const auto take = [&](const VkMemoryPropertyFlags required) {
+      return a.Allocate({Native::MiB, 1U, 3U}, required, true);
+    };
+    EXPECT_EQ(take(VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT).mapped, nullptr) << "a new block";
+    EXPECT_EQ(take(VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT).mapped, nullptr) << "a range of that block";
+    const Allocation written = take(VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    EXPECT_EQ(written.mapped, Native::mappedToken.data() + written.offset);
+    EXPECT_EQ(Native::allocateCalls, 1U) << "all three are in one block";
+    Finish(a);
   }
 } // namespace

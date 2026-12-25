@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Esc, a phone's Back, on scfa-re's lobby screen. FAF's chat line has the keyboard there and takes the key for leaving
 // the lobby: what is open on top closes first (data/scfa/lua/ui/lobby/lobby.lua), scfa-re's own dialogs, then FAF's
 // popups (data/scfa/lua/ui/controls/popups/popup.lua).

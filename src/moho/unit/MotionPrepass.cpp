@@ -1,7 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/unit/MotionPrepass.h"
 
+#include <algorithm>
 #include <cstring>
 #include <deque>
 #include <vector>
@@ -85,16 +86,23 @@ namespace moho
       motion->mPrepassSlot = static_cast<std::uint32_t>(index);
     }
 
+    /// Field by field, floats by their bits: the padding inside a hit holds whatever the stack held.
+    [[nodiscard]] bool SameHit(
+      const CollisionResult& a,
+      const CollisionResult& b
+    ) noexcept
+    {
+      return a.sourceEntity == b.sourceEntity && a.reserved00 == b.reserved00 &&
+        std::memcmp(&a.direction, &b.direction, sizeof(a.direction)) == 0 &&
+        std::memcmp(&a.penetrationDepth, &b.penetrationDepth, sizeof(a.penetrationDepth)) == 0;
+    }
+
     [[nodiscard]] bool SameHits(
       const scfa::core::FastVectorN<CollisionResult, 10>& a,
       const scfa::core::FastVectorN<CollisionResult, 10>& b
     ) noexcept
     {
-      const std::size_t count = static_cast<std::size_t>(a.end() - a.begin());
-      if (count != static_cast<std::size_t>(b.end() - b.begin())) {
-        return false;
-      }
-      return count == 0u || std::memcmp(a.begin(), b.begin(), count * sizeof(CollisionResult)) == 0;
+      return std::equal(a.begin(), a.end(), b.begin(), b.end(), SameHit);
     }
   } // namespace
 

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The LuaPlus C++ API the engine drives Lua through (LuaObject.h, LuaObjectApi.inl,
 // LuaObjectPlusRefs.inl, LuaObjectClasses.inl): building tables, writing and reading by string,
 // number and object keys, dotted lookups, lengths, type queries and conversions, metatables,

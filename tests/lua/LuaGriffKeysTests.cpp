@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // FAF's key actions of the touch scheme Griff (data/scfa/modules/lua/ui/griff/griffkeys.lua): what a tap runs and which
 // stand in the rail. FAF's controls and layout are stand-ins that take whatever is asked of them.
 
@@ -34,7 +34,23 @@ namespace
           if broken then error('no such unit') end
         end}
         profile, saves = {}, 0
+        -- FAF's command modes, as far as an action waits in one: a click on the map ends the mode, not as a cancel.
+        modes = {ends = {}, mode = false, data = false}
+        function modes.GetCommandMode() return {modes.mode, modes.data} end
+        function modes.AddEndBehavior(behaviour) table.insert(modes.ends, behaviour) end
+        function modes.StartCommandMode(mode, data)
+          if modes.mode then modes.EndCommandMode(true) end
+          modes.mode, modes.data = mode, data
+        end
+        function modes.EndCommandMode(isCancel)
+          if modes.data then modes.data.isCancel = isCancel or false end
+          for _, behaviour in modes.ends do behaviour(modes.mode, modes.data) end
+          modes.mode, modes.data = false, false
+        end
+        hud = {Say = function(words) said = words end}
         local files = {
+          ['/lua/ui/game/commandmode.lua'] = modes,
+          ['/scfa/modules/lua/ui/griff/griffhud.lua'] = hud,
           ['/lua/keymap/keymapper.lua'] = {GetKeyActions = function() return actions end},
           ['/lua/ui/game/hotkeys/distribute-queue.lua'] = distribute,
           ['/lua/ui/controls/popups/popup.lua'] = {Popup = function() return popup end},
@@ -50,8 +66,8 @@ namespace
         function popup:Close() self:OnClosed() end
         function GetFrame() return New() end
         function SavePreferences() saves = saves + 1 end
-        function ConExecute(command) ran = command end
         function WARN(text) warned = text end
+        function ConExecute(command) ran, ranInMode = command, modes.mode end
         function GetMouseWorldPos() return 'the last finger' end
         categories = {FACTORY = 'factories'}
         function EntityCategoryFilterOut(category, units) return units end
@@ -122,6 +138,77 @@ namespace
     // An action of the profile's that this FAF or the panel doesn't have is left out.
     Run("profile.scfa_griff_keys = {'select_air', 'gone', 'select_radars'}");
     EXPECT_EQ(Str("return Names()"), "select_air");
+  }
+
+  // Griff Enhanced: an action that acts where the mouse is runs at the next tap on the map, which FAF's ping mode
+  // takes.
+  TEST_F(
+    LuaGriffKeys,
+    AnActionAtTheMouseWaitsForTheNextTap
+  )
+  {
+    Run(R"(
+      actions.copy_orders = {action = 'copy'}
+      actions.cap = {action = 'cap'}
+      Run('copy_orders'))");
+    EXPECT_TRUE(Bool("return ran == nil and Waiting() == 'copy_orders'"));
+    EXPECT_EQ(Str("return said"), "Tap the unit whose orders to copy");
+    EXPECT_TRUE(Bool("return Tapped()"));
+    EXPECT_TRUE(Bool("return ran == 'copy' and Waiting() == false"));
+    EXPECT_TRUE(Bool("return ranInMode == false")) << "FAF's splits start a mode they find anew";
+    // The next tap is FAF's again.
+    EXPECT_FALSE(Bool("ran = nil return Tapped()"));
+    // Two fingers' tap, the cross or an order armed put it away.
+    Run("ran = nil Run('copy_orders') modes.EndCommandMode(true)");
+    EXPECT_TRUE(Bool("return ran == nil and Waiting() == false"));
+    // As does the button's second tap; another action takes its place.
+    Run("Run('copy_orders') Run('copy_orders')");
+    EXPECT_TRUE(Bool("return ran == nil and Waiting() == false"));
+    Run("Run('copy_orders') Run('cap')");
+    EXPECT_TRUE(Bool("return ran == nil and Waiting() == 'cap'"));
+    Run("Tapped()");
+    EXPECT_EQ(Str("return ran"), "cap");
+    // A failure of FAF's is told in the log, and the next one works.
+    Run("runs = ConExecute ConExecute = function() error('no unit') end Run('cap') Tapped() ConExecute = runs");
+    EXPECT_TRUE(Bool("return warned ~= nil and string.find(warned, 'cap') ~= nil"));
+    Run("Run('copy_orders') Tapped()");
+    EXPECT_EQ(Str("return ran"), "copy");
+    // FAF's own pings, and orders, are none of it, and their mode stays for the click.
+    Run("ran = nil modes.StartCommandMode('ping', {pingLocation = true}) tapped = Tapped()");
+    EXPECT_TRUE(Bool("return ran == nil and not tapped and Waiting() == false and modes.mode == 'ping'"));
+    // An open draft with plans comes first (griff.lua): nothing waits, and nothing asks for a tap.
+    Run("said = nil modes.StartCommandMode = function() end Run('copy_orders')");
+    EXPECT_TRUE(Bool("return said == nil and Waiting() == false"));
+  }
+
+  // A right click, a mouse's click and a change of the selection end FAF's command mode as a click of a ping does, not
+  // as a cancel: the action is the tap's alone, so none of them runs it.
+  TEST_F(
+    LuaGriffKeys,
+    AnyOtherEndOfItsModePutsAWaitingActionAway
+  )
+  {
+    Run(R"(
+      actions.copy_orders = {action = 'copy'}
+      Run('copy_orders')
+      modes.EndCommandMode())");
+    EXPECT_TRUE(Bool("return ran == nil and Waiting() == false"));
+    EXPECT_FALSE(Bool("return Tapped()"));
+    EXPECT_TRUE(Bool("return ran == nil"));
+  }
+
+  // The column of those actions is Griff Enhanced's: plain Griff shows none of them in the rail either.
+  TEST_F(
+    LuaGriffKeys,
+    ActionsAtTheMouseAreGriffEnhancedsAlone
+  )
+  {
+    Run("actions.copy_orders = {action = 'copy'} profile.scfa_griff_keys = {'copy_orders', 'select_air'}");
+    EXPECT_EQ(Str("return Names()"), "select_air");
+    Run("profile.options = {touch_scheme = 'griff'}");
+    EXPECT_EQ(Str("return Names()"), "select_air");
+    Run("profile.options.touch_scheme = 'griff_enhanced'");
+    EXPECT_EQ(Str("return Names()"), "copy_orders select_air");
   }
 
   // FAF hides its UI while a mission's scene runs (griffhud.lua, Frame), and the panel lay over the prologue.

@@ -1,9 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-// Added in our engine implementation (issue #480): fingers in the menus (docs/TOUCH_CONTROLS.md, "Menus"), where a
-// screen is read and scrolled:
+// Added in our engine implementation (issue #480): fingers in the menus (docs/playing/TOUCH_CONTROLS.md, "Menus"),
+// where a screen is read and scrolled:
 //
 //   - a tap is a click, also after a rest, as a careful finger is slow;
 //   - a finger that rests kRightClickMilliseconds, which it feels a second time, and lifts without moving is a click of

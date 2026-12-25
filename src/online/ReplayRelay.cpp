@@ -1,11 +1,12 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (in-game launcher plan, WP4): the live replay relay
 // (src/online/ReplayRelay.h).
 
 #include "online/ReplayRelay.h"
 
 #include <algorithm>
+#include <optional>
 
 #include "online/Json.h"
 
@@ -16,6 +17,8 @@ namespace scfa::online
     constexpr std::size_t kChunk = 16384;
     /** How long the end of a game keeps trying to get its last bytes out (the Rust client's UPLOAD_FLUSH_TIMEOUT). */
     constexpr auto kFlushTime = std::chrono::seconds(60);
+    /** How long a stopped relay waits for more from a game that is still sending. */
+    constexpr auto kDrainTime = std::chrono::seconds(1);
     constexpr auto kFirstBackoff = std::chrono::seconds(2);
     constexpr auto kMaxBackoff = std::chrono::seconds(30);
 
@@ -72,6 +75,13 @@ namespace scfa::online
     mLog = std::move(log);
   }
 
+  void ReplayRelay::SetKeep(
+    KeepRecording keep
+  )
+  {
+    mKeep = std::move(keep);
+  }
+
   void ReplayRelay::Log(
     const std::string& line
   ) const
@@ -116,18 +126,22 @@ namespace scfa::online
     return mDone && mAllSent;
   }
 
+  bool ReplayRelay::Ended()
+  {
+    std::lock_guard<std::mutex> lock(mDoneLock);
+    return mDone || !mThread.joinable();
+  }
+
   void ReplayRelay::Stop()
   {
     mStop = true;
-    {
-      std::lock_guard<std::mutex> lock(mDoneLock);
-      link::CloseSocket(mListener); // ends a waiting accept
-      link::CloseSocket(mGame);     // ends a waiting recv
-    }
-    mSocket.Close();
+    mSocket.Close(); // ends a send or a goodbye under way
     if (mThread.joinable()) {
-      mThread.join();
+      mThread.join(); // Run looks at mStop every 200 ms
     }
+    // Only now: the system may give a closed socket's number to a new connection, which Run would then read from.
+    link::CloseSocket(mListener);
+    link::CloseSocket(mGame);
   }
 
   void ReplayRelay::Failed(
@@ -153,6 +167,9 @@ namespace scfa::online
         Failed(url.error());
         return false;
       }
+      if (mStop.load()) {
+        return false; // Stop came while the address was fetched; its Close can't end an Open after it
+      }
       if (!mSocket.Open(*url, {}, mSettings.userAgent)) {
         Failed("could not connect to the replay service");
         return false;
@@ -164,6 +181,9 @@ namespace scfa::online
       Log("sending the replay");
     }
     while (mSentHere < mStream.size()) {
+      if (mStop.load()) { // Stop may have closed the socket just before Open made this connection
+        return false;
+      }
       const std::size_t size = std::min(kChunk, mStream.size() - mSentHere);
       if (const auto sent = mSocket.SendBinary(std::string_view(mStream).substr(mSentHere, size)); !sent) {
         mSocket.Close();
@@ -180,11 +200,26 @@ namespace scfa::online
   void ReplayRelay::Run()
   {
     // In slices, so Stop is seen on every system (link::WaitReadable).
-    int ready = 0;
-    while (!mStop.load() && (ready = link::WaitReadable(mListener, 200)) == 0) {}
-    const link::SocketHandle game =
-      mStop.load() || ready < 0 ? link::kInvalidSocket : ::accept(mListener, nullptr, nullptr);
+    // A connection can be gone again before accept: that must not wait for the next one, as Stop waits for this thread.
+    link::SetNonBlocking(mListener);
+    link::SocketHandle game = link::kInvalidSocket;
+    while (!mStop.load() && game == link::kInvalidSocket) {
+      const bool ended = mGameEnded.load(); // before the look: a game that came until then is still seen
+      const int ready = link::WaitReadable(mListener, 200);
+      if (ready == 0 && ended) {
+        break;
+      }
+      if (ready > 0) {
+        game = ::accept(mListener, nullptr, nullptr);
+      }
+      if (ready < 0 || (ready > 0 && game == link::kInvalidSocket && !link::WouldBlock(link::LastSocketError()))) {
+        break;
+      }
+    }
     link::NoSigPipe(game);
+    if (game != link::kInvalidSocket) {
+      link::SetNonBlocking(game); // Linux doesn't take it over from the listener; a recv must never wait
+    }
     if (game == link::kInvalidSocket) {
       std::lock_guard<std::mutex> lock(mDoneLock);
       mDone = true;
@@ -196,13 +231,27 @@ namespace scfa::online
       mGame = game;
     }
     char buffer[65536];
+    bool whole = false; // every byte that the game recorded was read
+    std::optional<std::chrono::steady_clock::time_point> stopped;
     for (;;) {
-      const int waited = link::WaitReadable(game, 200);
-      if (waited == 0 && !mStop.load()) {
+      // Once stopped, only what the game has sent already is read: the upload may have kept it waiting. Its last bytes
+      // may still be on their way through the loopback, so an empty slice ends it, and not the first look; after
+      // kDrainTime one look does, for a game that goes on sending.
+      const bool stopping = mStop.load();
+      if (stopping && !stopped) {
+        stopped = std::chrono::steady_clock::now();
+      }
+      const bool late = stopped && std::chrono::steady_clock::now() - *stopped > kDrainTime;
+      const int waited = link::WaitReadable(game, late ? 0 : 200);
+      if (waited == 0 && !stopping) {
         continue;
       }
-      const int got = waited < 0 || mStop.load() ? -1 : static_cast<int>(::recv(game, buffer, sizeof(buffer), 0));
-      if (got <= 0 || mStop.load()) {
+      const int got = waited <= 0 ? -1 : static_cast<int>(::recv(game, buffer, sizeof(buffer), 0));
+      if (got < 0 && waited > 0 && link::WouldBlock(link::LastSocketError())) {
+        continue; // nothing there after all
+      }
+      if (got <= 0) {
+        whole = got == 0;
         break;
       }
       if (mStream.size() + static_cast<std::size_t>(got) > mSettings.maxBytes) {
@@ -211,7 +260,18 @@ namespace scfa::online
       }
       mStream.append(buffer, static_cast<std::size_t>(got));
       mFromGame = mStream.size();
-      (void)Forward(); // a failure is retried with the next bytes, from the start
+      if (!mStop.load()) { // asked again: it may have been stopped while this waited
+        (void)Forward();   // a failure is retried with the next bytes, from the start
+      }
+    }
+    // Nothing changes mStream from here on, so the upload below and the keeper read it side by side: neither a slow
+    // disk nor a slow connection holds the other up.
+    std::thread keeper;
+    const std::size_t opening = mStream.find('\0');
+    if (mKeep && opening != std::string::npos && opening + 1 < mStream.size()) {
+      keeper = std::thread([this, opening, whole] {
+        mKeep(std::string_view(mStream).substr(opening + 1), whole);
+      });
     }
     // The game's stream ended: the last bytes tell the service the game is over, so keep trying for a while.
     bool allSent = false;
@@ -219,6 +279,17 @@ namespace scfa::online
     while (!mStop.load() && !(allSent = Forward()) && std::chrono::steady_clock::now() < until) {
       for (int i = 0; i < 20 && !mStop.load(); ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      }
+    }
+    // Sent is not arrived: the server ends the connection once it has read everything. Stop doesn't wait for that: it
+    // sets mStop and then closes the socket, so either this look sees it or Finish finds the socket closed.
+    bool arrived = false;
+    if (allSent && !mStop.load()) {
+      const auto answered = mSocket.Finish();
+      arrived = answered && *answered;
+      if (!answered) {
+        // Not sent again: the service may have it all, and would then get the whole recording twice.
+        Log("the replay may lack its end at the replay service: " + answered.error());
       }
     }
     mSocket.Close();
@@ -230,9 +301,12 @@ namespace scfa::online
       std::string(allSent ? "sent " : "gave up after ") + std::to_string(mSent.load()) + " of " +
       std::to_string(mStream.size()) + " bytes"
     );
+    if (keeper.joinable()) {
+      keeper.join();
+    }
     std::lock_guard<std::mutex> lock(mDoneLock);
     mDone = true;
-    mAllSent = allSent;
+    mAllSent = arrived;
     mDoneSignal.notify_all();
   }
 

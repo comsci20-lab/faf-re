@@ -1,8 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Added in our engine implementation, server mode (docs/CLIENT_SERVER.md "Own units on the client"): the client's
-// walk lead moves a looping track on a pose's bones (src/remote/AnimationTracks.h `ShiftLoopingTrack`). Moving it
-// gives the bones the client's own playback gives at the new time, and it takes off only the track: whatever else
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+// Added in our engine implementation, server mode (docs/servers/CLIENT_SERVER.md "Own units on the client"): the
+// client's walk lead moves a looping track on a pose's bones (src/remote/AnimationTracks.h `ShiftLoopingTrack`). Moving
+// it gives the bones the client's own playback gives at the new time, and it takes off only the track: whatever else
 // the bone holds stays.
 
 #include <cmath>

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (issue #525): what the updater decides from a version, a download address and
 // release.json (update/UpdateRules.h). 2026.11.016 went out as "2026.11.016-51b37d2-dirty", and such a build never
 // updates itself.
@@ -256,4 +256,46 @@ TEST(
   EXPECT_FALSE(moho::StartedByFafClient(false, Args{"/replay", "x.scfareplay", "/scfa_return_init", "init.lua"}));
   EXPECT_FALSE(moho::StartedByFafClient(false, Args{"/replay", "x.scfareplay", "/FAFRE_RETURN_INIT", "init.lua"}));
   EXPECT_FALSE(moho::StartedByFafClient(false, Args{"/scfa_resume", "/replay", "x.scfareplay"}));
+}
+
+TEST(
+  UpdateRules,
+  AStartByHandWithNobugreportSignsIn
+)
+{
+  using Args = std::vector<std::string>;
+  // README's start by hand, and the same from FAF's sign-in screen (its offline game): nobody is signed in yet.
+  EXPECT_FALSE(moho::FafClientMayBeSignedIn(false, Args{"/init", "init_faf.lua", "/nobugreport", "/log", "x.log"}));
+  EXPECT_FALSE(moho::FafClientMayBeSignedIn(false, Args{"/init", "init.lua", "/nobugreport", "/log", "x.log"}));
+  EXPECT_FALSE(moho::FafClientMayBeSignedIn(false, Args{"/init", "init_faf.lua", "/map", "SCMP_009"}));
+  EXPECT_FALSE(moho::FafClientMayBeSignedIn(false, Args{}));
+  // A match, a replay and a tutorial's map start from inside of FAF's client.
+  EXPECT_TRUE(
+    moho::FafClientMayBeSignedIn(true, Args{"/init", "init.lua", "/nobugreport", "/gpgnet", "127.0.0.1:7237"})
+  );
+  EXPECT_TRUE(
+    moho::FafClientMayBeSignedIn(false, Args{"/init", "init.lua", "/nobugreport", "/Replay", "x.scfareplay"})
+  );
+  EXPECT_TRUE(moho::FafClientMayBeSignedIn(false, Args{"/init", "init.lua", "/nobugreport", "/map", "SCMP_009"}));
+  // The in-game launcher's own restart onto another game version.
+  EXPECT_FALSE(moho::FafClientMayBeSignedIn(false, Args{"/replay", "x.scfareplay", "/scfa_return_init", "init.lua"}));
+}
+
+TEST(
+  UpdateRules,
+  ARestartRemembersTheFafClientBesideIt
+)
+{
+  using Args = std::vector<std::string>;
+  // FAF's client started a replay, and the game restarted itself after an update, or onto a replay's own files.
+  EXPECT_TRUE(
+    moho::FafClientMayBeSignedIn(false, Args{"/init", "init.lua", "/nobugreport", moho::kBesideFafClientArg})
+  );
+  EXPECT_TRUE(
+    moho::FafClientMayBeSignedIn(
+      false, Args{"/nobugreport", moho::kBesideFafClientArg, "/init", "x.lua", "/scfa_resume", "/scfa_return_init", "y"}
+    )
+  );
+  // The interface's default is another question, which the restarts answer as before.
+  EXPECT_FALSE(moho::StartedByFafClient(false, Args{moho::kBesideFafClientArg, "/scfa_resume"}));
 }

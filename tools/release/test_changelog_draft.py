@@ -1,5 +1,4 @@
-"""The changelog draft for players: each commit's Player-Note under a heading by its type and scope, the next release tag,
-and the notes' fallback to the draft when a release has no changelog committed."""
+"""What the release's texts share: the heading a commit's note goes under, a note's type, and the next release tag."""
 
 import datetime
 import os
@@ -25,25 +24,17 @@ class Headings(unittest.TestCase):
         self.assertEqual(draft.heading_for("Merge pull request #1"), draft.OTHER)
 
 
-class Notes(unittest.TestCase):
-    def test_none_is_left_out_and_repeats_listed_once(self):
-        messages = [
-            "perf(sim): a\n\nbody\n\nPlayer-Note: Big games run faster.",
-            "fix(ui): b\n\nPlayer-Note: none",
-            "perf(path): c\n\nPlayer-Note: Big games run faster.",
-            "feat(launcher): d\n\nPlayer-Note: The launcher shows the servers.",
-        ]
-        grouped = draft.notes_by_heading(messages)
-        self.assertEqual(grouped, {"Speed": ["Big games run faster."], "Launcher": ["The launcher shows the servers."]})
+class NoteTypes(unittest.TestCase):
+    def test_a_leading_type_in_brackets_names_the_type(self):
+        self.assertEqual(draft.split_type("[removed] The old menu.", "new"), ("removed", "The old menu."))
+        self.assertEqual(draft.split_type("[Changed]\tIt waits.", "new"), ("changed", "It waits."))
 
-    def test_render_orders_the_headings_and_names_the_previous_release(self):
-        text = draft.render("2026.12.003", {"Launcher": ["L."], "Speed": ["S."]})
-        self.assertTrue(text.startswith("## What changed since 2026.12.003\n"))
-        self.assertLess(text.index("### Speed"), text.index("### Launcher"))
-        self.assertIn("- S.\n", text)
+    def test_without_one_the_type_is_the_commits(self):
+        self.assertEqual(draft.split_type("Shadows stay sharp.", "fixed"), ("fixed", "Shadows stay sharp."))
+        self.assertEqual(draft.split_type("[sic] is no type.", "fixed"), ("fixed", "[sic] is no type."))
 
-    def test_render_without_notes_says_so(self):
-        self.assertIn("No player-facing changes.", draft.render("2026.12.003", {}))
+    def test_lists_without_badges_drop_it(self):
+        self.assertEqual(draft.strip_type("[faster] Big games."), "Big games.")
 
 
 class NextTag(unittest.TestCase):

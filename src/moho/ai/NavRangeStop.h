@@ -1,8 +1,14 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstdint>
+
+namespace scfa
+{
+  class ReadArchive;
+  class WriteArchive;
+} // namespace scfa
 
 namespace moho
 {
@@ -36,6 +42,11 @@ namespace moho
 
   /// Drops every record (a game begins): what one game left must not reach the next.
   void NAV_ResetSession();
+
+  /// Every record, for an exact save (replay keyframes, a rejoin, multiplayer saves): a walk held by a crowd ends on
+  /// the same tick as in the game that was saved.
+  void NAV_SaveExact(scfa::WriteArchive* archive);
+  void NAV_LoadExact(scfa::ReadArchive* archive);
 
   /**
    * Formation settle. A formation move ends only when every ground unit stands within its arrival distance of its slot,

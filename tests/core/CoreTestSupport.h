@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Shared helpers for scfa_core_tests: a temporary folder each test removes, and byte patterns tests build
 // their inputs from. Nothing here reads files the test didn't write itself.
 #pragma once

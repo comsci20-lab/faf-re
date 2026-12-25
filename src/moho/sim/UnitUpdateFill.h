@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstddef>
@@ -12,6 +12,7 @@ namespace moho
   using EntId = std::int32_t;
 
   class CAniPose;
+  struct EntityAttributes;
   struct SPerArmyReconInfo;
   struct SSTIEntityVariableData;
   struct SSTIUnitVariableData;
@@ -84,7 +85,8 @@ namespace moho
   /**
    * Added in our engine implementation: what `ReconBlip::SyncInterface` writes over a unit-update
    * record after the payload copy. The two pose handles come from the focus army's recon snapshot;
-   * the stun ticks only when the blip's creator is alive.
+   * the stun ticks only when the blip's creator is alive; `mHasAllyOverrides` copies the creator's
+   * scriptbits and `toggleCapsMask` for allied blips.
    */
   struct SUnitUpdateOverrides
   {
@@ -92,6 +94,9 @@ namespace moho
     const std::shared_ptr<CAniPose>* mPose = nullptr;
     bool mHasStunTicks = false;
     std::int32_t mStunTicks = 0;
+    bool mHasAllyOverrides = false;
+    std::uint32_t mScriptbits = 0u;
+    std::uint32_t mToggleCapsMask = 0u;
   };
 
   /**
@@ -158,6 +163,11 @@ namespace moho
    * captured values across its later copy. Caller must establish current visibility before passing live creator data.
    */
   void OverrideEntityUpdateScroll(SSyncData* syncData, const SSTIEntityVariableData& source);
+
+  /**
+   * Writes `sourceIntel` into the newest queued entity-update record (or schedules it across deferred fills).
+   */
+  void OverrideEntityUpdateIntel(SSyncData* syncData, const EntityAttributes& sourceIntel);
 
   /**
    * Added in our engine implementation (`sim_ParallelEntitySync`): when the newest entity-update record of `syncData`

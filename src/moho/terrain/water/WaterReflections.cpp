@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/terrain/water/WaterReflections.h"
 
 #include <algorithm>
@@ -39,7 +39,7 @@ namespace moho::water
     "ren_WaterSSR",
     "Screen-space reflections in the water (terrain, buildings and units show in it): 0 off, 1 (the default) on, where "
     "the view is flat over the water (below 30 degrees). A fixed march of 32 steps "
-    "through a copy of the scene depth; Direct3D 11, 12 and Vulkan. Live. docs/WATER_REFLECTIONS.md.",
+    "through a copy of the scene depth; Direct3D 11, 12 and Vulkan. Live. docs/graphics/WATER_REFLECTIONS.md.",
     &ren_WaterSSR
   );
   static TConVar<int> gTConVar_ren_WaterSSRStrength(
@@ -66,7 +66,7 @@ namespace moho::water
     "default) tint and "
     "refraction follow the water the view ray really crosses, objects in front of the water are not refracted into it, "
     "2 also absorbs red "
-    "faster than green and blue. Live; Direct3D 11, 12 and Vulkan. docs/WATER_REFLECTIONS.md.",
+    "faster than green and blue. Live; Direct3D 11, 12 and Vulkan. docs/graphics/WATER_REFLECTIONS.md.",
     &ren_WaterAbsorb
   );
   static TConVar<int> gTConVar_ren_WaterAbsorbDepth(

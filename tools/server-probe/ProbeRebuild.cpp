@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "ProbeRebuild.h"
 
 #include <cstdio>
@@ -103,7 +103,16 @@ namespace scfa::probe
       at.qx = data.mCurTransform.orient_.x;
       at.qy = data.mCurTransform.orient_.y;
       at.qz = data.mCurTransform.orient_.z;
-      visit(id, at, remote::client::PredictMotionOf(found ? held.blueprint : nullptr, found && held.isUnit, data));
+      visit(
+        id,
+        at,
+        remote::client::PredictMotionOf(
+          found ? held.blueprint : nullptr,
+          found && held.isUnit,
+          data,
+          {held.speedMult, held.accelerationMult, held.turnMult}
+        )
+      );
     });
   }
 
@@ -128,7 +137,6 @@ namespace scfa::probe
     // `WinMain` / `CScApp::Init` without a window, as the server does.
     moho::APP_InitializeIdentity();
     moho::PLAT_Init();
-    (void)SetSse2Mode(0);
     platform::UseBaselineCrtMath(); // the same C runtime math results as the client and server
     mState = std::make_unique<SState>();
     if (!mState->app.Init()) {

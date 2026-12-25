@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 
 #include <cstddef>
 #include <cstdint>
@@ -45,7 +45,7 @@ void CAiAttackerImpl::DeserializePointerVectors(
   }
 
   unsigned int weaponCount = 0;
-  archive->ReadUInt(&weaponCount);
+  archive->ReadCount(&weaponCount);
   object->mWeapons.assign(static_cast<std::size_t>(weaponCount), nullptr);
 
   for (unsigned int i = 0; i < weaponCount; ++i) {
@@ -54,7 +54,7 @@ void CAiAttackerImpl::DeserializePointerVectors(
   }
 
   unsigned int taskCount = 0;
-  archive->ReadUInt(&taskCount);
+  archive->ReadCount(&taskCount);
   object->mTasks.assign(static_cast<std::size_t>(taskCount), nullptr);
 
   for (unsigned int i = 0; i < taskCount; ++i) {

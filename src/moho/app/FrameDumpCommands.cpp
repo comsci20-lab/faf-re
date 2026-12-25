@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // `DUMP_PromptFilename` asks for a folder: the system's folder picker through
 // the window system (platform::window::PickFolder, issue #411).
 #include "platform/Window.h"

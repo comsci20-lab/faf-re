@@ -1,11 +1,11 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/ai/AITarget_LuaFuncDef.h"
-#include "moho/lua/LuaVector3.h"
 
 #include "moho/ai/CAiTarget.h"
 #include "moho/lua/CScrLuaBinder.h"
 #include "moho/lua/CScrLuaInitForm.h"
+#include "moho/lua/SCR_FromLua.h"
 #include "moho/script/CScriptEvent.h"
 
 namespace
@@ -60,7 +60,7 @@ namespace moho
     } else if (lua_type(rawState, 1) == LUA_TTABLE) {
       target.targetType = EAiTargetType::AITARGET_Ground;
       target.targetEntity.ClearLinkState();
-      target.position = ReadVector3FromLuaObject(argObject);
+      target.position = SCR_FromLuaCopy<moho::math::Vector3<float>>(argObject);
       target.targetPoint = -1;
       target.targetIsMobile = false;
     } else {

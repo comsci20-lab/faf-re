@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include "scfa/core/containers/Rect2.h"
@@ -40,6 +40,7 @@ namespace moho
 {
   extern bool ui_TransportPreOrders;
   extern bool ui_QueueOverReclaim;
+  extern bool ui_QueueOverDying;
   struct SSTIEntityVariableData;
   enum class EUnitCommandType : std::int32_t;
   class UserEntity;
@@ -413,7 +414,7 @@ namespace moho
     /// remembered until it lands, dies or the switch goes off.
     static void MarkCargoPicked(std::uint32_t entityId);
     [[nodiscard]] static bool IsCargoPicked(std::uint32_t entityId);
-    /// Drops every unit's pre-orders, bracket overrides and dispatch bookkeeping (the switch went off).
+    /// Drops every unit's pre-orders, held orders, bracket overrides and dispatch bookkeeping (the session ends).
     static void ClearAllTransportPreOrderState();
     /// True when both units hold pre-orders with the same command ids in the same order; only such
     /// units are sent their orders as one group command.
@@ -422,6 +423,32 @@ namespace moho
     [[nodiscard]] static bool IsAttachmentParentRef(std::uint32_t parentRef);
     /// True when an entity update moves the attachment parent from a parent to none (the unit left it).
     [[nodiscard]] static bool IsDetachTransition(std::uint32_t oldParentRef, std::uint32_t newParentRef);
+
+    /**
+     * Added in our engine implementation (`ui_QueueOverDying`): held orders. The simulation drops a building order when
+     * the engineer finds a dying structure's body on the place, so the order waits on this client until the body is
+     * gone, and only then is it sent, as an ordinary one. Meanwhile an engineer that is too far away walks there. They
+     * are kept with the transport pre-orders, whose drawing, dragging and deleting serves both, and with
+     * `ui_TransportPreOrders` off too; a unit has the one kind or the other.
+     *
+     * `HoldOrder` is asked for each order the player gives. It takes a building over a dying structure, and every order
+     * with Shift for a unit that already holds one. An order that replaces the queue drops what the unit holds. False:
+     * nobody has to wait and the order goes out as ever; else `others` are the units that get it now.
+     */
+    [[nodiscard]] static bool HoldOrder(
+      CWldSession& session,
+      const scfa::fastvector<UserUnit*>& units,
+      const SSTICommandIssueData& order,
+      bool clearQueue,
+      scfa::fastvector<UserUnit*>& others
+    );
+    /// Once a beat: sends the held orders whose place is free or that waited too long, in the order they were given,
+    /// and drops those of units that died, were loaded or are no longer the player's. `draggedOrder` (-1: none) stays
+    /// while the player drags it.
+    static void SendHeldOrders(CWldSession& session, CmdId draggedOrder);
+    [[nodiscard]] bool HoldsOrders() const;
+    /// Takes back the order the unit was given last if it is a held one; false when the unit holds none.
+    bool DropLastHeldOrder();
 
     void SetSelectionBracketPositionOverride(const moho::math::Vector3f& pos);
     void ClearSelectionBracketPositionOverride();

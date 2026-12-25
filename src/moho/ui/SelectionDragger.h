@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include "moho/misc/WeakSet.h"
@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "scfa/core/utils/SharedPtrUtils.h"
+#include "scfa/gal/Matrix.h"
 #include "moho/math/Vector3f.h"
 #include "moho/misc/WeakPtr.h"
 #include "moho/ui/GriffLasso.h"
@@ -157,12 +158,24 @@ namespace moho
 
     [[nodiscard]] const griff::lasso::Line* Lasso() const override;
 
+  private:
+    /**
+     * Added in our engine implementation (issue #480): the drag's line and the box's first corner go with the map they
+     * were drawn on while the camera moves (Griff Enhanced's scroll at the view's edges, a pan's glide). The original's
+     * box keeps its corner on the glass, as every drag does that has no line.
+     */
+    void FollowCamera();
+
   public:
     std::uint8_t mStretch;
     float mX1;
     float mY1;
     /// Added in our engine implementation (issue #480): the way the drag went; null where every drag is a box's.
     std::unique_ptr<griff::lasso::Line> mLine;
+    /// Where on the map the line went, and the camera's view that it is on the screen by; empty where there is no line,
+    /// or where it began on no map.
+    std::vector<moho::math::Vector3f> mPlaces;
+    scfa::gal::Matrix mSeenBy;
   };
 
   /**

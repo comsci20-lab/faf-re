@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <algorithm>
@@ -9,7 +9,7 @@
 
 // What a shell, a bomb or a sinking hull does to the water: the sources of the wave simulation it is made of. Pure
 // functions on plain numbers (no engine types), so that the headless lab (tools/watersimlab) builds exactly what the
-// game builds and measures it (docs/WATER_SIMULATION.md).
+// game builds and measures it (docs/graphics/WATER_SIMULATION.md).
 //
 // Why not one lump (the first version): a lump that only pushes up has a volume, and the wave equation cannot carry a
 // volume away (the part of the water that has no wavelength stays where it was): the middle of every splash held a
@@ -56,7 +56,7 @@ namespace moho::water
   {
     const float s = std::max(size, 0.5f);
     const float radius = ImpactRadius(s);
-    // the same strength scale as before: a twentieth of the wanted height is pushed (docs/WATER_SIMULATION.md)
+    // the same strength scale as before: a twentieth of the wanted height is pushed (docs/graphics/WATER_SIMULATION.md)
     const float hump = std::min(std::max(0.03f * s, 0.03f), 0.5f) * scale * strength;
     const float push = hump * 90.0f * 0.05f *
       2.0f; // (twice the first model: its lumps had volume and the waves they left were weaker than the mound)

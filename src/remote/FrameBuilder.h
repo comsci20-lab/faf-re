@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <algorithm>
@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
 #include <span>
 #include <unordered_map>
 #include <vector>
@@ -47,6 +48,7 @@ namespace moho
   class Unit;
   template <class T>
   class Stats;
+  struct SAlliedBlipOverrides;
   struct SSyncData;
   struct SSTIEntityVariableData;
   struct SSTIUnitVariableData;
@@ -54,6 +56,12 @@ namespace moho
 
 namespace scfa::remote
 {
+  /**
+   * Added in our engine implementation (issue #721): a test switch. While set, the views this process builds carry
+   * half of each entity's health, as a host that alters its views would send them.
+   */
+  extern std::atomic<bool> gTestAlterViews;
+
   /** Flag bit of an erased entity's record while the frame keeps it (see above). */
   inline constexpr std::uint16_t kEntityFlagOrphaned = 1u << 12;
 
@@ -95,6 +103,23 @@ namespace scfa::remote
   [[nodiscard]] std::uint32_t SessionSoundId(const moho::CSndParams* params, wire::CSessionTableWriters* session);
 
   struct SChangedEntity;
+
+  /**
+   * Copies allied creator intel attributes onto an outgoing blip entity block when `allied` is populated.
+   */
+  void ApplyAlliedBlipEntityOverrides(
+    moho::SSTIEntityVariableData& block,
+    const std::optional<moho::SAlliedBlipOverrides>& allied
+  ) noexcept;
+
+  /**
+   * Copies allied creator scriptbits and `toggleCapsMask` onto an outgoing blip unit record when `allied` is populated.
+   */
+  void ApplyAlliedBlipUnitOverrides(
+    wire::SUnitFields& unit,
+    wire::SUnitDetail& detail,
+    const std::optional<moho::SAlliedBlipOverrides>& allied
+  ) noexcept;
 
   /**
    * Plan WPR.35: this beat's records of one changed plain entity or prop, one per visibility mode
@@ -195,7 +220,8 @@ namespace scfa::remote
       std::size_t army,
       moho::EUserEntityVisibilityMode mode,
       std::uint32_t vision,
-      bool hasVision
+      bool hasVision,
+      const std::optional<moho::SAlliedBlipOverrides>& allied
     ) const;
 
   private:
@@ -220,7 +246,7 @@ namespace scfa::remote
     scfa::core::ChunkedVector<wire::SEntityRecord> mRecords;
     scfa::core::ChunkedVector<SBlipRecord> mBlipRecords;
     std::vector<std::uint32_t> mFree;
-    std::vector<std::uint32_t> mReplaced;          // this beat's old records, free from the next beat on
+    std::vector<std::uint32_t> mReplaced;           // this beat's old records, free from the next beat on
     scfa::core::FlatGenerationMap<SEntry> mEntries; // by entity id
     std::unique_ptr<SSharedUpdate[]> mUpdates;
     std::size_t mUpdateCapacity = 0;
@@ -710,7 +736,7 @@ namespace scfa::remote
     scfa::core::ChunkedVector<const wire::SEntityRecord*> mWorldSlots; // a shared record or a local one
     std::vector<std::uint32_t> mFreeSlots;
     scfa::core::ChunkedVector<wire::SEntityRecord> mLocalRecords; // this view's own records
-    std::vector<std::uint32_t> mLocalSlots;                      // per slot: index into them, or `kNoLocal`
+    std::vector<std::uint32_t> mLocalSlots;                       // per slot: index into them, or `kNoLocal`
     std::vector<std::uint32_t> mFreeLocal;
     bool mTrackChanges = false;
     std::vector<std::uint32_t> mTouchedIds;

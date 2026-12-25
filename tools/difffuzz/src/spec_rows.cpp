@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The spec rows: reader and selector for tools/retail-recorder's RRS1 file
 // (spec.py), and the input generator every selected row shares. See
 // spec_rows.h and tools/retail-recorder/SPEC_FORMAT.md.

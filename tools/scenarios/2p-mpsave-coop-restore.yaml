@@ -20,7 +20,7 @@ game:
 
 players:
   - { uid: 1, name: Asker, faction: uef, args: ['/title', 'cooprestore-1', '/restoresavelobby', 'latest', '/restoresavelobbylaunch', '/con', 'net_PeerFeatures=1'] }
-  - { uid: 2, name: Agrees, faction: uef, args: ['/title', 'cooprestore-2', '/scfatestlaunch', '2', '/con', 'net_PeerFeatures=1'] }
+  - { uid: 2, name: Agrees, faction: uef, args: ['/title', 'cooprestore-2', '/scfatestlaunch', '2', '/restoresavelobbyaccept', '/con', 'net_PeerFeatures=1'] }
 
 steps:
   - start: all

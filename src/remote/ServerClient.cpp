@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "remote/ServerClient.h"
 
 #include <mutex>
@@ -187,6 +187,26 @@ namespace scfa::remote
     std::scoped_lock lock(mManager->mLock);
     moho::CMessage ready(moho::EClientMsg::CLIMSG_Ready);
     CClientBase::Process(ready);
+  }
+
+  void CServerClient::LeaveGame()
+  {
+    Eject();
+  }
+
+  std::int32_t CServerClient::SeatIndex() const
+  {
+    return mIndex;
+  }
+
+  std::vector<std::uint8_t> CServerClient::SeatSources() const
+  {
+    std::vector<std::uint8_t> out;
+    for (unsigned int value = mValidCommandSources.GetNext(~0u); value != mValidCommandSources.Max();
+         value = mValidCommandSources.GetNext(value)) {
+      out.push_back(static_cast<std::uint8_t>(value));
+    }
+    return out;
   }
 
   void CServerClient::SetBeatHook(

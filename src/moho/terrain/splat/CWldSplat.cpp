@@ -1,8 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/terrain/splat/CWldSplat.h"
 
 #include <algorithm>
+#include <bit>
 #include <cstdio>
 #include <cstring>
 #include <new>
@@ -13,6 +14,7 @@
 #include "scfa/core/containers/FastVector.h"
 #include "scfa/core/streams/BinaryReader.h"
 #include "scfa/core/streams/BinaryWriter.h"
+#include "scfa/core/utils/Logging.h"
 #include "scfa/gal/RenderProfiler.h"
 #include "legacy/algorithms/Sort.h"
 #include "moho/console/CConCommand.h"
@@ -21,6 +23,7 @@
 #include "moho/misc/StartupHelpers.h"
 #include "moho/render/CDecalGroup.h"
 #include "moho/render/CDecalTypes.h"
+#include "moho/render/HitMarks.h"
 #include "moho/render/camera/GeomCamera3.h"
 #include "moho/render/d3d/CD3DTextureBatcher.h"
 #include "moho/render/textures/CD3DBatchTexture.h"
@@ -31,9 +34,19 @@
 namespace moho
 {
   bool ren_SplatAtlasFix = true;
+  int ren_SplatCornersKept = 1;
   int ren_SplatStack = 0;
   namespace
   {
+    TConVar<int> gTConVar_ren_SplatCornersKept(
+      "ren_SplatCornersKept",
+      "A ground splat (tread or scorch mark) keeps its four corners and their heights until it or the ground under the "
+      "map changes (1, the default); 0 works them out again for every splat in view every frame, as before. Same "
+      "picture "
+      "either way. 2 is a check for developers: it keeps them, works them out as well and logs a splat whose kept "
+      "corners are not the fresh ones.",
+      &ren_SplatCornersKept
+    );
     TConVar<int> gTConVar_ren_SplatStack(
       "ren_SplatStack",
       "Most ground splats (scorch and tread marks) drawn one over another at a spot: a new one whose middle already "
@@ -461,6 +474,10 @@ namespace moho
     const scfa::gal::CpuProfileScope profile("DecalAdd"); // FAF instrumentation (scfa/gal/RenderProfiler.h)
     for (const SDecalInfo* record = decals.begin(); record != decals.end(); ++record) {
       const bool isSplat = record->mIsSplat != 0u;
+      // Added in our engine implementation (ren_HitMarks): a crater there is the scorch, drawn in place of it
+      if (HitMarks::Get().Add(*record)) {
+        continue;
+      }
 
       // Both name lanes are resolved up front, so a record dropped by the type
       // lookup below still pays for the expansion.
@@ -873,6 +890,25 @@ namespace moho
     const STIMap* const map = mTerrainRes->mMap;
     const CHeightField* const heightField = map->mHeightField.get();
 
+    // Added in our engine implementation: the terrain pass asks every frame for every splat in view, and a track mark
+    // never moves; the corners are worked out again only when the splat or the ground's heights are no longer the same.
+    const CornerSource source{
+      {std::bit_cast<std::uint32_t>(mPosition.x), std::bit_cast<std::uint32_t>(mPosition.z)},
+      {std::bit_cast<std::uint32_t>(mScale.x), std::bit_cast<std::uint32_t>(mScale.z)},
+      std::bit_cast<std::uint32_t>(mOrientation.y),
+      heightField,
+      HeightFieldRevision(heightField),
+    };
+    const bool kept = ren_SplatCornersKept != 0 && source == mCornerSource;
+    if (kept && ren_SplatCornersKept != 2) {
+      return;
+    }
+    mCornerSource = source;
+    if (static bool sSaid = false; kept && !sSaid) {
+      sSaid = true;
+      scfa::Logf("splat corners: kept corners are being compared with fresh ones (ren_SplatCornersKept 2)");
+    }
+
     const moho::math::Vector2f localCorners[4]{
       {0.0f, 0.0f},
       {1.0f, 0.0f},
@@ -883,9 +919,19 @@ namespace moho
     for (std::size_t index = 0; index < 4; ++index) {
       const moho::math::Vector2f corner = ComputeCorner(localCorners[index]);
       SplatVertex& vertex = mSplatVertices[index];
-      vertex.mPosition.x = corner.x;
-      vertex.mPosition.z = corner.y;
-      vertex.mPosition.y = heightField->GetElevation(vertex.mPosition.x, vertex.mPosition.z);
+      const moho::math::Vector3f fresh{corner.x, heightField->GetElevation(corner.x, corner.y), corner.y};
+      if (kept && std::memcmp(&vertex.mPosition, &fresh, sizeof(fresh)) != 0) {
+        scfa::Warnf(
+          "splat corners: a kept corner (%g, %g, %g) is not the fresh one (%g, %g, %g)",
+          vertex.mPosition.x,
+          vertex.mPosition.y,
+          vertex.mPosition.z,
+          fresh.x,
+          fresh.y,
+          fresh.z
+        );
+      }
+      vertex.mPosition = fresh;
     }
   }
 

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation: scfa/gal/backends/common/BlockCompression.h, BC1 to BC3 decoded on the CPU
 // for a Vulkan device without BC textures. The blocks are written here by the Direct3D 11 functional
 // specification's layout: BC1 is two RGB565 endpoints (little-endian) and 16 two-bit indices, texel 0 in the

@@ -134,7 +134,7 @@ end
 
 function Close()
     if current then
-        current.root:Destroy()
+        import('/scfa/modules/lua/ui/launcher/anim.lua').Leave(current.root)
         current = false
     end
 end
@@ -236,8 +236,11 @@ function Open(victory, scoreData, onExit, onClassic, replay)
         local ty = Y + 52
         local cw = (Wd - 420) / 6
         local count = table.getn(order)
-        canvas.Picture(list, X - 1, ty - 1, Wd + 2, 62 + count * 50, 2, 'etable', function()
-            return '<path d="' .. P.Box(X, ty, Wd, 60 + count * 50, 8) .. '" fill="#04080a" fill-opacity=".5"/>'
+        local rowsH = count * 50
+        local maxBodyH = math.max(100, (H - 88) - (ty + 60))
+        local bodyH = math.min(rowsH, maxBodyH)
+        canvas.Picture(list, X - 1, ty - 1, Wd + 2, 62 + bodyH, 2, 'etable', function()
+            return '<path d="' .. P.Box(X, ty, Wd, 60 + bodyH, 8) .. '" fill="#04080a" fill-opacity=".5"/>'
         end)
         canvas.Text(list, X + 24, ty + 37, 'Player', 15, Argb(T.soft), true)
         for c, column in set.columns do
@@ -247,7 +250,7 @@ function Open(victory, scoreData, onExit, onClassic, replay)
             local lit = canvas.Picture(list, cx - cw / 2 + 4, ty + 8, cw - 8, 44, 4, 'ehead', function()
                 return '<path d="' .. P.Box(cx - cw / 2 + 4, ty + 8, cw - 8, 44, 5) .. '" fill="#' .. T.glow .. '" opacity=".2"/>'
             end)
-            lit:Hide()
+            local Light = Glass.Lights(nil, lit)
             canvas.Text(list, cx, ty + 36, column[1], 15, on and 'ffffffff' or Argb(T.soft), true, 'middle')
             if on then
                 canvas.Picture(list, cx - 7, ty + 42, 14, 10, 6, 'esort' .. (screen.down and 'd' or 'u'), function()
@@ -258,9 +261,9 @@ function Open(victory, scoreData, onExit, onClassic, replay)
             end
             canvas.Area(list, cx - cw / 2 + 4, ty + 8, cw - 8, 44, 20, function(event)
                 if event.Type == 'MouseEnter' then
-                    lit:Show()
+                    Light(true)
                 elseif event.Type == 'MouseExit' then
-                    lit:Hide()
+                    Light(false)
                 elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
                     if screen.sort == index then
                         screen.down = not screen.down
@@ -273,23 +276,30 @@ function Open(victory, scoreData, onExit, onClassic, replay)
             end)
         end
         local me = GetFocusArmy()
+        local rowScroll = canvas.ScrollArea(list, X, ty + 60, Wd, bodyH, 4, {
+            wheelStep = 115,
+            consumeWheel = true,
+            bar = { bx = X + Wd - 10, b0 = ty + 68, bh = bodyH - 16, minThumb = 36 },
+        })
+        local rc = rowScroll.canvas
         for i, player in order do
             local y = ty + 60 + (i - 1) * 50
             if i > 1 then
-                canvas.Solid(list, X + 16, y, Wd - 32, 1, 3, Argb(T.dim, 0.3))
+                rc.Solid(list, X + 16, y, Wd - 32, 1, 3, Argb(T.dim, 0.3))
             end
-            canvas.Solid(list, X + 8, y + 6, 3, 38, 4, kTeams[player.team or 1] or kTeams[1])
-            canvas.Sign(list, player.faction, player.color, X + 24, y + 13, 24, 7)
+            rc.Solid(list, X + 8, y + 6, 3, 38, 4, kTeams[player.team or 1] or kTeams[1])
+            rc.Sign(list, player.faction, player.color, X + 24, y + 13, 24, 7)
             local mine = player.index == me
-            canvas.Text(list, X + 60, y + 31, tostring(player.name), 17, mine and 'ffff9d2e' or player.out and 'ff8d9a9d' or
+            rc.Text(list, X + 60, y + 31, tostring(player.name), 17, mine and 'ffff9d2e' or player.out and 'ff8d9a9d' or
                 'ffeef4f5', mine)
-            canvas.Text(list, X + 400, y + 31, player.out and 'Defeated' or (victory ~= nil and 'Victory' or ''), 12.5,
+            rc.Text(list, X + 400, y + 31, player.out and 'Defeated' or (victory ~= nil and 'Victory' or ''), 12.5,
                 player.out and 'ffff7a6c' or 'ff7fe08a', true, 'end')
             for c = 1, 6 do
-                canvas.Text(list, X + 420 + cw * (c - 0.5), y + 31, Short(Value(player, c)), 17,
+                rc.Text(list, X + 420 + cw * (c - 0.5), y + 31, Short(Value(player, c)), 17,
                     screen.sort == c and 'ffffffff' or Argb(T.text), true, 'middle')
             end
         end
+        rowScroll:SetContentHeight(rowsH, true)
     end
 
     -- A statistic's value for player `index` in sample `i` of the history; past its end, the final values.
@@ -595,21 +605,29 @@ function Open(victory, scoreData, onExit, onClassic, replay)
         -- The statistic's list, over everything on the page.
         if screen.dd then
             local lx, ly = ddx, Y + 40
-            local h = table.getn(kStats) * 26 + 12
-            canvas.Picture(list, lx - 1, ly - 1, 332, h + 2, 30, 'eddlist', function()
-                return '<path d="' .. P.Box(lx, ly, 330, h, 6) .. '" fill="#05090b" fill-opacity=".97" stroke="#' .. T.glow ..
+            local ddTotal = table.getn(kStats) * 26 + 4
+            local ddH = math.min(table.getn(kStats) * 26 + 12, math.max(156, (H - 88) - ly))
+            canvas.Picture(list, lx - 1, ly - 1, 332, ddH + 2, 30, 'eddlist', function()
+                return '<path d="' .. P.Box(lx, ly, 330, ddH, 6) .. '" fill="#05090b" fill-opacity=".97" stroke="#' .. T.glow ..
                     '" stroke-opacity=".7"/>'
             end)
+            local ddScroll = canvas.ScrollArea(list, lx + 2, ly + 4, 326, ddH - 8, 31, {
+                wheelStep = 64,
+                consumeWheel = true,
+                bar = { bx = lx + 320, b0 = ly + 10, bh = ddH - 20, minThumb = 32, depth = 35 },
+            })
+            local dc = ddScroll.canvas
+            local rowW = ddTotal > ddH - 8 and 310 or 322
             for i, stat in kStats do
                 local index = i
                 local ry = ly + 6 + (i - 1) * 26
-                local hov = canvas.Solid(list, lx + 4, ry, 322, 26, 31, Argb(T.glow, 0.1))
+                local hov = dc.Solid(list, lx + 4, ry, rowW, 26, 31, Argb(T.glow, 0.1))
                 hov:Hide()
                 if i == s then
-                    canvas.Solid(list, lx + 4, ry, 3, 26, 32, Argb(T.core))
+                    dc.Solid(list, lx + 4, ry, 3, 26, 32, Argb(T.core))
                 end
-                canvas.Text(list, lx + 16, ry + 18, stat[1], 14, i == s and 'ffffffff' or Argb(T.text), i == s, nil, 33)
-                canvas.Area(list, lx + 4, ry, 322, 26, 34, function(event)
+                dc.Text(list, lx + 16, ry + 18, stat[1], 14, i == s and 'ffffffff' or Argb(T.text), i == s, nil, 33)
+                dc.Area(list, lx + 4, ry, rowW, 26, 34, function(event)
                     if event.Type == 'MouseEnter' then
                         hov:Show()
                     elseif event.Type == 'MouseExit' then
@@ -621,6 +639,8 @@ function Open(victory, scoreData, onExit, onClassic, replay)
                     end
                 end)
             end
+            ddScroll:SetContentHeight(ddTotal, true)
+            ddScroll:EnsureVisible((s - 1) * 26, 26)
         end
     end
 

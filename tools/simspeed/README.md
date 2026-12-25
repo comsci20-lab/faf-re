@@ -15,7 +15,7 @@ The prediction model of [issue #779](https://github.com/Draiget/scfa-re/issues/7
 
 ## Data
 
-Headless `--load-trace <file>` (docs/SWITCHES.md) records, in the beat order of `--tick-times`, units, entities and Lua heap every 10 beats, each 70-tick Lua collection, and the driver's dispatch time per beat. With `SCFA_LUAGC_TIMING=1` the log has each collection's time.
+Headless `--load-trace <file>` (docs/reference/SWITCHES.md) records, in the beat order of `--tick-times`, units, entities and Lua heap every 10 beats, each 70-tick Lua collection, and the driver's dispatch time per beat. With `SCFA_LUAGC_TIMING=1` the log has each collection's time.
 
 The [Replay parity workflow](../../.github/workflows/replay-parity.yml) with `perf` and `load_trace` on plays each replay alone on a runner and stores one series file per passing replay in `results/series/<id>.json.gz` ([tools/parity-data/shard.py](../parity-data/shard.py), `write_series`): beat times, the load trace, the collections, the runner's CPU model and the game's lobby settings (players, map, M28AI, unit cap, map size, mass points). The report job runs `report.py` on them.
 
@@ -44,7 +44,7 @@ In the Replay parity workflow with `perf` and `load_trace`, each job plays the p
 
 ## Timing a real game
 
-The game's `/simspeedtrace <file>` (docs/SWITCHES.md) writes a game's pacing: every dispatch with the time it ended and every beat the display took with the game's rate then.
+The game's `/simspeedtrace <file>` (docs/reference/SWITCHES.md) writes a game's pacing: every dispatch with the time it ended and every beat the display took with the game's rate then.
 
 ## The lobby
 

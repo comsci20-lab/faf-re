@@ -1,14 +1,14 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation (issue #480): the touch scheme Griff's draft as the screen shows it
-// (docs/TOUCH_CONTROLS.md, "The draft"): buildings planned on the map before anything is ordered. The game holds the
-// plans at world places (src/moho/ui/GriffDraft.h) and gives each frame where they are on the picture (Griff.cpp
-// PublishDraft); here, in the picture's pixels, which are the screen's: whether the draft is open and whether its
-// building stands on a deposit, each plan's place, the box its ground takes and its flags, the line a finger would add
-// and the plan a resting finger would place. And which plan a finger is on. FAF's UI draws them (griffmap.lua), the
-// tick and the cross too (griffhud.lua).
+// (docs/playing/TOUCH_CONTROLS.md, "The draft"): buildings planned on the map before anything is ordered. The game
+// holds the plans at world places (src/moho/ui/GriffDraft.h) and gives each frame where they are on the picture
+// (Griff.cpp PublishDraft); here, in the picture's pixels, which are the screen's: whether the draft is open and
+// whether its building stands on a deposit, each plan's place, the box its ground takes and its flags, the line a
+// finger would add and the plan a resting finger would place. And which plan a finger is on. FAF's UI draws them
+// (griffmap.lua), the tick and the cross too (griffhud.lua).
 
 #include <array>
 

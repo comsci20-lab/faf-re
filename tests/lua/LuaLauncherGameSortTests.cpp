@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The custom games' sorting in data/scfa/modules/lua/ui/launcher/launcher.lua: the tiles and the list show the order
 // the list's titles and the Sort by menu pick, a pick of the same column keeps its direction, and the menu's text is in
 // the player's language. The checks are appended to the module's source so they reach its local functions.

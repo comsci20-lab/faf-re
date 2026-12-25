@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Options > Video's layout (data/scfa/lua/options/optionslogic.lua, ScfaGroupAdvanced): the Graphics preset first,
 // then the screen rows under Screen and performance, then every other row under a named group (Detail, Lighting, Glow
 // and colour, Effects, Shadows, Water, Sky/grass/weather, Edges and sharpness, More), FAF's Fidelity presets row left
@@ -72,8 +72,13 @@ namespace
             if helpBroken then error('no such module') end
             return help
           end
+          if path == '/lua/ui/help/tooltips.lua' then
+            return tooltipModule
+          end
           return {}
         end
+        -- FAF's tooltip table, with one entry FAF wrote itself.
+        tooltipModule = { Tooltips = { options_vsync = { title = 'Vsync', description = "FAF's own text" } } }
         -- What the hook takes from FAF's optionslogic.lua.
         optionItemMap = {}
         function GetOptionsData() return {} end
@@ -198,6 +203,178 @@ namespace
     );
   }
 
+  // The frame rate the render resolution holds is a screen row too, right under the render resolution, wherever the
+  // registry listed it.
+  TEST_F(
+    LuaOptionsAdvanced,
+    TheHeldFrameRateFollowsTheRenderResolution
+  )
+  {
+    Run(
+      "video = { items = {"
+      " Item('render_scale_fps', { renderFeature = true }), Item('scfa_visual_preset', { renderFeature = true }),"
+      " Item('render_scale', { renderFeature = true }), Item('vsync'), Item('taa', { renderFeature = true }),"
+      " Item('fps_limit', { renderFeature = true }) } }"
+      " ScfaGroupAdvanced(video)"
+    );
+    EXPECT_EQ(Str("return Keys(video)"), "scfa_visual_preset # vsync fps_limit render_scale render_scale_fps # taa ");
+  }
+
+  // The rows the engine adds and the group headers are named in the player's language each time the options are
+  // listed; English, a language change back, and a row the game translates itself keep the row's own title.
+  TEST_F(
+    LuaOptionsAdvanced,
+    TheRowsAndHeadersAreNamedInThePlayersLanguage
+  )
+  {
+    Run(
+      "data = { video = { items = { Item('scfa_visual_preset', { renderFeature = true }),"
+      " Item('vsync'), Item('render_scale', { renderFeature = true }), Item('hdr', { advanced = true }),"
+      " Item('graphics_api'), Item('new_effect', { renderFeature = true }) } } }"
+      " for _, item in data.video.items do item.title = 'Own ' .. item.key end"
+      " data.video.items[5].title = '<LOC OPTIONS_GRAPHICS_API_TITLE>Graphics API'"
+      " ScfaGroupAdvanced(data.video)"
+      " function TitleOf(key) for _, item in data.video.items do if item.key == key then return item.title end end end"
+      " function HeaderOf(name) for _, item in data.video.items do"
+      "   if item.scfaGroup == name then return item.title end end end"
+    );
+    Run("__language = 'us' ScfaTranslateRows(data)");
+    EXPECT_EQ(Str("return TitleOf('render_scale')"), "Own render_scale");
+    EXPECT_EQ(Str("return HeaderOf('lighting')"), "Lighting");
+
+    Run("__language = 'de' ScfaTranslateRows(data)");
+    EXPECT_EQ(Str("return TitleOf('render_scale')"), Str("return help.Title('render_scale')"));
+    EXPECT_NE(Str("return TitleOf('render_scale')"), "Own render_scale");
+    EXPECT_EQ(Str("return TitleOf('hdr')"), "HDR-Beleuchtung");
+    EXPECT_EQ(Str("return HeaderOf('lighting')"), "Beleuchtung");
+    // rows without a title here, and one the game translates by its own tag, are left as they are
+    EXPECT_EQ(Str("return TitleOf('vsync')"), "Own vsync");
+    EXPECT_EQ(Str("return TitleOf('new_effect')"), "Own new_effect");
+    EXPECT_EQ(Str("return TitleOf('graphics_api')"), "<LOC OPTIONS_GRAPHICS_API_TITLE>Graphics API");
+
+    // The game's strings decide for a row with a tag: where they have no text for it in this language (LOC gives the
+    // English after the tag), the row is named from here; where they have one, the game names it.
+    Run(
+      "fixtureLOC = LOC"
+      " function LOC(text) local close = string.find(text, '>', 1, true)"
+      "   return close and string.sub(text, close + 1) or text end"
+      " ScfaTranslateRows(data)"
+    );
+    EXPECT_EQ(Str("return TitleOf('graphics_api')"), Str("return help.Title('graphics_api')"));
+    Run("function LOC(text) return 'named by the game' end ScfaTranslateRows(data)");
+    EXPECT_EQ(Str("return TitleOf('graphics_api')"), "<LOC OPTIONS_GRAPHICS_API_TITLE>Graphics API");
+    Run("LOC = fixtureLOC");
+
+    // another language at the next listing, then English again: nothing of the language before stays
+    Run("__language = 'ru' ScfaTranslateRows(data)");
+    EXPECT_EQ(Num("return string.byte(TitleOf('render_scale'), 1)"), 208.0); // Cyrillic, UTF-8 lead byte 0xD0
+    EXPECT_EQ(Num("return string.byte(HeaderOf('lighting'), 1)"), 208.0);
+    Run("__language = 'us' ScfaTranslateRows(data)");
+    EXPECT_EQ(Str("return TitleOf('render_scale')"), "Own render_scale");
+    EXPECT_EQ(Str("return TitleOf('hdr')"), "Own hdr");
+    EXPECT_EQ(Str("return HeaderOf('lighting')"), "Lighting");
+
+    // a language the profile names but nobody translated into (a prefs file can hold anything): the own titles
+    Run("__language = 'xx' ScfaTranslateRows(data)");
+    EXPECT_EQ(Str("return TitleOf('hdr')"), "Own hdr");
+    EXPECT_EQ(Str("return HeaderOf('lighting')"), "Lighting");
+    Run("__language = 42 ScfaTranslateRows(data)");
+    EXPECT_EQ(Str("return TitleOf('hdr')"), "Own hdr");
+
+    // without the help module the rows keep their own titles and the headers are English
+    Run("__language = 'de' helpBroken = true ScfaTranslateRows(data)");
+    EXPECT_EQ(Str("return TitleOf('hdr')"), "Own hdr");
+    EXPECT_EQ(Str("return HeaderOf('lighting')"), "Lighting");
+  }
+
+  // FAF's options screen shows a row's help only from its tooltip table: a row without an entry there gets one that
+  // reads the help in the player's language when it is shown, else the row's own tip. FAF's entries stay.
+  TEST_F(
+    LuaOptionsAdvanced,
+    ARowWithoutAFafTooltipShowsItsHelp
+  )
+  {
+    Run(
+      "data = { video = { items = { Item('vsync', { tip = 'engine tip' }), Item('hdr', { tip = 'English tip' }),"
+      " Item('render_scale_fps'), Item('plain_row') } },"
+      " gameplay = { items = { Item('factory_preorders', { tip = 'Factory tip' }) } } }"
+      " __language = 'us' ScfaTranslateRows(data) tips = tooltipModule.Tooltips"
+    );
+    EXPECT_EQ(Str("return tips.options_vsync.description"), "FAF's own text");
+    EXPECT_TRUE(Bool("return tips.options_plain_row == nil")); // nothing to say: FAF's screen shows what it did
+    EXPECT_EQ(Str("return tips.options_hdr.title"), "hdr");
+    EXPECT_EQ(Str("return tips.options_hdr.description"), "English tip");
+    EXPECT_EQ(Str("return tips.options_factory_preorders.description"), "Factory tip");
+    // a row with help in the help module only
+    EXPECT_EQ(Str("return tips.options_render_scale_fps.description"), Str("return help.Help('render_scale_fps')"));
+    EXPECT_NE(Str("return tips.options_render_scale_fps.description"), "");
+
+    // the same entries after a language change: the text of the new language, and the row's translated title
+    Run("__language = 'fr' ScfaTranslateRows(data)");
+    EXPECT_EQ(Str("return tips.options_hdr.description"), Str("return help.Translated('hdr')"));
+    EXPECT_NE(Str("return tips.options_hdr.description"), "English tip");
+    EXPECT_EQ(Str("return tips.options_hdr.title"), Str("return help.Title('hdr')"));
+    EXPECT_EQ(Str("return tips.options_factory_preorders.description"), "Factory tip"); // no French text: its tip
+    EXPECT_EQ(Str("return tips.options_vsync.description"), "FAF's own text");
+  }
+
+  // The tooltip entries the hook of FAF's tooltip table adds (the display, the splat limit, the windowed menu, the
+  // replay rows) show the title and help of the player's language when the tooltip is read; an entry whose title
+  // the game translates keeps its tag, and an entry FAF wrote itself stays FAF's.
+  TEST_F(
+    LuaOptionsAdvanced,
+    TheTooltipsTheHookAddsFollowTheLanguage
+  )
+  {
+    const std::string tooltipHook = ReadFile(std::string(SCFA_HOOK_LUA_DIR) + "/ui/help/tooltips.lua");
+    Run("Tooltips = {} __language = 'us'");
+    Run(tooltipHook);
+    EXPECT_EQ(Str("return Tooltips.options_display_monitor.title"), "Display");
+    EXPECT_TRUE(
+      Bool("return string.find(Tooltips.options_display_monitor.description, 'full screen', 1, true) ~= nil")
+    );
+    EXPECT_EQ(Str("return Tooltips.options_windowed_menu.title"), "Windowed Menu & Lobby");
+    Run("english = Tooltips.options_splat_budget_tier.description __language = 'de'");
+    EXPECT_EQ(Str("return Tooltips.options_display_monitor.title"), "Bildschirm");
+    EXPECT_EQ(
+      Str("return Tooltips.options_display_monitor.description"), Str("return help.Translated('display_monitor')")
+    );
+    EXPECT_EQ(Str("return Tooltips.options_windowed_menu.title"), Str("return help.Title('windowed_menu')"));
+    EXPECT_EQ(Str("return Tooltips.options_windowed_menu.description"), Str("return help.Translated('windowed_menu')"));
+    EXPECT_TRUE(
+      Bool("local text = Tooltips.options_splat_budget_tier.description return text ~= '' and text ~= english")
+    );
+    EXPECT_EQ(
+      Str("return Tooltips.options_replay_keyframe_budget.title"),
+      "<LOC OPTIONS_REPLAY_KEYFRAME_BUDGET_TITLE>Replay keyframe cache (MB)"
+    );
+    // without the help module: the entry's own text
+    Run("helpBroken = true");
+    EXPECT_EQ(Str("return Tooltips.options_display_monitor.title"), "Display");
+    EXPECT_EQ(Str("return Tooltips.options_splat_budget_tier.description"), Str("return english"));
+    // FAF's Lua carries the entry already: left as FAF wrote it
+    Run("helpBroken = false Tooltips = { options_display_monitor = { title = 'FAF', description = 'FAF text' } }");
+    Run(tooltipHook);
+    EXPECT_EQ(Str("return Tooltips.options_display_monitor.description"), "FAF text");
+    EXPECT_EQ(Str("return Tooltips.options_display_monitor.title"), "FAF");
+  }
+
+  // Units Behind Terrain is an Effects row, after the craters, wherever the registry lists it.
+  TEST_F(
+    LuaOptionsAdvanced,
+    UnitsBehindTerrainSitsUnderEffects
+  )
+  {
+    Run(
+      "video = { items = {"
+      " Item('hidden_units', { renderFeature = true }), Item('vsync'), Item('fps_limit', { renderFeature = true }),"
+      " Item('hit_marks', { renderFeature = true }), Item('soft_particles', { renderFeature = true }) } }"
+      " ScfaGroupAdvanced(video)"
+    );
+    EXPECT_EQ(Str("return Keys(video)"), "vsync fps_limit # soft_particles hit_marks hidden_units ");
+    EXPECT_EQ(Str("return Header(video).title"), "Effects");
+  }
+
   TEST_F(
     LuaOptionsAdvanced,
     TheHeadersAreInThePlayersLanguage
@@ -232,6 +409,89 @@ namespace
         EXPECT_TRUE(Bool(std::string("return help.Header('") + group + "') ~= nil")) << language << " " << group;
       }
     }
+  }
+
+  // Every row the hook groups on the Video tab, and the screen rows the engine adds, has help in each shipped
+  // language; the engine's own rows have a title in each too. FAF's rows are named and explained by the game.
+  TEST_F(
+    LuaOptionsAdvanced,
+    TheEnginesVideoRowsHaveHelpAndATitleInEveryShippedLanguage
+  )
+  {
+    const char* const rows[] = {
+      "scfa_visual_preset",
+      "display_monitor",
+      "fps_limit",
+      "render_scale",
+      "render_scale_fps",
+      "render_scale_fast",
+      "texture_anisotropy",
+      "ground_relief",
+      "splat_budget_tier",
+      "modern_lighting",
+      "hdr",
+      "hdr_auto_exposure",
+      "hdr_exposure_level",
+      "hdr_contrast",
+      "ambient_occlusion",
+      "ray_traced_ao_optin",
+      "ray_bounce_optin",
+      "atmosphere",
+      "hdr_bloom",
+      "bloom_wide_level",
+      "grade_on",
+      "dynamic_lights_optin",
+      "dynlights_quality",
+      "particle_quality",
+      "soft_particles",
+      "splat_stack",
+      "wreck_glow",
+      "hit_marks",
+      "shield_ripples",
+      "hidden_units",
+      "shadow_filtering",
+      "shadow_cascades",
+      "cloud_shadows",
+      "water_quality",
+      "water_reflections",
+      "ray_water_optin",
+      "water_detail",
+      "water_caustics",
+      "sky_sim",
+      "grass_tufts",
+      "weather",
+      "day_night",
+      "fxaa_on",
+      "taa",
+      "sharpen_level",
+      "hill_shadows",
+      "water_sim",
+      "water_sim_foam",
+      "water_sim_wakes",
+      "windowed_menu",
+    };
+    for (const char* language : {"ru", "de", "fr", "pl", "es", "it", "cz", "cn", "tw", "ko", "kk"}) {
+      Run(std::string("__language = '") + language + "'");
+      for (const char* row : rows) {
+        EXPECT_TRUE(Bool(std::string("local text = help.Translated('") + row + "') return text ~= nil and text ~= ''"))
+          << language << " help " << row;
+        EXPECT_TRUE(Bool(std::string("local text = help.Title('") + row + "') return text ~= nil and text ~= ''"))
+          << language << " title " << row;
+      }
+    }
+    // English names a row by its own title
+    Run("__language = 'us'");
+    EXPECT_TRUE(Bool("return help.Title('hdr') == nil"));
+    // every title listed is complete: none in a few languages only
+    EXPECT_TRUE(Bool(
+      "for _, key in help.TitleKeys() do"
+      "  for _, language in { 'ru', 'de', 'fr', 'pl', 'es', 'it', 'cz', 'cn', 'tw', 'ko', 'kk' } do"
+      "    __language = language"
+      "    if not help.Title(key) then return false end"
+      "  end "
+      "end "
+      "return true"
+    ));
   }
 
   // Issue #798: the engine's tooltip replaces FAF's help of "Scale strategic icons", which FAF translates only into
@@ -285,6 +545,24 @@ namespace
       Run(std::string("__language = '") + language + "'");
       EXPECT_TRUE(Bool("local text = help.Help('queue_over_reclaim') return text ~= '' and text ~= english"))
         << language;
+    }
+  }
+
+  // Options > Gameplay > Queue Over Dying Structures: the same.
+  TEST_F(
+    LuaOptionsAdvanced,
+    TheQueueOverDyingHelpHasEveryShippedLanguage
+  )
+  {
+    Run("__language = 'us' english = help.Help('queue_over_dying')");
+    EXPECT_EQ(
+      Str("return english"),
+      "Allow placing a building over a destroyed structure while it is still collapsing. The engineer goes there and "
+      "builds as soon as the structure is gone. Only in games where every player runs this engine."
+    );
+    for (const char* language : {"ru", "de", "fr", "pl", "es", "it", "cz", "cn", "tw", "ko", "kk"}) {
+      Run(std::string("__language = '") + language + "'");
+      EXPECT_TRUE(Bool("local text = help.Help('queue_over_dying') return text ~= '' and text ~= english")) << language;
     }
   }
 

@@ -4,12 +4,13 @@
 # Julian Cooper's faf-re fork, tools/linux-build/package/faf-launch). A FAF client that starts the
 # engine itself passes its own /init and does not need this.
 #
-#   ./scfa-launch [--fa DIR] [--faf-data DIR] [--vault DIR] [--show] [--] [game switches...]
+#   ./scfa-launch [--fa DIR] [--faf-data DIR] [--vault DIR] [--show] [--program FILE] [--under CMD]
+#                 [--] [game switches...]
 #
 # What the game needs, and where this looks for it (the first that is given or found wins):
 #
 #   Forged Alliance install (Steam or GOG copy; its gamedata/, fonts/, sounds/...)
-#     --fa DIR, $SCFA_FA_PATH, fa_path in FAF's fa_path.lua, Steam's library folders
+#     --fa DIR, $SCFA_FA_PATH, fa_path in FAF's fa_path.lua, Steam's library folders (Linux and macOS)
 #   FAF's data folder (bin/init_faf.lua and gamedata/*.nx2, which FAF's client downloads)
 #     --faf-data DIR, $SCFA_DATA_DIR, the client's data folder in ~/.faforever/client.prefs,
 #     ~/.faforever (the FAF client's default on Linux)
@@ -17,15 +18,17 @@
 #     --vault DIR, $SCFA_VAULT_PATH, custom_vault_path in FAF's fa_path.lua
 #
 # It puts FAF's init files (faf's and the other featured mods') next to a fa_path.lua naming those folders, in
-# ${XDG_DATA_HOME:-~/.local/share}/scfa-re/init/ (FAF's own fa_path.lua is left alone: its client
+# ${XDG_DATA_HOME:-~/.local/share}/scfa-re/init/<number>/ (FAF's own fa_path.lua is left alone: its client
 # rewrites it for every game), and starts `ForgedAlliance /init .../bin/init_faf.lua` with the
 # remaining arguments, e.g. `./scfa-launch /windowed 1920 1080` or `./scfa-launch /replay my.scfareplay`.
 # init_faf.lua reads fa_path.lua one folder up, mounts ../gamedata/*.nx2 and the install's gamedata
 # and fonts; with /init given the engine needs no SupComDataPath.lua.
-# --show prints what it found and exits.
+# --show prints what it found and exits; it writes nothing and needs no built game.
+# --program FILE starts that build of the engine instead of the download's (scfa-re, Linux and macOS).
+# --under CMD starts the game under CMD, split at spaces: --under "lldb --", --under "gdb --args".
 set -eu
 
-self=$(readlink -f -- "$0" 2>/dev/null || printf '%s' "$0")
+self=$(readlink -f -- "$0" 2> /dev/null || printf '%s' "$0")
 here=$(CDPATH='' cd -- "$(dirname -- "$self")" && pwd -P)
 program="$here/ForgedAlliance"
 me=$(basename -- "$0")
@@ -40,38 +43,76 @@ die() {
 }
 
 usage() {
-  sed -n '2,/^set -eu/{/^set -eu/d;s/^# \{0,1\}//;p}' "$0"
+  sed -n '2,/^set -eu/{/^set -eu/d;s/^# \{0,1\}//;p;}' "$0"
 }
 
 fa="${SCFA_FA_PATH:-}"
 faf_data="${SCFA_DATA_DIR:-}"
 vault="${SCFA_VAULT_PATH:-}"
 show=0
+under=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    --fa) [ $# -ge 2 ] || die "--fa needs a folder"; fa="$2"; shift 2 ;;
-    --fa=*) fa="${1#--fa=}"; shift ;;
-    --faf-data) [ $# -ge 2 ] || die "--faf-data needs a folder"; faf_data="$2"; shift 2 ;;
-    --faf-data=*) faf_data="${1#--faf-data=}"; shift ;;
-    --vault) [ $# -ge 2 ] || die "--vault needs a folder"; vault="$2"; shift 2 ;;
-    --vault=*) vault="${1#--vault=}"; shift ;;
-    --show) show=1; shift ;;
-    -h|--help) usage; exit 0 ;;
-    --) shift; break ;;
+    --fa)
+      [ $# -ge 2 ] || die "--fa needs a folder"
+      fa="$2"; shift 2
+      ;;
+    --fa=*)
+      fa="${1#--fa=}"; shift
+      ;;
+    --faf-data)
+      [ $# -ge 2 ] || die "--faf-data needs a folder"
+      faf_data="$2"; shift 2
+      ;;
+    --faf-data=*)
+      faf_data="${1#--faf-data=}"; shift
+      ;;
+    --vault)
+      [ $# -ge 2 ] || die "--vault needs a folder"
+      vault="$2"; shift 2
+      ;;
+    --vault=*)
+      vault="${1#--vault=}"; shift
+      ;;
+    --show)
+      show=1; shift
+      ;;
+    --program)
+      [ $# -ge 2 ] || die "--program needs a file"
+      program="$2"; shift 2
+      ;;
+    --program=*)
+      program="${1#--program=}"; shift
+      ;;
+    --under)
+      [ $# -ge 2 ] || die "--under needs a command"
+      under="$2"; shift 2
+      ;;
+    --under=*)
+      under="${1#--under=}"; shift
+      ;;
+    -h | --help)
+      usage; exit 0
+      ;;
+    --)
+      shift; break
+      ;;
     *) break ;;
   esac
 done
 
-[ -x "$program" ] || die "the game is missing: $program" "Unpack the whole download and start scfa-launch from it."
+[ "$show" = 1 ] || [ -x "$program" ] || die "the game is missing: $program" "Unpack the whole download and start scfa-launch from it."
 
 # A value from a Lua `name = "value"` line (FAF's fa_path.lua).
+# shellcheck disable=SC2312 # no answer is what the callers look for
 lua_value() {
-  sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\"\\(.*\\)\"[[:space:]]*\$/\\1/p" "$2" 2>/dev/null | head -n 1
+  sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\"\\(.*\\)\"[[:space:]]*\$/\\1/p" "$2" 2> /dev/null | head -n 1
 }
 
 # A string from FAF's client.prefs (JSON), by key; good enough for the paths it holds.
+# shellcheck disable=SC2312 # no answer is what the callers look for
 json_value() {
-  sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\\([^\"]*\\)\".*/\\1/p" "$2" 2>/dev/null | head -n 1
+  sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\\([^\"]*\\)\".*/\\1/p" "$2" 2> /dev/null | head -n 1
 }
 
 # FAF's client can write paths relative to the home folder (its "relative game paths" setting,
@@ -100,10 +141,12 @@ fi
 [ -f "$faf_data/bin/init_faf.lua" ] || die "FAF's init file is missing: $faf_data/bin/init_faf.lua" \
   "FAF's client puts it there when it starts a game or replay; do that once," \
   "or name the folder that has it with --faf-data DIR."
-nx2=$(find "$faf_data/gamedata" -maxdepth 1 -name '*.nx2' 2>/dev/null | head -n 1)
+# shellcheck disable=SC2312 # the next line looks whether there is one
+nx2=$(find "$faf_data/gamedata" -maxdepth 1 -name '*.nx2' 2> /dev/null | head -n 1)
 [ -n "$nx2" ] || die "FAF's game data is missing: no *.nx2 files in $faf_data/gamedata" \
   "FAF's client downloads them when it starts a game or replay; do that once," \
   "or name the folder that has them with --faf-data DIR."
+faf_data=$(CDPATH='' cd -- "$faf_data" && pwd -P) # links to it must not depend on the folder they are in
 faf_path_lua="$faf_data/fa_path.lua"
 
 # --- The Forged Alliance install ------------------------------------------------------------
@@ -117,7 +160,8 @@ if [ -z "$fa" ] && [ -f "$prefs" ]; then
   fa_ok "$candidate" && fa="$candidate"
 fi
 if [ -z "$fa" ]; then
-  for steam in "$HOME/.steam/steam" "$HOME/.local/share/Steam" "$HOME/.var/app/com.valvesoftware.Steam/.local/share/Steam"; do
+  for steam in "$HOME/.steam/steam" "$HOME/.local/share/Steam" "$HOME/.var/app/com.valvesoftware.Steam/.local/share/Steam" \
+    "$HOME/Library/Application Support/Steam"; do
     [ -d "$steam" ] || continue
     libraries="$steam"
     if [ -f "$steam/steamapps/libraryfolders.vdf" ]; then
@@ -130,7 +174,7 @@ $(sed -n 's/^[[:space:]]*"path"[[:space:]]*"\(.*\)"[[:space:]]*$/\1/p' "$steam/s
         fa="$candidate"
         break
       fi
-    done <<EOF
+    done << EOF
 $libraries
 EOF
     [ -n "$fa" ] && break
@@ -161,12 +205,9 @@ if [ "$show" = 1 ]; then
 fi
 
 # --- The init folder: FAF's init file, our fa_path.lua, FAF's game data ----------------------
-init="${XDG_DATA_HOME:-$HOME/.local/share}/scfa-re/init"
-mkdir -p "$init/bin" || die "cannot create $init"
-# Every featured mod's (co-op, fafdevelop, ...): the launcher starts the game again on the one a game needs.
-cp -f "$faf_data"/bin/init_*.lua "$init/bin/"
+# shellcheck disable=SC2312 # neither printf nor sed has anything to fail at
 lua_string() { printf '"%s"' "$(printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g')"; }
-{
+paths=$(
   echo "-- Written by scfa-launch for each start; FAF's own is $faf_path_lua"
   echo "fa_path = $(lua_string "$fa")"
   [ -n "$vault" ] && echo "custom_vault_path = $(lua_string "$vault")"
@@ -174,17 +215,87 @@ lua_string() { printf '"%s"' "$(printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g')
   if [ -f "$faf_path_lua" ]; then
     grep -vE '^[[:space:]]*(fa_path|custom_vault_path)[[:space:]]*=' "$faf_path_lua" | tr -d '\r' || true
   fi
-} > "$init/fa_path.lua.new"
-mv -f "$init/fa_path.lua.new" "$init/fa_path.lua"
-if [ -e "$init/gamedata" ] && [ ! -L "$init/gamedata" ]; then
-  die "$init/gamedata is not the link scfa-launch makes; move it away"
-fi
-ln -sfn "$faf_data/gamedata" "$init/gamedata"
-# Co-op's movies and voices, which its init file mounts from beside the bin folder.
-if [ -d "$faf_data/movies" ] && { [ -L "$init/movies" ] || [ ! -e "$init/movies" ]; }; then
-  ln -sfn "$faf_data/movies" "$init/movies"
-elif [ -L "$init/movies" ]; then
-  rm -f "$init/movies" # of another data folder
+)
+# A game reads these files when it starts, and again when it starts itself for another mod. So a folder that is there
+# never changes: a start takes the first one that has all it needs, or makes the next one.
+case ${XDG_DATA_HOME-} in
+  /*) folder=$XDG_DATA_HOME/scfa-re/init ;;
+  *) folder=$HOME/.local/share/scfa-re/init ;; # a path from the current folder does not count, says its standard
+esac
+# shellcheck disable=SC2312 # none of the three has anything to fail at
+key=$(printf '%s\n' "$faf_data" "$paths" | cksum | tr ' ' '-')
+movies="" # co-op's movies and voices, which its init file mounts from beside the bin folder
+[ ! -d "$faf_data/movies" ] || movies="$faf_data/movies"
+names() { (CDPATH='' cd -- "$1/bin" && printf '%s\n' init_*.lua); }
+# shellcheck disable=SC2310,SC2312 # what cannot be read is not the same, and then another folder is made
+has_all() { # DIR
+  [ "$(cat "$1/fa_path.lua" 2> /dev/null)" = "$paths" ] || return 1
+  [ "$(readlink "$1/gamedata")" = "$faf_data/gamedata" ] || return 1
+  [ "$(readlink "$1/movies")" = "$movies" ] || return 1
+  [ "$(names "$1")" = "$(names "$faf_data")" ] || return 1
+  # Every featured mod's (co-op, fafdevelop, ...): the launcher starts the game again on the one a game needs.
+  for file in "$faf_data"/bin/init_*.lua; do
+    cmp -s "$file" "$1/bin/${file##*/}" || return 1
+  done
+}
+keep() { # DIR
+  command -v flock > /dev/null || return 0
+  # `command`, or a file that is gone would end this script.
+  command exec 9< "$1/fa_path.lua" 2> /dev/null && flock -s 9 || return 1
+  # shellcheck disable=SC3013 # every sh of a Linux system has -ef
+  [ "$1/fa_path.lua" -ef /proc/self/fd/9 ] # else another start has just deleted the folder
+}
+# A name proves nothing: a folder that a start did not finish may go when its mark names it, which a copy does not have.
+mark=.scfa-re-made
+make_new() { # DIR
+  printf 'Made by scfa-launch, which deletes this folder when no game uses it.\n%s\n' "$1" > "$1/$mark" &&
+    mkdir "$1/bin" && cp "$faf_data"/bin/init_*.lua "$1/bin/" && printf '%s\n' "$paths" > "$1/fa_path.lua" &&
+    ln -s "$faf_data/gamedata" "$1/gamedata" && { [ -z "$movies" ] || ln -s "$movies" "$1/movies"; }
+}
+# A start keeps a lock on a file of its folder, which the game that takes the start's place keeps too.
+number=1
+# shellcheck disable=SC2310 # these functions say with their status whether they succeeded, set -e or not
+while
+  init="$folder/$key-$number"
+  ! has_all "$init" || ! keep "$init"
+do
+  if [ ! -e "$init" ]; then
+    mkdir -p "$folder" || die "cannot write to $folder"
+    new=$(mktemp -d "$folder/new.XXXXXX") || die "cannot write to $folder"
+    if ! make_new "$new" || ! mv "$new" "$init"; then
+      rm -rf "$new"
+      die "cannot write to $folder"
+    fi
+    rm -rf "${init:?}/${new##*/}" # there only when another start made this folder first: then mv put ours into it
+  else
+    number=$((number + 1))
+  fi
+done
+
+# Each version of FAF's files leaves a folder: those that no game uses go. A game that started itself again has no lock,
+# but its command names its folder. grep reads the name from its input, or it would find its own command, and only its
+# status 1 says that it has seen all commands.
+if command -v flock > /dev/null; then
+  for old in "$folder"/*-*-*/fa_path.lua; do
+    old=${old%/fa_path.lua}
+    [ "$old" != "$init" ] || continue
+    case ${old##*/} in *[!0-9-]*) continue ;; *) ;; esac # not a name that a start gives
+    IFS= read -r line < "$old/fa_path.lua" || continue
+    case $line in '-- Written by scfa-launch for each start'*) ;; *) continue ;; esac
+    (
+      flock -n 8 || exit 0
+      used=0
+      # shellcheck disable=SC2062 # these are the files, not the pattern
+      printf '%s\n' "$old/" | grep -f - -qsF /proc/[0-9]*/cmdline || used=$?
+      [ "$used" != 1 ] || rm -rf "$old"
+    ) 8< "$old/fa_path.lua" || true
+  done 2> /dev/null
+  # A start that was killed leaves the folder that it was making, which takes a moment.
+  # shellcheck disable=SC2016 # the inner shell reads these
+  find "$folder" -maxdepth 1 -name 'new.*' -type d -mtime +1 -exec \
+    sh -c 'for old; do if grep -qxF -e "$old" "$old/$0"; then rm -rf "$old"; else rmdir "$old"; fi; done' "$mark" {} + \
+    2> /dev/null || true
 fi
 
-exec "$program" /init "$init/bin/init_faf.lua" "$@"
+# shellcheck disable=SC2086 # split on purpose: a command and its options, or nothing
+exec $under "$program" /init "$init/bin/init_faf.lua" "$@"

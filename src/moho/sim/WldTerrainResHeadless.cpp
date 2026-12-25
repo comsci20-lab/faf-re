@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (dedicated-server plan WPL.4, WPR.11): the
 // terrain resource a map loads into when there is no client (no renderer): the game
 // server, headless and the Linux build. CWldTerrainRes
@@ -21,6 +21,7 @@
 
 #include "moho/sim/CWldMap.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <new>
@@ -33,6 +34,7 @@
 #include "scfa/core/utils/Logging.h"
 #include "moho/math/Vector4f.h"
 #include "moho/sim/CBackgroundTaskControl.h"
+#include "moho/sim/MapFileLimits.h"
 #include "moho/sim/STIMap.h"
 #include "moho/sim/WldSessionInfo.h"
 
@@ -62,6 +64,7 @@ namespace
     const std::size_t byteCount
   )
   {
+    moho::MAP_RequireBytes(reader, byteCount);
     std::vector<char> scratch(byteCount);
     if (byteCount != 0u) {
       reader.Read(scratch.data(), scratch.size());
@@ -150,6 +153,8 @@ namespace
       for (std::int32_t slot = 0; slot < nameCount; ++slot) {
         std::int32_t nameLength = 0;
         reader.Read(&nameLength, sizeof(nameLength));
+        nameLength = std::max(nameLength, 0);
+        moho::MAP_RequireBytes(reader, static_cast<std::uint64_t>(nameLength));
         std::vector<char> nameBytes(static_cast<std::size_t>(nameLength));
         if (nameLength > 0) {
           reader.Read(nameBytes.data(), static_cast<std::size_t>(nameLength));
@@ -644,6 +649,7 @@ namespace
     reader.ReadExact(mapWidth);
     reader.ReadExact(mapHeight);
     reader.ReadExact(heightScale);
+    moho::MAP_RequireSize(reader, mapWidth, mapHeight);
     TickLoadingProgress(loadControl);
 
     {
@@ -738,6 +744,7 @@ namespace
       for (; skipCount > 0; --skipCount) {
         std::int32_t recordSize = 0;
         reader.ReadExact(recordSize);
+        recordSize = std::max(recordSize, 0); // never back to a record already skipped
         reader.stream()->VirtSeek(scfa::Stream::ModeReceive, scfa::Stream::OriginCurr, recordSize);
       }
     }

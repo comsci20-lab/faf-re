@@ -1,0 +1,10 @@
+# Whether the engine still builds with its settings: optimized, with equal results on every computer, strict.
+scfa_check_setup("apt-get" "toolchain.sh")
+scfa_check_needs(TOOLCHAIN)
+scfa_lock(tmp/build-settings)
+scfa_check_run(cmake "-DWORK=${SCFA_ROOT}/tmp/build-settings" -P cmake/ScfaCheckPresets.cmake)
+scfa_unlock(tmp/build-settings)
+scfa_check_needs(ANDROID)
+scfa_lock(tmp/build-settings)
+scfa_check_run(cmake "-DWORK=${SCFA_ROOT}/tmp/build-settings" -DANDROID=ON -P cmake/ScfaCheckPresets.cmake)
+scfa_unlock(tmp/build-settings)

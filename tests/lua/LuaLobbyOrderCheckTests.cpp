@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The classic lobby's order stream check box (data/scfa/lua/ui/lobby/lobby.lua): the player's choice is saved, and a
 // saved "off" sets net_CheckOrderStreams 0 when a later classic multiplayer lobby opens; a profile that never chose, or
 // chose "on", keeps the engine's startup value (2 from /con stays 2).

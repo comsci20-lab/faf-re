@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/ui/CUIManager.h"
 #include "scfa/core/profiling/Profiler.h"
 
@@ -13,9 +13,9 @@
 #include "scfa/core/utils/Global.h"
 #include "scfa/core/utils/Logging.h"
 #include "scfa/gal/RenderProfiler.h"
+#include "lua/LuaGcIncremental.h"
 #include "lua/LuaMemAccounting.h"
 #include "lua/LuaObject.h"
-#include "lua/LuaIncrementalGc.h"
 #include "moho/misc/StatItem.h"
 #include "moho/misc/Stats.h"
 #include "moho/render/d3d/CD3DPrimBatcher.h"
@@ -23,6 +23,7 @@
 #include "moho/console/TConVarbool.h"
 #include "moho/lua/CScrLuaInitForm.h"
 #include "moho/app/UserWorkerPool.h"
+#include "platform/Window.h"
 #include "moho/ui/TouchMouse.h"
 #include "moho/ui/UiBusy.h"
 #include "moho/ui/UiDisplayScale.h"
@@ -50,7 +51,7 @@ namespace moho
     gTConVar_ui_IdleGC("ui_IdleGC", "Defer periodic UI Lua GC to the post-present frame idle window.", &ui_IdleGC);
 
   static bool sPendingUiGc = false;
-  static bool sIncrementalCycleDue = false;
+  static float sPendingUiGcSeconds = 0.0f; // Added in our engine implementation: the incremental frame share's time
 
   struct UserGcDispatcherRegistrar
   {
@@ -80,59 +81,6 @@ namespace
    * dispatched. Released by `ReleaseRetiredFrames` on the next UI tick.
    */
   std::vector<std::shared_ptr<moho::CMauiFrame>> gRetiredFrames;
-
-  /**
-   * Pacing state for the incremental (5.1-style) Lua collector that the UI VM
-   * drives once per frame. `sGcWindowFrames` / `sGcWindowSeconds` measure the
-   * real frame rate over the current five-second window; `sGcSecondsPerFrame`
-   * keeps the last completed measurement (a conservative 30 FPS default until
-   * the first window closes).
-   */
-  int sGcWindowFrames = 0;
-  float sGcWindowSeconds = 0.0f;
-  float sGcSecondsPerFrame = 1.0f / 30.0f;
-
-  /** Work budget for one incremental-GC slice, in 5.1 singlestep work units. Units. */
-  int ComputeIncrementalGcWorkBudget(
-    global_State* const g
-  )
-  {
-    constexpr int kMinWork = 512;
-    constexpr int kMaxWork = 65536;
-    constexpr double kCycleSeconds = 5.0;
-    constexpr double kWorkPerHeapByte = 2.0;
-
-    if (g == nullptr) {
-      return kMinWork;
-    }
-
-    const lu_mem heapBytes = g->nblocks;
-    const lu_mem thresholdBytes = g->GCthreshold;
-    const lu_mem thresholdDebt = (heapBytes > thresholdBytes) ? (heapBytes - thresholdBytes) : static_cast<lu_mem>(0);
-
-    // The collector's own debt (bytes allocated past the pause threshold) is
-    // only maintained by the allocation-driven path; take the larger of the two
-    // so a burst of allocations is paid down faster.
-    lu_mem debtBytes = thresholdDebt;
-    if (
-      const moho::lua_incremental::SState* const incremental = moho::lua_incremental::Find(g);
-      incremental != nullptr && incremental->gcdebt > debtBytes
-    ) {
-      debtBytes = incremental->gcdebt;
-    }
-
-    const double effectiveBytes = static_cast<double>(heapBytes) + static_cast<double>(debtBytes);
-    const double cycleWork = effectiveBytes * kWorkPerHeapByte;
-    const double perFrameWork = cycleWork * (static_cast<double>(sGcSecondsPerFrame) / kCycleSeconds);
-
-    int budget = static_cast<int>(perFrameWork);
-    if (budget < kMinWork) {
-      budget = kMinWork;
-    } else if (budget > kMaxWork) {
-      budget = kMaxWork;
-    }
-    return budget;
-  }
 
   /**
    * Releases one half-open range of `boost::shared_ptr<CMauiFrame>` elements.
@@ -389,13 +337,9 @@ void moho::CUIManager::SetFrameLuaState(
   LuaPlus::LuaState* const state
 )
 {
-  if (mLuaState != state && mLuaState != nullptr && mLuaState->m_state != nullptr) {
-    // Only the displayed VM gets idle GC slices. The front end still serves option
-    // lookups during a match, so let its next allocation continue the current cycle.
-    if (auto* const collector = lua_incremental::Find(mLuaState->m_state->l_G)) {
-      collector->frameDriven = false;
-    }
-  }
+  // Added in our engine implementation (LuaGcIncremental.h): the state that stops being displayed (perhaps already
+  // gone, so never read through here) keeps collecting through its allocations; the new one gets the frame share.
+  lua::IncrementalGcSetDisplayed(state != nullptr ? state->m_state : nullptr);
   mLuaState = state;
 }
 
@@ -536,6 +480,9 @@ void moho::CUIManager::UpdateFrameRate(
   // FAF instrumentation (SCFA_GPU_PROFILE): the tick's time, and the UI Lua state's
   // allocations and size, for the whole frame and for its OnFrame callbacks apart.
   const scfa::gal::CpuProfileScope profileTick("UiTick");
+  // Added in our engine implementation (ui_KeyStateMemo): each frame looks at the keyboard anew, whoever took
+  // messages from the system since the last.
+  platform::window::NoteEventsTaken();
   ReleaseRetiredFrames();
 
   {
@@ -548,8 +495,14 @@ void moho::CUIManager::UpdateFrameRate(
       }
     }
     // Added in our engine implementation: transitions step here, once for every head (UiTransition.h).
-    UI_AdvanceTransitions(deltaSeconds);
-    UI_RunShapeFallbacks();
+    {
+      const scfa::gal::CpuProfileScope profileTransitions("UiTransitions");
+      UI_AdvanceTransitions(deltaSeconds);
+    }
+    {
+      const scfa::gal::CpuProfileScope profileFallbacks("UiShapeFallbacks");
+      UI_RunShapeFallbacks();
+    }
     SCFA_PROFILE_COUNT("ui.lua.allocs.onframe", onFrameAllocations.Blocks());
     SCFA_PROFILE_COUNT("ui.lua.allocbytes.onframe", onFrameAllocations.Bytes());
   }
@@ -567,35 +520,28 @@ void moho::CUIManager::UpdateFrameRate(
 
     mGCTime += deltaSeconds;
 
-    // Measure the real frame rate over the five-second GC window so the
-    // incremental slice budget can be spread over the frames that follow.
-    sGcWindowFrames += 1;
-    sGcWindowSeconds += deltaSeconds;
-
+    // Added in our engine implementation (lua_IncrementalGC): a state on the incremental collector is asked every
+    // 5 seconds, a cycle starts once its heap has grown a quarter or a minute has passed (never while one runs), and
+    // every frame does a bounded share of it, in the idle window too.
+    lua_State* const incremental = lua::IncrementalGcUsed(mLuaState->m_state) ? mLuaState->m_state : nullptr;
     if (mGCTime > 5.0f) {
       mGCTime -= 5.0f;
-      if (sGcWindowFrames > 0) {
-        float secondsPerFrame = sGcWindowSeconds / static_cast<float>(sGcWindowFrames);
-        // Keep the measurement sane: a hitch must not shrink the budget for
-        // the next window, and a very fast frame must not inflate it.
-        if (secondsPerFrame < 1.0f / 240.0f) {
-          secondsPerFrame = 1.0f / 240.0f;
-        } else if (secondsPerFrame > 1.0f / 10.0f) {
-          secondsPerFrame = 1.0f / 10.0f;
-        }
-        sGcSecondsPerFrame = secondsPerFrame;
-      }
-      sGcWindowFrames = 0;
-      sGcWindowSeconds = 0.0f;
-      if (moho::lua_IncrementalGC) {
-        // Keep the five-second cadence of the shipped collector, but spread the
-        // cycle over frames in UI_ProcessIdleGC instead of stopping the world.
-        sIncrementalCycleDue = true;
+      if (incremental != nullptr) {
+        const scfa::gal::CpuProfileScope profileGc("UiGc"); // FAF instrumentation
+        lua::IncrementalGcPeriodicRequest(incremental);
       } else if (ui_IdleGC) {
         sPendingUiGc = true;
       } else if (mLuaState->m_state != nullptr) {
         const scfa::gal::CpuProfileScope profileGc("UiGc"); // FAF instrumentation
         lua_setgcthreshold(mLuaState->m_state, 0);
+      }
+    }
+    if (incremental != nullptr) {
+      if (ui_IdleGC) {
+        sPendingUiGcSeconds += deltaSeconds;
+      } else {
+        const scfa::gal::CpuProfileScope profileGc("UiGc"); // FAF instrumentation
+        lua::IncrementalGcFrameStep(incremental, deltaSeconds);
       }
     }
   }
@@ -617,30 +563,17 @@ void moho::CUIManager::UpdateFrameRate(
 
 void moho::UI_ProcessIdleGC()
 {
-  if (moho::lua_IncrementalGC) {
-    if (CUIManager* const uiMgr = static_cast<CUIManager*>(UI_GetManager())) {
-      if (uiMgr->mLuaState != nullptr && uiMgr->mLuaState->m_state != nullptr) {
-        SCFA_PROFILE_ZONE_NAMED("UI::LuaGCStep");
+  // Added in our engine implementation (lua_IncrementalGC): the frame share of the displayed incremental state.
+  if (sPendingUiGcSeconds > 0.0f) {
+    const float seconds = sPendingUiGcSeconds;
+    sPendingUiGcSeconds = 0.0f;
+    if (CUIManager* const uiMgr = static_cast<CUIManager*>(UI_GetManager()); uiMgr != nullptr) {
+      if (uiMgr->mLuaState != nullptr && lua::IncrementalGcUsed(uiMgr->mLuaState->m_state)) {
         const scfa::gal::CpuProfileScope profileGc("UiGc"); // FAF instrumentation
-        // Work units are 5.1 singlestep costs (bytes of mark traversal), not
-        // milliseconds. The budget scales with the current heap size and the
-        // allocation debt so that one cycle fits into the five-second window
-        // the shipped collector used, while a single frame stays bounded.
-        const bool forceStart = sIncrementalCycleDue;
-        if (forceStart) {
-          // The due request is consumed by this call. Clear it here, when the
-          // cycle is started, instead of when it finishes: a flag that stays
-          // set for the whole cycle would restart the collector as soon as the
-          // cycle reaches Pause again.
-          sIncrementalCycleDue = false;
-        }
-        const int workBudget = ComputeIncrementalGcWorkBudget(uiMgr->mLuaState->m_state->l_G);
-        [[maybe_unused]] const bool done = scfa_lua51_gc_slice(uiMgr->mLuaState->m_state, workBudget, forceStart);
+        lua::IncrementalGcFrameStep(uiMgr->mLuaState->m_state, seconds);
       }
     }
-    return;
   }
-
   if (!sPendingUiGc) {
     return;
   }

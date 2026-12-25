@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The Visual preset against the render feature registry the engine builds (issue #553): every feature the presets'
 // table names is registered, each preset gives it a state it has, and Balanced and Original really move the costly
 // features off their Enhanced default. The same for what each class of device starts on (issue #666). Linked with the
@@ -167,6 +167,28 @@ namespace
     const auto* const occlusion = FindFeature("ambient_occlusion");
     ASSERT_NE(occlusion, nullptr);
     EXPECT_EQ(occlusion->after, hills->key);
+  }
+
+  // The exposure row is the player's own: it starts at the map's brightness, and no preset moves it.
+  TEST(
+    VisualPresetRegistry,
+    TheExposureRowStartsAtNormalAndNoPresetSetsIt
+  )
+  {
+    const moho::render::Feature* const exposure = FindFeature("hdr_exposure_level");
+    ASSERT_NE(exposure, nullptr);
+    EXPECT_EQ(exposure->console, "ren_HdrExposure");
+    ASSERT_LT(static_cast<std::size_t>(exposure->defaultLevel), exposure->states.size());
+    EXPECT_EQ(exposure->states[static_cast<std::size_t>(exposure->defaultLevel)].value, "1");
+    for (std::size_t level = 1; level < exposure->states.size(); ++level) {
+      EXPECT_LT(std::stof(exposure->states[level].value), std::stof(exposure->states[level - 1].value));
+    }
+    for (const auto preset :
+         {VisualPreset::Original, VisualPreset::Balanced, VisualPreset::Enhanced, VisualPreset::High}) {
+      EXPECT_EQ(PresetStateKey("hdr_exposure_level", preset), nullptr);
+    }
+    EXPECT_FALSE(Supported(*exposure, Api::D3D9));
+    EXPECT_TRUE(Supported(*exposure, Api::D3D12));
   }
 
   TEST(

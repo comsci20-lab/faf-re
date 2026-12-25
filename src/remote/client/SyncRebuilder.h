@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <chrono>
@@ -285,6 +285,11 @@ namespace scfa::remote::client
       std::uint32_t poseTracks = 0;
       std::uint32_t poseCoveredBones = 0;
       bool poseClockStill = false; // every track it plays steps 0 (its playback stands still)
+      // A unit's multipliers of its blueprint's speed, acceleration (and brake) and turn rate, as the sim scales its
+      // steering by them (a buff, an upgrade); 1 for anything else.
+      float speedMult = 1.0f;
+      float accelerationMult = 1.0f;
+      float turnMult = 1.0f;
     };
     /**
      * An entity live in the frame shown; with `orRemoved` also one the shown frame keeps as an orphan (a prop in its

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // An observer's "become a player" button in the classic lobby (data/scfa/lua/ui/lobby/lobby.lua) lists the open seats;
 // the pick goes out as FAF's seat request, and only while that seat is still open.
 

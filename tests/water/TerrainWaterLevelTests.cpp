@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Host test of the terrain water level map (src/moho/terrain/water/WaterLevelTexel.h, TerrainWaterLevelPatch): the
 // packing of a block's level and abyss, the depth formula the shader mirrors (zero above the water, the pixel's own
 // height), the patch refusing text it does not recognise, and, when SCFA_STOCK_FX_DIR names a folder with FAF's stock

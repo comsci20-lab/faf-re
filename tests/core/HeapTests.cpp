@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // scfa/core/utils/Global: the engine allocator's public edges. The memory hook sees every allocation and free that
 // goes through the engine's operator new / delete, GetHeapInfo reports the live heap, and Die hands its formatted
 // message to the die handler. The hook records only on the test's own thread while a test arms it, into a fixed
@@ -11,7 +11,9 @@
 
 #include <cstdarg>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
+#include <new>
 #include <stdexcept>
 #include <string>
 
@@ -79,7 +81,71 @@ namespace
   {
     throw std::runtime_error(message);
   }
+
+  /** Reads the byte at <offset>, which the optimizer cannot leave out. */
+  char ReadAt(
+    const char* const block,
+    const std::size_t offset
+  )
+  {
+    return *const_cast<const volatile char*>(block + offset);
+  }
+
+  /** Whether AddressSanitizer looks at each read and write of this program. */
+#if defined(__SANITIZE_ADDRESS__)
+  constexpr bool kWatched = true;
+#elifdef __has_feature
+#if __has_feature(address_sanitizer)
+  constexpr bool kWatched = true;
+#else
+  constexpr bool kWatched = false;
+#endif
+#else
+  constexpr bool kWatched = false;
+#endif
 } // namespace
+
+// The builds with AddressSanitizer are worth something only while they see the engine's own blocks. On Windows they do
+// so by the row engine-blocks of cmake/settings/diagnose.cmake (https://github.com/Draiget/scfa-re/issues/903).
+TEST(
+  Heap,
+  AFaultInAnEngineBlockIsSeen
+)
+{
+  if (!kWatched) {
+    GTEST_SKIP() << "only a build with AddressSanitizer looks at each read";
+  }
+  for (const std::size_t size : {std::size_t{24}, std::size_t{1} << 20}) {
+    char* block = nullptr;
+    {
+      ArmedHook hook;
+      block = static_cast<char*>(::operator new(size));
+    }
+    EXPECT_NE(FindCall(0, block), nullptr) << "the engine did not give this block";
+    EXPECT_DEATH(static_cast<void>(ReadAt(block, size)), "heap-buffer-overflow");
+    ::operator delete(block);
+    EXPECT_DEATH(static_cast<void>(ReadAt(block, 0)), "heap-use-after-free");
+  }
+}
+
+// Units take blocks that begin at a cache line (sim_UnitLineAlign, src/moho/unit/core/Unit.h). They come from C++'s
+// library and not from the engine. Bytes that only fill up to the line are no fault to AddressSanitizer everywhere, so
+// this reads after the delete.
+TEST(
+  Heap,
+  AFaultInAnAlignedBlockIsSeen
+)
+{
+  if (!kWatched) {
+    GTEST_SKIP() << "only a build with AddressSanitizer looks at each read";
+  }
+  constexpr std::align_val_t kLine{64};
+  constexpr std::size_t kSize = 1024;
+  char* const block = static_cast<char*>(::operator new(kSize, kLine));
+  EXPECT_EQ(reinterpret_cast<std::uintptr_t>(block) % 64, 0u);
+  ::operator delete(block, kSize, kLine);
+  EXPECT_DEATH(static_cast<void>(ReadAt(block, 512)), "heap-use-after-free");
+}
 
 // Allocations report (0, requested size, block); frees report (1, size, block), where the size is the block's on
 // x86 and 0 on x64 (the x64 free path has no size to hand over).
@@ -88,6 +154,9 @@ TEST(
   MemHookSeesAllocationsAndFrees
 )
 {
+#if __has_feature(thread_sanitizer)
+  GTEST_SKIP() << "cannot work here: ThreadSanitizer brings its own new and delete (src/scfa/core/utils/Global.cpp)";
+#endif
   void* small = nullptr;
   void* large = nullptr;
   {
@@ -120,6 +189,9 @@ TEST(
   HeapInfoCountsALiveMegabyte
 )
 {
+#if __has_feature(thread_sanitizer)
+  GTEST_SKIP() << "cannot work here: ThreadSanitizer brings its own new and delete (src/scfa/core/utils/Global.cpp)";
+#endif
   scfa::GetHeapInfo(nullptr); // ignored
 
   scfa::HeapStats before{};

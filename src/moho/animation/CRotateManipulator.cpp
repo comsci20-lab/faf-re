@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/animation/AniPoseBones.h"
 #include "moho/core/PartSlab.h"
 #include "moho/animation/CRotateManipulator.h"
@@ -30,6 +30,7 @@
 #include "moho/unit/core/Unit.h"
 
 #include "scfa/core/reflection/StaticInitPhase.h"
+#include "platform/NanSign.h"
 
 namespace
 {
@@ -442,14 +443,14 @@ moho::CRotateManipulator::SRotateStep moho::CRotateManipulator::NextRotateStep()
   if (mSpinDown != 0u && mAccel != 0.0f) {
     const float spinDownTargetSpeed = mTargetSpeed * kSpinDownTargetScale;
     if (speed > spinDownTargetSpeed) {
-      if (mAccel > std::fabs(speed)) {
+      if (mAccel > platform::Abs(speed)) {
         speed = spinDownTargetSpeed;
       } else {
-        speed += std::copysign(mAccel, -speed);
+        speed += platform::CopySign(mAccel, -speed);
       }
       angle = moho::NormalizeAngleSignedRadians(angle + speed);
       signal = false;
-    } else if (std::fabs(angle) <= spinDownTargetSpeed) {
+    } else if (platform::Abs(angle) <= spinDownTargetSpeed) {
       angle *= kSpinDownAngleDampen;
       speed = 0.0f;
       signal = true;
@@ -459,11 +460,11 @@ moho::CRotateManipulator::SRotateStep moho::CRotateManipulator::NextRotateStep()
     }
   } else if (mHasGoal != 0u) {
     const float goalDelta = moho::NormalizeAngleSignedRadians(mGoalAngle - angle);
-    if (speed >= std::fabs(goalDelta)) {
+    if (speed >= platform::Abs(goalDelta)) {
       angle = mGoalAngle;
       signal = true;
     } else {
-      angle += std::copysign(speed, goalDelta);
+      angle += platform::CopySign(speed, goalDelta);
       signal = false;
     }
   } else {
@@ -471,10 +472,10 @@ moho::CRotateManipulator::SRotateStep moho::CRotateManipulator::NextRotateStep()
       // Same signed-accel test as the spin-down lane; only an ordered
       // `accel > |diff|` snaps to the target speed.
       const float diff = mTargetSpeed - speed;
-      if (mAccel > std::fabs(diff)) {
+      if (mAccel > platform::Abs(diff)) {
         speed = mTargetSpeed;
       } else {
-        speed += std::copysign(mAccel, diff);
+        speed += platform::CopySign(mAccel, diff);
       }
     }
 

@@ -1,0 +1,197 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+#pragma once
+
+// Added in our engine implementation.
+//
+// The map environment (docs/modding/MAP_ENVIRONMENT.md): the hour of the day, the weather, the fog and the exposure
+// of the game being played, as its map's environment file, its scripts and the player's options give them. Drawn by the
+// client only and worked out from game time, so every player and every replay sees the same hour and weather while
+// nothing of it is in the sim. The passes read it here: the terrain's light (CWldTerrainRes), Weather, Atmosphere and
+// HdrRenderer. Everything is off by default.
+
+#include <cstdint>
+#include <string>
+
+#include "moho/render/environment/EnvironmentModel.h"
+
+namespace moho
+{
+  class IWldTerrainRes;
+  class CWldSession;
+
+  extern int ren_DayNight;
+  extern float ren_DayNightHour;
+  extern float ren_DayNightMinutes;
+  extern float ren_DayNightStep;
+  extern int ren_MapEnvironment;
+
+  /** `ren_Weather` values past the three kinds: the map's or a script's weather, and weather that changes by itself. */
+  constexpr int kWeatherFromMap = 4;
+  constexpr int kWeatherChanging = 5;
+
+  class Environment
+  {
+  public:
+    [[nodiscard]] static Environment& Get();
+
+    /** Once a frame on the main thread, before anything draws: this frame's hour, light, weather, fog and exposure. */
+    void BeginFrame();
+
+    /** The light `terrain` gives this frame in place of its map's own, or null while it gives its own. */
+    [[nodiscard]] static const environment::Sky* SkyNow(const IWldTerrainRes* terrain) noexcept;
+
+    /** While one lives on a thread, that thread reads every terrain's own light (the map editor saving a map). */
+    class OwnLightScope
+    {
+    public:
+      OwnLightScope() noexcept;
+      ~OwnLightScope();
+      OwnLightScope(const OwnLightScope&) = delete;
+      OwnLightScope& operator=(const OwnLightScope&) = delete;
+    };
+
+    /** The weather to draw for the player's `ren_Weather`: 0 none, 1 rain, 2 snow, 3 storm. */
+    [[nodiscard]] int WeatherKind(int option) const noexcept;
+    /** How much of it falls, as a factor on the player's amount. */
+    [[nodiscard]] float WeatherAmount(int option) const noexcept;
+    /** Seconds for the ground to get wet or snowed over: the map's while its weather plays, else `own`. */
+    [[nodiscard]] float WeatherRamp(int option, float own) const noexcept;
+
+    /** Factors on the fog's density and the distance haze, and its height (`own` unless the map gives one). */
+    [[nodiscard]] float FogDensity() const noexcept
+    {
+      return mFogDensity;
+    }
+    [[nodiscard]] float Haze() const noexcept
+    {
+      return mHaze;
+    }
+    [[nodiscard]] float FogHeight(
+      float own
+    ) const noexcept
+    {
+      return mFogHeight > 0.0f ? mFogHeight : own;
+    }
+    [[nodiscard]] const float* FogColour() const noexcept
+    {
+      return mFogColour;
+    }
+
+    /** Factors on the exposure and on the brightness automatic exposure aims for. */
+    [[nodiscard]] float ExposureGain() const noexcept
+    {
+      return mExposureGain;
+    }
+    /**
+     * The hour's light on open level ground against the map's own, a colour in the map's colour units: what a
+     * surface drawn as a display colour (lying snow) or lit by the map's sky texture is multiplied by to take
+     * part in the day. 1, 1, 1 while no day runs.
+     */
+    [[nodiscard]] const float* DisplayTint() const noexcept
+    {
+      return mDisplayTint;
+    }
+    /** The same in linear light, for what adds the map's sky texture's light up that way. */
+    /** Level ground's light now against the map's own, per colour, as the lighting in use adds it; 1 by day. */
+    [[nodiscard]] const float* GroundShare() const noexcept
+    {
+      return mGroundShare;
+    }
+
+    [[nodiscard]] const float* LightTint() const noexcept
+    {
+      return mLightTint;
+    }
+    /**
+     * The water's own sun at this hour: `direction` turned as the hour turned the map's sun, `colour` dimmed and
+     * tinted as it did the map's. Both stay as given while no day runs.
+     */
+    void WaterSun(float direction[3], float colour[3]) const noexcept;
+    [[nodiscard]] float ExposureKey() const noexcept
+    {
+      return mExposureKey;
+    }
+
+    /** The hour of the day, 0 to 24; 12 while the day does not run. */
+    [[nodiscard]] float Hour() const noexcept
+    {
+      return mHour;
+    }
+    [[nodiscard]] bool TimeRuns() const noexcept
+    {
+      return mTimeOn;
+    }
+    /** 1 in full day, 0 in full night. */
+    [[nodiscard]] float Daylight() const noexcept
+    {
+      return mTimeOn ? mSky[mPublished].daylight : 1.0f;
+    }
+    /** What the map's file, the sim's scripts and the interface's scripts ask for together. */
+    [[nodiscard]] const environment::Spec& Asked() const noexcept
+    {
+      return mAsked;
+    }
+    [[nodiscard]] bool HasMapFile() const noexcept
+    {
+      return mHasMap;
+    }
+
+    /** The interface's scripts lay `spec` over what they asked before (SetEnvironment in user Lua). */
+    void SetUserSpec(const environment::Spec& spec);
+    /** Forgets what the interface's scripts asked (ResetEnvironment in user Lua). */
+    void ResetUserSpec();
+    /** A beat's record of what the sim's scripts ask; `serial` changes when they asked something new. */
+    void TakeSimSpec(const environment::Spec& spec, std::uint32_t serial);
+    /** `session` is going: the next game starts afresh, also when it is built at the same address. */
+    void EndSession(const CWldSession* session) noexcept;
+    /** The game's sim was replaced (a jump on the replay's timeline): what the old one's scripts asked goes. */
+    void SimReplaced() noexcept;
+
+  private:
+    /** A new game or map: forgets the scripts' layers and reads the map's environment file. */
+    void StartSession(CWldSession& session);
+    void LoadMapFile(CWldSession& session);
+    void Publish(const IWldTerrainRes* terrain, const environment::Sky* sky) noexcept;
+
+    const CWldSession* mSession = nullptr;
+    std::string mMapName;
+    std::uint32_t mSeed = 0U;
+    bool mHasMap = false;
+    environment::Spec mMap;
+    environment::Spec mSim;
+    environment::Spec mUser;
+    const CWldSession* mUserOf = nullptr; // the game whose interface asked for mUser
+    std::uint32_t mSimSerial = 0U;
+    bool mSimSeen = false;
+    environment::Spec mAsked; // the three layers over the defaults
+
+    // This frame, for the passes.
+    double mGameSeconds = 0.0;
+    bool mTimeOn = false;
+    float mHour = 12.0f;
+    float mFogDensity = 1.0f;
+    float mFogHeight = 0.0f;
+    float mFogColour[3] = {1.0f, 1.0f, 1.0f};
+    float mHaze = 1.0f;
+    float mExposureGain = 1.0f;
+    float mExposureKey = 1.0f;
+    float mDisplayTint[3]{1.0f, 1.0f, 1.0f};
+    float mLightTint[3]{1.0f, 1.0f, 1.0f};
+    float mGroundShare[3]{1.0f, 1.0f, 1.0f};
+    // The map's own sun and the hour's, both of length 1, and the hour's colour against the map's.
+    float mMapSun[3]{0.0f, 1.0f, 0.0f};
+    float mHourSun[3]{0.0f, 1.0f, 0.0f};
+    float mSunScale[3]{1.0f, 1.0f, 1.0f};
+    environment::WeatherNow mMapWeather;      // the map's or the scripts' weather now
+    environment::WeatherNow mChangingWeather; // the weather that changes by itself, now
+    bool mWeatherAsked = false;
+    float mWeatherRamp = 60.0f;
+
+    // The light: two copies, so a thread that is still reading last frame's is not written under.
+    environment::Sky mSky[2];
+    int mPublished = 0;
+    bool mSkyValid = false;
+    int mLoggedMode = -1;
+  };
+} // namespace moho

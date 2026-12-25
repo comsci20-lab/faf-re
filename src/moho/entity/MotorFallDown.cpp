@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/entity/MotorFallDown.h"
 #include "legacy/math/X87Math.h"
 
@@ -27,6 +27,7 @@
 
 #include "scfa/core/reflection/StaticInitPhase.h"
 #include "scfa/core/containers/ArchiveSerialization.h"
+#include "platform/NanSign.h"
 
 namespace
 {
@@ -36,7 +37,7 @@ namespace
   constexpr float kFourOverPi = 1.2732395f;
   constexpr float kQuatUpdateThreshold = 0.0001f;
 
-  std::int32_t gRecoveredCScrLuaMetatableFactoryMotorFallDownIndex = 0;
+  [[maybe_unused]] std::int32_t gRecoveredCScrLuaMetatableFactoryMotorFallDownIndex = 0;
 
   /**
    * Resolves and caches RTTI for one `MotorFallDown` lane.
@@ -235,7 +236,7 @@ namespace moho
     moho::math::Quaternionf delta{};
     (void)BuildTiltShortestArcDelta(targetAxis, &delta, currentAxis);
 
-    const float quatDeltaMagnitude = std::fabs(std::fabs(delta.w) - 1.0f);
+    const float quatDeltaMagnitude = platform::Abs(platform::Abs(delta.w) - 1.0f);
     if (quatDeltaMagnitude <= kQuatUpdateThreshold) {
       return;
     }

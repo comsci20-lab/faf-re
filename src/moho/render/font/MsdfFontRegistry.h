@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstddef>
@@ -16,7 +16,7 @@ namespace moho
    */
   void MSDF_RegisterFontFile(const char* path, const void* fontBytes, std::size_t byteCount);
 
-  /** `ren_ModFonts`: whether fonts from mods load at all. See docs/SWITCHES.md. */
+  /** `ren_ModFonts`: whether fonts from mods load at all. See docs/reference/SWITCHES.md. */
   extern bool ren_ModFonts;
 
   /**

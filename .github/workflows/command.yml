@@ -1,0 +1,46 @@
+name: The command
+
+# `scfa`, the one way to build, test and start the engine, as a person types it on macOS, Linux and Windows: after
+# `path` in each shell, in the root, below it, outside and in a second checkout, and every command with --dry-run. It
+# builds nothing, so it takes minutes and starts for each pull request. A pull request's code runs here with a read-only
+# token and no secrets.
+#
+# GUARDED(behaviour): the three systems, and no list of paths.
+#   Why: with a list, a change of a file that nobody thought of breaks the command, and the pull request stays green.
+#   Guard: https://github.com/Draiget/scfa-re/blob/master/tests/launch/CommandRules.cpp and pr-guards.js beside it.
+#   To change it: a system more gets a line more; none goes.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: command-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+cache-mode: none
+jobs:
+  typed:
+    if: github.repository == 'Draiget/scfa-re'
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [ubuntu-24.04, macos-26, windows-2022]
+    runs-on: ${{ matrix.system }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # `check` asks what changed since master
+      - uses: $/.github/actions/python
+        with:
+          packages: ninja
+      - if: runner.os == 'macOS'
+        run: brew install fish
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y fish zsh
+      - run: cmake -P tests/launch/on-each-system.cmake
+      # `scfa ... with <pull requests>` moves and deletes folders with the system's own git: on small repositories, about 2 MB.
+      - run: cmake -DWORK=build/with-test -P tests/launch/with.cmake

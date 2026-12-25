@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Figures of lab runs (tools/netcompare/lab.py), the same for both designs (docs/NETWORK_COMPARISON.md, "Method").
+"""Figures of lab runs (tools/netcompare/lab.py), the same for both designs (docs/measurements/NETWORK_COMPARISON.md, "Method").
 
     report.py summarize <run folder>...   one summary.json per run, from its logs
     report.py table <run folder>...       the summaries as a Markdown table

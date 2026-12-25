@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // scfa::core::TssPtr (a value per thread, deleted when the thread ends; the log context's per-thread state) and
 // moho::THREAD_InvokeAsync (a callback queued to another thread, run in its next alertable wait).
 

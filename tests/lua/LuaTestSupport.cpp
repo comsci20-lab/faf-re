@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "LuaTestSupport.h"
 
 #include <fstream>
@@ -109,16 +109,23 @@ namespace scfa_lua_tests
     return message;
   }
 
+  void LuaFixture::LoadModule(
+    const std::string& module,
+    const std::string& path
+  )
+  {
+    std::ifstream in(path, std::ios::binary);
+    ASSERT_TRUE(in.good()) << path;
+    const std::string source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    state.GetGlobals().SetString("moduleSource", source.c_str());
+    Run(
+      module + " = setmetatable({}, { __index = _G }) local chunk = assert(loadstring(moduleSource, '" + module +
+      "')) moduleSource = nil setfenv(chunk, " + module + ") chunk()"
+    );
+  }
+
   void LuaFixture::LoadLauncherLang()
   {
-    std::ifstream in(std::string(SCFA_LAUNCHER_LUA_DIR) + "/lang.lua", std::ios::binary);
-    ASSERT_TRUE(in.good()) << SCFA_LAUNCHER_LUA_DIR << "/lang.lua";
-    const std::string source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-    state.GetGlobals().SetString("launcherLangSource", source.c_str());
-    Run(
-      "launcherLang = setmetatable({}, { __index = _G }) "
-      "local chunk = assert(loadstring(launcherLangSource, 'lang.lua')) "
-      "setfenv(chunk, launcherLang) chunk()"
-    );
+    LoadModule("launcherLang", std::string(SCFA_LAUNCHER_LUA_DIR) + "/lang.lua");
   }
 } // namespace scfa_lua_tests

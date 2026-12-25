@@ -1,6 +1,6 @@
 name: 1p-waterrivers-main
 description: >
-  Rivers (docs/projects/RIVERS.md), recovered x64 engine with sim_FixWaterBodies and sim_FixRivers on. The map
+  Rivers (docs/modding/RIVERS.md), recovered x64 engine with sim_FixWaterBodies and sim_FixRivers on. The map
   (tools/scenarios/water-rivers/make_map.py) has three rivers cut into a plateau: A, a deep river with a 7.5 unit
   waterfall; B, a shallow one with a 0.75 step as its fall; B2, the same shallows without a fall. The map's script
   checks the surface along river A against the profile, the fall cells' blocking terrain type, a sonar on and off

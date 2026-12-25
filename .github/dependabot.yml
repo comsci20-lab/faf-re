@@ -1,0 +1,44 @@
+# The actions and the packages that have a lock file, one pull request a week for each kind. The other tools stand in
+# cmake/settings/tools.cmake, and tool-updates.yml says when a newer one is out. docs/development/TOOLCHAINS.md
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories: ["/", "/.github/actions/*"]
+    schedule: &weekly
+      interval: weekly
+    commit-message: &title
+      prefix: "build(deps)"
+    groups: &together
+      all:
+        patterns: ["*"]
+  - package-ecosystem: pip # the linters
+    directory: /cmake/launch/linters
+    schedule: *weekly
+    commit-message: *title
+    groups: *together
+  - package-ecosystem: gomod
+    directory: /tools
+    schedule: *weekly
+    commit-message: *title
+    groups: *together
+  - package-ecosystem: npm
+    directory: /tools/dashboard
+    schedule: *weekly
+    commit-message: *title
+    groups: *together
+  - package-ecosystem: cargo
+    directory: /tools/netmodel
+    schedule: *weekly
+    commit-message: *title
+    groups: *together
+  - package-ecosystem: gradle
+    directory: /android
+    schedule: *weekly
+    commit-message: *title
+    groups: *together
+  # tools/linux/Dockerfile is not among them: its image is the row LINUX image.
+  - package-ecosystem: docker
+    directories: [/tools/deploy, /tools/netcompare, /tools/server-image]
+    schedule: *weekly
+    commit-message: *title
+    groups: *together

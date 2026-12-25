@@ -10,4 +10,14 @@ do
             return GUI:GetParent()
         end)
     end
+
+    -- The lobby saves the "last game" preset right before it launches: a preset that can't be saved must not keep the
+    -- player in the room while the others play.
+    local fafSaveLastGamePreset = SaveLastGamePreset
+    function SaveLastGamePreset()
+        local ok, problem = pcall(fafSaveLastGamePreset)
+        if not ok then
+            WARN("the last game's preset wasn't saved: " .. tostring(problem))
+        end
+    end
 end

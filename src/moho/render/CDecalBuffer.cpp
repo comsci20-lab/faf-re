@@ -1,5 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+#include "legacy/math/X87Math.h"
 #include "moho/render/CDecalBuffer.h"
 #include "moho/core/WalkMemo.h"
 #include "moho/sim/SimBlockLane.h"
@@ -23,6 +24,7 @@
 #include "moho/sim/CArmyImpl.h"
 #include "moho/sim/Sim.h"
 #include "moho/console/CConCommand.h"
+#include "platform/NanSign.h"
 
 using namespace moho;
 
@@ -309,12 +311,13 @@ void CDecalBuffer::ProjectDecalToBoundsXZ(
   moho::math::Vector2f& outMin
 )
 {
-  const float c = std::cos(info.mRot.y);
-  const float s = std::sin(info.mRot.y);
+  // The engine's own: the bounds decide which armies see the decal, the same on every system.
+  const float c = fa::cosf(info.mRot.y);
+  const float s = fa::sinf(info.mRot.y);
 
   const float xAxisX = info.mSize.x * c;
   const float xAxisZ = info.mSize.x * s;
-  const float zAxisX = -(info.mSize.z * s);
+  const float zAxisX = platform::Minus(info.mSize.z * s);
   const float zAxisZ = info.mSize.z * c;
 
   const float minXOffset = std::min({0.0f, xAxisX, zAxisX, xAxisX + zAxisX});

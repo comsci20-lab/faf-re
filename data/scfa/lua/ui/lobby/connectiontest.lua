@@ -1,5 +1,5 @@
 -- Connection-probe test over the lobby's actual peer links. Every peer's engine announces it can answer
--- (EPeerFeature::LobbyConnectionTest, docs/PEER_FEATURES.md): CLobby.GetPeers gives `features.LobbyConnectionTest`.
+-- (EPeerFeature::LobbyConnectionTest, docs/modding/PEER_FEATURES.md): CLobby.GetPeers gives `features.LobbyConnectionTest`.
 local Score = import('/scfa/lua/ui/lobby/connectionscore.lua')
 local UIUtil = import('/lua/ui/uiutil.lua')
 local Layout = import('/lua/maui/layouthelpers.lua')

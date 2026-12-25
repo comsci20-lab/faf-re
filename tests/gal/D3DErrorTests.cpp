@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // scfa::D3DErrorToString / D3DErrorToWideString: the HRESULT text table (D3DErrorTable.inc). Codes come from the
 // SDK headers' macros, so a wrong code value in the table shows as "n/a" here. Unknown codes give "n/a"; the narrow
 // and the wide table must agree on every code.

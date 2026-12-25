@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Part of Unit.cpp, included there: collision and bomb drops.
 
 /**
@@ -17,8 +17,8 @@ void Unit::UpdateCollision()
     moho::math::Box3f expandedBox(*CollisionExtents->GetBox());
     const RUnitBlueprint* const blueprint = GetBlueprint();
     if (blueprint != nullptr) {
-      const float skirtExtentX = std::fabs(blueprint->Physics.SkirtOffsetX) + blueprint->Physics.SkirtSizeX;
-      const float skirtExtentZ = std::fabs(blueprint->Physics.SkirtOffsetZ) + blueprint->Physics.SkirtSizeZ;
+      const float skirtExtentX = platform::Abs(blueprint->Physics.SkirtOffsetX) + blueprint->Physics.SkirtSizeX;
+      const float skirtExtentZ = platform::Abs(blueprint->Physics.SkirtOffsetZ) + blueprint->Physics.SkirtSizeZ;
       expandedBox.Extent[0] = 0.5f * std::max(blueprint->mSizeX, skirtExtentX);
       expandedBox.Extent[2] = 0.5f * std::max(blueprint->mSizeZ, skirtExtentZ);
       UpdateRect(moho::AxisAlignedBoundsFromBox(expandedBox));
@@ -183,7 +183,7 @@ void Unit::InitializeArmor()
       continue;
     }
 
-    const float armorMultiplier = static_cast<float>(std::atof(definitionCursor));
+    const float armorMultiplier = platform::NanFromPc(static_cast<float>(std::atof(definitionCursor)));
     ArmorMultipliers[damageTypeName] = armorMultiplier;
   }
 }

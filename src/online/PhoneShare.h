@@ -1,10 +1,11 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-// Added in our engine implementation: Share to phone, the computer's side (docs/PHONE_SHARE.md). While the launcher's
-// Options > Share to phone is on, the computer gives Forged Alliance's files and FAF's game files to the Android app on
-// the same network, so the phone needs neither a cable nor a download of FAF's files:
+// Added in our engine implementation: Share to phone, the computer's side (docs/playing/PHONE_SHARE.md). While the
+// launcher's Options > Share to phone is on, the computer gives Forged Alliance's files, FAF's game files and the UI
+// mods that are on to the Android app on the same network, so the phone needs neither a cable nor a download of FAF's
+// files:
 //
 // - an HTTP server with LocalSend's download API (protocol v2): POST /api/localsend/v2/prepare-download?pin= answers
 //   the files and a session once the PIN is right, GET /api/localsend/v2/download?sessionId=&fileId= sends one, from a
@@ -14,7 +15,9 @@
 // - a page at / for a phone whose camera read the launcher's QR code (http://<address>:<port>/?pin=): a link into the
 //   app with the address and the PIN.
 //
-// Five wrong PINs stop it, and so do 15 minutes in which no phone asks for anything or downloads a file.
+// Five wrong PINs from one address shut that address out, fifty from all of them stop it, and so do 15 minutes in which
+// no phone asks for anything or downloads a file. A connection counts for that, and is safe from having to make room
+// for another one, only once it has shown the PIN or a session: anybody on the network can open one.
 
 #include <chrono>
 #include <cstdint>
@@ -33,16 +36,23 @@ namespace scfa::online
   inline constexpr std::uint16_t kPhoneSharePort = 53318;
   /** LocalSend's group: some Android phones take multicast only in 224.0.0.0/24. */
   inline constexpr const char* kPhoneShareGroup = "224.0.0.167";
-  /** Wrong PINs that stop the share. */
+  /** Wrong PINs from one address after which it is refused, also with the right one. */
   inline constexpr int kPhoneShareWrongPins = 5;
+  /** Wrong PINs from everywhere that stop the share: far too few to find one of a million by trying. */
+  inline constexpr int kPhoneShareWrongPinsInAll = 50;
 
   /** A file the computer gives: its name for the app and where it is. */
   struct PhoneShareFile
   {
-    /** "fa/<game folder>/..." or "faf/bin/init_faf.lua", "faf/gamedata/<package>.nx2", with forward slashes. */
+    /**
+     * "fa/<game folder>/...", "faf/bin/init_faf.lua", "faf/gamedata/<package>.nx2", "mods/<mod's folder>/..." or
+     * "mods/list.json", with forward slashes.
+     */
     std::string name;
     std::filesystem::path path;
     std::uint64_t size = 0;
+    /** What it holds, for one that is no file on this computer. */
+    std::optional<std::string> text{};
   };
 
   /**
@@ -54,12 +64,28 @@ namespace scfa::online
   [[nodiscard]] std::expected<std::vector<PhoneShareFile>, std::string>
   PhoneShareFiles(const std::filesystem::path& game, const std::filesystem::path& faf);
 
+  /** The mods' files, and the mods that are left out: "<folder's name>: <why>". */
+  struct PhoneShareModFiles
+  {
+    std::vector<PhoneShareFile> files;
+    std::vector<std::string> leftOut;
+  };
+
+  /**
+   * The mods in `folders`, each as "mods/<its folder's name>/...", and "mods/list.json", which holds `list`. What
+   * starts with a dot is no part of a mod (.git). A mod goes whole or not at all: one that can't be read is left out,
+   * and one whose path is no folder, as it is in an archive.
+   */
+  [[nodiscard]] PhoneShareModFiles PhoneShareMods(const std::vector<std::filesystem::path>& folders, std::string list);
+
   /** This computer's IPv4 addresses on a network, the one of its default route first; no loopback or link-local one. */
   [[nodiscard]] std::vector<std::string> PhoneShareAddresses();
 
   struct PhoneShareSettings
   {
     std::vector<PhoneShareFile> files;
+    /** Optional Android APK served at GET /apk?pin=<PIN> and linked from the fallback page. */
+    std::filesystem::path apkPath;
     /** The computer's name in the app's list and on the page. */
     std::string alias;
     /** Six digits; empty draws one. */
@@ -71,6 +97,8 @@ namespace scfa::online
     std::string address = "0.0.0.0";
     bool announce = true;
     std::chrono::seconds idle{15 * 60};
+    /** How long a connection may take to send a request's whole head. */
+    std::chrono::milliseconds requestTime{10000};
   };
 
   struct PhoneShareState
@@ -89,6 +117,11 @@ namespace scfa::online
     /** All files' bytes. */
     std::uint64_t total = 0;
     int files = 0;
+    /** Optional APK served at /apk?pin=<PIN>: bytes sent so far and whether a full copy finished. */
+    bool hasApk = false;
+    std::uint64_t apkSize = 0;
+    std::uint64_t apkSent = 0;
+    bool apkDownloaded = false;
     /** Whether the last announcement went out on some network: without one the app lists no computer. */
     bool announcing = false;
   };

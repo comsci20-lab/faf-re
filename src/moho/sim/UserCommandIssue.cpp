@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (dedicated-server plan WPL.4, WPR.11): the
 // user world's command issuing (ISSUE_Command, ISSUE_SetCommandTarget,
 // ISSUE_DecreaseCommandCount, the session's CommandManager and its
@@ -610,7 +610,7 @@ namespace moho
    * Client/UI-side command-issue keystone. Allocates a packed command id from the active session command manager,
    * early-outs when the id's source byte is the 0xFF overflow marker.
    */
-  void ISSUE_Command(
+  UserCommandIssueHelper* ISSUE_Command(
     const scfa::fastvector<UserUnit*>& units,
     SSTICommandIssueData data,
     const bool clearQueue,
@@ -619,7 +619,7 @@ namespace moho
   {
     CWldSession* const session = WLD_GetActiveSession();
     if (session == nullptr) {
-      return;
+      return nullptr;
     }
 
     // Added in our engine implementation (`ui_FactoryPreOrders`): a planned factory is a client-only
@@ -633,12 +633,11 @@ namespace moho
       }
       (void)PlannedFactoryManager::Get().OnProxyCommand(*session, proxyUnits, data, clearQueue);
       if (!realUnits.empty()) {
-        ISSUE_Command(realUnits, data, clearQueue);
-      } else {
-        UI_OnCommandIssued(units, data, clearQueue);
-        session->DirtyCommandGraph();
+        return ISSUE_Command(realUnits, data, clearQueue);
       }
-      return;
+      UI_OnCommandIssued(units, data, clearQueue);
+      session->DirtyCommandGraph();
+      return nullptr;
     }
 
     // Added in our engine implementation (`ui_FactoryPreOrders`): an order aimed at a planned factory.
@@ -649,7 +648,7 @@ namespace moho
       IsClientOnlyUnitId(static_cast<std::uint32_t>(data.mTarget.mEnt)) &&
       !PlannedFactoryManager::Get().RetargetFromPlannedFactory(*session, data)
     ) {
-      return;
+      return nullptr;
     }
 
     CommandManager* const commandManager = session->mCommandManager;
@@ -663,7 +662,7 @@ namespace moho
     data.nextCommandId =
       static_cast<std::int32_t>(*AllocatePackedCommandIdFromManager(commandManager, &packedCommandId));
     if ((static_cast<std::uint32_t>(data.nextCommandId) & 0xFF000000u) == 0xFF000000u) {
-      return; // id-pool exhausted for this command source; nothing to issue.
+      return nullptr; // id-pool exhausted for this command source; nothing to issue.
     }
 
     // No-rush / playability gate. The command is issued unless the target is a
@@ -705,7 +704,7 @@ namespace moho
     }
 
     if (!shouldIssue) {
-      return; // No-rush rejection; the by-value `data` destructs on return.
+      return nullptr; // No-rush rejection; the by-value `data` destructs on return.
     }
 
     // A replay viewer can focus an army and select its units, but issues nothing: no pre-orders there.
@@ -766,10 +765,22 @@ namespace moho
           UI_OnCommandIssued(units, data, clearQueue);
         }
         session->DirtyCommandGraph();
-        return;
+        return nullptr;
       }
 
       commandUnits = &simUnits;
+    }
+
+    // Added in our engine implementation (`ui_QueueOverDying`): a building over a dying structure waits on this client
+    // until the body is gone, and so does what its units are told with Shift after it.
+    scfa::fastvector<UserUnit*> readyUnits{};
+    if (notifyUi && !session->IsReplay && UserUnit::HoldOrder(*session, *commandUnits, data, clearQueue, readyUnits)) {
+      if (readyUnits.empty()) {
+        UI_OnCommandIssued(units, data, clearQueue);
+        session->DirtyCommandGraph();
+        return nullptr;
+      }
+      commandUnits = &readyUnits;
     }
 
     // The driver returns the beat that acknowledges this issue. Queue edits and
@@ -840,5 +851,6 @@ namespace moho
       UI_OnCommandIssued(units, data, clearQueue);
     }
     session->DirtyCommandGraph();
+    return commandHelper;
   }
 } // namespace moho

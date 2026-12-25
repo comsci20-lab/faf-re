@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The source patch of water2.fx for rivers: see RiverFlow.h. Pure text in, text out (no engine types), so the host
 // tests compile it on its own.
 #include <cstddef>
@@ -37,7 +37,7 @@ namespace moho::water
     // scrolled normals in ticks, 0 while no river is on the map (every river line of the pixel shader is then skipped
     // by a branch on a constant).
     constexpr const char* kDeclarations = R"HLSL(
-// ---- FAF rivers (RiverFlow.cpp, docs/projects/RIVERS.md): the flow of a river scrolls the normals, steep reaches are white ----
+// ---- FAF rivers (RiverFlow.cpp, docs/modding/RIVERS.md): the flow of a river scrolls the normals, steep reaches are white ----
 float4 waterRiverParams;
 float4 waterRiverDebug;   // x: a view of the flow (ren_RiverDebug): 1 turbulence, 2 speed, 3 the weight of the river, 4 the direction, 5 the white water, 6 to 8 the texel's alpha, blue, rgb, 9 the third normal layer, 10 a grid of ten world units
 texture waterFlow;        // per 2 x 2 block (the layout of the water map): r, g the flow direction (0.5 + 0.5 d), b the speed over 6, a 0 without a river else 16 .. 255 for the turbulence

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/ui/UiPrivate.h"
 
 namespace
@@ -389,7 +389,8 @@ moho::CScrLuaInitForm* moho::func_CMauiItemListGetItem_LuaFuncDef()
 
 /**
  * Reads one `CMauiItemList` plus integer index and returns the selected item
- * string lane to Lua.
+ * string lane to Lua. Changed in our engine implementation: an index outside the list, such as GetSelection's -1 with
+ * nothing selected, is a script error as in ModifyItem, where the original read whatever lay beside the list.
  */
 int moho::cfunc_CMauiItemListGetItemL(
   LuaPlus::LuaState* const state
@@ -406,9 +407,11 @@ int moho::cfunc_CMauiItemListGetItemL(
   }
   const int index = static_cast<std::int32_t>(lua_tonumber(state->m_state, 2));
 
-  fa::string* const itemBase = itemList->mItems.data();
-  const fa::string& itemName = itemBase[index];
-  lua_pushstring(state->m_state, itemName.c_str());
+  const int itemCount = GetItemListEntryCount(*itemList);
+  if (index < 0 || index >= itemCount) {
+    LuaPlus::LuaState::Error(state, "GetItem: slot %d is out of bounds; it must be below %d", index, itemCount);
+  }
+  lua_pushstring(state->m_state, itemList->mItems[static_cast<std::size_t>(index)].c_str());
   (void)lua_gettop(state->m_state);
   return 1;
 }

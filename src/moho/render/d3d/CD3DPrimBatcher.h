@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <array>
@@ -19,6 +19,9 @@
 
 namespace moho
 {
+  /// `ren_UiRgbaAtlas`: small uncompressed pictures share one atlas (mRgbaAtlas).
+  extern bool ren_UiRgbaAtlas;
+
   class CHeightField;
   class CUIManager;
   struct GeomCamera3;
@@ -27,6 +30,9 @@ namespace moho
   class CD3DVertexSheet;
   class CD3DDynamicTextureSheet;
   class ID3DTextureSheet;
+
+  /// Added in our engine implementation: draws every batcher made so far (ui_BatcherWho tells who caused one).
+  extern std::uint32_t gPrimBatcherFlushes;
 
   class CD3DPrimBatcher
   {
@@ -92,7 +98,7 @@ namespace moho
      */
     struct TextureBinding
     {
-      std::shared_ptr<CD3DDynamicTextureSheet> mSheet;
+      std::shared_ptr<ID3DTextureSheet> mSheet;
       std::shared_ptr<CD3DBatchTexture> mTexture;
       float mP1x;
       float mP1y;
@@ -220,7 +226,7 @@ namespace moho
     fa::vector<Vertex> mVertices{};
     fa::vector<std::int16_t> mPrimitives{};
     std::uint32_t mMode = 0;
-    std::shared_ptr<CD3DDynamicTextureSheet> mDynamicTexSheet{};
+    std::shared_ptr<ID3DTextureSheet> mDynamicTexSheet{};
     std::shared_ptr<CD3DBatchTexture> mTexture{};
     float mP2x = 0.0f;
     float mP2y = 0.0f;

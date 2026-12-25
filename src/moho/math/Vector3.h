@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // The lane-wise operations (+, -, scaling, negation) run as SIMD at run time
@@ -15,6 +15,7 @@
 #include "moho/math/IVector3.h" // Vector3i comes with the float vector, as it always has
 #include "moho/math/Scalar.h"
 #include "moho/math/Simd.h"
+#include "platform/NanSign.h"
 
 namespace scfa
 {
@@ -272,7 +273,7 @@ namespace moho::math
     }
     [[nodiscard]] static constexpr Vector3 NaN() noexcept
     {
-      constexpr Real qnan = std::numeric_limits<Real>::quiet_NaN();
+      constexpr auto qnan = static_cast<Real>(platform::kPositiveNaN);
       return Vector3(qnan, qnan, qnan);
     }
     [[nodiscard]] static constexpr Vector3 Add(
@@ -451,7 +452,8 @@ namespace moho::math
       if (lhs == nullptr || rhs == nullptr) {
         return lhs != rhs;
       }
-      return std::fabs(lhs->x - rhs->x) > eps || std::fabs(lhs->y - rhs->y) > eps || std::fabs(lhs->z - rhs->z) > eps;
+      return platform::Abs(lhs->x - rhs->x) > eps || platform::Abs(lhs->y - rhs->y) > eps ||
+        platform::Abs(lhs->z - rhs->z) > eps;
     }
 
     static const Vector3 ZERO;
@@ -500,3 +502,7 @@ namespace moho::math
     return std::sqrt(value);
   }
 } // namespace moho::math
+
+// What a sum, a file or a message takes of it is turned word by word (platform/NanSign.h).
+template <>
+inline constexpr bool platform::kFloatsAlone<moho::math::Vector3<float>> = true;

@@ -1,6 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-#include "platform/PlatformDefines.h"
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/lua/CScrLuaInitForm.h"
 #include "moho/misc/FileWriteExact.h"
 #include "moho/misc/SessionStartup.h"
@@ -213,6 +212,26 @@ namespace moho
     /// source index can reach it.
   } // namespace
 
+  fa::string VCR_ReplayTarget(
+    const scfa::StrArg name
+  )
+  {
+    fa::vector<fa::string> savedReplayArgs{};
+    if (CFG_GetArgOption("/savereplay", 1u, &savedReplayArgs)) {
+      return FILE_SuggestedExt(savedReplayArgs[0].c_str(), USER_GetReplayExt().c_str());
+    }
+    fa::string replayDirectory{};
+    // A name that already carries a separator is taken as a path and used
+    // as-is; only a bare name goes under the per-profile replay directory.
+    if (std::strchr(name, '/') == nullptr && std::strchr(name, '\\') == nullptr) {
+      const fa::string replayRoot = USER_GetReplayDir();
+      EnsureDirectoryExistsOrThrow(replayRoot);
+      replayDirectory = replayRoot + OPTIONS_GetCurrentProfileName() + "\\";
+      EnsureDirectoryExistsOrThrow(replayDirectory);
+    }
+    return FILE_SuggestedExt((replayDirectory + name).c_str(), USER_GetReplayExt().c_str());
+  }
+
   /**
    * Opens the replay sink for one session and writes the replay header, then hands the stream to the caller, which
    * passes it into `SIM_CreateDriver` so every dispatched command is mirrored into it.
@@ -228,22 +247,7 @@ namespace moho
       return fa::auto_ptr<scfa::Stream>(nullptr);
     }
 
-    fa::string replayPath{};
-    fa::vector<fa::string> savedReplayArgs{};
-    if (CFG_GetArgOption("/savereplay", 1u, &savedReplayArgs)) {
-      replayPath = FILE_SuggestedExt(savedReplayArgs[0].c_str(), USER_GetReplayExt().c_str());
-    } else {
-      fa::string replayDirectory{};
-      // A name that already carries a separator is taken as a path and used
-      // as-is; only a bare name goes under the per-profile replay directory.
-      if (std::strchr(name, '/') == nullptr && std::strchr(name, '\\') == nullptr) {
-        const fa::string replayRoot = USER_GetReplayDir();
-        EnsureDirectoryExistsOrThrow(replayRoot);
-        replayDirectory = replayRoot + OPTIONS_GetCurrentProfileName() + "\\";
-        EnsureDirectoryExistsOrThrow(replayDirectory);
-      }
-      replayPath = FILE_SuggestedExt((replayDirectory + name).c_str(), USER_GetReplayExt().c_str());
-    }
+    const fa::string replayPath = VCR_ReplayTarget(name);
 
     std::unique_ptr<scfa::Stream> replayStream =
       moho::VCR_OpenLinkStreamURI(replayPath.c_str(), ELinkStreamMode::Write);

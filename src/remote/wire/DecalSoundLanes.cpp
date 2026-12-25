@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "remote/wire/DecalSoundLanes.h"
+#include "remote/wire/WireFloat.h"
 
 #include <cstring>
 
@@ -43,8 +44,7 @@ namespace scfa::remote::wire
         const float value
       )
       {
-        std::uint32_t bits = 0;
-        std::memcpy(&bits, &value, sizeof(bits));
+        const std::uint32_t bits = FloatToWire(value);
         for (int shift = 0; shift < 32; shift += 8) {
           mOut.push_back(static_cast<std::uint8_t>(bits >> shift));
         }
@@ -118,9 +118,7 @@ namespace scfa::remote::wire
         for (int shift = 0; shift < 32; shift += 8) {
           bits |= static_cast<std::uint32_t>(Byte()) << shift;
         }
-        float value = 0.0f;
-        std::memcpy(&value, &bits, sizeof(value));
-        return value;
+        return FloatFromWire(bits);
       }
       void Floats(
         std::array<float, 3>& values

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The server's TCP listeners on the loopback address: the REST API's header limit (server/RestListener.h) and the
 // observer requests that wait for the organiser (server/ObserverListener.h, plan WP17.9).
 #include <gtest/gtest.h>

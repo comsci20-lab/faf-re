@@ -107,7 +107,7 @@ local function Card(view, parent, link)
     Theme.HitArea(card, function(self, event)
         if event.Type == 'MouseEnter' then
             Theme.HoverSound()
-            card:SetColors(C.hover, C.accent)
+            card:SetColors(Theme.HoverOn(C.panel), C.accent)
             card.open:SetIcon('external', C.accent)
             return true
         elseif event.Type == 'MouseExit' then

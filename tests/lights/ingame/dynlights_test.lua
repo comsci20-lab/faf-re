@@ -1,4 +1,4 @@
--- In-game test of the dynamic lights (docs/DYNAMIC_LIGHTS.md, "In-game tests"). Not part of the engine: copy this file to
+-- In-game test of the dynamic lights (docs/graphics/DYNAMIC_LIGHTS.md, "In-game tests"). Not part of the engine: copy this file to
 -- <exe folder>/scfa/lua/test/dynlights_test.lua; the hook tests/lights/ingame/hooks/simInit.lua (appended to <exe folder>/scfa/lua/simInit.lua) runs it in the sim after the session began.
 --
 -- A fixed scene around the first army's commander. Every phase is bracketed by quiet time (no light of the script) so a frame of the phase can

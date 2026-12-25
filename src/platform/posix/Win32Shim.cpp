@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (dedicated-server plan WPL.5): POSIX implementations of
 // the Win32 and MSVC CRT calls declared in platform/posix/win32/Windows.h, for the Linux
 // build. Windows builds do not compile this file.
@@ -2360,6 +2360,7 @@ HRESULT SHGetFolderPathW(
 
 namespace
 {
+#if !SCFA_PLATFORM_MACOS // the freedesktop.org trash, which no macOS program lists
   /// A path as a `file://` URL's path: every byte but unreserved characters and '/' as %XX.
   [[nodiscard]] std::string TrashInfoPath(
     const std::string& path
@@ -2483,6 +2484,7 @@ namespace
     }
     return TrashMove::Failed;
   }
+#endif
 
   /**
    * The mount points of the process's mount table (/proc/self/mountinfo). A bind mount (a container's or a sandbox's
@@ -2504,6 +2506,29 @@ namespace
       : point.size() > folder.size() && point.compare(0, folder.size(), folder) == 0 && point[folder.size()] == '/';
   }
 
+  /// Whether a file system is mounted at `real` (resolved, no trailing '/') or anywhere below it.
+  [[nodiscard]] bool HoldsAMount(
+    const std::string& real
+  )
+  {
+    for (const std::string& point : MountPoints()) {
+      if (point == real || IsBelow(point, real)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+#if SCFA_PLATFORM_MACOS // NSFileManager's trashItem
+  /// FOF_ALLOWUNDO's recycle bin: the Trash that Finder lists.
+  [[nodiscard]] bool MoveToTrash(
+    const std::string& path
+  )
+  {
+    std::error_code error;
+    return !platform::posix::MoveToSystemTrash(std::filesystem::absolute(path, error).string()).empty();
+  }
+#else
   /// The mount point holding `absolute`: the longest one of the mount table that is a folder of it.
   [[nodiscard]] std::string MountPointOf(
     const std::string& absolute
@@ -2516,19 +2541,6 @@ namespace
       }
     }
     return best;
-  }
-
-  /// Whether a file system is mounted at `real` (resolved, no trailing '/') or anywhere below it.
-  [[nodiscard]] bool HoldsAMount(
-    const std::string& real
-  )
-  {
-    for (const std::string& point : MountPoints()) {
-      if (point == real || IsBelow(point, real)) {
-        return true;
-      }
-    }
-    return false;
   }
 
   /**
@@ -2680,6 +2692,7 @@ namespace
     }
     return false;
   }
+#endif
 
   /// One FO_DELETE source (a file or a folder with all it holds), as found on disk.
   [[nodiscard]] DWORD ShellDeleteOne(

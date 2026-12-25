@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "CD3DFont.h"
 #include "scfa/gal/RenderProfiler.h"
 
@@ -1666,6 +1666,18 @@ namespace moho
     return bound != sMsdfBindings.end() && bound->second.mIsMod;
   }
 
+  bool CD3DFont::GlyphsSettled() const
+  {
+    const auto bound = sMsdfBindings.find(this);
+    return bound == sMsdfBindings.end() || !bound->second.mIsMod || bound->second.mAtlas != nullptr;
+  }
+
+  std::uint32_t CD3DFont::DrawSwitches()
+  {
+    return (ren_MsdfText ? 1u : 0u) | (ren_MsdfAdvances ? 2u : 0u) | (ren_GlyphAdvanceOnly ? 4u : 0u) |
+      (static_cast<std::uint32_t>(ren_MsdfTextMinSize) << 3u);
+  }
+
   void CD3DFont::PollModFont()
   {
     if (!sHasModFonts) {
@@ -2331,6 +2343,7 @@ namespace moho
   {
     if (!ui_RetainedDraw || primBatcher == nullptr) {
       retained.quads.valid = false;
+      MsdfTextGpuRenderer::Get().PieceNotKept();
       return Render(text, primBatcher, origin, xAxis, yAxis, color, 1.0f, maxAdvance);
     }
     PollModFont();
@@ -2395,6 +2408,7 @@ namespace moho
       (void)retained.page->GetTexture(texture);
       retained.pageTexture = texture.get();
     }
+    renderer.PieceReads(retained.page);
     retained.cursor[0] = cursor.x;
     retained.cursor[1] = cursor.y;
     retained.cursor[2] = cursor.z;

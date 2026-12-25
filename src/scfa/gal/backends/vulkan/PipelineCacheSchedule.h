@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation: when PipelineCacheFile writes the Vulkan pipeline cache, apart from the Vulkan
 // calls that measure and copy it, so that tests/vulkan/PipelineCacheScheduleTests.cpp checks it without a device.
 #pragma once

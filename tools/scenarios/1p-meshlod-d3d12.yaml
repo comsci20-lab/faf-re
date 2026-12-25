@@ -1,0 +1,41 @@
+name: 1p-meshlod-d3d12
+description: >
+  Mesh LOD benchmark on Direct3D 12, x64 engine: 8000 land units of 28 kinds two units apart (a large
+  battle), 600 buildings of 16 kinds and 48 experimentals, game paused. The UI hook runs nine
+  scenes (the battle at zoom 30, 90, 160, 260 and 450, the base at 50 and 200, the experimentals
+  at 40 and 140), each with every setting in MeshLodSettings (mesh-lod/hook/lua/ui/game/gamemain.lua)
+  in two rounds, and logs "MESHLOD SHOT <scene>-<setting>" and
+  "MESHLOD perf <scene>-<setting>". Run mpemu with SCFA_GPU_PROFILE=<frames> in its environment
+  for the "pass" lines, mesh-lod\capture.ps1 alongside for the screenshots, and
+  mesh-lod\analyze.py on the run afterwards. Setup: tools/scenarios/mesh-lod/map copied into the
+  vault as maps/faf_re_meshlod, with the faf_re_lockstep scmap and save hard-linked in as
+  faf_re_meshlod.scmap / faf_re_meshlod_save.lua; copy mesh-lod/init_meshlod.lua into
+  C:\ProgramData\FAForever\bin. The exe is a test build, build.ps1 -Name main_x64_meshlod_test.
+  Do not click into the game window.
+timeout: 30m
+
+mode: direct
+lobby: auto
+map: faf_re_meshlod
+gameOptions:
+  Victory: sandbox
+
+game:
+  exe: 'G:\faf-testbin\bin_x64\main_x64_meshlod_test.exe'
+  init: init_meshlod.lua
+  nosound: true
+
+players:
+  - { uid: 1, name: MeshLod, faction: uef, args: ['/d3d12', '/title', 'meshlod-d3d12'] }
+
+steps:
+  - start: all
+  - host: 1
+  - waitState: { uids: all, state: Launching, timeout: 4m }
+  - wait: 1250s
+
+expect:
+  allLaunched: true
+  noCrash: true
+  logsContain:
+    - { uids: all, pattern: 'MESHLOD DONE' }

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "headless/ReplaySyncWriters.h"
 
 #include <atomic>
@@ -26,7 +26,6 @@ namespace scfa::headless
     std::mutex gLock;
     std::map<std::string, std::map<std::string, std::uint64_t>> gWrites; // key -> call site -> writes
     std::atomic<bool> gInstalled{false};
-    LuaPlus::LuaState* gSimState = nullptr; // set by InstallBeforeBeat, on the sim thread
     std::string gInstallError;
 
     // Runs once in the sim's Lua state. `rec(key, level)` is the C recorder; `level` is the
@@ -148,7 +147,6 @@ end
       if (!ready) {
         return; // SimSync.lua has not run yet
       }
-      gSimState = state;
       lua_register(lua, "__scfa_sync_record", &RecordSyncWrite);
       if (!moho::SCR_LuaDoString(kInstallScript, state)) {
         std::lock_guard<std::mutex> lock(gLock);

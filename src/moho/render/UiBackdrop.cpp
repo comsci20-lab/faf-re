@@ -1,24 +1,28 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/render/UiBackdrop.h"
 
+#include <algorithm>
+#include <array>
 #include <atomic>
 #include <memory>
 #include <mutex>
-#include <optional>
 #include <utility>
 
 #include "scfa/core/utils/Logging.h"
 #include "scfa/gal/Device.hpp"
+#include "scfa/gal/GpuDriven.h"
 #include "scfa/gal/RenderProfiler.h"
 #include "moho/console/CConCommand.h"
 #include "moho/math/IVector2.h"
 #include "moho/misc/ID3DDeviceResources.h"
 #include "moho/render/CRenFrame.h"
+#include "moho/render/GlassBlur.h"
 #include "moho/render/ID3DRenderTarget.h"
 #include "moho/render/ID3DVertexSheet.h"
 #include "moho/render/ID3DVertexStream.h"
 #include "moho/render/d3d/CD3DDevice.h"
+#include "moho/render/font/MsdfTextGpuRenderer.h"
 
 namespace moho
 {
@@ -49,6 +53,24 @@ namespace moho
     "Remastered UI look: 1 (default) draws the blur into every glass rectangle in one call; 0 draws it once per "
     "rectangle, through a viewport of its own.",
     &ui_GlassOneDraw
+  );
+
+  bool ui_GlassJoined = true;
+
+  TConVar<bool> gTConVar_ui_GlassJoined(
+    "ui_GlassJoined",
+    "Remastered UI look: 1 (default) makes the glass's blur in three passes (Direct3D 11, 12 and Vulkan); 0 makes the "
+    "same blur in frame.fx's six.",
+    &ui_GlassJoined
+  );
+
+  static bool ui_GlassFromWorld = true;
+  static TConVar<bool> gTConVar_ui_GlassFromWorld(
+    "ui_GlassFromWorld",
+    "Remastered UI look on Android with Fast scaling: 1 (default) makes the glass's blur from the world's own picture, "
+    "before that is scaled up to the screen, so the screen is drawn in one go. 0 makes it from the screen, with the "
+    "unit icons and rings behind the glass.",
+    &ui_GlassFromWorld
   );
 
   namespace
@@ -87,11 +109,16 @@ namespace moho
       std::shared_ptr<ID3DRenderTarget> half;
       std::shared_ptr<ID3DRenderTarget> quarter[2];
       std::shared_ptr<ID3DRenderTarget> full;
+      // ui_GlassJoined's programs, made once for the device; none where they can't be made.
+      bool programsTried = false;
+      std::shared_ptr<scfa::gal::GpuProgram> quarterProgram;
+      std::shared_ptr<scfa::gal::GpuProgram> blurProgram;
       CRenFrame blurFrame;
       CRenFrame copyFrame;
       // Every glass rectangle's two triangles, refilled each frame.
       ID3DVertexSheet* rectSheet = nullptr;
       int rectSheetVertices = 0;
+      bool blurredAhead = false; // `quarter[0]` holds this frame's blur already (REN_BlurUiBackdropAhead)
     };
 
     std::mutex gAreasLock;
@@ -150,6 +177,9 @@ namespace moho
         Release(state);
         state.device = device;
         state.failed = false;
+        state.programsTried = false;
+        state.quarterProgram.reset();
+        state.blurProgram.reset();
       }
       if (state.failed) {
         return false;
@@ -180,6 +210,154 @@ namespace moho
       state.width = width;
       state.height = height;
       return true;
+    }
+
+    // The blurred quarter of `part` of `screen` into `quarter[0]` in three passes (GlassBlur.h); false, with nothing
+    // drawn, where the device or the programs can't.
+    bool BlurJoined(
+      Backdrop& state,
+      ID3DRenderTarget& screen,
+      const glass::PicturePart& part
+    )
+    {
+      scfa::gal::Device& device = *state.device;
+      if (!ui_GlassJoined || (device.GetGpuDrivenFeatures() & scfa::gal::kGpuFeatureVertexPulling) == 0U) {
+        return false;
+      }
+      if (!state.programsTried) {
+        state.programsTried = true;
+        const auto create = [&device](const char* const name, const char* const pixelEntry) {
+          scfa::gal::GpuProgramDesc desc;
+          desc.name = name;
+          desc.source = glass::kGlassSource;
+          desc.sourceBytes = sizeof(glass::kGlassSource) - 1U;
+          desc.vertexEntry = "GlassVS";
+          desc.pixelEntry = pixelEntry;
+          desc.sampler = scfa::gal::GpuSampler::LinearClamp;
+          return device.CreateGpuProgram(desc);
+        };
+        state.quarterProgram = create("GlassQuarter", "GlassQuarterPS");
+        state.blurProgram = create("GlassBlur", "GlassBlurPS");
+        if (!state.quarterProgram || !state.blurProgram) {
+          scfa::Warnf("UI glass: no programs for the joined blur, frame.fx's passes stay");
+        }
+      }
+      if (!state.quarterProgram || !state.blurProgram) {
+        return false;
+      }
+
+      ID3DRenderTarget::SurfaceHandle source{};
+      screen.GetSurface(source);
+      ID3DRenderTarget::SurfaceHandle quarter[2]{};
+      state.quarter[0]->GetSurface(quarter[0]);
+      state.quarter[1]->GetSurface(quarter[1]);
+      if (!source || !quarter[0] || !quarter[1]) {
+        return false;
+      }
+
+      struct Constants
+      {
+        float size[4];
+        float texel[4];
+        float offsets[4];
+        float weights[4];
+      };
+      constexpr glass::Reads kReads = glass::BlurReads();
+      const int width = std::max(state.width / 4, 1);
+      const int height = std::max(state.height / 4, 1);
+      constexpr std::array<float, 4> kBlurOffsets{
+        static_cast<float>(kReads.offset[0]),
+        static_cast<float>(kReads.offset[1]),
+        static_cast<float>(kReads.offset[2]),
+        0.0f
+      };
+      const auto draw = [&](
+                          scfa::gal::GpuProgram& program,
+                          const ID3DRenderTarget::SurfaceHandle& from,
+                          const ID3DRenderTarget::SurfaceHandle& to,
+                          const float texelX,
+                          const float texelY,
+                          const std::array<float, 4>& offsets
+                        ) {
+        const Constants constants{
+          {1.0f / static_cast<float>(width), 1.0f / static_cast<float>(height), 0, 0},
+          {texelX, texelY, 0, 0},
+          {offsets[0], offsets[1], offsets[2], offsets[3]},
+          {static_cast<float>(kReads.weight[0]),
+           static_cast<float>(kReads.weight[1]),
+           static_cast<float>(kReads.weight[2]),
+           static_cast<float>(kReads.middle)},
+        };
+        const scfa::gal::OutputContext output(to, {});
+        device.ClearTarget(&output);
+        // The triangle covers the target: begun with a clear, a phone's GPU doesn't load what was there.
+        device.Clear(true, false, false, 0U, 1.0f, 0);
+        const D3DVIEWPORT9 viewport{0U, 0U, static_cast<DWORD>(width), static_cast<DWORD>(height), 0.0f, 1.0f};
+        device.SetViewport(&viewport);
+        scfa::gal::GpuDrawCall call;
+        call.program = &program;
+        call.bindings.constants = &constants;
+        call.bindings.constantBytes = sizeof(constants);
+        call.bindings.targets[0] = from.get();
+        call.vertexCountPerInstance = 3U;
+        call.instanceCount = 1U;
+        device.DrawGpuProgram(call);
+      };
+      {
+        const scfa::gal::RenderProfileScope profileDown("GlassDown");
+        draw(
+          *state.quarterProgram,
+          source,
+          quarter[0],
+          part.share[0] / static_cast<float>(state.width),
+          part.share[1] / static_cast<float>(state.height),
+          {part.share[0], part.share[1], part.last[0], part.last[1]}
+        );
+      }
+      const scfa::gal::RenderProfileScope profileBlur("GlassBlur");
+      draw(*state.blurProgram, quarter[0], quarter[1], 1.0f / static_cast<float>(width), 0, kBlurOffsets);
+      draw(*state.blurProgram, quarter[1], quarter[0], 0, 1.0f / static_cast<float>(height), kBlurOffsets);
+      return true;
+    }
+
+    // The same blur through two halvings and frame.fx's passes: Direct3D 9, or ui_GlassJoined 0.
+    void BlurByFrameEffect(
+      Backdrop& state,
+      CD3DDevice& device,
+      ID3DRenderTarget& screen
+    )
+    {
+      std::shared_ptr<CD3DDepthStencil> activeDepthStencil;
+      ID3DDepthStencil* const depthStencil = device.GetDepthStencil(activeDepthStencil).get();
+      // The world, halved twice.
+      {
+        const scfa::gal::RenderProfileScope profileDown("GlassDown");
+        device.SetViewRect(&screen, state.half.get(), nullptr, nullptr);
+        device.SetViewRect(state.half.get(), state.quarter[0].get(), nullptr, nullptr);
+      }
+
+      // Blurred at quarter size by the bloom's blur at unit strength.
+      const int quarterWidth = std::max(state.width / 4, 1);
+      const int quarterHeight = std::max(state.height / 4, 1);
+      moho::math::Vector2i origin{0, 0};
+      moho::math::Vector2i quarterSize{quarterWidth, quarterHeight};
+      const float bloomScale = ren_BloomBlurKernelScale;
+      ren_BloomBlurKernelScale = 1.0f;
+      const scfa::gal::RenderProfileScope profileBlur("GlassBlur");
+      for (int pass = 0; pass < kBlurPasses; ++pass) {
+        device.SetRenderTarget1(state.quarter[1].get(), depthStencil, false, 0, 1.0f, 0);
+        device.SetViewport(&origin, &quarterSize, 0.0f, 1.0f);
+        state.blurFrame.mName = "TBlurHorizontal";
+        state.blurFrame.SetTexture(0U, state.quarter[0]);
+        state.blurFrame.Render(quarterWidth, quarterHeight);
+
+        device.SetRenderTarget1(state.quarter[0].get(), depthStencil, false, 0, 1.0f, 0);
+        device.SetViewport(&origin, &quarterSize, 0.0f, 1.0f);
+        state.blurFrame.mName = "TBlurVertical";
+        state.blurFrame.SetTexture(0U, state.quarter[1]);
+        state.blurFrame.Render(quarterWidth, quarterHeight);
+      }
+      ren_BloomBlurKernelScale = bloomScale;
     }
 
     // Writes the rectangles as one triangle list; each corner reads the blur at its own place on the screen.
@@ -272,11 +450,60 @@ namespace moho
     gFramesSinceSet = 0;
   }
 
+  void UI_KeepBackdropAreas()
+  {
+    const std::lock_guard<std::mutex> lock(gAreasLock);
+    gFramesSinceSet = 0;
+  }
+
+  void REN_BlurUiBackdropAhead(
+    const int head,
+    ID3DRenderTarget& world,
+    const int width,
+    const int height,
+    const int targetWidth,
+    const int targetHeight
+  )
+  {
+    if (head != 0 || ui_GlassBlur == 0 || !ui_GlassFromWorld || width <= 0 || height <= 0) {
+      return;
+    }
+    {
+      const std::lock_guard<std::mutex> lock(gAreasLock);
+      if (gAreas.empty()) {
+        return;
+      }
+    }
+    CD3DDevice* const device = D3D_GetDevice();
+    const int headWidth = device->GetHeadWidth(static_cast<unsigned int>(head));
+    const int headHeight = device->GetHeadHeight(static_cast<unsigned int>(head));
+    Backdrop& state = State();
+    if (headWidth < 8 || headHeight < 8 || !Ensure(state, headWidth, headHeight)) {
+      return;
+    }
+    // The caller's targets and viewport stay: the upscale draws into what is bound.
+    scfa::gal::OutputContext bound;
+    state.device->GetContext(&bound);
+    D3DVIEWPORT9 viewport{};
+    state.device->GetViewport(&viewport);
+    state.blurredAhead = BlurJoined(state, world, glass::TopLeftPart(width, height, targetWidth, targetHeight));
+    if (ID3DRenderTarget::SurfaceHandle blurred{}; state.blurredAhead) {
+      state.quarter[0]->GetSurface(blurred);
+      state.device->PrepareToRead(*blurred);
+    }
+    state.device->ClearTarget(&bound);
+    state.device->SetViewport(&viewport);
+  }
+
   void REN_RenderUiBackdrop(
     const int head
   )
   {
-    if (head != 0 || ui_GlassBlur == 0) {
+    if (head != 0) {
+      return;
+    }
+    const bool blurredAhead = std::exchange(State().blurredAhead, false);
+    if (ui_GlassBlur == 0) {
       return;
     }
     std::vector<UiBackdropRect> rects;
@@ -304,44 +531,17 @@ namespace moho
     float savedMinZ = 0.0f;
     float savedMaxZ = 1.0f;
     device->GetView(&savedPos, &savedSize, &savedMinZ, &savedMaxZ);
-    std::shared_ptr<CD3DDepthStencil> activeDepthStencil;
-    ID3DDepthStencil* const depthStencil = device->GetDepthStencil(activeDepthStencil).get();
-
-    // The world, halved twice.
     std::shared_ptr<ID3DRenderTarget> backBuffer;
     device->GetWriterLock1(backBuffer, head);
     if (!backBuffer) {
       return;
     }
-    {
-      const scfa::gal::RenderProfileScope profileDown("GlassDown");
-      device->SetViewRect(backBuffer.get(), state.half.get(), nullptr, nullptr);
-      device->SetViewRect(state.half.get(), state.quarter[0].get(), nullptr, nullptr);
+    // Text still waiting to be drawn belongs to the screen, and under the blur: it goes on before the targets change.
+    MSDF_FlushPendingText();
+    if (!blurredAhead && !BlurJoined(state, *backBuffer, {})) {
+      BlurByFrameEffect(state, *device, *backBuffer);
     }
-
-    // Blurred at quarter size by the bloom's blur at unit strength, then stretched back to full size.
-    const int quarterWidth = std::max(width / 4, 1);
-    const int quarterHeight = std::max(height / 4, 1);
     moho::math::Vector2i origin{0, 0};
-    moho::math::Vector2i quarterSize{quarterWidth, quarterHeight};
-    const float bloomScale = ren_BloomBlurKernelScale;
-    ren_BloomBlurKernelScale = 1.0f;
-    std::optional<scfa::gal::RenderProfileScope> profileBlur(std::in_place, "GlassBlur");
-    for (int pass = 0; pass < kBlurPasses; ++pass) {
-      device->SetRenderTarget1(state.quarter[1].get(), depthStencil, false, 0, 1.0f, 0);
-      device->SetViewport(&origin, &quarterSize, 0.0f, 1.0f);
-      state.blurFrame.mName = "TBlurHorizontal";
-      state.blurFrame.SetTexture(0U, state.quarter[0]);
-      state.blurFrame.Render(quarterWidth, quarterHeight);
-
-      device->SetRenderTarget1(state.quarter[0].get(), depthStencil, false, 0, 1.0f, 0);
-      device->SetViewport(&origin, &quarterSize, 0.0f, 1.0f);
-      state.blurFrame.mName = "TBlurVertical";
-      state.blurFrame.SetTexture(0U, state.quarter[1]);
-      state.blurFrame.Render(quarterWidth, quarterHeight);
-    }
-    ren_BloomBlurKernelScale = bloomScale;
-    profileBlur.reset();
     const scfa::gal::RenderProfileScope profileDraw("GlassDraw");
     // Changed in our engine implementation: the glass reads the quarter-size blur itself unless asked for the copy.
     const bool direct = ui_GlassDirect || !state.full;
@@ -374,6 +574,10 @@ namespace moho
   {
     Backdrop& state = State();
     Release(state);
+    // The programs go while their device is still there, as the targets do.
+    state.quarterProgram.reset();
+    state.blurProgram.reset();
+    state.programsTried = false;
     state.device = nullptr;
     state.failed = false;
   }

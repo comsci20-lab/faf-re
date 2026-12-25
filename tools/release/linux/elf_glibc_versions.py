@@ -2,22 +2,27 @@
 """glibc version requirements of ELF files, and making the newest weak (issue #394; from Julian
 Cooper's faf-re fork, tools/linux-build/elf_weak_versions.py).
 
-    elf_glibc_versions.py --max 2.34 --report FILE...     list each GLIBC_ requirement; fail when one
-                                                          newer than --max is not weak
-    elf_glibc_versions.py --max 2.34 --weaken FILE...     mark the GLIBC_ requirements newer than --max
-                                                          weak (VER_FLG_WEAK), in place
+    elf_glibc_versions.py [--max <version>] --report FILE...   list each GLIBC_ requirement; fail when one
+                                                               newer than --max is not weak
+    elf_glibc_versions.py [--max <version>] --weaken FILE...   mark the GLIBC_ requirements newer than
+                                                               --max weak (VER_FLG_WEAK), in place
+
+Without --max it is the oldest glibc that players have, the row LINUX oldest-glibc of
+cmake/settings/tools.cmake.
 
 A weak version requirement that the C library lacks is not an error when the dynamic linker loads the
 file (glibc's dl-version.c); the symbols bound to that version then resolve to another object's
 unversioned definition. tools/release/linux/package.sh weakens Microsoft's DXC libraries' GLIBC_2.36
 and GLIBC_2.38 requirements, and adds libfaf-glibc-compat.so (glibc_compat.c) with those symbols, so
-the Linux download runs on glibc 2.34. On a newer glibc nothing changes: the requirements are met and
+the Linux download runs on that oldest one. On a newer glibc nothing changes: the requirements are met and
 glibc's own functions are used.
 
 Reads the dynamic segment (DT_VERNEED, DT_VERNEEDNUM, DT_STRTAB), so it needs no section headers.
 ELF64 little-endian (x86-64) only.
 """
 import argparse
+import pathlib
+import re
 import struct
 import sys
 
@@ -98,9 +103,15 @@ def glibc_version(name):
     return parse_version(name[6:])
 
 
+def oldest_glibc():
+    """The oldest glibc that the released game starts with, the row LINUX oldest-glibc of cmake/settings/tools.cmake."""
+    text = (pathlib.Path(__file__).resolve().parents[3] / "cmake/settings/tools.cmake").read_text(encoding="utf-8")
+    return re.search(r"^scfa_tool\(LINUX oldest-glibc RELEASE ([0-9.]+)$", text, re.MULTILINE)[1]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--max", required=True, help="newest glibc version the files may require (e.g. 2.34)")
+    parser.add_argument("--max", default=oldest_glibc(), help="newest glibc version the files may require")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--report", action="store_true")
     mode.add_argument("--weaken", action="store_true")

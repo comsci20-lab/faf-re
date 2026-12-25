@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-# Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+# Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Compiles the interface's SVG pictures into the vector picture pack the engine draws on the GPU (scfa-vec.bin).
 
 The format is src/moho/ui/UiVecFormat.h. Every outline becomes quadratic Bezier segments: lines as quadratics with the

@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// The SFD header parser (src/moho/movie/sfd/SfdHeaderParser.cpp, docs/SCFA_SFD_COMPATIBILITY.md) on
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+// The SFD header parser (src/moho/movie/sfd/SfdHeaderParser.cpp, docs/graphics/SCFA_SFD_COMPATIBILITY.md) on
 // synthetic headers: relocation, truncation, malformed metadata and random input.
 
 #include "moho/movie/sfd/SfdHeaderParser.h"

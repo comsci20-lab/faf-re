@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Device.hpp"
 #include "DeviceContext.hpp"
 #include "Error.hpp"
@@ -442,6 +442,10 @@ namespace scfa::gal
   {}
   void Device::CopyWrittenOnly(
     VertexBuffer&
+  )
+  {}
+  void Device::PrepareToRead(
+    RenderTarget&
   )
   {}
   bool Device::CopyVertexBufferRegion(

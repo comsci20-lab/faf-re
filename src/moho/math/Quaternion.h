@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // The engine's quaternion, x, y, z (16 bytes).
@@ -18,6 +18,7 @@
 #include "moho/math/Scalar.h"
 #include "moho/math/Simd.h"
 #include "moho/math/Vector3.h"
+#include "platform/NanSign.h"
 
 namespace scfa
 {
@@ -307,13 +308,13 @@ namespace moho::math
       norm += z * z;
       if (norm > Real(0)) {
         const Real inv = Real(1) / norm;
-        return Quaternion(w * inv, -x * inv, -y * inv, -z * inv);
+        return Quaternion(w * inv, platform::Minus(x) * inv, platform::Minus(y) * inv, platform::Minus(z) * inv);
       }
       return Quaternion();
     }
     [[nodiscard]] constexpr Quaternion Conjugate() const noexcept
     {
-      return Quaternion(w, -x, -y, -z);
+      return Quaternion(w, platform::Minus(x), platform::Minus(y), platform::Minus(z));
     }
 
     // --------------------------------------------------------- rotation
@@ -440,7 +441,7 @@ namespace moho::math
         return Identity();
       }
       const Real inv = Real(1) / lsq;
-      return Quaternion(q.w * inv, -q.x * inv, -q.y * inv, -q.z * inv);
+      return Quaternion(q.w * inv, platform::Minus(q.x) * inv, platform::Minus(q.y) * inv, platform::Minus(q.z) * inv);
     }
     /** Hamilton product with the engine's term order (see the file comment). */
     [[nodiscard]] static constexpr Quaternion Multiply(
@@ -516,7 +517,7 @@ namespace moho::math
       const Quaternion q1 = a;
       Quaternion q2 = b;
       if (Dot(q1, q2) < Real(0)) {
-        q2 = Quaternion(-q2.w, -q2.x, -q2.y, -q2.z);
+        q2 = Quaternion(platform::Minus(q2.w), platform::Minus(q2.x), platform::Minus(q2.y), platform::Minus(q2.z));
       }
       Quaternion out(
         q1.w + (q2.w - q1.w) * t, q1.x + (q2.x - q1.x) * t, q1.y + (q2.y - q1.y) * t, q1.z + (q2.z - q1.z) * t
@@ -571,7 +572,7 @@ namespace moho::math
       }
       Real cosTheta = Dot(q1, q2);
       if (cosTheta < Real(0)) {
-        q2 = Quaternion(-q2.w, -q2.x, -q2.y, -q2.z);
+        q2 = Quaternion(platform::Minus(q2.w), platform::Minus(q2.x), platform::Minus(q2.y), platform::Minus(q2.z));
         cosTheta = -cosTheta;
       }
       if (cosTheta > Real(1) - eps) {
@@ -642,3 +643,7 @@ namespace moho::math
     return dest;
   }
 } // namespace moho::math
+
+// What a sum, a file or a message takes of it is turned word by word (platform/NanSign.h).
+template <>
+inline constexpr bool platform::kFloatsAlone<moho::math::Quaternion<float>> = true;

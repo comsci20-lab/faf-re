@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/unit/MotionPrepass.h"
 #include "moho/console/CConCommand.h"
 #include "moho/path/PathAhead.h"
@@ -42,6 +42,7 @@
 #include "moho/sim/GridTraversalLine.h"
 #include "moho/sim/SimThreadRole.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
+#include "platform/NanSign.h"
 
 namespace
 {
@@ -72,8 +73,8 @@ void moho::InitGridTraversalLine(
     line.step = step;
 
     if (!(xEnd >= xStart)) {
-      line.x0 = -xStart;
-      line.x1 = -xEnd;
+      line.x0 = platform::Minus(xStart);
+      line.x1 = platform::Minus(xEnd);
       line.xMask = -step;
     } else {
       line.x0 = xStart;
@@ -83,8 +84,8 @@ void moho::InitGridTraversalLine(
 
     std::int32_t zMask = 0;
     if (!(zEnd >= zStart)) {
-      line.z0 = -zStart;
-      line.z1 = -zEnd;
+      line.z0 = platform::Minus(zStart);
+      line.z1 = platform::Minus(zEnd);
       zMask = -step;
     } else {
       line.z0 = zStart;
@@ -731,6 +732,7 @@ namespace moho
 
         int count = 0;
         archive->ReadInt(&count);
+        archive->CheckCount(count);
         EnsureSize(count);
         EntityCollisionCellNode** link = &buckets[bucket];
         for (int index = 0; index < count; ++index) {
@@ -991,7 +993,7 @@ namespace moho
     scfa::core::FastVectorInline<CollisionShapeBase*>& outSpans,
     const CollisionDBRect& rect,
     const EEntityType flags,
-    const std::uint64_t skipArmies = 0u
+    [[maybe_unused]] const std::uint64_t skipArmies = 0u
   )
   {
     outSpans.ResetStorageToInline();

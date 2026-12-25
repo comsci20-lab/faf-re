@@ -1,13 +1,13 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-// Added in our engine implementation (issue #480): what a tap of the touch scheme Griff (docs/TOUCH_CONTROLS.md, "Taps
-// and the ladder") uses: of the rail's buttons those its outcome used (the rail's rule, src/platform/touch/Rail.h),
-// and FAF's reach for a unit beside it as the console's text; what the tap on Griff's Esc, the cross, does; where a
-// finger's drag on FAF's UI presses nothing, and how a rest's ring shows what its drag gives; and when the pointer
-// leaves after a lift that Griff's Distribute orders holds the cursor for. The game decides a tap
-// (src/moho/ui/Griff.cpp); here the rules alone, for their tests (tests/touch/GriffTapTests.cpp).
+// Added in our engine implementation (issue #480): what a tap of the touch scheme Griff
+// (docs/playing/TOUCH_CONTROLS.md, "Taps and the ladder") uses: of the rail's buttons those its outcome used (the
+// rail's rule, src/platform/touch/Rail.h), and FAF's reach for a unit beside it as the console's text; what the tap on
+// Griff's Esc, the cross, does; where a finger's drag on FAF's UI presses nothing, and how a rest's ring shows what its
+// drag gives; and when the pointer leaves after a lift that Griff's Distribute orders holds the cursor for. The game
+// decides a tap (src/moho/ui/Griff.cpp); here the rules alone, for their tests (tests/touch/GriffTapTests.cpp).
 
 #include <cstdint>
 #include <cstdio>

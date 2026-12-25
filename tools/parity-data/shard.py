@@ -19,6 +19,12 @@ not ours, when the live players recorded different checksums at that beat and th
 one of them (replayfile.live_client_desync); the client that differs is not counted again for
 the rest of the game (live_desyncs).
 
+With --stretch FROM:TO only these beats of each replay are looked at (stretch.py): it starts from the
+newest saved point of --points before FROM, saves one near FROM, and ends when the players' checksums
+cover TO. That is a search and no proof, so its results never look like those of whole games: the
+verdict of a match is `stretch`, they go to stretch.jsonl, and a game without a checksum to compare
+is `not-compared`. With --name-points it plays nothing and writes the names of the points.
+
 With --oracle-check (dedicated-server plan WPR.54) every replay plays unfocused with headless's
 --oracle-check: each beat, for every army, the visibility oracle against what the sim publishes
 and the spatial oracle against the brute-force one. A replay whose summary reports a difference,
@@ -37,6 +43,7 @@ time played of all, speedup over all slots and time left, then each running repl
 done, game and wall time, speedup and time left.
 """
 import argparse
+import glob
 import gzip
 import json
 import os
@@ -50,6 +57,7 @@ import shutil
 import subprocess
 import sys
 import time
+import zipfile
 
 from common import (MOD_URL, REPLAY_URL, check_replay, clock, extract_map, fetch, find_mod_info, has_scenario, map_url,
                     speed)
@@ -68,6 +76,8 @@ PREFS_MOUNT_RE = re.compile(r"^MountDirectory\(SHGetFolderPath\('LOCAL_APPDATA'\
                             r"'Gas Powered Games/Supreme Commander Forged Alliance', '/preferences'\)$", re.M)
 GAME_PREFS = "PreGameData = {\n    CurrentMapDir = '/maps/%s',\n    IconReplacements = { }\n}\n"
 MATCHMAKER_PREFS = "PreGameData = {\n    IconReplacements = { }\n}\n"
+RESULTS = "results.jsonl"
+STRETCHES = "stretch.jsonl"  # another name: plan.py --after and report.py read every results.jsonl as whole games
 PROGRESS_S = 30  # seconds between progress blocks in the job log
 PROBE_RUNS = 3  # --load-trace: sim-speed probe runs before the replays (tools/simspeed/README.md)
 # headless --oracle-check's summary (src/headless/ReplayOracleCheck.cpp, Summary)
@@ -234,9 +244,15 @@ def perf_summary(game):
 
 
 class Shard:
+    stretch = None  # with --stretch, its Stretch
+
     def __init__(self, args, replays):
         self.args = args
         self.queue = list(replays)  # longest first (plan.py)
+        if args.stretch:
+            import stretch  # who plays whole games needs none of it
+
+            self.stretch = stretch.Stretch(args)
         self.running = []
         self.results = []
         self.start = time.time()
@@ -254,14 +270,21 @@ class Shard:
 
     def record(self, entry, game=None):
         entry = {k: v for k, v in entry.items() if v is not None}
+        if self.stretch:
+            entry["told"] = self.stretch.told(entry).replace('"', "'")
         self.results.append(entry)
-        with open(os.path.join(self.args.out, "results.jsonl"), "a", encoding="utf-8") as f:
+        with open(os.path.join(self.args.out, STRETCHES if self.stretch else RESULTS), "a", encoding="utf-8") as f:
             f.write(json.dumps(entry) + "\n")
-        if game and entry["verdict"] != "pass":
+        if game and entry["verdict"] not in ("pass", "stretch"):
             for src, ext in ((game["out"], "out"), (game["log"], "log")):
                 if os.path.isfile(src):
                     shutil.copyfile(src, os.path.join(self.args.out, "logs", "%d.%s" % (entry["id"], ext)))
-        if "first_beat" in entry:
+            for dump in glob.glob(os.path.join(glob.escape(os.path.dirname(game["log"])), "desync_*.zip")):
+                name = "%d.%s" % (entry["id"], os.path.basename(dump))
+                shutil.copyfile(dump, os.path.join(self.args.out, "logs", name))
+        if self.stretch:
+            detail = entry["told"]
+        elif "first_beat" in entry:
             detail = "beat %s" % entry["first_beat"]
         else:
             detail = speed(entry) or entry.get("why", "")
@@ -352,6 +375,13 @@ class Shard:
                "/nosound", "/log", game["log"], "--label", "r%d" % replay_id, "--timeout", str(minutes_left),
                "/simworkers", str(self.args.simworkers),
                *shlex.split(self.args.engine_args.replace("{id}", str(replay_id)))]
+        if not self.args.perf:
+            # The state of the last beats, kept in memory: a desync writes it to desync_*.zip next to the log, so one
+            # that never comes back can still be compared with a good run (tools/cmd/desync-diff).
+            cmd += ["/desyncdump"]
+        if self.stretch:
+            with open(prepared["scfa"], "rb") as f:
+                cmd += self.stretch.begin(game, f.read())
         if self.args.oracle_check:
             cmd += ["--focus", "-1", "--oracle-check"]
         if self.args.spy_check:
@@ -367,8 +397,15 @@ class Shard:
                 cmd += ["--load-trace", game["load_trace"]]
             env = dict(os.environ, SCFA_LUAGC_TIMING="1")
         with open(game["out"], "wb") as out:
-            game["proc"] = subprocess.Popen(cmd, cwd=run, stdout=out, stderr=subprocess.STDOUT,
-                                            stdin=subprocess.DEVNULL, env=env)
+            game["proc"] = subprocess.Popen(
+                cmd,
+                cwd=run,
+                stdout=out,
+                stderr=subprocess.STDOUT,
+                stdin=subprocess.DEVNULL,
+                env=env,
+                restore_signals=not self.stretch,
+            )
         self.running.append(game)
 
     def read_output(self, game):
@@ -406,6 +443,8 @@ class Shard:
                 game["spy"] = dict(zip(SPY_FIELDS, (int(v) for v in m.groups())))
             elif HL_TROUBLE_RE.search(line):
                 game["notes"].append(line.strip()[:200])
+            elif self.stretch:
+                self.stretch.note(game, line)
 
     def note_mismatch(self, game, m):
         beat, sim, theirs, client = mismatch_fields(m)
@@ -449,6 +488,8 @@ class Shard:
                 return "spy"
             if any(spy[field] for field in SPY_FAILING):
                 return "spy"
+        if self.stretch:
+            return self.stretch.verdict(game)
         beats = game["info"].get("beats")
         if game["ended"] or game["over"] or (beats and game["tick"] >= beats - 2):
             return "pass"
@@ -466,17 +507,34 @@ class Shard:
         self.read_output(game)
         item = game["item"]
         verdict = self.verdict(game, timed_out)
-        self.record({
-            "id": item["id"], "verdict": verdict, "first_beat": game["first_beat"],
-            "mismatches": game["mismatches"] or None, "live_desyncs": game["live"] or None,
-            "last_beat": game["tick"], "length": game["info"].get("beats"), "ended": game["ended"],
-            "game_s": game["tick"] / 10.0 if game["tick"] > 0 else None,  # 10 beats a game second
-            "game_over": game["over"], "players": item["players"], "map": game["info"]["map"],
-            "m28": game["info"]["m28"], "wall_s": round(time.time() - game["t0"], 1), "est_s": item["est"],
-            "downloaded": game["downloaded"] or None, "notes": game["notes"] or None,
-            "oracle": game["oracle"], "spy": game["spy"],
-            "perf": perf_summary(game) if self.args.perf else None,
-        }, game)
+        if self.stretch:
+            self.stretch.end(game)
+        self.record(
+            {
+                **(self.stretch.entry(game) if self.stretch else {}),
+                "id": item["id"],
+                "verdict": verdict,
+                "first_beat": game["first_beat"],
+                "mismatches": game["mismatches"] or None,
+                "live_desyncs": game["live"] or None,
+                "last_beat": game["tick"],
+                "length": game["info"].get("beats"),
+                "ended": game["ended"],
+                "game_s": game["tick"] / 10.0 if game["tick"] > 0 else None,  # 10 beats a game second
+                "game_over": game["over"],
+                "players": item["players"],
+                "map": game["info"]["map"],
+                "m28": game["info"]["m28"],
+                "wall_s": round(time.time() - game["t0"], 1),
+                "est_s": item["est"],
+                "downloaded": game["downloaded"] or None,
+                "notes": game["notes"] or None,
+                "oracle": game["oracle"],
+                "spy": game["spy"],
+                "perf": perf_summary(game) if self.args.perf else None,
+            },
+            game,
+        )
         if self.args.perf and self.args.load_trace and verdict == "pass":
             write_series(game, os.path.join(self.args.out, "series"))
         self.running.remove(game)
@@ -489,13 +547,15 @@ class Shard:
         left). Game time is beats / 10; speedup is game time over wall time."""
         now = self.shown = time.time()
         played = sum(r.get("game_s") or 0 for r in self.results)
-        left = sum(item["ticks"] for item in self.queue) / 10.0
+        last = (self.stretch and self.stretch.last) or sys.maxsize  # of a stretch, the beats up to its end
+        left = sum(min(item["ticks"], last) for item in self.queue) / 10.0
         planned = sum(item["est"] for item in self.queue)  # the plan's wall seconds, for before any beat
         rows = []
         slowest = 0.0  # the job lasts at least as long as its slowest running replay
         for game in self.running:
-            beats = game["info"].get("beats") or game["item"]["ticks"]
-            game_s, total_s, wall = max(0, game["tick"]) / 10.0, beats / 10.0, now - game["t0"]
+            start = game.get("start", 0)
+            beats = min(game["info"].get("beats") or game["item"]["ticks"], last) - start
+            game_s, total_s, wall = max(0, game["tick"] - start) / 10.0, max(1, beats) / 10.0, now - game["t0"]
             played += game_s
             left += max(0.0, total_s - game_s)
             rate = game_s / wall if wall > 0 else 0.0
@@ -581,6 +641,23 @@ class Shard:
             print("probe %d: exit %d in %.0f s" % (n, rc, time.time() - t0), flush=True)
         os.remove(init)
 
+    def name_points(self):
+        """Writes a line `<replay> <digest>` for every replay that can be played, and plays none."""
+        lines = []
+        for item in self.queue:
+            try:
+                prepared, _ = self.prepare(item)
+            except (OSError, ValueError, LookupError, RuntimeError, zipfile.BadZipFile) as exc:
+                print("%s: %s" % (item["id"], str(exc)[:120]), flush=True)  # `run` meets it again and records it
+                continue
+            if prepared:
+                lines.append("%d %s\n" % (item["id"], self.stretch.digest(prepared, self.init_text)))
+                os.remove(prepared["init"])
+                shutil.rmtree(prepared["run"], ignore_errors=True)
+        os.makedirs(self.args.points, exist_ok=True)
+        with open(os.path.join(self.args.points, "names.txt"), "w", encoding="utf-8", newline="\n") as f:
+            f.writelines(lines)
+
     def run(self):
         if self.args.perf and self.args.load_trace:
             try:
@@ -634,15 +711,50 @@ def main():
     parser.add_argument("--minutes", type=float, default=300, help="time to play in; nothing starts that would not end by then")
     parser.add_argument("--slots", type=int, default=os.cpu_count() or 1)
     parser.add_argument("--simworkers", type=int, default=1)
-    parser.add_argument("--engine-args", default="",
-                        help="more engine switches for every replay, e.g. \"/con sim_ParallelPose=0\" (docs/SWITCHES.md); "
-                             "{id} becomes the replay's id, e.g. \"--focus 0 --bot-obs /out/{id}_0.jsonl\"")
-    parser.add_argument("--game-version", type=int, default=3840)
+    parser.add_argument(
+        "--engine-args",
+        default="",
+        help="more engine switches for every replay, e.g. \"/con sim_ParallelPose=0\" (docs/reference/SWITCHES.md); "
+        "{id} becomes the replay's id, e.g. \"--focus 0 --bot-obs /out/{id}_0.jsonl\"",
+    )
+    parser.add_argument("--game-version", type=int, default=3841)
     parser.add_argument("--oracle-check", action="store_true",
                         help="play unfocused with headless --oracle-check; a difference is the verdict oracle")
     parser.add_argument("--spy-check", action="store_true",
                         help="play through the view bench with Lua routing and the spy; a key or id outside its "
                              "audience, a raw renumbered id, an undecoded view or a guard flag is the verdict spy")
+    parser.add_argument("--stretch", metavar="FROM:TO", help="only these beats: a search, not a proof (stretch.py)")
+    parser.add_argument(
+        "--points",
+        metavar="DIR",
+        help="with --stretch: the saved points to start from, DIR/<id>/, and those that this run saves, DIR/<id>/new/",
+    )
+    parser.add_argument(
+        "--points-fetched",
+        type=int,
+        default=0,
+        metavar="BYTES",
+        help="with --stretch: what was written to bring --points",
+    )
+    parser.add_argument(
+        "--points-largest",
+        metavar="BYTES",
+        type=int,
+        default=0,
+        help="with --stretch: the largest saved point that is known, packed",
+    )
+    parser.add_argument(
+        "--points-share",
+        metavar="PERCENT",
+        type=int,
+        help="with --stretch: of the free disk, what the points may write (cmake/settings/points.cmake)",
+    )
+    parser.add_argument(
+        "--name-points",
+        action="store_true",
+        help="with --stretch: play nothing, write DIR/names.txt: each replay and the digest of all that "
+        "decides what its points hold",
+    )
     parser.add_argument("--delay", type=float, default=1.0, help="seconds between requests to FAF")
     parser.add_argument("--load-trace", action="store_true",
                         help="with --perf: headless --load-trace too, and each passing replay's series in <out>/series "
@@ -653,6 +765,12 @@ def main():
     args.pack = os.path.abspath(args.pack)
     args.work = os.path.abspath(args.work)
     args.headless = os.path.abspath(args.headless)
+    if bool(args.stretch) != bool(args.points) or (args.name_points and not args.stretch):
+        raise SystemExit("--stretch and --points go together, and --name-points with them")
+    if args.stretch and args.points_share is None and not args.name_points:
+        raise SystemExit("--stretch needs --points-share")
+    if args.stretch and (args.perf or args.oracle_check or args.spy_check):
+        raise SystemExit("--stretch compares checksums only: not with --perf, --oracle-check or --spy-check")
     if args.load_trace and not args.perf:
         raise SystemExit("--load-trace goes with --perf")
     if args.perf:
@@ -666,7 +784,14 @@ def main():
     shard = next(s for s in plan["shards"] if s["shard"] == args.shard)
     print("shard %d: %d replays, %d slots, %.0f min" % (args.shard, len(shard["replays"]), args.slots, args.minutes),
           flush=True)
-    Shard(args, shard["replays"]).run()
+    games = Shard(args, shard["replays"])
+    if args.name_points:
+        games.name_points()
+    else:
+        games.run()
+        if games.stretch:
+            with open(os.path.join(args.points, "said.txt"), "w", encoding="utf-8", newline="\n") as f:
+                f.write(games.stretch.report() + "\n")
     return 0
 
 

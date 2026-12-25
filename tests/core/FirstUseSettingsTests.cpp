@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Settings that the first thread to need them fills in from the launch arguments (sys_ThreadPlacement,
 // res_EnumOrderFuzz): when several threads ask at once, one answer counts, every thread gets it, and its log line comes
 // once. Run under ThreadSanitizer, these tests also show that the threads' reads and writes are ordered.

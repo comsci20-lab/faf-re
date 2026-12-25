@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation: the updater's decisions (moho/app/LauncherUpdates.cpp) and the startup check of
@@ -68,4 +68,18 @@ namespace moho
    * switches the in-game launcher's own restarts add.
    */
   [[nodiscard]] bool StartedByFafClient(bool legacyLaunchAllowed, const std::vector<std::string>& args);
+
+  /**
+   * The switch the game's own restarts pass on while FAF's client can be signed in beside it: a restart drops the
+   * replay that said so (OnlineLauncher.cpp RestartOnInit, LauncherUpdates.cpp).
+   */
+  inline constexpr const char* kBesideFafClientArg = "/scfa_beside_faf_client";
+
+  /**
+   * Whether FAF's client can be signed in to FAF beside this game, from the same command line: it started the game, and
+   * for a match, a replay or a map, or it did so before the game restarted itself (kBesideFafClientArg). Its offline
+   * game without a map starts from its sign-in screen, before it has a session, with the switches of a start by hand
+   * (README.md, "Install by hand").
+   */
+  [[nodiscard]] bool FafClientMayBeSignedIn(bool legacyLaunchAllowed, const std::vector<std::string>& args);
 } // namespace moho

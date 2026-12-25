@@ -8,7 +8,7 @@
 -- A finger that rests on a control and lifts is the right button's click there. While a tip shows it was reading, and
 -- clicks nothing, but on a control whose right click does something of its own (RightClicks): FAF's orders with an
 -- automatic mode or a second use, the construction panel's units, its avatars, the team colours' settings, the lobby's
--- empty slots.
+-- empty slots; and any control, such as a mod's, whose own click handler reads the right button.
 
 local shown = {}
 local count = 0
@@ -40,12 +40,16 @@ local kRightClicks = {
 }
 
 -- By what a button of FAF's construction panel holds (construction.lua, the type of its Data): its tooltip is the unit's
--- description, which is no key. An enhancement's right click is its left one, an attached unit's is nothing.
+-- description, which is no key. An enhancement's right click is its left one, an attached unit's is nothing; all of them
+-- have the one handler, which reads the right button.
 local kConstructionRightClicks = {
     item = true,       -- takes the unit out of the factory's queue
     queuestack = true, -- the same, on the queue itself
     unitstack = true,  -- takes the units out of the selection
     templates = true,  -- the template's options
+    enhancement = false,
+    enhancementqueue = false,
+    attachedunit = false,
 }
 
 -- By the string id of a tooltip that is a text of its own, {text, body}.
@@ -53,21 +57,51 @@ local kTextRightClicks = {
     uiunitmanager_20 = true, -- the Mods Manager's star: the favourites are cleared
 }
 
---- Whether `control`, whose tooltip in FAF is `key`, does something of its own by a right click.
-function RightClicks(key, control)
+-- Where a control has its handler of a click: MAUI's, the one FAF's tooltip.lua puts its own before, and a button's.
+local kHandlers = { 'HandleEvent', 'oldHandleEvent', 'OnClick' }
+
+--- Whether a click handler of `control` reads the right button (event.Modifiers.Right, modifiers.Right), for the
+--- controls no list here names: those of mods, which nobody can list.
+local function ReadsRightButton(control)
+    local reads = rawget(_G, 'Touch_ReadsRightButton')
+    if not reads or not control then
+        return false
+    end
+    for _, name in kHandlers do
+        if reads(control[name]) then
+            return true
+        end
+    end
+    return false
+end
+
+--- What the lists say of `control`, whose tooltip in FAF is `key`; nil where none names it.
+local function Listed(key, control)
     local holds = control and control.Data
-    if type(holds) == 'table' and kConstructionRightClicks[holds.type] then
-        return true
+    if type(holds) == 'table' and holds.type and kConstructionRightClicks[holds.type] ~= nil then
+        return kConstructionRightClicks[holds.type]
     end
     if type(key) == 'table' and type(key.text) == 'string' then
         local _, _, id = string.find(key.text, '^<LOC ([%w_]+)>')
-        return id ~= nil and kTextRightClicks[id] == true
+        return id and kTextRightClicks[id]
     end
     if type(key) ~= 'string' then
-        return false
+        return nil
+    end
+    if string.find(key, '^mfd_idle_') then
+        return true
     end
     local order = string.gsub(key, '_auto$', '')
-    return kRightClicks[order] == true or string.find(key, '^mfd_idle_') ~= nil
+    return kRightClicks[order]
+end
+
+--- Whether `control`, whose tooltip in FAF is `key`, does something of its own by a right click.
+function RightClicks(key, control)
+    local listed = Listed(key, control)
+    if listed ~= nil then
+        return listed
+    end
+    return ReadsRightButton(control)
 end
 
 --- `tip`, a control, shows: until it says Goes, or is destroyed where Watch watches it. `right`: its control does

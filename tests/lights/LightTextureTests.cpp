@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Host test of the CPU texture reader (src/moho/render/lights/LightTexture): synthetic DDS files in every supported
 // layout, the mip choice, the colour summary the lights take their hue from, and the ramp sampling. Called from main()
 // in LightCollectorTests.cpp.

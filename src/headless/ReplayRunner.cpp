@@ -1,9 +1,10 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "headless/ReplayRunner.h"
 #include "headless/BotObservation.h"
 #include "headless/SessionLoad.h"
 #include "headless/ReplayLuaState.h"
+#include "headless/ReplayModCheck.h"
 #include "headless/ReplaySyncWriters.h"
 #include "headless/StateDigest.h"
 
@@ -21,9 +22,12 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <exception>
+#include <format>
 #include <iterator>
 #include <map>
 #include <print>
+#include <string>
 #include <string_view>
 #include <type_traits>
 #include <memory>
@@ -39,7 +43,10 @@
 #include "moho/serialization/SSavedGameHeader.h"
 #include "moho/entity/REntityBlueprint.h"
 #include "moho/sim/SimChecksumMessage.h"
+#include "moho/lua/SCR_String.h"
 #include "moho/misc/CSaveGameRequestImpl.h"
+#include "moho/misc/CVirtualFileSystem.h"
+#include "moho/misc/FileWaitHandleSet.h"
 #include "moho/misc/LaunchInfoBase.h"
 #include "moho/misc/SessionStartup.h"
 #include "moho/render/CDecalTypes.h"
@@ -80,7 +87,7 @@
 #include <fstream>
 #if SCFA_SERVER_MODE
 // The wire format and the remote client (src/remote), built only with SCFA_SERVER_MODE:
-// --wire-stats, --loopback and --command-check (docs/SWITCHES.md, "headless").
+// --wire-stats, --loopback and --command-check (docs/reference/SWITCHES.md, "headless").
 #include "headless/ReplayCommandCheck.h"
 #include "headless/ReplayChangeSetCheck.h"
 #include "headless/ReplayEffectDump.h"
@@ -107,6 +114,86 @@ namespace scfa::headless
     )
     {
       return std::chrono::duration<double>(Clock::now() - start).count();
+    }
+
+    /**
+     * Added in our engine implementation: the system timer at one millisecond while a paced game runs. The call is
+     * looked up when it is needed: headless links no multimedia library (cmake/HeadlessImports.cmake).
+     */
+    void SetFineTimer(
+      const bool fine
+    )
+    {
+#if SCFA_PLATFORM_WINDOWS
+      using TimePeriod = UINT(WINAPI*)(UINT);
+      if (HMODULE const winmm = ::LoadLibraryA("winmm.dll"); winmm != nullptr) {
+        const auto call =
+          reinterpret_cast<TimePeriod>(::GetProcAddress(winmm, fine ? "timeBeginPeriod" : "timeEndPeriod"));
+        if (call != nullptr) {
+          (void)call(1u);
+        }
+      }
+#else
+      (void)fine;
+#endif
+    }
+
+    [[nodiscard]] bool GameFilesMounted()
+    {
+      const moho::FWaitHandleSet* const files = moho::FILE_GetWaitHandleSet();
+      return files != nullptr && files->mHandle != nullptr;
+    }
+
+    /** `<location>/mod_info.lua` from the game's file tree, for `MODCHECK_Differences`. */
+    [[nodiscard]] bool ReadModInfo(
+      const std::string& location,
+      std::string& text
+    )
+    {
+      fa::string resolved;
+      (void)moho::FILE_GetWaitHandleSet()->mHandle->FindFile(&resolved, (location + "/mod_info.lua").c_str(), nullptr);
+      if (resolved.empty()) {
+        return false;
+      }
+      try {
+        const scfa::MemBuffer<char> bytes = moho::DISK_ReadFile(resolved.c_str());
+        text = bytes.mBegin != nullptr ? std::string(bytes.mBegin, bytes.mEnd) : std::string{};
+      } catch (const std::exception&) {
+        return false;
+      }
+      return true;
+    }
+
+    /** The sim mods a launch names, from its serialised mod table. */
+    [[nodiscard]] std::vector<SReplayMod> RecordedMods(
+      const fa::string& gameMods
+    )
+    {
+      std::vector<SReplayMod> mods;
+      if (gameMods.empty()) {
+        return mods;
+      }
+      LuaPlus::LuaObject table;
+      (void)moho::SCR_FromString(&table, gameMods, ReplayLuaState());
+      if (!table.IsTable()) {
+        return mods;
+      }
+      const auto text = [](const LuaPlus::LuaObject& value) -> std::string {
+        if (value.IsString()) {
+          const char* const chars = value.GetString();
+          return chars != nullptr ? chars : "";
+        }
+        return value.IsNumber() ? std::format("{:g}", value.GetNumber()) : std::string{};
+      };
+      LuaPlus::LuaTableIterator it(&table, 1);
+      while (!it.m_isDone) {
+        LuaPlus::LuaObject mod = it.GetValue();
+        if (mod.IsTable() && !mod["ui_only"].GetBoolean()) {
+          mods.push_back({text(mod["name"]), text(mod["uid"]), text(mod["version"]), text(mod["location"])});
+        }
+        it.Next();
+      }
+      return mods;
     }
 
     /** This process's private bytes (Linux: resident), in MB. */
@@ -568,6 +655,21 @@ namespace scfa::headless
       return result;
     }
 
+    // A replay's mods load from the folders its header names, whatever those hold. Another version of a mod plays out
+    // of sync from the first beats, which reads as a desync of this build, so it is refused with both versions named.
+    if (!liveLockstep && !liveRejoin && !options.anyModVersion && GameFilesMounted()) {
+      std::string differences = MODCHECK_Differences(RecordedMods(launchInfo->mGameMods), ReadModInfo);
+      if (!differences.empty()) {
+        // One line, the mods first: the replay tools keep the start of an ERROR line as the run's note.
+        differences.pop_back();
+        for (std::size_t at = 0; (at = differences.find('\n', at)) != std::string::npos; at += 3) {
+          differences.replace(at, 1, " | ");
+        }
+        result.error = differences + " (--any-mod-version plays the replay anyway)";
+        return result;
+      }
+    }
+
     // Issue #275: this client's view of a live game, as `CMatchLobby::LaunchGame` sets it up.
     if (rejoinRehearsal) {
       if (static_cast<std::size_t>(options.rejoinSource) >= launchInfo->mCommandSources.mSrcs.size()) {
@@ -702,7 +804,10 @@ namespace scfa::headless
     // The focus army: the sim and the driver both start from the launch info's original
     // source, which a lockstep client sets to its own army (CMatchLobby::LaunchGame) and a replay
     // viewer to -1.
-    if (liveLockstep) {
+    if (liveLockstep && !options.live.takeoverFrom.empty()) {
+      // Issue #725: a carried player taking its seat loads the save a simulating player sent it.
+      moho::REJOIN_PrepareRestore(*sessionInfo);
+    } else if (liveLockstep) {
       // LIVE_Setup set it to this player's army, as `CMatchLobby::LaunchGame` does.
       // Issue #576: `/restoresave` starts the live game from a multiplayer save, as a client's launch does.
       moho::SESSIONSAVE_PrepareRestore(*sessionInfo);
@@ -958,9 +1063,25 @@ namespace scfa::headless
           viewBench->SetStatsEveryBeats(static_cast<std::uint32_t>(options.statsEvery));
         }
       }
+      if (!options.viewBytesPath.empty()) {
+        viewBench->EnableLaneDigests(options.viewBytesPath);
+        if (options.viewLaneTextBeat >= 0) {
+          if (options.parallelViews || options.viewPipelineThreads > 0) {
+            // Its lines are written as each view is encoded: on several threads they would come out in any order.
+            result.error = "--view-lane-text reads the views one after another: not with --parallel-views or "
+                           "--view-pipeline";
+            return result;
+          }
+          viewBench->EnableLaneText(options.viewBytesPath + ".lanes.txt", options.viewLaneTextBeat);
+        }
+      }
       if (!options.viewDumpPath.empty()) {
         viewDumpFile = std::fopen(options.viewDumpPath.c_str(), "wb");
         viewBench->SetViewDump(viewDumpFile);
+        viewBench->SetViewDumpBeats(
+          static_cast<std::uint32_t>(std::max(options.viewDumpEvery, 0)),
+          options.viewDumpUntil > 0 ? static_cast<std::uint32_t>(options.viewDumpUntil) : 0xFFFFFFFFu
+        );
       }
       if (options.luaRouting) {
         viewBench->EnableLuaRouting(options.luaRoutingDump);
@@ -1030,6 +1151,29 @@ namespace scfa::headless
         seatViews->EnablePoseCheck();
       }
       seatViews->Install();
+    }
+    // Issue #720: a live player serves the match's carried players (`--live-host-listen`).
+    if (liveLockstep && !options.live.hostListen.empty()) {
+      if (viewBench || viewFrames) {
+        result.error = "--live-host-listen puts the carried players' views on the sim: not with --view-bench or "
+                       "--view-frames";
+        return result;
+      }
+      if (
+        auto hosted = LIVE_HostCarried(
+          tables,
+          *rules,
+          mapBounds.Max.x - mapBounds.Min.x,
+          mapBounds.Max.z - mapBounds.Min.z,
+          options.viewPipelineThreads,
+          options.poseCheck,
+          options.parallelViews
+        );
+        !hosted
+      ) {
+        result.error = hosted.error();
+        return result;
+      }
     }
     std::unique_ptr<CReplayTargetAudit> targetAudit;
     if (seatViews && options.targetAudit) {
@@ -1192,6 +1336,9 @@ namespace scfa::headless
 
     if (keyframes) {
       keyframes->SetPreparing(options.keyframePrepare);
+      if (options.keyframeLimits) {
+        keyframes->SetPacked(*options.keyframeLimits);
+      }
       if (options.keyframeFirst > 0) {
         keyframes->SetFirstBeat(options.keyframeFirst);
       }
@@ -1250,12 +1397,18 @@ namespace scfa::headless
     double lastReport = 0.0;
     double nextAnalysisProgress = 0.0;
     bool ready = false;
+    bool saysReady = false; // the first beat is applied; this client has yet to say that it is ready
     const HANDLE syncAvailable = driver->GetSyncDataAvailableEvent();
     const double pacePeriod = options.paceMs / 1000.0;
     double nextPacedBeat = 0.0; // seconds of play: when the next beat may leave the queue
     int lateBeats = 0;
     double lateSeconds = 0.0;
 
+    // Added in our engine implementation: a paced game waits a few milliseconds at a time, which the system's default
+    // timer rounds up to its own step (15.6 ms on Windows).
+    if (pacePeriod > 0.0) {
+      SetFineTimer(true);
+    }
     bool stopped = false;
     while (!result.gameOver && !stopped) {
       const double elapsed = SecondsSince(playStart);
@@ -1278,12 +1431,20 @@ namespace scfa::headless
         break;
       }
 
-      if (liveRejoin) {
+      // A live player too: it makes the save for a carried player that takes its seat (issue #725).
+      if (liveRejoin || liveLockstep) {
         moho::REJOIN_MainFrame(*driver);
       }
       if (liveLockstep) {
         LIVE_OnFrame(*driver);
         moho::SESSIONSAVE_MainFrame(*driver); // issue #575
+      }
+      // A live player that serves players says so only once they have loaded (`--live-wait-players`).
+      if (saysReady && (!liveLockstep || LIVE_PlayersLoaded())) {
+        saysReady = false;
+        if (moho::CClientManagerImpl* const manager = driver->GetClientManager(); manager != nullptr) {
+          manager->Cleanup();
+        }
       }
       driver->Dispatch();
       // `--pace`: the issue thread tops up only past the last beat taken from the queue, so holding
@@ -1495,9 +1656,7 @@ namespace scfa::headless
           // `WLD_DoInitializing`: the first beat is applied, then this client declares itself
           // ready.
           result.started = true;
-          if (moho::CClientManagerImpl* const manager = driver->GetClientManager(); manager != nullptr) {
-            manager->Cleanup();
-          }
+          saysReady = true;
         }
 
         // The sim's thread keeps running beats after the game-over packet. Packets it queued
@@ -1512,14 +1671,18 @@ namespace scfa::headless
         }
 
         if (pacePeriod > 0.0 && ready) {
-          // A game that lost time doesn't get it back: the next beat is one period from here.
+          // A beat that leaves late by less than a period (the wait's own overshoot, a long beat now and then) takes
+          // that from the next wait, so the game holds its pace: with each wait's few milliseconds lost for good a
+          // game ran at nine beats a second. A game that lost more doesn't get it back: the next beat is one period
+          // from here.
           const double now = SecondsSince(playStart);
           const double late = now - nextPacedBeat;
+          const bool lost = late > pacePeriod;
           if (late > 0.002 && nextPacedBeat > 0.0) {
             ++lateBeats;
-            lateSeconds += late;
+            lateSeconds += lost ? late : 0.0;
           }
-          nextPacedBeat = (late > 0.002 ? now : nextPacedBeat) + pacePeriod;
+          nextPacedBeat = (lost ? now : nextPacedBeat) + pacePeriod;
           break;
         }
       }
@@ -1601,6 +1764,7 @@ namespace scfa::headless
     }
 #endif
     if (pacePeriod > 0.0) {
+      SetFineTimer(false);
       std::println(
         "[{}] pace {} ms: {} of {} beats late, {:.1f} s lost",
         label,
@@ -1682,6 +1846,9 @@ namespace scfa::headless
       viewBench->StopCommandWaits();
       (void)viewBench->FinishViews();
       result.viewBenchSummary = viewBench->Summary();
+      if (!viewBench->WriteLaneDigests()) {
+        result.viewBenchSummary += "\n  cannot write " + options.viewBytesPath;
+      }
       if (const std::string audit = viewBench->FinishViewAudit(); !audit.empty()) {
         result.viewBenchSummary += "\n  " + audit; // plan WP6.9, `--view-audit`
       }

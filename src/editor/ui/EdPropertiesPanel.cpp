@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The Properties panel (View > Properties): the selected marker, unit, prop or decal, by kind, Blender-style -- a
 // header with its kind and name, its transform as labelled rows, then what its kind has.
 

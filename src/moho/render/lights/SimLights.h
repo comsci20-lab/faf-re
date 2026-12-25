@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstdint>
@@ -10,12 +10,12 @@ namespace moho
   class Entity;
 } // namespace moho
 
-// The sim-side registry of Lua dynamic lights (docs/DYNAMIC_LIGHTS.md, "Lua lights"). A light is a handle the script
-// creates, optionally attaches to a bone of an entity, and later changes or destroys. Every sim tick the registry
-// writes one SWorldLight record per live light into the sim particle buffer (SParticleBuffer::mLights); the renderer
-// tracks the lights by id. Visual only: nothing here is read by the simulation, nothing is hashed in the sync checksum,
-// and the Lua functions behave the same whatever the quality level or the camera: they always return a handle, so
-// scripts take the same branches on every client. Lights are not saved with a game.
+// The sim-side registry of Lua dynamic lights (docs/graphics/DYNAMIC_LIGHTS.md, "Lua lights"). A light is a handle the
+// script creates, optionally attaches to a bone of an entity, and later changes or destroys. Every sim tick the
+// registry writes one SWorldLight record per live light into the sim particle buffer (SParticleBuffer::mLights); the
+// renderer tracks the lights by id. Visual only: nothing here is read by the simulation, nothing is hashed in the sync
+// checksum, and the Lua functions behave the same whatever the quality level or the camera: they always return a
+// handle, so scripts take the same branches on every client. Lights are not saved with a game.
 //
 // Sim thread only.
 namespace moho::lights

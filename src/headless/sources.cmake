@@ -1,4 +1,4 @@
-# headless, the console replay runner (docs/SWITCHES.md, "headless"). Paths are relative
+# headless, the console replay runner (docs/reference/SWITCHES.md, "headless"). Paths are relative
 # to src/.
 #
 # SCFA_HEADLESS_SOURCES: its own sources only; the simulation comes from scfa_sim
@@ -9,6 +9,7 @@
 
 set(SCFA_HEADLESS_SOURCES
   headless/BotObservation.cpp
+  headless/KeyframeFile.cpp
   headless/ReplayBoneStats.cpp
   headless/ReplayChangeSetCheck.cpp
   headless/ReplayCommandCheck.cpp
@@ -17,6 +18,7 @@ set(SCFA_HEADLESS_SOURCES
   headless/ReplayKeyframes.cpp
   headless/ReplayLaunchCheck.cpp
   headless/ReplayLuaState.cpp
+  headless/ReplayModCheck.cpp
   headless/ReplayMoments.cpp
   headless/ReplayOracleCheck.cpp
   headless/ReplaySeats.cpp

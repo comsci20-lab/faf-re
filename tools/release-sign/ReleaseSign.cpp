@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // scfa-release-sign signs a release's release.json with the project's Ed25519 key, and checks the signature, with the
 // same code and key the game and scfa-re-setup check it with (src/update/ReleaseSigning.h, issue #648):
 //

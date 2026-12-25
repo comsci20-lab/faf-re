@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // scfa-re-setup on Linux and macOS (Setup.h): FAF's data folder from the client's prefs, Steam's libraries in the home
 // folder, glibc and the Vulkan loader, the running engine from /proc, and a menu entry that starts scfa-launch.
 // Releases carry no macOS package: there setup brings FAF's game files only, for the app built on the Mac
@@ -30,9 +30,12 @@ namespace scfa::setup
   namespace
   {
 #if SCFA_PLATFORM_LINUX // _LINUX: the package is built for glibc
-    /** The package's programs need glibc 2.34 or newer (tools/release/linux/package.sh checks the build). */
-    constexpr int kMinGlibcMajor = 2;
-    constexpr int kMinGlibcMinor = 34;
+    /**
+     * The oldest glibc that the package's programs start with, the row `LINUX oldest-glibc` of
+     * cmake/settings/tools.cmake. tools/release/linux/package.sh checks the build with the same row.
+     */
+    constexpr int kMinGlibcMajor = SCFA_OLDEST_GLIBC_MAJOR;
+    constexpr int kMinGlibcMinor = SCFA_OLDEST_GLIBC_MINOR;
 #endif
 
     std::filesystem::path Home()
@@ -264,7 +267,7 @@ namespace scfa::setup
       return std::unexpected(
         std::string(
           "releases carry no macOS package: on a Mac setup brings FAF's game files only, and the app is built "
-          "from the source (docs/MACOS.md)"
+          "from the source (docs/playing/MACOS.md)"
         )
       );
     }

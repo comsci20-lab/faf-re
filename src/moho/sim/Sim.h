@@ -1,5 +1,5 @@
 ﻿// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include "scfa/core/containers/DList.h"
@@ -958,6 +958,10 @@ namespace moho
      * sentinel is active.
      */
     const char* GetCurrentCommandSourceName() const;
+
+    /** A player's state report for `beat` differs from this game's state: the desync goes to the session and the log.
+     */
+    void RaiseDesync(int beat, int source, const scfa::MD5Digest& ours, const scfa::MD5Digest& reported);
 
     /**
      * Returns the terrain-grid center of the current map using the backing

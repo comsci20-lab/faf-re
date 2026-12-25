@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/unit/tasks/CBuildTaskHelper.h"
 #include <utility>
 
@@ -40,6 +40,14 @@ namespace
   ) noexcept
   {
     return focusLink.GetObjectPtr();
+  }
+
+  /// `flag` is a task's `mDestroyFlag`: null while no task thread runs the task.
+  [[nodiscard]] bool IsTaskDestroyed(
+    const bool* const flag
+  ) noexcept
+  {
+    return flag != nullptr && *flag;
   }
 
   [[nodiscard]] bool DidCrossBuildProgressBand(
@@ -194,7 +202,9 @@ namespace moho
     }
   }
 
-  bool CBuildTaskHelper::UpdateWorkProgress()
+  bool CBuildTaskHelper::UpdateWorkProgress(
+    const bool* const taskDestroyed
+  )
   {
     Unit* const ownerUnit = mUnit;
     Unit* const focusUnit = ResolveFocusUnit(mFocus);
@@ -341,7 +351,11 @@ namespace moho
       }
     }
 
+    // Added in our engine implementation: scripts run from here on can delete the task, and this helper with it.
     focusUnit->Materialize(buildProgressDelta);
+    if (IsTaskDestroyed(taskDestroyed)) {
+      return false;
+    }
 
     const bool isRepairAction = mActionName.equals_no_case("Repair");
     if (isRepairAction && !focusUnit->IsBeingBuilt()) {
@@ -370,7 +384,13 @@ namespace moho
     const float currentFraction = focusUnit->mVarDat.mFractionComplete;
     if (DidCrossBuildProgressBand(mFractionComplete, currentFraction)) {
       ownerUnit->RunScriptOnBuildProgress(mFocus, mFractionComplete, currentFraction);
+      if (IsTaskDestroyed(taskDestroyed)) {
+        return false;
+      }
       focusUnit->RunScriptOnBeingBuiltProgress(ownerUnit, mFractionComplete, currentFraction);
+      if (IsTaskDestroyed(taskDestroyed)) {
+        return false;
+      }
     }
 
     mFractionComplete = currentFraction;

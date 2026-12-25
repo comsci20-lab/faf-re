@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (dedicated-server plan WPL.4, WPR.11): the folder prompt
 // of CArmyStats::DumpStats, moved out of the sim's CArmyStats.cpp and installed through
 // moho::sSnapshotDirectoryPrompt before main. CArmyStats.cpp restores the sim's 24-bit x87

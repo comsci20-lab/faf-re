@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Checks the stable shadow box (`ren_ShadowStable`): it always covers the volume, its corner sits on
 // the texel grid, and panning over uneven ground keeps the texel size.
 

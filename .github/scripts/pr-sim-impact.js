@@ -1,5 +1,5 @@
 // Checks a pull request's description against .github/pull_request_template.md,
-// CONTRIBUTING.md and docs/PR_REPLAY_CHECK.md:
+// CONTRIBUTING.md and docs/development/PR_REPLAY_CHECK.md:
 //   - the "Evidence" section says what shows the problem and the fix;
 //   - exactly one sim impact box is ticked;
 //   - "None" is not ticked while the PR changes code that runs in the sim;
@@ -105,7 +105,7 @@ function replayProblems(body, files, choice) {
       problems.push(
         `The "Testing" table lists ${played} replay(s) played on ${arch}; every PR that changes more than ` +
           `documentation and CI needs at least ${MIN_REPLAYS_PER_ARCH} different replays on x64 and on x86 ` +
-          '(replay ID, Arch and result in each row). See docs/PR_REPLAY_CHECK.md.',
+          '(replay ID, Arch and result in each row). See docs/development/PR_REPLAY_CHECK.md.',
       );
     }
   }

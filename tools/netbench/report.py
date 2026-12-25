@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tables and charts for docs/NETWORK_MEASUREMENTS.md from scfa_netbench runs (tools/netbench/run.py).
+"""Tables and charts for docs/measurements/NETWORK_MEASUREMENTS.md from scfa_netbench runs (tools/netbench/run.py).
 
   python tools/netbench/report.py tmp/netbench/before.jsonl [more.jsonl ...] --charts docs/images/net-measurements \
       --tables tmp/netbench/tables.md
@@ -148,7 +148,7 @@ def fmt(v, digits=0):
     return f"{v:,.{digits}f}"
 
 
-# The configurations as the documents name them (docs/NETWORK_MEASUREMENTS.md, "Terms").
+# The configurations as the documents name them (docs/measurements/NETWORK_MEASUREMENTS.md, "Terms").
 NAMES = {
     "retail": "Java ICE adapter, 2007 game",
     "tuned": "Java ICE adapter, our client",
@@ -161,7 +161,7 @@ def name(config: str) -> str:
     return NAMES.get(config, config)
 
 
-# The same colour for the same thing as in docs/NETWORK_COMPARISON.md: native ICE orange, the Java ICE adapter's traffic green.
+# The same colour for the same thing as in docs/measurements/NETWORK_COMPARISON.md: native ICE orange, the Java ICE adapter's traffic green.
 COLORS = {"Native ICE": svgchart.SERIES[1], "Java ICE adapter, 2007 game": svgchart.SERIES[2],
           "Java ICE adapter, our client": svgchart.SERIES[3], "Native ICE, 2026-11-13 build": svgchart.SERIES[6]}
 

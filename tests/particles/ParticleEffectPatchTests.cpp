@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Host test of the particle.fx source patch (src/moho/particles/ParticleEffectPatch): it must refuse text it does not
 // recognise and leave it untouched, patch a minimal source that has the shape the patch relies on, and, when
 // SCFA_STOCK_FX_DIR names a folder with FAF's stock particle.fx (extract it from effects.nx2; the file is not part of
@@ -10,6 +10,7 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -47,7 +48,11 @@ float4x4 WorldToProjection;
 struct WORLD_OUTPUT {
    float4 mPos  : POSITION;
 };
-WORLD_OUTPUT WorldVS(float2 Corner : POSITION0, float2 Size: TEXCOORD0, uniform bool inAnimTexture, uniform bool inFlat)
+WORLD_OUTPUT WorldVS(float2 Corner : POSITION0, float4 Pos: POSITION1, float2 Size: TEXCOORD0,
+	float4 Velocity: TEXCOORD1, float3 Acceleration: TEXCOORD2,
+    float4 inTime : TEXCOORD3, float3 inTexOffset : TEXCOORD4, float3 dragCoeff : TEXCOORD5, uniform bool inAnimTexture,
+    uniform bool inFlat
+)
 {
     WORLD_OUTPUT Out = (WORLD_OUTPUT)0;
     float t = 0;
@@ -56,7 +61,11 @@ WORLD_OUTPUT WorldVS(float2 Corner : POSITION0, float2 Size: TEXCOORD0, uniform 
 		pos += float3(Corner, 0) * (Size.x + (Size.y * t));
     return Out;
 }
-WORLD_OUTPUT WorldVSAlign(float2 Corner : POSITION0, float2 Size: TEXCOORD0, uniform bool inAnimTexture, uniform bool nomovement)
+WORLD_OUTPUT WorldVSAlign(float2 Corner : POSITION0, float4 Pos: POSITION1, float2 Size: TEXCOORD0,
+	float4 Velocity: TEXCOORD1, float3 Acceleration: TEXCOORD2,
+    float4 inTime : TEXCOORD3, float3 inTexOffset : TEXCOORD4, float3 dragCoeff : TEXCOORD5, uniform bool inAnimTexture,
+    uniform bool nomovement
+)
 {
     WORLD_OUTPUT Out = (WORLD_OUTPUT)0;
     float t = 0;
@@ -238,6 +247,130 @@ TEST(
   EXPECT_EQ(again, text);
 }
 
+// `ren_ParticleVertices`: a twin that draws particles as plain vertices for every technique of the two vertex shaders.
+TEST(
+  ParticleEffectPatch,
+  VerticesTwinEveryWorldTechnique
+)
+{
+  const std::string original = kMinimal;
+  const std::size_t techniques = Count(original, "\ntechnique ");
+  std::string text = original;
+  EXPECT_EQ(moho::AddParticleVertices(text), static_cast<int>(techniques));
+  EXPECT_TRUE(text.starts_with(original)); // what was there stays as it was
+  EXPECT_EQ(Braces(text), Braces(original));
+  EXPECT_EQ(Count(text, "_XV\n{"), techniques);
+  EXPECT_EQ(
+    Count(text, "compile vs_1_1 WorldVSVertex(") + Count(text, "compile vs_1_1 WorldVSAlignVertex("), techniques
+  );
+  // A twin differs from its technique in the vertex shader's name only.
+  const std::string body = original.substr(original.find("technique TRamp_PREMODALPHA\n"));
+  std::string twin = body.substr(0U, body.find("\n}\n") + 3U);
+  twin.replace(twin.find("TRamp_PREMODALPHA"), 17U, "TRamp_PREMODALPHA_XV");
+  twin.replace(twin.find("WorldVS("), 8U, "WorldVSVertex(");
+  EXPECT_TRUE(text.contains(twin));
+  // With the low-resolution patch the twins take its pixel shaders; its own twins get none.
+  std::string both = original;
+  ASSERT_TRUE(moho::PatchParticleEffect(both).patched);
+  EXPECT_EQ(moho::AddParticleVertices(both), static_cast<int>(techniques));
+  EXPECT_EQ(Count(both, "_LR_XV"), 0U);
+  EXPECT_EQ(Count(both.substr(both.find("WorldVSVertex(")), "WorldPSSoft()"), Count(both, "WorldPSSoft();") / 2U);
+
+  std::string other = "technique T\n{\n\tpass P0 { VertexShader = compile vs_1_1 OtherVS(); }\n}\n";
+  const std::string untouched = other;
+  EXPECT_EQ(moho::AddParticleVertices(other), 0);
+  EXPECT_EQ(other, untouched);
+}
+
+// A vertex reads 42 floats from its own place on, and its particle's record begins 18, 12, 6 or 0 floats into them,
+// for the first to the last vertex of a quad (vertex format 25). Whichever it is, the shader puts the same record
+// together.
+TEST(
+  ParticleEffectPatch,
+  VerticesPutTheirParticleTogether
+)
+{
+  std::string text = kMinimal;
+  ASSERT_NE(moho::AddParticleVertices(text), 0);
+  // The floats that "inN", "inN.zw" and "inN.xy" stand for, in a list of them.
+  const auto floats = [](const std::string& expression) {
+    std::vector<int> found;
+    for (std::size_t at = expression.find("in"); at != std::string::npos; at = expression.find("in", at + 1U)) {
+      const std::size_t end = expression.find_first_not_of("0123456789", at + 2U);
+      const int first = 4 * std::stoi(expression.substr(at + 2U));
+      const std::string part = end != std::string::npos ? expression.substr(end, 3U) : "";
+      for (int lane = part == ".zw" ? 2 : 0; lane < (part == ".xy" ? 2 : 4); ++lane) {
+        found.push_back(first + lane);
+      }
+    }
+    return found;
+  };
+  for (const char* const shader : {"WORLD_OUTPUT WorldVSVertex(", "WORLD_OUTPUT WorldVSAlignVertex("}) {
+    const std::size_t begin = text.find(shader);
+    ASSERT_NE(begin, std::string::npos);
+    for (int part = 0; part < 6; ++part) {
+      const std::string opening = "float4 p" + std::to_string(part) + " = corner < 2 ? (corner == 0 ? ";
+      const std::size_t at = text.find(opening, begin);
+      ASSERT_NE(at, std::string::npos) << part;
+      // "A : B) : (corner == 2 ? C : D);"
+      const std::string line = text.substr(at + opening.size(), text.find(";", at) - at - opening.size());
+      const std::size_t second = line.find(" : in");
+      const std::size_t third = line.find(") : (corner == 2 ? ");
+      const std::size_t fourth = line.rfind(" : in");
+      const std::string corners[4] = {
+        line.substr(0U, second),
+        line.substr(second, third - second),
+        line.substr(third + 19U, fourth - third - 19U),
+        line.substr(fourth)
+      };
+      for (int corner = 0; corner < 4; ++corner) {
+        const int from = 18 - 6 * corner + 4 * part;
+        EXPECT_EQ(floats(corners[corner]), (std::vector<int>{from, from + 1, from + 2, from + 3}))
+          << shader << " part " << part << ", corner " << corner << ": " << corners[corner];
+      }
+    }
+  }
+}
+
+// A mod's own particle.fx: what the twins couldn't draw right gets none and is drawn one particle to an instance.
+TEST(
+  ParticleEffectPatch,
+  VerticesLeaveOutWhatTheyCannotDraw
+)
+{
+  const auto with = [](const std::string& from, const std::string& to) {
+    std::string text = kMinimal;
+    const std::size_t at = text.find(from);
+    EXPECT_NE(at, std::string::npos) << from;
+    return at != std::string::npos ? text.replace(at, from.size(), to) : text;
+  };
+  const int all = static_cast<int>(Count(kMinimal, "\ntechnique "));
+
+  // Other parameters, one more or of another type: no twins at all, and the text as it was.
+  for (std::string text :
+       {with("uniform bool inFlat\n", "uniform bool inFlat,\n    uniform float scale\n"),
+        with("float2 Size: TEXCOORD0", "float3 Size: TEXCOORD0"),
+        with("float3 dragCoeff : TEXCOORD5", "float3 dragCoeff : TEXCOORD6")}) {
+    const std::string untouched = text;
+    EXPECT_EQ(moho::AddParticleVertices(text), 0);
+    EXPECT_EQ(text, untouched);
+  }
+
+  // Another vertex shader, also one whose name only ends like ours: the others have their twins.
+  std::string other = with("compile vs_1_1 WorldVS(false,false)", "compile vs_1_1 MyWorldVS(false,false)");
+  EXPECT_EQ(moho::AddParticleVertices(other), all - 1);
+  EXPECT_EQ(Count(other, "technique TRamp_ADD_XV"), 0U);
+  EXPECT_EQ(Count(other, "MyWorldVSVertex"), 0U);
+
+  // A second pass, which would go on reading one particle to an instance.
+  std::string passes = with(
+    "technique TRamp_ADD\n{\n",
+    "technique TRamp_ADD\n{\n\tpass P1 { VertexShader = compile vs_1_1 WorldVS(false,false); }\n"
+  );
+  EXPECT_EQ(moho::AddParticleVertices(passes), all - 1);
+  EXPECT_EQ(Count(passes, "technique TRamp_ADD_XV"), 0U);
+}
+
 TEST(
   ParticleEffectPatch,
   StockParticleFx
@@ -268,4 +401,7 @@ TEST(
   EXPECT_TRUE(Count(text, "WorldPSFaintPremod()") == 4U);
   EXPECT_TRUE(Braces(text) == Braces(original));
   EXPECT_TRUE(Count(text, "_LR\n") + Count(text, "_LR\r\n") == 24U);
+  // The 8 tags above in all six blends, and TLight in five.
+  EXPECT_EQ(moho::AddParticleVertices(text), 53);
+  EXPECT_EQ(Braces(text), Braces(original));
 }

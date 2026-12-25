@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/net/NetConVars.h"
 
 #include <algorithm>
@@ -23,8 +23,8 @@ namespace moho
   int32_t net_MinResendDelay = 100;
   int32_t net_MaxResendDelay = 1000;
   // Changed in our engine implementation: 65536 each. At 2048 a large order (44,891 deflated bytes in replay
-  // 27039808) held every later beat for about 21 s (issue #236, docs/NETWORK_MEASUREMENTS.md). Only how fast this side
-  // sends changes, so retail peers are unaffected.
+  // 27039808) held every later beat for about 21 s (issue #236, docs/measurements/NETWORK_MEASUREMENTS.md). Only how
+  // fast this side sends changes, so retail peers are unaffected.
   int32_t net_MaxSendRate = 65536; // the original game used 2048
   int32_t net_MaxBacklog = 65536;  // the original game used 2048
   int32_t net_CompressionMethod = NETCOMP_Deflate;
@@ -65,7 +65,7 @@ namespace moho
   int32_t net_SocketSendBuffer = 0;
   // Issue #237: 1 resends a packet early once the peer has 3 later ones
   // (CNetUDPConnection::FastRetransmitFromMask); 0 waits for the resend timer. Live. On by default:
-  // a lost packet comes back about a third sooner (docs/NETWORK_MEASUREMENTS.md); only this side's
+  // a lost packet comes back about a third sooner (docs/measurements/NETWORK_MEASUREMENTS.md); only this side's
   // timing changes, so retail peers are unaffected.
   int32_t net_FastRetransmit = 1;
   // Issue #237: with net_FastRetransmit, a packet's first resend is due this
@@ -79,7 +79,7 @@ namespace moho
   int32_t net_FastAckDelay = 5;
   // Issue #274: 1 makes the game run every peer link itself with the launcher
   // talking to it directly, no ICE adapter (NetlinkPeers.cpp,
-  // docs/LAUNCHER_NATIVE_NETWORK.md); 0 is the adapter path. Read when the
+  // docs/network/LAUNCHER_NATIVE_NETWORK.md); 0 is the adapter path. Read when the
   // game reports Idle.
   int32_t net_NativeNet = 0;
   // Issue #274: in native mode, 1 offers a WebRTC data channel to peers that are
@@ -118,6 +118,20 @@ namespace moho
   // (the server keeps the seat 60 s), and a changed address is noticed after 2 s of silence instead of the link's
   // 10 s timeout; 0 leaves a lost link lost. Read when the session connects.
   int32_t net_ServerReconnect = 60;
+  // Issue #721: a game carried by a simulating player (`/fallbackserver`) goes on with its second host once its own
+  // has been silent for this many seconds; 0 stays with its host. Read while the game runs.
+  int32_t net_ServerFallbackSeconds = 3;
+  // Issue #722: the lobby host's switch for a game in which only the fastest PCs simulate and carry the others
+  // (docs/network/CARRIED_PLAYERS_LOBBY.md). Read by the host's lobby whenever a player comes, goes or tells its speed.
+  int32_t net_CarriedPlayers = 0;
+  // What this PC tells the lobby about itself for that choice: the game time it simulates per real time late in a
+  // game (1000 = real time; 0: not measured, taken as fast enough), its upload in kbit/s, and the port its simulating
+  // program serves at. Read when a lobby link comes up.
+  int32_t net_CarrySimSpeed = 0;
+  std::uint32_t (*net_CarryMeasuredSpeed)() = nullptr;
+  int32_t net_CarryUploadKbps = 10000;
+  int32_t net_CarryPort = 27350;
+  int32_t net_CarryTunnel = 1;
   // Issue #529: in a server game, 1 reads the link to the server and acknowledges on a thread of its own, so
   // acknowledgements don't wait for the game's frame or a view's decoding (they made the server's resends slower as
   // the game grew); 0 moves the link from the game's thread only. Read when the session connects.
@@ -364,6 +378,51 @@ namespace moho
       &net_ServerReconnect
     );
 
+    TConVar<int32_t> gTConVar_net_ServerFallbackSeconds(
+      "net_ServerFallbackSeconds",
+      "A game carried by a simulating player goes on with its second host (/fallbackserver) once its own has been "
+      "silent for this many seconds (default 3); 0: it stays with its host.",
+      &net_ServerFallbackSeconds
+    );
+
+    TConVar<int32_t> gTConVar_net_CarriedPlayers(
+      "net_CarriedPlayers",
+      "1: as a lobby's host, let only the fastest PCs simulate when a player's PC is too slow for the game; the other "
+      "players are carried by them (every player must run this engine). 0 (default): the lobby's game option Carried "
+      "Players decides. Read while the lobby is open.",
+      &net_CarriedPlayers
+    );
+
+    TConVar<int32_t> gTConVar_net_CarrySimSpeed(
+      "net_CarrySimSpeed",
+      "What this PC tells a lobby with carried players about its speed: the game time it simulates per real time "
+      "late in a game, 1000 = real time. 0 (default): what the speed probe measured at its heaviest step, or, on a "
+      "PC it never ran on, not measured and taken as fast enough. Next lobby link.",
+      &net_CarrySimSpeed
+    );
+
+    TConVar<int32_t> gTConVar_net_CarryUploadKbps(
+      "net_CarryUploadKbps",
+      "What this PC tells a lobby with carried players about its upload, in kbit/s (default 10000); a simulating PC "
+      "is given as many players to carry as 70 % of it takes. Next lobby link.",
+      &net_CarryUploadKbps
+    );
+
+    TConVar<int32_t> gTConVar_net_CarryPort(
+      "net_CarryPort",
+      "The UDP port this PC's simulating program serves the players it carries at (default 27350). Next lobby link.",
+      &net_CarryPort
+    );
+
+    TConVar<int32_t> gTConVar_net_CarryTunnel(
+      "net_CarryTunnel",
+      "As a lobby's host, for a game with carried players whose lobby links run through a relay: 1 (default) sends the "
+      "game's datagrams over the lobby's links; 0 plays a plain P2P game instead; 2 sends them over the lobby's links "
+      "in "
+      "every lobby (tests). Next plan.",
+      &net_CarryTunnel
+    );
+
     TConVar<int32_t> gTConVar_net_ServerLinkThread(
       "net_ServerLinkThread",
       "In a server game, 1 (default): read the link to the server and acknowledge on a thread of its own, so the "
@@ -422,14 +481,15 @@ namespace moho
 
     TConVar<int32_t> gTConVar_net_PeerFeatures(
       "net_PeerFeatures",
-      "1: tell every other player what this engine supports as the game finishes loading (docs/PEER_FEATURES.md); "
+      "1: tell every other player what this engine supports as the game finishes loading "
+      "(docs/modding/PEER_FEATURES.md); "
       "0 (default): send nothing, as the original game. Next game.",
       &net_PeerFeatures
     );
 
     TConVar<int32_t> gTConVar_net_LobbyPeerFeatures(
       "net_LobbyPeerFeatures",
-      "1 (default): tell every other player in the lobby what this engine supports (docs/PEER_FEATURES.md); "
+      "1 (default): tell every other player in the lobby what this engine supports (docs/modding/PEER_FEATURES.md); "
       "0: send nothing and ignore theirs, as the original game. Next lobby link.",
       &net_LobbyPeerFeatures
     );

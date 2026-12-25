@@ -7,7 +7,7 @@ find_program(GIT git REQUIRED)
 set(_repo "${WORK}/repo")
 set(_out "${WORK}/out/BuildInfoGenerated.h")
 file(REMOVE_RECURSE "${WORK}/repo" "${WORK}/out")
-file(MAKE_DIRECTORY "${_repo}/docs" "${_repo}/data/fa-lua" "${WORK}/out")
+file(MAKE_DIRECTORY "${_repo}/docs/reference" "${_repo}/data/fa-lua" "${WORK}/out")
 set(_failed 0)
 
 function(run_git)
@@ -22,7 +22,7 @@ endfunction()
 # Runs the build step; `rc` is 0 when it went through.
 function(build_info expect rc)
   execute_process(COMMAND "${CMAKE_COMMAND}" "-DSCFA_SOURCE_DIR=${_repo}" "-DSCFA_OUT=${_out}" -DSCFA_ARCH=x64
-      -DSCFA_CONFIG=Release "-DSCFA_EXPECT_VERSION=${expect}" -P "${SCFA_ROOT}/cmake/ScfaBuildInfo.cmake"
+      -DSCFA_CONFIG=Release "-DSCFA_EXPECT_VERSION=${expect}" ${development} -P "${SCFA_ROOT}/cmake/ScfaBuildInfo.cmake"
     RESULT_VARIABLE _rc OUTPUT_QUIET ERROR_VARIABLE _error)
   set(${rc} "${_rc}" PARENT_SCOPE)
   set(build_error "${_error}" PARENT_SCOPE)
@@ -44,7 +44,7 @@ function(check what shown numbers dirty)
   message(STATUS "${what}: ok")
 endfunction()
 
-file(WRITE "${_repo}/docs/SWITCHES.md" "| `sim_Test` | 1 |\n")
+file(WRITE "${_repo}/docs/reference/SWITCHES.md" "| `sim_Test` | 1 |\n")
 file(WRITE "${_repo}/data/fa-lua/manifest.txt" "one\n")
 run_git(init -q)
 run_git(add -A)
@@ -72,6 +72,11 @@ if(_rc EQUAL 0)
   message(SEND_ERROR "a build that reports another release went through")
 endif()
 
+# `scfa build dev` on the commit of a release: the game would take it for one, and on Windows its own data for the folder's.
+set(development -DSCFA_DEVELOPMENT=ON)
+check("a build for development, on a release's commit" "2026\\.11\\.016-[0-9a-f]+" "0,0,0,0" 0)
+unset(development)
+
 # The release job's refreshed files lie here, outside the tracked ones.
 file(WRITE "${_repo}/build/fa-lua-refreshed/manifest.txt" "two\n")
 check("untracked files" "2026\.11\.016" "2026,11,16,0" 0)
@@ -87,6 +92,6 @@ elseif(NOT build_error MATCHES "manifest\.txt")
 endif()
 run_git(checkout -q -- data/fa-lua/manifest.txt)
 
-file(WRITE "${_repo}/docs/SWITCHES.md" "| `sim_Other` | 1 |\n")
+file(WRITE "${_repo}/docs/reference/SWITCHES.md" "| `sim_Other` | 1 |\n")
 run_git(commit -q -a -m second)
 check("a commit after a release" "2026\.11\.016-[0-9a-f]+" "0,0,0,0" 0)

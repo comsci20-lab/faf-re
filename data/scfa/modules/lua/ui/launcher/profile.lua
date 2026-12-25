@@ -159,7 +159,7 @@ local function Build(launcher)
             -- the flag after the name, near the size FAF's flag pictures are drawn at (larger they blur)
             { 'custom', id = 'flag', make = function(head)
                 local flag = Bitmap(head)
-                flag:DisableHitTest()
+                Widgets.FlagTip(flag)
                 return flag
             end, at = { rightOf = { 'name', 12 }, alignTop = { 'name', 9 }, width = 24, height = 16 } },
             { 'label', id = 'clanTag', text = '', size = 24, color = C.accent, bold = true, at = { top = at.name } },
@@ -1022,6 +1022,7 @@ function Profile:PaintHead()
     local flag = Widgets.FlagPath(country)
     if flag then
         self.flag:SetTexture(flag)
+        self.flag.country = country
         LayoutHelpers.SetDimensions(self.flag, 24, 16)
     end
     Theme.SetVisible(self.flag, flag ~= nil)

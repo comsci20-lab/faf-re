@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (dedicated-server plan WPL.4, WPR.11):
 // CWldTerrainRes, the terrain resource the client loads, draws and edits (sky, lighting,
 // strata, water, normal maps, decals), and the map preview's save, moved unchanged out
@@ -53,6 +53,7 @@
 #include "moho/console/CVarAccess.h"
 #include "moho/render/Cartographic.h"
 #include "moho/render/EnvPrefilter.h"
+#include "moho/render/environment/Environment.h"
 #include "moho/render/RCamManager.h"
 #include "moho/render/camera/CameraImpl.h"
 #include "moho/render/SkyDome.h"
@@ -64,6 +65,7 @@
 #include "moho/render/textures/DXTCodec.h"
 #include "moho/sim/CBackgroundTaskControl.h"
 #include "moho/sim/CWldSession.h"
+#include "moho/sim/MapFileLimits.h"
 #include "moho/sim/STIMap.h"
 #include "moho/sim/UserArmy.h"
 #include "moho/terrain/StratumMaskSize.h"
@@ -171,18 +173,6 @@ namespace
   {
     mask = sheet;
   }
-  /**
-   * Adopt a device-resources texture-sheet handle into the water-map slot. This helper makes that same shared copy,
-   * cast through the common `ID3DTextureSheet` base.
-   */
-  void AdoptWaterMapSheetFromResource(
-    std::shared_ptr<moho::CD3DDynamicTextureSheet>& waterMap,
-    const moho::ID3DDeviceResources::TextureResourceHandle& sheet
-  ) noexcept
-  {
-    waterMap =
-      std::static_pointer_cast<moho::CD3DDynamicTextureSheet>(std::static_pointer_cast<moho::ID3DTextureSheet>(sheet));
-  }
   [[nodiscard]] std::int32_t AlignDownTo4(
     const std::int32_t value
   ) noexcept
@@ -195,20 +185,9 @@ namespace
   {
     return (value + 3) & ~3;
   }
-  /**
-   * `StratumMaterial` declares the two stratum masks as `ID3DTextureSheet`s, and this file drives them as dynamic
-   * texture sheets, the same handoff `AdoptWaterMapSheetFromResource` performs for the water map.
-   */
-  [[nodiscard]] moho::CD3DDynamicTextureSheet* AsDynamicSheet(
-    const std::shared_ptr<moho::ID3DTextureSheet>& mask
-  ) noexcept
-  {
-    return static_cast<moho::CD3DDynamicTextureSheet*>(mask.get());
-  }
-
   /// The loaded mask's size, 0 x 0 without one.
   void SavedMaskExtent(
-    moho::CD3DDynamicTextureSheet* const loaded,
+    moho::ID3DTextureSheet* const loaded,
     std::int32_t& width,
     std::int32_t& height
   )
@@ -945,6 +924,7 @@ namespace
   {
     std::uint32_t payloadSize = 0;
     reader.ReadExact(payloadSize);
+    moho::MAP_RequireBytes(reader, payloadSize);
     std::vector<char> payload(payloadSize);
     if (payloadSize != 0u) {
       reader.Read(payload.data(), payload.size());
@@ -967,6 +947,7 @@ namespace
     for (; skipCount > 0; --skipCount) {
       std::int32_t recordSize = 0;
       reader.ReadExact(recordSize);
+      recordSize = std::max(recordSize, 0); // never back to a record already skipped
       reader.stream()->VirtSeek(scfa::Stream::ModeReceive, scfa::Stream::OriginCurr, recordSize);
     }
   }
@@ -1017,6 +998,17 @@ namespace moho
       "Test: the sun's compass heading in degrees, with ren_SunTestElevation.",
       &ren_SunTestAzimuth
     );
+
+    [[nodiscard]] moho::math::Vector3f Three(
+      const float v[3]
+    ) noexcept
+    {
+      moho::math::Vector3f out;
+      out.x = v[0];
+      out.y = v[1];
+      out.z = v[2];
+      return out;
+    }
   } // namespace
 } // namespace moho
 
@@ -2056,6 +2048,10 @@ namespace moho
       sun.z = std::cos(elevation) * std::cos(azimuth);
       return sun;
     }
+    // Added in our engine implementation: the light of the hour while a day runs on this map (Environment.h).
+    if (const environment::Sky* const sky = Environment::SkyNow(this)) {
+      return Three(sky->light.direction);
+    }
     return mSunDirection;
   }
 
@@ -2074,6 +2070,9 @@ namespace moho
    */
   moho::math::Vector3f CWldTerrainRes::GetSunAmbience() const
   {
+    if (const environment::Sky* const sky = Environment::SkyNow(this)) {
+      return Three(sky->light.ambience);
+    }
     return mSunAmbience;
   }
 
@@ -2092,6 +2091,14 @@ namespace moho
    */
   Vector4f CWldTerrainRes::GetSpecularColor() const
   {
+    if (const environment::Sky* const sky = Environment::SkyNow(this)) {
+      // what shines by the sun shines as much less as the hour's light is weaker
+      Vector4f specular = mSpecularColor;
+      specular.x *= sky->strength;
+      specular.y *= sky->strength;
+      specular.z *= sky->strength;
+      return specular;
+    }
     return mSpecularColor;
   }
 
@@ -2150,6 +2157,9 @@ namespace moho
    */
   moho::math::Vector3f CWldTerrainRes::GetSunColor() const
   {
+    if (const environment::Sky* const sky = Environment::SkyNow(this)) {
+      return Three(sky->light.colour);
+    }
     return mSunColor;
   }
 
@@ -2168,6 +2178,9 @@ namespace moho
    */
   moho::math::Vector3f CWldTerrainRes::GetShadowFillColor() const
   {
+    if (const environment::Sky* const sky = Environment::SkyNow(this)) {
+      return Three(sky->light.shadowFill);
+    }
     return mShadowFillColor;
   }
 
@@ -3255,17 +3268,17 @@ namespace moho
     SaveTerrainSheetToArchive(writer, mStrata.mStratumMask0, kTerrainMaskSheetFormat);
     SaveTerrainSheetToArchive(writer, mStrata.mStratumMask1, kTerrainMaskSheetFormat);
 
-    // The water map is stored as a one-element sheet array.
+    // The water map is stored as a one-element sheet array. A map that wasn't drawn yet still has the one of its file.
+    const std::shared_ptr<ID3DTextureSheet> waterMap = mLoadedWaterMap ? mLoadedWaterMap : mWaterMapTexture;
     constexpr std::int32_t kWaterMapSheetCount = 1;
     writer.Write(kWaterMapSheetCount);
-    SaveTerrainSheetToArchive(writer, mWaterMapTexture, kTerrainRawSheetFormat);
+    SaveTerrainSheetToArchive(writer, waterMap, kTerrainRawSheetFormat);
 
-    // The three per-texel water byte planes are sized from the water map's own
-    // dimensions.
-    moho::math::Vector3f waterMapDimensions{};
-    (void)mWaterMapTexture->GetDimensions(&waterMapDimensions);
+    // The three per-texel water byte planes have half the map's resolution, as Load reads them. The water map of a file
+    // can have another size, which it keeps until the map is drawn.
+    const moho::math::Vector2f waterMapSize = GetWaterMapSize();
     const std::size_t waterPlaneBytes =
-      static_cast<std::size_t>(static_cast<std::int32_t>(waterMapDimensions.y * waterMapDimensions.x));
+      static_cast<std::size_t>(static_cast<std::int32_t>(waterMapSize.x * waterMapSize.y));
 
     writer.Write(mWaterFoam, waterPlaneBytes);
     writer.Write(mWaterFlatness, waterPlaneBytes);
@@ -3462,6 +3475,7 @@ namespace moho
     reader.ReadExact(mapWidth);
     reader.ReadExact(mapHeight);
     reader.ReadExact(heightScale);
+    MAP_RequireSize(reader, mapWidth, mapHeight);
     TickLoadingProgress(loadControl);
 
     // Build a fresh STIMap and adopt it, destroying any previous map.
@@ -3796,7 +3810,7 @@ namespace moho
         if (resources != nullptr) {
           resources->GetTextureSheet(sheet, sheetLocation.c_str(), payload.data(), payload.size());
         }
-        AdoptWaterMapSheetFromResource(mWaterMapTexture, sheet);
+        mLoadedWaterMap = sheet;
       }
       TickLoadingProgress(loadControl);
     }
@@ -3856,8 +3870,8 @@ namespace moho
     std::int32_t saved0Height = 0;
     std::int32_t saved1Width = 0;
     std::int32_t saved1Height = 0;
-    SavedMaskExtent(AsDynamicSheet(mStrata.mStratumMask0), saved0Width, saved0Height);
-    SavedMaskExtent(AsDynamicSheet(mStrata.mStratumMask1), saved1Width, saved1Height);
+    SavedMaskExtent(mStrata.mStratumMask0.get(), saved0Width, saved0Height);
+    SavedMaskExtent(mStrata.mStratumMask1.get(), saved1Width, saved1Height);
 
     // SCFA_STRATUM_MASK_TEST=1 fills the loaded masks with a fine test pattern before they are copied: the resolution
     // the copy keeps is then visible on any map.
@@ -3916,7 +3930,7 @@ namespace moho
     if (newSheet.get() == nullptr) {
       throw scfa::gal::Error{};
     }
-    D3D_GetDevice()->UpdateSurface(AsDynamicSheet(mStrata.mStratumMask0), newSheet.get(), nullptr, nullptr);
+    D3D_GetDevice()->UpdateSurface(mStrata.mStratumMask0.get(), newSheet.get(), nullptr, nullptr);
     AdoptDynamicSheetAsStratumMask(mStrata.mStratumMask0, newSheet);
 
     // Stratum mask 1: same pattern, reusing the temporary sheet slot.
@@ -3927,7 +3941,7 @@ namespace moho
     if (newSheet.get() == nullptr) {
       throw scfa::gal::Error{};
     }
-    D3D_GetDevice()->UpdateSurface(AsDynamicSheet(mStrata.mStratumMask1), newSheet.get(), nullptr, nullptr);
+    D3D_GetDevice()->UpdateSurface(mStrata.mStratumMask1.get(), newSheet.get(), nullptr, nullptr);
     AdoptDynamicSheetAsStratumMask(mStrata.mStratumMask1, newSheet);
     newSheet.reset();
 
@@ -3937,7 +3951,9 @@ namespace moho
     if (spareSheet.get() == nullptr) {
       throw scfa::gal::Error{};
     }
-    D3D_GetDevice()->UpdateSurface(mWaterMapTexture.get(), spareSheet.get(), nullptr, nullptr);
+    ID3DTextureSheet* const waterMap = mLoadedWaterMap ? mLoadedWaterMap.get() : mWaterMapTexture.get();
+    D3D_GetDevice()->UpdateSurface(waterMap, spareSheet.get(), nullptr, nullptr);
+    mLoadedWaterMap.reset();
     mWaterMapTexture = spareSheet;
     spareSheet.reset();
 

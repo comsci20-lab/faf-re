@@ -10,17 +10,19 @@
 
 include_guard(GLOBAL)
 
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaGlob.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaLuaArchive.cmake") # scfa_pack_zip
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaUiTextures.cmake") # SCFA_UI_ARCHIVE
 
 # Packs scfa.nx2 into `directory` and sets `out_var` to the zstd-compressed tar that holds it, for the resource.
 function(scfa_pack_data_archive directory out_var)
   set(_data "${PROJECT_SOURCE_DIR}/data/scfa")
-  file(GLOB_RECURSE _inputs CONFIGURE_DEPENDS "${_data}/*")
+  scfa_glob_pattern(pattern "${_data}")
+  file(GLOB_RECURSE _inputs CONFIGURE_DEPENDS "${pattern}/*")
   set(_trees "${_data}")
   if(SCFA_UI_ARCHIVE)
-    # The folder the textures were drawn into, made anew with the archive (cmake/ScfaUiTextures.cmake).
-    list(APPEND _trees "${CMAKE_BINARY_DIR}/ui-textures/files")
+    # The textures as they were drawn, made or taken with the archive (cmake/ScfaUiTextures.cmake).
+    list(APPEND _trees "${CMAKE_BINARY_DIR}/ui-textures/result/files")
     list(APPEND _inputs "${SCFA_UI_ARCHIVE}")
   endif()
   # The tar holds only scfa.nx2, so it is packed in a folder of its own.

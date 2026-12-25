@@ -7,13 +7,15 @@
 # Debug builds keep every function of every object they link, so they show what a release
 # build's dead-code elimination hides.
 #
-#   cmake -DREADOBJ=<llvm-readobj> -DEXE=<headless> [-DTRACY=ON] -P HeadlessImports.cmake
+#   cmake -DREADOBJ=<llvm-readobj> -DEXE=<headless> [-DTRACY=ON] [-DASAN=ON] -P HeadlessImports.cmake
 #
 # TRACY=ON (the Profile presets) also allows what the Tracy client itself imports:
 # user32.dll (MessageBoxA when the profiler fails to start, TracyProfiler.cpp) and
 # secur32.dll (Tracy's CMake links TracyClient to it).
+#
+# ASAN=ON (the memory preset) also allows the runtime of AddressSanitizer.
 
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.25)
 
 #
 # api-ms-win-core-synch-l1-2-0.dll is kernel32's WaitOnAddress/WakeByAddress* API set, not UI.
@@ -24,6 +26,9 @@ set(_allowed_dlls kernel32.dll advapi32.dll ole32.dll shell32.dll shlwapi.dll ws
   api-ms-win-core-synch-l1-2-0.dll)
 if(TRACY)
   list(APPEND _allowed_dlls user32.dll secur32.dll)
+endif()
+if(ASAN)
+  list(APPEND _allowed_dlls clang_rt.asan_dynamic-x86_64.dll clang_rt.asan_dynamic-i386.dll)
 endif()
 set(_allowed_ole32 CoInitialize CoInitializeEx CoUninitialize)
 

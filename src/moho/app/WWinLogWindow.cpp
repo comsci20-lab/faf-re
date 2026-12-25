@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/app/AppPrivate.h"
 #include "legacy/thread/Mutex.h"
 
@@ -17,6 +17,8 @@
 #include <SDL3/SDL.h>
 
 #include "imgui.h"
+#include "moho/ui/UiRuntimeTypes.h"
+#include "platform/Window.h"
 #include "update/Utf8Path.h"
 
 namespace
@@ -1020,7 +1022,7 @@ void moho::WWinLogWindow::DrawMenuBar()
       Clear();
     }
     ImGui::Separator();
-    if (ImGui::MenuItem("Close")) {
+    if (ImGui::MenuItem("Close", "Esc")) {
       Show(false);
     }
     ImGui::EndMenu();
@@ -1088,6 +1090,7 @@ void moho::WWinLogWindow::DrawMenuBar()
     (void)ImGui::MenuItem("Save log to file", "Ctrl+S", false, false);
     (void)ImGui::MenuItem("Zoom font", "Ctrl+Wheel / Ctrl+= / Ctrl+- / Ctrl+0", false, false);
     (void)ImGui::MenuItem("Jump Warn / Err", "Click (next) / Shift or Right-click (prev)", false, false);
+    (void)ImGui::MenuItem("Close the window", "Esc / The key that opens it", false, false);
     ImGui::EndMenu();
   }
 
@@ -1247,6 +1250,24 @@ void moho::WWinLogWindow::DrawFilterBar()
     RebuildVisibleLinesFromControls(false);
     SaveControls();
   }
+}
+
+bool moho::WWinLogWindow::ClosesWithKey(
+  const int virtualKey,
+  const std::uint32_t modifiers
+)
+{
+  if (virtualKey == VK_ESCAPE && modifiers == 0u) {
+    // First what it closes in the window: a menu, the filter's editing, the selection.
+    return !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup) && !ImGui::IsAnyItemActive() &&
+      !mSelection.HasSelection();
+  }
+  const bool types = (modifiers & (platform::window::kModifierControl | platform::window::kModifierAlt)) == 0u &&
+    (virtualKey < VK_F1 || virtualKey > VK_F24);
+  if (types && ImGui::GetIO().WantTextInput) {
+    return false; // a letter of the filter
+  }
+  return IN_KeyRunsCommand(virtualKey, modifiers, "WIN_ToggleLogDialog");
 }
 
 void moho::WWinLogWindow::HandleWindowShortcuts()

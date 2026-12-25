@@ -1,11 +1,13 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Plan WP12.2 (the FAF client's launch path): a game a launcher started with /gpgnet joins a game server from one
 // connection string, given as launcher link's `JoinServer address token uid` or as /connectserver /servertoken
 // /serveruid. Both are checked by MakeServerConnectRequest; a game on a game server ignores the launcher's peer lobby
 // and link commands (IsPeerLinkCommand); a server-mode build says so in its peer announcement
 // (EPeerFeature::ServerSession).
 
+#include <bit>
+#include <cstring>
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
@@ -19,6 +21,8 @@
 #include "remote/client/ServerConnect.h"
 #include "remote/client/ServerViewClient.h"
 #include "remote/net/GameLinks.h"
+#include "platform/NanSign.h"
+#include "remote/FocusAndCameras.h"
 
 namespace
 {
@@ -242,7 +246,7 @@ namespace
     ServerModeBuildAnnouncesServerSessions
   )
   {
-    // Bits travel as positions and never change (docs/PEER_FEATURES.md).
+    // Bits travel as positions and never change (docs/modding/PEER_FEATURES.md).
     EXPECT_EQ(moho::PeerFeatureBit(moho::EPeerFeature::ServerSession), std::uint64_t{1} << 5);
 #if SCFA_SERVER_MODE
     EXPECT_NE(moho::PeerBuildMask() & moho::PeerFeatureBit(moho::EPeerFeature::ServerSession), 0u);
@@ -250,4 +254,36 @@ namespace
     EXPECT_EQ(moho::PeerBuildMask() & moho::PeerFeatureBit(moho::EPeerFeature::ServerSession), 0u);
 #endif
   }
+  // The server's messages hold floats as a PC does (src/platform/NanSign.h).
+  TEST(
+    LaunchPath,
+    TheMapsSizeAndACameraComeAsAPcHoldsThem
+  )
+  {
+    const auto bits = [](const float value) {
+      return std::bit_cast<std::uint32_t>(value);
+    };
+    const std::uint32_t invalid = 0xFFC00000u; // what a PC's processor makes
+    std::vector<std::uint8_t> message(1u + 4u * 4u + 1u, 0u);
+    message[0] = static_cast<std::uint8_t>(scfa::remote::net::ESeatMessage::GameInfo);
+    std::memcpy(message.data() + 1u, &invalid, sizeof(invalid));
+    scfa::remote::client::SServerGameInfo info;
+    ASSERT_TRUE(scfa::remote::client::ReadGameInfo(message, info));
+    EXPECT_EQ(bits(info.mapSizeX), bits(platform::NanFromPc(std::bit_cast<float>(invalid))));
+
+    scfa::remote::SCameraReport camera;
+    camera.viewProjection[3] = platform::kPositiveNaN;
+    camera.lodScale = platform::NanFromPc(std::bit_cast<float>(invalid));
+    const std::vector<std::uint8_t> sent = scfa::remote::EncodeCameras({&camera, 1u});
+    std::uint32_t onPc[17];
+    ASSERT_EQ(sent.size(), 2u + sizeof(onPc));
+    std::memcpy(onPc, sent.data() + 2u, sizeof(onPc));
+    EXPECT_EQ(onPc[3], 0x7FC00000u);
+    EXPECT_EQ(onPc[16], invalid);
+    std::vector<scfa::remote::SCameraReport> back;
+    ASSERT_TRUE(scfa::remote::DecodeCameras(sent, back));
+    EXPECT_EQ(bits(back.at(0).viewProjection[3]), bits(camera.viewProjection[3]));
+    EXPECT_EQ(bits(back.at(0).lodScale), bits(camera.lodScale));
+  }
+
 } // namespace

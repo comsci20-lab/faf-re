@@ -8,7 +8,7 @@
 
 ## Sim impact
 
-<!-- The most important part of the review. Tick exactly one. A replay plays back bit for bit like retail only if the sim does exactly what the original ForgedAlliance.exe did, so anything that can change sim state is checked against replays (docs/RETAIL_REPLAY_PARITY.md). If you are not sure, tick the last box and say why. -->
+<!-- The most important part of the review. Tick exactly one. A replay plays back bit for bit like retail only if the sim does exactly what the original ForgedAlliance.exe did, so anything that can change sim state is checked against replays (docs/development/RETAIL_REPLAY_PARITY.md). If you are not sure, tick the last box and say why. -->
 
 - [ ] **None.** UI, rendering, audio, movies, tooling, docs or build only; nothing the sim reads or writes.
 - [ ] **Replay or network only.** Replay reading/writing, playback controls, lobby, connections; the sim gets the same commands on the same beats.
@@ -20,7 +20,7 @@
 
 **If the sim behaviour changes:** <!-- Game version it is gated on (sim_FafGameVersion), or the switch that turns it off, and what retail replays do with it. A change that is always on breaks every retail replay and every multiplayer game against a retail client. -->
 
-**If it is a performance change:** <!-- Switch name (console variable and startup flag), its row in docs/SWITCHES.md, and confirmation that both settings give the same checksums. -->
+**If it is a performance change:** <!-- Switch name (console variable and startup flag), its row in docs/reference/SWITCHES.md, and confirmation that both settings give the same checksums. -->
 
 ## Build
 
@@ -29,7 +29,7 @@
 
 ## Testing
 
-<!-- Required for every PR that changes anything besides documentation and CI: a CI check fails the PR without at least 3 different replays from docs/PR_REPLAY_CHECK.md played on x64 AND 3 on x86. Sim, replay and network changes play the whole core set on both (the extended set too for pathfinding, formations, x87 math, AI-facing engine functions or sim threading). One row per replay and arch; list every replay you played, including the ones that failed. -->
+<!-- Required for every PR that changes anything besides documentation and CI: a CI check fails the PR without at least 3 different replays from docs/development/PR_REPLAY_CHECK.md played on x64 AND 3 on x86. Sim, replay and network changes play the whole core set on both (the extended set too for pathfinding, formations, x87 math, AI-facing engine functions or sim threading). One row per replay and arch; list every replay you played, including the ones that failed. -->
 
 | Replay ID | Arch | `sim_Workers` | Renderer | Result |
 |---|---|---|---|---|

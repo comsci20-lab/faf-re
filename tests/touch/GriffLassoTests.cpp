@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Griff Enhanced's lasso (moho/ui/GriffLasso.h): which lines are one, and what they go around.
 
 #include <cmath>
@@ -65,6 +65,45 @@ TEST(
   // Around a row of units: flat, and at an angle.
   EXPECT_TRUE(Through({{100, 100}, {600, 100}, {600, 160}, {100, 160}, {100, 110}}).Loops());
   EXPECT_TRUE(Through({{100, 100}, {500, 500}, {460, 560}, {60, 160}, {90, 110}}).Loops());
+}
+
+// The camera moved over the map it was drawn on: the same line elsewhere, with nothing left of the old one.
+TEST(
+  GriffLasso,
+  ALineDrawnAgainElsewhereIsTheSameLasso
+)
+{
+  const Line drawn = Arc(1);
+  Line moved = drawn;
+  moved.Clear();
+  EXPECT_FALSE(moved.Loops());
+  for (const moho::griff::lasso::Point& point : drawn.Points()) {
+    moved.Add(point.x - 3000, point.y);
+  }
+  EXPECT_TRUE(moved.Loops());
+  EXPECT_TRUE(moved.GoesAround(-2500, 400));
+  EXPECT_FALSE(moved.GoesAround(500, 400));
+  EXPECT_EQ(moved.Points().size(), drawn.Points().size());
+  EXPECT_NEAR(moved.Box().right, drawn.Box().right - 3000, 0.01f);
+}
+
+// A line to a place beside or behind the camera is on the screen only up to near the camera's plane.
+TEST(
+  GriffLasso,
+  APlaceBehindTheCameraIsSeenAsFarAsTheCameraSees
+)
+{
+  using moho::griff::lasso::SeenPart;
+  EXPECT_EQ(SeenPart(100, 100), 1);
+  EXPECT_EQ(SeenPart(100, 500), 1);
+  EXPECT_EQ(SeenPart(100, 10), 1);
+  EXPECT_NEAR(SeenPart(100, 0), 0.9f, 1e-6f);
+  EXPECT_NEAR(SeenPart(100, -100), 0.45f, 1e-6f);
+  using moho::griff::lasso::InSight;
+  EXPECT_TRUE(InSight(100, 100));
+  EXPECT_TRUE(InSight(100, 25));
+  EXPECT_FALSE(InSight(100, 11)) << "a scroll stops before the line to the place is cut";
+  EXPECT_FALSE(InSight(100, -50));
 }
 
 // What a finger does that draws a box: straight, around a corner, and back to make it smaller.

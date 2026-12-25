@@ -7,16 +7,20 @@ on:
   push:
     branches: [master]
     paths: &paths
+      - ".github/actions/**"
+      - "CMakeLists.txt"
+      - "CMakePresets.json"
+      - "cmake/**"
+      - "tests/CMakeLists.txt"
+      - "tools/difffuzz/dump.cmake"
+      # Our patches to the two libraries of the links.
+      - "dependencies/patches/libjuice_*"
+      - "dependencies/patches/libdatachannel_*"
       - "src/netlink/**"
+      - "src/remote/net/**" # scfa_netchannel, which scfa_netlink links and the test therefore builds
       - "src/moho/net/**"
       - "tests/netlink/**"
       - "tests/net/**"
-      # The links' libraries, our patches to them, the list that applies the patches and how they're built.
-      - "dependencies/patches/libjuice_*"
-      - "dependencies/patches/libdatachannel_*"
-      - "cmake/ScfaDependencies.cmake"
-      - "cmake/deps/libjuice/**"
-      - "cmake/deps/libdatachannel/**"
       - ".github/workflows/net-compat.yml"
   pull_request:
     paths: *paths
@@ -30,11 +34,7 @@ concurrency:
   # Master's pushes each finish: on a busy day, cancelling would leave none that did.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-env:
-  PYTHON_VERSION: "3.14"
-  # The clang-cl the Windows builds use; the same pin as the Replay check workflow's.
-  LLVM_VERSION: "22.1.7"
-
+cache-mode: read
 jobs:
   links:
     if: github.repository == 'Draiget/scfa-re'
@@ -44,36 +44,17 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/cache/restore@v6
-        with:
-          path: |
-            dependencies/.downloads
-            llvm-installer
-          key: windows-downloads-${{ env.LLVM_VERSION }}-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
-          restore-keys: windows-downloads-${{ env.LLVM_VERSION }}-
-      # Puts its Scripts folder on PATH, for the ninja pip install.
-      - uses: actions/setup-python@v7
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-      - run: |
-          $exe = "llvm-installer/LLVM-$env:LLVM_VERSION-win64.exe"
-          if (-not (Test-Path $exe)) {
-            New-Item -ItemType Directory -Force llvm-installer | Out-Null
-            Invoke-WebRequest "https://github.com/llvm/llvm-project/releases/download/llvmorg-$env:LLVM_VERSION/LLVM-$env:LLVM_VERSION-win64.exe" -OutFile $exe
-          }
-          Start-Process -FilePath $exe -ArgumentList "/S", "/D=C:\llvm-$env:LLVM_VERSION" -Wait
-          "LLVM_ROOT=C:\llvm-$env:LLVM_VERSION" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-          python -m pip install --disable-pip-version-check ninja
+      - uses: $/.github/actions/windows-build
       - run: |
           cmake --preset clang-x64-release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build --preset clang-x64-release --target scfa_netlink_tests
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: netlink tests
-        run: |
+        run: |-
           & "build/clang-x64-release/tests/scfa_netlink_tests.exe"
           Write-Host "scfa_netlink_tests: exit $LASTEXITCODE"
           exit $LASTEXITCODE

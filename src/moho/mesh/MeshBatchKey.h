@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstddef>
@@ -33,6 +33,9 @@ namespace moho
 
   public:
     std::uint8_t mIsStaticPose;
+    /// Added in our engine implementation (ren_MeshAutoLod): 0 for the LOD's own triangles, else the
+    /// generated level plus one.
+    std::uint8_t mAutoLevel = 0U;
 
     /**
      * The LOD this bucket batches.

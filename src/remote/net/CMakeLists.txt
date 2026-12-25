@@ -4,6 +4,7 @@
 # engines (issue #240). Tests: tests/remote/net (scfa_netchannel_tests).
 
 add_library(scfa_netchannel STATIC
+  CarryTunnel.cpp
   Datagram.cpp
   DatagramCipher.cpp
   GameLinks.cpp
@@ -16,13 +17,12 @@ add_library(scfa_netchannel STATIC
   TcpSocket.cpp
   UdpSocket.cpp
 )
+scfa_ours(scfa_netchannel)
 target_include_directories(scfa_netchannel PUBLIC "${PROJECT_SOURCE_DIR}/src")
 target_compile_features(scfa_netchannel PUBLIC cxx_std_20)
 # zstd: the server's player channels compress what they send (StreamCompression.h, plan WP10.13).
 target_link_libraries(scfa_netchannel PRIVATE scfa_monocypher scfa_zstd scfa_codegen)
-if(SCFA_PLATFORM_POSIX)
-  target_compile_options(scfa_netchannel PRIVATE -Wall -Wextra)
-else()
-  target_compile_options(scfa_netchannel PRIVATE /W4 /EHsc)
+if(SCFA_PLATFORM_WINDOWS)
+  target_compile_options(scfa_netchannel PRIVATE /EHsc)
   target_link_libraries(scfa_netchannel PRIVATE ws2_32 bcrypt)
 endif()

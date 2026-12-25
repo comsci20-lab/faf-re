@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <array>
@@ -62,6 +62,20 @@ namespace moho
      */
     virtual void Render(const fa::vector<MeshInstance*>& meshInstances, bool reflectedOnly);
 
+    /**
+     * Added in our engine implementation (ren_MeshAutoLod): the next Render draws generated level
+     * `level` - 1, or the model's own triangles for 0 or a level this batch doesn't hold. Render
+     * goes back to the model's own triangles when it is done.
+     */
+    void SelectAutoLevel(std::uint8_t level) noexcept;
+
+    /// A run of indices in the batch's index buffer.
+    struct IndexRange
+    {
+      std::uint32_t first = 0U;
+      std::uint32_t count = 0U;
+    };
+
   protected:
     // Slots 5-9 in MeshBatch vtable (implemented by concrete batchers).
     virtual void PrepareBatch(std::int32_t instanceCount) = 0;
@@ -85,6 +99,11 @@ namespace moho
     std::int32_t mParameterAnnotation;
     std::shared_ptr<scfa::gal::VertexFormat> mVertexFormat; // the batch's vertex declaration
     std::shared_ptr<scfa::gal::IndexBuffer> mIndexBuffer;   // the batch's static index buffer
+    /// Added in our engine implementation (ren_MeshAutoLod): the generated levels' indices, which follow
+    /// the model's own in the index buffer, and the run the next draw takes (count 0: the model's own).
+    std::vector<IndexRange> mAutoLevelRanges;
+    IndexRange mDrawRange{};
+    std::uint8_t mDrawLevel = 0U;
   };
 
   /**
@@ -188,6 +207,11 @@ namespace moho
     std::shared_ptr<scfa::gal::VertexBuffer> mDynamicVertexBuffer;
     // CPU scratch buffer for per-instance vertex staging.
     void* mScratchVertexData = nullptr;
+    // Added in our engine implementation (ren_WreckGlow): the mesh is a wreck's, by its shader.
+    bool mIsWreckage = false;
+    /// Added in our engine implementation: names this batch in the instances whose bones a frame wrote for it; an
+    /// address would name a later batch too.
+    std::uint32_t mBoneBatchId = 0;
   };
 
   class MeshInstance;

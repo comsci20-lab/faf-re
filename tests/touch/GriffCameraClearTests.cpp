@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (issue #480): how far past the map's edges the main map's camera may go
 // (src/moho/ui/GriffCameraClear.h): what the game's panels along the view's edges cover, on a phone's picture (1647x768
 // at the HUD's factor 1.6, the panels as measured in a skirmish); and how near the camera's focus may come to each edge

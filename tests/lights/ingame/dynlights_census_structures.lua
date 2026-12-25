@@ -1,4 +1,4 @@
--- Census scene for structures, build effects, shields and a nuke (docs/DYNAMIC_LIGHTS.md, "Census"). Not part of the engine: copy this file as
+-- Census scene for structures, build effects, shields and a nuke (docs/graphics/DYNAMIC_LIGHTS.md, "Census"). Not part of the engine: copy this file as
 -- <exe folder>/scfa/lua/test/dynlights_test.lua and dynlights_camera.lua next to it, start a skirmish with
 -- /con "ren_DynLights=4;ren_DynLightsCensus=900;ren_DynLightsLog=60".
 --

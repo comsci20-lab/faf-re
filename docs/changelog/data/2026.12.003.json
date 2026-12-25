@@ -1,0 +1,104 @@
+{
+  "version": "2026.12.003",
+  "date": "2026-12-12",
+  "previous": "2026.12.002",
+  "commit": "8f3f4622a985f5f5b7a11f11a5a136b5d4c0ec86",
+  "summary": "Big games simulate faster, the launcher shows our servers' state, and build mode fixes.",
+  "areas": [
+    {
+      "name": "Speed",
+      "entries": [
+        {
+          "type": "faster",
+          "text": "**Big games simulate faster.** Measured against the 2007 game on the same PC, a 12-player game now runs 2.16 times as fast with 4 sim worker threads (1.65 times on one thread), and a game against M28AI 1.62 times (1.40 times). The 64-bit Windows build is now optimized across the whole program, units looking for targets skip parts of the map that hold only their allies, the recon pass finds each unit's radar blips faster, a radar or vision source that moves only updates the map cells it gained or lost, and the Lua memory cleanup waits less on memory."
+        },
+        {
+          "type": "faster",
+          "text": "Units' animation and movement steps do less repeated work each tick, which makes a 12-player game about 3 % faster again on top of the numbers above."
+        },
+        {
+          "type": "faster",
+          "text": "The Lua interpreter keeps its place in the script in CPU registers instead of memory, which makes games against AI about 3 % faster."
+        }
+      ]
+    },
+    {
+      "name": "Launcher",
+      "entries": [
+        {
+          "type": "new",
+          "text": "The launcher's status bar shows whether our servers are reached and how many of their game hosts are up; a click lists them.",
+          "commits": [
+            "f5bf9f794"
+          ]
+        },
+        {
+          "type": "new",
+          "text": "The launcher can list games on our own servers from any network.",
+          "commits": [
+            "01d0f2bb2"
+          ]
+        },
+        {
+          "type": "new",
+          "text": "A found match plays a sound, also when the game is minimized.",
+          "commits": [
+            "0c8265bf8"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Interface",
+      "entries": [
+        {
+          "type": "fixed",
+          "text": "Build mode's upgrade key (B, then U) now works on the Aeon and Seraphim T2 shield generators and the UEF and Cybran engineering stations.",
+          "commits": [
+            "1f27d4af9"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "Build mode (B, then a letter) now works with the UEF commander's or support commander's engineering drone selected.",
+          "commits": [
+            "9fc485d56"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "The two anti-aliasing options are named apart, and multisampling appears only on Direct3D 9, with the correct sample counts.",
+          "commits": [
+            "d097f18c8"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Menu background battle",
+      "entries": [
+        {
+          "type": "fixed",
+          "text": "The battle behind the menu no longer scrolls away when the mouse reaches the edge of the screen.",
+          "commits": [
+            "f7731cde5"
+          ]
+        },
+        {
+          "type": "changed",
+          "text": "Watching the background battle shows only the battle, and Esc returns to the menu.",
+          "commits": [
+            "8bfe40303"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "A stray orange \"Observer\" label no longer appears over the background battle.",
+          "commits": [
+            "d5939a90e"
+          ]
+        }
+      ]
+    }
+  ]
+}

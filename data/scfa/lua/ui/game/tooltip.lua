@@ -151,3 +151,17 @@ do
         return Told(parent, createExtendedToolTip(parent, text, desc, width, padding, descFontSize, textFontSize))
     end
 end
+
+--- Puts the tooltip on screen to the left of `control`, level with `row`: for a panel at the screen's right edge, which
+--- the usual place would cover.
+function ScfaBeside(control, row)
+    local tip = mouseoverDisplay
+    if not tip then
+        return
+    end
+    local gap = LayoutHelpers.ScaleNumber(24)
+    tip.Right:Set(function() return control.Left() - gap end)
+    tip.Left:Set(function() return tip.Right() - tip.Width() end)
+    tip.Top:Set(function() return math.min(row.Top(), GetFrame(0).Bottom() - tip.Height()) end)
+    tip.Bottom:Set(function() return tip.Top() + tip.Height() end)
+end

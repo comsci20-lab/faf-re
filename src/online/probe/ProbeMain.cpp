@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // scfa-online-probe: signs in to FAF's lobby with scfa_online and prints what it sees (in-game launcher plan, WP2).
 // Added in our engine implementation. Prints no token and no unique_id.
 //

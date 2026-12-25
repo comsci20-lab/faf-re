@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "server/RoomRelay.h"
 
 #include <algorithm>
@@ -142,7 +142,19 @@ namespace scfa::server
     std::span<const std::uint8_t> forwarded = message;
     const bool script = type == static_cast<std::uint8_t>(moho::EMatchLobbyMsg::LOBMSG_BroadcastScriptData) ||
       type == static_cast<std::uint8_t>(moho::EMatchLobbyMsg::LOBMSG_DirectScriptData);
-    if (mControl == ERoomControl::Organiser && from != mHost && script && message.size() > kMessageHeaderBytes) {
+    if (mControl == ERoomControl::Organiser && script) {
+      // The rules below read the message, so one they can't read, or whose own size is another, doesn't go on: also
+      // from the logical host, whose options are pinned.
+      SLuaBytesValue readable;
+      if (
+        message.size() <= kMessageHeaderBytes ||
+        (static_cast<std::size_t>(message[1]) | (static_cast<std::size_t>(message[2]) << 8u)) != message.size() ||
+        !ParseLuaBytes(message.subspan(kMessageHeaderBytes), readable)
+      ) {
+        return verdict(ERoomRelayVerdict::Malformed);
+      }
+    }
+    if (mControl == ERoomControl::Organiser && from != mHost && script) {
       // Plan WP17.6: what the organiser set stays; a player chats, readies up and leaves.
       mPayload.assign(message.begin() + kMessageHeaderBytes, message.end());
       const EPlayerScript limited = LimitPlayerScript(mPayload);

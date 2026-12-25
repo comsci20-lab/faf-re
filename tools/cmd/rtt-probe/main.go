@@ -6,7 +6,7 @@
 //	rtt-probe 203.0.113.5:27180 eu-2=203.0.113.6:27180
 //	rtt-probe --control https://control.example.org --token-file faf-access.token
 //
-// docs/CONTROL_SERVICE.md describes the endpoints.
+// docs/servers/CONTROL_SERVICE.md describes the endpoints.
 package main
 
 import (

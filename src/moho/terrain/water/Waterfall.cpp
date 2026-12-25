@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/terrain/water/Waterfall.h"
 
 #include <algorithm>
@@ -42,7 +42,7 @@ namespace moho::water::falls
     "Waterfalls and rapids of the rivers of a map (water bodies with a River): a curtain of water from the lip to the "
     "foot of a fall, splash and mist at its foot, spray on steep reaches, foam in the pool. Only what is near the "
     "camera and in view is made. 0 off, 1 low, 2 (the default) normal, 3 high (the range and the number of particles "
-    "grow with the level). Maps without rivers are not affected. docs/projects/RIVERS.md.",
+    "grow with the level). Maps without rivers are not affected. docs/modding/RIVERS.md.",
     &ren_Waterfalls
   );
   static TConVar<int> gTConVar_ren_WaterfallFoam(

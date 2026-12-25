@@ -1,4 +1,4 @@
--- What the touch scheme Griff shows of its own buttons and words (docs/TOUCH_CONTROLS.md "Griff"), in FAF's own UI and
+-- What the touch scheme Griff shows of its own buttons and words (docs/playing/TOUCH_CONTROLS.md "Griff"), in FAF's own UI and
 -- look, at the HUD's factor: the rail's Box, Plus and Groups, in a replay Time, and the undo's button in a row at the
 -- top left; under it Keys and the key actions the player put beside it (griffkeys.lua); and the draft's tick and the
 -- cross, Griff's Esc, above the construction panel. Each is made as FAF's orders panel makes its buttons (the empty
@@ -7,8 +7,9 @@
 -- finger marked for deletion under FAF's own Cancel icon (mousetooltips.lua). The touch layer keeps the fingers: one on
 -- Box, Plus, the undo's button, the tick or the cross is its own, as a thumb may hold Plus while another finger taps (it
 -- lays a view of its own where this reports each, Griff_HudPlaces), and it says how they look (Griff_Hud). Groups, Time,
--- Keys and the actions are FAF's clicks'. Each piece steps aside while something the player opened of FAF's lies over it
--- (opened.lua), and all of them while the player hides FAF's UI (gamemain.lua HideGameUI). What Griff shows on the map
+-- Keys and the actions are FAF's clicks'. The rail moves beside a window the player keeps open on its place, such as the
+-- minimap (Stand). Each piece steps aside while something else the player opened of FAF's lies over it (opened.lua), or
+-- a window the rail has no room beside, and all of them while the player hides FAF's UI (gamemain.lua HideGameUI). What Griff shows on the map
 -- is griffmap.lua's. griff.lua makes the pieces with the game's UI and runs Frame each frame.
 
 local Bitmap = import('/lua/maui/bitmap.lua').Bitmap
@@ -18,6 +19,7 @@ local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local UIUtil = import('/lua/ui/uiutil.lua')
 local WorldView = import('/lua/ui/game/worldview.lua')
 local Keys = import('/scfa/modules/lua/ui/griff/griffkeys.lua')
+local Opened = import('/scfa/modules/lua/ui/griff/opened.lua')
 
 --- The row's place in FAF's pixels at the HUD's factor: the top an H under FAF's panels at the left edge (138 of its
 --- lines, the multifunction panel's bottom), the left as far in as the multifunction panel's buttons; its buttons as
@@ -25,6 +27,9 @@ local Keys = import('/scfa/modules/lua/ui/griff/griffkeys.lua')
 --- button after the rail. The draft's tick and cross that gap above the construction panel and left of the column at
 --- the right (FAF's avatars), and as far apart.
 local TOP, LEFT, GAP, UNDO_GAP = 145, 10, 2, 12
+--- How high FAF's orders and construction panels stand at the screen's bottom, in FAF's pixels, and how high its view of
+--- a unit stands over that at most (unitview_mini.lua PositionWindow, a replay's): the rail keeps above them.
+local PANELS, UNIT_VIEW = 120, 140
 --- How many buttons Keys' rows have side by side: as wide as the multifunction panel above them.
 local KEYS_ACROSS = 4
 --- A selected order's edge, cut from FAF's art of one (orders/move_btn_up_sel: its frame and its edge, this far in from
@@ -105,6 +110,17 @@ local groupsShown = true
 
 --- A hint where FAF prints its own messages (textdisplay.lua PrintToScreen, which userInit.lua's PrintText calls), as a
 --- PC player sees the game's own words: in the screen's middle, fading out as they do.
+function Say(words)
+    import('/lua/ui/game/textdisplay.lua').PrintToScreen({
+        text = words,
+        size = HINT_SIZE,
+        color = 'ffffffff',
+        duration = HINT_SECONDS,
+        location = 'center',
+    })
+end
+
+--- The engine's hint `kind`, with its number where it counts.
 function Hint(kind, number)
     local words = Words[kind]
     if type(words) == 'function' then
@@ -113,13 +129,7 @@ function Hint(kind, number)
     if not words then
         error('no words for hint ' .. tostring(kind))
     end
-    import('/lua/ui/game/textdisplay.lua').PrintToScreen({
-        text = words,
-        size = HINT_SIZE,
-        color = 'ffffffff',
-        duration = HINT_SECONDS,
-        location = 'center',
-    })
+    Say(words)
 end
 
 --- Whether the group icons show (Groups), which griffgroups.lua asks each frame.
@@ -352,6 +362,11 @@ MadeKeysRows = function(parent, above)
     return rows
 end
 
+--- The rail's own place, at the HUD's scale also after that changes.
+local function AtHome(row, parent)
+    LayoutHelpers.AtLeftTopIn(row, parent, LEFT, TOP)
+end
+
 --- The row (the user's decision of 2026-11-13: at the top left, where FAF's panels leave the map's edge free): Box,
 --- with FAF's own icon for selecting (the construction panel's selection tab, FAF's Select of its mouse tooltips);
 --- Plus, Shift's +; Groups, with the group icon it shows; in a replay Time, with FAF's clock; and after a gap the
@@ -360,7 +375,7 @@ end
 function Create(parent)
     local row = Group(parent)
     row:DisableHitTest()
-    LayoutHelpers.AtLeftTopIn(row, parent, LEFT, TOP)
+    AtHome(row, parent)
     row.Depth:Set(100)
 
     local box = OrderButton(row, 'box')
@@ -441,14 +456,12 @@ function Create(parent)
     mark.Top:Set(0)
     mark:Hide()
 
-    pieces = {row = row, box = box, plus = plus, groups = groups, timeline = timeline, undo = undo, keys = keys,
+    pieces = {parent = parent, row = row, box = box, plus = plus, groups = groups, timeline = timeline, undo = undo, keys = keys,
         tick = tick, cross = cross, tickplus = tickPlus, mark = mark, said = {}, looks = 0, colour = false}
 end
 
---- Whether a piece's box and one of the boxes the player opened (left, top, right and bottom of each) share more than
---- an edge.
-local function Under(piece, opened)
-    local left, top, right, bottom = piece.Left(), piece.Top(), piece.Right(), piece.Bottom()
+--- Whether a box and one of the boxes the player opened (left, top, right and bottom of each) share more than an edge.
+local function Covered(left, top, right, bottom, opened)
     for at = 1, table.getn(opened), 4 do
         if left < opened[at + 2] and opened[at] < right and top < opened[at + 3] and opened[at + 1] < bottom then
             return true
@@ -457,9 +470,99 @@ local function Under(piece, opened)
     return false
 end
 
+--- Where the rail stands, `width` by `height`, whose place is `left`, `top`: there, or while a window (`windows`: left,
+--- top, right and bottom of each) lies over it, a gap under that window, else a gap right of it, where it is clear of
+--- all of them and ends before `right` and `bottom`. It keeps off what else FAF shows there: `kept` is lists of boxes,
+--- each tried only where the one before leaves no place. Without a place it stays, and its pieces step aside.
+function Stand(left, top, width, height, gap, windows, kept, right, bottom)
+    if not Covered(left, top, left + width, top + height, windows) then
+        return left, top
+    end
+    local places = {}
+    for at = 1, table.getn(windows), 4 do
+        table.insert(places, {left, windows[at + 3] + gap})
+    end
+    for at = 1, table.getn(windows), 4 do
+        table.insert(places, {windows[at + 2] + gap, top})
+    end
+    for _, boxes in kept do
+        for _, place in places do
+            local x, y = place[1], place[2]
+            if x >= left and y >= top and x + width <= right and y + height <= bottom
+                    and not Covered(x, y, x + width, y + height, windows)
+                    and not Covered(x, y, x + width, y + height, boxes) then
+                return x, y
+            end
+        end
+    end
+    return left, top
+end
+
+--- What the rail keeps off beside a window, as Stand takes it: a mission's speaker with the words while they show, and
+--- the view of a unit. That comes and goes with each selection, so the rail first looks for a place that is clear of
+--- where it may come, over the panels, and only then for one that is clear of it now.
+local function Kept(parent)
+    local may, now = {}, {}
+    local function Take(list, left, top, right, bottom)
+        for _, value in {left, top, right, bottom} do
+            table.insert(list, value)
+        end
+    end
+    local function TakeShown(control)
+        if control and Opened.Shows(control) then
+            for _, list in {may, now} do
+                Take(list, control.Left(), control.Top(), control.Right(), control.Bottom())
+            end
+        end
+    end
+    -- FAF's or a mod's own: one that is made otherwise costs its box alone.
+    pcall(function()
+        local speaker = import('/lua/ui/game/missiontext.lua').controls
+        if speaker.movieBrackets then
+            TakeShown(speaker.movieBrackets)
+            TakeShown(speaker.movieBrackets.panel)
+        end
+        for _, line in speaker.subtitles and speaker.subtitles.text or {} do
+            TakeShown(line)
+        end
+    end)
+    pcall(function()
+        local unit = import('/lua/ui/game/unitview.lua').controls.bg
+        TakeShown(unit)
+        Take(may, unit.Left(), parent.Bottom() - LayoutHelpers.ScaleNumber(UNIT_VIEW) - unit.Height(), unit.Right(),
+            parent.Bottom())
+    end)
+    return {may, now}
+end
+
+--- The rail beside the windows that lie on its place (Stand), and back once none does.
+local function PlaceRail(windows)
+    if not windows[1] and not pieces.moved then
+        return
+    end
+    local parent, row, keys = pieces.parent, pieces.row, pieces.keys
+    if not windows[1] then
+        AtHome(row, parent)
+        pieces.moved = false
+        return
+    end
+    local left, top = parent.Left() + LayoutHelpers.ScaleNumber(LEFT), parent.Top() + LayoutHelpers.ScaleNumber(TOP)
+    local width, height = row.Width(), row.Height()
+    if keys then
+        width, height = math.max(width, keys.Width()), keys.Bottom() - row.Top()
+    end
+    local x, y = Stand(left, top, width, height, LayoutHelpers.ScaleNumber(GAP), windows, Kept(parent), parent.Right(),
+        parent.Bottom() - LayoutHelpers.ScaleNumber(PANELS))
+    if x ~= row.Left() or y ~= row.Top() then
+        row.Left:Set(x)
+        row.Top:Set(y)
+        pieces.moved = true
+    end
+end
+
 --- A piece shows where it is wanted and nothing the player opened lies over it; whether it steps aside.
 local function Show(piece, wanted, opened)
-    local aside = wanted and Under(piece, opened)
+    local aside = wanted and Covered(piece.Left(), piece.Top(), piece.Right(), piece.Bottom(), opened)
     if wanted and not aside then
         piece:Show()
     else
@@ -507,14 +610,15 @@ end
 --- its time, the draft's tick while the draft is open and the cross while Griff's Esc has something to put away
 --- (`anchors`: where the construction panel and the column at the right begin, griff.lua DraftAnchors) and the tick
 --- with Plus's + while the plans it queues after the builders' orders get built (`queues`, griff.lua PlansCanFollow),
---- each stepping aside from what the player opened (`opened`, opened.lua's boxes) and all of them while FAF's UI is
---- hidden (`hidden`); Groups' icon in one's own icons' colour (`colour`, griffgroups.lua's); where Box, Plus, the
+--- each stepping aside from what the player opened (`opened`, opened.lua's boxes; the rail moves beside the windows among
+--- them, `windows`) and all of them while FAF's UI is hidden (`hidden`); Groups' icon in one's own icons' colour (`colour`, griffgroups.lua's); where Box, Plus, the
 --- undo's button, the tick, the cross and the tick with Plus's + are, for the touch layer's fingers, where that
 --- changed; the marked waypoint. `delta`: the frame's seconds, for the glow's pulse.
-function Frame(opened, delta, anchors, hidden, colour, queues)
+function Frame(opened, delta, anchors, hidden, colour, queues, windows)
     if not pieces then
         return
     end
+    PlaceRail(windows or {})
     local looks, undoShown, undoLeft = Griff_Hud()
     local boxLook, plusLook = math.mod(looks, 4), math.mod(math.floor(looks / 4), 4)
     local function Bit(value)
@@ -575,8 +679,14 @@ function Frame(opened, delta, anchors, hidden, colour, queues)
         Show(pieces.timeline, shown, opened)
     end
     if pieces.keys then
+        -- An action that waits for a tap lights its button, or Keys where it has none in the rail.
+        local waiting = Keys.Waiting()
+        local lit = false
         for _, button in pieces.keys.buttons do
-            Look(button, false, false, delta)
+            lit = lit or (waiting and button.name == waiting)
+        end
+        for _, button in pieces.keys.buttons do
+            Look(button, false, waiting and button.name == (lit and waiting or 'keys'), delta)
             Show(button, shown, opened)
         end
     end

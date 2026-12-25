@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (issue #480): the touch scheme Griff's undo (src/moho/ui/GriffUndo.h): which
 // commands are taken out, which lost orders are given again and with which keys, what cannot, and the pixel of each
 // aimed click. Queues as the game reads them in a game: each command by its own id, the UI's from 0, the sim's own

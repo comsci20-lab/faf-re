@@ -1,0 +1,26 @@
+      Start  1: segfault
+1/9 Test #1: segfault .........................***Exception: SegFault114.67 sec
+[ RUN      ] Links.Open
+
+      Start  2: abort_windows
+2/9 Test #2: abort_windows ....................Exit code 0xc0000409
+***Exception:   0.02 sec
+[ RUN      ] Links.Close
+      Start  3: abort_windows_late
+3/9 Test #3: abort_windows_late ...............Exit code 0xc0000374
+***Exception: 114.67 sec
+[ RUN      ] Links.Send
+      Start  4: abort
+4/9 Test #4: abort ............................Subprocess aborted***Exception:   0.30 sec
+      Start  5: bus
+5/9 Test #5: bus ..............................Bus error***Exception: 1200.10 sec
+      Start  6: illegal
+6/9 Test #6: illegal ..........................***Exception: Illegal  0.10 sec
+      Start  7: timeout
+7/9 Test #7: timeout ..........................***Timeout 1800.03 sec
+      Start  8: switched_off
+8/9 Test #8: switched_off .....................***Not Run (Disabled)   0.00 sec
+      Start  9: passed
+9/9 Test #9: passed ...........................   Passed  114.67 sec
+
+22% tests passed, 7 tests failed out of 9

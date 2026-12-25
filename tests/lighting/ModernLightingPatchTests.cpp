@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Host test of the modern lighting patch (src/moho/render/lighting/ModernLightingPatch): it refuses text it does not
 // recognise and leaves it untouched, and with SCFA_STOCK_FX_DIR (a folder with FAF's stock mesh.fx and terrain.fx,
 // extracted from effects.nx2) it patches both, and the patches that run after it in the effect chain (shadow filter,
@@ -17,6 +17,8 @@
 
 #include "platform/EnvNames.h"
 #include "moho/render/HdrShader.h"
+#include "moho/render/lighting/ModernLighting.h"
+#include "moho/render/TemporalAAShader.h"
 #include "moho/render/WideBloomShader.h"
 #include "moho/render/WeatherShader.h"
 #include "moho/render/WeatherSnow.h"
@@ -69,6 +71,21 @@ namespace
     return depth;
   }
 } // namespace
+
+// A shadow that takes the sun's three quarters of the light leaves a quarter, and the frame stores that encoded: about
+// half, not a quarter. Stones and cloud shadows multiply the frame by it, so a quarter would draw them near black.
+TEST(
+  ModernLighting,
+  ShadowFactorIsTheEncodedShareOfTheSkyLight
+)
+{
+  EXPECT_NEAR(moho::lighting::FrameFactorInShadow(3.0f, 1.0f), std::pow(0.25f, 1.0f / 2.2f), 1.0e-5f);
+  EXPECT_GT(moho::lighting::FrameFactorInShadow(3.0f, 1.0f), 0.5f);
+  // no sun: the shadow changes nothing; no sky: it never draws quite black; no light at all: nothing to take
+  EXPECT_FLOAT_EQ(moho::lighting::FrameFactorInShadow(0.0f, 1.0f), 1.0f);
+  EXPECT_FLOAT_EQ(moho::lighting::FrameFactorInShadow(1.0f, 0.0f), 0.05f);
+  EXPECT_FLOAT_EQ(moho::lighting::FrameFactorInShadow(0.0f, 0.0f), 1.0f);
+}
 
 TEST(
   ModernLightingPatch,
@@ -256,7 +273,32 @@ TEST(
   EXPECT_EQ(hdr.find("plain +="), std::string_view::npos);
   const std::string_view wide(moho::kWideBloomShaderSource);
   EXPECT_NE(wide.find("float4 DownHdrPS("), std::string_view::npos);
-  EXPECT_NE(wide.find("pow(max(Glow.SampleLevel(Linear, at, 0).rgb, 0.0), 2.2)"), std::string_view::npos);
+  // In linear light, and capped: an infinite pixel times its own zero weight is no number, which lit a whole block.
+  EXPECT_NE(wide.find("pow(clamp(Glow.SampleLevel(Linear, at, 0).rgb, 0.0, 64.0), 2.2)"), std::string_view::npos);
+}
+
+// The strategic view settles the automatic exposure at none, inside the easing, so zooming doesn't make it jump.
+TEST(
+  HdrExposure,
+  SettlesAtNoneInTheStrategicView
+)
+{
+  const std::string_view hdr(moho::kHdrShaderSource);
+  const std::size_t target = hdr.find("Auto.y, Auto.z), 1.0, Params.y);");
+  ASSERT_NE(target, std::string_view::npos);
+  EXPECT_LT(target, hdr.find("exposure = lerp(last.x, target,"));
+}
+
+// The glow amount in alpha is blended over frames with the colour: taken from this frame alone, thin glowing lines
+// blinked in the bloom with the sub-pixel offset.
+TEST(
+  TemporalAAShader,
+  BlendsTheGlowAmount
+)
+{
+  const std::string_view taa(moho::kTemporalAAShaderSource);
+  EXPECT_NE(taa.find("clamp(history.a, glowRange.x, glowRange.y)"), std::string_view::npos);
+  EXPECT_EQ(taa.find("float4(result, drawn.a)"), std::string_view::npos);
 }
 
 // The snow undoes the HDR pass's two curves: both shaders carry the same constants, and each curve given the snow's
@@ -310,7 +352,11 @@ TEST(
     EXPECT_NE(source.find("float3 WeatherSnowDisplay(float3 c, float packedCurve)"), std::string_view::npos);
   }
   EXPECT_NE(ground.find("WeatherSnowDisplay(c, WeatherSnowParams.w)"), std::string_view::npos);
-  EXPECT_NE(surface.find("WeatherSnowDisplay(float3(0.9, 0.92, 0.95) * relative, Box.z)"), std::string_view::npos);
+  // both take the hour's light (day and night) before the curve, as a display colour gets none from the scene
+  EXPECT_NE(ground.find("c *= WeatherSnowTint.rgb;"), std::string_view::npos);
+  EXPECT_NE(
+    surface.find("WeatherSnowDisplay(float3(0.9, 0.92, 0.95) * relative * DayTint.rgb, Box.z)"), std::string_view::npos
+  );
 }
 
 // The snow's tint is widened by what the curve's slope narrows it by, at most 1.5 times: not at all below the
@@ -477,7 +523,6 @@ TEST(
        {"TerrainTessVS",
         "TerrainTessFactors",
         "TerrainTessSurface",
-        "TerrainTessWorld",
         "TerrainTessFade",
         "calculateHomogenousCoordinate",
         "ShadowMatrix",
@@ -490,4 +535,63 @@ TEST(
     }
     EXPECT_TRUE(listed) << used;
   }
+}
+
+// Where the ground's tessellation ends, the snow's twin rises by less than the depth buffer can tell from the ground,
+// and rounding dropped triangles of it on the hillsides: those patches are pulled a hair towards the camera, after
+// everything else has read the position.
+TEST(
+  WeatherSnowTessFits,
+  StaysOverTheGroundItLiesOn
+)
+{
+  const std::string_view source(moho::kWeatherSnowTessSource);
+  const std::size_t read = source.find("result.mTexSS = result.mPos;");
+  const std::size_t pulled =
+    source.find("result.mPos.z -= WeatherSnowTessHair * WeatherSnowTessInReach(a, b, c) * result.mPos.w;");
+  ASSERT_NE(read, std::string_view::npos);
+  ASSERT_NE(pulled, std::string_view::npos);
+  EXPECT_LT(read, pulled);
+  EXPECT_LT(pulled, source.find("technique TWeatherSnowTess"));
+  // A few steps of a 24-bit depth buffer and no more: a large pull puts far snow in front of what stands on it.
+  const std::string_view declared = "static const float WeatherSnowTessHair = ";
+  const std::size_t at = source.find(declared);
+  ASSERT_NE(at, std::string_view::npos);
+  const double hair = std::strtod(std::string(source.substr(at + declared.size(), 16)).c_str(), nullptr);
+  EXPECT_GE(hair, 2.0 / 16777216.0);
+  EXPECT_LE(hair, 16.0 / 16777216.0);
+  // Only patches the tessellation's reach may touch; the rest must stay bit for bit on the ground.
+  EXPECT_NE(source.find("return (nearest - longest < TerrainTessFadeEnd) ? 1.0 : 0.0;"), std::string_view::npos);
+}
+
+// A face the ground's normal picture calls sheer keeps that smooth normal, levelled to the horizon, and a short one
+// leans to up; the mesh's flat facet stands in only where the picture holds no normal at all.
+TEST(
+  WeatherSnowFits,
+  KeepsTheGroundsNormalOnSheerFaces
+)
+{
+  const std::string_view snow(moho::kWeatherSnowSource);
+  EXPECT_NE(snow.find("bool hasMap = mappedLength > 0.02 && mappedLength < 1.5;"), std::string_view::npos);
+  EXPECT_NE(
+    snow.find("float3(mapped.x, max(mapped.y, 0.02) + 2.0 * saturate(0.3 - mappedLength), mapped.z)"),
+    std::string_view::npos
+  );
+  EXPECT_NE(snow.find("hasMap ? normalize(lerp(mappedUp, float3(0, 1, 0), soften))"), std::string_view::npos);
+}
+
+// The bank just above the water stays bare, in the ground's snow pass and in the pass that paints snow where that
+// one does not reach, by the same band and weight, so the two agree along a shore.
+TEST(
+  WeatherSnowFits,
+  LeavesTheBankAboveTheWaterBare
+)
+{
+  const std::string_view snow(moho::kWeatherSnowSource);
+  EXPECT_NE(snow.find("static const float WeatherSnowShoreBand = 1.2;"), std::string_view::npos);
+  EXPECT_NE(snow.find("(p.y - WaterElevation - 0.05) / WeatherSnowShoreBand"), std::string_view::npos);
+  EXPECT_NE(snow.find("- shore * 1.3) / 0.2"), std::string_view::npos);
+  const std::string_view surface(moho::kWeatherShaderSource);
+  EXPECT_NE(surface.find("(p.y - Box.x - 0.05) / 1.2) * (1.0 - onUnit)"), std::string_view::npos);
+  EXPECT_NE(surface.find("- shore * 1.3) / 0.2"), std::string_view::npos);
 }

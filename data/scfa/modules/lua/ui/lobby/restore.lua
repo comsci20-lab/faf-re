@@ -10,6 +10,8 @@
 local state = false -- host: { path, id, launch, slots = { [slot] = saved army }, have = { [ownerId] = bool } }
 local joined = false -- joiner: the id the host restores, whether this game has it, the save's map, time and seats
 local fetching = false -- joiner: the id being fetched from the host
+local questions = 0 -- joiner: how many times this lobby's host made the question come up
+local asked = false -- joiner: { id, answer = 'waiting' | 'yes' | 'no', dialog }, whether to take the host's copy
 
 local function Has(name)
     local kind = type(rawget(_G, name))
@@ -259,6 +261,10 @@ local function SeatProblem(L, message)
     local saved = (state.launch.scenario and state.launch.scenario.Options) or {}
     for key, value in saved do
         local now = gameInfo.GameOptions[key]
+        -- Who simulates is no part of the saved game (lobby.lua keeps the mode off in this lobby).
+        if key == 'ScfaCarriedPlayers' then
+            now = nil
+        end
         if now ~= nil and type(value) ~= 'table' and type(now) ~= 'table' and tostring(now) ~= tostring(value) then
             return 'The option ' .. tostring(key) .. ' is ' .. tostring(now) .. ', but the save was played with ' ..
                 tostring(value) .. '.'
@@ -318,6 +324,9 @@ function View(L)
             status = string.format('%s: %d%% of %.1f MB', status, math.floor(100 * fetch.received / fetch.total),
                 fetch.total / 1048576)
         end
+    elseif asked and asked.id == joined.id and asked.answer == 'waiting' then
+        good = false
+        status = 'Waiting for your answer: take the saved game from the host?'
     elseif not joined.ok then
         good = false
         status = "You haven't got the saved game" .. (joined.why and (': ' .. joined.why) or '.')
@@ -375,14 +384,70 @@ local function Fetch(L, data)
     return true
 end
 
+local function ForgetQuestion()
+    if asked and asked.dialog and asked.dialog.Destroy then
+        pcall(asked.dialog.Destroy, asked.dialog)
+    end
+    asked = false
+end
+
+-- Joiner without the save: a saved game holds the sim's script code, so loading one is running what its sender wrote.
+-- Nothing is asked of the host before this player says yes. Returns true once they have.
+local function MayFetch(L, data)
+    if not Has('ScfaSave_Fetch') then
+        return false
+    end
+    if asked and asked.id == data.Id then
+        return asked.answer == 'yes'
+    end
+    ForgetQuestion()
+    if not L.Ask or questions >= 5 then -- a host that keeps changing the save doesn't get to keep asking
+        return false
+    end
+    questions = questions + 1
+    local question = { id = data.Id, answer = 'waiting' }
+    asked = question
+    local seconds = math.floor(tonumber(data.Seconds) or 0)
+    local text = string.format('%s wants to continue a saved game you don\'t have (%s, %d:%02d game time). Get it from ' ..
+        'them? A saved game can run code on your computer, like a program. Only take one from somebody you trust.',
+        string.sub(tostring(data.SenderName or 'The host'), 1, 40), string.sub(tostring(data.Map), 1, 60), math.floor(seconds / 60), math.mod(seconds, 60))
+    question.dialog = L.Ask(text, function()
+        question.dialog = nil
+        -- The host may have gone back to a new game, or to another save, while the question was open.
+        if asked ~= question or question.answer ~= 'waiting' then
+            return
+        end
+        question.answer = 'yes'
+        LOG('SAVE LOBBY: the player takes the host\'s copy of ' .. tostring(data.Id))
+        if joined and joined.id == data.Id and Fetch(L, data) then
+            joined.why = 'it is still on its way'
+        end
+    end, function()
+        question.dialog = nil
+        if asked ~= question or question.answer ~= 'waiting' then
+            return
+        end
+        question.answer = 'no'
+        LOG('SAVE LOBBY: the player doesn\'t take the host\'s copy of ' .. tostring(data.Id))
+        L.AddChatText('You didn\'t take the saved game, so the host can\'t start it with you.')
+        if joined and joined.id == data.Id then
+            joined.why = 'you said no to the host\'s copy'
+        end
+    end)
+    return asked == question and question.answer == 'yes'
+end
+
 --- Installs the two message types in FAF's lobby (its MessageHandlers table).
 function Install(L, handlers)
+    ForgetQuestion()
+    questions = 0
     handlers.ScfaRestore = {
         Accept = function(data) return data.SenderID == L.HostID() end,
         Handle = function(data)
             if not data.Id then
                 joined = false
                 fetching = false
+                ForgetQuestion()
                 ScfaSave_Disarm()
                 return
             end
@@ -399,8 +464,12 @@ function Install(L, handlers)
             local ok, why = false, "you haven't got this save"
             if path then
                 ok, why = ScfaSave_Arm(path, Replacements(L, data.Slots or {}))
-            elseif Fetch(L, data) then
-                why = 'it is still on its way'
+            elseif MayFetch(L, data) then
+                if Fetch(L, data) then
+                    why = 'it is still on its way'
+                end
+            elseif asked and asked.id == data.Id then
+                why = asked.answer == 'no' and 'you said no to the host\'s copy' or 'you haven\'t got it'
             end
             if not joined or joined.id ~= data.Id or joined.ok ~= ok then
                 LOG('SAVE LOBBY: the host restores ' .. tostring(data.Id) .. '; ' ..
@@ -409,7 +478,7 @@ function Install(L, handlers)
             if not joined or joined.id ~= data.Id or joined.ok ~= ok then
                 if ok then
                     L.AddChatText('Restoring a saved game on ' .. tostring(data.Map) .. '.')
-                elseif not fetching then
+                elseif not fetching and not (asked and asked.id == data.Id) then
                     L.AddChatText('The host restores a saved game, but ' .. tostring(why) .. '.')
                 end
             end

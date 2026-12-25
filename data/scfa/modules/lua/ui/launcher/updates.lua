@@ -155,6 +155,7 @@ function Blocks(body)
     for line in string.gfind(body .. '\n', '([^\n]*)\n') do
         local text = string.gsub(line, '%*%*', '')
         text = string.gsub(text, '`', '')
+        text = string.gsub(text, '!%[([^%]]*)%]%([^%)]*%)', '[%1]') -- a picture, such as an entry's badge, as [its words]
         text = string.gsub(text, '%[([^%]]*)%]%([^%)]*%)', '%1') -- [words](address) as the words
         local _, _, hashes, heading = string.find(text, '^(#+)%s+(.*)$')
         local _, _, indent, bullet = string.find(text, '^(%s*)[%-%*]%s+(.*)$')
@@ -328,14 +329,17 @@ function Updates:RestartNow()
     if rawget(_G, 'SavePreferences') then
         SavePreferences()
     end
-    local launcher = self.launcher
-    if launcher.StopSounds then
-        launcher:StopSounds()
-    end
-    if launcher.root then
-        launcher.root:Destroy()
-    end
-    ExitApplication()
+    -- In the next frame: the notice whose click this is goes on after it, on the launcher's screen.
+    ForkThread(function()
+        local launcher = self.launcher
+        if launcher.StopSounds then
+            launcher:StopSounds()
+        end
+        if launcher.root then
+            launcher.root:Destroy()
+        end
+        ExitApplication()
+    end)
 end
 
 --- FAF's game version the last check staged (FafGameFiles_UpdateState: "staged <version>"), or nil. Kept by the engine,

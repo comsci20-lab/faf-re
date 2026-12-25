@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/particles/BeamRenderHelpers.h"
 
 #include <utility>
@@ -22,6 +22,7 @@
 #include "moho/render/camera/GeomCamera3.h"
 #include "moho/render/ID3DTextureSheet.h"
 #include "moho/render/d3d/CD3DDevice.h"
+#include "moho/render/d3d/CD3DEffectTechnique.h"
 #include "moho/render/d3d/RD3DTextureResource.h"
 #include "moho/render/d3d/ShaderVar.h"
 #include "moho/render/d3d/CD3DVertexFormat.h"
@@ -348,8 +349,8 @@ namespace moho
    * As above for a particle bucket, plus the drag flag as a canonical 4-byte shader integer (0 or 1), and the extra
    * `_REFRACT` suffix.
    */
-  void SParticleRenderBucket::SelectTechnique(
-    const bool lowResolution
+  bool SParticleRenderBucket::SelectTechnique(
+    const ParticleTechnique version
   ) const
   {
     const std::int32_t drag = dragEnabled ? 1 : 0;
@@ -363,14 +364,24 @@ namespace moho
 
     std::string techniqueName(tag.data(), tag.size());
     techniqueName += ResolveParticleTechniqueSuffix(blendMode, true, kParticleSelectTechniqueWithDragAssertLine);
-    if (lowResolution) {
+    if (version == ParticleTechnique::LowResolution) {
       techniqueName += "_LR";
+    } else if (version == ParticleTechnique::Vertices) {
+      techniqueName += "_XV";
     }
 
     CD3DDevice* const device = D3D_GetDevice();
-    if (device != nullptr) {
-      device->SelectTechnique(techniqueName.c_str());
+    if (device == nullptr) {
+      return false;
     }
+    if (version == ParticleTechnique::Vertices) {
+      CD3DEffect* const effect = device->GetCurEffect();
+      if (effect == nullptr || !effect->HasTechnique(techniqueName.c_str())) {
+        return false;
+      }
+    }
+    device->SelectTechnique(techniqueName.c_str());
+    return true;
   }
 
   /**

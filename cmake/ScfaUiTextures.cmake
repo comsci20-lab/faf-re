@@ -2,7 +2,8 @@
 # Interface > Updated UI visuals, and the launcher's logo), made from the design by tools/ui-textures/build.py and
 # packed there. They are build output, never kept in the repository. The Windows executables carry them inside, in
 # scfa.nx2 (cmake/ScfaDataArchive.cmake); a development build mounts the archive next to its executable at /scfa
-# instead (moho/misc/StartupHelpers.cpp, AppendEngineHookFolder).
+# instead (moho/misc/StartupHelpers.cpp, AppendEngineHookFolder). One build folder draws them and the others of the user
+# take them (cmake/ScfaBuildOnce.cmake).
 #
 # Making them needs Python 3 with Pillow and NumPy, and Chrome or Chromium to draw the design. SCFA_UI_TEXTURES:
 # AUTO (default) makes them when those are there and says so when they aren't; ON stops the configure without them;
@@ -11,6 +12,8 @@
 
 include_guard(GLOBAL)
 
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaGlob.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaTools.cmake")
 set(SCFA_UI_TEXTURES "AUTO" CACHE STRING "Make scfa-ui.nx2, the engine's interface textures: AUTO, ON or OFF")
 set_property(CACHE SCFA_UI_TEXTURES PROPERTY STRINGS AUTO ON OFF)
 set(SCFA_UI_ARCHIVE "" CACHE INTERNAL "scfa-ui.nx2 as the build makes it, empty when it isn't made")
@@ -19,7 +22,14 @@ set(_scfa_ui_dir "${PROJECT_SOURCE_DIR}/tools/ui-textures")
 set(_scfa_ui_ok FALSE)
 if(NOT SCFA_UI_TEXTURES STREQUAL "OFF")
   find_package(Python3 COMPONENTS Interpreter QUIET)
+  set(_scfa_ui_check_error "")
   if(Python3_Interpreter_FOUND)
+    scfa_python_lacks(_scfa_ui_check_error "${Python3_EXECUTABLE}" "https://www.python.org/downloads/")
+  endif()
+  if(_scfa_ui_check_error)
+    string(REGEX REPLACE "[.] To install it:\n.*" "" _scfa_ui_check_error "${_scfa_ui_check_error}")
+    string(PREPEND _scfa_ui_check_error "it takes ")
+  elseif(Python3_Interpreter_FOUND)
     execute_process(
       COMMAND "${Python3_EXECUTABLE}" "${_scfa_ui_dir}/build.py" --check
       RESULT_VARIABLE _scfa_ui_check
@@ -32,7 +42,7 @@ if(NOT SCFA_UI_TEXTURES STREQUAL "OFF")
   endif()
   if(NOT _scfa_ui_ok)
     string(STRIP "${_scfa_ui_check_error}" _scfa_ui_check_error)
-    set(_scfa_ui_why "scfa-ui.nx2 (interface textures) not made: ${_scfa_ui_check_error}. It needs Python 3 with Pillow and NumPy (python -m pip install pillow numpy) and Chrome or Chromium (the CHROME environment variable names it if it isn't found)")
+    set(_scfa_ui_why "scfa-ui.nx2 (interface textures) not made: ${_scfa_ui_check_error}. It needs Python 3 with Pillow and NumPy (python -m pip install --upgrade pillow numpy) and Chrome or Chromium (the CHROME environment variable names it if it isn't found)")
     if(SCFA_UI_TEXTURES STREQUAL "ON")
       message(FATAL_ERROR "${_scfa_ui_why}")
     endif()
@@ -41,31 +51,46 @@ if(NOT SCFA_UI_TEXTURES STREQUAL "OFF")
 endif()
 
 if(_scfa_ui_ok)
-  set(SCFA_UI_ARCHIVE "${CMAKE_BINARY_DIR}/ui-textures/scfa-ui.nx2" CACHE INTERNAL "scfa-ui.nx2 as the build makes it, empty when it isn't made")
-  file(GLOB _scfa_ui_inputs CONFIGURE_DEPENDS
-    "${_scfa_ui_dir}/*.py" "${_scfa_ui_dir}/*.html" "${_scfa_ui_dir}/design/*.js" "${_scfa_ui_dir}/maps/*.json"
-    "${PROJECT_SOURCE_DIR}/tools/ui-vec/vecpack.py")
+  scfa_glob_pattern(_scfa_ui_pattern "${_scfa_ui_dir}")
+  scfa_glob_pattern(_scfa_root_pattern "${PROJECT_SOURCE_DIR}")
+  file(GLOB _scfa_ui_inputs CONFIGURE_DEPENDS "${_scfa_ui_pattern}/*.*" "${_scfa_ui_pattern}/design/*"
+    "${_scfa_ui_pattern}/maps/*"
+    "${_scfa_root_pattern}/tools/ui-vec/vecpack.py")
+  list(FILTER _scfa_ui_inputs EXCLUDE REGEX "/(README[.]md|test_[^/]*|[.][^/]*)$")
   # the vector pictures' pack (vec/scfa-vec.bin) is compiled from the launcher's icon table
   list(APPEND _scfa_ui_inputs "${PROJECT_SOURCE_DIR}/data/scfa/modules/lua/ui/launcher/icons.lua")
   list(APPEND _scfa_ui_inputs "${PROJECT_SOURCE_DIR}/docs/images/logo.png")
-  # Exo 2 (cmake/ScfaDependencies.cmake), the design's face for labels and titles, with its licence.
+  # Exo 2 (cmake/ScfaDependencies.cmake), the design's face for labels and titles, with its licence. The archive would
+  # be made without a file that is missing, and the interface would silently show another face.
   set(_scfa_ui_fonts "")
-  foreach(_font fonts/ttf/Exo2-Bold.ttf fonts/ttf/Exo2-SemiBold.ttf fonts/ttf/Exo2-SemiBoldItalic.ttf OFL.txt)
-    if(EXISTS "${SCFA_DEPENDENCIES_DIR}/exo2/${_font}")
-      list(APPEND _scfa_ui_fonts --font "${SCFA_DEPENDENCIES_DIR}/exo2/${_font}")
-      list(APPEND _scfa_ui_inputs "${SCFA_DEPENDENCIES_DIR}/exo2/${_font}")
+  include(ScfaUiFonts)
+  foreach(_font IN LISTS SCFA_UI_FONTS)
+    set(_face "${SCFA_DEPENDENCIES_DIR}/exo2/${_font}")
+    if(NOT EXISTS "${_face}")
+      message(FATAL_ERROR "${_face} is missing, a file of the interface's typeface. Delete the folder "
+        "${SCFA_DEPENDENCIES_DIR}/exo2 and configure again: that unpacks it anew.")
     endif()
+    list(APPEND _scfa_ui_fonts --font "${_face}")
+    list(APPEND _scfa_ui_inputs "${_face}")
   endforeach()
-  # The folder is made anew each time, so a texture the map no longer has doesn't stay in the archive.
-  add_custom_command(
-    OUTPUT "${SCFA_UI_ARCHIVE}"
-    COMMAND "${CMAKE_COMMAND}" -E rm -rf "${CMAKE_BINARY_DIR}/ui-textures/files"
-    COMMAND "${Python3_EXECUTABLE}" "${_scfa_ui_dir}/build.py" --out "${CMAKE_BINARY_DIR}/ui-textures/files"
-            --archive "${SCFA_UI_ARCHIVE}" ${_scfa_ui_fonts}
-    DEPENDS ${_scfa_ui_inputs}
-    COMMENT "Drawing the interface textures (scfa-ui.nx2)"
-    VERBATIM)
-  add_custom_target(scfa_ui_archive DEPENDS "${SCFA_UI_ARCHIVE}")
+  set(_scfa_ui_folder "${CMAKE_BINARY_DIR}/ui-textures")
+  set(_scfa_ui_archive "${_scfa_ui_folder}/result/scfa-ui.nx2")
+  set(_scfa_ui_files "<WORK>/files")
+  if(WIN32) # cmake/ScfaDataArchive.cmake packs the loose files into the executable
+    set(_scfa_ui_files "<RESULT>/files")
+  endif()
+  include(ScfaBuildOnce)
+  scfa_build_once(scfa_ui_archive
+    NAME ui-textures
+    TITLE "Interface textures (scfa-ui.nx2)"
+    FOLDER "${_scfa_ui_folder}"
+    FILES scfa-ui.nx2
+    COMMAND "${Python3_EXECUTABLE}" "${_scfa_ui_dir}/build.py" --out ${_scfa_ui_files} --archive <RESULT>/scfa-ui.nx2
+      --jobs <JOBS> ${_scfa_ui_fonts}
+    INPUTS ${_scfa_ui_inputs}
+    ASK "${Python3_EXECUTABLE}" "${_scfa_ui_dir}/build.py" --versions)
+  set(SCFA_UI_ARCHIVE "${_scfa_ui_archive}" CACHE INTERNAL
+    "scfa-ui.nx2 as the build makes it, empty when it isn't made")
 endif()
 
 # Puts scfa-ui.nx2 in `directory` (the folder `target`'s executable is built into) when the build makes it.

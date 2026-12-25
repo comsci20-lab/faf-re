@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (in-game launcher plan, WP6): zip archives in memory (online/Zip.h), as the
 // map editor read them.
 
@@ -7,6 +7,8 @@
 
 #include <cstdint>
 #include <cstring>
+#include <memory>
+#include <new>
 
 #include "zlib.h"
 
@@ -19,7 +21,7 @@ namespace scfa::online
 
     std::uint32_t Get32(
       const std::string& data,
-      const std::size_t at
+      const std::uint64_t at
     )
     {
       std::uint32_t value = 0;
@@ -29,7 +31,7 @@ namespace scfa::online
 
     std::uint16_t Get16(
       const std::string& data,
-      const std::size_t at
+      const std::uint64_t at
     )
     {
       std::uint16_t value = 0;
@@ -37,6 +39,21 @@ namespace scfa::online
       return value;
     }
 
+    /**
+     * Whether `size` bytes of memory can be had. This library is built without exceptions, where a string that can't
+     * grow ends the process, so a big one is tried first.
+     */
+    bool Fits(
+      const std::size_t size
+    )
+    {
+      if (size < (1u << 24)) {
+        return true;
+      }
+      char* const volatile memory = new (std::nothrow) char[size]; // volatile: else the compiler may leave the try out
+      const std::unique_ptr<char[]> held(memory);
+      return held != nullptr;
+    }
   } // namespace
 
   std::expected<std::vector<ZipEntry>, std::string> ReadZip(
@@ -62,7 +79,8 @@ namespace scfa::online
       return std::unexpected("not a zip archive");
     }
     const std::uint16_t count = Get16(zip, end + 10);
-    std::size_t at = Get32(zip, end + 16);
+    // Offsets in 64 bits: every number below comes from the archive, and a sum of them wraps in 32.
+    std::uint64_t at = Get32(zip, end + 16);
     for (std::uint16_t i = 0; i < count; ++i) {
       if (at + 46 > zip.size() || Get32(zip, at) != 0x02014B50u) {
         return std::unexpected("the archive's directory is broken");
@@ -74,7 +92,7 @@ namespace scfa::online
       const std::uint16_t nameLength = Get16(zip, at + 28);
       const std::uint16_t extraLength = Get16(zip, at + 30);
       const std::uint16_t commentLength = Get16(zip, at + 32);
-      const std::uint32_t local = Get32(zip, at + 42);
+      const std::uint64_t local = Get32(zip, at + 42);
       if (at + 46 + nameLength > zip.size()) {
         return std::unexpected("the archive's directory is broken");
       }
@@ -83,19 +101,30 @@ namespace scfa::online
         return std::unexpected(std::string("the archive unpacks to more than 1 GB"));
       }
       ZipEntry entry;
-      entry.name = zip.substr(at + 46, nameLength);
-      at += 46 + static_cast<std::size_t>(nameLength) + extraLength + commentLength;
+      entry.name = zip.substr(static_cast<std::size_t>(at) + 46, nameLength);
+      at += 46ull + nameLength + extraLength + commentLength;
+      // A stored entry is its own data, so its two sizes are one; the limit above counts only `size`.
+      if (method == 0 && packed != size) {
+        return std::unexpected("the archive's entry " + entry.name + " is broken");
+      }
       // The data follows the local header (its name and extra field can differ in length from the directory's).
       if (local + 30 > zip.size() || Get32(zip, local) != 0x04034B50u) {
         return std::unexpected("the archive's entry " + entry.name + " is broken");
       }
-      const std::size_t data = local + 30 + Get16(zip, local + 26) + Get16(zip, local + 28);
+      const std::uint64_t data = local + 30 + Get16(zip, local + 26) + Get16(zip, local + 28);
       if (data + packed > zip.size()) {
         return std::unexpected("the archive is cut short at " + entry.name);
       }
       if (method == 0) {
-        entry.data = zip.substr(data, packed);
+        entry.data = zip.substr(static_cast<std::size_t>(data), packed);
       } else if (method == 8) {
+        // Deflate packs at most 1032 to 1, so more than that is a wrong size.
+        if (size > (std::uint64_t{packed} + 1) * 1032) {
+          return std::unexpected("the archive's entry " + entry.name + " is broken");
+        }
+        if (!Fits(size)) {
+          return std::unexpected("the archive's entry " + entry.name + " needs more memory than there is");
+        }
         entry.data.resize(size);
         z_stream stream{};
         stream.next_in = reinterpret_cast<Bytef*>(const_cast<char*>(zip.data() + data));

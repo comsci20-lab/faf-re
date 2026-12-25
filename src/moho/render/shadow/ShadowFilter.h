@@ -1,12 +1,14 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
+
+#include <array>
 
 #include "scfa/gal/DeviceContext.hpp"
 
-// Engine side of the filtered shadows (docs/SHADOW_FILTERING.md): the quality level, the shadow map size that goes with
-// it, the shader parameters of the patched lookup (ShadowEffectPatch), whether hills cast, and the render features
-// registry entries (`shadow_filtering`, `hill_shadows`). Render only: nothing here reads or writes sim state.
+// Engine side of the filtered shadows (docs/graphics/SHADOW_FILTERING.md): the quality level, the shadow map size that
+// goes with it, the shader parameters of the patched lookup (ShadowEffectPatch), whether hills cast, and the render
+// features registry entries (`shadow_filtering`, `hill_shadows`). Render only: nothing here reads or writes sim state.
 namespace moho::shadowfilter
 {
   // 0 = Off (the shipped lookup), 1..4 = Low, Medium, High, Ultra. Console variable ren_ShadowFilter; set live by the
@@ -83,6 +85,7 @@ namespace moho::shadowfilter
   // fade out before the shadow distance, where the map stops holding casters. All zeros: no fade.
   void SetShadowFade(const float fade[4]);
 
-  // Writes the shader parameters of the current level (every frame, before the shadow lookups are drawn).
-  void UpdateShaderVars(int textureSize, bool cameraValid);
+  // Writes the shader parameters of the current level (every frame, before the shadow lookups are drawn). `clouds`: how
+  // much fainter clouds make the shadows over the map (SkySim::CloudsOverShadowMap).
+  void UpdateShaderVars(int textureSize, bool cameraValid, const std::array<float, 16>& clouds);
 } // namespace moho::shadowfilter

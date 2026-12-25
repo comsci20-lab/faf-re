@@ -1,8 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
-// Reconnecting a native peer from the lobby screen's link column (data/scfa/modules/lua/ui/room/roomview.lua and
-// ScfaNet_ReconnectPeer in src/moho/ui/NetLinksLua.cpp): only the seated player's link, other clicks keep the slot
-// menu.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+// The lobby screen's link and ping columns (data/scfa/modules/lua/ui/room/roomview.lua): the ping of a player FAF's
+// lobby has none of, and reconnecting a native peer from the link (ScfaNet_ReconnectPeer in
+// src/moho/ui/NetLinksLua.cpp): only the seated player's link, other clicks keep the slot menu.
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -27,12 +27,13 @@ namespace
         local prop = setmetatable({Set = function() end}, {__call = function() return 100 end})
         local function control()
             return setmetatable({DisableHitTest = function() end}, {__index = function(_, key)
-                if key ~= 'over' and key ~= 'overPart' then return prop end
+                if key ~= 'player' and key ~= 'over' and key ~= 'overPart' then return prop end
             end})
         end
-        local widgets = setmetatable({
+        widgets = setmetatable({
             Colors = {}, Scale = function(n) return n * 2 end,
             HitArea = function(c, handler) c.hit = handler; return control() end,
+            Button = function(parent, label, onPress) local c = control() c.press = onPress return c end,
             Dropdown = function(anchor, items, pick) menu = {items = items, pick = pick} end,
         }, {__index = function() return control end})
         function import() return widgets end
@@ -48,14 +49,18 @@ namespace
                 LocalPlayerID = function() return 1 end,
                 IsSinglePlayer = function() return false end,
             },
-            links = {mode = 'native', peers = {{id = '77', login = 'Other'}, peer}},
+            links = {mode = 'peer', links = 'native', peers = {{id = '77', login = 'Other'}, peer}},
             OpenSlotMenu = function(self, slot) slotMenu = slot end,
             AddChat = function(self, name, text) chat = text end,
         }, LobbyView)
-        function click(x, layout, left)
-            menu, slotMenu, requested, chat = nil, nil, nil, nil
+        function newRow(layout)
             local row = MakeSlotRow(view, {}, 2, layout or 'wide')
             row.player = players[2]
+            return row
+        end
+        function click(x, layout, left)
+            menu, slotMenu, requested, chat = nil, nil, nil, nil
+            local row = newRow(layout)
             return row:hit({Type = 'ButtonPress', MouseX = x, Modifiers = {Left = left, Right = not left}})
         end
       )"
@@ -90,6 +95,89 @@ TEST_F(
   )");
 }
 
+// The seat can change hands while the menu is open, so the choice names the player too:
+// https://github.com/Draiget/scfa-re/issues/976
+TEST_F(
+  LuaRoomLinkReconnect,
+  AChoiceInTheSlotMenuNamesThePlayerWhomTheMenuShowed
+)
+{
+  Run(R"(
+    function LOC(text) return text end
+    view.OpenSlotMenu = nil -- the room's own
+    view.api.SlotMenu = function() return {'remove_to_kik'}, {'Kick Player'} end
+    view.api.SlotAction = function(slot, key, text, meant) chosen = {slot = slot, key = key, meant = meant} end
+    local guest = players[2]
+    view:OpenSlotMenu(2, {})
+    players[2] = nil
+    menu.pick(menu.items[1])
+    assert(chosen.slot == 2 and chosen.key == 'remove_to_kik' and chosen.meant == guest)
+    view:OpenSlotMenu(2, {}) -- an open seat
+    menu.pick(menu.items[1])
+    assert(chosen.meant == false)
+  )");
+}
+
+TEST_F(
+  LuaRoomLinkReconnect,
+  APickCountsOnlyWhileThePlayerItWasOpenedForHasTheSeat
+)
+{
+  Run(R"(
+    local picked = {}
+    local function control(name)
+        return {SetItem = function() end, OnClick = function(_, key) table.insert(picked, name .. key) end}
+    end
+    local slots = {[2] = {color = control('color'), faction = control('faction'), team = control('team')}}
+    view.api.GUI = function() return {slots = slots} end
+    view.api.IsColorFree = function() return true end
+    widgets.GameColors = {PlayerColors = {}}
+    for _, kind in {'color', 'faction', 'team'} do
+        players[2], chat = {Human = true, OwnerID = 42}, nil
+        view:OpenPicker(kind, 2, {})
+        players[2] = {Human = true, OwnerID = 42} -- the same person, told anew by the host
+        menu.pick({key = 3})
+        assert(table.remove(picked) == kind .. '3' and not chat)
+        players[2] = {Human = true, OwnerID = 77}
+        menu.pick({key = 3})
+        players[2] = nil
+        menu.pick({key = 3})
+        view:OpenPicker(kind, 2, {}) -- opened as the seat had just been left
+        menu.pick({key = 3})
+        assert(not picked[1] and chat)
+
+        local computer = {Human = false, OwnerID = 1}
+        players[2] = computer
+        view:OpenPicker(kind, 2, {})
+        menu.pick({key = 3})
+        assert(table.remove(picked) == kind .. '3')
+        players[2] = {Human = true, OwnerID = 1} -- the host, whose ID a computer player has
+        menu.pick({key = 3})
+        assert(not picked[1])
+    end
+  )");
+}
+
+TEST_F(
+  LuaRoomLinkReconnect,
+  APlayerWithoutAFafPingShowsTheLinksRoundTrip
+)
+{
+  Run(
+    "view.api.Ping = function(id) return pings[id] end function link() local _, _, l = view:LinkOf(players[2]) return "
+    "l end"
+  );
+  Run("peer.rtt = 47.6 pings = {[42] = 80}");
+  EXPECT_EQ(Num("return view:PingOf(players[2], link())"), 80.0);
+  Run("pings = {[42] = 0}");
+  EXPECT_EQ(Num("return view:PingOf(players[2], link())"), 48.0);
+  Run("pings = {}");
+  EXPECT_EQ(Num("return view:PingOf(players[2], link())"), 48.0);
+  Run("peer.rtt = -1"); // no sample yet
+  EXPECT_TRUE(Bool("return view:PingOf(players[2], link()) == nil"));
+  EXPECT_TRUE(Bool("return view:PingOf(players[2], nil) == nil"));
+}
+
 TEST_F(
   LuaRoomLinkReconnect,
   OnlyReconnectsTheSelectedPeer
@@ -108,14 +196,9 @@ TEST_F(
         now = now + 15
     end
     check('wide', 'direct')
-    -- The full client's ScfaNet_Links can come from NetDetailsLua instead of NetLinksLua.
-    view.links.mode, view.links.links = 'peer', 'native'
     peer.path = 'direct'
     check('wideRated', 'direct')
     peer.path = 'relayed'
-    check('wideRated', 'relay')
-    view.links.mode, view.links.links = 'native', nil
-    peer.path, peer.remoteType = nil, 'relay'
     check('narrow', 'relay')
     peer.connected = false
     check('wide', 'linking')
@@ -194,13 +277,11 @@ TEST_F(
     view.links.peers[2] = nil
     slotClick(100)
     view.links.peers[2] = peer
-    view.links.mode = 'adapter'
-    slotClick(100)
-    view.links.mode, view.links.links = 'peer', 'adapter'
+    view.links.links = 'adapter'
     slotClick(100)
     view.links.mode, view.links.links = 'server', 'native'
     slotClick(100)
-    view.links.mode, view.links.links = 'native', nil
+    view.links.mode, view.links.links = 'peer', 'native'
     players[2].Human = false
     slotClick(100)
     players[2].Human, players[2].OwnerID = true, 1
@@ -269,5 +350,37 @@ TEST_F(
     assert(view.rows[2] == guest and view.placedSlots[2] == 2 and guest.slot == 2)
     menu.pick(menu.items[1])
     assert(requested == '42')
+  )");
+}
+
+// The rows are refreshed on the frame after a seat changed hands. A press before that was meant for the player whom the
+// row still shows: https://github.com/Draiget/scfa-re/issues/967
+TEST_F(
+  LuaRoomLinkReconnect,
+  APressOnARowWhoseSeatChangedHandsDoesNothing
+)
+{
+  Run(R"(
+    function view:OpenPicker(kind) picker = kind end
+    local row = newRow()
+    local function press(control, button)
+        slotMenu, picker = nil, nil
+        control:hit({Type = 'ButtonPress', MouseX = 100, Modifiers = {[button] = true}})
+        return slotMenu or picker
+    end
+    row.can = {color = true}
+    assert(press(row, 'Right') == 2)
+    assert(press(row.parts.swatch, 'Right') == 2)
+    assert(press(row.parts.swatch, 'Left') == 'color')
+    slotMenu = nil
+    row.parts.menu.press()
+    assert(slotMenu == 2)
+
+    players[2] = {Human = true, OwnerID = 77, PlayerName = 'Other'}
+    assert(not press(row, 'Right'))
+    assert(not press(row.parts.swatch, 'Right'))
+    assert(not press(row.parts.swatch, 'Left'))
+    row.parts.menu.press()
+    assert(not slotMenu)
   )");
 }

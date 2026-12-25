@@ -84,6 +84,8 @@ Strings = {
         'Включено %d модов интерфейса.' },
     ['Not on: %s.'] = 'Не включены: %s.',
     ['it is no UI mod'] = 'это не мод интерфейса',
+    ['it is not installed'] = 'он не установлен',
+    ['UI mods from your computer'] = 'Моды интерфейса с вашего компьютера',
     ['Its options hold after the game starts again.'] = 'Его настройки вступят в силу после перезапуска игры.',
     ['Import the profile %s? The profiles that are here stay.'] =
         'Импортировать профиль %s? Имеющиеся профили сохранятся.',
@@ -156,10 +158,12 @@ Strings = {
     ['On the phone'] = 'На телефоне',
     ["The scfa-re app takes Forged Alliance's files and FAF's game files from this computer over the network, so it " ..
         "needs no cable and no download from FAF. FAF's files go only when they are FAF's newest; the app downloads " ..
-        'the rest. The phone has to be on the same network as this computer.'] =
+        'the rest. The UI mods that are on here come along. The phone has to be on the same network as this ' ..
+        'computer.'] =
         'Приложение scfa-re берёт файлы Forged Alliance и игровые файлы FAF с этого компьютера по сети, так что не ' ..
         'нужны ни кабель, ни загрузка с FAF. Файлы FAF передаются, только если это самые новые файлы FAF; остальное ' ..
-        'приложение скачает само. Телефон должен быть в той же сети, что и этот компьютер.',
+        'приложение скачает само. Включённые здесь моды интерфейса тоже передаются. Телефон должен быть в той же ' ..
+        'сети, что и этот компьютер.',
     ["1. Scan the code with the phone's camera and open the link, or open the app, choose From computer and pick " ..
         'this computer.'] =
         '1. Отсканируйте код камерой телефона и откройте ссылку или откройте приложение, выберите «С компьютера» и ' ..
@@ -169,10 +173,10 @@ Strings = {
     ['3. Keep the game open until the app says Ready.'] =
         '3. Не закрывайте игру, пока приложение не сообщит о готовности.',
     ["If Windows asks whether the game may use the network, allow it on private networks, or the phone can't reach " ..
-        'this computer. Sharing stops after five wrong PINs, and after 15 minutes in which no phone asks for ' ..
+        'this computer. Sharing stops after too many wrong PINs, and after 15 minutes in which no phone asks for ' ..
         'anything.'] =
         'Если Windows спросит, можно ли игре пользоваться сетью, разрешите доступ в частных сетях, иначе телефон не ' ..
-        'достучится до компьютера. Раздача останавливается после пяти неверных PIN-кодов, а также если 15 минут ' ..
+        'достучится до компьютера. Раздача останавливается после слишком многих неверных PIN-кодов, а также если 15 минут ' ..
         'ни один телефон ничего не запрашивает.',
     ['This computer is on no network'] = 'Этот компьютер не подключён к сети',
     ['The code shows here while sharing'] = 'Код появится здесь во время раздачи',
@@ -187,6 +191,7 @@ Strings = {
     ['Sharing %s. Waiting for the phone.'] = 'Раздаётся: %s. Ожидание телефона.',
     ['The app may not list this computer: enter the address and the PIN by hand.'] =
         'Приложение может не увидеть этот компьютер: введите адрес и PIN-код вручную.',
+    ['UI mods left out: %s.'] = 'Моды интерфейса, которые не передаются: %s.',
     -- Play: the games list (launcher.lua)
     ['not signed in'] = 'не выполнен вход',
     ['signed in'] = 'вход выполнен',
@@ -439,9 +444,7 @@ Strings = {
         'Пока нельзя посмотреть: %s. «Смотреть» ещё раз попробует без карты.',
     ["Can't watch it: %s"] = 'Нельзя посмотреть: %s',
     ['Downloading the map %s... %d %%'] = 'Загрузка карты %s... %d %%',
-    ["the map %s isn't here, and FAF's map vault can't be asked: %s"] =
-        'карты %s нет, а хранилище карт FAF недоступно: %s',
-    ["Looking for the map %s in FAF's map vault..."] = 'Поиск карты %s в хранилище карт FAF...',
+    ['Downloading the map %s...'] = 'Загрузка карты %s...',
     ["FAF's map vault has no map %s"] = 'В хранилище карт FAF нет карты %s',
     ["the map %s didn't download: %s"] = 'карта %s не загрузилась: %s',
     ["the replay's sim mods aren't here, and FAF's mod vault can't be asked"] =
@@ -449,6 +452,22 @@ Strings = {
     ["Getting the replay's sim mods from FAF's mod vault (%d of %d)..."] =
         'Загрузка игровых модов записи из хранилища модов FAF (%d из %d)...',
     ["not in FAF's mod vault"] = 'нет в хранилище модов FAF',
+    -- The sim mods a game needs, asked about before the join (launcher.lua, AskForMods)
+    ['%d sim mods missing'] = { 'Нет %d игрового мода', 'Нет %d игровых модов', 'Нет %d игровых модов' },
+    ["This game's lobby turns players away who lack its sim mods. Get the missing ones from FAF? A mod is code that runs in your game."] =
+        'Лобби этой игры не пускает игроков без её игровых модов. Загрузить недостающие из FAF? Мод - это код, который выполняется в вашей игре.',
+    ['Getting the sim mods from FAF (%d of %d)...'] = 'Загрузка игровых модов из FAF (%d из %d)...',
+    ['installed'] = 'установлен',
+    ["Not all of this game's sim mods could be had."] = 'Не все игровые моды этой игры удалось получить.',
+    ['Get them and join'] = 'Загрузить и войти',
+    ['Join without them'] = 'Войти без них',
+    -- The open lobby's map (lobby/lobbymap.lua)
+    ['Getting the map %s'] = 'Получение карты %s',
+    ['The map %s is not on this computer; getting it from FAF.'] = 'Карты %s нет на этом компьютере; загрузка из FAF.',
+    ['The map %s is here.'] = 'Карта %s загружена.',
+    ['the map %s has no file %s'] = 'в карте %s нет файла %s',
+    ['You will be ready once the map is here.'] = 'Вы будете готовы, когда карта загрузится.',
+    ["You won't be ready once the map is here."] = 'Вы не будете готовы, когда карта загрузится.',
     ["Can't watch it yet: %d sim mods didn't download: %s. Watch again tries it without them."] =
         { 'Пока нельзя посмотреть: %d игровой мод не загрузился: %s. «Смотреть» ещё раз попробует без него.', 'Пока нельзя посмотреть: %d игровых мода не загрузились: %s. «Смотреть» ещё раз попробует без них.', 'Пока нельзя посмотреть: %d игровых модов не загрузились: %s. «Смотреть» ещё раз попробует без них.' },
     ['Signing in to FAF to get the game files of %s...'] = 'Вход в FAF, чтобы получить игровые файлы %s...',
@@ -542,6 +561,14 @@ Strings = {
     ['Leave the lobby before starting another session or changing accounts.'] =
         'Выйдите из лобби, прежде чем начинать другую игру или менять аккаунт.',
     ['In a lobby'] = 'Вы в лобби',
+    ['Your lobby'] = 'Ваше лобби',
+    ['Not listed on FAF'] = 'Нет в списке FAF',
+    ['Disconnected from FAF'] = 'Нет связи с FAF',
+    ['Back to your lobby. It stays open while you browse.'] = 'Назад в ваше лобби. Оно открыто, пока вы смотрите меню.',
+    ['Back to the lobby. The host can start the game while you browse.'] =
+        'Назад в лобби. Хост может начать игру, пока вы смотрите меню.',
+    ['Close the lobby: everyone in it is disconnected'] = 'Закрыть лобби: все игроки будут отключены',
+    ['Leave the lobby'] = 'Выйти из лобби',
     -- Game cards and details (gamecards.lua)
     ['Tutorials'] = 'Обучение',
     ["this build can't switch featured mod"] = 'эта сборка не умеет переключать игровой режим',
@@ -779,6 +806,43 @@ Strings = {
     ["Uploaded: FAF's vault has %s now."] = 'Загружено: %s теперь в хранилище FAF.',
     ['no answer'] = 'нет ответа',
     ['Connect to FAF to upload.'] = 'Подключитесь к FAF, чтобы загрузить.',
+    -- Campaign (coop.lua, campaigns.lua) and an operation's briefing (briefing.lua)
+    ['Saves, films and tutorial'] = 'Сохранения, фильмы и обучение',
+    ['Load a saved mission'] = 'Загрузить миссию',
+    ['Goes on with a mission you saved during the battle.'] = 'Продолжить миссию, сохранённую во время боя.',
+    ['Saved games'] = 'Сохранения',
+    ['Choose a saved mission'] = 'Выбрать сохранение',
+    ['Win the mission before it first'] = 'Сначала пройдите предыдущую миссию',
+    ['Search missions'] = 'Поиск миссий',
+    ['Briefing'] = 'Брифинг',
+    ['Your side'] = 'Ваша сторона',
+    ['Best alone'] = 'Лучшее в одиночку',
+    ['Best with others'] = 'Лучшее с другими',
+    ['Who can join'] = 'Кто может войти',
+    ['Only runs that completed every objective.'] = 'Только прохождения со всеми задачами.',
+    ['Downloading the replay...'] = 'Загрузка реплея...',
+    ['About 15 minutes'] = 'Около 15 минут',
+    ['Finish the campaign first'] = 'Сначала пройдите кампанию',
+    ['Film'] = 'Фильм',
+    ['alone %s'] = 'один: %s',
+    ['with others %s'] = 'с другими: %s',
+    ['Won: %s'] = 'Пройдена: %s',
+    ['Not won yet'] = 'Ещё не пройдена',
+    ['%s, mission %d of %d'] = '%s, миссия %d из %d',
+    ['Start the tutorial'] = 'Начать обучение',
+    ['Play the film'] = 'Смотреть фильм',
+    ['By the mission'] = 'Задаёт миссия',
+    ["FAF's missions didn't load: %s"] = 'Миссии FAF не загрузились: %s',
+    ["This film isn't on this computer, or films are turned off."] = 'Этого фильма нет на компьютере, или фильмы отключены.',
+    ['Launch'] = 'Запуск',
+    ['Play it again'] = 'Сначала',
+    ['Pause'] = 'Пауза',
+    ['Skip the film'] = 'Пропустить фильм',
+    ['Log'] = 'Журнал',
+    ['Show the log'] = 'Показывать журнал',
+    ['Your faction: the mission asks you as it starts'] = 'Ваша фракция: миссия спросит в начале',
+    ['the map %s is missing'] = 'карты %s нет на компьютере',
+    ['The operation did not start'] = 'Операция не запустилась',
     -- Co-op (coop.lua)
     ["Can't start %s: its map %s isn't on this computer, and this build can't download maps."] =
         'Нельзя начать «%s»: карты %s нет на этом компьютере, а эта сборка не умеет скачивать карты.',
@@ -1229,6 +1293,7 @@ Strings = {
     ['Installed, off.'] = 'Установлен, выключен.',
     ['Leave the lobby before changing mods.'] = 'Выйдите из лобби, прежде чем менять моды.',
     ['This build of the game has no mod library.'] = 'В этой сборке игры нет библиотеки модов.',
+    ['No mission matches.'] = 'Нет подходящих миссий.',
     ['No mod matches.'] = 'Нет подходящих модов.',
     ['No installed mod matches these filters.'] = 'Нет установленных модов, подходящих под эти фильтры.',
     ['No mods installed yet. The FAF vault has many.'] = 'Модов пока нет. В хранилище FAF их много.',
@@ -1545,4 +1610,117 @@ Strings = {
     ['Submitted v%s: awaiting vault confirmation'] = 'Версия %s отправлена: ожидается подтверждение хранилища',
     ['Could not verify ownership of %s. Vault uploader: %s. Signed in: %s.'] =
         'Не удалось подтвердить владельца %s. Загрузил: %s. Вы вошли как %s.',
+
+    -- Share to phone: the APK steps (phonepage.lua)
+    ['Which phone are you setting up?'] = 'Какой телефон вы настраиваете?',
+    ['Choose your phone platform to continue.'] = 'Выберите платформу телефона, чтобы продолжить.',
+    ['Is the APK already installed on your phone?'] = 'APK уже установлен на телефоне?',
+    ['If you already have the scfa-re app installed, go straight to transferring game files. Otherwise, download the APK via QR code first.'] =
+        'Если приложение scfa-re уже установлено, сразу переходите к передаче игровых файлов. Иначе сначала скачайте APK по QR-коду.',
+    ['Yes, installed'] = 'Да, установлен',
+    ['No, download APK'] = 'Нет, скачать APK',
+    ['Install the Android app'] = 'Установка приложения для Android',
+    ['Retry'] = 'Повторить',
+    ['Transfer game files'] = 'Передать игровые файлы',
+    ['Need the APK?'] = 'Нужен APK?',
+    ['APK sharing stopped'] = 'Раздача APK остановлена',
+    ['Starting APK server...'] = 'Запуск сервера APK...',
+    ['Preparing APK...'] = 'Подготовка APK...',
+    ['Checking for the latest APK on GitHub...'] = 'Поиск последнего APK на GitHub...',
+    ['Downloading %s: %s'] = 'Загрузка %s: %s',
+    ['Could not download the APK. Please try again later.'] = 'Не удалось скачать APK. Попробуйте позже.',
+    ['No APK is ready to share yet'] = 'APK ещё не готов к раздаче',
+    ['APK sharing is not available in this build.'] = 'Раздача APK недоступна в этой сборке.',
+    ["the network didn't start"] = 'Сеть не запустилась',
+    ["Couldn't find or verify the latest APK from GitHub. Check your internet connection and try again later."] =
+        'Не удалось найти или проверить последний APK на GitHub. Проверьте подключение к интернету и попробуйте позже.',
+    ["Couldn't download or verify the APK from GitHub. Check your internet connection and try again later."] =
+        'Не удалось скачать или проверить APK с GitHub. Проверьте подключение к интернету и попробуйте позже.',
+    ['APK download cancelled. Press Retry to continue.'] =
+        'Загрузка APK отменена. Нажмите «Повторить», чтобы продолжить.',
+    ['Press Retry to share the APK again.'] = 'Нажмите «Повторить», чтобы снова раздать APK.',
+    ['APK downloaded! Install it on your phone, then press Transfer game files.'] =
+        'APK скачан! Установите его на телефон, затем нажмите «Передать игровые файлы».',
+    ['Sending APK: %s / %s'] = 'Отправка APK: %s / %s',
+    ['Ready (%s, %s). Scan the QR code with your phone.'] = 'Готово (%s, %s). Отсканируйте QR-код телефоном.',
+    ['Scan the QR code with your phone camera to download the Android APK directly from this computer over Wi-Fi. Once downloaded, install it and press Transfer game files.'] =
+        'Отсканируйте QR-код камерой телефона, чтобы скачать APK для Android прямо с этого компьютера по Wi-Fi. После загрузки установите его и нажмите «Передать игровые файлы».',
+
+    -- Unit restrictions (room/restrict.lua, restrictglass.lua)
+    ['Factories and engineers'] = 'Заводы и инженеры',
+    ['Defences and weapons'] = 'Оборона и орудия',
+    ['Economy'] = 'Экономика',
+    ['Shields, radar, walls'] = 'Щиты, радары, стены',
+    ['Commander upgrades'] = 'Улучшения командира',
+    ['Support commander'] = 'Командир поддержки',
+    ['Civilian'] = 'Гражданские',
+    ['Tech level'] = 'Уровень технологий',
+    ['Kind of unit'] = 'Вид юнитов',
+    ['One kind at one tech level'] = 'Вид на одном уровне',
+    ['Missiles and nukes'] = 'Ракеты и ядерное оружие',
+    ['Artillery and satellites'] = 'Артиллерия и спутники',
+    ['Attack'] = 'Атака',
+    ['Defence'] = 'Защита',
+    ['Radar and stealth'] = 'Радары и маскировка',
+    ['Engineers and transport'] = 'Инженеры и транспорт',
+    ['No nukes'] = 'Без ядерного оружия',
+    ['No game enders'] = 'Без завершающего оружия',
+    ['Tech 1 only'] = 'Только уровень 1',
+    ['Up to tech 2'] = 'До уровня 2',
+    ['Land war'] = 'Война на суше',
+    ['No cheap tricks'] = 'Без дешёвых приёмов',
+    ['Nukes are allowed, but the defence against them is banned.'] =
+        'Ядерное оружие разрешено, а защита от него запрещена.',
+    ['Tactical missiles are allowed, but the defence against them is banned.'] =
+        'Тактические ракеты разрешены, а защита от них запрещена.',
+    ['Engineers are banned: only commanders can build.'] = 'Инженеры запрещены: строить могут только командиры.',
+    ['Mass extractors are banned: income comes from reclaim and the commander.'] =
+        'Экстракторы массы запрещены: доход дают только переработка и командир.',
+    ['Aircraft are allowed, but ground anti-air is banned.'] = 'Авиация разрешена, а наземная ПВО запрещена.',
+    ['No ships: check that the map can be crossed by land or air.'] =
+        'Без кораблей: проверьте, что карту можно пройти по суше или по воздуху.',
+    ['The commander of %s is banned: the game may fail to start.'] =
+        'Командир фракции %s запрещён: игра может не запуститься.',
+    ['%s is banned: who picks it has only a commander.'] =
+        '%s: юниты запрещены, у выбравшего эту фракцию будет только командир.',
+    ['Reading the units'] = 'Чтение юнитов',
+    ['Ready sets'] = 'Готовые наборы',
+    ['Banned'] = 'Запрещено',
+    ['and %d more'] = 'и ещё %d',
+    ['left arm'] = 'левая рука',
+    ['right arm'] = 'правая рука',
+    ['back'] = 'спина',
+    ['Commander upgrade'] = 'Улучшение командира',
+    ['Support commander upgrade'] = 'Улучшение командира поддержки',
+    ['experimental'] = 'экспериментальный',
+    ['tech %d'] = 'уровень %d',
+    ['Numbers'] = 'Показатели',
+    ['Allowed'] = 'Разрешено',
+    ['By itself: click it to allow it again.'] = 'Отдельно: нажмите, чтобы снова разрешить.',
+    ['By itself'] = 'Отдельно',
+    ['Click it to ban it.'] = 'Нажмите, чтобы запретить.',
+    ['By the preset "%s"'] = 'Набором «%s»',
+    ['Its match in other factions'] = 'Аналоги у других фракций',
+    ['Shift + click changes it for everyone'] = 'Shift + щелчок меняет для всех',
+    ['Point at a unit or a preset to see what it is and what it bans.'] =
+        'Наведите на юнит или набор, чтобы увидеть, что это и что он запрещает.',
+    ['%d on'] = 'включено: %d',
+    ['Type a name to search'] = 'Поиск по названию',
+    ['Any tech'] = 'Любой уровень',
+    ['All factions'] = 'Все фракции',
+    ['Only banned'] = 'Только запрещённые',
+    ['Nothing matches'] = 'Ничего не найдено',
+    ['%d of %d banned'] = 'запрещено %d из %d',
+    ['Ban all'] = 'Запретить все',
+    ['Allow all'] = 'Разрешить все',
+    ['Nothing is banned'] = 'Запретов нет',
+    ['presets: %d, single units: %d'] = 'наборов: %d, отдельных юнитов: %d',
+    ['Click a preset or a unit'] = 'Нажмите на набор или юнит',
+    ['Only the host changes these'] = 'Это меняет только хост',
+    ['Worth a look'] = 'Стоит проверить',
+    ['No conflicts'] = 'Противоречий нет',
+    ['Every weapon that is allowed still has its defence, and every faction can play.'] =
+        'У каждого разрешённого оружия осталась защита, и играть можно за любую фракцию.',
+    ['Bans %d units'] = { 'Запрещает %d юнит', 'Запрещает %d юнита', 'Запрещает %d юнитов' },
+    ['%d units'] = { '%d юнит', '%d юнита', '%d юнитов' },
 }

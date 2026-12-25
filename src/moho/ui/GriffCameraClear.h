@@ -1,10 +1,10 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation (issue #480): how far past the map's edges the touch scheme Griff lets the main
-// map's camera go (docs/TOUCH_CONTROLS.md, "Past the map's edges"). The game's panels lie over the view along its
-// edges, and on a phone's small screen they hid the map's edges where the engine holds the camera
+// map's camera go (docs/playing/TOUCH_CONTROLS.md, "Past the map's edges"). The game's panels lie over the view along
+// its edges, and on a phone's small screen they hid the map's edges where the engine holds the camera
 // (CameraImpl::ClampTargetPos). Griff measures what the panels cover (Measure, from FAF's controls:
 // src/moho/ui/Griff.cpp), and the camera's clamp (src/moho/render/camera/CameraImpl.cpp) lets the focus go so far
 // that each edge of the map can come out from under them (Allowed). The rules alone, for their tests

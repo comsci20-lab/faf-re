@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // scfa/core/utils/Logging: log targets and their dispatch, scoped thread contexts, the stream target's text layout,
 // the in-memory history, the log-scope depth padding and the microsecond time stamp text. Every message a test
 // sends carries a marker, and the capturing target keeps only those, so engine logging in the same process can't

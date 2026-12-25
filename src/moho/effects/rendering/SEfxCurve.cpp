@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/effects/rendering/SEfxCurve.h"
 #include "moho/effects/rendering/EffectTickObserver.h"
 
@@ -82,7 +82,7 @@ namespace scfa
     auto& vec = *static_cast<scfa::core::FastVectorInline<moho::SEfxCurve>*>(objectPtr);
 
     unsigned int count = 0;
-    archive->ReadUInt(&count);
+    archive->ReadCount(&count);
 
     const moho::SEfxCurve fill{};
     vec.resize(count, fill);

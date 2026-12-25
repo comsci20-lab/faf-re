@@ -8,7 +8,8 @@
 #
 #   cmake --build --preset clang-x64-release --target scfa_netchannel_tests
 if(TARGET scfa_netchannel)
-  add_executable(scfa_netchannel_tests EXCLUDE_FROM_ALL net/NetChannelTests.cpp net/StreamCompressionTests.cpp)
+  add_executable(scfa_netchannel_tests EXCLUDE_FROM_ALL net/NetChannelTests.cpp net/StreamCompressionTests.cpp
+    net/CarryTunnelTests.cpp)
   # Monocypher directly too: the known-answer test calls it.
   target_link_libraries(scfa_netchannel_tests PRIVATE scfa_netchannel scfa_monocypher gtest_main)
   target_compile_options(scfa_netchannel_tests PRIVATE /EHsc)

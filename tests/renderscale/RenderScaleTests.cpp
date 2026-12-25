@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Host test of the render scale (src/scfa/gal/backends/common/RenderScale.h): the arithmetic around the pass, and the
 // upscale and sharpen shaders themselves, run on a software Direct3D 11 device (WARP) over synthetic images whose
 // answer is known: flat areas stay flat, nothing leaves the range of its neighbourhood (no ringing), a diagonal edge
@@ -113,6 +113,14 @@ namespace
       outside.x + outside.width <= 800 && outside.y + outside.height <= 450,
       "a rectangle past the window is clamped to the target"
     );
+    // ren_RenderScaleFps: a world drawn smaller than the targets lies in their top-left part, whole and without a gap.
+    const RenderScaleRect corner = RenderScaleSourceRect({0, 0, 1600, 900}, 0.5f, 1067, 600);
+    Check(
+      corner.x == 0 && corner.y == 0 && corner.width == 800 && corner.height == 450,
+      "a smaller share takes the targets' top-left part"
+    );
+    const RenderScaleRect cornerRight = RenderScaleSourceRect({800, 0, 800, 900}, 0.5f, 1067, 600);
+    Check(cornerRight.x == 400 && cornerRight.width == 400, "its split views lie side by side there");
 
     const RenderScaleConstants constants = BuildRenderScaleConstants({1, 2, 3, 4}, {5, 6, 7, 8}, 2.5f);
     Check(
@@ -737,21 +745,20 @@ TEST(
 }
 
 // Fast scaling stands in only for the light settings it replaces: FXAA or none, Sharpening Low or off, no TAA, no
-// grading, the automatic scale, and not the diagnostic sharpness.
+// grading, and not the diagnostic sharpness. Any scale below 1 may use it: a player who picks a small one wants speed.
 TEST(
   RenderScale,
-  FastScaleOnlyOverTheAutomaticScaleAndLightPostSettings
+  FastScaleOnlyOverLightPostSettings
 )
 {
-  EXPECT_TRUE(CanUseFastScale(true, 0, 0, 1, 0, 0.25f, 0.6f));
-  EXPECT_TRUE(CanUseFastScale(true, 0, 0, 0, 0, 0, 0));
-  EXPECT_FALSE(CanUseFastScale(false, 0, 0, 1, 0, 0.25f, 0.6f));
-  EXPECT_FALSE(CanUseFastScale(true, 0.5f, 0, 1, 0, 0.25f, 0.6f));
-  EXPECT_FALSE(CanUseFastScale(true, 0, 1, 1, 0, 0.25f, 0.6f));
-  EXPECT_FALSE(CanUseFastScale(true, 0, 0, 2, 0, 0.25f, 0.6f));
-  EXPECT_FALSE(CanUseFastScale(true, 0, 0, 1, 1, 0.25f, 0.6f));
-  EXPECT_FALSE(CanUseFastScale(true, 0, 0, 1, 0, 0.5f, 0.6f));
-  EXPECT_FALSE(CanUseFastScale(true, 0, 0, 1, 0, 0.25f, -1.0f));
+  EXPECT_TRUE(CanUseFastScale(true, 0, 1, 0, 0.25f, 0.6f));
+  EXPECT_TRUE(CanUseFastScale(true, 0, 0, 0, 0, 0));
+  EXPECT_FALSE(CanUseFastScale(false, 0, 1, 0, 0.25f, 0.6f));
+  EXPECT_FALSE(CanUseFastScale(true, 1, 1, 0, 0.25f, 0.6f));
+  EXPECT_FALSE(CanUseFastScale(true, 0, 2, 0, 0.25f, 0.6f));
+  EXPECT_FALSE(CanUseFastScale(true, 0, 1, 1, 0.25f, 0.6f));
+  EXPECT_FALSE(CanUseFastScale(true, 0, 1, 0, 0.5f, 0.6f));
+  EXPECT_FALSE(CanUseFastScale(true, 0, 1, 0, 0.25f, -1.0f));
 }
 
 class RenderScaleShaders : public ::testing::Test

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation, server mode (plan WP10.9, WPR.14): the server-mode client's interpolation buffer
 // (src/remote/client/InterpBuffer.h), its beat synthesis (BeatSynthesis.h) and the display model both run under
 // (DisplayModel.h), on scripted view arrivals: steady, jittery, bursts behind a lost datagram, a lone late view, a cut.
@@ -76,6 +76,25 @@ namespace
       arrival.localSeconds = std::max(previous, 100.0 + arrival.serverSeconds + kTransit + lateness(beat));
       previous = arrival.localSeconds;
       out.push_back(arrival);
+    }
+    return out;
+  }
+
+  /**
+   * As `Schedule`, from a server that builds `pace` of the game speed's beats a second (0.93: a beat every 107.5 ms).
+   */
+  std::vector<SViewArrival> PacedSchedule(
+    const int beats,
+    const double pace,
+    const std::function<double(int)>& lateness
+  )
+  {
+    std::vector<SViewArrival> out = Schedule(beats, lateness);
+    double previous = 0.0;
+    for (SViewArrival& arrival : out) {
+      arrival.serverSeconds = arrival.beat * kBeat / pace;
+      arrival.localSeconds = std::max(previous, 100.0 + arrival.serverSeconds + kTransit + lateness(arrival.beat));
+      previous = arrival.localSeconds;
     }
     return out;
   }
@@ -174,6 +193,43 @@ namespace
 
   TEST(
     InterpBuffer,
+    NoBeatIsMadeUpWhileThePictureIsToldToWait
+  )
+  {
+    CInterpBuffer buffer;
+    buffer.Configure(Adaptive());
+    double now = 0.0;
+    for (int beat = 0; beat < 3; ++beat) {
+      const auto stamp = buffer.OnView(beat, beat * kBeat, now);
+      buffer.OnTaken(stamp, now);
+      now += kBeat;
+    }
+    // The caller expects a pause: the picture stands on the last real beat, and the wait counts as a stall.
+    EXPECT_FALSE(buffer.OnUnderrun(now, false).has_value());
+    EXPECT_FALSE(buffer.OnUnderrun(now + 0.016, false).has_value());
+    EXPECT_EQ(buffer.Stats().synthesized, 0u);
+    EXPECT_EQ(buffer.Stats().underruns, 1u);
+    EXPECT_EQ(buffer.Stats().stalls, 1u);
+
+    // The next real beat is shown as it comes: nothing to catch up, as no tick was made up.
+    now += 0.05;
+    const auto three = buffer.OnView(3, 0.3, now);
+    EXPECT_EQ(three.kind, EBeatKind::Real);
+    EXPECT_TRUE(three.advanced);
+    EXPECT_EQ(three.tick, 3);
+    buffer.OnTaken(three, now);
+    EXPECT_EQ(buffer.Stats().catchUps, 0u);
+
+    // Once the wait is lifted, beats are made up again as before.
+    now += kBeat;
+    const auto made = buffer.OnUnderrun(now);
+    ASSERT_TRUE(made.has_value());
+    EXPECT_EQ(made->kind, EBeatKind::Synthesized);
+    EXPECT_EQ(made->tick, 4);
+  }
+
+  TEST(
+    InterpBuffer,
     SwitchesOffAndFixed
   )
   {
@@ -203,6 +259,348 @@ namespace
     EXPECT_EQ(capped.TargetDepth(), 3);
     EXPECT_GT(off.Stats().lateness95Ms, 300.0); // measured either way, for the log
     EXPECT_FALSE(off.OnUnderrun(1000.0).has_value());
+  }
+
+  // ---- the server's pace ------------------------------------------------------------------------------------------
+
+  TEST(
+    InterpBuffer,
+    AServerUnderTheGameSpeedIsShownFromItsViews
+  )
+  {
+    // A server at 93 % of the game speed (a loaded machine, a host that waits for its players), views 0-20 ms late:
+    // the display follows its pace. Steered by the depth alone it ran over two beats ahead of the views, each beat
+    // on the screen made up and its view applied late.
+    CNoise noise(5u);
+    const auto arrivals = PacedSchedule(1800, 0.93, [&noise](int) {
+      return noise.Next() * 0.02;
+    });
+    const SDisplayRun run = Play(arrivals, EDisplayPolicy::Buffered, Adaptive(), "server at 93 % adaptive");
+    EXPECT_EQ(run.mostTarget, 1);
+    EXPECT_LE(run.synthesized, 10u); // while the pace is being measured, the first second
+    EXPECT_LE(run.catchUps, 10u);
+    EXPECT_EQ(run.jumpFrames, 0u);
+    EXPECT_LE(run.stallEvents, 2u);
+    EXPECT_GE(run.ticksShown, 1780u);
+    EXPECT_NEAR(run.buffer.serverPace, 0.93, 0.005);
+    // One beat behind the views, as with a server on time.
+    EXPECT_GT(run.meanDelayMs, 60.0);
+    EXPECT_LT(run.meanDelayMs, 160.0);
+  }
+
+  TEST(
+    InterpBuffer,
+    AServerFarUnderTheGameSpeedIsFollowedToo
+  )
+  {
+    // 80 % is past what the session's skew can slow the display by (15 %): the pace is a rate of its own, so the
+    // display still holds its beat behind the views.
+    CNoise noise(6u);
+    const auto arrivals = PacedSchedule(1200, 0.80, [&noise](int) {
+      return noise.Next() * 0.02;
+    });
+    const SDisplayRun run = Play(arrivals, EDisplayPolicy::Buffered, Adaptive(), "server at 80 % adaptive");
+    EXPECT_NEAR(run.buffer.serverPace, 0.80, 0.005);
+    EXPECT_EQ(run.mostTarget, 1);
+    // All in the first seconds: the pace isn't known yet, the display runs ahead, and then falls back to its place.
+    EXPECT_LE(run.synthesized, 40u);
+    EXPECT_LE(run.catchUps, 40u);
+    EXPECT_EQ(run.jumpFrames, 0u);
+    EXPECT_GE(run.ticksShown, 1180u);
+  }
+
+  TEST(
+    InterpBuffer,
+    AServerCatchingUpIsFollowedToo
+  )
+  {
+    // 5 % over the game speed (a server making up for a hitch): the display hurries with it and holds its one beat.
+    const auto arrivals = PacedSchedule(1200, 1.05, [](int) {
+      return 0.0;
+    });
+    const SDisplayRun run = Play(arrivals, EDisplayPolicy::Buffered, Adaptive(), "server at 105 % adaptive");
+    EXPECT_EQ(run.synthesized, 0u);
+    EXPECT_EQ(run.stallFrames, 0u);
+    EXPECT_LE(run.jumpFrames, 2u);
+    EXPECT_NEAR(run.buffer.serverPace, 1.05, 0.005);
+    EXPECT_LT(run.meanDelayMs, 160.0);
+  }
+
+  TEST(
+    InterpBuffer,
+    AShortServerHitchIsNoPaceToFollow
+  )
+  {
+    // A server on time that stands for 0.4 s once (one heavy beat) and goes on at the game speed.
+    auto arrivals = Schedule(900, [](int) {
+      return 0.0;
+    });
+    for (SViewArrival& arrival : arrivals) {
+      if (arrival.beat >= 300) {
+        arrival.serverSeconds += 0.4;
+        arrival.localSeconds += 0.4;
+      }
+    }
+    const SDisplayRun run = Play(arrivals, EDisplayPolicy::Buffered, Adaptive(), "server standing 0.4 s once");
+    double worst = 0.0; // a beat's display start behind its view's quickest arrival, from the hitch on
+    double last = 0.0;  // the same, over the last 100 beats
+    for (const auto& shown : run.shown) {
+      const auto& arrival = arrivals[static_cast<std::size_t>(shown.beat)];
+      const double delay = shown.seconds - (100.0 + arrival.serverSeconds + kTransit);
+      worst = shown.beat >= 300 ? std::max(worst, delay) : worst;
+      last = shown.beat >= 800 ? std::max(last, delay) : last;
+    }
+    // The gap stays in the pace for its 30 views: the display gives the lost time up over them instead of running
+    // into the views beat after beat (36 made up without the pace), at most a beat further behind meanwhile.
+    EXPECT_LE(run.synthesized, 16u);
+    EXPECT_LE(run.stallEvents, 1u);
+    EXPECT_EQ(run.jumpFrames, 0u);
+    EXPECT_LT(worst, 0.25);
+    EXPECT_LT(last, 0.16);
+    EXPECT_NEAR(run.buffer.serverPace, 1.0, 0.005);
+  }
+
+  TEST(
+    InterpBuffer,
+    ThePaceIsMeasuredOnTheServersClock
+  )
+  {
+    CInterpBuffer buffer;
+    buffer.Configure(Adaptive());
+    // On time on the server's clock, however late and bunched the views come: no pace to follow.
+    CNoise noise(9u);
+    double now = 100.0;
+    for (int beat = 0; beat < 200; ++beat) {
+      now = std::max(now, 100.0 + beat * kBeat + noise.Next() * 0.3);
+      const auto stamp = buffer.OnView(beat, beat * kBeat, now);
+      buffer.OnTaken(stamp, now);
+    }
+    EXPECT_NEAR(buffer.ServerPace(), 1.0, 1e-9);
+
+    // A gap the server stood in (a pause of 8 s) is no pace: it is on time before and after.
+    double server = 200 * kBeat + 8.0;
+    now += 8.0;
+    for (int beat = 200; beat < 230; ++beat) {
+      const auto stamp = buffer.OnView(beat, server, now);
+      buffer.OnTaken(stamp, now);
+      EXPECT_NEAR(buffer.ServerPace(), 1.0, 1e-9) << "beat " << beat;
+      server += kBeat;
+      now += kBeat;
+    }
+
+    // A slow stretch shows within the window, and goes with it.
+    for (int beat = 230; beat < 290; ++beat) {
+      server += kBeat / 0.8;
+      now += kBeat / 0.8;
+      const auto stamp = buffer.OnView(beat, server, now);
+      buffer.OnTaken(stamp, now);
+    }
+    EXPECT_NEAR(buffer.ServerPace(), 0.8, 0.005);
+
+    // Another game speed: what was measured at the old one is dropped, and nothing is steered until it is measured.
+    buffer.SetBeatSeconds(0.05);
+    EXPECT_NEAR(buffer.ServerPace(), 1.0, 1e-9);
+    for (int beat = 290; beat < 290 + static_cast<int>(CInterpBuffer::kPaceWarmup) + 2; ++beat) {
+      server += 0.05;
+      now += 0.05;
+      const auto stamp = buffer.OnView(beat, server, now);
+      buffer.OnTaken(stamp, now);
+    }
+    EXPECT_NEAR(buffer.ServerPace(), 1.0, 1e-6);
+  }
+
+  TEST(
+    InterpBuffer,
+    ThePaceIsMeasuredAtASlowGameSpeedToo
+  )
+  {
+    // The slowest game speed has a beat of a whole second, longer than an outage: its gaps still measure the pace.
+    CInterpBuffer buffer;
+    buffer.Configure(Adaptive());
+    buffer.SetBeatSeconds(1.0);
+    double now = 100.0;
+    double server = 0.0;
+    for (int beat = 0; beat < 60; ++beat) {
+      const auto stamp = buffer.OnView(beat, server, now);
+      buffer.OnTaken(stamp, now);
+      server += 1.0 / 0.9;
+      now += 1.0 / 0.9;
+    }
+    EXPECT_NEAR(buffer.ServerPace(), 0.9, 0.005);
+  }
+
+  TEST(
+    InterpBuffer,
+    AGameSpeedChangeAheadOfTheDisplayBarelyMovesThePace
+  )
+  {
+    // The views of another game speed come a beat or two before the display reaches them, which is when the buffer
+    // is told the new beat length: those few gaps are measured against the old one.
+    CInterpBuffer buffer;
+    buffer.Configure(Adaptive());
+    double now = 100.0;
+    double server = 0.0;
+    for (int beat = 0; beat < 60; ++beat) {
+      const auto stamp = buffer.OnView(beat, server, now);
+      buffer.OnTaken(stamp, now);
+      server += kBeat;
+      now += kBeat;
+    }
+    EXPECT_NEAR(buffer.ServerPace(), 1.0, 1e-9);
+    const double faster = kBeat / 1.2589; // one step of the game speed up
+    for (int beat = 60; beat < 63; ++beat) {
+      const auto stamp = buffer.OnView(beat, server, now);
+      buffer.OnTaken(stamp, now);
+      EXPECT_NEAR(buffer.ServerPace(), 1.0, 0.02) << "beat " << beat;
+      server += faster;
+      now += faster;
+    }
+    buffer.SetBeatSeconds(faster);
+    for (int beat = 63; beat < 120; ++beat) {
+      const auto stamp = buffer.OnView(beat, server, now);
+      buffer.OnTaken(stamp, now);
+      EXPECT_NEAR(buffer.ServerPace(), 1.0, 1e-6) << "beat " << beat;
+      server += faster;
+      now += faster;
+    }
+  }
+
+  TEST(
+    InterpBuffer,
+    TheStepToAnotherHostsClockIsNoPace
+  )
+  {
+    // A host on time, two seconds without a view, then another host on time whose clock reads otherwise (three beats
+    // on, a hundredth of a second later): the step between the clocks never enters the measure.
+    CInterpBuffer buffer;
+    buffer.Configure(Adaptive());
+    double now = 100.0;
+    double server = 0.0;
+    int beat = 0;
+    for (; beat < 60; ++beat) {
+      const auto stamp = buffer.OnView(beat, server, now);
+      buffer.OnTaken(stamp, now);
+      server += kBeat;
+      now += kBeat;
+    }
+    now += 2.0;
+    server += 0.01 - kBeat;
+    beat += 2;
+    for (int count = 0; count < 40; ++count, ++beat) {
+      const auto stamp = buffer.OnView(beat, server, now);
+      buffer.OnTaken(stamp, now);
+      EXPECT_NEAR(buffer.ServerPace(), 1.0, 1e-6) << "view " << count;
+      server += kBeat;
+      now += kBeat;
+    }
+    // The new host's own pace takes the measure over within the window.
+    for (int count = 0; count < 40; ++count, ++beat) {
+      const auto stamp = buffer.OnView(beat, server, now);
+      buffer.OnTaken(stamp, now);
+      server += kBeat / 0.8;
+      now += kBeat / 0.8;
+    }
+    EXPECT_NEAR(buffer.ServerPace(), 0.8, 0.005);
+  }
+
+  TEST(
+    InterpBuffer,
+    ASlowServerIsStillFollowedAfterACut
+  )
+  {
+    // A server at 92 % of the game speed and a link that drops out for two seconds: the views held back come in one
+    // burst. The pace measured before the cut holds through it, so the display does not run ahead again afterwards.
+    CNoise noise(8u);
+    auto arrivals = PacedSchedule(1500, 0.92, [&noise](int) {
+      return noise.Next() * 0.02;
+    });
+    const double resume = arrivals[600].localSeconds + 2.0;
+    for (SViewArrival& arrival : arrivals) {
+      if (arrival.beat >= 600) {
+        arrival.localSeconds = std::max(arrival.localSeconds, resume);
+      }
+    }
+    const SDisplayRun run = Play(arrivals, EDisplayPolicy::Buffered, Adaptive(), "server at 92 % with a 2 s cut");
+    EXPECT_NEAR(run.buffer.serverPace, 0.92, 0.005);
+    std::uint64_t late = 0; // beats shown, once the burst is worked off, over 0.4 s behind their quickest arrival
+    for (const auto& shown : run.shown) {
+      const auto& arrival = arrivals[static_cast<std::size_t>(shown.beat)];
+      late += shown.beat >= 900 && shown.seconds - (100.0 + arrival.serverSeconds + kTransit) > 0.4 ? 1u : 0u;
+    }
+    EXPECT_LE(run.synthesized, 12u); // the two at the cut itself, and what the burst's catch-up costs
+    EXPECT_EQ(late, 0u);
+  }
+
+  TEST(
+    InterpBuffer,
+    AJumpOfBeatsIsNoPace
+  )
+  {
+    // Fifty beats on within a tenth of a second (a whole view after views were missed): no server runs that fast.
+    CInterpBuffer buffer;
+    buffer.Configure(Adaptive());
+    double now = 100.0;
+    double server = 0.0;
+    int beat = 0;
+    for (; beat < 60; ++beat) {
+      const auto stamp = buffer.OnView(beat, server, now);
+      buffer.OnTaken(stamp, now);
+      server += kBeat;
+      now += kBeat;
+    }
+    beat += 50;
+    for (int count = 0; count < 40; ++count, ++beat) {
+      const auto stamp = buffer.OnView(beat, server, now);
+      buffer.OnTaken(stamp, now);
+      EXPECT_NEAR(buffer.ServerPace(), 1.0, 1e-6) << "view " << count;
+      server += kBeat;
+      now += kBeat;
+    }
+  }
+
+  TEST(
+    InterpBuffer,
+    ViewsWithoutTheServersStampMeasureNoPace
+  )
+  {
+    // A view without a frame is stamped by a guess (its beat at speed 0), which at another game speed would read as
+    // a server far off its pace.
+    CInterpBuffer buffer;
+    buffer.Configure(Adaptive());
+    buffer.SetBeatSeconds(0.05);
+    double now = 100.0;
+    for (int beat = 0; beat < 100; ++beat) {
+      const auto stamp = buffer.OnView(beat, beat * kBeat, now, false);
+      buffer.OnTaken(stamp, now);
+      now += 0.05;
+    }
+    EXPECT_NEAR(buffer.ServerPace(), 1.0, 1e-9);
+
+    // Stamped views measure it from then on, and a view without one among them neither counts nor stops the measure.
+    double server = 500.0;
+    for (int beat = 100; beat < 200; ++beat) {
+      const auto stamp = buffer.OnView(beat, server, now, beat != 150);
+      buffer.OnTaken(stamp, now);
+      server += 0.05 / 0.9;
+      now += 0.05 / 0.9;
+    }
+    EXPECT_NEAR(buffer.ServerPace(), 0.9, 0.005);
+  }
+
+  TEST(
+    InterpBuffer,
+    APaceOutOfReachIsHeldToItsLimits
+  )
+  {
+    CInterpBuffer buffer;
+    buffer.Configure(Adaptive());
+    double now = 100.0;
+    for (int beat = 0; beat < 100; ++beat) {
+      const auto stamp = buffer.OnView(beat, beat * kBeat * 5.0, now); // a fifth of the game speed
+      buffer.OnTaken(stamp, now);
+      now += kBeat * 5.0;
+    }
+    EXPECT_NEAR(buffer.ServerPace(), CInterpBuffer::kLeastPace, 1e-9);
   }
 
   // ---- sizing from the views' lateness ----------------------------------------------------------------------------
@@ -297,8 +695,69 @@ namespace
     EXPECT_EQ(buffer.TargetDepth(), 1);
     ASSERT_GE(lowered.size(), 2u);
     for (std::size_t i = 1; i < lowered.size(); ++i) {
-      EXPECT_GE(lowered[i] - lowered[i - 1], CInterpBuffer::kShrinkSeconds - 0.2); // a beat at a time
+      EXPECT_GE(lowered[i] - lowered[i - 1], CInterpBuffer::kShrinkFastSeconds - 0.2); // a beat at a time
     }
+    // The last beat given back is the careful one.
+    EXPECT_GE(lowered.back() - lowered[lowered.size() - 2u], CInterpBuffer::kShrinkSeconds - 0.2);
+  }
+
+  TEST(
+    InterpBuffer,
+    GivesALongExcessBackSooner
+  )
+  {
+    // A game's slow start: the first 30 views each 100 ms later than the one before, then none late for two minutes.
+    const auto arrivals = Schedule(1500, [](const int beat) {
+      return beat < 30 ? beat * 0.1 : 3.0;
+    });
+    CInterpBuffer buffer;
+    buffer.Configure(Adaptive());
+    std::int32_t most = 0;
+    double atMost = 0.0;
+    double atTwo = -1.0;
+    for (const SViewArrival& arrival : arrivals) {
+      (void)buffer.OnView(arrival.beat, arrival.serverSeconds, arrival.localSeconds);
+      if (buffer.TargetDepth() > most) {
+        most = buffer.TargetDepth();
+        atMost = arrival.localSeconds;
+      }
+      if (atTwo < 0.0 && most >= 6 && buffer.TargetDepth() <= 2) {
+        atTwo = arrival.localSeconds;
+      }
+    }
+    EXPECT_GE(most, 6);
+    ASSERT_GT(atTwo, 0.0);
+    // The late views leave the window after 20 s; from there a beat every `kShrinkFastSeconds`, not every 10 s.
+    EXPECT_LT(atTwo - atMost, 20.0 + (most - 2) * CInterpBuffer::kShrinkFastSeconds + 5.0);
+  }
+
+  TEST(
+    InterpBuffer,
+    FollowsAServerSlowerThanItsRate
+  )
+  {
+    // A server on a loaded PC: a beat every 108.7 ms (9.2 a second) on a steady link, for five minutes. With the
+    // depth's skew alone the display settles ahead of the newest view and makes most of its beats up; following the
+    // server's pace it shows the views.
+    constexpr int kBeats = 2760;
+    constexpr double kSlowBeat = 0.1087;
+    CNoise noise(7u);
+    std::vector<SViewArrival> arrivals;
+    for (int beat = 0; beat < kBeats; ++beat) {
+      SViewArrival arrival;
+      arrival.beat = beat;
+      arrival.serverSeconds = beat * kSlowBeat;
+      arrival.localSeconds = 100.0 + arrival.serverSeconds + kTransit + 0.01 * noise.Next();
+      arrivals.push_back(arrival);
+    }
+    const SDisplayRun alone = RunDisplayModel(arrivals, EDisplayPolicy::Buffered, Adaptive(), 1.0 / 60.0, false);
+    std::println("MODEL {}", DescribeDisplayRun("slow server, depth skew alone", alone));
+    const SDisplayRun paced = RunDisplayModel(arrivals, EDisplayPolicy::Buffered, Adaptive(), 1.0 / 60.0, true);
+    std::println("MODEL {}", DescribeDisplayRun("slow server, pace followed", paced));
+    EXPECT_GT(alone.synthesized, static_cast<std::uint64_t>(kBeats / 2));
+    EXPECT_LT(paced.synthesized, static_cast<std::uint64_t>(kBeats / 50));
+    EXPECT_LT(paced.stallSeconds, 1.0);
+    EXPECT_LT(paced.meanDelayMs, 250.0);
   }
 
   // ---- loss: made-up beats -----------------------------------------------------------

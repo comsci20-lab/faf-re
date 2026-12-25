@@ -1,7 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -644,6 +645,26 @@ namespace moho
     fa::string mPendingSaveName;
     NetSpeeds mSimSpeedSamples;
     int32_t mCurrentSimRate = 10;
+
+  public:
+    /** Added in our engine implementation (issue #720): no carried player limits the speed this player reports. */
+    static constexpr int32_t kNoCarriedSpeedLimit = 0x7FFFFFFF;
+
+    /**
+     * Added in our engine implementation (issue #720): the lowest speed the carried players this player hosts can show
+     * the game at. The speed this player reports to the lockstep game is never above it, so the game paces to them as
+     * it paces to a slow simulating player. Any thread.
+     */
+    void SetCarriedSpeedLimit(
+      const int32_t limit
+    ) noexcept
+    {
+      mCarriedSpeedLimit.store(limit, std::memory_order_relaxed);
+    }
+
+  private:
+    std::atomic<int32_t> mCarriedSpeedLimit{kNoCarriedSpeedLimit};
+    int32_t mReportedSimRate = 10; // what the lockstep game was last told (`CLIMSG_IntParam`)
   };
 
   /**

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Part of LuaObject.cpp, included there: chunk loading and the collector (lundump, lgc).
 
 /**
@@ -109,6 +109,7 @@ void LuaLoadProtoLocalVariableDebugInfo(
   for (int index = 0; index < count; ++index) {
     LocVar& lane = proto->locvars[index];
     lane.varname = LuaLoadTString(loadState);
+    LuaGcBarrierObject(loadState->state, valtogco(proto), valtogco(lane.varname)); // Added in our engine implementation
 
     int startPc = 0;
     LuaLoadBlock(4u, &startPc, loadState);
@@ -156,11 +157,8 @@ void LuaLoadProtoUpvalueNames(
 
   for (int index = 0; index < count; ++index) {
     proto->upvalues[index] = LuaLoadTString(loadState);
-    scfa_lua51_gc_barrier_f(
-      loadState->state,
-      valtogco(proto),
-      valtogco(proto->upvalues[index])
-    ); // Lua 5.1.5 lparser.c: Proto upvalue-name barrier
+    // Added in our engine implementation: the incremental collector's barrier (Lua 5.1's lundump.c).
+    LuaGcBarrierObject(loadState->state, valtogco(proto), valtogco(proto->upvalues[index]));
   }
 }
 
@@ -204,11 +202,9 @@ void LuaLoadProtoConstantsAndNestedProtos(
       TString* const stringValue = LuaLoadTString(loadState);
       constantLane.tt = static_cast<int>(stringValue->tt);
       constantLane.value.p = stringValue;
-      scfa_lua51_gc_barrier_f(
-        loadState->state,
-        valtogco(proto),
-        valtogco(stringValue)
-      ); // Lua 5.1.5 lparser.c: Proto constant barrier
+      LuaGcBarrierObject(
+        loadState->state, valtogco(proto), valtogco(stringValue)
+      ); // Added in our engine implementation
       continue;
     }
 
@@ -226,11 +222,8 @@ void LuaLoadProtoConstantsAndNestedProtos(
 
   for (int index = 0; index < childCount; ++index) {
     proto->p[index] = LuaLoadProtoObject(loadState, proto->source);
-    scfa_lua51_gc_barrier_f(
-      loadState->state,
-      valtogco(proto),
-      valtogco(proto->p[index])
-    ); // Lua 5.1.5 lparser.c: nested Proto barrier
+    // Added in our engine implementation: the incremental collector's barrier (Lua 5.1's lundump.c).
+    LuaGcBarrierObject(loadState->state, valtogco(proto), valtogco(proto->p[index]));
   }
 }
 
@@ -273,10 +266,6 @@ extern "C" void reallymarkobject(
   GCObject* const object
 )
 {
-  if (moho::lua_IncrementalGC && moho::lua_incremental::IsUiState(st->g)) {
-    scfa_lua51_gc_mark_object(st->g, object);
-    return;
-  }
   GCObject* current = object;
   current->gch.marked |= 1u;
 

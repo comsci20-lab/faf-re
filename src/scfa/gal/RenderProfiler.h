@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Per-pass render timings. With SCFA_GPU_PROFILE=<frames> in the environment,
@@ -26,10 +26,10 @@ namespace scfa::gal
   class RenderProfiler
   {
   public:
-    // Room for every pass and scope in src/ (about 84 region and 31 counter names in 2026-12) with headroom; a name
-    // past the limit is added to the last slot.
-    static constexpr std::uint32_t kMaxRegions = 128U;
-    static constexpr std::uint32_t kMaxCounters = 64U;
+    // Room for every pass and scope a game opens (more than 128 region and 64 counter names by 2026-12-24) with
+    // headroom; a name past the limit is added to the last slot, which makes that slot's numbers wrong.
+    static constexpr std::uint32_t kMaxRegions = 256U;
+    static constexpr std::uint32_t kMaxCounters = 128U;
     static constexpr std::uint32_t kMaxReportHooks = 4U;
 
     /** True when SCFA_GPU_PROFILE is set (read once). */

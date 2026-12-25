@@ -1,10 +1,11 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "LuaObject.h"
 #include "legacy/math/X87Math.h"
 #include <Windows.h>
 #include <array>
 #include <bit>
+#include <chrono>
 #include <unordered_set>
 #include <vector>
 #include <thread>
@@ -36,9 +37,11 @@
 #include "LuaCrashDump.h"
 #include "LuaError.h"
 #include "LuaGcEventLog.h"
-#include "LuaIncrementalGc.h"
+#include "LuaGcIncremental.h"
+#include "LuaGcSwitches.h"
 #include "LuaMemAccounting.h"
 #include "LuaNumberText.h"
+#include "platform/NanSign.h"
 #include "scfa/core/diagnostics/ProbeWatch.h"
 #include "scfa/core/profiling/ProfileNames.h"
 #include "scfa/core/profiling/Profiler.h"
@@ -430,18 +433,6 @@ static void luaC_checkGC(
 )
 {
   global_State* const globalState = state->l_G;
-  if (moho::lua_IncrementalGC && moho::lua_incremental::IsUiState(state->l_G)) {
-    if (
-      const moho::lua_incremental::SState* const incremental = moho::lua_incremental::Find(state->l_G);
-      incremental != nullptr && incremental->frameDriven
-    ) {
-      return; // UI_ProcessIdleGC owns this state's pacing
-    }
-    if (globalState->nblocks >= globalState->GCthreshold && globalState->gcTraversalLockDepth == 0) {
-      scfa_lua51_gc_step(state); // Lua 5.1.5 lgc.c: luaC_checkGC()/luaC_step()
-    }
-    return;
-  }
   if (LuaGcThresholdReached(globalState) && globalState->gcTraversalLockDepth == 0) {
     luaC_collectgarbage(state);
   }
@@ -572,10 +563,11 @@ void lua_setglobaluserdata(
   void* const globalUserData
 )
 {
-  state->l_G->globalUserData = static_cast<moho::Sim*>(globalUserData);
-  if (globalUserData != nullptr && moho::lua_IncrementalGC) {
-    scfa_lua51_gc_abandon(state->l_G);
+  // Added in our engine implementation: a state with global userdata (the sim) stays on the shipped collector.
+  if (globalUserData != nullptr && lua::IncrementalGcUsed(state)) {
+    lua::IncrementalGcDisable(state);
   }
+  state->l_G->globalUserData = static_cast<moho::Sim*>(globalUserData);
 }
 
 /**
@@ -655,3 +647,5 @@ void LuaLeanCheckFrame(const CallInfo* ci, const char* where);
 #include "LuaObjectSerialize.inl"
 
 #include "LuaObjectClasses.inl"
+
+#include "LuaGcIncremental.inl" // Added in our engine implementation: the UI states' incremental collector

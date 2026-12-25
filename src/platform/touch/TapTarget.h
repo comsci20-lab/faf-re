@@ -1,10 +1,10 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation (issue #480): a finger is wider than FAF's small controls, so a tap beside one
-// should still hit it (docs/TOUCH_CONTROLS.md, "Tap help"): the choice among the controls around a tap, which the
-// engine's control tree offers one by one (UI_TapTarget, src/moho/ui/CUIWorldViewEvents.cpp).
+// should still hit it (docs/playing/TOUCH_CONTROLS.md, "Tap help"): the choice among the controls around a tap, which
+// the engine's control tree offers one by one (UI_TapTarget, src/moho/ui/CUIWorldViewEvents.cpp).
 
 #include <algorithm>
 #include <cmath>

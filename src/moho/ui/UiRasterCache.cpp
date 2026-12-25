@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation: see UiRasterCache.h.
 
 #include "moho/ui/UiRasterCache.h"
@@ -79,7 +79,7 @@ namespace moho
       entry.lastSeen = mFrame;
       entry.slot.w = w;
       entry.slot.h = h;
-      mEntries.emplace(std::string(key), entry);
+      GiveHandle(mEntries.emplace(std::string(key), entry).first->second);
       return false;
     }
     Entry& entry = found->second;
@@ -90,7 +90,8 @@ namespace moho
     if (entry.ready) {
       slot = entry.slot;
       if (ticket != nullptr) {
-        ticket->entry = &entry;
+        ticket->handle = entry.handle;
+        ticket->serial = mHandles[entry.handle].serial;
         ticket->epoch = mEpoch;
       }
       return true;
@@ -104,11 +105,14 @@ namespace moho
     const Ticket& ticket
   )
   {
-    if (ticket.entry == nullptr || ticket.epoch != mEpoch) {
+    if (ticket.serial == 0u || ticket.epoch != mEpoch || ticket.handle >= mHandles.size()) {
       return false;
     }
-    // an entry stays at its address in the map until erased, and every erase moves the epoch on
-    Entry& entry = *static_cast<Entry*>(const_cast<void*>(ticket.entry));
+    const Handle& handle = mHandles[ticket.handle];
+    if (handle.serial != ticket.serial || handle.entry == nullptr) {
+      return false; // its piece was forgotten
+    }
+    Entry& entry = *handle.entry;
     if (entry.lastSeen != mFrame) {
       entry.seenBefore = entry.lastSeen;
       entry.lastSeen = mFrame;
@@ -229,8 +233,11 @@ namespace moho
     if ((mFrame & 63u) == 0u) {
       for (auto it = mEntries.begin(); it != mEntries.end();) {
         if (mFrame - it->second.lastSeen > kForget) {
+          TakeHandle(it->second);
           it = mEntries.erase(it);
-          mEpoch = NextEpoch();
+          if (mForgetMovesEpoch) {
+            mEpoch = NextEpoch();
+          }
         } else {
           ++it;
         }
@@ -252,10 +259,37 @@ namespace moho
     return usage;
   }
 
+  void UiRasterCache::GiveHandle(
+    Entry& entry
+  )
+  {
+    if (mFreeHandles.empty()) {
+      entry.handle = static_cast<std::uint32_t>(mHandles.size());
+      mHandles.emplace_back();
+    } else {
+      entry.handle = mFreeHandles.back();
+      mFreeHandles.pop_back();
+    }
+    if (mNextSerial == 0u) {
+      mNextSerial = 1u; // 0 says "no ticket"
+    }
+    mHandles[entry.handle] = Handle{&entry, mNextSerial++};
+  }
+
+  void UiRasterCache::TakeHandle(
+    const Entry& entry
+  )
+  {
+    mHandles[entry.handle] = Handle{};
+    mFreeHandles.push_back(entry.handle);
+  }
+
   void UiRasterCache::Clear()
   {
     mEpoch = NextEpoch();
     mEntries.clear();
+    mHandles.clear();
+    mFreeHandles.clear();
     mQueuedKeys.clear();
     mQueued.clear();
     mShelves.clear();

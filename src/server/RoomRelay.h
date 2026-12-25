@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstddef>
@@ -60,11 +60,10 @@ namespace scfa::server
     UnknownTarget, // the uid it is for isn't one, or is the sender
     TooLarge,
     TooFast,        // past the sender's rate
-    Malformed,      // no uid, or no message after it
+    Malformed,      // no uid, no message after it, or (organised) script data that doesn't read
     EjectIgnored,   // plan WPR.49: an eject of a participant of the match (organised, or not from the host)
     EjectForwarded, // plan WP17.1: a player-hosted lobby's host ejects a participant: `out` goes to `to`, who is out
-    Locked, // plan WP17.6: an organiser-run lobby's player asked to move, change colour or sides, or set more than
-            // Ready
+    Locked,         // plan WP17.6: an organiser-run lobby's player sent anything but chat, Ready and what joining needs
     Count
   };
 

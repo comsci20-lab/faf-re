@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation (in-game launcher plan, WP2): FAF's lobby, as the official client and the Rust
@@ -13,6 +13,7 @@
 #include <expected>
 #include <functional>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -70,9 +71,27 @@ namespace scfa::online
     std::optional<std::int64_t> hostedAt;
     /// Game start in Unix seconds (FAF's launched_at, or first seen playing when absent).
     std::optional<double> launchedAt;
-    std::optional<double> playingSeconds; ///< Age at Games(), from the lobby's clock when available.
+    std::optional<double> playingSeconds; ///< Age at Games() or Watch's Get(), from the lobby's clock when available.
     /// Each team's number and its players' logins, as game_info's "teams" has them (team 1 is "no team" in FFA).
     std::vector<std::pair<std::string, std::vector<std::string>>> teams;
+  };
+
+  /** One game's last description by the lobby (FafServerSession::Watch), for any thread. */
+  class WatchedGame
+  {
+  public:
+    /** The game with its age now, by the lobby's clock; nothing before the lobby has listed it. */
+    [[nodiscard]] std::optional<FafGame> Get() const;
+
+  private:
+    friend class FafServerSession;
+
+    /** Takes the lobby's next description in the place of the last one; `lobbyEpoch` as the session's mLobbyEpoch. */
+    void Set(const FafGame& game, double lobbyEpoch);
+
+    mutable std::mutex mLock;
+    std::optional<FafGame> mGame;
+    double mLobbyEpoch = 0.0;
   };
 
   /** What `game_host` takes (lobbyconnection.py command_game_host). */
@@ -147,6 +166,12 @@ namespace scfa::online
       Live
     };
     [[nodiscard]] std::vector<FafGame> Games(GameList list = GameList::All) const;
+    /**
+     * Game `uid` as the lobby describes it from now on, also after it has closed. The session forgets it with the last
+     * owner of the result, which may outlive the session.
+     */
+    [[nodiscard]] std::shared_ptr<const WatchedGame> Watch(const std::string& uid);
+    /** Changes when the open game list could have changed, including on reconnect. */
     [[nodiscard]] std::uint64_t OpenGamesRevision() const;
     /** Changes when the public live replay list could have changed, including on reconnect. */
     [[nodiscard]] std::uint64_t LiveGamesRevision() const;
@@ -188,6 +213,7 @@ namespace scfa::online
     std::string mLogin;
     std::string mPlayerId;
     std::map<std::string, FafGame> mGames;
+    std::map<std::string, std::weak_ptr<WatchedGame>> mWatched; ///< Watch's, by the game's number (mLock)
     std::uint64_t mOpenGamesRevision = 0;
     std::uint64_t mLiveGamesRevision = 0;
     double mLobbyEpoch = 0; ///< Unix time at the steady clock's origin, sampled on connect.

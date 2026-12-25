@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // scfa_mbedtls (cmake/deps/mbedtls): PSA crypto, which every TLS 1.3 handshake uses for its keys, from many threads at
 // once. HttpPosix.cpp runs a handshake on each caller's thread, and a start runs several (FAF's sign-in, the release
 // list); without MBEDTLS_THREADING_C the PSA key store is shared unguarded and one handshake can take another's keys.

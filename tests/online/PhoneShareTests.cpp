@@ -1,22 +1,32 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Share to phone, the computer's side (src/online/PhoneShare.h): which files it gives, how it reads a request, and a
 // share on 127.0.0.1 asked as the app asks it: the PIN, LocalSend's prepare-download and download, Range, the page the
-// QR code opens, and the share stopping by itself.
+// QR code opens, and the share stopping by itself. Then the UI mods the app took, on their way to the player's mods
+// (src/moho/app/SharedMods.h).
 
 #include <gtest/gtest.h>
 
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
+#include <map>
+#include <memory>
 #include <string>
 #include <thread>
 #include <vector>
 
+#include "moho/app/SharedMods.h"
 #include "online/Json.h"
 #include "online/PhoneShare.h"
 #include "online/link/LinkSocket.h"
+#include "platform/PlatformDefines.h"
+#include "update/FafGameFiles.h"
+#include "update/PhoneShareApk.h"
+#include "update/ReleaseSigning.h"
 
 namespace
 {
@@ -43,6 +53,14 @@ namespace
   {
     fs::create_directories(file.parent_path());
     std::ofstream(file, std::ios::binary) << text;
+  }
+
+  std::string Read(
+    const fs::path& file
+  )
+  {
+    std::ifstream in(file, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
   }
 
   std::string TestBytes(
@@ -91,8 +109,10 @@ namespace
   class Connection
   {
   public:
+    /** From `from`, another address of this computer's, when it names one. */
     explicit Connection(
-      const std::uint16_t port
+      const std::uint16_t port,
+      const std::string& from = {}
     )
       : mSocket(socket(AF_INET, SOCK_STREAM, IPPROTO_TCP))
     {
@@ -102,6 +122,10 @@ namespace
       const timeval wait{5, 0};
 #endif
       setsockopt(mSocket, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&wait), sizeof(wait));
+      if (!from.empty()) {
+        const sockaddr_in local = net::MakeAddress(from.c_str(), 0);
+        (void)bind(mSocket, reinterpret_cast<const sockaddr*>(&local), sizeof(local));
+      }
       const sockaddr_in to = net::MakeAddress("127.0.0.1", port);
       if (connect(mSocket, reinterpret_cast<const sockaddr*>(&to), sizeof(to)) != 0) {
         net::CloseSocket(mSocket);
@@ -119,6 +143,18 @@ namespace
     )
     {
       return mSocket != net::kInvalidSocket && net::SendAll(mSocket, request.data(), request.size());
+    }
+
+    /** Whether the share closed the connection within `wait`. */
+    bool Closed(
+      const std::chrono::milliseconds wait
+    )
+    {
+      if (net::WaitReadable(mSocket, static_cast<int>(wait.count())) <= 0) {
+        return false;
+      }
+      char byte = 0;
+      return ::recv(mSocket, &byte, 1, 0) <= 0;
     }
 
     /** The next answer, as long as its Content-Length says; status 0 when the share closed the connection instead. */
@@ -336,6 +372,169 @@ TEST(
 }
 
 TEST(
+  PhoneShareMods,
+  TakesEachModsFolderAndTheList
+)
+{
+  const fs::path root = FreshFolder("mods");
+  Write(root / "Hud" / "mod_info.lua", "info");
+  Write(root / "Hud" / "modules" / "hud.lua", "hud");
+  Write(root / "Hud" / ".git" / "HEAD", "not the mod's");
+  Write(root / "Hud" / ".gitignore", "not the mod's");
+  Write(root / "Keys" / "mod_info.lua", "keys");
+  Write(root / "packed.scd", "a mod in an archive");
+
+  const auto mods =
+    scfa::online::PhoneShareMods({root / "Keys", root / "packed.scd", root / "Hud", root / "Gone"}, "the list");
+  EXPECT_EQ(
+    Names(mods.files),
+    (std::vector<std::string>{
+      "mods/Hud/mod_info.lua", "mods/Hud/modules/hud.lua", "mods/Keys/mod_info.lua", "mods/list.json"
+    })
+  );
+  EXPECT_EQ(mods.files[1].size, 3u);
+  EXPECT_EQ(mods.files.back().size, 8u);
+  EXPECT_EQ(mods.files.back().text, "the list");
+  ASSERT_EQ(mods.leftOut.size(), 2u);
+  EXPECT_EQ(mods.leftOut[0], "packed.scd: it is no folder");
+  EXPECT_TRUE(mods.leftOut[1].starts_with("Gone: ")) << mods.leftOut[1];
+
+  const auto none = scfa::online::PhoneShareMods({}, "{}");
+  EXPECT_EQ(Names(none.files), std::vector<std::string>{"mods/list.json"});
+  EXPECT_TRUE(none.leftOut.empty());
+  std::error_code ignored;
+  fs::remove_all(root, ignored);
+}
+
+TEST(
+  SharedMods,
+  MoveIntoThePlayersModsOnce
+)
+{
+  const fs::path root = FreshFolder("shared");
+  const fs::path from = root / "shared-mods";
+  const fs::path into = root / "vault" / "mods";
+  Write(from / moho::shared_mods::kListName, "the list");
+  Write(from / "Hud" / "modules" / "hud.lua", "new");
+  Write(into / "Hud" / "old.lua", "an older version's");
+  Write(into / "Other" / "mod_info.lua", "stays");
+
+  const auto taken = moho::shared_mods::Take(from, into);
+  EXPECT_EQ(taken.list, "the list");
+  EXPECT_EQ(taken.folders, std::vector<fs::path>{into / "Hud"});
+  EXPECT_TRUE(taken.problems.empty());
+  EXPECT_EQ(Read(into / "Hud" / "modules" / "hud.lua"), "new");
+  EXPECT_FALSE(fs::exists(into / "Hud" / "old.lua"));
+  EXPECT_TRUE(fs::exists(into / "Other" / "mod_info.lua"));
+  EXPECT_FALSE(fs::exists(from));
+
+  // Nothing waits: nothing is touched.
+  const auto again = moho::shared_mods::Take(from, into);
+  EXPECT_TRUE(again.list.empty() && again.folders.empty() && again.problems.empty());
+  EXPECT_TRUE(fs::exists(into / "Hud" / "modules" / "hud.lua"));
+  std::error_code ignored;
+  fs::remove_all(root, ignored);
+}
+
+#if SCFA_PLATFORM_WINDOWS // a folder with an open file in it can't be renamed there: a move that fails, for the test
+TEST(
+  SharedMods,
+  AModThatCantBeMovedLeavesThePlayersOwn
+)
+{
+  const fs::path root = FreshFolder("shared-fails");
+  const fs::path from = root / "shared-mods";
+  const fs::path into = root / "vault" / "mods";
+  Write(from / moho::shared_mods::kListName, "the list");
+  Write(from / "Hud" / "hud.lua", "new");
+  Write(from / "Keys" / "keys.lua", "new");
+  Write(into / "Hud" / "hud.lua", "the player's");
+  Write(into / "Keys" / "keys.lua", "the player's");
+  {
+    const std::ifstream open(from / "Hud" / "hud.lua", std::ios::binary);
+    ASSERT_TRUE(open.is_open());
+    const auto taken = moho::shared_mods::Take(from, into);
+    EXPECT_EQ(taken.folders, std::vector<fs::path>{into / "Keys"});
+    ASSERT_EQ(taken.problems.size(), 1u);
+    EXPECT_TRUE(taken.problems[0].starts_with("Hud: ")) << taken.problems[0];
+  }
+  EXPECT_EQ(Read(into / "Hud" / "hud.lua"), "the player's");
+  EXPECT_EQ(Read(into / "Keys" / "keys.lua"), "new");
+
+  // The player's own can't be moved aside either.
+  fs::create_directories(from);
+  Write(from / moho::shared_mods::kListName, "the list");
+  Write(from / "Hud" / "hud.lua", "new");
+  {
+    const std::ifstream open(into / "Hud" / "hud.lua", std::ios::binary);
+    ASSERT_TRUE(open.is_open());
+    EXPECT_EQ(moho::shared_mods::Take(from, into).problems.size(), 1u);
+  }
+  EXPECT_EQ(Read(into / "Hud" / "hud.lua"), "the player's");
+  EXPECT_FALSE(fs::exists(from)) << "the next start would fail on it again";
+  std::error_code ignored;
+  fs::remove_all(root, ignored);
+}
+#endif // SCFA_PLATFORM_WINDOWS
+
+TEST(
+  SharedMods,
+  AStartThatWasCutOffHalfwayLosesNothing
+)
+{
+  // The player's folder was aside already, and the new one not in yet.
+  const fs::path root = FreshFolder("shared-cut");
+  const fs::path from = root / "shared-mods";
+  const fs::path into = root / "vault" / "mods";
+  Write(from / moho::shared_mods::kListName, "the list");
+  Write(from / "Hud" / "hud.lua", "new");
+  Write(root / "shared-mods.replaced" / "Hud" / "hud.lua", "the player's");
+  const auto taken = moho::shared_mods::Take(from, into);
+  EXPECT_EQ(taken.folders, std::vector<fs::path>{into / "Hud"});
+  EXPECT_TRUE(taken.problems.empty());
+  EXPECT_EQ(Read(into / "Hud" / "hud.lua"), "new");
+  EXPECT_TRUE(taken.back.empty()) << "the new one has taken its place since";
+  EXPECT_FALSE(fs::exists(from));
+  EXPECT_FALSE(fs::exists(root / "shared-mods.replaced"));
+  std::error_code ignored;
+  fs::remove_all(root, ignored);
+}
+
+TEST(
+  SharedMods,
+  APlayersFolderLeftAsideComesBackAlsoAfterAnotherTransfer
+)
+{
+  const fs::path root = FreshFolder("shared-aside");
+  const fs::path from = root / "shared-mods";
+  const fs::path aside = root / "shared-mods.replaced";
+  const fs::path into = root / "vault" / "mods";
+  // The last start left two aside: Hud's new one never got in, Keys' did. The transfer since then has neither.
+  Write(aside / "Hud" / "hud.lua", "the player's");
+  Write(aside / "Keys" / "keys.lua", "the player's");
+  Write(into / "Keys" / "keys.lua", "new");
+  Write(from / moho::shared_mods::kListName, "the list");
+  Write(from / "Map" / "map.lua", "new");
+  const auto taken = moho::shared_mods::Take(from, into);
+  EXPECT_EQ(taken.folders, std::vector<fs::path>{into / "Map"});
+  EXPECT_EQ(taken.back, std::vector<fs::path>{into / "Hud"}) << "the game has yet to mount it";
+  EXPECT_EQ(Read(into / "Hud" / "hud.lua"), "the player's");
+  EXPECT_EQ(Read(into / "Keys" / "keys.lua"), "new");
+  EXPECT_FALSE(fs::exists(aside));
+
+  // Also when no transfer waits.
+  fs::create_directories(aside);
+  fs::rename(into / "Hud", aside / "Hud");
+  const auto none = moho::shared_mods::Take(from, into);
+  EXPECT_TRUE(none.list.empty() && none.folders.empty());
+  EXPECT_EQ(none.back, std::vector<fs::path>{into / "Hud"});
+  EXPECT_EQ(Read(into / "Hud" / "hud.lua"), "the player's");
+  EXPECT_FALSE(fs::exists(aside));
+  std::error_code ignored;
+  fs::remove_all(root, ignored);
+}
+
+TEST(
   PhoneShareRequest,
   ReadsTheTargetTheQueryTheHostAndTheRange
 )
@@ -531,6 +730,19 @@ TEST_F(
 
 TEST_F(
   Share,
+  SendsTheModsListThatIsNoFileHere
+)
+{
+  const auto mods = scfa::online::PhoneShareMods({}, R"({"uiMods":[]})");
+  settings.files.push_back(mods.files.front());
+  Start();
+  const std::string list = "/api/localsend/v2/download?sessionId=" + Session() + "&fileId=2";
+  EXPECT_EQ(Get(port, list).body, R"({"uiMods":[]})");
+  EXPECT_EQ(Get(port, list, "Range: bytes=10-\r\n").body, "[]}");
+}
+
+TEST_F(
+  Share,
   AFileSentWholeLeavesTheConnectionOpenForTheNext
 )
 {
@@ -693,18 +905,109 @@ TEST_F(
   EXPECT_EQ(hostless.body.find("intent://"), std::string::npos);
 }
 
+// Every address of 127.0.0.0/8 is this computer's: another one stands for another device on the network.
 TEST_F(
   Share,
-  StopsAfterFiveWrongPins
+  FiveWrongPinsShutOutTheirAddressAlone
 )
 {
+#if SCFA_PLATFORM_MACOS // only 127.0.0.1 is this computer's there
+  GTEST_SKIP() << "cannot work here: macOS answers on 127.0.0.1 alone, another address needs an administrator";
+#endif
   Start();
+  const std::string ask = "/api/localsend/v2/prepare-download?pin=";
   for (int i = 1; i < scfa::online::kPhoneShareWrongPins; ++i) {
     // The page counts too: the PIN in its address is as good as the app's.
     EXPECT_EQ(Get(port, "/?pin=11111" + std::to_string(i)).status, 200);
-    EXPECT_TRUE(share.State().running) << i;
   }
-  EXPECT_EQ(Post(port, "/api/localsend/v2/prepare-download?pin=999999").status, 401);
+  EXPECT_EQ(Post(port, ask + "999999").status, 401);
+  // From now on not even the right one, or trying on would find it.
+  EXPECT_EQ(Post(port, ask + "123456").status, 429);
+  EXPECT_NE(Get(port, "/?pin=123456").body.find("Too many wrong PINs"), std::string::npos);
+  EXPECT_TRUE(share.State().running);
+  Connection other(port, "127.0.0.2");
+  ASSERT_TRUE(other.Send("POST " + ask + "123456 HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 0\r\n\r\n"));
+  EXPECT_EQ(other.Read().status, 200);
+  EXPECT_EQ(share.State().phone, "127.0.0.2");
+}
+
+TEST_F(
+  Share,
+  StrangersConnectionsDontKeepAPhoneOut
+)
+{
+#if SCFA_PLATFORM_MACOS // only 127.0.0.1 is this computer's there
+  GTEST_SKIP() << "cannot work here: macOS answers on 127.0.0.1 alone, another address needs an administrator";
+#endif
+  Start();
+  const auto begin = std::chrono::steady_clock::now();
+  // More than the share holds, from several addresses, none of which says a word.
+  std::vector<std::unique_ptr<Connection>> silent;
+  for (int device = 2; device < 12; ++device) {
+    for (int i = 0; i < 6; ++i) {
+      silent.push_back(std::make_unique<Connection>(port, "127.0.0." + std::to_string(device)));
+    }
+  }
+  EXPECT_FALSE(Session().empty());
+  EXPECT_LT(std::chrono::steady_clock::now() - begin, std::chrono::seconds(4));
+}
+
+TEST_F(
+  Share,
+  ARequestSentByDripsEnds
+)
+{
+  settings.requestTime = std::chrono::milliseconds(600);
+  Start();
+  Connection slow(port);
+  const auto begin = std::chrono::steady_clock::now();
+  // A byte every so often, always within a single receive's own wait.
+  bool open = true;
+  while (open && std::chrono::steady_clock::now() - begin < std::chrono::seconds(8)) {
+    (void)slow.Send("G");
+    open = !slow.Closed(std::chrono::milliseconds(100));
+  }
+  EXPECT_FALSE(open);
+  EXPECT_LT(std::chrono::steady_clock::now() - begin, std::chrono::seconds(5));
+}
+
+TEST_F(
+  Share,
+  AStrangersConnectionDoesntHoldOffTheIdleStop
+)
+{
+  settings.idle = std::chrono::seconds(1);
+  Start();
+  const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(8);
+  std::unique_ptr<Connection> held;
+  while (share.State().running && std::chrono::steady_clock::now() < until) {
+    held = std::make_unique<Connection>(port);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  }
+  EXPECT_FALSE(share.State().running);
+}
+
+TEST_F(
+  Share,
+  StopsAfterManyWrongPinsFromEverywhere
+)
+{
+#if SCFA_PLATFORM_MACOS // only 127.0.0.1 is this computer's there
+  GTEST_SKIP() << "cannot work here: macOS answers on 127.0.0.1 alone, another address needs an administrator";
+#endif
+  Start();
+  const auto wrong = [&](const int device, const int pin) {
+    Connection other(port, "127.0.1." + std::to_string(device));
+    (void)other.Send("GET /?pin=99999" + std::to_string(pin) + " HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+    return other.Read().status;
+  };
+  constexpr int kAddresses = scfa::online::kPhoneShareWrongPinsInAll / scfa::online::kPhoneShareWrongPins;
+  for (int device = 1; device <= kAddresses; ++device) {
+    EXPECT_TRUE(share.State().running) << device;
+    for (int i = 0; i < scfa::online::kPhoneShareWrongPins; ++i) {
+      EXPECT_EQ(wrong(device, i), 200);
+    }
+  }
   const auto state = share.State();
   EXPECT_FALSE(state.running);
   EXPECT_NE(state.stopped.find("wrong PINs"), std::string::npos) << state.stopped;
@@ -761,4 +1064,466 @@ TEST(
     in_addr parsed{};
     EXPECT_EQ(inet_pton(AF_INET, address.c_str(), &parsed), 1) << address;
   }
+}
+
+TEST_F(
+  Share,
+  ServesApkBehindPinAndTracksCompletion
+)
+{
+  const std::string apkBytes = TestBytes(2048);
+  Write(folder / "scfa-re.apk", apkBytes);
+  settings.apkPath = folder / "scfa-re.apk";
+  Start();
+
+  // Without PIN or with wrong PIN -> 401.
+  EXPECT_EQ(Get(port, "/apk").status, 401);
+  EXPECT_EQ(Get(port, "/apk?pin=999999").status, 401);
+  EXPECT_FALSE(share.State().apkDownloaded);
+
+  // Fallback page links to the APK.
+  const Reply page = Get(port, "/?pin=123456&page");
+  EXPECT_EQ(page.status, 200);
+  EXPECT_NE(page.body.find("/apk?pin=123456"), std::string::npos);
+  EXPECT_NE(page.body.find("DOWNLOAD APK"), std::string::npos);
+
+  // Range request returns 206 with tail bytes and does NOT mark the full APK downloaded; past-end returns 416.
+  const Reply partial = Get(port, "/apk?pin=123456", "Range: bytes=1000-\r\n");
+  EXPECT_EQ(partial.status, 206);
+  EXPECT_EQ(partial.body, apkBytes.substr(1000));
+  EXPECT_FALSE(share.State().apkDownloaded);
+  EXPECT_EQ(Get(port, "/apk?pin=123456", "Range: bytes=2048-\r\n").status, 416);
+
+  // Full download returns 200 with APK content-type and sets apkDownloaded.
+  const Reply full = Get(port, "/apk?pin=123456");
+  EXPECT_EQ(full.status, 200);
+  EXPECT_EQ(full.Header("Content-Type"), "application/vnd.android.package-archive");
+  EXPECT_EQ(full.body, apkBytes);
+  const auto state = share.State();
+  EXPECT_TRUE(state.hasApk);
+  EXPECT_EQ(state.apkSize, apkBytes.size());
+  EXPECT_TRUE(state.apkDownloaded);
+  EXPECT_GE(state.apkSent, apkBytes.size());
+}
+
+// The app's address counts wrong PINs as the page and the game files do: it is no way to try on.
+TEST_F(
+  Share,
+  WrongPinsAtTheApkShutOutTheirAddress
+)
+{
+  Write(folder / "scfa-re.apk", TestBytes(128));
+  settings.apkPath = folder / "scfa-re.apk";
+  Start();
+  for (int i = 0; i < scfa::online::kPhoneShareWrongPins; ++i) {
+    EXPECT_EQ(Get(port, "/apk?pin=11111" + std::to_string(i)).status, 401);
+  }
+  EXPECT_EQ(Get(port, "/apk?pin=123456").status, 429);
+  EXPECT_EQ(Post(port, "/api/localsend/v2/prepare-download?pin=123456").status, 429);
+  EXPECT_TRUE(share.State().running);
+  EXPECT_FALSE(share.State().apkDownloaded);
+}
+
+// The launcher starts a new share for the game files, with a new PIN. The phone's browser may still ask for the APK
+// with the old one, as often as it likes: the app gets its files all the same.
+TEST_F(
+  Share,
+  AnOldPinAskedAgainDoesntShutThePhoneOut
+)
+{
+  Write(folder / "scfa-re.apk", TestBytes(128));
+  settings.apkPath = folder / "scfa-re.apk";
+  Start();
+  for (int i = 0; i < 2 * scfa::online::kPhoneShareWrongPins; ++i) {
+    EXPECT_EQ(Get(port, "/apk?pin=654321").status, 401);
+  }
+  EXPECT_FALSE(Session().empty());
+}
+
+// A phone whose Wi-Fi dropped twice within the share's timeouts: sixteen lost connections, and the app's eight new
+// ones.
+TEST_F(
+  Share,
+  APhoneBackFromTwoDropsGetsAllItsConnections
+)
+{
+  Start();
+  ASSERT_FALSE(Session().empty());
+  std::vector<std::unique_ptr<Connection>> lost;
+  for (int i = 0; i < 16; ++i) {
+    lost.push_back(std::make_unique<Connection>(port, "127.0.0.1"));
+  }
+  std::vector<std::unique_ptr<Connection>> back;
+  for (int i = 0; i < 8; ++i) {
+    back.push_back(std::make_unique<Connection>(port, "127.0.0.1"));
+  }
+  for (const auto& connection : back) {
+    ASSERT_TRUE(connection->Send("GET /?pin=123456&page HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"));
+    EXPECT_EQ(connection->Read().status, 200);
+  }
+}
+
+TEST_F(
+  Share,
+  ApkOnlyPageShowsDownloadInsteadOfIntentRedirect
+)
+{
+  const std::string apkBytes = TestBytes(128);
+  Write(folder / "scfa-re.apk", apkBytes);
+  settings.files.clear();
+  settings.apkPath = folder / "scfa-re.apk";
+  Start();
+
+  const Reply page = Get(port, "/?pin=123456", "User-Agent: Mozilla/5.0 (Linux; Android 14)\r\n");
+  EXPECT_EQ(page.status, 200);
+  EXPECT_NE(page.body.find("/apk?pin=123456"), std::string::npos);
+  EXPECT_NE(page.body.find("DOWNLOAD APK"), std::string::npos);
+  EXPECT_EQ(page.body.find("intent://"), std::string::npos);
+}
+
+TEST_F(
+  Share,
+  Returns404WhenNoApkConfigured
+)
+{
+  Start();
+  EXPECT_FALSE(share.State().hasApk);
+  EXPECT_EQ(Get(port, "/apk?pin=123456").status, 404);
+  const Reply page = Get(port, "/?pin=123456&page");
+  EXPECT_EQ(page.status, 200);
+  EXPECT_EQ(page.body.find("DOWNLOAD APK"), std::string::npos);
+}
+
+namespace
+{
+  struct RouteAnswer
+  {
+    int status = 200;
+    std::string body;
+  };
+
+  class ReleaseServer
+  {
+  public:
+    explicit ReleaseServer(
+      std::map<std::string, RouteAnswer> routes
+    )
+      : mRoutes(std::move(routes))
+    {
+      (void)net::SocketsInit();
+      mListener = net::ListenTcp("127.0.0.1", 0);
+      mPort = net::LocalPort(mListener);
+      mThread = std::thread([this] {
+        while (!mStopping.load()) {
+          net::SocketHandle client = ::accept(mListener, nullptr, nullptr);
+          if (client == net::kInvalidSocket || mStopping.load()) {
+            net::CloseSocket(client);
+            return;
+          }
+          net::NoSigPipe(client);
+          std::string request;
+          char buf[1024];
+          while (request.find("\r\n\r\n") == std::string::npos && request.size() < 8192) {
+            const int n = ::recv(client, buf, sizeof(buf), 0);
+            if (n <= 0) {
+              break;
+            }
+            request.append(buf, static_cast<std::size_t>(n));
+          }
+          const std::size_t sp1 = request.find(' ');
+          const std::size_t sp2 = sp1 == std::string::npos ? std::string::npos : request.find(' ', sp1 + 1);
+          const std::string path =
+            (sp1 != std::string::npos && sp2 != std::string::npos) ? request.substr(sp1 + 1, sp2 - sp1 - 1) : "";
+          const auto it = mRoutes.find(path);
+          const RouteAnswer answer = it != mRoutes.end() ? it->second : RouteAnswer{404, ""};
+          if (path == "/apk") {
+            ++mApkHits;
+          }
+          const std::string head = "HTTP/1.1 " + std::to_string(answer.status) + " Test\r\n" +
+            "Content-Length: " + std::to_string(answer.body.size()) + "\r\nConnection: close\r\n\r\n";
+          (void)net::SendAll(client, head.data(), head.size());
+          if (!answer.body.empty()) {
+            (void)net::SendAll(client, answer.body.data(), answer.body.size());
+          }
+          net::CloseSocket(client);
+        }
+      });
+    }
+
+    ~ReleaseServer()
+    {
+      mStopping = true;
+      {
+        const Connection wake(mPort);
+      }
+      net::CloseSocket(mListener);
+      if (mThread.joinable()) {
+        mThread.join();
+      }
+    }
+
+    std::string Url(
+      const std::string& path
+    ) const
+    {
+      return "http://127.0.0.1:" + std::to_string(mPort) + path;
+    }
+
+    int ApkHits() const
+    {
+      return mApkHits.load();
+    }
+
+  private:
+    std::map<std::string, RouteAnswer> mRoutes;
+    net::SocketHandle mListener = net::kInvalidSocket;
+    std::uint16_t mPort = 0;
+    std::atomic<bool> mStopping{false};
+    std::atomic<int> mApkHits{0};
+    std::thread mThread;
+  };
+
+  moho::Ed25519Key TestSeed()
+  {
+    moho::Ed25519Key seed{};
+    for (std::size_t i = 0; i < seed.size(); ++i) {
+      seed[i] = static_cast<std::uint8_t>(i + 1);
+    }
+    return seed;
+  }
+
+  std::string MakeManifest(
+    const std::string& tag,
+    const std::string& apkName,
+    const std::string& sha256
+  )
+  {
+    return std::string("{\"schema\":1,\"tag\":\"") + tag + "\",\"files\":{\"" + apkName + "\":{\"sha256\":\"" + sha256 +
+      "\",\"package\":\"android-arm64\"}}}";
+  }
+} // namespace
+
+TEST(
+  PhoneShareApk,
+  PickRequiresSignedManifestAndApk
+)
+{
+  const std::string jsonText = R"([
+    {"draft":false,"tag_name":"2026.12.005-nightly","assets":[
+      {"name":"scfa-engine-2026.12.005-nightly-android-arm64.apk","browser_download_url":"https://github.com/Draiget/scfa-re/releases/download/2026.12.005-nightly/scfa-engine-2026.12.005-nightly-android-arm64.apk"},
+      {"name":"release.json","browser_download_url":"https://github.com/Draiget/scfa-re/releases/download/2026.12.005-nightly/release.json"},
+      {"name":"release.json.sig","browser_download_url":"https://github.com/Draiget/scfa-re/releases/download/2026.12.005-nightly/release.json.sig"}
+    ]},
+    {"draft":false,"prerelease":true,"tag_name":"v1.0.2","assets":[
+      {"name":"scfa-engine-v1.0.2-android-arm64.apk","browser_download_url":"https://github.com/Draiget/scfa-re/releases/download/v1.0.2/scfa-engine-v1.0.2-android-arm64.apk"},
+      {"name":"release.json","browser_download_url":"https://github.com/Draiget/scfa-re/releases/download/v1.0.2/release.json"},
+      {"name":"release.json.sig","browser_download_url":"https://github.com/Draiget/scfa-re/releases/download/v1.0.2/release.json.sig"}
+    ]},
+    {"draft":false,"tag_name":"v1.0.1","assets":[
+      {"name":"scfa-engine-v1.0.1-android-arm64.apk","browser_download_url":"https://github.com/Draiget/scfa-re/releases/download/v1.0.1/scfa-engine-v1.0.1-android-arm64.apk"},
+      {"name":"release.json","browser_download_url":"https://github.com/Draiget/scfa-re/releases/download/v1.0.1/release.json"}
+    ]},
+    {"draft":false,"tag_name":"v1.0.0","assets":[
+      {"name":"scfa-engine-v1.0.0-android-arm64.apk","browser_download_url":"https://github.com/Draiget/scfa-re/releases/download/v1.0.0/scfa-engine-v1.0.0-android-arm64.apk"},
+      {"name":"release.json","browser_download_url":"https://github.com/Draiget/scfa-re/releases/download/v1.0.0/release.json"},
+      {"name":"release.json.sig","browser_download_url":"https://github.com/Draiget/scfa-re/releases/download/v1.0.0/release.json.sig"}
+    ]}
+  ])";
+  const auto parsed = scfa::online::ParseJson(jsonText);
+  ASSERT_TRUE(parsed.has_value());
+  const auto stable = scfa::update::PickApkReleaseAsset(*parsed);
+  ASSERT_TRUE(stable.has_value());
+  EXPECT_EQ(stable->tag, "v1.0.0");
+  const auto nightly = scfa::update::PickApkReleaseAsset(*parsed, {}, true);
+  ASSERT_TRUE(nightly.has_value());
+  EXPECT_EQ(nightly->tag, "2026.12.005-nightly");
+}
+
+TEST_F(
+  Share,
+  ResumedApkDownloadMarksCompleted
+)
+{
+  // Use a file larger than kChunk (1 MiB) + loopback socket buffers so closing after 1 MiB interrupts the transfer.
+  const std::size_t chunk = 1u << 20;
+  const std::size_t size = 9u * chunk;
+  const std::string apkBytes(size, 'A');
+  Write(folder / "scfa-re.apk", apkBytes);
+  settings.apkPath = folder / "scfa-re.apk";
+  Start();
+
+  // Retrying only the tail twice must NOT count as a full download because bytes 0..chunk-1 were never sent.
+  const std::string tailRange = "Range: bytes=" + std::to_string(chunk) + "-\r\n";
+  EXPECT_EQ(Get(port, "/apk?pin=123456", tailRange).status, 206);
+  EXPECT_EQ(Get(port, "/apk?pin=123456", tailRange).status, 206);
+  EXPECT_FALSE(share.State().apkDownloaded);
+
+  // Send the first chunk starting at byte 0 and close before EOF.
+  {
+    net::SocketHandle s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    const sockaddr_in to = net::MakeAddress("127.0.0.1", port);
+    ASSERT_EQ(connect(s, reinterpret_cast<const sockaddr*>(&to), sizeof(to)), 0);
+    const std::string req = "GET /apk?pin=123456 HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n";
+    ASSERT_TRUE(net::SendAll(s, req.data(), req.size()));
+    std::string head;
+    char ch = 0;
+    while (head.find("\r\n\r\n") == std::string::npos) {
+      ASSERT_EQ(::recv(s, &ch, 1, 0), 1);
+      head.push_back(ch);
+    }
+    EXPECT_NE(head.find(" 200 "), std::string::npos);
+    std::vector<char> sink(chunk);
+    std::size_t got = 0;
+    while (got < sink.size()) {
+      const int n = ::recv(s, sink.data() + got, static_cast<int>(sink.size() - got), 0);
+      ASSERT_GT(n, 0);
+      got += static_cast<std::size_t>(n);
+    }
+    net::CloseSocket(s);
+  }
+  EXPECT_FALSE(share.State().apkDownloaded);
+
+  // Resume from the end of the first chunk: contiguous prefix now reaches EOF.
+  const Reply rest = Get(port, "/apk?pin=123456", tailRange);
+  EXPECT_EQ(rest.status, 206);
+  EXPECT_EQ(rest.body.size(), size - chunk);
+  EXPECT_TRUE(share.State().apkDownloaded);
+}
+
+TEST(
+  PhoneShareApk,
+  RejectsHttp503ManifestWithoutDownloadingApk
+)
+{
+  const fs::path cache = FreshFolder("apk-503");
+  const moho::Ed25519Key seed = TestSeed();
+  const moho::Ed25519Key pub = moho::Ed25519PublicKey(seed);
+  const std::string apkBytes = TestBytes(256);
+  ReleaseServer server({
+    {"/release.json", {503, ""}},
+    {"/release.json.sig", {200, "unused"}},
+    {"/apk", {200, apkBytes}},
+  });
+
+  scfa::update::ApkReleaseAsset asset;
+  asset.tag = "2026.12.001";
+  asset.manifestUrl = server.Url("/release.json");
+  asset.signatureUrl = server.Url("/release.json.sig");
+  asset.apks.emplace_back("scfa-engine-2026.12.001-android-arm64.apk", server.Url("/apk"));
+
+  moho::DownloadWatch watch;
+  moho::DownloadPolicy policy;
+  policy.quietTries = 1;
+  const auto result = scfa::update::FetchAndVerifyApk(asset, cache, watch, pub, policy);
+  EXPECT_FALSE(result.has_value());
+  EXPECT_NE(result.error().find("503"), std::string::npos) << result.error();
+  EXPECT_EQ(server.ApkHits(), 0);
+  EXPECT_FALSE(fs::exists(cache / "scfa-engine-2026.12.001-android-arm64.apk"));
+  fs::remove_all(cache);
+}
+
+TEST(
+  PhoneShareApk,
+  RejectsInvalidSignatureAndWrongTag
+)
+{
+  const fs::path cache = FreshFolder("apk-badsig");
+  const moho::Ed25519Key seed = TestSeed();
+  const moho::Ed25519Key pub = moho::Ed25519PublicKey(seed);
+  const std::string apkBytes = TestBytes(256);
+  const std::string apkName = "scfa-engine-2026.12.001-android-arm64.apk";
+  Write(cache / "expected.apk", apkBytes);
+  const std::string sha = scfa::update::FileSha256(cache / "expected.apk");
+  const std::string manifest = MakeManifest("2026.12.001", apkName, sha);
+  std::string badSig = moho::SignEd25519(seed, manifest);
+  badSig[0] = static_cast<char>(badSig[0] ^ 0xFF);
+
+  ReleaseServer server({
+    {"/release.json", {200, manifest}},
+    {"/release.json.sig", {200, badSig}},
+    {"/apk", {200, apkBytes}},
+  });
+
+  scfa::update::ApkReleaseAsset asset;
+  asset.tag = "2026.12.001";
+  asset.manifestUrl = server.Url("/release.json");
+  asset.signatureUrl = server.Url("/release.json.sig");
+  asset.apks.emplace_back(apkName, server.Url("/apk"));
+
+  moho::DownloadWatch watch;
+  moho::DownloadPolicy policy;
+  policy.quietTries = 1;
+  const auto badSigResult = scfa::update::FetchAndVerifyApk(asset, cache / "out", watch, pub, policy);
+  EXPECT_FALSE(badSigResult.has_value());
+  EXPECT_EQ(server.ApkHits(), 0);
+
+  const std::string goodSig = moho::SignEd25519(seed, manifest);
+  const auto wrongTag = scfa::update::VerifyApkRelease(manifest, goodSig, "2026.12.002", pub);
+  EXPECT_FALSE(wrongTag.has_value());
+  fs::remove_all(cache);
+}
+
+TEST(
+  PhoneShareApk,
+  RevalidatesCachedApkAndRedownloadsWhenTruncated
+)
+{
+  const fs::path cache = FreshFolder("apk-cache");
+  const moho::Ed25519Key seed = TestSeed();
+  const moho::Ed25519Key pub = moho::Ed25519PublicKey(seed);
+  const std::string apkBytes = TestBytes(512);
+  const std::string apkName = "scfa-engine-2026.12.001-android-arm64.apk";
+  Write(cache / "expected.apk", apkBytes);
+  const std::string sha = scfa::update::FileSha256(cache / "expected.apk");
+  fs::remove(cache / "expected.apk");
+  const std::string manifest = MakeManifest("2026.12.001", apkName, sha);
+  const std::string sig = moho::SignEd25519(seed, manifest);
+
+  ReleaseServer server({
+    {"/release.json", {200, manifest}},
+    {"/release.json.sig", {200, sig}},
+    {"/apk", {200, apkBytes}},
+  });
+
+  scfa::update::ApkReleaseAsset asset;
+  asset.tag = "2026.12.001";
+  asset.manifestUrl = server.Url("/release.json");
+  asset.signatureUrl = server.Url("/release.json.sig");
+  asset.apks.emplace_back(apkName, server.Url("/apk"));
+
+  moho::DownloadWatch watch;
+  moho::DownloadPolicy policy;
+  policy.quietTries = 1;
+
+  // Plant an older APK in the cache; SaveCachedApkMetadata should remove it after storing the new verified one.
+  Write(cache / "scfa-engine-2026.11.001-android-arm64.apk", "old");
+
+  // First fetch downloads and stores signed metadata.
+  const auto first = scfa::update::FetchAndVerifyApk(asset, cache, watch, pub, policy);
+  ASSERT_TRUE(first.has_value()) << first.error();
+  EXPECT_EQ(server.ApkHits(), 1);
+  EXPECT_FALSE(fs::exists(cache / "scfa-engine-2026.11.001-android-arm64.apk"));
+  EXPECT_TRUE(scfa::update::VerifyCachedApk(cache, "2026.12.001", pub).has_value());
+
+  // Second fetch reuses the verified cache without hitting /apk.
+  const auto second = scfa::update::FetchAndVerifyApk(asset, cache, watch, pub, policy);
+  ASSERT_TRUE(second.has_value()) << second.error();
+  EXPECT_EQ(server.ApkHits(), 1);
+
+  // Tampered tag.txt must fail cache verification.
+  Write(cache / "tag.txt", "2026.12.999\n");
+  EXPECT_FALSE(scfa::update::VerifyCachedApk(cache, {}, pub).has_value());
+  Write(cache / "tag.txt", "2026.12.001\n");
+  EXPECT_TRUE(scfa::update::VerifyCachedApk(cache, {}, pub).has_value());
+
+  // Truncate cached APK to 1 byte while keeping its name and tag.txt: verification must fail.
+  Write(cache / apkName, "x");
+  EXPECT_FALSE(scfa::update::VerifyCachedApk(cache, "2026.12.001", pub).has_value());
+
+  // Next fetch re-downloads and verifies a clean APK.
+  const auto repaired = scfa::update::FetchAndVerifyApk(asset, cache, watch, pub, policy);
+  ASSERT_TRUE(repaired.has_value()) << repaired.error();
+  EXPECT_EQ(server.ApkHits(), 2);
+  EXPECT_EQ(fs::file_size(repaired->path), apkBytes.size());
+  fs::remove_all(cache);
 }

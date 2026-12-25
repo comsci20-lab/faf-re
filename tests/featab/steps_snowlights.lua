@@ -1,0 +1,14 @@
+-- Weapon and explosion lights on snow (the battlestill scene firing on SCMP_009, snow at once): lights on against off,
+-- from a player's height and closer. Cloud shadows off: they darken the view.
+AB_PRESETS = {
+    mid = { 32, 0.9, 0, 0, 0 },
+    close = { 18, 0.8, 0, 0, 0 },
+}
+SNOW = { 'ren_WeatherRampSeconds 0', 'ren_Weather 2', 'ren_CloudShadows 0', 'ren_DynamicLights 0', 'ren_DynLights 3' }
+AB_STEPS = {
+    { 'warm', SNOW, 'mid' },
+    { 'lit_mid', SNOW, 'mid' },
+    { 'lit_close', {}, 'close' },
+    { 'off_close', { 'ren_DynLights 0' }, 'close' },
+    { 'off_mid', {}, 'mid' },
+}

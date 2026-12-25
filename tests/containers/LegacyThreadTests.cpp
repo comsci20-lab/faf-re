@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // fa::mutex, fa::recursive_mutex, fa::condition and fa::thread (src/legacy/thread): the behaviour the
 // engine relied on from boost 1.34.1's versions of them.
 
@@ -63,6 +63,7 @@ TEST(
   std::atomic<bool> waiterWoke{false};
   std::atomic<bool> waiterHoldsOneLevel{false};
   std::atomic<bool> otherLocked{false};
+  std::atomic<bool> looked{false};
 
   std::thread waiter([&] {
     fa::recursive_mutex::scoped_lock outer(mutex);
@@ -73,7 +74,9 @@ TEST(
     waiterWoke = true;
     inner.unlock(); // one level left
     waiterHoldsOneLevel = true;
-    std::this_thread::sleep_for(100ms); // the other thread must not get in meanwhile
+    while (!looked) { // the other thread must not get in meanwhile, however long a busy computer needs to look
+      std::this_thread::sleep_for(1ms);
+    }
     outer.unlock();
   });
 
@@ -91,6 +94,7 @@ TEST(
   });
   std::this_thread::sleep_for(50ms);
   EXPECT_FALSE(otherLocked.load()) << "the waiter's second level was not restored after the wait";
+  looked = true;
   waiter.join();
   other.join();
   EXPECT_TRUE(waiterWoke.load());

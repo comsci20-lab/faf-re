@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <array>
@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <memory>
 #include <span>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -70,6 +71,9 @@ namespace scfa::remote
       SAnimBinding binding;
       float lastActual = 0.0f; // the manipulator's time last beat, for the step
       float lastStep = 0.0f;   // the step it took last beat, for the ramp
+      // The animation's game path while `sent.name` waits for its id: the beat's new names get their ids after the
+      // units are read, in unit order, so two machines give one name the same id (issue #718).
+      std::string pendingName;
     };
 
     /**
@@ -109,6 +113,7 @@ namespace scfa::remote
       std::vector<STrack> tracks;
       std::vector<std::uint8_t> covered;
       bool tracksChanged = false;
+      bool namesPending = false;     // a track's `pendingName` is set
       bool tracksTimingOnly = false; // with `tracksChanged`: the same tracks, new timing
       bool stillBefore = true;       // last beat its clients' playback moved no bone (no tracks, or all at step 0)
       std::vector<std::uint16_t> flips;
@@ -262,7 +267,7 @@ namespace scfa::remote
     };
     std::vector<SWork> mWork;
     bool mFirstRead = true;
-    std::uint64_t mTotalHookedUnits = 0; // unit-beats whose bones came from the hook's marks
+    std::uint64_t mTotalHookedUnits = 0;          // unit-beats whose bones came from the hook's marks
     wire::CSessionTableWriters* mNames = nullptr; // plan WP8.5: `EnableTracks`
     std::uint32_t mBeat = 0;                      // the beat of the last `Refresh` (tracks' origins count from it)
     std::atomic<std::uint64_t> mTrackedUnits{0};

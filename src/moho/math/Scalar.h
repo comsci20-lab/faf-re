@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Scalar helpers and constants of the geometry types (moho/math).
@@ -9,6 +9,7 @@
 // (cmake/ScfaCodegen.cmake), and the trigonometric functions go to the same C
 // library entry points as before.
 
+#include "platform/NanSign.h"
 #include <cfloat>
 #include <cmath>
 
@@ -51,7 +52,7 @@ namespace moho::math
     const float value
   ) noexcept
   {
-    return static_cast<float>(std::fabs(static_cast<double>(value)));
+    return static_cast<float>(platform::Abs(static_cast<double>(value)));
   }
 
   [[nodiscard]] constexpr float Sqr(

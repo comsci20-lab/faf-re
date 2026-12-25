@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The --spec lane of difffuzz: reads tools/retail-recorder's RRS1 spec file
 // (spec.py) and calls every selected function in the mapped retail image
 // directly, with generated inputs, writing golden (--dump) and values

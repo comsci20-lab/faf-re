@@ -1,10 +1,12 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "headless/ReplayViewBench.h"
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cstdlib>
+#include <format>
 #include <iterator>
 #include <print>
 #include <ranges>
@@ -21,6 +23,9 @@
 #include "moho/unit/core/Unit.h"
 #include "remote/CommandRecords.h"
 #include "remote/VisibilityOracle.h"
+#include "remote/wire/BitStream.h"
+#include "remote/wire/LuaSyncLane.h"
+#include "remote/wire/PoseLane.h"
 #include "server/EffectOpRecorder.h"
 
 // Added in our engine implementation, server mode: see ReplayViewBench.h.
@@ -289,11 +294,187 @@ namespace scfa::headless
     moho::gEffectOpHook = &CReplayEffectDump::Hook; // the recorder's, and the dump's own notes
   }
 
+  namespace
+  {
+    /** FNV-1a over a lane's bytes: the same on every machine for the same bytes. */
+    [[nodiscard]] std::uint64_t LaneHash(
+      const std::span<const std::uint8_t> bytes
+    ) noexcept
+    {
+      std::uint64_t hash = 0xcbf29ce484222325ull;
+      for (const std::uint8_t byte : bytes) {
+        hash = (hash ^ byte) * 0x100000001b3ull;
+      }
+      return hash;
+    }
+  } // namespace
+
+  void CReplayViewBench::EnableLaneDigests(
+    const std::string& path
+  )
+  {
+    mLaneDigestPath = path;
+  }
+
+  void CReplayViewBench::EnableLaneText(
+    const std::string& path,
+    const int fromBeat
+  )
+  {
+    if (fopen_s(&mLaneText, path.c_str(), "wb") != 0) {
+      mLaneText = nullptr;
+    }
+    mLaneTextFrom = static_cast<std::uint32_t>(std::max(fromBeat, 0));
+  }
+
+  bool CReplayViewBench::WriteLaneDigests()
+  {
+    if (mLaneDigestPath.empty()) {
+      return true;
+    }
+    std::FILE* file = nullptr;
+    if (fopen_s(&file, mLaneDigestPath.c_str(), "wb") != 0 || file == nullptr) { // the same bytes on every system
+      return false;
+    }
+    std::println(file, "beat,army,lane,bytes,hash");
+    static constexpr std::array<const char*, 9> kLaneNames{
+      "frame", "armies", "grids", "lua", "team", "poses", "commands", "effects", "prints"
+    };
+    std::vector<std::size_t> next(mLaneDigests.size(), 0u);
+    for (bool any = true; any;) {
+      // The lowest beat any army still has, then each army's entry for it, in army order.
+      std::uint32_t beat = 0;
+      any = false;
+      for (std::size_t army = 0; army < mLaneDigests.size(); ++army) {
+        if (next[army] < mLaneDigests[army].size()) {
+          const std::uint32_t armyBeat = mLaneDigests[army][next[army]].beat;
+          beat = any ? std::min(beat, armyBeat) : armyBeat;
+          any = true;
+        }
+      }
+      for (std::size_t army = 0; any && army < mLaneDigests.size(); ++army) {
+        if (next[army] >= mLaneDigests[army].size() || mLaneDigests[army][next[army]].beat != beat) {
+          continue;
+        }
+        const SLaneDigest& entry = mLaneDigests[army][next[army]++];
+        for (std::size_t lane = 0; lane < kLaneNames.size(); ++lane) {
+          if (entry.bytes[lane] != 0u) {
+            std::println(
+              file,
+              "{},{},{},{},{:016x}",
+              entry.beat,
+              army,
+              kLaneNames[lane],
+              entry.bytes[lane],
+              static_cast<unsigned long long>(entry.hash[lane])
+            );
+          }
+        }
+      }
+    }
+    return std::fclose(file) == 0;
+  }
+
   void CReplayViewBench::OnLanesEncoded(
     const std::size_t army,
     const SLanes& lanes
   )
   {
+    if (army < mLaneDigests.size()) {
+      // Issue #718: what this view's client would be sent this beat, lane by lane.
+      SLaneDigest entry;
+      entry.beat = static_cast<std::uint32_t>(ViewBeat());
+      const auto note = [&entry](const std::size_t lane, const std::span<const std::uint8_t> bytes) {
+        entry.bytes[lane] = static_cast<std::uint32_t>(bytes.size());
+        entry.hash[lane] = LaneHash(bytes);
+      };
+      const auto writer = [](const remote::wire::BitWriter& lane) {
+        return std::span<const std::uint8_t>(lane.Bytes().data(), lane.Bytes().size());
+      };
+      note(0, writer(lanes.frame));
+      note(1, writer(lanes.armies));
+      note(2, writer(lanes.grids));
+      // The Lua lane in its two parts. The sim's log lines carry timings and table addresses, so two machines never
+      // print the same; the Sync table is what a client's game reads.
+      std::vector<std::uint8_t> table;
+      std::vector<std::string> prints;
+      remote::wire::BitReader lua(writer(lanes.lua));
+      if (remote::wire::DecodeLuaSyncLane(lua, table, prints)) {
+        note(3, table);
+        std::string lines;
+        for (const std::string& line : prints) {
+          lines += line;
+          lines += '\n';
+        }
+        note(8, std::span<const std::uint8_t>(reinterpret_cast<const std::uint8_t*>(lines.data()), lines.size()));
+      } else {
+        note(3, writer(lanes.lua));
+      }
+      if (lanes.team != nullptr) {
+        note(4, writer(*lanes.team));
+      }
+      if (lanes.poses != nullptr) {
+        note(5, writer(*lanes.poses));
+        if (mLaneText != nullptr && ViewBeat() >= mLaneTextFrom && ViewBeat() < mLaneTextFrom + 100u) {
+          // Issue #718: the pose lane as its client reads it, to compare two machines.
+          std::vector<remote::wire::SUnitPose> poses;
+          remote::wire::BitReader reader(writer(*lanes.poses));
+          const bool ok = remote::wire::DecodePoseLane(reader, poses);
+          for (const remote::wire::SUnitPose& pose : poses) {
+            std::string text;
+            for (std::size_t i = 0; i < pose.bones.size(); ++i) {
+              const remote::wire::SPoseBone& bone = pose.bones[i];
+              text += std::format(
+                " [{}:{},{},{}/{},{},{},{}{}{}]",
+                i < pose.indices.size() ? static_cast<int>(pose.indices[i]) : static_cast<int>(i),
+                bone.position[0],
+                bone.position[1],
+                bone.position[2],
+                bone.rotation[0],
+                bone.rotation[1],
+                bone.rotation[2],
+                bone.rotation[3],
+                bone.visible ? "" : " hidden",
+                bone.skipInterp ? " skip" : ""
+              );
+            }
+            for (const remote::wire::SPoseTrack& track : pose.tracks) {
+              text += std::format(
+                " track({} loop={} over={} time={:08x} step={:08x} ramp={:08x} ago={})",
+                track.name,
+                track.looping,
+                track.overwrite,
+                std::bit_cast<std::uint32_t>(track.time),
+                std::bit_cast<std::uint32_t>(track.step),
+                std::bit_cast<std::uint32_t>(track.ramp),
+                track.beatsAgo
+              );
+            }
+            for (const std::uint16_t bone : pose.covered) {
+              text += std::format(" covered={}", bone);
+            }
+            std::println(
+              mLaneText,
+              "{} {} pose id={} whole={} tracks={} timing={}{}",
+              ViewBeat(),
+              army,
+              pose.id,
+              pose.whole,
+              pose.hasTracks,
+              pose.timingOnly,
+              text
+            );
+          }
+          if (!ok) {
+            std::println(mLaneText, "{} {} pose lane does not decode", ViewBeat(), army);
+          }
+        }
+      }
+      if (lanes.commands != nullptr) {
+        note(6, std::span<const std::uint8_t>(lanes.commands->data(), lanes.commands->size()));
+      }
+      mLaneDigests[army].push_back(entry);
+    }
     if (lanes.poses != nullptr && army < mPoseLaneBytes.size()) {
       mPoseLaneBytes[army].push_back(static_cast<std::uint32_t>(lanes.poses->Bytes().size()));
     }
@@ -375,8 +556,40 @@ namespace scfa::headless
     );
     view.routedBytes += view.lane.size();
     view.routedMax = std::max(view.routedMax, static_cast<std::uint32_t>(view.lane.size()));
+    if (army < mLaneDigests.size() && !mLaneDigests[army].empty()) {
+      SLaneDigest& entry = mLaneDigests[army].back(); // this beat's, pushed above
+      entry.bytes[7] = static_cast<std::uint32_t>(view.lane.size());
+      entry.hash[7] = LaneHash(std::span<const std::uint8_t>(view.lane.data(), view.lane.size()));
+    }
     if (!view.reader.Read(view.lane, view.ops)) {
       ++view.failed;
+    }
+    if (mLaneText != nullptr && ViewBeat() >= mLaneTextFrom && ViewBeat() < mLaneTextFrom + 100u) {
+      // Issue #718: the lane's ops as its client reads them, each value with its bits, to compare two machines.
+      for (const remote::wire::SEffectLaneOp& op : view.ops) {
+        std::string values;
+        for (const float value : op.values) {
+          values += std::format(" {:08x}:{}", std::bit_cast<std::uint32_t>(value), value);
+        }
+        std::println(
+          mLaneText,
+          "{} {} effect op={} id={} entity={}/{} entity2={}/{} army={} param={} names={},{},{} values{}",
+          ViewBeat(),
+          army,
+          static_cast<int>(op.op),
+          op.id,
+          op.entity,
+          op.bone,
+          op.entity2,
+          op.bone2,
+          op.army,
+          op.param,
+          op.blueprint,
+          op.texture,
+          op.texture2,
+          values
+        );
+      }
     }
     for (const remote::wire::SEffectLaneOp& op : view.ops) {
       ++view.kinds[static_cast<std::size_t>(op.op) % view.kinds.size()];
@@ -480,6 +693,9 @@ namespace scfa::headless
     mRules = sim.mRules;
     if (PosesOn() && mPoseLaneBytes.size() < static_cast<std::size_t>(ArmyCount())) {
       mPoseLaneBytes.resize(static_cast<std::size_t>(ArmyCount())); // before any view's job runs
+    }
+    if (!mLaneDigestPath.empty() && mLaneDigests.size() < static_cast<std::size_t>(ArmyCount())) {
+      mLaneDigests.resize(static_cast<std::size_t>(ArmyCount())); // likewise
     }
     if (CommandRecordsOn() && mCommandClients.size() < static_cast<std::size_t>(ArmyCount())) {
       mCommandClients = std::vector<SCommandClient>(static_cast<std::size_t>(ArmyCount())); // likewise

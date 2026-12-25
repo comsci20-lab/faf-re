@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The launcher's icons (data/scfa/modules/lua/ui/launcher/icons.lua): every icon the UI's Lua (launcher, room view,
 // in-game menus) names is drawn, and leaving the game doesn't use the sign-out icon.
 

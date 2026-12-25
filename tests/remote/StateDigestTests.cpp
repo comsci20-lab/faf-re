@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The state digest's Lua `Sync` part (headless/StateDigest.h, DigestSyncValue): two processes that publish the same
 // table write the same digest, though Lua's `tostring` of a table, function or unit differs between them (issue #637),
 // and a different table still writes a different digest.

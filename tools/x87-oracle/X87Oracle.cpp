@@ -1,481 +1,364 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (#262): the software x87 (legacy/math/X87Soft.cpp) against the x87 unit
-// (legacy/math/X87Math64.S), in one process on x86-64. Every input gives the same result bits,
-// or the run fails and lists the first differences.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+// Engine addition (#262): records what an Intel CPU's x87 unit gives (legacy/math/X87Math64.S), and lists the
+// inputs for which the software (legacy/math/X87Soft.h) gives other bits. x86-64 only.
 //
-//   scfa_x87_oracle all [threads]                   every routine below, as the CI runs it
-//   scfa_x87_oracle exhaustive <routine> [threads]   all 2^32 float inputs of a one-argument routine
-//   scfa_x87_oracle random <routine> <count> [seed] [threads]
+//   scfa_x87_oracle record <set> <folder>      writes digests-<set>.txt and mismatches-<set>.txt
+//   scfa_x87_oracle fill <hard cases> <folder> writes the hard cases with their outputs, and mismatches-hard-cases.txt
 //
-// One-argument routines: sinf cosf tanf round_to_int exp ln log10 asin acos (the last two take the
-// float widened to double, as Lua's math.asin does). Every routine also runs under `random`.
+// `scfa_x87_soft_digest --list` names the sets. It refuses any CPU but an Intel one: AMD's fpatan gives other last
+// bits, and Rosetta and QEMU compute the x87 in software
+// (https://github.com/Draiget/scfa-re/blob/master/docs/development/X87_MATH.md#reference-intel). An emulator may take
+// an Intel CPU's name, so the bare instructions must also give what an Intel CPU gave for the stored hard cases.
+// `--rehearse` as the last argument runs it on any CPU: its files are named rehearsal-..., so that they replace no
+// recording, and are marked, so that no check accepts them.
 
-#include "legacy/math/X87Routines.h"
-#include "legacy/math/X87Soft.h"
+#include "X87Cases.h"
+#include "X87Files.h"
 
-#include <atomic>
+#include <cpuid.h>
+
+#include <algorithm>
 #include <bit>
-#include <cinttypes>
-#include <cmath>
-#include <cstdint>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
-#include <mutex>
+#include <format>
+#include <optional>
 #include <print>
 #include <string>
-#include <thread>
-#include <type_traits>
+#include <string_view>
 #include <vector>
+
+using namespace x87_reference;
 
 namespace
 {
-  /// A source of test floats: random bit patterns (every class, NaNs and denormals included) mixed
-  /// with values in the ranges the game uses and values near rounding edges.
-  class Inputs
+  // ---- the bare instructions -------------------------------------------------------------------
+
+  /// The ten bytes `fld m80` and `fstp m80` move, all 80 bits of a register.
+  struct Memory
   {
-  public:
-    explicit Inputs(
-      const std::uint64_t seed
-    ) noexcept
-      : mState(seed * 0x9E3779B97F4A7C15ull + 1)
-    {}
-
-    std::uint64_t Next() noexcept
-    {
-      // splitmix64
-      std::uint64_t z = (mState += 0x9E3779B97F4A7C15ull);
-      z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
-      z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
-      return z ^ (z >> 31);
-    }
-
-    float Float() noexcept
-    {
-      const std::uint64_t r = Next();
-      switch (r & 7) {
-      case 0:
-      case 1:
-        return std::bit_cast<float>(static_cast<std::uint32_t>(r >> 32)); // any pattern
-      case 2:
-        return Uniform(r, 1.0f);
-      case 3:
-        return Uniform(r, 8.0f);
-      case 4:
-        return Uniform(r, 1024.0f);
-      case 5:
-        return Uniform(r, 65536.0f);
-      case 6: {
-        // Near a power of two, a few units from it.
-        const int exponent = static_cast<int>((r >> 8) % 60) - 30;
-        const auto base = std::bit_cast<std::uint32_t>(std::ldexp(1.0f, exponent));
-        const std::int32_t offset = static_cast<std::int32_t>((r >> 40) & 15) - 8;
-        return std::bit_cast<float>(base + static_cast<std::uint32_t>(offset));
-      }
-      default:
-        return std::bit_cast<float>(static_cast<std::uint32_t>((r >> 32) & 0x807FFFFFu) | 0x00000000u); // denormals
-      }
-    }
-
-  private:
-    static float Uniform(
-      const std::uint64_t r,
-      const float scale
-    ) noexcept
-    {
-      const float unit = static_cast<float>(r >> 40) * 0x1p-24f; // [0, 1)
-      return ((r & 0x100) != 0 ? -unit : unit) * scale;
-    }
-
-    std::uint64_t mState;
+    unsigned char bytes[10];
   };
 
-  std::uint32_t Bits(
-    const float v
+  [[nodiscard]] Memory ToMemory(
+    const Extended value
   ) noexcept
   {
-    return std::bit_cast<std::uint32_t>(v);
+    Memory memory;
+    std::memcpy(memory.bytes, &value.significand, 8);
+    std::memcpy(memory.bytes + 8, &value.signExponent, 2);
+    return memory;
   }
-  std::uint64_t Bits(
-    const double v
+
+  [[nodiscard]] Extended FromMemory(
+    const Memory& memory
   ) noexcept
   {
-    return std::bit_cast<std::uint64_t>(v);
+    Extended value;
+    std::memcpy(&value.significand, memory.bytes, 8);
+    std::memcpy(&value.signExponent, memory.bytes + 8, 2);
+    return value;
   }
 
-  struct Report
+  // The precision control does not reach these instructions: they give 64 bits at any setting.
+  Extended HardwareFsin(
+    const Extended operand
+  )
   {
-    std::mutex lock;
-    std::atomic<std::uint64_t> mismatches{0};
-    std::atomic<std::uint64_t> checked{0};
-    std::vector<std::string> first;
+    const Memory x = ToMemory(operand);
+    Memory result;
+    __asm__("fldt %1\n\tfsin\n\tfstpt %0" : "=m"(result) : "m"(x) : "st");
+    return FromMemory(result);
+  }
 
-    void Fail(
-      const std::string& line
-    )
-    {
-      if (mismatches.fetch_add(1) < 20) {
-        const std::lock_guard<std::mutex> guard(lock);
-        first.push_back(line);
-      }
-    }
+  Extended HardwareFcos(
+    const Extended operand
+  )
+  {
+    const Memory x = ToMemory(operand);
+    Memory result;
+    __asm__("fldt %1\n\tfcos\n\tfstpt %0" : "=m"(result) : "m"(x) : "st");
+    return FromMemory(result);
+  }
+
+  Extended HardwareFptan(
+    const Extended operand
+  )
+  {
+    const Memory x = ToMemory(operand);
+    Memory result;
+    // It pushes 1.0 above the tangent.
+    __asm__("fldt %1\n\tfptan\n\tfstp %%st(0)\n\tfstpt %0" : "=m"(result) : "m"(x) : "st", "st(1)");
+    return FromMemory(result);
+  }
+
+  Extended HardwareF2xm1(
+    const Extended operand
+  )
+  {
+    const Memory x = ToMemory(operand);
+    Memory result;
+    __asm__("fldt %1\n\tf2xm1\n\tfstpt %0" : "=m"(result) : "m"(x) : "st");
+    return FromMemory(result);
+  }
+
+  Extended HardwareFyl2x(
+    const Extended first,
+    const Extended second
+  )
+  {
+    const Memory y = ToMemory(first);
+    const Memory x = ToMemory(second);
+    Memory result;
+    __asm__("fldt %1\n\tfldt %2\n\tfyl2x\n\tfstpt %0" : "=m"(result) : "m"(y), "m"(x) : "st", "st(1)");
+    return FromMemory(result);
+  }
+
+  Extended HardwareFpatan(
+    const Extended first,
+    const Extended second
+  )
+  {
+    const Memory y = ToMemory(first);
+    const Memory x = ToMemory(second);
+    Memory result;
+    __asm__("fldt %1\n\tfldt %2\n\tfpatan\n\tfstpt %0" : "=m"(result) : "m"(y), "m"(x) : "st", "st(1)");
+    return FromMemory(result);
+  }
+
+  constexpr Implementation kHardware = {
+    .sinf = msvc8_x87_sinf,
+    .cosf = msvc8_x87_cosf,
+    .tanf = msvc8_x87_tanf,
+    .roundToInt = msvc8_x87_round_to_int,
+    .exp = msvc8_x87_intrinsic_exp,
+    .ln = msvc8_x87_intrinsic_ln,
+    .log10 = msvc8_x87_intrinsic_log10,
+    .asin = msvc8_x87_asin,
+    .acos = msvc8_x87_acos,
+    .atan2f = msvc8_x87_atan2f,
+    .pow = msvc8_x87_pow,
+    .atan2Difference = msvc8_x87_atan2_difference,
+    .atan2Plus = msvc8_x87_atan2_plus,
+    .sinTimesCos = msvc8_x87_sin_times_cos,
+    .sinOfProductTimes = msvc8_x87_sin_of_product_times,
+    .cosTimesCos = msvc8_x87_cos_times_cos,
+    .twisterWordInRange = msvc8_x87_twister_word_in_range,
+    .slerpSphericalBlend = msvc8_x87_slerp_spherical_blend,
+    .lnQuotient = msvc8_x87_intrinsic_ln_quotient,
+    .scaledLnQuotient = msvc8_x87_scaled_ln_quotient,
+    .bilinearHeight = msvc8_x87_bilinear_height,
+    .subtractBilinearHeight = msvc8_x87_subtract_bilinear_height,
+    .scaleVectorMaxLength = msvc8_x87_scale_vector_max_length,
+    .scaleVectorToLength = msvc8_x87_scale_vector_to_length,
+    .scaleVector = msvc8_x87_scale_vector,
+    .scaleVectorToLengthOf = msvc8_x87_scale_vector_to_length_of,
+    .boxRadiusOnAxis = msvc8_x87_box_radius_on_axis,
+    .vectorLengthZyx = msvc8_x87_vector_length_zyx,
+    .fsin = HardwareFsin,
+    .fcos = HardwareFcos,
+    .fptan = HardwareFptan,
+    .f2xm1 = HardwareF2xm1,
+    .fyl2x = HardwareFyl2x,
+    .fpatan = HardwareFpatan,
   };
 
-  using UnaryCheck = void (*)(std::uint32_t inputBits, Report& report);
+  // ---- the CPU ---------------------------------------------------------------------------------
 
-  template <typename F>
-  std::string Hex(
-    const F value
-  )
-  {
-    char text[32];
-    if constexpr (sizeof(F) == 4) {
-      std::snprintf(text, sizeof(text), "0x%08" PRIX32, Bits(value));
-    } else {
-      std::snprintf(text, sizeof(text), "0x%016" PRIX64, Bits(value));
-    }
-    return text;
-  }
+  // tests/x87_reference/hard-cases.txt as a string literal: cmake/ScfaX87.cmake writes the header.
+  constexpr std::string_view kHardCases =
+#include <x87-hard-cases.inc>
+    ;
 
-  template <typename R>
-  void Compare(
-    Report& report,
-    const char* name,
-    const std::string& args,
-    const R hardware,
-    const R software
-  )
+  /**
+   * @brief Compares the bare instructions with the stored results of an Intel CPU.
+   *
+   * The game's code has no part in it: a change to it may be what a new recording is for.
+   *
+   * @return The first that differs, or nothing when all are equal.
+   */
+  [[nodiscard]] std::optional<std::string> FirstOtherResult()
   {
-    report.checked.fetch_add(1, std::memory_order_relaxed);
-    bool same = false;
-    if constexpr (std::is_same_v<R, float> || std::is_same_v<R, double>) {
-      same = Bits(hardware) == Bits(software);
-    } else {
-      same = hardware == software;
+    std::string error;
+    const auto cases = ParseHardCases(kHardCases, error);
+    if (!cases) {
+      return "hard-cases.txt: " + error;
     }
-    if (!same) {
-      std::string line = std::string(name) + "(" + args + "): x87 ";
-      if constexpr (std::is_same_v<R, float> || std::is_same_v<R, double>) {
-        line += Hex(hardware) + " software " + Hex(software);
-      } else {
-        line += std::to_string(hardware) + " software " + std::to_string(software);
+    std::size_t compared = 0;
+    for (const HardCase& hard : *cases) {
+      const Routine& routine = *hard.routine;
+      if (!hard.recorded || !IsInstruction(routine)) {
+        continue;
       }
-      report.Fail(line);
-    }
-  }
-
-  void CheckSinf(
-    const std::uint32_t b,
-    Report& r
-  )
-  {
-    const float x = std::bit_cast<float>(b);
-    Compare(r, "sinf", Hex(x), msvc8_x87_sinf(x), fa::x87::Sinf(x));
-  }
-  void CheckCosf(
-    const std::uint32_t b,
-    Report& r
-  )
-  {
-    const float x = std::bit_cast<float>(b);
-    Compare(r, "cosf", Hex(x), msvc8_x87_cosf(x), fa::x87::Cosf(x));
-  }
-  void CheckTanf(
-    const std::uint32_t b,
-    Report& r
-  )
-  {
-    const float x = std::bit_cast<float>(b);
-    Compare(r, "tanf", Hex(x), msvc8_x87_tanf(x), fa::x87::Tanf(x));
-  }
-  void CheckRound(
-    const std::uint32_t b,
-    Report& r
-  )
-  {
-    const float x = std::bit_cast<float>(b);
-    Compare(r, "round_to_int", Hex(x), msvc8_x87_round_to_int(x), fa::x87::RoundToInt(x));
-  }
-  void CheckExp(
-    const std::uint32_t b,
-    Report& r
-  )
-  {
-    const float x = std::bit_cast<float>(b);
-    Compare(r, "exp", Hex(x), msvc8_x87_intrinsic_exp(x), fa::x87::IntrinsicExp(x));
-  }
-  void CheckLn(
-    const std::uint32_t b,
-    Report& r
-  )
-  {
-    const float x = std::bit_cast<float>(b);
-    Compare(r, "ln", Hex(x), msvc8_x87_intrinsic_ln(x), fa::x87::IntrinsicLn(x));
-  }
-  void CheckLog10(
-    const std::uint32_t b,
-    Report& r
-  )
-  {
-    const float x = std::bit_cast<float>(b);
-    Compare(r, "log10", Hex(x), msvc8_x87_intrinsic_log10(x), fa::x87::IntrinsicLog10(x));
-  }
-  void CheckAsin(
-    const std::uint32_t b,
-    Report& r
-  )
-  {
-    const double x = std::bit_cast<float>(b);
-    Compare(r, "asin", Hex(x), msvc8_x87_asin(x), fa::x87::Asin(x));
-  }
-  void CheckAcos(
-    const std::uint32_t b,
-    Report& r
-  )
-  {
-    const double x = std::bit_cast<float>(b);
-    Compare(r, "acos", Hex(x), msvc8_x87_acos(x), fa::x87::Acos(x));
-  }
-
-  struct UnaryRoutine
-  {
-    const char* name;
-    UnaryCheck check;
-  };
-
-  constexpr UnaryRoutine kUnary[] = {
-    {"sinf", CheckSinf},
-    {"cosf", CheckCosf},
-    {"tanf", CheckTanf},
-    {"round_to_int", CheckRound},
-    {"exp", CheckExp},
-    {"ln", CheckLn},
-    {"log10", CheckLog10},
-    {"asin", CheckAsin},
-    {"acos", CheckAcos},
-  };
-
-  /// One random case of a multi-argument routine (or a one-argument one).
-  void RandomCase(
-    const std::string& routine,
-    Inputs& in,
-    Report& r
-  )
-  {
-    const float a = in.Float();
-    const float b = in.Float();
-    const float c = in.Float();
-    const float d = in.Float();
-    const float e = in.Float();
-    const float f = in.Float();
-    const float g = in.Float();
-    for (const UnaryRoutine& unary : kUnary) {
-      if (routine == unary.name) {
-        unary.check(Bits(a), r);
-        return;
-      }
-    }
-    const std::string ab = Hex(a) + "," + Hex(b);
-    const std::string abc = ab + "," + Hex(c);
-    if (routine == "atan2f") {
-      Compare(r, "atan2f", ab, msvc8_x87_atan2f(a, b), fa::x87::Atan2f(a, b));
-    } else if (routine == "pow") {
-      const double x = a;
-      const double y = (in.Next() & 1) != 0 ? static_cast<double>(b) : static_cast<double>(static_cast<int>(b) % 8);
-      Compare(r, "pow", Hex(x) + "," + Hex(y), msvc8_x87_pow(x, y), fa::x87::Pow(x, y));
-    } else if (routine == "atan2_difference") {
-      Compare(
-        r,
-        "atan2_difference",
-        abc + "," + Hex(d),
-        msvc8_x87_atan2_difference(a, b, c, d),
-        fa::x87::Atan2Difference(a, b, c, d)
-      );
-    } else if (routine == "atan2_plus") {
-      Compare(r, "atan2_plus", abc, msvc8_x87_atan2_plus(a, b, c), fa::x87::Atan2Plus(a, b, c));
-    } else if (routine == "sin_times_cos") {
-      Compare(r, "sin_times_cos", ab, msvc8_x87_sin_times_cos(a, b), fa::x87::SinTimesCos(a, b));
-    } else if (routine == "sin_of_product_times") {
-      Compare(
-        r, "sin_of_product_times", abc, msvc8_x87_sin_of_product_times(a, b, c), fa::x87::SinOfProductTimes(a, b, c)
-      );
-    } else if (routine == "twister_word_in_range") {
-      const auto word = static_cast<std::uint32_t>(in.Next());
-      Compare(
-        r,
-        "twister_word_in_range",
-        ab + "," + std::to_string(word),
-        msvc8_x87_twister_word_in_range(a, b, word),
-        fa::x87::TwisterWordInRange(a, b, word)
-      );
-    } else if (routine == "slerp_spherical_blend") {
-      const float q1[4] = {a, b, c, d};
-      const float rhs[4] = {e, f, g, in.Float()};
-      const float angle = in.Float();
-      const float t = in.Float();
-      const float oneMinusT = in.Float();
-      float hardware[4];
-      float software[4];
-      msvc8_x87_slerp_spherical_blend(hardware, q1, rhs, angle, oneMinusT, t);
-      fa::x87::SlerpSphericalBlend(software, q1, rhs, angle, oneMinusT, t);
-      for (int lane = 0; lane < 4; ++lane) {
-        Compare(
-          r, "slerp_spherical_blend", Hex(angle) + " lane " + std::to_string(lane), hardware[lane], software[lane]
+      Outputs out{};
+      routine.evaluate(kHardware, hard.in, out);
+      if (out != hard.out) {
+        return std::format(
+          "{} = {}, on an Intel CPU {}",
+          Describe(routine, hard.in),
+          Hex(routine.outputs, out),
+          Hex(routine.outputs, hard.out)
         );
       }
-    } else if (routine == "ln_quotient") {
-      const double base = b;
-      Compare(r, "ln_quotient", ab, msvc8_x87_intrinsic_ln_quotient(a, base), fa::x87::IntrinsicLnQuotient(a, base));
-    } else if (routine == "scaled_ln_quotient") {
-      Compare(r, "scaled_ln_quotient", abc, msvc8_x87_scaled_ln_quotient(a, b, c), fa::x87::ScaledLnQuotient(a, b, c));
-    } else if (routine == "cos_times_cos") {
-      Compare(r, "cos_times_cos", ab, msvc8_x87_cos_times_cos(a, b), fa::x87::CosTimesCos(a, b));
-    } else if (routine == "bilinear_height") {
-      Compare(
-        r,
-        "bilinear_height",
-        abc,
-        msvc8_x87_bilinear_height(a, b, c, d, e, f),
-        fa::x87::BilinearHeight(a, b, c, d, e, f)
-      );
-    } else if (routine == "subtract_bilinear_height") {
-      Compare(
-        r,
-        "subtract_bilinear_height",
-        abc,
-        msvc8_x87_subtract_bilinear_height(g, a, b, c, d, e, f),
-        fa::x87::SubtractBilinearHeight(g, a, b, c, d, e, f)
-      );
-    } else if (routine == "scale_vector_max_length") {
-      float hx = a, hy = b, hz = c, sx = a, sy = b, sz = c;
-      msvc8_x87_scale_vector_max_length(&hx, &hy, &hz, d, e);
-      fa::x87::ScaleVectorMaxLength(&sx, &sy, &sz, d, e);
-      Compare(r, "scale_vector_max_length x", abc, hx, sx);
-      Compare(r, "scale_vector_max_length y", abc, hy, sy);
-      Compare(r, "scale_vector_max_length z", abc, hz, sz);
-    } else if (routine == "scale_vector_to_length") {
-      const float source[3] = {a, b, c};
-      float hardware[3];
-      float software[3];
-      msvc8_x87_scale_vector_to_length(hardware, source, d, e);
-      fa::x87::ScaleVectorToLength(software, source, d, e);
-      for (int lane = 0; lane < 3; ++lane) {
-        Compare(r, "scale_vector_to_length", abc, hardware[lane], software[lane]);
-      }
-    } else if (routine == "scale_vector") {
-      const float source[3] = {a, b, c};
-      float hardware[3];
-      float software[3];
-      msvc8_x87_scale_vector(hardware, source, d);
-      fa::x87::ScaleVector(software, source, d);
-      for (int lane = 0; lane < 3; ++lane) {
-        Compare(r, "scale_vector", abc, hardware[lane], software[lane]);
-      }
-    } else if (routine == "scale_vector_to_length_of") {
-      const float source[3] = {a, b, c};
-      const float target[3] = {d, e, f};
-      float hardware[3];
-      float software[3];
-      msvc8_x87_scale_vector_to_length_of(hardware, source, target, g);
-      fa::x87::ScaleVectorToLengthOf(software, source, target, g);
-      for (int lane = 0; lane < 3; ++lane) {
-        Compare(r, "scale_vector_to_length_of", abc, hardware[lane], software[lane]);
-      }
-    } else if (routine == "box_radius_on_axis") {
-      float box[15];
-      for (float& lane : box) {
-        lane = in.Float();
-      }
-      const float axis[3] = {a, b, c};
-      Compare(
-        r, "box_radius_on_axis", abc, msvc8_x87_box_radius_on_axis(box, axis), fa::x87::BoxRadiusOnAxis(box, axis)
-      );
-    } else if (routine == "vector_length_zyx") {
-      const float lanes[3] = {a, b, c};
-      Compare(r, "vector_length_zyx", abc, msvc8_x87_vector_length_zyx(lanes), fa::x87::VectorLengthZYX(lanes));
-    } else {
-      std::println(stderr, "unknown routine {}", routine);
-      std::exit(2);
+      ++compared;
     }
+    return compared != 0 ? std::nullopt
+                         : std::optional<std::string>("hard-cases.txt has no results to compare it with");
   }
 
-  const char* const kRandomRoutines[] = {
-    "atan2f",
-    "pow",
-    "atan2_difference",
-    "atan2_plus",
-    "sin_times_cos",
-    "sin_of_product_times",
-    "twister_word_in_range",
-    "slerp_spherical_blend",
-    "ln_quotient",
-    "scaled_ln_quotient",
-    "cos_times_cos",
-    "bilinear_height",
-    "subtract_bilinear_height",
-    "scale_vector_max_length",
-    "scale_vector_to_length",
-    "scale_vector",
-    "scale_vector_to_length_of",
-    "box_radius_on_axis",
-    "vector_length_zyx",
+  struct Cpu
+  {
+    std::string name;
+    std::string objection; ///< Why its x87 results are not the reference, or empty.
   };
 
-  int Finish(
-    const char* what,
-    Report& report
-  )
+  [[nodiscard]] Cpu ReadCpu()
   {
-    for (const std::string& line : report.first) {
-      std::println("  {}", line);
+    unsigned highest = 0;
+    unsigned vendor[3] = {};
+    __get_cpuid(0, &highest, &vendor[0], &vendor[2], &vendor[1]);
+    unsigned words[12] = {};
+    for (unsigned leaf = 0; leaf < 3; ++leaf) {
+      unsigned* const out = words + leaf * 4;
+      __get_cpuid(0x80000002u + leaf, out, out + 1, out + 2, out + 3);
     }
-    std::println("{}: {} checked, {} differ", what, report.checked.load(), report.mismatches.load());
-    return report.mismatches.load() == 0 ? 0 : 1;
+    char name[sizeof(words) + 1] = {};
+    std::memcpy(name, words, sizeof(words));
+    Cpu cpu{.name = name};
+    // Rosetta gives Intel's vendor string, with the name "VirtualApple".
+    cpu.objection = std::memcmp(vendor, "GenuineIntel", 12) != 0 || cpu.name.find("Intel") == std::string::npos
+      ? "not an Intel CPU"
+      : FirstOtherResult().value_or("");
+    return cpu;
   }
 
-  int Exhaustive(
-    const UnaryRoutine& routine,
-    const unsigned threads
+  // ---- the comparison --------------------------------------------------------------------------
+
+  /// What a block of cases gave: the digest of the hardware's outputs, and where the software's differ.
+  struct Block
+  {
+    std::uint64_t listed = 64; ///< The most differences to list; all are counted.
+    std::uint64_t digest = 0;
+    std::uint64_t cases = 0;
+    std::uint64_t different = 0;
+    /// Registers only: the largest distance in units of the 64th bit, or 2^63 where sign or exponent differ.
+    std::uint64_t farthest = 0;
+    std::string list;
+  };
+
+  void Compare(
+    const Routine& routine,
+    const Inputs& in,
+    const Outputs& hardware,
+    Block& block
   )
   {
-    Report report;
-    std::vector<std::thread> workers;
-    constexpr std::uint64_t kAll = 1ull << 32;
-    for (unsigned t = 0; t < threads; ++t) {
-      workers.emplace_back([&, t] {
-        for (std::uint64_t b = t; b < kAll; b += threads) {
-          routine.check(static_cast<std::uint32_t>(b), report);
-        }
-      });
+    Outputs software{};
+    routine.evaluate(kSoftware, in, software);
+    const std::size_t lanes = routine.outputs.size();
+    if (std::equal(hardware.begin(), hardware.begin() + lanes, software.begin())) {
+      return;
     }
-    for (std::thread& worker : workers) {
-      worker.join();
+    if (routine.outputs.starts_with("qh")) {
+      const std::uint64_t distance = hardware[1] != software[1] ? 1ull << 63
+        : hardware[0] > software[0]                             ? hardware[0] - software[0]
+                                                                : software[0] - hardware[0];
+      block.farthest = std::max(block.farthest, distance);
     }
-    return Finish(routine.name, report);
+    if (++block.different <= block.listed) {
+      block.list += std::format(
+        "{} = {} software {}\n", Describe(routine, in), Hex(routine.outputs, hardware), Hex(routine.outputs, software)
+      );
+    }
   }
 
-  int Random(
-    const std::string& routine,
-    const std::uint64_t count,
-    const std::uint64_t seed,
-    const unsigned threads
+  [[nodiscard]] Block RecordBlock(
+    const CaseSet& set,
+    const std::uint32_t index
   )
   {
-    Report report;
-    std::vector<std::thread> workers;
-    for (unsigned t = 0; t < threads; ++t) {
-      workers.emplace_back([&, t] {
-        Inputs in(seed * 1000003 + t);
-        for (std::uint64_t i = t; i < count; i += threads) {
-          RandomCase(routine, in, report);
-        }
-      });
+    Block block;
+    Digest digest;
+    Outputs hardware{};
+    ForEachCase(set, index, [&](const Inputs& in) {
+      set.routine->evaluate(kHardware, in, hardware);
+      for (std::size_t lane = 0; lane < set.routine->outputs.size(); ++lane) {
+        digest.Add(hardware[lane]);
+      }
+      Compare(*set.routine, in, hardware, block);
+      ++block.cases;
+    });
+    block.digest = digest.Value();
+    return block;
+  }
+
+  // ---- the results -----------------------------------------------------------------------------
+
+  /// @return The texts of mismatches-<set>.txt and digests-<set>.txt.
+  std::vector<std::string> Record(
+    const CaseSet& set,
+    const std::string& header
+  )
+  {
+    std::vector<Block> blocks(set.blocks);
+    ForEachInParallel(set.blocks, [&](const std::uint32_t i) {
+      blocks[i] = RecordBlock(set, i);
+    });
+    std::vector<std::uint64_t> digests;
+    std::uint64_t cases = 0;
+    std::uint64_t different = 0;
+    std::uint64_t farthest = 0;
+    std::string counts;
+    std::string list;
+    for (std::uint32_t i = 0; i < set.blocks; ++i) {
+      const Block& block = blocks[i];
+      digests.push_back(block.digest);
+      cases += block.cases;
+      different += block.different;
+      farthest = std::max(farthest, block.farthest);
+      if (block.different != 0) {
+        counts += std::format("# block {}: {} differ\n", i, block.different);
+      }
+      list += block.list;
     }
-    for (std::thread& worker : workers) {
-      worker.join();
+    std::string summary = std::format("{}: {} cases, {} differ", set.name, cases, different);
+    if (farthest != 0) {
+      summary += std::format(", by up to {} in the 64th bit", farthest);
     }
-    return Finish(routine.c_str(), report);
+    std::println("{}", summary);
+    return {std::format("{}# {}\n{}{}", header, summary, counts, list), header + FormatDigests(set, digests)};
+  }
+
+  /// @return The texts of mismatches-hard-cases.txt and hard-cases.txt, or nothing when `path` cannot be read.
+  std::optional<std::vector<std::string>> Fill(
+    const std::string& path,
+    const std::string& header
+  )
+  {
+    const std::optional<std::string> text = ReadFile(path.c_str());
+    std::string error = "cannot read it";
+    auto cases = text ? ParseHardCases(*text, error) : std::nullopt;
+    if (!cases) {
+      std::println(stderr, "{}: {}", path, error);
+      return std::nullopt;
+    }
+    Block block;
+    block.listed = cases->size();
+    std::size_t changed = 0;
+    for (HardCase& hard : *cases) {
+      const Outputs before = hard.out;
+      hard.out = {};
+      hard.routine->evaluate(kHardware, hard.in, hard.out);
+      changed += hard.recorded && hard.out != before ? 1 : 0;
+      hard.recorded = true;
+      Compare(*hard.routine, hard.in, hard.out, block);
+    }
+    const std::string summary = std::format(
+      "hard cases: {}, {} differ, {} not what the file recorded before", cases->size(), block.different, changed
+    );
+    std::println("{}", summary);
+    return std::vector{std::format("{}# {}\n{}", header, summary, block.list), header + FormatHardCases(*cases)};
   }
 } // namespace
 
@@ -484,39 +367,35 @@ int main(
   char** const argv
 )
 {
-  const std::string mode = argc > 1 ? argv[1] : "all";
-  const auto threadsArg = [&](const int index) {
-    const unsigned fallback = std::thread::hardware_concurrency() != 0 ? std::thread::hardware_concurrency() : 4;
-    return argc > index ? static_cast<unsigned>(std::strtoul(argv[index], nullptr, 10)) : fallback;
-  };
-  if (mode == "exhaustive" && argc > 2) {
-    for (const UnaryRoutine& routine : kUnary) {
-      if (std::string(argv[2]) == routine.name) {
-        return Exhaustive(routine, threadsArg(3));
-      }
-    }
-    std::println(stderr, "unknown one-argument routine {}", argv[2]);
+  std::vector<std::string> args(argv + 1, argv + argc);
+  const bool rehearse = !args.empty() && args.back() == "--rehearse";
+  if (rehearse) {
+    args.pop_back();
+  }
+  if (args.size() != 3 || (args[0] != "record" && args[0] != "fill")) {
+    std::println(stderr, "usage: scfa_x87_oracle record <set> <folder> | fill <hard cases> <folder> [--rehearse]");
     return 2;
   }
-  if (mode == "random" && argc > 3) {
-    const std::uint64_t seed = argc > 4 ? std::strtoull(argv[4], nullptr, 10) : 1;
-    return Random(argv[2], std::strtoull(argv[3], nullptr, 10), seed, threadsArg(5));
+
+  const Cpu cpu = ReadCpu();
+  if (!cpu.objection.empty() && !rehearse) {
+    std::println(stderr, "the x87 results of {} are not the reference: {}", cpu.name, cpu.objection);
+    return 2;
   }
-  if (mode == "all") {
-    const unsigned threads = threadsArg(2);
-    int failed = 0;
-    for (const UnaryRoutine& routine : kUnary) {
-      failed |= Exhaustive(routine, threads);
-    }
-    for (const char* routine : kRandomRoutines) {
-      failed |= Random(routine, 100'000'000, 1, threads);
-    }
-    return failed;
+  const std::string header =
+    std::format("# scfa_x87_oracle {} {}, {}\n", args[0], args[0] == "fill" ? "hard-cases.txt" : args[1], cpu.name);
+  if (args[0] == "fill") {
+    return WriteResults(Disk(), args[2], {"mismatches-hard-cases", "hard-cases"}, rehearse, [&] {
+      return Fill(args[1], header);
+    });
   }
-  std::println(
-    stderr,
-    "usage: {} all [threads] | exhaustive <routine> [threads] | random <routine> <count> [seed] [threads]",
-    argv[0]
-  );
-  return 2;
+  const CaseSet* const set = FindCaseSet(args[1]);
+  if (set == nullptr) {
+    std::println(stderr, "no set {}", args[1]);
+    return 2;
+  }
+  const std::string name(set->name);
+  return WriteResults(Disk(), args[2], {"mismatches-" + name, "digests-" + name}, rehearse, [&] {
+    return std::optional(Record(*set, header));
+  });
 }

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/unit/tasks/CUnitRepairTask.h"
 
 #include <cmath>
@@ -524,7 +524,13 @@ namespace moho
         }
       }
 
-      if (!mBuildHelper.UpdateWorkProgress()) {
+      const bool* const destroyed = mDestroyFlag;
+      if (!mBuildHelper.UpdateWorkProgress(destroyed)) {
+        // Added in our engine implementation: the finished unit killed this builder, and this task is deleted.
+        if (destroyed != nullptr && *destroyed) {
+          return 1;
+        }
+
         // Not finished: keep working. The one exception is an inherited
         // enhancement whose subject has stopped enhancing.
         if (!mInheritingWork) {

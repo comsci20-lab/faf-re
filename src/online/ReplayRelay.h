@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation (in-game launcher plan, WP4): a match's live replay, passed on to FAF's
@@ -18,6 +18,7 @@
 #include <functional>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <thread>
 
 #include "online/link/LinkSocket.h"
@@ -41,6 +42,11 @@ namespace scfa::online
   {
   public:
     using TokenSource = std::function<std::expected<std::string, std::string>()>;
+    /**
+     * Takes a game's recording, which is valid only during the call. `whole` is false when the relay stopped reading
+     * before the game had closed the recording.
+     */
+    using KeepRecording = std::function<void(std::string_view recording, bool whole)>;
 
     explicit ReplayRelay(ReplayRelaySettings settings = {});
     ~ReplayRelay();
@@ -48,12 +54,33 @@ namespace scfa::online
     ReplayRelay& operator=(const ReplayRelay&) = delete;
 
     void SetLog(std::function<void(const char*)> log);
+    /**
+     * @brief Where the whole recording goes once the game's stream has ended, whether or not FAF gets it.
+     *
+     * Called once, on a thread of its own beside the upload of the last bytes, with what the game would write to a
+     * replay file (without the stream's opening). Not called for a game that sent no recording. Set before Start.
+     */
+    void SetKeep(KeepRecording keep);
     /** Opens the listener on 127.0.0.1; its port, for the game's /savereplay. */
     [[nodiscard]] std::expected<std::uint16_t, std::string> Listen();
     /** Takes the game's stream on a thread of its own and passes it on. */
     void Start(TokenSource tokens);
-    /** Waits until the stream ended and its last bytes were sent (or `limit` passed); true when they were. */
+    /**
+     * Waits until the stream ended, its last bytes were sent and SetKeep's function is done (or `limit` passed); true
+     * when they were sent.
+     */
     bool Finish(std::chrono::milliseconds limit);
+    /** The match is over: a relay that no game has connected to until now ends, as none will come any more. */
+    void GameEnded() noexcept
+    {
+      mGameEnded = true;
+    }
+    /**
+     * Whether it is done, with or without the last bytes sent; Stop then waits for nothing. It comes to that by itself:
+     * an upload may take as long as it moves.
+     */
+    [[nodiscard]] bool Ended();
+    /** Ends the upload and waits for the relay; what the game had sent by then is kept. */
     void Stop();
 
     [[nodiscard]] std::uint64_t BytesFromGame() const noexcept
@@ -77,11 +104,13 @@ namespace scfa::online
     ReplayRelaySettings mSettings;
     TokenSource mTokens;
     std::function<void(const char*)> mLog;
+    KeepRecording mKeep;
     link::SocketHandle mListener = link::kInvalidSocket;
     link::SocketHandle mGame = link::kInvalidSocket;
     platform::http::WebSocket mSocket;
     std::thread mThread;
     std::atomic<bool> mStop{false};
+    std::atomic<bool> mGameEnded{false};
     std::atomic<std::uint64_t> mFromGame{0};
     std::atomic<std::uint64_t> mSent{0};
     std::string mStream;       ///< the reader thread's own: every byte the game sent

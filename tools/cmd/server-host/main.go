@@ -8,7 +8,7 @@
 //	  --maps fa=/data/fa/maps --maps vault=/data/vault/maps --runs /var/faf/lobbies \
 //	  --public-host 203.0.113.5 --engine-args "/init /data/faf/bin/init_replay.lua /nobugreport /nosound"
 //
-// docs/SERVER_DASHBOARD.md describes the API and how to run it with the dashboard.
+// docs/servers/SERVER_DASHBOARD.md describes the API and how to run it with the dashboard.
 package main
 
 import (
@@ -194,7 +194,7 @@ func main() {
 	}
 	srv := &http.Server{Addr: *listen, Handler: a, ReadHeaderTimeout: 5 * time.Second, MaxHeaderBytes: 16 << 10}
 
-	// docs/CONTROL_SERVICE.md "Registration": registered with a control service while running, taken off on stop.
+	// docs/servers/CONTROL_SERVICE.md "Registration": registered with a control service while running, taken off on stop.
 	registered := make(chan struct{})
 	if *control != "" {
 		if *controlKeyFile == "" || *controlName == "" || *controlURL == "" || *controlRegion == "" {

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/render/CWldTerrainDecal.h"
 
 #include <utility>
@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <vector>
 
 #include "scfa/core/streams/BinaryReader.h"
@@ -15,6 +16,7 @@
 #include "moho/animation/CAnimTexture.h"
 #include "moho/resource/IResources.h"
 #include "moho/sim/CWldMap.h"
+#include "moho/sim/MapFileLimits.h"
 #include "moho/sim/STIMap.h"
 
 namespace
@@ -350,9 +352,9 @@ namespace moho
       writer.Write(name.raw_data_unsafe(), static_cast<std::size_t>(nameByteLength));
     }
 
-    writer.Write(&mScale, sizeof(mScale));
-    writer.Write(&mPosition, sizeof(mPosition));
-    writer.Write(&mOrientation, sizeof(mOrientation));
+    writer.WriteFloats(mScale);
+    writer.WriteFloats(mPosition);
+    writer.WriteFloats(mOrientation);
     writer.Write(mCutoffLOD);
     writer.Write(mNearCutoff);
     writer.Write(mArmy);
@@ -387,6 +389,8 @@ namespace moho
       std::int32_t nameLength = 0;
       reader.Read(&nameLength, sizeof(nameLength));
 
+      nameLength = std::max(nameLength, 0);
+      MAP_RequireBytes(reader, static_cast<std::uint64_t>(nameLength));
       std::vector<char> nameBytes(static_cast<std::size_t>(nameLength));
       if (nameLength > 0) {
         reader.Read(nameBytes.data(), static_cast<std::size_t>(nameLength));
@@ -395,28 +399,20 @@ namespace moho
       fa::string name;
       name.assign(nameBytes.data(), static_cast<std::size_t>(nameLength));
 
-      SetName(name, slot);
+      if (slot < static_cast<std::int32_t>(std::size(mNames))) {
+        SetName(name, slot);
+      }
     }
 
-    moho::math::Vector3f scale{};
-    reader.Read(&scale, sizeof(scale));
-    mScale = scale;
+    mScale = reader.ReadFloats<moho::math::Vector3f>();
 
-    moho::math::Vector3f position{};
-    reader.Read(&position, sizeof(position));
-    mPosition = position;
+    mPosition = reader.ReadFloats<moho::math::Vector3f>();
 
-    moho::math::Vector3f orientation{};
-    reader.Read(&orientation, sizeof(orientation));
-    mOrientation = orientation;
+    mOrientation = reader.ReadFloats<moho::math::Vector3f>();
 
-    float cutoffLod = 0.0f;
-    reader.Read(&cutoffLod, sizeof(cutoffLod));
-    mCutoffLOD = cutoffLod;
+    reader.ReadExact(mCutoffLOD);
 
-    float nearCutoff = 0.0f;
-    reader.Read(&nearCutoff, sizeof(nearCutoff));
-    mNearCutoff = nearCutoff;
+    reader.ReadExact(mNearCutoff);
 
     std::int32_t armyIndex = 0;
     reader.Read(&armyIndex, sizeof(armyIndex));

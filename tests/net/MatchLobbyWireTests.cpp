@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // What a lobby's host sends each player about another (LOBMSG_NewPeer, moho/net/SPeer.cpp): the Windows game's bytes,
 // which every build that plays with it writes and reads. The address is a u_long in the engine, 4 bytes on Windows and
 // 8 on LP64 POSIX (src/platform/posix/win32/winsock2.h).

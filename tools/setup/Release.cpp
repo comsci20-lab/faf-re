@@ -1,11 +1,13 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // scfa-re-setup: which package to install, and its download with its checks (Setup.h).
 
 #include <atomic>
+#include <charconv>
 #include <chrono>
 #include <cstdio>
 #include <system_error>
+#include <tuple>
 
 #include "Setup.h"
 #include "online/Json.h"
@@ -76,6 +78,27 @@ namespace scfa::setup
       p.sha256 = *sha;
       std::printf("The release's signed release.json checks against the release key.\n");
       return {};
+    }
+    /** True for the releases made before they were signed (2026.11.015 and older, and the first v1.x ones). */
+    bool BeforeSignedReleases(
+      const std::string& tag
+    )
+    {
+      if (tag == "v1.0.1" || tag == "v1.1.1" || tag == "v1.1.2") {
+        return true;
+      }
+      // "<year>.<month>.<number>", with "-nightly" after it or a fourth number: compared as numbers.
+      int parts[3]{};
+      const char* at = tag.data();
+      const char* const end = at + tag.size();
+      for (int i = 0; i < 3; ++i) {
+        const auto [next, error] = std::from_chars(at, end, parts[i]);
+        if (error != std::errc{} || parts[i] < 0 || (i < 2 && (next == end || *next != '.'))) {
+          return false;
+        }
+        at = i < 2 ? next + 1 : next;
+      }
+      return std::tie(parts[0], parts[1], parts[2]) < std::make_tuple(2026, 11, 16);
     }
   } // namespace
 
@@ -272,10 +295,18 @@ namespace scfa::setup
     p.url = asset->url;
     p.size = asset->size;
     p.sha256 = digest->second;
-    // Releases after 2026.11.016 carry a signed release.json; one that is there must check.
+    // Every release since 2026.11.016 carries a signed release.json, which must check. An older one has none; it is
+    // taken only when the player asked for that very version.
     const Asset* const manifestAsset = FindAsset(assets, "release.json");
     const Asset* const sigAsset = FindAsset(assets, "release.json.sig");
-    if (manifestAsset != nullptr && sigAsset != nullptr) {
+    if (manifestAsset == nullptr || sigAsset == nullptr) {
+      if (options.tag.empty() || options.tag != tag || !BeforeSignedReleases(tag)) {
+        return std::unexpected(
+          "release " + tag + " isn't signed (no release.json with its signature), so it isn't installed"
+        );
+      }
+      std::printf("Releases this old aren't signed: only its checksum can be checked.\n");
+    } else {
       const auto data = GetSmall(manifestAsset->url);
       if (!data) {
         return std::unexpected("can't read release.json: " + data.error());

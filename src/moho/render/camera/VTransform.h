@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstddef>
@@ -197,3 +197,7 @@ namespace moho
     return moho::math::Plane3<T>::From(transformed);
   }
 } // namespace moho
+
+// What a sum, a file or a message takes of it is turned word by word (platform/NanSign.h).
+template <>
+inline constexpr bool platform::kFloatsAlone<moho::VTransform> = true;

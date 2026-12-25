@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "editor/doc/EdMapFile.h"
 #include "editor/doc/EdImageChunks.h"
 
@@ -21,6 +21,7 @@
 #include "moho/misc/FileWaitHandleSet.h"
 #include "moho/sim/CBackgroundTaskControl.h"
 #include "moho/sim/CWldMap.h"
+#include "platform/NanSign.h"
 
 namespace scfa::editor
 {
@@ -190,6 +191,9 @@ namespace scfa::editor
       }
       at += record.path.size() + 1;
       std::memcpy(record.values, tail.data() + at, sizeof(record.values));
+      for (float& value : record.values) {
+        value = platform::NanFromPc(value); // the writer turns it back
+      }
       at += sizeof(record.values);
       record.loaded = entries[i].mTransform;
     }

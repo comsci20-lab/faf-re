@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "server/RoomSignaller.h"
 
 #include <algorithm>
@@ -14,19 +14,73 @@ namespace scfa::server
   using remote::net::ERoomSignal;
   using remote::net::SRoomSignal;
 
+  bool SameMap(
+    const std::string& a,
+    const std::string& b
+  )
+  {
+    return std::ranges::equal(a, b, [](const unsigned char x, const unsigned char y) {
+      return std::tolower(x) == std::tolower(y);
+    });
+  }
+
+  namespace
+  {
+    [[nodiscard]] std::string SpotsText(
+      const SMapFacts& map
+    )
+    {
+      return map.name + " has " + std::to_string(map.startSpots) +
+        (map.startSpots == 1 ? " start spot" : " start spots");
+    }
+  } // namespace
+
+  std::string CheckMap(
+    const SLaunchFacts& requested,
+    const SLaunchFacts& match
+  )
+  {
+    if (SameMap(requested.scenario, match.scenario)) {
+      return {};
+    }
+    if (!requested.map) {
+      return "this game stays on the map it was opened on (" + match.scenario + ")";
+    }
+    const SMapFacts& map = *requested.map;
+    if (!map.found) {
+      return "the server doesn't have the map " + map.name + ", or can't read it";
+    }
+    if (map.type != "skirmish") {
+      return map.name + " isn't a skirmish map";
+    }
+    if (map.startSpots < requested.lastSlot) {
+      return SpotsText(map) + ", and somebody is in slot " + std::to_string(requested.lastSlot);
+    }
+    if (map.startSpots < match.minHumans) {
+      return SpotsText(map) + ", and the game needs at least " + std::to_string(match.minHumans) + " players";
+    }
+    return {};
+  }
+
+  std::string SpotsNotice(
+    const SMapFacts& map,
+    const std::size_t inLobby
+  )
+  {
+    if (inLobby <= static_cast<std::size_t>(map.startSpots)) {
+      return {};
+    }
+    return SpotsText(map) + " for the " + std::to_string(inLobby) +
+      " players in the lobby; whoever has no slot at the launch is out of the game";
+  }
+
   std::string CheckLaunch(
     const SLaunchFacts& requested,
     const SLaunchFacts& match
   )
   {
-    const auto lower = [](std::string text) {
-      std::transform(text.begin(), text.end(), text.begin(), [](const unsigned char c) {
-        return static_cast<char>(std::tolower(c));
-      });
-      return text;
-    };
-    if (lower(requested.scenario) != lower(match.scenario)) {
-      return "the map isn't the match's (" + match.scenario + ")";
+    if (std::string why = CheckMap(requested, match); !why.empty()) {
+      return why;
     }
     std::vector<std::int32_t> asked = requested.humans;
     std::vector<std::int32_t> seats = match.humans;
@@ -65,6 +119,13 @@ namespace scfa::server
     : mScenario(std::move(scenario))
     , mFlags(flags)
   {}
+
+  void CRoomSignaller::SetScenario(
+    std::string scenario
+  )
+  {
+    mScenario = std::move(scenario);
+  }
 
   void CRoomSignaller::AddParticipant(
     const std::int32_t uid,

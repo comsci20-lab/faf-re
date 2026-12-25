@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include "legacy/containers/Map.h"
@@ -113,8 +113,11 @@ namespace moho
 
     /**
      * Computes world-space XZ AABB bounds for a rotated decal quad.
+     *
+     * It calls the C library's sinf and cosf, which `tests/linux/libm_allowlist.txt` allows by the name of the
+     * function. Never inlined, so that they stay in this one, whatever a profile makes the compiler do.
      */
-    static void
+    [[gnu::noinline]] static void
     ProjectDecalToBoundsXZ(const SDecalInfo& info, moho::math::Vector2f& outMax, moho::math::Vector2f& outMin);
 
   public:

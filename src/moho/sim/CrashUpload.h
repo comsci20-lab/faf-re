@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation: crash reports sent to the scfa-re desync server on the start after the crash.
 // A report (scfa_crash_<time>.txt beside the exe) is sent when the player pressed "Send report" in the crash window
 // (it left `<report>.send` beside it) or the game runs with /telemetry; never with /notelemetry. Each one goes up as

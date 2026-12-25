@@ -8,6 +8,7 @@ add_library(scfa_netlink STATIC
   Link.cpp
   LinkKeys.cpp
   WebRtc.cpp)
+scfa_ours(scfa_netlink)
 target_include_directories(scfa_netlink PUBLIC "${PROJECT_SOURCE_DIR}/src")
 # The test shaping file is read with plain getenv, fopen and fscanf, as scfa_engine does.
 if(WIN32)

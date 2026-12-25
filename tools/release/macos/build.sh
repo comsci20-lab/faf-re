@@ -1,30 +1,27 @@
 #!/bin/bash
 # Builds "Forged Alliance (scfa-re).app" from this checkout on an Apple silicon Mac and copies it into Applications
-# (/Applications, or ~/Applications when that isn't writable). docs/MACOS.md is the guide.
+# (/Applications, or ~/Applications when that isn't writable). docs/playing/MACOS.md is the guide.
 #
-#   tools/release/macos/build.sh [--latest-release] [--no-install] [--open] [--no-server] [--unpinned]
+#   tools/release/macos/build.sh [--latest-release] [--no-install] [--open] [--no-server]
 #
 #   --latest-release  build the latest release, the engine Windows and Linux players have (multiplayer needs the
 #                     same one), in its own clone beside this checkout (../scfa-re-<tag>), with that release's
 #                     copy of this script; without it, this checkout is built as it is
-#   --no-install      leave the app in build/macos-client only
+#   --no-install      leave the app in tmp/release/macos-arm64 only
 #   --open            start the app when it is installed
-#   --no-server       leave out the server that hosts a game On my PC (left out by itself, with a warning, when
-#                     it doesn't build)
-#   --unpinned        accept an Apple clang other than the pinned one: replays and multiplayer may then not match
-#                     other players' (SCFA_MACOS_ALLOW_UNPINNED_TOOLCHAIN)
+#   --no-server       leave out the server that hosts a game On my PC
 #
 # It gets what the build needs first: Apple's Command Line Tools (macOS opens their installer), CMake and Ninja (from
-# Homebrew when it is there, else a private copy in ~/Library/Caches/scfa-re/build-tools) and the submodules. The
-# build itself is CMake's (target scfa_macos_app, cmake/ScfaMacosApp.cmake) in build/macos-client; the first one
-# also builds DXC and FFmpeg and takes a while.
+# Homebrew when it is there, else a private copy in ~/Library/Caches/scfa-re/build-tools). When the
+# active Xcode is too old, the build takes a newer one itself (cmake/ScfaXcode.cmake). `scfa package`
+# makes the app, as it makes that of every release (cmake/launch/release/macos.cmake); the first time also DXC and
+# FFmpeg, which takes a while.
 set -euo pipefail
 
 install=1
 open=0
 latest=0
-server=ON
-extra=()
+settings=()
 pass=()
 for arg in "$@"; do
   [ "$arg" = --latest-release ] || pass+=("$arg")
@@ -32,14 +29,12 @@ for arg in "$@"; do
     --latest-release) latest=1 ;;
     --no-install) install=0 ;;
     --open) open=1 ;;
-    --no-server) server=OFF ;;
-    --unpinned) extra+=(-DSCFA_MACOS_ALLOW_UNPINNED_TOOLCHAIN=ON) ;;
+    --no-server) settings+=(-DSCFA_MACOS_APP_SERVER=OFF) ;;
     -h|--help) sed -n '2,/^set -euo/{/^set -euo/d;s/^# \{0,1\}//;p;}' "$0"; exit 0 ;;
     *) echo "unknown option: $arg (see --help)" >&2; exit 2 ;;
   esac
 done
 repo="$(cd "$(dirname "$0")/../../.." && pwd -P)"
-build="$repo/build/macos-client"
 
 if [ "$latest" = 1 ]; then
   tag="$(curl -fsSIL -o /dev/null -w '%{url_effective}' https://github.com/Draiget/scfa-re/releases/latest | sed -n 's#.*/releases/tag/##p')"
@@ -75,39 +70,16 @@ if ! command -v cmake >/dev/null || ! command -v ninja >/dev/null; then
 fi
 cmake --version | head -n 1
 echo "ninja $(ninja --version)"
-echo "clang: $(env -u SDKROOT xcrun --find clang++) ($(env -u SDKROOT xcrun clang++ --version | head -n 1))"
-git -C "$repo" submodule update --init --recursive
-
-echo "== Configuring the client in $build =="
-# A build folder whose compiler or SDK isn't the active Xcode's starts over: CMake keeps both from its first configure
-# (the toolchain file takes the SDK from the compiler's own Xcode), and a mismatched pair fails the link.
-fresh=()
-if [ -f "$build/CMakeCache.txt" ]; then
-  cached_cxx="$(sed -n 's/^CMAKE_CXX_COMPILER:[A-Z]*=//p' "$build/CMakeCache.txt")"
-  cached_sdk="$(sed -n 's/^CMAKE_OSX_SYSROOT:[A-Z]*=//p' "$build/CMakeCache.txt")"
-  if [ "$cached_cxx" != "$(env -u SDKROOT xcrun --find clang++)" ] ||
-     [ "$cached_sdk" != "$(env -u SDKROOT xcrun --show-sdk-path)" ]; then
-    fresh=(--fresh)
-  fi
-fi
-configure() { # $1: ON or OFF, whether the app holds the server
-  cmake --preset macos-clang-arm64-release -B "$build" ${fresh[@]+"${fresh[@]}"} -DSCFA_POSIX_CLIENT=ON \
-    "-DSCFA_MACOS_APP_SERVER=$1" ${extra[@]+"${extra[@]}"}
-  fresh=()
-}
-configure "$server"
 
 echo "== Building the app =="
-if [ "$server" = ON ] && ! cmake --build "$build" --target server; then
-  echo "WARNING: the server didn't build on this Mac. The app is made without it: everything but hosting a game" >&2
-  echo "On my PC works. Please report the error above in an issue." >&2
-  configure OFF
+if ! sh "$repo/scfa" package game --target macos-arm64 ${settings[@]+"${settings[@]}"}; then
+  echo "The app was not made: the lines above say why. When it is only the server that does not build here," >&2
+  echo "--no-server makes the app without it: everything works but hosting a game On my PC." >&2
+  exit 1
 fi
-cmake --build "$build" --target scfa_macos_app
-name="$(sed -n 's/^SCFA_MACOS_APP_NAME:[A-Z]*=//p' "$build/CMakeCache.txt")"
-app="$build/$name.app"
-[ -d "$app" ] || { echo "The build made no $app" >&2; exit 1; }
-echo "Built: $app"
+apps=("$repo"/tmp/release/macos-arm64/*.app)
+app=${apps[0]}
+name=$(basename "$app" .app)
 [ "$install" = 1 ] || exit 0
 
 echo "== Installing =="

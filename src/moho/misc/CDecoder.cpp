@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "CDecoder.h"
 
 #include <utility>
@@ -21,6 +21,7 @@
 #include "moho/resource/blueprints/RUnitBlueprint.h"
 #include "moho/resource/RResId.h"
 #include "moho/sim/DesyncRecorder.h"
+#include "moho/sim/SimStateVote.h"
 #include "moho/sim/RRuleGameRules.h"
 #include "moho/sim/SOCellPos.h"
 
@@ -147,8 +148,15 @@ namespace moho
   {
     (void)dispatcher;
 
+    // Added in our engine implementation (issue #723): while three or more simulating players vote on the game's
+    // state, a state report is recorded after its decode, and only when the vote doesn't hold it back; held reports
+    // that turn out to be a desync follow later (moho/sim/SimStateVote.h).
+    const bool voting = SIM_StateVoteOn();
+    const bool reportHeld = voting &&
+      static_cast<ECmdStreamOp>(static_cast<std::uint8_t>(message->mBuff[0])) == ECmdStreamOp::CMDST_VerifyChecksum;
+
     // Record the raw message first (`Stream::Write`).
-    if (mStream.get() != nullptr) {
+    if (mStream.get() != nullptr && !reportHeld) {
       mStream->Write(message->mBuff.start_, message->mBuff.Size());
     }
     if (sMessageObserver != nullptr) {
@@ -156,6 +164,19 @@ namespace moho
     }
 
     DecodeMessage(*message);
+
+    if (voting) {
+      std::vector<char> late;
+      const bool recordNow = SIM_StateVoteAfterDecode(*message, late);
+      if (mStream.get() != nullptr) {
+        if (!late.empty()) {
+          mStream->Write(late.data(), late.size());
+        }
+        if (reportHeld && recordNow) {
+          mStream->Write(message->mBuff.start_, message->mBuff.Size());
+        }
+      }
+    }
   }
 
   /**
@@ -320,7 +341,8 @@ namespace moho
     scfa::BinaryReader& reader
   )
   {
-    const scfa::MD5Digest digest = reader.ReadExact<scfa::MD5Digest>();
+    scfa::MD5Digest digest{};
+    reader.ReadWithoutFloats(digest);
     CSeqNo beat = 0;
     reader.ReadExact(beat);
     mSink->VerifyChecksum(digest, beat);
@@ -371,8 +393,8 @@ namespace moho
 
     reader.ReadExact(armyIndex);
     reader.ReadString(&blueprintId);
-    const SCoordsVec2 pos = reader.ReadExact<SCoordsVec2>();
-    reader.ReadExact(heading);
+    const auto pos = reader.ReadFloats<SCoordsVec2>();
+    heading = reader.ReadExact<float>();
 
     RResId resId{};
     resId.name = blueprintId;
@@ -388,7 +410,7 @@ namespace moho
     fa::string blueprintPath;
     moho::math::Vector3f location{};
     reader.ReadString(&blueprintPath);
-    reader.ReadExact(location);
+    location = reader.ReadFloats<moho::math::Vector3f>();
     mSink->CreateProp(blueprintPath.c_str(), location);
   }
 
@@ -408,7 +430,7 @@ namespace moho
     EntId entityId = 0;
     VTransform transform{};
     reader.ReadExact(entityId);
-    reader.ReadExact(transform);
+    transform = reader.ReadFloats<VTransform>();
     mSink->WarpEntity(entityId, transform);
   }
 
@@ -523,7 +545,7 @@ namespace moho
 
     reader.ReadExact(commandId);
     DecodeCells(reader, cells);
-    reader.ReadExact(targetPosition);
+    targetPosition = reader.ReadFloats<moho::math::Vector3f>();
 
     mSink->SetCommandCells(commandId, cells, targetPosition);
   }
@@ -571,7 +593,7 @@ namespace moho
     std::uint8_t focusArmy = 0;
 
     reader.ReadString(&command);
-    reader.ReadExact(worldPos);
+    worldPos = reader.ReadFloats<moho::math::Vector3f>();
     reader.ReadExact(focusArmy);
 
     const BVSet<EntId, EntIdUniverse> entities = DecodeEntIdSet(reader);
@@ -678,8 +700,8 @@ namespace moho
 
     reader.ReadExact(commandData.unk38);
     if (commandData.unk38 != -1) {
-      reader.ReadExact(commandData.mOri);
-      reader.ReadExact(commandData.unk4C);
+      commandData.mOri = reader.ReadFloats<moho::math::Quaternionf>();
+      commandData.unk4C = reader.ReadExact<float>();
     }
 
     fa::string blueprintId;
@@ -725,7 +747,7 @@ namespace moho
       return target;
     case 2:
       target.mType = EAiTargetType::AITARGET_Ground;
-      reader.ReadExact(target.mPos);
+      target.mPos = reader.ReadFloats<moho::math::Vector3f>();
       return target;
     default:
       break;
@@ -754,7 +776,7 @@ namespace moho
 
     cells.resize(static_cast<std::size_t>(count));
     if (count != 0) {
-      reader.Read(cells.start_, static_cast<std::size_t>(count) * sizeof(SOCellPos));
+      reader.ReadWithoutFloats(cells.start_, static_cast<std::size_t>(count));
     }
   }
 

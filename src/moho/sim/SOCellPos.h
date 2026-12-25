@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstddef>
@@ -7,6 +7,7 @@
 
 #include "scfa/core/reflection/Reflection.h"
 #include "legacy/containers/HashMap.h"
+#include "platform/NanSign.h"
 
 namespace moho
 {
@@ -101,3 +102,7 @@ namespace moho
    */
   void register_SOCellPosTypeInfo();
 } // namespace moho
+
+// It holds whole numbers alone (platform/NanSign.h).
+template <>
+inline constexpr bool platform::kNoFloats<moho::SOCellPos> = true;

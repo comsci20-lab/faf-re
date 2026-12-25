@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (see GpuDrivenVulkan.h): DeviceVulkan's
 // GPU-driven members - buffers shaders read and compute shaders write,
 // engine-owned programs that pull their vertices from them, compute dispatches,
@@ -432,13 +432,14 @@ namespace scfa::gal
 
   std::uint32_t DeviceVulkan::GetGpuDrivenVerified() const
   {
-    // Each passed its parity checks on Vulkan (docs/RENDERER_BACKENDS.md, GPU-driven paths):
+    // Each passed its parity checks on Vulkan (docs/graphics/RENDERER_BACKENDS.md, GPU-driven paths):
     // SCFA_ICON_GPU_CHECK readback with selection changes (also under synchronization validation,
     // 0 differ), a paused same-process A/B against the path off (world, brackets, icons and minimap
     // pixel-identical) and the hovered-unit states against Direct3D 11, the last once CompactIconsCS
     // stopped racing the hovered record; projectile icons by a paused A/B of the 2k air fight at
-    // zooms 160 and 400 (pixel-identical at 400, only UI at 160). Not kGpuPathParticleBatch: the
-    // paused A/B still shows extra particle specks with it on, as on Direct3D 11.
+    // zooms 160 and 400 (pixel-identical at 400, only UI at 160).
+    // Gathered particle buckets (ren_ParticleBatch): a paused same-process A/B of a 160 against 160 battle at two
+    // heights (tests/featab/steps_pbpause.lua), no pixel differing outside two lines of interface text.
     // World shapes (ren_GpuShapes): a paused same-process A/B of FAF's shapes plus a 2,000-segment
     // UI_DrawLine stroke against the path off, pixel-identical outside two animated unit glows.
     // The GPU font cook (ren_GpuFontCook): GPU and CPU atlases compared per font, and a device reset during
@@ -450,7 +451,19 @@ namespace scfa::gal
     // GPU path on). ren_GpuIconClassify 1 still turns it on there.
     const std::uint32_t iconClassify =
       mProperties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU ? 0U : kGpuPathIconClassify;
+    // Gathered particle buckets on discrete cards, and on phones and tablets: a frame with new particles ends the
+    // render pass for their upload, which a tile-based GPU pays for with a store and a reload of its targets, but the
+    // draws from each pooled buffer cost it far more (measured on a Mali-G77). Integrated cards of computers weren't
+    // measured. Drawing them as plain vertices (ren_ParticleVertices) is for the tile GPUs alone, whose price for each
+    // instance it saves.
+#if SCFA_PLATFORM_ANDROID // no phone's or tablet's card is a discrete one
+    constexpr std::uint32_t particleBatch = kGpuPathParticleBatch | kGpuPathParticleVertices;
+#else
+    const std::uint32_t particleBatch =
+      mProperties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? kGpuPathParticleBatch : 0U;
+#endif
     return kGpuPathStrategicIcons | iconClassify | kGpuPathFogOfWar | kGpuPathSelectBrackets | kGpuPathProjectileIcons |
+      particleBatch |
       // MSDF text and the interface's quads: 0 pixels differ in a same-process A/B of a panel of text.
       kGpuPathWorldShapes | kGpuPathMsdfText | fontCook;
   }
@@ -479,8 +492,8 @@ namespace scfa::gal
     const std::uint32_t elements = std::min(count, desc.capacity - firstElement);
     const VkDeviceSize bytes = static_cast<VkDeviceSize>(elements) * desc.stride;
     if (std::uint8_t* const mapped = static_cast<GpuBufferVulkan&>(buffer).Buffer().memory.mapped; mapped != nullptr) {
-      // streamed (coherent): the caller writes where the GPU no longer reads, so no copy, no barrier, and the
-      // rendering pass goes on
+      // streamed (GpuBufferDesc::cpuStreamed, coherent): the caller writes where the GPU no longer reads, so no copy,
+      // no barrier, and the rendering pass goes on
       std::memcpy(
         mapped + static_cast<VkDeviceSize>(firstElement) * desc.stride, data, static_cast<std::size_t>(bytes)
       );
@@ -669,14 +682,14 @@ namespace scfa::gal
     const bool premultiplied = state.blend == GpuBlend::PremultipliedOver;
     attachment.srcColorBlendFactor = (state.blend == GpuBlend::Opaque || premultiplied) ? VK_BLEND_FACTOR_ONE
       : (state.blend == GpuBlend::Multiply)                                             ? VK_BLEND_FACTOR_ZERO
-      : (state.blend == GpuBlend::Brighten)                                             ? VK_BLEND_FACTOR_DST_COLOR
+      : (state.blend == GpuBlend::Brighten || state.blend == GpuBlend::MultiplyDouble)  ? VK_BLEND_FACTOR_DST_COLOR
                                                                                         : VK_BLEND_FACTOR_SRC_ALPHA;
     attachment.dstColorBlendFactor = (state.blend == GpuBlend::AlphaBlend || premultiplied)
       ? VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA
-      : (state.blend == GpuBlend::Additive || state.blend == GpuBlend::Brighten) ? VK_BLEND_FACTOR_ONE
-      : (state.blend == GpuBlend::Multiply)                                      ? VK_BLEND_FACTOR_SRC_COLOR
-                                                                                 : VK_BLEND_FACTOR_ZERO;
-    attachment.colorBlendOp = VK_BLEND_OP_ADD;
+      : (state.blend == GpuBlend::Additive || state.blend == GpuBlend::Brighten)       ? VK_BLEND_FACTOR_ONE
+      : (state.blend == GpuBlend::Multiply || state.blend == GpuBlend::MultiplyDouble) ? VK_BLEND_FACTOR_SRC_COLOR
+                                                                                       : VK_BLEND_FACTOR_ZERO;
+    attachment.colorBlendOp = state.blend == GpuBlend::Darken ? VK_BLEND_OP_MIN : VK_BLEND_OP_ADD;
     attachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
     attachment.dstAlphaBlendFactor = premultiplied ? VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA : VK_BLEND_FACTOR_ZERO;
     attachment.alphaBlendOp = VK_BLEND_OP_ADD;
@@ -741,9 +754,17 @@ namespace scfa::gal
   VkDescriptorSet DeviceVulkan::PrepareGpuBindings(
     const GpuBindings& bindings,
     const GpuSampler sampler,
-    const bool compute
+    const bool compute,
+    const bool ahead
   )
   {
+    const auto note = [&](GpuBufferVulkan& buffer) {
+      if (ahead) {
+        (void)buffer.Buffer().order.WorkAhead(RecordingSerial());
+      } else {
+        buffer.Buffer().order.WorkInOrder(RecordingSerial());
+      }
+    };
     // The set, from this frame's GPU-driven pools.
     Frame& frame = mFrames[mFrameIndex];
     VkDescriptorSet set = VK_NULL_HANDLE;
@@ -801,6 +822,7 @@ namespace scfa::gal
     for (std::uint32_t slot = 0U; slot < kGpuMaxReadBuffers; ++slot) {
       VkDescriptorBufferInfo& info = buffers[1U + slot];
       if (auto* const buffer = static_cast<GpuBufferVulkan*>(bindings.readBuffers[slot])) {
+        note(*buffer);
         info = {buffer->Buffer().buffer, 0U, VK_WHOLE_SIZE};
       } else {
         info = {mGpuNullBuffer.buffer, 0U, VK_WHOLE_SIZE};
@@ -818,7 +840,8 @@ namespace scfa::gal
         // BeginRendering moves it back to COLOR_ATTACHMENT_OPTIMAL when it is drawn into again.
         RenderTargetVulkan::Buffer& buffer = target->Current();
         Transition(buffer.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-        info.imageView = buffer.view;
+        // A back buffer whose head has no image (RenderTargetVulkan::Current) reads as nothing bound.
+        info.imageView = buffer.view != VK_NULL_HANDLE ? buffer.view : mNullViews[0];
       } else {
         info.imageView = mNullViews[0];
       }
@@ -828,6 +851,9 @@ namespace scfa::gal
     for (std::uint32_t slot = 0U; slot < kGpuMaxWriteBuffers; ++slot) {
       VkDescriptorBufferInfo& info = buffers[1U + kGpuMaxReadBuffers + slot];
       auto* const buffer = static_cast<GpuBufferVulkan*>(bindings.writeBuffers[slot]);
+      if (buffer != nullptr) {
+        note(*buffer);
+      }
       info = (buffer != nullptr && compute) ? VkDescriptorBufferInfo{buffer->Buffer().buffer, 0U, VK_WHOLE_SIZE}
                                             : VkDescriptorBufferInfo{mGpuNullBuffer.buffer, 0U, VK_WHOLE_SIZE};
       writes[kFirstWriteBinding + slot].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
@@ -855,7 +881,7 @@ namespace scfa::gal
       // BeginRendering moves it back to COLOR_ATTACHMENT_OPTIMAL when it is drawn into again.
       RenderTargetVulkan::Buffer& buffer = target->Current();
       Transition(buffer.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-      extraInfo.imageView = buffer.view;
+      extraInfo.imageView = buffer.view != VK_NULL_HANDLE ? buffer.view : mNullViews[0];
     }
     writes[kExtraBinding].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
     writes[kExtraBinding].pImageInfo = &extraInfo;
@@ -892,7 +918,7 @@ namespace scfa::gal
       return;
     }
     mPreparingDraw = true;
-    const VkDescriptorSet set = PrepareGpuBindings(call.bindings, program->mDesc.sampler, false);
+    const VkDescriptorSet set = PrepareGpuBindings(call.bindings, program->mDesc.sampler, false, false);
     VkBuffer indexBuffer = VK_NULL_HANDLE;
     VkDeviceSize indexOffset = 0U;
     auto* const indices = static_cast<IndexBufferVulkan*>(call.indexBuffer);
@@ -904,7 +930,11 @@ namespace scfa::gal
     if (pipeline == VK_NULL_HANDLE) {
       return;
     }
-    BeginRendering();
+    const GpuProgramDesc& state = program->mDesc;
+    BeginRendering(
+      state.inheritDepthStencil ? mCurrent.depthStencil.Writes()
+                                : ((state.depthTest && state.depthWrite) || state.stencil.enable)
+    );
 
     Vk().vkCmdBindPipeline(mCommands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
     Vk().vkCmdBindDescriptorSets(
@@ -954,9 +984,9 @@ namespace scfa::gal
         (call.vertexCountPerInstance / 3U) * call.instanceCount, call.vertexCountPerInstance * call.instanceCount
       );
     } else if (call.indirectArgs != nullptr) {
-      Vk().vkCmdDrawIndirect(
-        mCommands, static_cast<GpuBufferVulkan*>(call.indirectArgs)->Buffer().buffer, call.indirectArgsOffset, 1U, 16U
-      );
+      vulkan::TrackedBuffer& arguments = static_cast<GpuBufferVulkan*>(call.indirectArgs)->Buffer();
+      arguments.order.WorkInOrder(RecordingSerial());
+      Vk().vkCmdDrawIndirect(mCommands, arguments.buffer, call.indirectArgsOffset, 1U, 16U);
       RecordDraw(0U, 0U);
     } else {
       Vk().vkCmdDraw(mCommands, call.vertexCountPerInstance, call.instanceCount, 0U, call.firstInstance);
@@ -964,6 +994,28 @@ namespace scfa::gal
         (call.vertexCountPerInstance / 3U) * call.instanceCount, call.vertexCountPerInstance * call.instanceCount
       );
     }
+  }
+
+  bool DeviceVulkan::DispatchMayGoAhead(
+    const GpuBindings& bindings
+  )
+  {
+    // The ray scene and images belong to the recording's order: their contents and layouts change in it.
+    if (!gVulkanWorkAhead || mRaySet != VK_NULL_HANDLE || bindings.readBoundDepth || bindings.depthTarget != nullptr) {
+      return false;
+    }
+    if (bindings.extraTarget != nullptr || bindings.extraTexture != nullptr) {
+      return false;
+    }
+    for (std::uint32_t slot = 0U; slot < kGpuMaxTextures; ++slot) {
+      if (bindings.textures[slot] != nullptr || bindings.targets[slot] != nullptr) {
+        return false;
+      }
+    }
+    const auto free = [&](GpuBuffer* const buffer) {
+      return buffer == nullptr || static_cast<GpuBufferVulkan*>(buffer)->Buffer().order.MayGoAhead(RecordingSerial());
+    };
+    return std::ranges::all_of(bindings.readBuffers, free) && std::ranges::all_of(bindings.writeBuffers, free);
   }
 
   void DeviceVulkan::DispatchGpuProgram(
@@ -975,7 +1027,19 @@ namespace scfa::gal
       return;
     }
     const std::lock_guard<std::recursive_mutex> lock(mMutex);
-    const VkDescriptorSet set = PrepareGpuBindings(dispatch.bindings, program->mDesc.sampler, true);
+    if (DispatchMayGoAhead(dispatch.bindings)) {
+      const VkDescriptorSet set = PrepareGpuBindings(dispatch.bindings, program->mDesc.sampler, true, true);
+      // After the copies and dispatches that are ahead already: what it reads is mostly theirs.
+      const VkCommandBuffer ahead = WorkAhead(true);
+      Vk().vkCmdBindPipeline(ahead, VK_PIPELINE_BIND_POINT_COMPUTE, program->mComputePipeline);
+      Vk().vkCmdBindDescriptorSets(
+        ahead, VK_PIPELINE_BIND_POINT_COMPUTE, mGpuPipelineLayout, 0U, 1U, &set, 0U, nullptr
+      );
+      Vk().vkCmdDispatch(ahead, dispatch.groupsX, dispatch.groupsY, dispatch.groupsZ);
+      RecordStateChange();
+      return;
+    }
+    const VkDescriptorSet set = PrepareGpuBindings(dispatch.bindings, program->mDesc.sampler, true, false);
     // Compute runs outside a rendering scope; earlier writes (uploads, draws) come first.
     EndRendering();
     GpuWriteBarrier();

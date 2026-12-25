@@ -25,8 +25,8 @@ game:
 
 players:
   - { uid: 1, name: Asker, faction: uef, args: ['/title', 'mplobby-1', '/restoresavelobby', 'latest', '/restoresavelobbylaunch', '/con', 'net_PeerFeatures=1'] }
-  - { uid: 2, name: Agrees, faction: cybran, args: ['/title', 'mplobby-2', '/scfatestlaunch', '3', '/con', 'net_PeerFeatures=1'] }
-  - { uid: 3, name: AlsoAgrees, faction: aeon, args: ['/title', 'mplobby-3', '/scfatestlaunch', '3', '/con', 'net_PeerFeatures=1'] }
+  - { uid: 2, name: Agrees, faction: cybran, args: ['/title', 'mplobby-2', '/scfatestlaunch', '3', '/restoresavelobbyaccept', '/con', 'net_PeerFeatures=1'] }
+  - { uid: 3, name: AlsoAgrees, faction: aeon, args: ['/title', 'mplobby-3', '/scfatestlaunch', '3', '/restoresavelobbyaccept', '/con', 'net_PeerFeatures=1'] }
 
 steps:
   - start: all

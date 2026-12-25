@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/render/lights/LightField.h"
 #include "scfa/gal/D3D9Utils.h"
 
@@ -30,7 +30,8 @@ namespace moho::lights
     "ren_DynLightsMode",
     "How the dynamic lights reach the shaders: 1 (the default) the irradiance field, 0 the light grid (every pixel "
     "loops over the lights of its cell). The field: "
-    "a compute pass lights a world-fixed field once, the terrain and mesh shaders sample it. docs/LIGHTING_V2.md.",
+    "a compute pass lights a world-fixed field once, the terrain and mesh shaders sample it. "
+    "docs/graphics/LIGHTING_V2.md.",
     &ren_DynLightsMode
   );
 
@@ -695,27 +696,36 @@ float4 FieldCopyPS(float4 position : SV_Position) : SV_Target
         return false;
       }
       const float corners[5][2] = {{0.0f, 0.0f}, {w, 0.0f}, {0.0f, h}, {w, h}, {w * 0.5f, h * 0.5f}};
-      bool any = false;
-      for (const auto& corner : corners) {
-        const GeomLine3 ray = camera.Unproject(moho::math::Vector2f(corner[0], corner[1]));
+      // How far each ray runs to the ground (6000 for one that misses it), and the nearest of them.
+      GeomLine3 rays[5];
+      float reached[5];
+      float nearest = 6000.0f;
+      for (int index = 0; index < 5; ++index) {
+        rays[index] = camera.Unproject(moho::math::Vector2f(corners[index][0], corners[index][1]));
+        const GeomLine3& ray = rays[index];
         float t = 1.0f;
-        float lastX = ray.pos.x;
-        float lastZ = ray.pos.z;
-        bool hit = false;
         for (; t < 6000.0f; t += 6.0f) {
-          const float x = ray.pos.x + ray.dir.x * t;
-          const float y = ray.pos.y + ray.dir.y * t;
-          const float z = ray.pos.z + ray.dir.z * t;
-          lastX = x;
-          lastZ = z;
-          if (y <= elevation(terrain, x, z)) {
-            hit = true;
+          if (ray.pos.y + ray.dir.y * t <= elevation(terrain, ray.pos.x + ray.dir.x * t, ray.pos.z + ray.dir.z * t)) {
             break;
           }
         }
-        if (!hit && !any) {
-          continue; // a corner above the horizon contributes the far point of its ray
-        }
+        reached[index] = std::min(t, 6000.0f);
+        nearest = std::min(nearest, reached[index]);
+      }
+      if (nearest >= 6000.0f) {
+        return false; // no ground in view
+      }
+      // The window takes the ground up to four times as far as the nearest in view, and at least kNearReach: a view
+      // along the ground with the horizon in it would otherwise stretch the window over thousands of units, its cells
+      // would grow to match, and a light a few units wide would spread over a whole meadow. Which side of the horizon
+      // a corner's ray fell on also flipped the window between two sizes from one frame to the next.
+      constexpr float kNearReach = 320.0f;
+      const float reach = std::max(kNearReach, 4.0f * nearest);
+      bool any = false;
+      for (int index = 0; index < 5; ++index) {
+        const float t = std::min(reached[index], reach);
+        const float lastX = rays[index].pos.x + rays[index].dir.x * t;
+        const float lastZ = rays[index].pos.z + rays[index].dir.z * t;
         if (!any) {
           minXZ[0] = maxXZ[0] = lastX;
           minXZ[1] = maxXZ[1] = lastZ;

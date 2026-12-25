@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // scfa::gal::Math without D3DX (dedicated-server plan WPR.12, WPL.5; issue #317 for the client).
 // Every program links this one: the client, headless, the game server and the Linux build. Until
 // #317 the client linked a version that called d3dx9_43.dll, which only the Direct3D 9 renderer

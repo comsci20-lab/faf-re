@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/unit/core/UserUnitPrivate.h"
 #include "moho/command/SSTICommandIssueData.h"
 #include "moho/resource/CSimResources.h"
@@ -22,6 +22,10 @@ bool moho::ui_TransportPreOrders = false;
 /// orders targets doesn't block building placement, so a replacement can be queued behind the reclaim.
 bool moho::ui_QueueOverReclaim = false;
 
+/// Added in our engine implementation (`ui_QueueOverDying`): a dead structure whose body is still there doesn't block
+/// building placement, so its replacement can be queued while it falls.
+bool moho::ui_QueueOverDying = false;
+
 namespace
 {
   // Client-side transport pre-order state, keyed by entity id so `sizeof(UserUnit)` stays 0x3E8.
@@ -33,6 +37,31 @@ namespace
   // these selected (FAF's UI restores a saved selection through it) and sends any other carried unit's
   // selection to its transport.
   std::unordered_set<std::uint32_t> sPickedCargo;
+
+  /// Added in our engine implementation (`ui_QueueOverDying`): a unit on the ground whose orders in
+  /// `sTransportPreOrders` wait for a place, not for a transport: a dying structure still stands where the first one is
+  /// to build.
+  struct SPlaceWait
+  {
+    std::int32_t mOrderId{0}; // the first order and its place when this wait began
+    moho::math::Vector3f mPlace{0.0f, 0.0f, 0.0f};
+    std::int32_t mSinceTick{0};
+    bool mWalked{false};                                 // it was sent to the place, which happens once
+    moho::WeakPtr<moho::UserCommandIssueHelper> mWalk{}; // that move, as long as it is in the queue
+  };
+  std::unordered_map<std::uint32_t, SPlaceWait> sPlaceWaits;
+
+  /// Drops what `ui_TransportPreOrders` keeps for carried units; the orders that wait for a place stay.
+  void ClearCargoPreOrderState()
+  {
+    sPickedCargo.clear();
+    std::erase_if(sTransportPreOrders, [](const auto& entry) {
+      return !sPlaceWaits.contains(entry.first);
+    });
+    sSelectionBracketPositionOverrides.clear();
+    sDispatchedPreOrderBuilders.clear();
+    sDisembarkedWaitStartTick.clear();
+  }
 
   /// Pre-orders whose order carries no usable command id get one from here. UI Lua numbers are floats
   /// (`LUA_NUMBER=float`), exact only up to 2^24, and `GetCommandQueue` / `DeleteCommand` pass ids
@@ -810,6 +839,7 @@ void UserUnit::ClearTransportPreOrders()
 {
   sPickedCargo.erase(this->mParams.mEntityId);
   sTransportPreOrders.erase(this->mParams.mEntityId);
+  sPlaceWaits.erase(this->mParams.mEntityId);
   sDisembarkedWaitStartTick.erase(this->mParams.mEntityId);
   if (sTransportPreOrders.empty()) {
     sDispatchedPreOrderBuilders.clear();
@@ -915,7 +945,7 @@ const std::unordered_map<std::uint32_t, moho::math::Vector3f>& UserUnit::GetAllS
 
 std::vector<SSTICommandIssueData> UserUnit::GetTransportPreOrders() const
 {
-  if (!ui_TransportPreOrders) {
+  if (!ui_TransportPreOrders && !HoldsOrders()) {
     return {};
   }
   const auto it = sTransportPreOrders.find(this->mParams.mEntityId);
@@ -927,7 +957,7 @@ std::vector<SSTICommandIssueData> UserUnit::GetTransportPreOrders() const
 
 bool UserUnit::HasTransportPreOrders() const
 {
-  if (!ui_TransportPreOrders) {
+  if (!ui_TransportPreOrders && !HoldsOrders()) {
     return false;
   }
   const auto it = sTransportPreOrders.find(this->mParams.mEntityId);
@@ -936,7 +966,7 @@ bool UserUnit::HasTransportPreOrders() const
 
 bool UserUnit::HasAnyTransportPreOrders()
 {
-  if (!ui_TransportPreOrders) {
+  if (!ui_TransportPreOrders && sPlaceWaits.empty()) {
     return false;
   }
   return !sTransportPreOrders.empty();
@@ -963,11 +993,8 @@ bool UserUnit::IsCargoPicked(
 
 void UserUnit::ClearAllTransportPreOrderState()
 {
-  sPickedCargo.clear();
-  sTransportPreOrders.clear();
-  sSelectionBracketPositionOverrides.clear();
-  sDispatchedPreOrderBuilders.clear();
-  sDisembarkedWaitStartTick.clear();
+  sPlaceWaits.clear();
+  ClearCargoPreOrderState();
 }
 
 bool UserUnit::HaveSameTransportPreOrders(
@@ -1109,7 +1136,7 @@ UserUnit::SPreOrderDispatchPlan UserUnit::PlanTransportPreOrderDispatch(
 
 void UserUnit::DispatchDisembarkedPreOrders()
 {
-  if (!ui_TransportPreOrders || !HasTransportPreOrders()) {
+  if (!ui_TransportPreOrders || !HasTransportPreOrders() || HoldsOrders()) {
     return;
   }
   CWldSession* const session = this->mSession != nullptr ? this->mSession : WLD_GetActiveSession();
@@ -1567,9 +1594,14 @@ void UserUnit::Tick(
   // The detach hook in `UpdateEntityData` is skipped for updates `wld_ParallelSync` applies on workers,
   // so the beat tick is what reliably sends the orders of a unit that has left its transport.
   if (!ui_TransportPreOrders) {
-    // Switched off: drop every queued pre-order, so turning it on again later sends nothing stale.
-    if (!sTransportPreOrders.empty() || !sSelectionBracketPositionOverrides.empty() || !sPickedCargo.empty()) {
-      ClearAllTransportPreOrderState();
+    // Switched off: drop every queued pre-order, so turning it on again later sends nothing stale. The orders that
+    // wait for a place (`ui_QueueOverDying`) are no cargo's and stay; each of their units has an entry in
+    // `sPlaceWaits`.
+    if (
+      sTransportPreOrders.size() > sPlaceWaits.size() || !sSelectionBracketPositionOverrides.empty() ||
+      !sPickedCargo.empty()
+    ) {
+      ClearCargoPreOrderState();
     }
   } else if (!IsAttachmentParentRef(mVariableData.mAttachmentParentRef)) {
     if (!sSelectionBracketPositionOverrides.empty()) {
@@ -1583,7 +1615,9 @@ void UserUnit::Tick(
     }
   }
 
-  const bool isQueueEmpty = this->mUnitVarDat.mIsBusy == 0u && IsUserCommandManagerQueueEmpty(mManager);
+  // A unit that waits for a place with an order (`ui_QueueOverDying`) has something to do.
+  const bool isQueueEmpty =
+    this->mUnitVarDat.mIsBusy == 0u && IsUserCommandManagerQueueEmpty(mManager) && !HoldsOrders();
   if (isQueueEmpty != mQueueEmptyCached) {
     if (army != nullptr) {
       if (mIsEngineer) {
@@ -2296,10 +2330,23 @@ bool UserUnit::CanAttackTarget(
 
 namespace
 {
+  /// Added in our engine implementation (`ui_QueueOverDying`): whether `predicate` picks one of the orders that wait
+  /// for a place.
+  template <class Predicate>
+  [[nodiscard]] bool AnyHeldOrder(
+    const Predicate& predicate
+  )
+  {
+    return std::ranges::any_of(sPlaceWaits, [&predicate](const auto& wait) {
+      const auto own = sTransportPreOrders.find(wait.first);
+      return own != sTransportPreOrders.end() && std::ranges::any_of(own->second, predicate);
+    });
+  }
+
   /**
    * Added in our engine implementation (`ui_QueueOverReclaim`): whether one of this client's queued reclaim orders
-   * targets `entity`. The target is the order's latest local SetTarget edit if it has one, else the target it was
-   * issued with.
+   * targets `entity`, or one that is held (`ui_QueueOverDying`). The target is the order's latest local SetTarget edit
+   * if it has one, else the target it was issued with.
    */
   [[nodiscard]] bool HasQueuedReclaimOn(
     moho::CWldSession& session,
@@ -2340,33 +2387,77 @@ namespace
       }
     }
 
-    return false;
+    return AnyHeldOrder([entity](const moho::SSTICommandIssueData& order) {
+      return order.mCommandType == moho::EUnitCommandType::UNITCOMMAND_Reclaim &&
+        order.mTarget.mType == moho::EAiTargetType::AITARGET_Entity &&
+        order.mTarget.mEntityId == static_cast<std::uint32_t>(entity->mParams.mEntityId);
+    });
   }
 
   /**
-   * Added in our engine implementation (`ui_QueueOverReclaim`): the switch is on and every player still in this
-   * lockstep game announced `EPeerFeature::QueueOverReclaim`. A game alone always has; a player on another engine, or
-   * any server game (its roster carries no announcements), keeps the placement check as everyone else has it.
+   * Added in our engine implementation (`ui_QueueOverReclaim`, `ui_QueueOverDying`): every player still in this
+   * lockstep game announced `feature`. A game alone always has; a player on another engine, or any server game (its
+   * roster carries no announcements), keeps the placement check as everyone else has it.
    */
-  [[nodiscard]] bool QueueOverReclaimActive()
+  [[nodiscard]] bool EveryPlayerHas(
+    const moho::EPeerFeature feature
+  )
   {
-    if (!moho::ui_QueueOverReclaim) {
-      return false;
-    }
     moho::ISTIDriver* const driver = moho::WLD_GetDriver();
     moho::CClientManagerImpl* const manager = driver != nullptr ? driver->GetClientManager() : nullptr;
     if (manager == nullptr || manager->mPeerFeatures == nullptr) {
       return false;
     }
     std::scoped_lock lock(manager->mLock);
-    return manager->mPeerFeatures->EveryPlayerSupports(*manager, moho::EPeerFeature::QueueOverReclaim);
+    return manager->mPeerFeatures->EveryPlayerSupports(*manager, feature);
+  }
+
+  /// Whether a unit that `predicate` picks stands where a building with this skirt would. As the original looks at it:
+  /// structures and units still being built, those the player sees now.
+  template <class Predicate>
+  [[nodiscard]] bool AnyUnitOnPlace(
+    moho::CWldSession& session,
+    const scfa::Rect2f& skirt,
+    const Predicate& predicate
+  )
+  {
+    moho::math::AxisAlignedBox3f overlapQuery{};
+    overlapQuery.Min.x = skirt.x0 - 8.0f;
+    overlapQuery.Min.y = -std::numeric_limits<float>::max();
+    overlapQuery.Min.z = skirt.z0 - 8.0f;
+    overlapQuery.Max.x = skirt.x1 + 8.0f;
+    overlapQuery.Max.y = std::numeric_limits<float>::max();
+    overlapQuery.Max.z = skirt.z1 + 8.0f;
+
+    constexpr std::uint32_t kIntelVisibleMask = 0x08u;
+    // Heap-backed: `CollectInBox`/`Collect` take the base `scfa::fastvector<T>&`,
+    // whose grow path frees `start_` without an `originalVec_` test. See the
+    // note in CWldSession::DoBeat.
+    scfa::fastvector<moho::UserEntity*> nearbyUnits{};
+    session.GetEntitySpatialDbStorage()->CollectInBox(nearbyUnits, overlapQuery);
+
+    for (moho::UserEntity* const nearbyEntity : nearbyUnits) {
+      moho::UserUnit* const nearbyUnit = nearbyEntity != nullptr ? nearbyEntity->IsUserUnit() : nullptr;
+      if (nearbyUnit == nullptr || (nearbyUnit->mIntelStateFlags & kIntelVisibleMask) == 0u) {
+        continue;
+      }
+      if (moho::GetIUnitBridge(nearbyUnit)->GetBlueprint()->IsMobile() && !nearbyUnit->IsBeingBuilt()) {
+        continue;
+      }
+      scfa::Rect2f nearbySkirt{};
+      if (nearbyUnit->GetSkirt(&nearbySkirt)->Overlaps(skirt) && predicate(*nearbyUnit)) {
+        return true;
+      }
+    }
+    return false;
   }
 } // namespace
 
 /**
  * Runs world-space placement validation, then rejects placements that overlap visible static or still-being-built unit
  * skirts or queued mobile-build command skirts. With `ui_QueueOverReclaim` on in a game whose players all announce
- * `EPeerFeature::QueueOverReclaim`, a unit that one of this client's queued reclaim orders targets doesn't block.
+ * `EPeerFeature::QueueOverReclaim`, a unit that one of this client's queued reclaim orders targets doesn't block; with
+ * `ui_QueueOverDying` and `EPeerFeature::QueueOverDying`, neither does a dead one whose body is still there.
  */
 bool moho::USERUNIT_CanBeBuiltAt(
   CWldSession& session,
@@ -2406,41 +2497,27 @@ bool moho::USERUNIT_CanBeBuiltAt(
     return false;
   }
 
-  moho::math::AxisAlignedBox3f overlapQuery{};
-  overlapQuery.Min.x = candidateSkirt.x0 - 8.0f;
-  overlapQuery.Min.y = -std::numeric_limits<float>::max();
-  overlapQuery.Min.z = candidateSkirt.z0 - 8.0f;
-  overlapQuery.Max.x = candidateSkirt.x1 + 8.0f;
-  overlapQuery.Max.y = std::numeric_limits<float>::max();
-  overlapQuery.Max.z = candidateSkirt.z1 + 8.0f;
-
-  constexpr std::uint32_t kIntelVisibleMask = 0x08u;
-  // Heap-backed: `CollectInBox`/`Collect` take the base `scfa::fastvector<T>&`,
-  // whose grow path frees `start_` without an `originalVec_` test. See the
-  // note in CWldSession::DoBeat.
-  scfa::fastvector<UserEntity*> nearbyUnits{};
-  auto* const spatialStorage = session.GetEntitySpatialDbStorage();
-  spatialStorage->CollectInBox(nearbyUnits, overlapQuery);
-
-  for (UserEntity* const nearbyEntity : nearbyUnits) {
-    UserUnit* const nearbyUnit = nearbyEntity != nullptr ? nearbyEntity->IsUserUnit() : nullptr;
-    if (nearbyUnit == nullptr || (nearbyUnit->mIntelStateFlags & kIntelVisibleMask) == 0u) {
-      continue;
+  const auto isCandidate = [ignoredPreOrderId](const SSTICommandIssueData& order) {
+    return order.nextCommandId == ignoredPreOrderId;
+  };
+  const bool blocked = AnyUnitOnPlace(session, candidateSkirt, [&](const UserUnit& unit) {
+    // Added in our engine implementation (`ui_QueueOverReclaim`): a structure being reclaimed on our orders will be
+    // gone before the queued build reaches it.
+    if (ui_QueueOverReclaim && HasQueuedReclaimOn(session, &unit) && EveryPlayerHas(EPeerFeature::QueueOverReclaim)) {
+      return false;
     }
-
-    const IUnit* const iunitBridge = GetIUnitBridge(nearbyUnit);
-    const RUnitBlueprint* const nearbyBlueprint = iunitBridge->GetBlueprint();
-    if (!nearbyBlueprint->IsMobile() || nearbyUnit->IsBeingBuilt()) {
-      scfa::Rect2f nearbySkirt{};
-      if (nearbyUnit->GetSkirt(&nearbySkirt)->Overlaps(candidateSkirt)) {
-        // Added in our engine implementation (`ui_QueueOverReclaim`): a structure being reclaimed on our orders will
-        // be gone before the queued build reaches it.
-        if (ui_QueueOverReclaim && HasQueuedReclaimOn(session, nearbyEntity) && QueueOverReclaimActive()) {
-          continue;
-        }
-        return false;
-      }
+    // Added in our engine implementation (`ui_QueueOverDying`): nothing brings a dead unit back, and an order for its
+    // place waits here until the body is gone (`UserUnit::HoldOrder`); one that waits already does so with the switch
+    // off too. One the simulation has (`ignoredCommand`, being dragged) can't wait, so the place stays taken for it.
+    if (!unit.IsDead() || ignoredCommand != nullptr) {
+      return true;
     }
+    const bool canWait =
+      (ui_QueueOverDying && EveryPlayerHas(EPeerFeature::QueueOverDying)) || AnyHeldOrder(isCandidate);
+    return !canWait;
+  });
+  if (blocked) {
+    return false;
   }
 
   auto* const commandManager = session.mCommandManager;
@@ -2481,9 +2558,9 @@ bool moho::USERUNIT_CanBeBuiltAt(
   }
 
   // Added in our engine implementation: queued transport pre-order buildings block the footprint
-  // too. Only while the switch is on - with it off they are neither drawn nor sent, so they must
-  // not block placement.
-  if (!ui_TransportPreOrders) {
+  // too, and those that wait for a place (`ui_QueueOverDying`). With the switch off the cargo's are neither drawn nor
+  // sent, so they must not block placement.
+  if (!UserUnit::HasAnyTransportPreOrders()) {
     return true;
   }
   for (const auto& [entityId, orders] : sTransportPreOrders) {
@@ -2537,6 +2614,298 @@ bool moho::USERUNIT_CanBeBuiltAt(
   };
 
   return USERUNIT_CanBeBuiltAt(session, buildBlueprint, buildPosition, allowCommandOverlap, buildInfo, nullptr);
+}
+
+namespace
+{
+  /// The longest an order waits for a place, in ticks (30 seconds; the longest death measured takes 9). Then it goes
+  /// out all the same, and the simulation decides.
+  constexpr std::int32_t kLongestPlaceWait = 300;
+
+  /// Added in our engine implementation (`ui_QueueOverDying`): whether `order` is a building where a dying structure
+  /// still stands, the one thing an order waits for. Not what the player can't see now, nor a body the simulation has
+  /// let go of already.
+  [[nodiscard]] bool BodyOnPlace(
+    moho::CWldSession& session,
+    const moho::SSTICommandIssueData& order
+  )
+  {
+    if (order.mCommandType != moho::EUnitCommandType::UNITCOMMAND_BuildMobile || order.mBlueprint == nullptr) {
+      return false;
+    }
+    const moho::SCoordsVec2 place{order.mTarget.mPos.x, order.mTarget.mPos.z};
+    return AnyUnitOnPlace(session, order.mBlueprint->GetSkirtRect(place), [](const moho::UserUnit& unit) {
+      return unit.IsDead() && unit.mMarkedForDeletion == 0u;
+    });
+  }
+
+  /// How far from the middle of the place `builder` can build it, as `CUnitMobileBuildTask::Execute` measures it.
+  [[nodiscard]] float BuildReach(
+    const moho::RUnitBlueprint& builder,
+    const moho::RUnitBlueprint& building
+  )
+  {
+    return builder.Economy.MaxBuildDistance +
+      static_cast<float>(std::max(builder.mFootprint.mSizeX, builder.mFootprint.mSizeZ)) +
+      std::max(building.Physics.SkirtSizeX, building.Physics.SkirtSizeZ);
+  }
+
+  /// Takes the move to the place, if it is still queued, from every unit that got it.
+  void EndWalk(
+    const SPlaceWait& wait
+  )
+  {
+    moho::UserCommandIssueHelper* const walk = wait.mWalk.GetObjectPtr();
+    if (walk == nullptr) {
+      return;
+    }
+    for (auto& [entityId, other] : sPlaceWaits) {
+      if (other.mWalk == walk) {
+        other.mWalk = {};
+      }
+    }
+    moho::ISSUE_DecreaseCommandCount(walk, 1);
+  }
+
+  /// The unit's wait for the place of `order`, its first one. Another order than before, or one that was dragged, is a
+  /// new wait.
+  SPlaceWait& WaitFor(
+    const moho::UserUnit& unit,
+    const moho::SSTICommandIssueData& order,
+    const std::int32_t gameTick
+  )
+  {
+    SPlaceWait& wait = sPlaceWaits[unit.mParams.mEntityId];
+    const moho::math::Vector3f& place = order.mTarget.mPos;
+    if (wait.mOrderId != order.nextCommandId || wait.mPlace.x != place.x || wait.mPlace.z != place.z) {
+      EndWalk(wait);
+      wait.mOrderId = order.nextCommandId;
+      wait.mPlace = place;
+      wait.mSinceTick = gameTick;
+      wait.mWalked = false;
+    }
+    return wait;
+  }
+
+  /**
+   * Sends those of `units` that are too far away to build `order` to the edge of their build range, with an ordinary
+   * move. When the order replaces their queue, the move does so in its stead, and a unit that is near enough stops what
+   * it was doing. Otherwise only a unit that has nothing else left to do goes, and only once.
+   */
+  void WalkToPlace(
+    moho::CWldSession& session,
+    const scfa::fastvector<moho::UserUnit*>& units,
+    const moho::SSTICommandIssueData& order,
+    const bool replacesQueue
+  )
+  {
+    const moho::math::Vector3f& place = order.mTarget.mPos;
+    scfa::fastvector<moho::UserUnit*> walking{};
+    scfa::fastvector<moho::UserUnit*> stopping{};
+    moho::math::Vector3f goal{};
+    float nearest = std::numeric_limits<float>::max();
+    for (moho::UserUnit* const unit : units) {
+      const bool idle = IsUserCommandManagerQueueEmpty(unit->GetCommandQueue());
+      if (!replacesQueue && (!idle || WaitFor(*unit, order, session.mGameTick).mWalked)) {
+        continue;
+      }
+      const moho::math::Vector3f& from = unit->mVariableData.mCurTransform.pos_;
+      const float dx = from.x - place.x;
+      const float dz = from.z - place.z;
+      const float distance = std::sqrt((dx * dx) + (dz * dz));
+      const float reach = BuildReach(*moho::GetIUnitBridge(unit)->GetBlueprint(), *order.mBlueprint);
+      if (distance <= reach) {
+        if (!idle) {
+          stopping.push_back(unit);
+        }
+        continue;
+      }
+      walking.push_back(unit);
+      if (distance < nearest) {
+        nearest = distance;
+        const float part = (reach - 1.0f) / distance;
+        goal = moho::math::Vector3f{place.x + (dx * part), place.y, place.z + (dz * part)};
+      }
+    }
+
+    if (!stopping.empty()) {
+      (void)moho::ISSUE_Command(
+        stopping, moho::SSTICommandIssueData(moho::EUnitCommandType::UNITCOMMAND_Stop), true, false
+      );
+    }
+    if (walking.empty()) {
+      return;
+    }
+    const moho::IWldTerrainRes& terrain = *session.mWldMap->mTerrainRes;
+    goal.y = terrain.GetHeightField()->GetElevation(goal.x, goal.z);
+    if (terrain.IsWaterEnabled()) {
+      goal.y = std::max(goal.y, terrain.GetWaterElevation());
+    }
+    moho::SSTICommandIssueData move(moho::EUnitCommandType::UNITCOMMAND_Move);
+    move.mTarget.mType = moho::EAiTargetType::AITARGET_Ground;
+    move.mTarget.mEnt = 0xF0000000u;
+    move.mTarget.mPos = goal;
+    moho::UserCommandIssueHelper* const walk = moho::ISSUE_Command(walking, move, replacesQueue, false);
+    for (moho::UserUnit* const unit : walking) {
+      SPlaceWait& wait = WaitFor(*unit, order, session.mGameTick);
+      wait.mWalked = true;
+      wait.mWalk = moho::WeakPtr<moho::UserCommandIssueHelper>(walk);
+    }
+  }
+
+  /// Whether an order sent now would reach the unit: it lives, the player commands it, and nothing carries it.
+  [[nodiscard]] bool TakesOrders(
+    moho::CWldSession& session,
+    moho::UserUnit& unit
+  )
+  {
+    return !unit.IsDead() && unit.mArmy != nullptr && unit.mArmy == session.GetFocusUserArmy() &&
+      !IsAttachedToSomething(unit);
+  }
+} // namespace
+
+bool UserUnit::HoldsOrders() const
+{
+  const auto entityId = static_cast<std::uint32_t>(this->mParams.mEntityId);
+  return sPlaceWaits.contains(entityId) && sTransportPreOrders.contains(entityId);
+}
+
+bool UserUnit::DropLastHeldOrder()
+{
+  if (!HoldsOrders()) {
+    return false;
+  }
+  const auto own = sTransportPreOrders.find(static_cast<std::uint32_t>(this->mParams.mEntityId));
+  own->second.pop_back();
+  if (own->second.empty()) {
+    sTransportPreOrders.erase(own);
+  }
+  return true;
+}
+
+bool UserUnit::HoldOrder(
+  CWldSession& session,
+  const scfa::fastvector<UserUnit*>& units,
+  const SSTICommandIssueData& order,
+  const bool clearQueue,
+  scfa::fastvector<UserUnit*>& others
+)
+{
+  const bool replacesQueue = clearQueue || order.mCommandType == EUnitCommandType::UNITCOMMAND_Stop;
+  const bool dying = ui_QueueOverDying && BodyOnPlace(session, order) && EveryPlayerHas(EPeerFeature::QueueOverDying);
+  if (!dying && sPlaceWaits.empty()) {
+    return false;
+  }
+
+  scfa::fastvector<UserUnit*> waiting{};
+  for (UserUnit* const unit : units) {
+    // This ends what the unit holds; a new held order also ends what it was told in a transport it has just left.
+    if (replacesQueue && (dying || sPlaceWaits.contains(static_cast<std::uint32_t>(unit->mParams.mEntityId)))) {
+      unit->ClearTransportPreOrders();
+    }
+    const bool waits = (dying || unit->HoldsOrders()) && TakesOrders(session, *unit);
+    (waits ? waiting : others).push_back(unit);
+  }
+  if (waiting.empty()) {
+    return false;
+  }
+
+  // When others get the order now, the ones that wait get theirs under an id of its own: with a shared one, deleting or
+  // dragging it would find the others' command first.
+  SSTICommandIssueData held = order;
+  if (!others.empty()) {
+    held.nextCommandId = 0;
+  }
+  AssignPreOrderCommandId(held);
+  for (UserUnit* const unit : waiting) {
+    std::vector<SSTICommandIssueData>& orders =
+      sTransportPreOrders[static_cast<std::uint32_t>(unit->mParams.mEntityId)];
+    orders.push_back(held);
+    (void)WaitFor(*unit, orders.front(), session.mGameTick);
+  }
+  if (replacesQueue) {
+    WalkToPlace(session, waiting, held, true);
+  }
+  return true;
+}
+
+void UserUnit::SendHeldOrders(
+  CWldSession& session,
+  const CmdId draggedOrder
+)
+{
+  if (sPlaceWaits.empty()) {
+    return;
+  }
+
+  std::vector<UserUnit*> units;
+  for (auto it = sPlaceWaits.begin(); it != sPlaceWaits.end();) {
+    UserEntity* const entity = session.LookupEntityId(static_cast<EntId>(it->first));
+    UserUnit* const unit = entity != nullptr ? entity->IsUserUnit() : nullptr;
+    const bool commanded = unit != nullptr && TakesOrders(session, *unit);
+    if (commanded && unit->HoldsOrders()) {
+      units.push_back(unit);
+      ++it;
+      continue;
+    }
+    if (commanded) {
+      EndWalk(it->second); // its orders were deleted
+    }
+    sTransportPreOrders.erase(it->first);
+    it = sPlaceWaits.erase(it);
+  }
+
+  std::unordered_set<std::int32_t> waitingOrders;
+  for (const UserUnit* const unit : units) {
+    while (unit->HoldsOrders()) {
+      const SSTICommandIssueData order =
+        sTransportPreOrders.at(static_cast<std::uint32_t>(unit->mParams.mEntityId)).front();
+      if (waitingOrders.contains(order.nextCommandId)) {
+        break;
+      }
+
+      // Everyone it was given to gets it as one order, once it is the first one of each of them.
+      scfa::fastvector<UserUnit*> group{};
+      bool waits = order.nextCommandId == draggedOrder;
+      for (UserUnit* const other : units) {
+        if (!other->HoldsOrders()) {
+          continue;
+        }
+        const auto& orders = sTransportPreOrders.at(static_cast<std::uint32_t>(other->mParams.mEntityId));
+        const auto at = std::ranges::find(orders, order.nextCommandId, &SSTICommandIssueData::nextCommandId);
+        if (at != orders.end()) {
+          group.push_back(other);
+          waits = waits || at != orders.begin();
+        }
+      }
+      if (!waits && BodyOnPlace(session, order)) {
+        std::int32_t since = session.mGameTick;
+        for (const UserUnit* const other : group) {
+          since = std::min(since, WaitFor(*other, order, session.mGameTick).mSinceTick);
+        }
+        waits = session.mGameTick - since < kLongestPlaceWait;
+        if (waits) {
+          WalkToPlace(session, group, order, false);
+        }
+      }
+      if (waits) {
+        waitingOrders.insert(order.nextCommandId);
+        break;
+      }
+
+      for (const UserUnit* const other : group) {
+        const auto entityId = static_cast<std::uint32_t>(other->mParams.mEntityId);
+        EndWalk(sPlaceWaits.at(entityId));
+        const auto own = sTransportPreOrders.find(entityId);
+        own->second.erase(own->second.begin());
+        if (own->second.empty()) {
+          sTransportPreOrders.erase(own);
+          sPlaceWaits.erase(entityId);
+        }
+      }
+      (void)ISSUE_Command(group, order, /*clearQueue=*/false, /*notifyUi=*/false);
+    }
+  }
 }
 
 /**

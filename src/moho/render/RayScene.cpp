@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/render/RayScene.h"
 
 #include <algorithm>
@@ -36,6 +36,9 @@ namespace moho
   int ren_RayTerrainStep = 0;
   // The most triangles of meshes seen for the first time that go into the scene in one frame (see PiecesFor).
   int ren_RayBuildBudget = 24000;
+  // A frame without a shadow map builds the scene from the view's own mesh batch instead of gathering the view a
+  // second time for it.
+  int ren_RayViewBatch = 1;
 
   namespace
   {
@@ -63,6 +66,12 @@ namespace moho
       "(default 24000, about 2 ms; a single larger mesh is still built whole). The meshes left over are built in the "
       "next frames. 0 builds everything at once.",
       &ren_RayBuildBudget
+    );
+    TConVar<int> gTConVar_ren_RayViewBatch(
+      "ren_RayViewBatch",
+      "Ray-traced scene in a frame without a shadow map (shadows off, or zoomed out past them): 1 (default) builds it "
+      "from the meshes the view gathers for its own drawing, 0 gathers the view a second time for it.",
+      &ren_RayViewBatch
     );
     TConVar<int> gTConVar_ren_RayTerrainStep(
       "ren_RayTerrainStep",
@@ -308,7 +317,10 @@ namespace moho
         continue;
       }
       for (MeshInstance* const instance : bucket.second) {
-        if (instance == nullptr || !MeshInstanceRayTransforms(*batch, *instance, mTransforms)) {
+        if (instance == nullptr || (mSkipCameraBound && instance->visibilityCamera != nullptr)) {
+          continue;
+        }
+        if (!MeshInstanceRayTransforms(*batch, *instance, mTransforms)) {
           continue;
         }
         const std::size_t count = std::min(mTransforms.size(), pieces->pieces.size());
@@ -464,12 +476,32 @@ namespace moho
     }
   }
 
+  void RayScene::WaitForViewBatch()
+  {
+    mWaitsForViewBatch = true;
+  }
+
+  void RayScene::SubmitFromViewBatch(
+    MeshRenderer& meshRenderer,
+    const MeshBatchBucketTree& meshes
+  )
+  {
+    if (!mWaitsForViewBatch) {
+      return;
+    }
+    // The height field as it is now: the wait may be older than the map.
+    mSkipCameraBound = true;
+    (void)Submit(meshRenderer, meshes, RaySceneHeightField());
+    mSkipCameraBound = false;
+  }
+
   bool RayScene::Submit(
     MeshRenderer& meshRenderer,
     const MeshBatchBucketTree& meshes,
     const CHeightField* const heightField
   )
   {
+    mWaitsForViewBatch = false;
     scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     const std::uint64_t epoch = scfa::gal::gRaySceneEpoch.load();
     if (device != mDevice || epoch != mEpoch) {

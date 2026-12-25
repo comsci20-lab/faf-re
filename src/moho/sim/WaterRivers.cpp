@@ -1,10 +1,11 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Added in our engine implementation: the water of a river (docs/projects/RIVERS.md).
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+// Added in our engine implementation: the water of a river (docs/modding/RIVERS.md).
 //
 // Everything here is plain float arithmetic with + - * / and sqrt in a fixed order (the build pins
 // -ffp-contract=off), no pow, sin, cos or atan2, so the field is the same on every machine.
 #include "moho/sim/WaterRivers.h"
+#include "platform/NanSign.h"
 
 #include <algorithm>
 #include <bit>
@@ -145,9 +146,9 @@ namespace moho
       const SRiverPoint& point = desc.points[i];
       if (
         !std::isfinite(point.x) || !std::isfinite(point.z) || !std::isfinite(point.level) ||
-        !std::isfinite(point.below) || !std::isfinite(point.halfWidth) || std::fabs(point.x) > kCoordinateLimit ||
-        std::fabs(point.z) > kCoordinateLimit || std::fabs(point.level) > kCoordinateLimit ||
-        std::fabs(point.below) > kCoordinateLimit
+        !std::isfinite(point.below) || !std::isfinite(point.halfWidth) || platform::Abs(point.x) > kCoordinateLimit ||
+        platform::Abs(point.z) > kCoordinateLimit || platform::Abs(point.level) > kCoordinateLimit ||
+        platform::Abs(point.below) > kCoordinateLimit
       ) {
         std::snprintf(line, sizeof(line), "point %zu has a value that is not a usable number", i + 1u);
         return line;

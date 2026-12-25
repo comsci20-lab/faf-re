@@ -1,7 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/animation/CAniActor.h"
 #include "scfa/core/reflection/Reflection.h"
+#include "platform/NanSign.h"
 #include <utility>
 #include "moho/collision/AxisAlignedProbe.h"
 #include "moho/lua/ScrLuaUserData.h"
@@ -252,7 +253,7 @@ namespace
     if (maxHeightDiff < 0.0f && weapon->mAttributes.mBlueprint != nullptr) {
       maxHeightDiff = weapon->mAttributes.mBlueprint->MaxHeightDiff;
     }
-    const float heightDiff = std::fabs(targetPosition.y - weapon->mUnit->GetPosition().y);
+    const float heightDiff = platform::Abs(targetPosition.y - weapon->mUnit->GetPosition().y);
     if (heightDiff > maxHeightDiff) {
       return moho::ESolutionStatus::TRS_OutsideMaxRange;
     }
@@ -278,7 +279,7 @@ namespace
       const float headingArcCenter = weapon->mWeaponBlueprint->HeadingArcCenter * kDegreesToRadians;
       const float headingArcRange = weapon->mWeaponBlueprint->HeadingArcRange * kDegreesToRadians;
       const float headingDelta = moho::NormalizeAngleSignedRadians(headingToTarget - headingArcCenter);
-      if (std::fabs(headingDelta) > headingArcRange) {
+      if (platform::Abs(headingDelta) > headingArcRange) {
         return moho::ESolutionStatus::TRS_NoSolution;
       }
     }
@@ -505,7 +506,7 @@ namespace
     static bool initialized = false;
     static moho::math::Vector3f invalid{};
     if (!initialized) {
-      const float qnan = std::numeric_limits<float>::quiet_NaN();
+      const float qnan = platform::kPositiveNaN;
       invalid = moho::math::Vector3f{qnan, qnan, qnan};
       initialized = true;
     }
@@ -3683,8 +3684,8 @@ namespace moho
     surfaceLine.farthest = outHelper->mLineScale * 2.0f;
 
     CColHitResult surfaceHit{};
-    surfaceHit.distance = std::numeric_limits<float>::quiet_NaN();
-    surfaceHit.v1 = std::numeric_limits<float>::quiet_NaN();
+    surfaceHit.distance = platform::kPositiveNaN;
+    surfaceHit.v1 = platform::kPositiveNaN;
     surfaceHit.hitKind = 0;
     const moho::math::Vector3f surfacePoint = mSim->mMapData->SurfaceIntersection(surfaceLine, &surfaceHit);
 

@@ -1,5 +1,5 @@
 # scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-# Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+# Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Tests of the vector picture converter: geometry against known shapes, the pack's layout, refusals.
 
     python -m unittest discover -s tools/ui-vec

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // stage T7 erosion variants of the field engine (FAF Studio's docs/projects/editor/TERRAIN_GEN_DESIGN.md, section T7).
 // Engine independent; registered through RegisterOp. Every op takes `output` (the main result, default height) and puts
 // all the other results into the extra outputs by name (ed_field_op_multi), like the T3 solvers.

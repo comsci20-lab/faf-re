@@ -1,0 +1,1735 @@
+{
+ "about": "The rows this engine adds to Options > Video, by the group the options screen lists them in. states: the choices (text, and the key the profile stores); default: the key a new profile starts with; console: the console variable the row sets; renderers: where the row exists; presets: the key each Graphics preset sets (original = Low, balanced = Medium, enhanced = High, high = Ultra). Made by tools/docs/graphics.py.",
+ "groups": [
+  {
+   "name": "screen",
+   "title": "Screen and performance",
+   "rows": [
+    {
+     "key": "scfa_visual_preset",
+     "from": "registry",
+     "title": "Graphics preset",
+     "tip": "One choice for every graphics row below it. Low: the original game's look, lightest on the graphics card. Medium: the same look with smoother edges and sharper textures. High: adds the new lighting, water and effects. Ultra: everything at its best, for a strong graphics card. Custom: you changed a row by hand. At the first start the game picks one for this computer.",
+     "states": [
+      {
+       "text": "Low",
+       "key": "original"
+      },
+      {
+       "text": "Medium",
+       "key": "balanced"
+      },
+      {
+       "text": "High",
+       "key": "enhanced"
+      },
+      {
+       "text": "Ultra",
+       "key": "high"
+      },
+      {
+       "text": "Custom",
+       "key": "custom"
+      }
+     ],
+     "default": "enhanced",
+     "preset": true,
+     "renderers": [
+      "D3D9",
+      "D3D11",
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/VisualPresetFeatures.cpp"
+    },
+    {
+     "key": "graphics_api",
+     "title": "Graphics API",
+     "from": "lua",
+     "tip": "The renderer the game draws with. Automatic uses the newest one this PC can start. Takes effect after a restart; if the chosen renderer cannot start, the game uses Direct3D 9.",
+     "states": [
+      {
+       "text": "Automatic (newest available)",
+       "key": "auto"
+      },
+      {
+       "text": "Direct3D 9",
+       "key": "d3d9"
+      },
+      {
+       "text": "Direct3D 11",
+       "key": "d3d11"
+      },
+      {
+       "text": "Direct3D 12",
+       "key": "d3d12"
+      },
+      {
+       "text": "Vulkan",
+       "key": "vulkan"
+      }
+     ],
+     "default": "auto",
+     "restart": true,
+     "file": "data/scfa/lua/options/options.lua",
+     "help": "The renderer the game draws with. Automatic uses the newest one this PC can start. Takes effect after a restart, as the renderer is made once, at the start, with every texture, model and shader for it; if the chosen renderer cannot start, the game uses Direct3D 9."
+    },
+    {
+     "key": "graphics_adapter",
+     "title": "Graphics card",
+     "from": "lua",
+     "states": [
+      {
+       "text": "Automatic (the fastest)",
+       "key": "auto"
+      }
+     ],
+     "default": "auto",
+     "restart": true,
+     "file": "data/scfa/lua/options/options.lua",
+     "help": "The graphics card the game draws with, for a PC with more than one (a laptop's integrated and discrete card). Automatic takes the fastest. Takes effect after a restart, as the renderer is made once, at the start, on its card. The game's log names the card in use."
+    },
+    {
+     "key": "display_monitor",
+     "title": "Display",
+     "from": "lua",
+     "states": [
+      {
+       "text": "Automatic (where the window is)",
+       "key": "0"
+      }
+     ],
+     "default": "0",
+     "file": "data/scfa/lua/options/options.lua"
+    },
+    {
+     "key": "fps_limit",
+     "from": "registry",
+     "title": "Frame Rate Limit",
+     "tip": "Caps the frames per second the game draws. A cap saves power, heat and fan noise, and avoids the coil whine some graphics cards make when they run at several hundred frames per second. With vsync on, a limit that divides the screen's refresh rate (a half or a quarter) keeps the frames evenly spaced. While a limit is set, the Frametime slider has no effect; Off follows the slider. Render only, never affects the game. Takes effect at once.",
+     "console": "ren_FpsLimit",
+     "states": [
+      {
+       "text": "Off",
+       "key": "off"
+      },
+      {
+       "text": "30 fps",
+       "key": "fps30"
+      },
+      {
+       "text": "60 fps",
+       "key": "fps60"
+      },
+      {
+       "text": "90 fps",
+       "key": "fps90"
+      },
+      {
+       "text": "120 fps",
+       "key": "fps120"
+      },
+      {
+       "text": "144 fps",
+       "key": "fps144"
+      },
+      {
+       "text": "165 fps",
+       "key": "fps165"
+      },
+      {
+       "text": "200 fps",
+       "key": "fps200"
+      },
+      {
+       "text": "240 fps",
+       "key": "fps240"
+      }
+     ],
+     "default": "off",
+     "renderers": [
+      "D3D11",
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/FrameLimiter.cpp",
+     "help": "Caps the frames per second the game draws. A cap saves power, heat and fan noise, and avoids the coil whine some graphics cards make when they run at several hundred frames per second. With vsync on, a limit that divides the screen's refresh rate (a half or a quarter) keeps the frames evenly spaced. While a limit is set, the Frametime slider has no effect; Off follows the slider. Render only, never affects the game. Takes effect at once.",
+     "more": "graphics/RENDERER_BACKENDS.md#frame-rate-limit"
+    },
+    {
+     "key": "render_scale",
+     "from": "registry",
+     "title": "Render resolution",
+     "tip": "Draws the 3D world at a fraction of the window size and scales it up before the interface is drawn, so the interface and text stay sharp. With temporal anti-aliasing on, the picture is rebuilt from the last frames; otherwise it is upscaled by a sharp filter. A cheap way to gain frame rate on a weak graphics card or at 4K. Automatic takes the size that leaves about 1.5 million pixels, and the whole window where it has fewer. Render only, never affects the game. Takes effect at once.",
+     "console": "ren_RenderScale",
+     "states": [
+      {
+       "text": "Automatic",
+       "key": "0"
+      },
+      {
+       "text": "100%",
+       "key": "100"
+      },
+      {
+       "text": "85%",
+       "key": "85"
+      },
+      {
+       "text": "75%",
+       "key": "75"
+      },
+      {
+       "text": "67%",
+       "key": "67"
+      },
+      {
+       "text": "50%",
+       "key": "50"
+      }
+     ],
+     "default": "100",
+     "renderers": [
+      "D3D11",
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/ImageQualityFeatures.cpp",
+     "help": "With temporal anti-aliasing on: draws the world at a lower resolution and rebuilds the full picture from the last frames. Faster on a slow graphics card, a little softer. The interface stays sharp. Automatic draws about 1.5 million pixels at most.",
+     "more": "graphics/RENDERER_BACKENDS.md"
+    },
+    {
+     "key": "render_scale_fps",
+     "from": "registry",
+     "title": "Hold frame rate",
+     "tip": "Holds this frame rate by drawing the 3D world at a lower resolution while the graphics card is too slow for it, and at the Render resolution chosen above again when it has time to spare. It never goes below half the window's width and height, and the interface and text stay sharp. Works with Temporal anti-aliasing on, or with a Render resolution below 100%. Render only, never affects the game. Takes effect at once.",
+     "console": "ren_RenderScaleFps",
+     "states": [
+      {
+       "text": "Off",
+       "key": "0"
+      },
+      {
+       "text": "60 fps",
+       "key": "60"
+      },
+      {
+       "text": "90 fps",
+       "key": "90"
+      },
+      {
+       "text": "120 fps",
+       "key": "120"
+      },
+      {
+       "text": "144 fps",
+       "key": "144"
+      }
+     ],
+     "default": "0",
+     "renderers": [
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/ImageQualityFeatures.cpp"
+    }
+   ]
+  },
+  {
+   "name": "detail",
+   "title": "Detail",
+   "rows": [
+    {
+     "key": "texture_anisotropy",
+     "from": "registry",
+     "title": "Texture filtering",
+     "tip": "Keeps ground and unit textures sharp when seen at a slant (anisotropic filtering). Applies at once.",
+     "console": "ren_TextureAnisotropy",
+     "states": [
+      {
+       "text": "Trilinear",
+       "key": "0"
+      },
+      {
+       "text": "4x",
+       "key": "1"
+      },
+      {
+       "text": "8x",
+       "key": "2"
+      },
+      {
+       "text": "16x",
+       "key": "3"
+      }
+     ],
+     "default": "2",
+     "renderers": [
+      "D3D11",
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/ImageQualityFeatures.cpp",
+     "help": "Keeps ground and unit textures sharp when seen at a slant (anisotropic filtering). Direct3D 11, 12 and Vulkan only.",
+     "presets": {
+      "original": "0",
+      "balanced": "1",
+      "high": "3",
+      "enhanced": "2"
+     }
+    },
+    {
+     "key": "ground_relief",
+     "from": "registry",
+     "title": "Ground depth",
+     "tip": "Direct3D 12 and Vulkan: real depth in sand, rock and dirt near the camera: ripples, cracks and gaps between stones sink into the ground.",
+     "console": "ren_TerrainTessellation",
+     "states": [
+      {
+       "text": "On",
+       "key": "1"
+      },
+      {
+       "text": "Off",
+       "key": "0"
+      }
+     ],
+     "default": "0",
+     "renderers": [
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/VisualPresetFeatures.cpp",
+     "help": "Direct3D 12 and Vulkan: real depth in sand, rock and dirt near the camera: ripples, cracks and gaps between stones sink into the ground.",
+     "presets": {
+      "original": "0",
+      "balanced": "0",
+      "high": "1",
+      "enhanced": "0"
+     }
+    },
+    {
+     "key": "splat_budget_tier",
+     "title": "Ground splat limit",
+     "from": "lua",
+     "states": [
+      {
+       "text": "Original",
+       "key": "0"
+      },
+      {
+       "text": "Enhanced (about 4x)",
+       "key": "1"
+      },
+      {
+       "text": "Very high (about 10x)",
+       "key": "2"
+      },
+      {
+       "text": "Extreme (about 20x)",
+       "key": "3"
+      }
+     ],
+     "default": "0",
+     "file": "data/scfa/lua/options/options.lua",
+     "help": "Maximum ground splats drawn in each view, including tread marks. At Medium/High fidelity: Original 2,499; Enhanced 10,000; Very high 25,000; Extreme 50,000. At Low fidelity: 249; 1,000; 2,500; 5,000. Applies after pressing Apply or OK, without restarting. Higher limits use more memory and rendering time. Marks can still disappear when the selected limit or available memory is exceeded. This does not change splat lifetime or every type of decal."
+    }
+   ]
+  },
+  {
+   "name": "lighting",
+   "title": "Lighting",
+   "rows": [
+    {
+     "key": "modern_lighting",
+     "from": "registry",
+     "title": "Modern lighting",
+     "tip": "Direct3D 11, 12 and Vulkan: units and ground lit in linear light, with the sky's light in the shade and on metal, exposure and a filmic curve. Best with HDR on. Off is the original lighting.",
+     "console": "ren_ModernLighting",
+     "states": [
+      {
+       "text": "On",
+       "key": "1"
+      },
+      {
+       "text": "Off",
+       "key": "0"
+      }
+     ],
+     "default": "0",
+     "renderers": [
+      "D3D11",
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/VisualPresetFeatures.cpp",
+     "help": "Direct3D 11, 12 and Vulkan: units and ground lit in linear light, with the sky's light in the shade and on metal, exposure and a filmic curve. Best with HDR on. Off is the original lighting.",
+     "presets": {
+      "original": "0",
+      "balanced": "0",
+      "high": "1",
+      "enhanced": "0"
+     },
+     "more": "graphics/MODERN_LIGHTING.md"
+    },
+    {
+     "key": "hdr",
+     "title": "HDR lighting",
+     "from": "lua",
+     "tip": "Direct3D 12 and Vulkan: the world is lit with room above white, so explosions, the sun and bright lights keep their detail. Soft changes only the brightest parts; Film shapes the whole picture like a film camera, which also shifts the colours of selection brackets and range rings.",
+     "states": [
+      {
+       "text": "Soft",
+       "key": "2"
+      },
+      {
+       "text": "Film",
+       "key": "1"
+      },
+      {
+       "text": "Off",
+       "key": "0"
+      }
+     ],
+     "default": "0",
+     "console": "ren_HdrCurve",
+     "consoles": [
+      "ren_HdrCurve",
+      "ren_Hdr"
+     ],
+     "file": "data/scfa/lua/options/options.lua",
+     "presets": {
+      "original": "0",
+      "balanced": "0",
+      "enhanced": "0",
+      "high": "1"
+     }
+    },
+    {
+     "key": "hdr_auto_exposure",
+     "from": "registry",
+     "title": "Automatic exposure",
+     "tip": "Direct3D 11, 12 and Vulkan, with HDR lighting on: the picture brightens over about a second when the view turns murky (under cloud, in a dark map), as an eye does; bright views keep the map's own brightness. Off keeps the map's brightness everywhere.",
+     "console": "ren_HdrAutoExposure",
+     "states": [
+      {
+       "text": "On",
+       "key": "1"
+      },
+      {
+       "text": "Off",
+       "key": "0"
+      }
+     ],
+     "default": "0",
+     "renderers": [
+      "D3D11",
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/VisualPresetFeatures.cpp",
+     "presets": {
+      "original": "0",
+      "balanced": "0",
+      "high": "1",
+      "enhanced": "0"
+     }
+    },
+    {
+     "key": "hdr_exposure_level",
+     "from": "registry",
+     "title": "Exposure",
+     "tip": "Direct3D 11, 12 and Vulkan, with HDR lighting on: how bright the whole picture is. Each step is about a third brighter or darker than the one beside it. It works with Automatic exposure on or off: with that off, raise this on maps that look dark.",
+     "console": "ren_HdrExposure",
+     "states": [
+      {
+       "text": "Brightest",
+       "key": "6"
+      },
+      {
+       "text": "Brighter",
+       "key": "5"
+      },
+      {
+       "text": "Bright",
+       "key": "4"
+      },
+      {
+       "text": "Normal",
+       "key": "3"
+      },
+      {
+       "text": "Dark",
+       "key": "2"
+      },
+      {
+       "text": "Darker",
+       "key": "1"
+      }
+     ],
+     "default": "3",
+     "renderers": [
+      "D3D11",
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/VisualPresetFeatures.cpp"
+    },
+    {
+     "key": "hdr_contrast",
+     "from": "registry",
+     "title": "Contrast",
+     "tip": "Direct3D 11, 12 and Vulkan, with HDR lighting on: how far apart the light and the dark parts of the world's picture are. The interface is not changed.",
+     "console": "ren_HdrContrast",
+     "states": [
+      {
+       "text": "Strongest",
+       "key": "4"
+      },
+      {
+       "text": "Strong",
+       "key": "3"
+      },
+      {
+       "text": "Normal",
+       "key": "2"
+      },
+      {
+       "text": "Soft",
+       "key": "1"
+      }
+     ],
+     "default": "2",
+     "renderers": [
+      "D3D11",
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/VisualPresetFeatures.cpp"
+    },
+    {
+     "key": "ambient_occlusion",
+     "from": "registry",
+     "title": "Ambient Occlusion",
+     "tip": "Darkens the creases and the places where terrain, buildings and units meet, which gives the scene depth. Standard is the engine's own ambient occlusion with contact shadows and terrain shadows (Direct3D 12 and Vulkan; on Direct3D 11 it draws Low); Low, Medium and High are a more accurate method that also works on Direct3D 11, half resolution at Low and Medium. Render only, never affects the game. Takes effect at once.",
+     "console": "ren_AmbientOcclusion",
+     "states": [
+      {
+       "text": "Off",
+       "key": "0"
+      },
+      {
+       "text": "Standard",
+       "key": "-1"
+      },
+      {
+       "text": "Low",
+       "key": "low"
+      },
+      {
+       "text": "Medium",
+       "key": "medium"
+      },
+      {
+       "text": "High",
+       "key": "high"
+      }
+     ],
+     "default": "-1",
+     "defaults": {
+      "D3D11": "0"
+     },
+     "renderers": [
+      "D3D11",
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/AmbientOcclusion.cpp",
+     "help": "Darkens creases and the ground under units. Direct3D 12 and Vulkan only; other renderers keep the original look.",
+     "presets": {
+      "original": "0",
+      "balanced": "0",
+      "high": "high",
+      "enhanced": "-1"
+     },
+     "more": "graphics/AMBIENT_OCCLUSION.md"
+    },
+    {
+     "key": "ray_traced_ao_optin",
+     "title": "Ray-traced ambient light",
+     "from": "lua",
+     "tip": "The shading of nooks, the ground around buildings and units under each other, traced by ray instead of read from the screen. Needs a graphics card that can trace rays, on Direct3D 12 or Vulkan, and Ambient Occlusion on.",
+     "states": [
+      {
+       "text": "On",
+       "key": "1"
+      },
+      {
+       "text": "Off",
+       "key": "0"
+      }
+     ],
+     "default": "0",
+     "console": "ren_RayAo",
+     "consoles": [
+      "ren_RayAo"
+     ],
+     "file": "data/scfa/lua/options/options.lua",
+     "presets": {
+      "original": "0",
+      "balanced": "0",
+      "enhanced": "0",
+      "high": "1"
+     },
+     "more": "graphics/AMBIENT_OCCLUSION.md"
+    },
+    {
+     "key": "ray_bounce_optin",
+     "from": "registry",
+     "title": "Ray-traced bounce light",
+     "tip": "Light bounces once off the ground, cliffs and buildings onto what stands next to them, in their own colour.",
+     "console": "ren_RayBounce",
+     "states": [
+      {
+       "text": "On",
+       "key": "1"
+      },
+      {
+       "text": "Off",
+       "key": "0"
+      }
+     ],
+     "default": "0",
+     "ray_tracing": true,
+     "renderers": [
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/ImageQualityFeatures.cpp",
+     "help": "Light bounces once off the ground, cliffs and buildings onto what stands next to them, in their own colour.",
+     "presets": {
+      "original": "0",
+      "balanced": "0",
+      "high": "1",
+      "enhanced": "0"
+     }
+    },
+    {
+     "key": "atmosphere",
+     "from": "registry",
+     "title": "Sun shafts and height fog",
+     "tip": "A light haze over the low ground and water, lit by the sun, darker where hills shade it. Far land fades towards the sky near the horizon, but not in the map overview. Never thick enough to hide units.",
+     "console": "ren_Atmosphere",
+     "states": [
+      {
+       "text": "On",
+       "key": "1"
+      },
+      {
+       "text": "Off",
+       "key": "0"
+      }
+     ],
+     "default": "0",
+     "renderers": [
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/ImageQualityFeatures.cpp",
+     "help": "Direct3D 12 and Vulkan: a light haze over the low ground and water, lit by the sun, darker where hills shade it. Far land fades towards the sky near the horizon, but not in the map overview. Never thick enough to hide units.",
+     "presets": {
+      "original": "0",
+      "balanced": "0",
+      "high": "1",
+      "enhanced": "0"
+     }
+    }
+   ]
+  },
+  {
+   "name": "glow",
+   "title": "Glow and colour",
+   "rows": [
+    {
+     "key": "hdr_bloom",
+     "from": "registry",
+     "title": "HDR bloom",
+     "tip": "Direct3D 12 and Vulkan, with HDR lighting and the wide bloom on: explosions, beams and other light brighter than white glow softly around their brightest parts. Off keeps the bloom as it was.",
+     "console": "ren_HdrBloom",
+     "states": [
+      {
+       "text": "On",
+       "key": "1"
+      },
+      {
+       "text": "Off",
+       "key": "0"
+      }
+     ],
+     "default": "0",
+     "renderers": [
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/VisualPresetFeatures.cpp",
+     "presets": {
+      "original": "0",
+      "balanced": "0",
+      "high": "1",
+      "enhanced": "0"
+     }
+    },
+    {
+     "key": "bloom_wide_level",
+     "from": "registry",
+     "title": "Wide glow",
+     "tip": "A soft, wide halo around lights, explosions and shields, added to the bloom. Needs Bloom Render.",
+     "console": "ren_BloomWide",
+     "states": [
+      {
+       "text": "Off",
+       "key": "0"
+      },
+      {
+       "text": "Normal",
+       "key": "1"
+      },
+      {
+       "text": "Strong",
+       "key": "2"
+      }
+     ],
+     "default": "0",
+     "renderers": [
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/ImageQualityFeatures.cpp",
+     "help": "A soft, wide halo around lights, explosions and shields, added to the bloom. Needs Bloom Render. Direct3D 12 and Vulkan only.",
+     "presets": {
+      "original": "0",
+      "balanced": "0",
+      "high": "1",
+      "enhanced": "0"
+     }
+    },
+    {
+     "key": "grade_on",
+     "from": "registry",
+     "title": "Colour grading",
+     "tip": "On: livelier dull colours and slightly deeper contrast; team colours stay as they are. Film: calmer colours like a photograph, softest near black and white.",
+     "console": "ren_Grade",
+     "states": [
+      {
+       "text": "On",
+       "key": "1"
+      },
+      {
+       "text": "Off",
+       "key": "0"
+      },
+      {
+       "text": "Film",
+       "key": "2"
+      }
+     ],
+     "default": "1",
+     "renderers": [
+      "D3D11",
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/ImageQualityFeatures.cpp",
+     "help": "Livelier dull colours and slightly deeper contrast; team colours stay as they are. Film: calmer colours, like a photograph. Direct3D 11, 12 and Vulkan only.",
+     "presets": {
+      "original": "0",
+      "balanced": "0",
+      "high": "2",
+      "enhanced": "1"
+     }
+    }
+   ]
+  },
+  {
+   "name": "effects",
+   "title": "Effects",
+   "rows": [
+    {
+     "key": "dynamic_lights_optin",
+     "title": "Explosion and weapon lights",
+     "from": "lua",
+     "tip": "Direct3D 12 and Vulkan: explosions, muzzle flashes, engines, projectiles and beams light the ground and the units around them (a simple screen-space version). It does nothing while the \"Dynamic Lights\" option is not Off: those lights, with shadows, replace it and the two never run together.",
+     "states": [
+      {
+       "text": "On",
+       "key": "1"
+      },
+      {
+       "text": "Off",
+       "key": "0"
+      }
+     ],
+     "default": "0",
+     "console": "ren_DynamicLights",
+     "consoles": [
+      "ren_DynamicLights"
+     ],
+     "file": "data/scfa/lua/options/options.lua",
+     "help": "Direct3D 12 and Vulkan: explosions, muzzle flashes, engines, projectiles and beams light the ground and the units around them."
+    },
+    {
+     "key": "dynlights_quality",
+     "from": "registry",
+     "title": "Dynamic Lights",
+     "tip": "Explosions, fire, plasma, beams, trails and glowing buildings light the ground, the water and the units around them, with shadows. Render only, never affects the game. While it is on, the simpler Explosion and weapon lights option does nothing. Turning it on the first time rebuilds the shaders (a fraction of a second on Direct3D 12 and Vulkan; Direct3D 11 compiles them in the background for about half a minute first); every change after that applies at once.",
+     "console": "ren_DynLights",
+     "states": [
+      {
+       "text": "Off",
+       "key": "off"
+      },
+      {
+       "text": "Low (big explosions)",
+       "key": "low"
+      },
+      {
+       "text": "Medium",
+       "key": "medium"
+      },
+      {
+       "text": "High",
+       "key": "high"
+      },
+      {
+       "text": "Ultra (everything)",
+       "key": "ultra"
+      }
+     ],
+     "default": "off",
+     "renderers": [
+      "D3D11",
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/lights/LightFeeds.cpp",
+     "presets": {
+      "original": "off",
+      "balanced": "off",
+      "high": "high",
+      "enhanced": "off"
+     },
+     "more": "graphics/DYNAMIC_LIGHTS.md"
+    },
+    {
+     "key": "particle_quality",
+     "from": "registry",
+     "title": "Large Particle Quality",
+     "tip": "Big explosions (nukes, experimentals, smoke and fire clouds) are drawn from the same particles, but the biggest ones into a smaller image that is blended onto the scene, which is much cheaper for the graphics card. Half resolution looks like full; Quarter resolution is for slower cards. Render only, never affects the game.",
+     "console": "ren_ParticleLowRes",
+     "states": [
+      {
+       "text": "Full resolution",
+       "key": "full"
+      },
+      {
+       "text": "Half resolution",
+       "key": "half"
+      },
+      {
+       "text": "Quarter resolution",
+       "key": "quarter"
+      }
+     ],
+     "default": "half",
+     "renderers": [
+      "D3D11",
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/particles/ParticleLowRes.cpp",
+     "help": "Big explosions (nukes, experimentals, smoke and fire clouds) are drawn from the same particles, but the biggest ones into a smaller image that is blended onto the scene, which is much cheaper for the graphics card. Half resolution looks like full; Quarter resolution is for slower cards. Render only, never affects the game."
+    },
+    {
+     "key": "soft_particles",
+     "from": "registry",
+     "title": "Soft Particles",
+     "tip": "Smoke, fire and explosion particles fade out where they touch the ground, units or water instead of showing a hard line where the flat particle cuts into the surface. High fades over a wider distance. Cheap for the graphics card. Render only, never affects the game.",
+     "console": "ren_SoftParticles",
+     "states": [
+      {
+       "text": "Off",
+       "key": "off"
+      },
+      {
+       "text": "Low",
+       "key": "low"
+      },
+      {
+       "text": "High",
+       "key": "high"
+      }
+     ],
+     "default": "low",
+     "renderers": [
+      "D3D11",
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/particles/ParticleLowRes.cpp",
+     "help": "Smoke, fire and explosion particles fade out where they touch the ground, units or water instead of showing a hard line where the flat particle cuts into the surface. High fades over a wider distance. Cheap for the graphics card. Render only, never affects the game.",
+     "presets": {
+      "original": "off",
+      "balanced": "off",
+      "high": "high",
+      "enhanced": "low"
+     },
+     "more": "graphics/RENDERER_BACKENDS.md#soft-particles"
+    },
+    {
+     "key": "splat_stack",
+     "from": "registry",
+     "title": "Fewer piled-up scorch marks",
+     "tip": "A unit under fire gets a scorch mark on the ground for every hit, which piles up into a black patch under it. On: at most three are drawn over one another at a spot.",
+     "console": "ren_SplatStack",
+     "states": [
+      {
+       "text": "Off",
+       "key": "0"
+      },
+      {
+       "text": "On",
+       "key": "3"
+      }
+     ],
+     "default": "0",
+     "renderers": [
+      "D3D9",
+      "D3D11",
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/ImageQualityFeatures.cpp",
+     "help": "A unit under fire gets a scorch mark on the ground for every hit, which piles up into a black patch under it. On: at most three are drawn over one another at a spot.",
+     "presets": {
+      "original": "0",
+      "balanced": "0",
+      "high": "3",
+      "enhanced": "0"
+     }
+    },
+    {
+     "key": "wreck_glow",
+     "from": "registry",
+     "title": "Glowing wrecks",
+     "tip": "Fresh wrecks have melted metal that cools to dark in a few seconds, with burnt ground and torn pieces of metal round them.",
+     "console": "ren_WreckGlow",
+     "states": [
+      {
+       "text": "On",
+       "key": "1"
+      },
+      {
+       "text": "Off",
+       "key": "0"
+      }
+     ],
+     "default": "0",
+     "renderers": [
+      "D3D11",
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/VisualPresetFeatures.cpp",
+     "help": "Fresh wrecks have melted metal that cools to dark in a few seconds, with burnt ground and torn pieces of metal round them.",
+     "presets": {
+      "original": "0",
+      "balanced": "0",
+      "high": "1",
+      "enhanced": "0"
+     }
+    },
+    {
+     "key": "hit_marks",
+     "from": "registry",
+     "title": "Craters and burnt ground",
+     "tip": "Direct3D 12 and Vulkan: weapon hits leave craters and burnt ground that stay for five minutes.",
+     "console": "ren_HitMarks",
+     "states": [
+      {
+       "text": "On",
+       "key": "1"
+      },
+      {
+       "text": "Off",
+       "key": "0"
+      }
+     ],
+     "default": "0",
+     "renderers": [
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/VisualPresetFeatures.cpp",
+     "help": "Direct3D 12 and Vulkan: weapon hits leave craters and burnt ground that stay for five minutes.",
+     "presets": {
+      "original": "0",
+      "balanced": "0",
+      "high": "1",
+      "enhanced": "0"
+     }
+    },
+    {
+     "key": "shield_ripples",
+     "from": "registry",
+     "title": "Shield waves",
+     "tip": "Direct3D 11, 12 and Vulkan: a hit on a shield sends a wave over the dome. The waves of several hits add up and cancel like waves on water, and carry on into overlapping shields.",
+     "console": "ren_ShieldRipples",
+     "states": [
+      {
+       "text": "On",
+       "key": "1"
+      },
+      {
+       "text": "Off",
+       "key": "0"
+      }
+     ],
+     "default": "0",
+     "renderers": [
+      "D3D11",
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/VisualPresetFeatures.cpp",
+     "help": "Direct3D 11, 12 and Vulkan: a hit on a shield sends a wave over the dome. The waves of several hits add up and cancel like waves on water, and carry on into overlapping shields.",
+     "presets": {
+      "original": "0",
+      "balanced": "0",
+      "high": "1",
+      "enhanced": "0"
+     }
+    },
+    {
+     "key": "hidden_units",
+     "from": "registry",
+     "title": "Units Behind Terrain",
+     "tip": "Shows units that stand behind a hill or a cliff through the ground. Outline draws their contour, Silhouette also darkens their shape. Only units you can already see are drawn, so it gives no information the strategic icons don't. Render only, never affects the game. Takes effect at once.",
+     "console": "ren_HiddenUnits",
+     "states": [
+      {
+       "text": "Off",
+       "key": "off"
+      },
+      {
+       "text": "Outline",
+       "key": "outline"
+      },
+      {
+       "text": "Silhouette",
+       "key": "silhouette"
+      }
+     ],
+     "default": "silhouette",
+     "renderers": [
+      "D3D11",
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/HiddenUnits.cpp",
+     "help": "Shows units that stand behind a hill or a cliff through the ground. Outline draws their contour, Silhouette also darkens their shape. Only units you can already see are drawn, so it gives no information the strategic icons don't. Render only, never affects the game. Takes effect at once.",
+     "presets": {
+      "original": "off",
+      "balanced": "silhouette",
+      "high": "silhouette",
+      "enhanced": "silhouette"
+     },
+     "more": "graphics/RENDERER_BACKENDS.md#units-behind-terrain"
+    }
+   ]
+  },
+  {
+   "name": "shadows",
+   "title": "Shadows",
+   "rows": [
+    {
+     "key": "shadow_filtering",
+     "from": "registry",
+     "title": "Shadow Filtering",
+     "tip": "Soft, filtered shadows: a larger shadow map, a rotated-disk filter instead of the 5-tap lookup, and from High on shadows that soften with the distance to the object that casts them. From Low on, hills shade the ground behind them and a unit's shadow stops at the hill. Off keeps the shipped shadows, which go through hills. Render only, never affects the game; applies at once.",
+     "console": "ren_ShadowFilter",
+     "states": [
+      {
+       "text": "Off (original)",
+       "key": "off"
+      },
+      {
+       "text": "Low",
+       "key": "low"
+      },
+      {
+       "text": "Medium",
+       "key": "medium"
+      },
+      {
+       "text": "High (soft shadows)",
+       "key": "high"
+      },
+      {
+       "text": "Ultra (4096 map)",
+       "key": "ultra"
+      }
+     ],
+     "default": "low",
+     "renderers": [
+      "D3D11",
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/shadow/ShadowFilter.cpp",
+     "presets": {
+      "original": "off",
+      "balanced": "low",
+      "high": "high",
+      "enhanced": "low"
+     },
+     "more": "graphics/SHADOW_FILTERING.md"
+    },
+    {
+     "key": "shadow_cascades",
+     "from": "registry",
+     "title": "Sharper near shadows",
+     "tip": "Extra shadow detail close to the camera when it is tilted.",
+     "console": "ren_ShadowCascades",
+     "states": [
+      {
+       "text": "On",
+       "key": "3"
+      },
+      {
+       "text": "Off",
+       "key": "0"
+      }
+     ],
+     "default": "3",
+     "renderers": [
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/VisualPresetFeatures.cpp",
+     "help": "Extra shadow detail close to the camera when it is tilted. Direct3D 12 and Vulkan only; other renderers keep the original shadows.",
+     "presets": {
+      "original": "0",
+      "balanced": "0",
+      "high": "3",
+      "enhanced": "3"
+     }
+    },
+    {
+     "key": "hill_shadows",
+     "from": "registry",
+     "title": "Hill Shadows",
+     "tip": "Hills and crater walls shade the ground and the units behind them. Where a map's sun stands low, that can be most of the ground. Off: only units, buildings and trees cast shadows, as in the original game; their shadows then also go through a hill. Needs Shadow Filtering or Dynamic Lights. Render only, never affects the game; applies at once.",
+     "console": "ren_ShadowHills",
+     "states": [
+      {
+       "text": "Off",
+       "key": "0"
+      },
+      {
+       "text": "On",
+       "key": "1"
+      }
+     ],
+     "default": "1",
+     "renderers": [
+      "D3D11",
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/shadow/ShadowFilter.cpp",
+     "help": "Hills and crater walls shade the ground and the units behind them. Where a map's sun stands low, that can be most of the ground. Off: only units, buildings and trees cast shadows, as in the original game; their shadows then also go through a hill. Needs Shadow Filtering or Dynamic Lights. Render only, never affects the game; applies at once."
+    },
+    {
+     "key": "cloud_shadows",
+     "title": "Cloud shadows",
+     "from": "lua",
+     "tip": "Direct3D 12 and Vulkan, with the Sky option on With clouds: the clouds' shadows drift over the ground and the units, darkening the picture where they pass.",
+     "states": [
+      {
+       "text": "Full",
+       "key": "2"
+      },
+      {
+       "text": "Light",
+       "key": "1"
+      },
+      {
+       "text": "Off",
+       "key": "0"
+      }
+     ],
+     "default": "0",
+     "console": "ren_CloudShadows",
+     "consoles": [
+      "ren_CloudShadows"
+     ],
+     "file": "data/scfa/lua/options/options.lua"
+    }
+   ]
+  },
+  {
+   "name": "water",
+   "title": "Water",
+   "rows": [
+    {
+     "key": "water_quality",
+     "from": "registry",
+     "title": "Water Quality",
+     "tip": "Reflection and refraction of the water. Low draws the mirrored units at half the screen size and filters their lookup, Medium also filters the refraction and softens the shoreline, High draws the reflection at 1.5 times the screen size. Changes apply at once. Off is the shipped look.",
+     "console": "ren_WaterQuality",
+     "states": [
+      {
+       "text": "Off (shipped)",
+       "key": "0"
+      },
+      {
+       "text": "Low (half size)",
+       "key": "1"
+      },
+      {
+       "text": "Medium",
+       "key": "2"
+      },
+      {
+       "text": "High (1.5x)",
+       "key": "3"
+      }
+     ],
+     "default": "1",
+     "renderers": [
+      "D3D11",
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/VisualPresetFeatures.cpp",
+     "help": "Reflection and refraction of the water. Low draws the mirrored units at half the screen size and filters their lookup, Medium also filters the refraction and softens the shoreline, High draws the reflection at 1.5 times the screen size. Changes apply at once. Off is the shipped look.",
+     "presets": {
+      "original": "0",
+      "balanced": "1",
+      "high": "3",
+      "enhanced": "1"
+     },
+     "more": "graphics/WATER_SIMULATION.md#water-quality"
+    },
+    {
+     "key": "water_reflections",
+     "from": "registry",
+     "title": "Water Reflections",
+     "tip": "Seen from a low camera, the water reflects the terrain, buildings and units around it (screen-space reflections), not only the sky and the mirrored units. Changes apply at once.",
+     "console": "ren_WaterSSR",
+     "states": [
+      {
+       "text": "Off",
+       "key": "0"
+      },
+      {
+       "text": "On",
+       "key": "1"
+      }
+     ],
+     "default": "1",
+     "renderers": [
+      "D3D11",
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/VisualPresetFeatures.cpp",
+     "help": "Seen from a low camera, the water reflects the terrain, buildings and units around it (screen-space reflections), not only the sky and the mirrored units. Changes apply at once.",
+     "presets": {
+      "original": "0",
+      "balanced": "0",
+      "high": "1",
+      "enhanced": "1"
+     },
+     "more": "graphics/RAY_TRACING.md#water-reflections-ray-traced-and-screen-space"
+    },
+    {
+     "key": "ray_water_optin",
+     "from": "registry",
+     "title": "Ray-traced water reflections",
+     "tip": "Lakes and the sea reflect the hills, ground and units around them by ray, not only the sky.",
+     "console": "ren_RayWaterReflections",
+     "states": [
+      {
+       "text": "On",
+       "key": "1"
+      },
+      {
+       "text": "Off",
+       "key": "0"
+      }
+     ],
+     "default": "0",
+     "ray_tracing": true,
+     "renderers": [
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/ImageQualityFeatures.cpp",
+     "help": "Lakes and the sea reflect the hills, ground and units around them, not only the sky.",
+     "presets": {
+      "original": "0",
+      "balanced": "0",
+      "high": "1",
+      "enhanced": "0"
+     },
+     "more": "graphics/RAY_TRACING.md"
+    },
+    {
+     "key": "water_detail",
+     "from": "registry",
+     "title": "Detailed water",
+     "tip": "Direct3D 9, 12 and Vulkan, high fidelity: rolling waves, a sun path and sparkles on the water, clear shallows and foam at the shore.",
+     "console": "ren_WaterDetail",
+     "states": [
+      {
+       "text": "On",
+       "key": "1"
+      },
+      {
+       "text": "Off",
+       "key": "0"
+      }
+     ],
+     "default": "1",
+     "renderers": [
+      "D3D9",
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/VisualPresetFeatures.cpp",
+     "help": "Direct3D 9, 12 and Vulkan, high fidelity: rolling waves, a sun path and sparkles on the water, clear shallows and foam at the shore.",
+     "presets": {
+      "original": "0",
+      "balanced": "0",
+      "high": "1",
+      "enhanced": "1"
+     }
+    },
+    {
+     "key": "water_caustics",
+     "from": "registry",
+     "title": "Water Caustics",
+     "tip": "Moving light patterns on the sea bed seen through shallow water. They follow the wave simulation. Changes apply at once.",
+     "console": "ren_WaterCaustics",
+     "states": [
+      {
+       "text": "Off",
+       "key": "0"
+      },
+      {
+       "text": "Low",
+       "key": "1"
+      },
+      {
+       "text": "Medium",
+       "key": "2"
+      },
+      {
+       "text": "High",
+       "key": "3"
+      }
+     ],
+     "default": "2",
+     "renderers": [
+      "D3D11",
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/VisualPresetFeatures.cpp",
+     "help": "Moving light patterns on the sea bed seen through shallow water. They follow the wave simulation. Changes apply at once.",
+     "presets": {
+      "original": "0",
+      "balanced": "0",
+      "high": "3",
+      "enhanced": "2"
+     },
+     "more": "graphics/WATER_REFLECTIONS.md"
+    },
+    {
+     "key": "water_sim",
+     "from": "registry",
+     "title": "Water Simulation",
+     "tip": "Wind and shore waves, with splashes from shells and wrecks. Runs on the graphics card every frame. Off also turns off simulated foam and ship wakes. Fully applies at the next map load.",
+     "console": "ren_WaterSim",
+     "states": [
+      {
+       "text": "On",
+       "key": "1"
+      },
+      {
+       "text": "Off",
+       "key": "0"
+      }
+     ],
+     "default": "1",
+     "renderers": [
+      "D3D11",
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/VisualPresetFeatures.cpp",
+     "presets": {
+      "original": "0",
+      "balanced": "0",
+      "high": "1",
+      "enhanced": "1"
+     },
+     "more": "graphics/WATER_SIMULATION.md"
+    },
+    {
+     "key": "water_sim_foam",
+     "from": "registry",
+     "title": "Simulated foam",
+     "tip": "Whitecaps and foam on breaking waves, wakes and splashes. Requires Water Simulation.",
+     "console": "ren_WaterSimShowFoam",
+     "states": [
+      {
+       "text": "On",
+       "key": "1"
+      },
+      {
+       "text": "Off",
+       "key": "0"
+      }
+     ],
+     "default": "1",
+     "renderers": [
+      "D3D11",
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/VisualPresetFeatures.cpp",
+     "presets": {
+      "original": "1",
+      "balanced": "1",
+      "high": "1",
+      "enhanced": "1"
+     }
+    },
+    {
+     "key": "water_sim_wakes",
+     "from": "registry",
+     "title": "Ship wakes",
+     "tip": "Waves at the bow and behind units moving through water. Off keeps the original unit effects. Existing waves fade away. Requires Water Simulation.",
+     "console": "ren_WaterSimHullWaves",
+     "states": [
+      {
+       "text": "On",
+       "key": "1"
+      },
+      {
+       "text": "Off",
+       "key": "0"
+      }
+     ],
+     "default": "1",
+     "renderers": [
+      "D3D11",
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/VisualPresetFeatures.cpp",
+     "presets": {
+      "original": "1",
+      "balanced": "1",
+      "high": "1",
+      "enhanced": "1"
+     }
+    }
+   ]
+  },
+  {
+   "name": "world",
+   "title": "Sky, grass and weather",
+   "rows": [
+    {
+     "key": "sky_sim",
+     "title": "Sky",
+     "from": "lua",
+     "tip": "Direct3D 12 and Vulkan: a sky lit by the map's sun, in the map's own colours, with or without clouds. Clouds show only above the horizon, never over the battlefield.",
+     "states": [
+      {
+       "text": "With clouds",
+       "key": "2"
+      },
+      {
+       "text": "Clear",
+       "key": "1"
+      },
+      {
+       "text": "Classic",
+       "key": "0"
+      }
+     ],
+     "default": "0",
+     "console": "ren_Clouds",
+     "consoles": [
+      "ren_Clouds",
+      "ren_SkySim"
+     ],
+     "file": "data/scfa/lua/options/options.lua",
+     "presets": {
+      "original": "0",
+      "balanced": "0",
+      "enhanced": "0",
+      "high": "2"
+     }
+    },
+    {
+     "key": "grass_tufts",
+     "from": "registry",
+     "title": "Grass",
+     "tip": "Direct3D 12 and Vulkan: tufts of grass on grassy ground when the camera is close, coloured from the ground and stirring in the wind; farther off, the grassy ground is shaded as a meadow of lush and dry patches, so grass reads from high up. None on decals, cliffs, water or under units.",
+     "console": "ren_Grass",
+     "states": [
+      {
+       "text": "On",
+       "key": "1"
+      },
+      {
+       "text": "Off",
+       "key": "0"
+      }
+     ],
+     "default": "0",
+     "renderers": [
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/VisualPresetFeatures.cpp",
+     "presets": {
+      "original": "0",
+      "balanced": "0",
+      "high": "1",
+      "enhanced": "0"
+     }
+    },
+    {
+     "key": "weather",
+     "title": "Weather",
+     "from": "lua",
+     "tip": "Direct3D 9, 12 and Vulkan: rain, snow or a storm on any map, seen only by you. Wet ground and snow build up over a minute. Fades out when zoomed far out so units stay easy to see. \"From the map\" shows the weather set by the author of the map; \"Changing\" lets rain come and go by itself.",
+     "states": [
+      {
+       "text": "Rain",
+       "key": "1"
+      },
+      {
+       "text": "Snow",
+       "key": "2"
+      },
+      {
+       "text": "Storm",
+       "key": "3"
+      },
+      {
+       "text": "From the map",
+       "key": "4"
+      },
+      {
+       "text": "Changing",
+       "key": "5"
+      },
+      {
+       "text": "Off",
+       "key": "0"
+      }
+     ],
+     "default": "0",
+     "console": "ren_Weather",
+     "consoles": [
+      "ren_Weather"
+     ],
+     "file": "data/scfa/lua/options/options.lua"
+    },
+    {
+     "key": "day_night",
+     "from": "registry",
+     "title": "Day and night",
+     "tip": "The sun rises, sets and leaves a moonlit night during the game. From the map: only on maps whose author set a day. Always: on every map. Seen only by you; it never affects the game, and every player and replay sees the same hour.",
+     "console": "ren_DayNight",
+     "states": [
+      {
+       "text": "Always",
+       "key": "2"
+      },
+      {
+       "text": "From the map",
+       "key": "1"
+      },
+      {
+       "text": "Off",
+       "key": "0"
+      }
+     ],
+     "default": "0",
+     "renderers": [
+      "D3D9",
+      "D3D11",
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/VisualPresetFeatures.cpp"
+    }
+   ]
+  },
+  {
+   "name": "image",
+   "title": "Edges and sharpness",
+   "rows": [
+    {
+     "key": "fxaa_on",
+     "from": "registry",
+     "title": "Post-process anti-aliasing",
+     "tip": "Smooths jagged edges of the 3D world. FXAA is fast and soft; SMAA is a lightweight form of subpixel morphological anti-aliasing (three passes) that keeps thin lines such as wires and antennas sharper. The interface and the strategic icons are not touched.",
+     "console": "ren_Fxaa",
+     "states": [
+      {
+       "text": "Off",
+       "key": "0"
+      },
+      {
+       "text": "FXAA",
+       "key": "1"
+      },
+      {
+       "text": "SMAA",
+       "key": "2"
+      }
+     ],
+     "default": "1",
+     "renderers": [
+      "D3D11",
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/ImageQualityFeatures.cpp",
+     "help": "Smooths jagged edges on Direct3D 11, 12 and Vulkan. Other renderers ignore it.",
+     "presets": {
+      "original": "0",
+      "balanced": "1",
+      "high": "0",
+      "enhanced": "1"
+     }
+    },
+    {
+     "key": "taa",
+     "from": "registry",
+     "title": "Temporal anti-aliasing",
+     "tip": "Smooths edges and stops thin lines and far detail from crawling, by blending each frame with the last ones. Replaces FXAA while on.",
+     "console": "ren_Taa",
+     "states": [
+      {
+       "text": "On",
+       "key": "1"
+      },
+      {
+       "text": "Off",
+       "key": "0"
+      }
+     ],
+     "default": "0",
+     "renderers": [
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/ImageQualityFeatures.cpp",
+     "help": "Direct3D 12 and Vulkan: smooths edges and stops thin lines and far detail from crawling, by blending each frame with the last ones. Replaces FXAA while on.",
+     "presets": {
+      "original": "0",
+      "balanced": "0",
+      "high": "1",
+      "enhanced": "0"
+     },
+     "more": "graphics/RENDERER_BACKENDS.md"
+    },
+    {
+     "key": "sharpen_level",
+     "from": "registry",
+     "title": "Sharpening",
+     "tip": "Brings back edge and texture detail that anti-aliasing and scaling soften.",
+     "console": "ren_Sharpen",
+     "states": [
+      {
+       "text": "Off",
+       "key": "0"
+      },
+      {
+       "text": "Low",
+       "key": "1"
+      },
+      {
+       "text": "Medium",
+       "key": "2"
+      },
+      {
+       "text": "High",
+       "key": "3"
+      }
+     ],
+     "default": "2",
+     "renderers": [
+      "D3D11",
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/ImageQualityFeatures.cpp",
+     "help": "Brings back edge and texture detail that FXAA and scaling soften. Direct3D 11, 12 and Vulkan only.",
+     "presets": {
+      "original": "0",
+      "balanced": "1",
+      "high": "2",
+      "enhanced": "2"
+     },
+     "more": "graphics/RENDERER_BACKENDS.md"
+    },
+    {
+     "key": "render_scale_fast",
+     "title": "Fast scaling",
+     "from": "lua",
+     "tip": "With Render resolution on Automatic or below 100 %: one pass brings the world to the screen in place of the upscale, its sharpening and FXAA, much faster on a large screen such as a tablet's. The picture is a little softer and FXAA is left out; the interface stays sharp. SMAA, temporal anti-aliasing, colour grading or Sharpening above Low keep the usual passes.",
+     "states": [
+      {
+       "text": "On",
+       "key": "1"
+      },
+      {
+       "text": "Off",
+       "key": "0"
+      }
+     ],
+     "default": "1",
+     "console": "ren_RenderScaleFast",
+     "consoles": [
+      "ren_RenderScaleFast"
+     ],
+     "file": "data/scfa/lua/options/options.lua"
+    }
+   ]
+  }
+ ],
+ "game": [
+  "antialiasing",
+  "bloom_intensity",
+  "bloom_render",
+  "fidelity",
+  "level_of_detail",
+  "render_skydome",
+  "shadow_quality",
+  "shadow_render_distance",
+  "shadow_resolution",
+  "texture_level",
+  "world_border"
+ ]
+}

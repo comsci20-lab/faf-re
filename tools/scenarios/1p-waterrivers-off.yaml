@@ -2,7 +2,7 @@ name: 1p-waterrivers-off
 description: >
   The control run of 1p-waterrivers-main: the same map with sim_FixRivers=0. Each river is a flat lake at its Elevation,
   so nothing is sloped and nothing is blocked: the frigate and the hover tank cross the old fall line.
-  Rivers (docs/projects/RIVERS.md), recovered x64 engine with sim_FixWaterBodies on and sim_FixRivers off. The map
+  Rivers (docs/modding/RIVERS.md), recovered x64 engine with sim_FixWaterBodies on and sim_FixRivers off. The map
   (tools/scenarios/water-rivers/make_map.py) has three rivers cut into a plateau: A, a deep river with a 7.5 unit
   waterfall; B, a shallow one with a 0.75 step as its fall; B2, the same shallows without a fall. The map's script
   checks the surface along river A against the profile, the fall cells' blocking terrain type, a sonar on and off

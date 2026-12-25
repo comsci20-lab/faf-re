@@ -1,11 +1,12 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/ui/UserQueueReorder.h"
 #include "moho/lua/CScrLuaInitForm.h"
 #include "moho/render/StrategicIconRenderer.h"
 #include "moho/sim/UserLuaPrivate.h"
 #include "scfa/core/diagnostics/BuildInfo.h"
 #include "moho/ui/UiDisplayScale.h"
+#include "moho/ui/UiRuntimeTypes.h"
 #include "moho/sim/FafGameVersion.h"
 #include "moho/misc/StartupHelpers.h"
 
@@ -1982,6 +1983,18 @@ namespace
     return 1;
   }
 
+  /**
+   * Added in our engine implementation (`ui_ReclaimPropZoom`): `GetReclaimZoomThreshold()` - the camera zoom
+   * threshold below which props (trees, rocks, wrecks) can be picked for reclaim.
+   */
+  int GetReclaimZoomThresholdBody(
+    lua_State* const rawState
+  )
+  {
+    lua_pushnumber(rawState, static_cast<lua_Number>(moho::ui_ReclaimPropZoom));
+    return 1;
+  }
+
   void RegisterReplayTimelineBindings()
   {
     static CScrLuaBinder displayScale(
@@ -1992,6 +2005,15 @@ namespace
       "<global>",
       "number GetDisplayScale() - the system's scale of the display the game window is on: 1.0 at 100 %, 1.5 at "
       "150 %. Absent on the original executable."
+    );
+    static CScrLuaBinder reclaimZoomThreshold(
+      moho::SCR_UserLuaInitSet(),
+      "GetReclaimZoomThreshold",
+      &ReplayTimelineBinding<&GetReclaimZoomThresholdBody>,
+      nullptr,
+      "<global>",
+      "number GetReclaimZoomThreshold() - Camera zoom threshold below which props (trees, rocks, wrecks) can be "
+      "picked for reclaim. Absent on the original executable."
     );
     static CScrLuaBinder engineInfo(
       moho::SCR_UserLuaInitSet(),

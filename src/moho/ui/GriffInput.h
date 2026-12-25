@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation (issue #480): what the touch layer (TouchLayer.cpp) gives the touch scheme Griff's
@@ -54,7 +54,8 @@ namespace moho::griff::input
   /// the camera's glide stops; how far from a finger the draft finds a deposit. Then Griff Enhanced's, nothing in plain
   /// Griff: how far above a resting finger the draft's plan stands, how far beside an enemy or a wreck a finger is on
   /// it, whether a drag takes the waypoint along that its rest marked, whether a group's circle takes a drag as the
-  /// handle does, and how far around a further tap finds a unit of another kind.
+  /// handle does, how far around a further tap finds a unit of another kind, and how near the view's edge a finger that
+  /// draws moves the map on.
   struct Sizes
   {
     float radius = 0;
@@ -74,6 +75,7 @@ namespace moho::griff::input
     bool dragsWaypoints = false;
     bool drawsFromGroups = false;
     float crowdReach = 0;
+    float edge = 0;
   };
 
   /// The scheme is on or off, with its sizes.
@@ -129,8 +131,13 @@ namespace moho::griff::input
   void TakeCircle(std::uint64_t circle);
   void HandleRest(int rest);
   void Distribute();
-  /// A route's waypoints, `count` places as x, y pairs; `rail`: the kRail bits that count for it; `patrol`: a loop.
-  void Route(const int* places, int count, int rail, bool patrol);
+  /// A route's waypoints, `count` places as x, y pairs; `rail`: the kRail bits that count for it; `patrol`: a loop;
+  /// `stroke`: the number of the stroke that drew it (StrokeOnMap), whose places beyond the picture's edges count.
+  void Route(const int* places, int count, int rail, bool patrol, int stroke);
+  /// Griff Enhanced: a frame with a finger here that draws stroke number `stroke`, its points at these places
+  /// (TouchInput::Mouse::StrokeOnMap): the map goes on at the view's edge, and the points go with it. On the main
+  /// thread.
+  [[nodiscard]] bool StrokeOnMap(int stroke, float x, float y, float* xs, float* ys, int count);
   void StrokeHover(int x, int y, int stroke);
   void Drag(int x, int y, int nowX, int nowY, bool rested, int rail, int drag);
   /// A pan's camera glides on at this velocity in the picture's pixels a second.

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Drives libjuice's own pairing code for RelayPairingTests.cpp: an agent that never gathers (so nothing is sent and
 // libjuice's connection locks are no-ops) gets one relayed local candidate, with the TURN entry it would come from, and
 // a remote description; the pairs libjuice then makes from the relayed candidate are listed. C, because it reads

@@ -1,6 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/ui/UiPrivate.h"
+
+#include "platform/Window.h"
 
 namespace
 {
@@ -116,6 +118,24 @@ namespace
     gUiKeyRepeatMap.clear();
     return 0;
   }
+
+  /// Modifier bits `IN_ParseKeyModifiers` packs into a `UiKeyMask`; the parse lane still spells them numerically.
+  constexpr UiKeyMask kUiKeyMaskShift = 0x80000000u;
+  constexpr UiKeyMask kUiKeyMaskCtrl = 0x40000000u;
+  constexpr UiKeyMask kUiKeyMaskAlt = 0x20000000u;
+
+  /** The key-map mask of a pressed key: its Windows virtual-key code and the modifiers held. */
+  [[nodiscard]] UiKeyMask PackKeyMask(
+    const std::uint32_t virtualKey,
+    const bool shiftDown,
+    const bool ctrlDown,
+    const bool altDown
+  ) noexcept
+  {
+    return virtualKey | (shiftDown ? kUiKeyMaskShift : 0u) | (ctrlDown ? kUiKeyMaskCtrl : 0u) |
+      (altDown ? kUiKeyMaskAlt : 0u);
+  }
+
   /** Win32 `WM_KEYDOWN`/`WM_KEYUP` `lParam` bit 30: the key was already down. */
   constexpr std::uint32_t kKeyEventRawFlagPreviouslyDown = 0x40000000u;
 } // namespace
@@ -395,15 +415,6 @@ int moho::IN_FindKeyNameIndexCi(
   }
   return -1;
 }
-namespace
-{
-  /// Modifier bits `IN_ParseKeyModifiers` packs into a `UiKeyMask`. Named here
-  /// for the two binding-description lanes below; the older key-event and
-  /// parse lanes in this file still spell them numerically.
-  constexpr UiKeyMask kUiKeyMaskShift = 0x80000000u;
-  constexpr UiKeyMask kUiKeyMaskCtrl = 0x40000000u;
-  constexpr UiKeyMask kUiKeyMaskAlt = 0x20000000u;
-} // namespace
 
 /**
  * Yields `in_keyNames[keyCode]`, or an empty string when the code falls outside
@@ -446,6 +457,26 @@ fa::scoped_string moho::IN_DescribeKeyBinding(
   AppendLegacyStringOrThrow(description, keyName.c_str(), keyName.size());
 
   return description;
+}
+
+bool moho::IN_KeyRunsCommand(
+  const int virtualKey,
+  const std::uint32_t modifiers,
+  const char* const command
+)
+{
+  const auto bound = gUiKeyActionMap.find(PackKeyMask(
+    static_cast<std::uint32_t>(virtualKey),
+    (modifiers & platform::window::kModifierShift) != 0u,
+    (modifiers & platform::window::kModifierControl) != 0u,
+    (modifiers & platform::window::kModifierAlt) != 0u
+  ));
+  if (bound == gUiKeyActionMap.end()) {
+    return false;
+  }
+  std::string action = bound->second.c_str();
+  action.erase(action.find_last_not_of(' ') + 1u); // `IN_BindKey` leaves one behind each word
+  return _stricmp(action.c_str(), command) == 0;
 }
 
 /**
@@ -696,17 +727,7 @@ void moho::CUIKeyHandler::OnKeyDown(
   const bool ctrlDown = keyEvent.m_controlDown;
   const bool altDown = keyEvent.m_altDown;
 
-  UiKeyMask packedKeyMask = static_cast<UiKeyMask>(keyEvent.m_rawCode);
-  if (shiftDown) {
-    packedKeyMask |= 0x80000000u;
-  }
-  if (ctrlDown) {
-    packedKeyMask |= 0x40000000u;
-  }
-  if (altDown) {
-    packedKeyMask |= 0x20000000u;
-  }
-
+  const UiKeyMask packedKeyMask = PackKeyMask(keyEvent.m_rawCode, shiftDown, ctrlDown, altDown);
   const bool keyIsTrackedForRepeat = gUiKeyRepeatMap.contains(packedKeyMask);
   if (!keyIsTrackedForRepeat && (keyEvent.m_rawFlags & kKeyEventRawFlagPreviouslyDown) != 0) {
     // Stray Win32 auto-repeat for a key this handler never saw go down

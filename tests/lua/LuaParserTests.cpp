@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The lexer and parser (src/lua/LuaParser.cpp): literals, comments and the fork's lexical
 // additions, then malformed chunks - every one must fail to load with a message, never crash or
 // throw past luaL_loadbuffer - and the compile-time limits.

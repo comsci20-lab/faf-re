@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/render/Atmosphere.h"
 #include "moho/render/camera/EyeRelative.h"
 
@@ -13,10 +13,13 @@
 #include "scfa/gal/Device.hpp"
 #include "scfa/gal/DeviceContext.hpp"
 #include "scfa/gal/GpuDriven.h"
+#include "scfa/gal/RenderProfiler.h"
 #include "moho/console/CConCommand.h"
 #include "moho/math/VMatrix4.h"
 #include "moho/render/AtmosphereShader.h"
 #include "moho/render/SkySim.h"
+#include "moho/render/Weather.h"
+#include "moho/render/environment/Environment.h"
 #include "moho/render/BoundDepthSupport.h"
 #include "moho/render/DynamicLights.h"
 #include "moho/render/HdrRenderer.h"
@@ -37,6 +40,7 @@ namespace moho
   float ren_AtmosphereReach = 600.0f;
   int ren_AtmosphereSteps = 16;
   int ren_AtmosphereVolume = 0;
+  int ren_AtmospherePack = 0;
   float ren_AtmosphereDrift = 0.5f;
   float ren_AtmosphereLightGlow = 1.0f;
   float ren_AtmosphereHaze = 0.003f;
@@ -113,6 +117,12 @@ namespace moho
       "the hills' shadows and the dynamic lights near the camera (explosions and weapons glow in the fog), with a slow "
       "drifting density; 0 (default) marches each pixel as before.",
       &ren_AtmosphereVolume
+    );
+    TConVar<int> gTConVar_ren_AtmospherePack(
+      "ren_AtmospherePack",
+      "ren_Atmosphere: 1 keeps the fog of each second pixel in 12 bytes and reads each sample once in the blend over "
+      "the view; 0 (the default) keeps 32 bytes and reads each twice. Not with ren_AtmosphereVolume.",
+      &ren_AtmospherePack
     );
     TConVar<float> gTConVar_ren_AtmosphereDrift(
       "ren_AtmosphereDrift",
@@ -207,11 +217,20 @@ namespace moho
         composite.vertexEntry = "AtmosphereCompositeVS";
         composite.pixelEntry = "AtmosphereCompositePS";
         composite.blend = scfa::gal::GpuBlend::AlphaBlend; // colour * (1 - opacity) + light
-        composite.colorWriteMask = 0x07U;                 // alpha is the glow amount and the water mask
+        composite.colorWriteMask = 0x07U;                  // alpha is the glow amount and the water mask
         composite.depthTest = false;
         composite.depthWrite = false;
         composite.cullBackFaces = false;
         mComposite = device->CreateGpuProgram(composite);
+
+        scfa::gal::GpuProgramDesc packed = compute;
+        packed.name = "AtmospherePacked";
+        packed.computeEntry = "AtmospherePackedCS";
+        mPackedCompute = device->CreateGpuProgram(packed);
+        packed = composite;
+        packed.name = "AtmosphereCompositePacked";
+        packed.pixelEntry = "AtmosphereCompositePackedPS";
+        mPackedComposite = device->CreateGpuProgram(packed);
 
         scfa::gal::GpuProgramDesc volume = compute;
         volume.name = "AtmosphereFroxels";
@@ -440,11 +459,16 @@ namespace moho
     const auto samplesAcross = static_cast<std::uint32_t>(width + 1) / 2U;
     const auto samplesDown = static_cast<std::uint32_t>(height + 1) / 2U;
     const std::uint32_t needed = samplesAcross * samplesDown;
-    if (mTerms == nullptr || needed > mTermCapacity) {
+    const bool useVolume = ren_AtmosphereVolume > 0 && mFroxels != nullptr && mFroxelSum != nullptr &&
+      mFroxelApply != nullptr && mVolume != nullptr && mVolumeSum != nullptr;
+    const bool packed =
+      ren_AtmospherePack != 0 && !useVolume && mPackedCompute != nullptr && mPackedComposite != nullptr;
+    if (mTerms == nullptr || needed > mTermCapacity || packed != mTermsPacked) {
+      mTermsPacked = packed;
       scfa::gal::GpuBufferDesc desc{};
       desc.name = "AtmosphereTerms";
-      desc.stride = 4U * sizeof(float);
-      desc.capacity = needed * 2U;
+      desc.stride = (packed ? 3U : 4U) * sizeof(float);
+      desc.capacity = packed ? needed : needed * 2U;
       desc.shaderWrite = true;
       mTerms = mDevice->CreateGpuBuffer(desc);
       mTermCapacity = (mTerms != nullptr) ? needed : 0U;
@@ -455,11 +479,26 @@ namespace moho
 
     const bool water = terrain->IsWaterEnabled();
     const float waterLevel = terrain->GetWaterElevation();
-    const float fogHeight = std::max(ren_AtmosphereFogHeight, 0.5f);
+    // The map environment (Environment.h): the map's or a script's fog, mist at dawn, and what falls thickening
+    // the air.
+    const Environment& environment = Environment::Get();
+    const float falling = Weather::Get().Falling();
+    const float fogHeight = environment.FogHeight(std::max(ren_AtmosphereFogHeight, 0.5f));
     const float base = water ? std::max(mLowGround, waterLevel) : mLowGround;
     const float multiplier = std::max(terrain->GetLightingMultiplier(), 0.0f);
     const moho::math::Vector3f sunColor = terrain->GetSunColor();
-    const moho::math::Vector3f ambience = terrain->GetSunAmbience();
+    // The fog's own glow is the map's light times the hour's share of it, as the ground under it shows it. The
+    // hour's own sky light would not do: at dusk and by night it is raised to keep the ground readable, and that
+    // much light in the air would stand bright over dark land and water.
+    moho::math::Vector3f glowSun = sunColor;
+    moho::math::Vector3f ambience = terrain->GetSunAmbience();
+    float hourTint[3] = {1.0f, 1.0f, 1.0f};
+    if (environment.TimeRuns()) {
+      const Environment::OwnLightScope own;
+      glowSun = terrain->GetSunColor();
+      ambience = terrain->GetSunAmbience();
+      std::copy(environment.DisplayTint(), environment.DisplayTint() + 3, hourTint);
+    }
 
     AtmosphereConstants constants{};
     constants.inverseViewProjection = EyeRelativeInverseViewProjection(camera);
@@ -483,11 +522,18 @@ namespace moho
     constants.sunColor[1] = sunColor.Y() * multiplier * kLightScale;
     constants.sunColor[2] = sunColor.Z() * multiplier * kLightScale;
     constants.sunColor[3] = 0.4f; // Henyey-Greenstein g: mostly forward, so looking towards the sun the haze glows
-    constants.ambient[0] = std::max(ambience.X(), 0.0f) + 0.25f * sunColor.X() * multiplier * kLightScale;
-    constants.ambient[1] = std::max(ambience.Y(), 0.0f) + 0.25f * sunColor.Y() * multiplier * kLightScale;
-    constants.ambient[2] = std::max(ambience.Z(), 0.0f) + 0.25f * sunColor.Z() * multiplier * kLightScale;
+    constants.ambient[0] =
+      (std::max(ambience.X(), 0.0f) + 0.25f * glowSun.X() * multiplier * kLightScale) * hourTint[0];
+    constants.ambient[1] =
+      (std::max(ambience.Y(), 0.0f) + 0.25f * glowSun.Y() * multiplier * kLightScale) * hourTint[1];
+    constants.ambient[2] =
+      (std::max(ambience.Z(), 0.0f) + 0.25f * glowSun.Z() * multiplier * kLightScale) * hourTint[2];
     constants.ambient[3] = std::clamp(ren_AtmosphereMax, 0.0f, 1.0f);
-    constants.fog[0] = ren_AtmosphereDensity;
+    for (int k = 0; k < 3; ++k) {
+      constants.sunColor[k] *= environment.FogColour()[k];
+      constants.ambient[k] *= environment.FogColour()[k];
+    }
+    constants.fog[0] = ren_AtmosphereDensity * environment.FogDensity() * (1.0f + 0.8f * falling);
     constants.fog[1] = base;
     constants.fog[2] = fogHeight;
     constants.fog[3] = base + fogHeight * 6.0f; // the density is under 1/400 of the base's above it
@@ -508,18 +554,17 @@ namespace moho
     // the farthest zoom to 44 percent of it (200 to 450 on a 20 km map).
     const float reach = std::max(farthest, 1.0f);
     const float overview = std::clamp((0.44f * reach - focus) / (0.24f * reach), 0.0f, 1.0f);
-    constants.haze[0] = std::max(ren_AtmosphereHaze, 0.0f);
+    constants.haze[0] = std::max(ren_AtmosphereHaze, 0.0f) * environment.Haze() * (1.0f + 1.5f * falling);
     constants.haze[1] = horizon != nullptr ? 1.0f : 0.0f;
     constants.haze[2] = std::max(focus, 1.0f) * std::max(ren_AtmosphereHazeStart, 0.0f);
-    constants.haze[3] = std::clamp(ren_AtmosphereHazeMax, 0.0f, 1.0f) * overview;
+    constants.haze[3] =
+      std::min(std::clamp(ren_AtmosphereHazeMax, 0.0f, 1.0f) * (1.0f + 0.5f * falling), 1.0f) * overview;
     constants.hazeColor[0] = constants.ambient[0];
     constants.hazeColor[1] = constants.ambient[1];
     constants.hazeColor[2] = constants.ambient[2];
     // An HDR view keeps light over 1, so a haze towards a bright sky meets it without a clipped edge.
     constants.hazeColor[3] = HdrRenderer::Get().InView() ? 64.0f : 1.0f;
 
-    const bool useVolume = ren_AtmosphereVolume > 0 && mFroxels != nullptr && mFroxelSum != nullptr &&
-      mFroxelApply != nullptr && mVolume != nullptr && mVolumeSum != nullptr;
     if (useVolume) {
       // Game time moves the drift, so a paused game holds still.
       const float now = (static_cast<float>(REN_GetGameTick()) + REN_GetSimDeltaSeconds()) * 0.1f;
@@ -549,6 +594,7 @@ namespace moho
         scfa::Logf("Atmosphere: %zu dynamic lights glow in the fog volume (ren_AtmosphereVolume)", lit.size());
       }
 
+      const scfa::gal::RenderProfileScope profile("AtmosphereVolume");
       scfa::gal::GpuDispatch cells{};
       cells.program = mFroxels.get();
       cells.bindings.constants = &constants;
@@ -572,7 +618,7 @@ namespace moho
     }
 
     scfa::gal::GpuDispatch dispatch{};
-    dispatch.program = useVolume ? mFroxelApply.get() : mCompute.get();
+    dispatch.program = (useVolume ? mFroxelApply : packed ? mPackedCompute : mCompute).get();
     dispatch.bindings.constants = &constants;
     dispatch.bindings.constantBytes = sizeof(constants);
     dispatch.bindings.writeBuffers[0] = mTerms.get();
@@ -583,10 +629,15 @@ namespace moho
     dispatch.bindings.readBoundDepth = true;
     dispatch.groupsX = (samplesAcross + 7U) / 8U;
     dispatch.groupsY = (samplesDown + 7U) / 8U;
-    mDevice->DispatchGpuProgram(dispatch);
+    {
+      const scfa::gal::RenderProfileScope profile("AtmosphereTerms");
+      mDevice->DispatchGpuProgram(dispatch);
+    }
+
+    const scfa::gal::RenderProfileScope profile("AtmosphereBlend");
 
     scfa::gal::GpuDrawCall draw{};
-    draw.program = mComposite.get();
+    draw.program = (packed ? mPackedComposite : mComposite).get();
     draw.bindings.constants = &constants;
     draw.bindings.constantBytes = sizeof(constants);
     draw.bindings.readBuffers[0] = mTerms.get();

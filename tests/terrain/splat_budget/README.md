@@ -4,17 +4,20 @@
 `CWldSplat::SplatVertex` and `FastVectorN`. It links `scfa_engine` and `gtest_main`,
 inherits the engine's headers and compiler configuration, and does not replace its
 allocator or bypass its container assertions. The target is excluded from the default build and registered with CTest's
-`Terrain` label. Build it explicitly as shown below.
-
-From a configured Windows checkout:
+`Terrain` label. On Windows:
 
 ```powershell
-cmake --build --preset clang-x64-release --target scfa_splat_budget_tests
-ctest --test-dir build/clang-x64-release -R '^splat_budget$' --output-on-failure
+scfa test release -R splat_budget
 ```
 
-Repeat with `clang-x86-release` and its build directory. For a new build,
-configure the corresponding preset using the README toolchain requirements.
+The commands build x64 alone. For x86, with the README's toolchain requirements:
+
+```powershell
+cmake --preset clang-x86-release
+cmake --build --preset clang-x86-release --target scfa_splat_budget_tests
+ctest --test-dir build/clang-x86-release -R '^splat_budget$' --output-on-failure
+```
+
 No `build.ps1` copy/deploy step is needed. Normal engine runtime libraries must
 be available, but the tests do not need game data or a GPU. The Linux simulation
 build does not include the Windows engine test targets.

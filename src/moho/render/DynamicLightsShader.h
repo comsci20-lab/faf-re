@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation.
@@ -10,10 +10,17 @@
 // to the surface) and writes {light, camera distance}. `LightsOverPS` blurs those samples with a depth-aware 4x4 filter
 // and puts the light over a copy of the frame within the room left up to white; without a copy `LightsCompositePS`
 // outputs the light, which the composite's blend (GpuBlend::Brighten) turns into colour * (1 + light).
+//
+// With `SCFA_LIGHT_LAYER` defined, and the helpers of RayPointsShader.h and LightLayerShader.h in front, `LightsCS`
+// adds the light to the points of the light layer (`ren_LightLayer`) instead, which draws it.
 
 namespace moho
 {
   inline constexpr int kDynamicLightSlots = 96;
+  // Added in our engine implementation (ren_DynamicLightTiles): the view in tiles, one bit each, a row in two words.
+  inline constexpr int kDynamicLightTileColumns = 64;
+  inline constexpr int kDynamicLightTileRows = 40;
+  inline constexpr int kDynamicLightTileWords = kDynamicLightTileRows * 2;
 
   inline constexpr char kDynamicLightsShaderSource[] = R"hlsl(
 cbuffer LightConstants : register(b0)
@@ -23,10 +30,37 @@ cbuffer LightConstants : register(b0)
     float4 BufferSize; // samples across and down, then their reciprocals
     float4 Eye;        // camera position, then the number of lights
     float4 Params;     // the brightest a pixel gets (1 + this), a test light's radius at the view's centre (0: none), the share of the room up to white a light may fill, white (LightsOverPS)
+    float4 Limits;     // how much brighter than itself a light may make a pixel (LightsOverPS); the side of a screen tile in pixels (0: no tiles); above 0 for the tiles' check picture; unused
     float4 Lights[192]; // per light: position and radius; colour times intensity, unused
+    uint4 DrawTiles[20];    // one bit per tile of the view (64 across, a row in two words): a light can change its pixels
+    uint4 ComputeTiles[20]; // those tiles and the ones around them: their samples are computed
+#ifdef SCFA_LIGHT_LAYER
+    float4 RayGrid;         // the layer's points (RayPointsShader.h)
+#endif
 };
 
+uint TileWord(uint2 tile)
+{
+    return min(tile.y, 39u) * 2u + (min(tile.x, 63u) >> 5);
+}
+
+bool DrawTile(uint2 tile)
+{
+    const uint word = TileWord(tile);
+    return ((DrawTiles[word >> 2][word & 3u] >> (min(tile.x, 63u) & 31u)) & 1u) != 0u;
+}
+
+bool ComputeTile(uint2 tile)
+{
+    const uint word = TileWord(tile);
+    return ((ComputeTiles[word >> 2][word & 3u] >> (min(tile.x, 63u) & 31u)) & 1u) != 0u;
+}
+
+#ifdef SCFA_LIGHT_LAYER
+RWStructuredBuffer<uint4> LightTerms : register(u0);
+#else
 RWStructuredBuffer<float4> LightTerms : register(u0);
+#endif
 StructuredBuffer<float4> LightInput : register(t0);
 Texture2D<float4> Frame : register(t4); // LightsOverPS: a copy of the frame so far
 #ifdef __spirv__
@@ -73,19 +107,34 @@ void LightsCS(uint3 id : SV_DispatchThreadID)
     if (id.x >= (uint)BufferSize.x || id.y >= (uint)BufferSize.y) {
         return;
     }
+#ifdef SCFA_LIGHT_LAYER
+    const uint2 local = uint2(RayPointPixel(int2(id.xy), RayGrid, int2(ViewRect.zw)));
+#else
+    const uint2 local = id.xy * 2u;
+#endif
+    // No light reaches this tile or the ones around it: nothing reads its samples, and the layer's points hold none.
+    if (Limits.y > 0.0 && !ComputeTile(local / (uint)Limits.y)) {
+        return;
+    }
     const uint index = id.y * (uint)BufferSize.x + id.x;
-    const int2 pixel = int2(ViewRect.xy) + int2(id.xy) * 2;
+    const int2 pixel = int2(ViewRect.xy) + int2(local);
     const float depth = SceneDepth.Load(int3(pixel, 0));
     if (depth <= 0.0 || depth >= 1.0) {
+#ifndef SCFA_LIGHT_LAYER
         LightTerms[index] = float4(0.0, 0.0, 0.0, 1.0e9);
+#endif
         return;
     }
     const float3 center = WorldPosition(pixel, depth);
+#ifdef SCFA_LIGHT_LAYER
+    const float3 normal = LayerNormal(LightTerms[index].x);
+#else
     const float3 across = cross(Tangent(center, pixel, int2(2, 0)), Tangent(center, pixel, int2(0, 2)));
     float3 normal = (dot(across, across) > 1.0e-20) ? normalize(across) : float3(0.0, 1.0, 0.0);
     if (dot(normal, Eye.xyz - center) < 0.0) {
         normal = -normal;
     }
+#endif
     float3 sum = 0.0;
     if (Params.y > 0.0) {
         // ren_DynamicLightTest: a white light on whatever the view's centre shows.
@@ -114,7 +163,11 @@ void LightsCS(uint3 id : SV_DispatchThreadID)
         const float facing = saturate(dot(normal, toLight / max(d, 0.001))) * 0.75 + 0.25;
         sum += Lights[i * 2 + 1].rgb * falloff * facing;
     }
+#ifdef SCFA_LIGHT_LAYER
+    LightTerms[index].w = LayerColor(sum);
+#else
     LightTerms[index] = float4(sum, length(center - Eye.xyz));
+#endif
 }
 
 float4 LightsCompositeVS(uint vertexId : SV_VertexID) : SV_Position
@@ -149,21 +202,46 @@ float3 CompositeLight(float4 position)
     return min(total / weight, Params.x);
 }
 
+// A pixel no light can reach keeps the colour it has: the light there is zero, which both outputs turn into the
+// pixel's own colour. True for the check picture (Limits.z), which draws such a pixel to show that its light is zero.
+bool SkipUnlitTile(float4 position)
+{
+    if (Limits.y > 0.0 && !DrawTile(uint2(max(floor(position.xy) - ViewRect.xy, 0.0)) / (uint)Limits.y)) {
+        if (Limits.z <= 0.0) {
+            discard;
+        }
+        return true;
+    }
+    return false;
+}
+
 // The blend makes it colour * light + colour; the target clamps the output to 0..1, so the brightest a pixel gets is
 // twice its colour.
 float4 LightsCompositePS(float4 position : SV_Position) : SV_Target
 {
-    return float4(CompositeLight(position), 1.0);
+    const bool unlit = SkipUnlitTile(position);
+    const float3 light = CompositeLight(position);
+    if (unlit && any(light > 0.0)) {
+        return float4(4.0, 0.0, 4.0, 1.0); // check picture: a skipped pixel that has light
+    }
+    return float4(light, 1.0);
 }
 
 // With a copy of the frame: the light on the pixel's own colour, filling the room between it and white smoothly and
-// never more than Params.z of it, so bright ground does not turn white under a flash and the effect stays visible.
+// never more than Params.z of it, so bright ground does not turn white under a flash and the effect stays visible. Held
+// to Limits.x of the pixel's own brightness as the terrain's lights are, so it stays in step with the exposure.
 float4 LightsOverPS(float4 position : SV_Position) : SV_Target
 {
+    const bool unlit = SkipUnlitTile(position);
     const float3 lit = Frame.Load(int3(position.xy, 0)).rgb;
-    const float3 added = lit * CompositeLight(position);
+    const float3 light = CompositeLight(position);
+    if (unlit && any(light > 0.0)) {
+        return float4(1.0, 0.0, 1.0, 1.0); // check picture: a skipped pixel that has light
+    }
+    const float3 added = lit * light;
     const float top = max(added.x, max(added.y, added.z));
-    const float room = Params.z * max(Params.w - max(lit.x, max(lit.y, lit.z)), 0.0);
+    const float litTop = max(lit.x, max(lit.y, lit.z));
+    const float room = min(Params.z * max(Params.w - litTop, 0.0), Limits.x * max(litTop, 0.2));
     const float fill = room * (1.0 - exp(-top / max(room, 0.001)));
     return float4(lit + added * (fill / max(top, 0.0001)), 1.0);
 }

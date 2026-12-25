@@ -1,14 +1,14 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstddef>
 #include <cstdint>
 #include <string>
 
-// Banks of the water bodies, render side (docs/WATER_SIMULATION.md, "Banks"): where a river or a lake meets the ground
-// its edge is the true intersection of the water level with the terrain, cut per pixel, not the outline of the water
-// map's 2 x 2 blocks. Two parts, both render only (nothing here is read by the sim):
+// Banks of the water bodies, render side (docs/graphics/WATER_SIMULATION.md, "Banks"): where a river or a lake meets
+// the ground its edge is the true intersection of the water level with the terrain, cut per pixel, not the outline of
+// the water map's 2 x 2 blocks. Two parts, both render only (nothing here is read by the sim):
 //
 //   * the shoreline cut-out mask of a water body is laid by the depth test alone (the water plane is nearer than the
 //     terrain), where the shipped mask also needed the block's baked "no shore" flag and the marching-squares polygons

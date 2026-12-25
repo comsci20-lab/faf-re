@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "scfa/core/reflection/RFloatType.h"
 
 #include <cstdio>
@@ -10,6 +10,7 @@
 #include "scfa/core/reflection/Reflection.h"
 
 #include "scfa/core/reflection/StaticInitPhase.h"
+#include "platform/NanSign.h"
 
 /**
  * Parses the incoming null-terminated string using the CRT `atof` lane and
@@ -34,7 +35,7 @@ fa::string RFloatType::GetLexical(
   const scfa::RRef& ref
 ) const
 {
-  const float value = *static_cast<const float*>(ref.mObj);
+  const float value = platform::NanToPc(*static_cast<const float*>(ref.mObj));
 
   // "%f" of a large float runs past 30 characters (3.4e38 is 46): measure, then format.
   const int n = std::snprintf(nullptr, 0, "%f", value);
@@ -54,7 +55,7 @@ bool RFloatType::SetLexical(
   const char* const str
 ) const
 {
-  *static_cast<float*>(ref.mObj) = static_cast<float>(EngineAtofForward(str));
+  *static_cast<float*>(ref.mObj) = platform::NanFromPc(static_cast<float>(EngineAtofForward(str)));
   return true;
 }
 

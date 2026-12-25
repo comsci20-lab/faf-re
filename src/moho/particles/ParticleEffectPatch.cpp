@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/particles/ParticleEffectPatch.h"
 #include "platform/EnvNames.h"
 
@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace moho
@@ -397,14 +398,44 @@ technique LRComposite
 
     /** A world-particle technique with an ADD, ALPHABLEND or PREMODALPHA blend and the plain WorldPS: `open`..`close`
      * is its `{ ... }`. */
-    struct WorldTechnique
+    struct Technique
     {
       std::string name;
+      std::size_t open = 0U; // of the braces around its body
+      std::size_t close = 0U;
+    };
+
+    std::vector<Technique> FindTechniques(
+      const std::string& source
+    )
+    {
+      std::vector<Technique> found;
+      constexpr std::string_view kKeyword = "technique ";
+      std::size_t at = 0U;
+      while ((at = source.find(kKeyword, at)) != std::string::npos) {
+        const bool lineStart = at == 0U || source[at - 1U] == '\n';
+        const std::size_t nameBegin = at + kKeyword.size();
+        const std::size_t nameEnd = source.find_first_of(" \t\r\n{", nameBegin);
+        at = nameBegin;
+        if (!lineStart || nameEnd == std::string::npos) {
+          continue;
+        }
+        const std::size_t open = source.find('{', nameEnd);
+        const std::size_t close = (open != std::string::npos) ? MatchingBrace(source, open) : std::string::npos;
+        if (close == std::string::npos) {
+          continue;
+        }
+        at = close;
+        found.push_back({source.substr(nameBegin, nameEnd - nameBegin), open, close});
+      }
+      return found;
+    }
+
+    struct WorldTechnique : Technique
+    {
       Blend blend = Blend::Add;
       bool flat = false; // lies on the ground by design (TRampFlat, TRampAnimateFlat): it would fade away completely,
                          // so it stays hard-edged
-      std::size_t open = 0U;
-      std::size_t close = 0U;
     };
 
     std::vector<WorldTechnique> FindWorldTechniques(
@@ -412,25 +443,8 @@ technique LRComposite
     )
     {
       std::vector<WorldTechnique> found;
-      constexpr std::string_view kKeyword = "technique ";
-      std::size_t at = 0U;
-      while ((at = source.find(kKeyword, at)) != std::string::npos) {
-        const bool lineStart = at == 0U || source[at - 1U] == '\n';
-        std::size_t nameBegin = at + kKeyword.size();
-        const std::size_t nameEnd = source.find_first_of(" \t\r\n{", nameBegin);
-        at = nameBegin;
-        if (!lineStart || nameEnd == std::string::npos) {
-          continue;
-        }
-        WorldTechnique technique;
-        technique.name = source.substr(nameBegin, nameEnd - nameBegin);
-        technique.open = source.find('{', nameEnd);
-        technique.close =
-          (technique.open != std::string::npos) ? MatchingBrace(source, technique.open) : std::string::npos;
-        if (technique.close == std::string::npos) {
-          continue;
-        }
-        at = technique.close;
+      for (Technique& any : FindTechniques(source)) {
+        WorldTechnique technique{std::move(any)};
         const bool add = technique.name.ends_with("_ADD");
         const bool alpha = technique.name.ends_with("_ALPHABLEND");
         const bool premod = technique.name.ends_with("_PREMODALPHA");
@@ -521,7 +535,93 @@ technique LRComposite
       return softened;
     }
 
+    /** The types and semantics of the parameters of `shader`, without their names: `float2 :POSITION0;...`. */
+    std::string ParameterKinds(
+      const std::string_view source,
+      const std::string_view shader
+    )
+    {
+      const std::string opening = "WORLD_OUTPUT " + std::string(shader) + "(";
+      const std::size_t begin = source.find(opening);
+      const std::size_t end = begin != std::string_view::npos ? source.find(')', begin) : begin;
+      if (end == std::string_view::npos) {
+        return {};
+      }
+      std::string kinds;
+      std::string word;
+      std::string held; // a declaration's last word so far: its name when nothing follows it
+      bool semantic = false;
+      for (const char c : std::string(source.substr(begin + opening.size(), end - begin - opening.size())) + ",") {
+        if (c != ' ' && c != '\t' && c != '\r' && c != '\n' && c != ':' && c != ',') {
+          word += c;
+          continue;
+        }
+        if (!word.empty() && semantic) {
+          kinds += word;
+        } else if (!word.empty()) {
+          kinds += held.empty() ? "" : held + " ";
+          held = word;
+        }
+        word.clear();
+        if (c == ':') {
+          semantic = true;
+          kinds += ":";
+        } else if (c == ',') {
+          semantic = false;
+          held.clear();
+          kinds += ";";
+        }
+      }
+      return kinds;
+    }
+
+    /** Where `body` compiles `shader`, as a whole word; npos when it doesn't. */
+    std::size_t FindShaderCall(
+      const std::string_view body,
+      const std::string_view shader
+    )
+    {
+      const std::size_t at = body.find(" " + std::string(shader) + "(");
+      return at != std::string_view::npos ? at + 1U : at;
+    }
+
+    /**
+     * `WorldVS` or `WorldVSAlign` for particles as plain vertices (vertex format 25); `flag` is the second uniform's
+     * name there.
+     */
+    std::string VertexShader(
+      const std::string_view shader,
+      const std::string_view flag
+    )
+    {
+      const auto in = [](const int input) {
+        return "in" + std::to_string(input);
+      };
+      std::string text = "\nWORLD_OUTPUT " + std::string(shader) + "Vertex(\n";
+      for (int input = 0; input <= 10; ++input) {
+        text += (input < 10 ? "\tfloat4 " : "\tfloat2 ") + in(input) + " : TEXCOORD" + std::to_string(input) + ",\n";
+      }
+      text += "\tuint inVertex : SV_VertexID,\n\tuniform bool inAnimTexture,\n\tuniform bool " + std::string(flag) +
+        "\n)\n{\n"
+        "\tuint corner = inVertex & 3;\n"
+        "\tfloat2 quad = float2( (corner == 1 || corner == 2) ? 1 : -1, corner >= 2 ? 1 : -1 );\n";
+      // The record begins 18, 12, 6 and 0 floats into what its four vertices read.
+      for (int part = 0; part < 6; ++part) {
+        text += "\tfloat4 p" + std::to_string(part) + " = corner < 2 ? (corner == 0 ? float4(" + in(part + 4) +
+          ".zw, " + in(part + 5) + ".xy) : " + in(part + 3) + ") : (corner == 2 ? float4(" + in(part + 1) + ".zw, " +
+          in(part + 2) + ".xy) : " + in(part) + ");\n";
+      }
+      // The floats of a record: 0 position and angle, 4 size, 6 velocity, 10 acceleration, 13 time, 17 texture offset,
+      // 20 drag.
+      text += "\treturn " + std::string(shader) +
+        "(quad, p0, p1.xy, float4(p1.zw, p2.xy), float3(p2.zw, p3.x), float4(p3.yzw, p4.x), p4.yzw, p5.xyz, "
+        "inAnimTexture, " +
+        std::string(flag) + ");\n}\n";
+      return text;
+    }
+
     bool sPatched = false;
+    bool sVerticesReady = false;
   } // namespace
 
   bool ParticleAdditionsDisabled() noexcept
@@ -545,6 +645,51 @@ technique LRComposite
   bool ParticleEffectPatched() noexcept
   {
     return sPatched;
+  }
+
+  void SetParticleVerticesReady(
+    const bool ready
+  ) noexcept
+  {
+    sVerticesReady = ready;
+  }
+
+  bool ParticleVerticesReady() noexcept
+  {
+    return sVerticesReady;
+  }
+
+  int AddParticleVertices(
+    std::string& source
+  )
+  {
+    // What the twins hand on. A mod's file whose shaders take something else is left alone: not every backend would
+    // notice at its build that they don't compile.
+    constexpr std::string_view kParameters =
+      "float2 :POSITION0;float4 :POSITION1;float2 :TEXCOORD0;float4 :TEXCOORD1;float3 :TEXCOORD2;float4 :TEXCOORD3;"
+      "float3 :TEXCOORD4;float3 :TEXCOORD5;uniform bool ;uniform bool ;";
+    if (ParameterKinds(source, "WorldVS") != kParameters || ParameterKinds(source, "WorldVSAlign") != kParameters) {
+      return 0;
+    }
+    std::string twins;
+    int count = 0;
+    for (const Technique& technique : FindTechniques(source)) {
+      std::string body = source.substr(technique.open, technique.close - technique.open + 1U);
+      const std::string_view shader =
+        FindShaderCall(body, "WorldVSAlign") != std::string::npos ? "WorldVSAlign" : "WorldVS";
+      const std::size_t call = FindShaderCall(body, shader);
+      const bool onePass = body.find("VertexShader") == body.rfind("VertexShader");
+      if (call == std::string::npos || !onePass || technique.name.ends_with("_LR")) {
+        continue;
+      }
+      body.insert(call + shader.size(), "Vertex");
+      twins += "\ntechnique " + technique.name + "_XV\n" + body + "\n";
+      ++count;
+    }
+    if (count != 0) {
+      source += "\n" + VertexShader("WorldVS", "inFlat") + VertexShader("WorldVSAlign", "nomovement") + twins;
+    }
+    return count;
   }
 
   ParticleEffectPatchResult PatchParticleEffect(

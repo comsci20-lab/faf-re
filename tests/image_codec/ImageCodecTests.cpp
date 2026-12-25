@@ -1,11 +1,12 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation: ImageCodec::WriteDds and the reload
 // DeviceVulkan::UpdateSurface and DeviceD3D12::UpdateSurface do with its output, against
 // whichever d3dx11_43.dll this process loads: Microsoft's on Windows, Wine's under Wine. Wine
 // needs version 11.0 or newer, the first whose D3DX11CreateTextureFromMemory isn't a stub.
 
 #include <algorithm>
+#include <array>
 #include <gtest/gtest.h>
 #include <cmath>
 #include <cstddef>
@@ -16,6 +17,7 @@
 #include <vector>
 
 #include "scfa/gal/backends/common/ImageCodec.h"
+#include "scfa/gal/backends/common/ImageCodecDirectXTex.h"
 #include "scfa/gal/backends/dxgi/DxgiFormats.h"
 
 using scfa::gal::imaging::DecodeOptions;
@@ -401,9 +403,14 @@ namespace
     scfa::gal::imaging::gDdsDirectLoad = oldDirect;
   }
 
-  // A synthetic uncompressed DDS volume: WriteDds deliberately does not encode volumes.
-  void TestQualityKeepsVolumeTopMip(
-    ImageCodec& codec
+  /** An uncompressed B8G8R8A8 DDS volume, each level filled with `pixel(level)`; WriteDds doesn't encode volumes. */
+  template <typename Pixel>
+  [[nodiscard]] std::vector<std::uint8_t> MakeVolumeDds(
+    const std::uint32_t width,
+    const std::uint32_t height,
+    const std::uint32_t depth,
+    const std::uint32_t levels,
+    const Pixel& pixel
   )
   {
     std::vector<std::uint8_t> file(128U, 0U);
@@ -412,12 +419,12 @@ namespace
     };
     word(0U, 0x20534444U);
     word(4U, 124U);
-    word(8U, 0x82100FU); // CAPS, HEIGHT, WIDTH, PITCH, PIXELFORMAT, MIPMAPCOUNT, DEPTH
-    word(12U, 8U);
-    word(16U, 8U);
-    word(20U, 32U);
-    word(24U, 8U);
-    word(28U, 4U);
+    word(8U, 0x80100FU | (levels > 1U ? 0x20000U : 0U)); // CAPS, HEIGHT, WIDTH, PITCH, PIXELFORMAT, DEPTH, MIPMAPCOUNT
+    word(12U, height);
+    word(16U, width);
+    word(20U, width * 4U);
+    word(24U, depth);
+    word(28U, levels);
     word(76U, 32U);
     word(80U, 0x41U);
     word(88U, 32U);
@@ -425,35 +432,133 @@ namespace
     word(96U, 0x0000FF00U);
     word(100U, 0x000000FFU);
     word(104U, 0xFF000000U);
-    word(108U, 0x401008U); // COMPLEX, TEXTURE, MIPMAP
-    word(112U, 0x200000U); // VOLUME
-    for (std::uint32_t mip = 0U; mip < 4U; ++mip) {
-      const std::uint32_t side = 8U >> mip;
-      file.insert(file.end(), side * side * side * 4U, static_cast<std::uint8_t>(32U + mip));
-    }
-    for (const std::uint32_t skip : {0U, 1U, 2U}) {
-      DecodeOptions options;
-      options.skipMipLevels = skip;
-      Image reloaded;
-      const HRESULT read = codec.Decode(file.data(), file.size(), options, reloaded);
-      bool same = SUCCEEDED(read) && reloaded.volume && !reloaded.cube && reloaded.width == 8U &&
-        reloaded.height == 8U && reloaded.depth == 8U && reloaded.mipLevels == 4U && reloaded.subresources.size() == 4U;
-      std::size_t expectedOffset = 0U;
-      for (std::uint32_t mip = 0U; same && mip < 4U; ++mip) {
-        const std::uint32_t side = 8U >> mip;
-        const Image::Subresource& level = reloaded.subresources[mip];
-        const std::size_t levelBytes = static_cast<std::size_t>(side) * side * side * 4U;
-        same = level.width == side && level.height == side && level.depth == side && level.rowPitch == side * 4U &&
-          level.rowCount == side && level.slicePitch == side * side * 4U && level.offset == expectedOffset &&
-          expectedOffset + levelBytes <= reloaded.bytes.size();
-        for (std::size_t at = expectedOffset; same && at < expectedOffset + levelBytes; ++at) {
-          same = reloaded.bytes[at] == static_cast<std::uint8_t>(32U + mip);
-        }
-        expectedOffset += levelBytes;
+    word(108U, 0x1008U | (levels > 1U ? 0x400000U : 0U)); // COMPLEX, TEXTURE, MIPMAP
+    word(112U, 0x200000U);                                // VOLUME
+    for (std::uint32_t mip = 0U; mip < levels; ++mip) {
+      const std::array<std::uint8_t, 4> bgra = pixel(mip);
+      const std::size_t pixels =
+        static_cast<std::size_t>(std::max(1U, width >> mip)) * std::max(1U, height >> mip) * std::max(1U, depth >> mip);
+      for (std::size_t at = 0U; at < pixels; ++at) {
+        file.insert(file.end(), bgra.begin(), bgra.end());
       }
-      same = same && expectedOffset == reloaded.bytes.size();
-      Check(same, "texture quality leaves volume dimensions and mip bytes unchanged");
     }
+    return file;
+  }
+
+  /** The codec decodes with d3dx11_43.dll only where it is installed: DirectXTex is asked on every machine. */
+  template <typename Test>
+  void WithBothDecoders(
+    ImageCodec& codec,
+    const Test& test
+  )
+  {
+    test("codec", [&codec](const std::vector<std::uint8_t>& file, const DecodeOptions& options, Image& out) {
+      return codec.Decode(file.data(), file.size(), options, out);
+    });
+    test("DirectXTex", [](const std::vector<std::uint8_t>& file, const DecodeOptions& options, Image& out) {
+      return scfa::gal::imaging::DecodeWithDirectXTex(file.data(), file.size(), options, out);
+    });
+  }
+
+  void TestQualityKeepsVolumeTopMip(
+    ImageCodec& codec
+  )
+  {
+    const std::vector<std::uint8_t> file = MakeVolumeDds(8U, 8U, 8U, 4U, [](const std::uint32_t mip) {
+      const auto value = static_cast<std::uint8_t>(32U + mip);
+      return std::array<std::uint8_t, 4>{value, value, value, value};
+    });
+    WithBothDecoders(codec, [&file](const char* const decoder, const auto& decode) {
+      for (const std::uint32_t skip : {0U, 1U, 2U}) {
+        DecodeOptions options;
+        options.skipMipLevels = skip;
+        Image reloaded;
+        const HRESULT read = decode(file, options, reloaded);
+        bool same = SUCCEEDED(read) && reloaded.volume && !reloaded.cube && reloaded.width == 8U &&
+          reloaded.height == 8U && reloaded.depth == 8U && reloaded.mipLevels == 4U &&
+          reloaded.subresources.size() == 4U;
+        std::size_t expectedOffset = 0U;
+        for (std::uint32_t mip = 0U; same && mip < 4U; ++mip) {
+          const std::uint32_t side = 8U >> mip;
+          const Image::Subresource& level = reloaded.subresources[mip];
+          const std::size_t levelBytes = static_cast<std::size_t>(side) * side * side * 4U;
+          same = level.width == side && level.height == side && level.depth == side && level.rowPitch == side * 4U &&
+            level.rowCount == side && level.slicePitch == side * side * 4U && level.offset == expectedOffset &&
+            expectedOffset + levelBytes <= reloaded.bytes.size();
+          for (std::size_t at = expectedOffset; same && at < expectedOffset + levelBytes; ++at) {
+            same = reloaded.bytes[at] == static_cast<std::uint8_t>(32U + mip);
+          }
+          expectedOffset += levelBytes;
+        }
+        same = same && expectedOffset == reloaded.bytes.size();
+        char detail[96]{};
+        std::snprintf(
+          detail, sizeof(detail), "%s, skip %u, read 0x%08lX", decoder, skip, static_cast<unsigned long>(read)
+        );
+        Check(same, "texture quality leaves volume dimensions and mip bytes unchanged", detail);
+      }
+    });
+  }
+
+  // A volume's channels come over in R8G8B8A8 order, and a file with part of a chain gets the rest built, whichever
+  // side is the longest. The built levels hold the colour of the file's last one.
+  void TestVolumeKeepsColourAndGetsItsChain(
+    ImageCodec& codec
+  )
+  {
+    struct Shape
+    {
+      std::uint32_t width, height, depth, fileLevels, levels;
+    };
+    const auto pixel = [](const std::uint32_t mip) {
+      return std::array<std::uint8_t, 4>{
+        static_cast<std::uint8_t>(10U + mip), 100U, static_cast<std::uint8_t>(200U + mip), 128U
+      };
+    };
+    WithBothDecoders(codec, [&pixel](const char* const decoder, const auto& decode) {
+      for (const Shape& shape : {
+             Shape{8U, 8U, 8U, 4U, 4U},
+             Shape{8U, 8U, 8U, 1U, 4U},
+             Shape{8U, 8U, 8U, 2U, 4U},
+             Shape{4U, 8U, 16U, 5U, 5U},
+             Shape{4U, 8U, 16U, 1U, 5U},
+           }) {
+        const std::vector<std::uint8_t> file =
+          MakeVolumeDds(shape.width, shape.height, shape.depth, shape.fileLevels, pixel);
+        Image image;
+        const HRESULT read = decode(file, DecodeOptions{}, image);
+        bool same = SUCCEEDED(read) && image.volume && image.format == DXGI_FORMAT_R8G8B8A8_UNORM &&
+          image.width == shape.width && image.height == shape.height && image.depth == shape.depth &&
+          image.mipLevels == shape.levels && image.subresources.size() == shape.levels;
+        std::uint32_t lastLevel = 0U;
+        for (std::uint32_t mip = 0U; same && mip < shape.levels; ++mip) {
+          const std::array<std::uint8_t, 4> bgra = pixel(std::min(mip, shape.fileLevels - 1U));
+          const std::uint8_t rgba[4] = {bgra[2], bgra[1], bgra[0], bgra[3]};
+          const Image::Subresource& level = image.subresources[mip];
+          const std::size_t levelBytes = static_cast<std::size_t>(level.slicePitch) * level.depth;
+          same = level.depth == std::max(1U, shape.depth >> mip) && level.offset + levelBytes <= image.bytes.size();
+          for (std::size_t at = 0U; same && at < levelBytes; ++at) {
+            same = image.bytes[level.offset + at] == rgba[at % 4U];
+          }
+          lastLevel = mip;
+        }
+        char detail[160]{};
+        std::snprintf(
+          detail,
+          sizeof(detail),
+          "%s, %ux%ux%u, %u levels in the file, %u read, last looked at %u, read 0x%08lX",
+          decoder,
+          shape.width,
+          shape.height,
+          shape.depth,
+          shape.fileLevels,
+          image.mipLevels,
+          lastLevel,
+          static_cast<unsigned long>(read)
+        );
+        Check(same, "a volume keeps its colours and has its whole chain", detail);
+      }
+    });
   }
 
   // The original's D3DX9 load, measured on d3dx9_35: a 2D DDS with more than one level drops min(skip, levels - 1) top
@@ -583,6 +688,28 @@ namespace
       bytes.push_back(static_cast<std::uint8_t>((nibble(at[0]) << 4U) | nibble(at[1])));
     }
     return bytes;
+  }
+
+  /** An 8x8 picture on which Microsoft's 64-bit d3dx11_43.dll faults as it compresses its second level. */
+  void TestPictureD3dxFaultsOn(
+    ImageCodec& codec
+  )
+  {
+    Image source = MakeImage(DXGI_FORMAT_BC1_UNORM, 8U, 8U, 1U);
+    const std::vector<std::uint8_t> blocks =
+      FromHex("b5a7fe87a5608e049e9fe98f0093d236ab9f1e8711a6c5e7ebef9d876ba28735");
+    Check(source.bytes.size() == blocks.size(), "an 8x8 BC1 picture is four blocks");
+    source.bytes = blocks;
+    std::vector<std::uint8_t> file;
+    Check(SUCCEEDED(ImageCodec::WriteDds(source, file)), "its file is written");
+    Image decoded;
+    const HRESULT result = codec.Decode(file.data(), file.size(), DecodeOptions{}, decoded);
+    Check(SUCCEEDED(result) && decoded.width == 8U && decoded.mipLevels == 4U, "a picture D3DX11 faults on decodes");
+    Check(
+      decoded.format == source.format && decoded.bytes.size() > blocks.size() &&
+        std::equal(blocks.begin(), blocks.end(), decoded.bytes.begin()),
+      "and keeps its first level"
+    );
   }
 
   /** A TGA file, its size, and its pixels as B8G8R8A8 rows from the top (null: the file is refused). */
@@ -834,6 +961,14 @@ TEST_F(
 
 TEST_F(
   Existing_ImageCodec,
+  VolumeKeepsColourAndGetsItsChain
+)
+{
+  TestVolumeKeepsColourAndGetsItsChain(*codec);
+}
+
+TEST_F(
+  Existing_ImageCodec,
   QualitySkipFollowsD3dx9
 )
 {
@@ -854,4 +989,12 @@ TEST_F(
 )
 {
   TestTgaFiles(*codec);
+}
+
+TEST_F(
+  Existing_ImageCodec,
+  PictureD3dxFaultsOn
+)
+{
+  TestPictureD3dxFaultsOn(*codec);
 }

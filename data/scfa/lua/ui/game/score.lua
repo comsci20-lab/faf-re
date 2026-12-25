@@ -95,11 +95,7 @@ end
 -- the icons' tops and stretches the tank wide.
 do
     local fafSetLayout = SetLayout
-    local kClock = '<circle cx="24" cy="24" r="19" fill="currentColor"/><path d="M24 12V24L32 28" fill="none" ' ..
-        'stroke="#0b1114" stroke-width="3.6"/>'
-    local kTank = '<g transform="translate(-.3 -2.3)"><path d="M12.5 24.5L16 16.5H27L29.5 19H46.5V21.6H31L32.5 24.5Z" ' ..
-        'fill="currentColor"/><path fill-rule="evenodd" d="M4.5 26.3H41L43.5 29.5L39.5 36H8L2 30.5ZM10 30.2V32.4H37V30.2Z" ' ..
-        'fill="currentColor"/></g>'
+    local Glyphs = import('/scfa/modules/lua/ui/remaster/vector.lua').Glyphs
 
     -- `glyph` (48 units) in `color` as a square picture `units` layout units wide.
     local function Glyph(glyph, color, units)
@@ -114,7 +110,7 @@ do
         if not Remaster.Enabled() or not controls.bgTop or not controls.timeIcon or not controls.unitIcon then
             return
         end
-        local clock, tank = Glyph(kClock, 'e9f7fb', 11.2), Glyph(kTank, 'dfe8ea', 24)
+        local clock, tank = Glyph(Glyphs.clock, 'e9f7fb', 11.2), Glyph(Glyphs.tank, 'dfe8ea', 24)
         if not clock or not tank then
             return
         end

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The string library: len, sub, upper/lower, rep, byte/char, format with the fork's %Q and %b
 // additions, and the 5.0 pattern functions find, gfind and gsub.
 

@@ -11,6 +11,19 @@ local entries = setmetatable({}, { __mode = 'k' })
 local owned = setmetatable({}, { __mode = 'k' }) -- windows blurred with the look off too (Own)
 local driver = nil
 
+-- The engine leaves out the driver's frames while no panel has moved, faded or been shown or hidden, for this many at
+-- most (ScfaUi_FrameOnChange, added in our engine implementation); a panel added or removed wakes it.
+local kQuiet = 15
+local asked = kQuiet
+-- Asks for `frames` (or what was asked last); either way the driver runs in the next frame.
+local function Quiet(frames)
+    asked = frames or asked
+    local ask = rawget(_G, 'ScfaUi_FrameOnChange')
+    if ask and driver and not IsDestroyed(driver) then
+        ask(driver, asked)
+    end
+end
+
 local function Px()
     return kUnits * LayoutHelpers.GetPixelScaleFactor()
 end
@@ -142,15 +155,20 @@ local function CollectNative(native, px)
     return list
 end
 
+-- Whether the last Collect followed panels from Lua, which the engine does not watch.
+local fromLua = false
+
 local function Collect()
     local n = 0
     local native = rawget(_G, 'ScfaUi_Edges')
     if native and Remaster.Enabled() then
+        fromLua = false
         return CollectNative(native, Px())
     end
     seenPx = nil -- the look turned off: the next native read makes the list again
     local on = Remaster.Enabled()
-    if on or next(owned) then
+    fromLua = on or next(owned) ~= nil
+    if fromLua then
         local px = Px()
         for control, shapes in pairs(entries) do
             if (on or InOwned(control)) and Shown(control) then
@@ -190,6 +208,7 @@ local function Drive()
     driver.Width:Set(1)
     driver.Height:Set(1)
     driver:SetNeedsFrameUpdate(true)
+    Quiet(kQuiet)
     -- With no world behind the interface (the menus) the engine blurs nothing: the glass is looked at again every
     -- 30 frames only, so a world that appears (a battle behind the launcher) is blurred within half a second.
     local waitFrames = 0
@@ -199,7 +218,15 @@ local function Drive()
             return
         end
         local ok, list = pcall(Collect)
-        if ScfaUi_Backdrop(ok and list or {}) == false then
+        local world = ScfaUi_Backdrop(ok and list or {}) ~= false
+        local quiet = rawget(_G, 'ScfaUi_QuietFrames')
+        if quiet and quiet() then
+            -- panels followed from Lua (a glass window of the original look) are looked at every frame
+            local most = (not world and 29) or (fromLua and 0) or kQuiet
+            if most ~= asked then
+                Quiet(most)
+            end
+        elseif not world then
             waitFrames = 29
         end
     end
@@ -213,12 +240,14 @@ function Add(control, shapes)
     entries[control] = shapes
     orderDirty = true
     Drive()
+    Quiet()
 end
 
 --- Keeps the blur behind the glass of the window `control` while the remastered look is off (the game's options and key
 --- bindings, which are glass either way).
 function Own(control)
     owned[control] = true
+    Quiet()
 end
 
 --- Glass over `control` and its padding (a frame's picture): frame `name`'s glass (vector.lua GlassOf).
@@ -240,6 +269,7 @@ end
 function Remove(control)
     entries[control] = nil
     orderDirty = true
+    Quiet()
 end
 
 --- The rectangles told to the engine last, for tests: one line per panel.

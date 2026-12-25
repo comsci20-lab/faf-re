@@ -1,0 +1,247 @@
+{
+  "version": "2026.12.001",
+  "date": "2026-12-09",
+  "previous": "2026.11.016",
+  "commit": "42b9b8eac0d2ef4abd62d2e8f6971bc877d7a9ec",
+  "summary": "Install without FAF's client, FAF game updates while you play, rejoin on our servers, and hills that stop shadows.",
+  "areas": [
+    {
+      "name": "Install without FAF's client",
+      "entries": [
+        {
+          "type": "new",
+          "text": "**Setup does it all:** run `scfa-re-setup.exe`, sign in to FAF in your browser, and it downloads FAF's latest game files and installs the engine. FAF's client is no longer needed.",
+          "commits": [
+            "66b7ce073"
+          ]
+        },
+        {
+          "type": "new",
+          "text": "**FAF game updates install while you play,** without a restart; hosting, joining and the matchmaker wait until they're in."
+        },
+        {
+          "type": "new",
+          "text": "**Downloads survive a lost connection:** they wait and go on from where they stopped, in the game and in setup."
+        },
+        {
+          "type": "new",
+          "text": "**The launcher's top bar shows what is downloading,** how far it is, and when it waits for the connection.",
+          "commits": [
+            "e09c5c65a"
+          ]
+        },
+        {
+          "type": "changed",
+          "text": "Release files now carry the scfa name: a setup saved before 8 December needs to be downloaded again.",
+          "commits": [
+            "527caeff1"
+          ]
+        },
+        {
+          "type": "changed",
+          "text": "The game starts only on its own now, not from an outside launcher; join games from its launcher.",
+          "commits": [
+            "31f3d40ea"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Launcher",
+      "entries": [
+        {
+          "type": "new",
+          "text": "Co-op lists open games in a table with players and mods; every list sorts by clicking a column.",
+          "commits": [
+            "283dc6669"
+          ]
+        },
+        {
+          "type": "changed",
+          "text": "Each FAF server (main and test) keeps its own sign-in, and you switch without signing in again.",
+          "commits": [
+            "398fe2998"
+          ]
+        },
+        {
+          "type": "new",
+          "text": "The skirmish lobby has an Observe button to watch AIs play each other.",
+          "commits": [
+            "93bd9ffe4"
+          ]
+        },
+        {
+          "type": "changed",
+          "text": "The background battle is quiet unless you turn on Battle sound in Options.",
+          "commits": [
+            "710917a06"
+          ]
+        },
+        {
+          "type": "changed",
+          "text": "The mouse wheel scrolls lists over their rows; the lobby chat fills its panel.",
+          "commits": [
+            "bd5383232"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "Chinese, Japanese and Korean typing windows open next to the box you type in.",
+          "commits": [
+            "059b0969d"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Multiplayer",
+      "entries": [
+        {
+          "type": "changed",
+          "text": "Games through the ICE adapter or the built-in connection freeze much less on lossy connections.",
+          "commits": [
+            "0b0b45d14"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "A game no longer gets stuck before it starts on a connection with jitter and loss.",
+          "commits": [
+            "efd67fbee"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "Players on a very lossy connection are no longer dropped while it still works.",
+          "commits": [
+            "f9044dbfb"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Games on our servers",
+      "entries": [
+        {
+          "type": "new",
+          "text": "A player whose connection drops for a few seconds rejoins on their own.",
+          "commits": [
+            "5ac801e90"
+          ]
+        },
+        {
+          "type": "changed",
+          "text": "Freezes on lossy or slow connections are shorter and rarer; orders show up sooner."
+        },
+        {
+          "type": "fixed",
+          "text": "Tracks, footprints, scorch marks, reclaim effects and battle sounds are back; wrecks under fog stay until scouted."
+        },
+        {
+          "type": "new",
+          "text": "Defeated players get the score screen and full details; games show the connection speed they need."
+        },
+        {
+          "type": "new",
+          "text": "Games can use FAF's latest game version.",
+          "commits": [
+            "cd3f9ca46"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Speed",
+      "entries": [
+        {
+          "type": "faster",
+          "text": "Big games run faster, most on computers with several processor cores.",
+          "commits": [
+            "da22662a2"
+          ]
+        },
+        {
+          "type": "faster",
+          "text": "Fewer stutters: big explosions, zooming out over water, new units coming into view, and a busy disk."
+        }
+      ]
+    },
+    {
+      "name": "Graphics",
+      "entries": [
+        {
+          "type": "fixed",
+          "text": "Hills no longer let shadows through, and now shade the ground behind them.",
+          "commits": [
+            "35d04bed1"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "Fog of war shows right after a game on another map; hidden explosions no longer light the fog or ground."
+        },
+        {
+          "type": "fixed",
+          "text": "With HDR lighting on, selection boxes and range rings keep their colours.",
+          "commits": [
+            "24f4050c7"
+          ]
+        },
+        {
+          "type": "new",
+          "text": "Cloud shadows drift across the ground with the Sky setting on clouds.",
+          "commits": [
+            "121b621f6"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Fixes",
+      "entries": [
+        {
+          "type": "fixed",
+          "text": "Loading a saved game no longer crashes the 64-bit game.",
+          "commits": [
+            "2c8072ede"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "Co-op hosting and joining work again on the 64-bit game.",
+          "commits": [
+            "0cd200c1d"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "The Supreme Score Board 2 mod no longer leaves the game black.",
+          "commits": [
+            "c56b2f497"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "Mods that list their files with a pattern such as `*.*` see them again.",
+          "commits": [
+            "47f0f1c78"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "On Linux, the Replays page lists your replays, and vault downloads go to the right folder.",
+          "commits": [
+            "b146c563c"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "Running out of script memory stops with a clear error instead of a crash later.",
+          "commits": [
+            "cd3720fc1"
+          ]
+        }
+      ]
+    }
+  ]
+}

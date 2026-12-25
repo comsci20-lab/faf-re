@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // EDITOR GPU compute: GPU versions of the generator ops (noise: perlin simplex ridged billow fractal musgrave
 // fbm_damped; cellular: voronoi cells cracks; craters dunes island). Generators have no input field, so the only
 // transfer is the download of the result: they are the best case for the GPU. Each op reads its options exactly like

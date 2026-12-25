@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Reflected pointer types (ReflectionPointerTypes.cpp, RPointerTypeBase in Reflection.cpp) and reflected containers:
 // RVectorType<SimArmy*>, the RListType and RSharedPointerType templates, the map<string,float> armour table type and
 // list<Rect2i>, each through its RIndexed view and through an archive.

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Entering a lobby from the launcher without a live FAF session: only an accepted join loads the room screen ahead
 // (data/scfa/modules/lua/ui/launcher/launcher.lua Join), and a new room paints on entry and again on its first frame
 // while the classic screen waits until ours is shown (data/scfa/modules/lua/ui/room/roomview.lua Create, SetClassic).
@@ -35,6 +35,7 @@ namespace
       function FafOnline_Status() return { loadedMod = 'faf' } end
       function FafOnline_Join() sent = true return accepted, 'refused' end
       function FafOnline_JoinServer() return true end
+      function FafOnline_Games() return {} end
       loads = 0
       function import(path)
         if path == '/scfa/modules/lua/ui/launcher/lang.lua' then return launcherLang end
@@ -45,7 +46,7 @@ namespace
         if path == '/scfa/modules/lua/ui/room/roomview.lua' then
           loads = loads + 1
         end
-        return { Leave = function() return false end }
+        return { Leave = function() return false end, SimMods = function() return {} end }
       end
     )LUA");
     Run(ReadLuaFile(std::string(SCFA_LAUNCHER_LUA_DIR) + "/launcher.lua") + R"LUA(
@@ -88,12 +89,13 @@ namespace
       function LobbyView:BuildRows() end
       function LobbyView:BuildMap() self.mapCard = GetFrame() end
       function LobbyView:Refresh() paints = paints + 1 end
-      local api = { GUI = GetFrame, IsHost = function() return false end,
-        IsSinglePlayer = function() return false end }
+      local seats = { pairs = pairs }
+      local api = { GUI = GetFrame, NumSlots = function() return 8 end, IsHost = function() return false end,
+        IsSinglePlayer = function() return false end, GameInfo = function() return { PlayerOptions = seats } end }
       -- Our screen: one paint on entry and one on the first frame, which shows what a host's lobby set up after the
       -- screen was built; the next a full refresh interval later.
       paints, classic = 0, false
-      Create(api)
+      local shown = Create(api)
       assert(paints == 1, 'entry paints ' .. paints)
       ticker:OnFrame(0.016)
       assert(paints == 2, 'first frame paints ' .. paints)
@@ -101,6 +103,14 @@ namespace
       assert(paints == 2)
       ticker:OnFrame(0.25)
       assert(paints == 3)
+      -- A seat that changed hands: the next frame paints, and the one after it does not again.
+      seats[1] = {}
+      shown.rows = { { slot = 1 } }
+      ticker:OnFrame(0.016)
+      assert(paints == 4)
+      shown.rows[1].player = seats[1]
+      ticker:OnFrame(0.016)
+      assert(paints == 4)
       -- The classic screen: nothing painted until ours is shown.
       paints, classic = 0, true
       local room = Create(api)

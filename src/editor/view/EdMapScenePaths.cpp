@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The kept paths in the view (FAF Studio's paths.lua and pathtool.lua): editing their points with the mouse, drawing
 // them, and their preview, apply, unapply and bake on the map. The model and its build are tools/EdKeptPaths.cpp.
 

@@ -1,0 +1,347 @@
+# health: says what this machine lacks to build, test and play
+#
+# Group:     Set up this computer
+# For:       A new machine, and a build that stopped in its first step.
+# Runs:      Nothing that builds or changes anything. It looks for the programs,
+#            counts the hardware threads and the memory, measures the caches,
+#            asks the toolchain file of the profile play about the compiler and
+#            tools/ui-textures about what draws the interface's textures, and
+#            looks for the game's files.
+# Arguments: None.
+# Example:   scfa health
+# Time:      Seconds.
+# Results:   One line for each part: ok, note for a convenience, differs for a
+#            compiler that is right and not the one of the releases, warning
+#            for what a build can do without, or ERROR for what every build
+#            needs, with what to do about it. A script or an agent gets the
+#            last three.
+# Exit:      0 when this machine can build, 1 when it cannot.
+
+include("${SCFA_ROOT}/cmake/launch/disk.cmake")
+include("${SCFA_ROOT}/cmake/launch/lint.cmake")
+include("${SCFA_ROOT}/cmake/launch/needs.cmake")
+include("${SCFA_ROOT}/cmake/ScfaFindCcache.cmake")
+include("${SCFA_ROOT}/cmake/ScfaTools.cmake")
+
+# Prints one line of the report. <state> is ok, note, warning or ERROR; the arguments after <text> say what to do.
+function(scfa_report state text)
+  if(SCFA_SHORT AND state MATCHES "^(ok|note)$") # nothing that has to be done
+    return()
+  endif()
+  scfa_print("  ${state}: ${text}")
+  foreach(advice IN LISTS ARGN)
+    scfa_print("      ${advice}")
+  endforeach()
+  if(state STREQUAL "ERROR")
+    set_property(GLOBAL PROPERTY SCFA_HEALTH_FAILED ON)
+  endif()
+endfunction()
+
+# Reports whether <program> is on PATH and new enough; when it is not, with <state> (warning or ERROR), <reason> and how to install it.
+function(scfa_report_program program state reason)
+  scfa_program("${program}" name)
+  find_program(found "${name}" NO_CACHE)
+  scfa_install_command("${program}" install)
+  set(old "")
+  if(found AND program STREQUAL "ninja")
+    scfa_ninja_too_old(old "${found}" "${install}")
+  elseif(found AND program STREQUAL "python3")
+    scfa_install_command(python install)
+    scfa_python_lacks(old "${found}" "${install}")
+  endif()
+  if(old)
+    string(REPLACE "\n  " ";" old "${old}")
+    scfa_report("${state}" ${old})
+  elseif(found)
+    scfa_report(ok "${found}")
+  else()
+    scfa_report("${state}" "${program} is not on PATH: ${reason}" "${install}")
+  endif()
+endfunction()
+
+# Reports what this machine has, and how many jobs the commands therefore run at once.
+function(scfa_report_machine)
+  scfa_machine(threads memory cores)
+  math(EXPR memory "(${memory} + 512) / 1024")
+  set(machine "${threads} hardware threads, ${memory} GB of memory")
+  if(cores)
+    string(PREPEND machine "${cores} cores, ")
+  endif()
+  set(limited OFF)
+  set(numbers "")
+  foreach(kind IN LISTS SCFA_JOB_KINDS)
+    scfa_jobs(${kind} jobs)
+    list(APPEND numbers "${kind} ${jobs}")
+    if(jobs LESS threads)
+      set(limited ON)
+    endif()
+  endforeach()
+  if(limited)
+    list(JOIN numbers ", " numbers)
+    scfa_report(note "${machine}, which holds this many jobs at once: ${numbers}")
+  else()
+    scfa_report(ok "${machine}: the commands run ${threads} jobs at once")
+  endif()
+endfunction()
+
+# Reports whether the build accepts this machine's compiler. It runs the toolchain file of play as a script, with the
+# settings that every profile gets: the minimum, the check and the words are the ones configure uses, and no version is
+# written here.
+function(scfa_report_toolchain)
+  scfa_build_preset_field(play configurePreset configure)
+  scfa_configure_preset_field("${configure}" toolchainFile toolchain)
+  scfa_machine_settings(settings)
+  scfa_unpack(settings "${settings}")
+  # A toolchain file may write its probes into the build folder, which for a script is the current one.
+  set(scratch "/tmp")
+  foreach(variable TEMP TMPDIR)
+    if(NOT "$ENV{${variable}}" STREQUAL "")
+      file(TO_CMAKE_PATH "$ENV{${variable}}" scratch)
+    endif()
+  endforeach()
+  string(RANDOM LENGTH 12 suffix)
+  set(scratch "${scratch}/scfa-health-${suffix}")
+  scfa_made("${scratch}")
+  file(MAKE_DIRECTORY "${scratch}")
+  execute_process(COMMAND "${CMAKE_COMMAND}" ${settings} "-DTOOLCHAIN=${SCFA_ROOT}/${toolchain}"
+    -P "${SCFA_ROOT}/cmake/launch/toolchain.cmake" WORKING_DIRECTORY "${scratch}"
+    RESULT_VARIABLE status OUTPUT_VARIABLE other ERROR_VARIABLE text)
+  get_filename_component(folder "${scratch}" DIRECTORY)
+  scfa_delete(kept "${folder}" "${scratch}")
+  string(REGEX REPLACE "CMake (Error|Warning)[^\n]*\n|Call Stack[^\n]*\n(  [^\n]*\n)*" "" text "${text}")
+  # CMake wraps a message, but not a line of it that starts with spaces: a command to type, which keeps its line here.
+  string(ASCII 30 own_line)
+  string(REGEX REPLACE "\n+   +([^\n]+)\n+" "${own_line}\\1${own_line}" text "${text}")
+  string(REGEX REPLACE "[ \n]+" " " text "${text}")
+  string(REGEX REPLACE " *${own_line} *" "\n      " text "${text}")
+  string(STRIP "${text}" text)
+  if(NOT status EQUAL 0)
+    scfa_report(ERROR "the compiler: ${text}")
+  elseif(text)
+    scfa_report(warning "the compiler: ${text}")
+  else()
+    string(REGEX MATCHALL "-- differs: [^\n]+" others "${other}") # cmake/launch/toolchain.cmake prints them
+    foreach(line IN LISTS others)
+      string(REPLACE "-- differs: " "" line "${line}")
+      scfa_report(differs "${line}")
+    endforeach()
+    if(NOT others)
+      scfa_report(ok "the compiler is the one of the released game")
+    endif()
+  endif()
+endfunction()
+
+# Sets <out> to whether <folder> can be written, or made when it is not there.
+function(scfa_can_write out folder)
+  while(folder AND NOT EXISTS "${folder}")
+    get_filename_component(folder "${folder}" DIRECTORY)
+  endwhile()
+  scfa_program(test test)
+  execute_process(COMMAND "${test}" -w "${folder}" RESULT_VARIABLE status)
+  set(${out} ON PARENT_SCOPE)
+  if(status EQUAL 1) # any other status says nothing about the folder: there is no such program
+    set(${out} OFF PARENT_SCOPE)
+  endif()
+endfunction()
+
+# Reports the cache that all checkouts share. It may be missing: the first build makes it.
+function(scfa_report_shared_cache)
+  set(another "Another one, for every command: ${SCFA_COMMAND} build release -DSCFA_CACHE_DIR=<folder>")
+  set(alone "each checkout downloads and builds everything itself")
+  scfa_find_cache()
+  scfa_cache_dir(dir)
+  if(NOT dir)
+    scfa_report(note "${alone}: SCFA_CACHE_DIR is OFF" "${another}")
+    return()
+  endif()
+  scfa_can_write(writable "${dir}")
+  scfa_cache_state(state "${dir}")
+  if(state STREQUAL "taken")
+    scfa_report(warning "${alone}: ${dir} cannot be the shared cache, because ${state_why}" "${another}")
+  elseif(NOT writable)
+    scfa_report(warning "${alone}: ${dir} cannot be written" "${another}")
+  elseif(state STREQUAL "free")
+    scfa_report(ok "the cache that all checkouts share: empty, ${dir}")
+  else()
+    scfa_disk_space(kib "${dir}")
+    scfa_size_text(size "${kib}")
+    scfa_report(ok "the cache that all checkouts share: ${size} in ${dir}")
+    scfa_cache_entries(all unused)
+    if(unused)
+      set(files "")
+      foreach(entry IN LISTS unused)
+        scfa_cache_files(some "${entry}")
+        list(APPEND files ${some})
+      endforeach()
+      scfa_disk_space(kib ${files})
+      scfa_size_text(size "${kib}")
+      scfa_report(note "no checkout uses ${size} of it any more" "To delete that: ${SCFA_COMMAND} clean unused")
+    endif()
+  endif()
+endfunction()
+
+# Reports which profile the build of the game is optimized with, and whether it still fits the code.
+function(scfa_report_profile)
+  scfa_build_folder(play folder)
+  scfa_profile_place(system arch row)
+  scfa_processor_to_play(plays "${system}" "${arch}")
+  if(plays STREQUAL row)
+    scfa_report(ok "the processor is ${row}, and the game is built for it")
+  else()
+    get_property(proved GLOBAL PROPERTY "SCFA_PROCESSOR_${row}_PROVED")
+    string(REGEX REPLACE "^-- " "" proved "${proved}")
+    scfa_report(note "the processor is ${row}, and the game is built for ${plays}: ${proved}"
+      "To try it, not with other players: ${SCFA_COMMAND} play release --processor ${row}")
+  endif()
+  set(SCFA_DRY_RUN TRUE) # which one, without a copy of it in the build folder
+  _scfa_pick_profile(profile kind unfit "${folder}")
+  foreach(old IN LISTS unfit)
+    string(REGEX MATCH "^([0-9]+) (.*)$" old "${old}")
+    scfa_report(warning "a profile fits only ${CMAKE_MATCH_1} % of the functions by now, and is not used: ${CMAKE_MATCH_2}"
+      "To record a new one: ${SCFA_COMMAND} profile")
+  endforeach()
+  if(NOT profile)
+    scfa_report(note "the game is built without a profile of what it runs (${row})"
+      "To optimize it for this computer: ${SCFA_COMMAND} profile")
+    return()
+  endif()
+  if(kind STREQUAL "own")
+    set(whose "the profile recorded on this computer")
+  else()
+    get_filename_component(whose "${profile}" NAME)
+    set(whose "the stored profile ${whose}")
+  endif()
+  scfa_known_share(share "${folder}" "${profile}")
+  if(NOT share STREQUAL "")
+    string(APPEND whose ", which fits ${share} % of the functions")
+  endif()
+  scfa_report(ok "the game is optimized with ${whose} (${row})")
+endfunction()
+
+# Reports the ccache that builds use, where it keeps the compiled code and how much, or why they do without one.
+function(scfa_report_compiled)
+  scfa_ccache_program(ccache)
+  # The reason and its words are those of the configure, which also compiles an empty file through ccache. Not here:
+  # `health` changes nothing, so it only looks whether the folder can be written.
+  scfa_find_ccache(ccache why)
+  if(ccache)
+    execute_process(COMMAND "${ccache}" --get-config cache_dir OUTPUT_VARIABLE dir OUTPUT_STRIP_TRAILING_WHITESPACE
+      ERROR_QUIET)
+    scfa_can_write(writable "${dir}")
+    if(NOT writable)
+      set(why "${dir} cannot be written")
+    endif()
+  endif()
+  if(why)
+    set(advice "")
+    if(why MATCHES "not installed|or newer")
+      scfa_install_command(ccache advice)
+    elseif(NOT why MATCHES "colon")
+      set(advice "Its settings: ccache --show-config")
+    endif()
+    scfa_report(warning "a new build folder compiles everything again: ${why}" ${advice})
+    return()
+  endif()
+  execute_process(COMMAND "${ccache}" --print-stats OUTPUT_VARIABLE numbers ERROR_QUIET)
+  set(size "0 MB")
+  if(numbers MATCHES "(^|\n)cache_size_kibibyte[ \t]+([0-9]+)")
+    scfa_size_text(size "${CMAKE_MATCH_2}")
+  endif()
+  if(numbers MATCHES "\nmax_cache_size_kibibyte[ \t]+([1-9][0-9]*)")
+    scfa_size_text(limit "${CMAKE_MATCH_1}")
+    string(APPEND size " of at most ${limit}")
+  endif()
+  scfa_report(ok "${ccache} has the compiled code of all projects that use it: ${size} in ${dir}")
+endfunction()
+
+# Reports whether a build can make the textures of the engine's own interface. It asks what configure asks
+# (cmake/ScfaUiTextures.cmake), which goes on without them and says so in one line of many.
+function(scfa_report_interface_textures)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(NOT Python3_Interpreter_FOUND)
+    return() # reported among the programs
+  endif()
+  scfa_install_command(python install)
+  scfa_python_lacks(old "${Python3_EXECUTABLE}" "${install}")
+  if(old) # CMake can find another one than the shell
+    string(REPLACE "\n  " ";" old "${old}")
+    scfa_report(warning "Options > Interface > Updated UI visuals will have no textures, as ${Python3_EXECUTABLE} is \
+what makes them. They need ${old}")
+    return()
+  endif()
+  execute_process(COMMAND "${Python3_EXECUTABLE}" -B "${SCFA_ROOT}/tools/ui-textures/build.py" --check
+    RESULT_VARIABLE status OUTPUT_QUIET ERROR_VARIABLE missing ERROR_STRIP_TRAILING_WHITESPACE)
+  if(status EQUAL 0)
+    scfa_report(ok "the build can make the interface's own textures")
+  else()
+    # The tool names the first thing that is missing: say how to install all of them at once.
+    set(installs "")
+    set(modules numpy PIL)
+    set(packages numpy pillow)
+    set(names NumPy Pillow)
+    foreach(module package name IN ZIP_LISTS modules packages names)
+      execute_process(COMMAND "${Python3_EXECUTABLE}" -B -c "import ${module}" RESULT_VARIABLE status
+        OUTPUT_QUIET ERROR_QUIET)
+      if(NOT status EQUAL 0 OR missing MATCHES "^${name} ") # missing, or too old
+        scfa_install_command("${package}" install)
+        list(APPEND installs "${install}")
+      endif()
+    endforeach()
+    scfa_report(warning "Options > Interface > Updated UI visuals will have no textures: ${missing}"
+      "The build makes them with NumPy, Pillow and Chrome or Chromium" ${installs})
+  endif()
+endfunction()
+
+# Reports where the launcher finds the game's files.
+function(scfa_report_game)
+  execute_process(COMMAND ${SCFA_LAUNCHER} --show WORKING_DIRECTORY "${SCFA_ROOT}"
+    RESULT_VARIABLE status OUTPUT_VARIABLE found ERROR_VARIABLE missing OUTPUT_STRIP_TRAILING_WHITESPACE
+    ERROR_STRIP_TRAILING_WHITESPACE)
+  if(status EQUAL 0)
+    string(REGEX REPLACE "^game:[^\n]*\n" "" found "${found}")
+    string(REPLACE "\n" "\n      " found "${found}")
+    scfa_report(ok "the game's files\n      ${found}")
+  else()
+    string(REPLACE "\n" "\n      " missing "${missing}")
+    scfa_report(warning "the game cannot start without its files: ${missing}"
+      "Folders of your own: ${SCFA_GAME_FOLDERS}")
+  endif()
+endfunction()
+
+function(scfa_health)
+  if(ARGC GREATER 0)
+    scfa_refuse(health "health takes no arguments, not ${ARGV0}.")
+  elseif(SCFA_DRY_RUN)
+    scfa_refuse(health "health has no --dry-run: it changes nothing, and it looks at this machine only.")
+  endif()
+  scfa_note("Building, testing and playing on ${SCFA_HOST} with CMake ${CMAKE_VERSION}:")
+  scfa_needed_programs(programs states reasons)
+  foreach(program state reason IN ZIP_LISTS programs states reasons)
+    scfa_report_program("${program}" "${state}" "${reason}")
+  endforeach()
+  scfa_report_machine()
+  scfa_report_shared_cache()
+  scfa_report_compiled()
+  scfa_report_profile()
+  scfa_system_health()
+  scfa_report_toolchain()
+  scfa_space_in_path(why)
+  if(why)
+    scfa_report(ERROR "${why}" "Move the checkout to a folder without one")
+  endif()
+  scfa_report_interface_textures()
+  scfa_report_game()
+  scfa_path_hint(hint)
+  if(hint)
+    scfa_report(note "${hint}")
+  else()
+    find_program(in_path ${SCFA_COMMAND_NAME} NO_CACHE)
+    scfa_report(ok "${in_path}")
+  endif()
+  get_property(failed GLOBAL PROPERTY SCFA_HEALTH_FAILED)
+  if(failed)
+    scfa_print("This machine cannot build yet: see each ERROR.")
+    scfa_exit(1)
+  endif()
+  scfa_print("This machine can build.")
+endfunction()

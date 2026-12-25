@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Host test of the light texture images (src/moho/render/lights/LightGrid): layout of the data texture, cell
 // membership, the 8-entry cell limit, strongest-first order, clamping at the map edges and the lookup the shader will
 // do. Called from main() in LightCollectorTests.cpp.

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "ReflectionTestSupport.h"
 
 #include <atomic>
@@ -11,6 +11,7 @@
 #include <memory>
 #include "scfa/core/containers/ReadArchive.h"
 #include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "scfa/core/utils/Global.h"
 #include "platform/Platform.h"
 
@@ -33,6 +34,10 @@ namespace scfa_reflection_tests
       void SetUp() override
       {
         mPrevious = scfa::SetDieHandler(&FailOnEngineAssertion);
+        // A type is found by its name only once somebody asked for it by its class. Without this, tests that look one
+        // up by name pass or fail by which tests ran before them. The game does it in
+        // [`AppInitCommonServices`](https://github.com/Draiget/scfa-re/blob/418a6e04af702752aa63bf8f4e29fe02a401a4b9/src/moho/app/IWinApp.cpp#L140).
+        scfa::REF_RegisterAllTypes();
       }
       void TearDown() override
       {

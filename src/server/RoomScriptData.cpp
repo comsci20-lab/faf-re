@@ -1,10 +1,15 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "server/RoomScriptData.h"
 
 #include <cstddef>
 #include <algorithm>
+#include <array>
 #include <cstring>
+#include <span>
+#include <string>
+#include <string_view>
+#include <unordered_set>
 
 // Added in our engine implementation, dedicated server: see RoomScriptData.h.
 
@@ -13,6 +18,38 @@ namespace scfa::server
   namespace
   {
     constexpr std::uint8_t kTableEnd = 5;
+
+    /**
+     * A table key as Lua tells keys apart (0 and -0 are one key, and so are any two bytes for true). Empty for a
+     * table: each is a key of its own.
+     */
+    [[nodiscard]] std::string KeyIdentity(
+      const SLuaBytesValue& key
+    )
+    {
+      std::string identity(1u, static_cast<char>(key.kind));
+      switch (key.kind) {
+      case SLuaBytesValue::EKind::Number: {
+        float number = 0.0f;
+        std::memcpy(&number, key.raw, sizeof(float));
+        if (number == 0.0f) {
+          number = 0.0f;
+        }
+        identity.append(reinterpret_cast<const char*>(&number), sizeof(float));
+        return identity;
+      }
+      case SLuaBytesValue::EKind::Boolean:
+        identity.push_back(key.raw[0] != 0u ? '1' : '0');
+        return identity;
+      case SLuaBytesValue::EKind::String:
+        return identity + key.text;
+      case SLuaBytesValue::EKind::Nil:
+        return identity;
+      case SLuaBytesValue::EKind::Table:
+        break;
+      }
+      return {};
+    }
 
     [[nodiscard]] bool Parse(
       const std::span<const std::uint8_t> bytes,
@@ -55,12 +92,18 @@ namespace scfa::server
         out.kind = SLuaBytesValue::EKind::Boolean;
         out.raw[0] = bytes[at++];
         return true;
-      case static_cast<std::uint8_t>(SLuaBytesValue::EKind::Table):
+      case static_cast<std::uint8_t>(SLuaBytesValue::EKind::Table): {
         out.kind = SLuaBytesValue::EKind::Table;
+        // A key written twice: Lua keeps the last value, a reader here would take the first. `ToByteStream` never
+        // writes one, so such a table is refused.
+        std::unordered_set<std::string> seen;
         while (at < bytes.size() && bytes[at] != kTableEnd) {
           SLuaBytesValue key;
           SLuaBytesValue value;
           if (!Parse(bytes, at, key, depth + 1) || !Parse(bytes, at, value, depth + 1)) {
+            return false;
+          }
+          if (std::string identity = KeyIdentity(key); !identity.empty() && !seen.insert(std::move(identity)).second) {
             return false;
           }
           out.keys.push_back(std::move(key));
@@ -71,6 +114,7 @@ namespace scfa::server
         }
         ++at; // the end of the table
         return true;
+      }
       default:
         return false;
       }
@@ -277,35 +321,66 @@ namespace scfa::server
     std::vector<std::uint8_t>& payload
   )
   {
+    // What can't be read here, a recipient's Lua may still read: it doesn't go on.
     SLuaBytesValue root;
     if (!ParseLuaBytes(payload, root) || root.kind != SLuaBytesValue::EKind::Table) {
-      return EPlayerScript::Unchanged;
+      return EPlayerScript::Refused;
     }
     const SLuaBytesValue* const type = root.Field("Type");
     if (type == nullptr || type->kind != SLuaBytesValue::EKind::String) {
+      return EPlayerScript::Refused;
+    }
+    // What FAF's lobby and our additions to it send from a player who isn't the host, and that changes nothing the
+    // organiser set. Any other type is a request to change something, or the host's to send.
+    constexpr std::array<std::string_view, 6> kPlayerTypes = {
+      "PublicChat", "PrivateChat", "CPUBenchmark", "SetAvailableMods", "MissingMap", "ScfaRestoreHave"
+    };
+    if (std::ranges::any_of(kPlayerTypes, [&](const std::string_view one) {
+      return type->IsString(one);
+    })) {
       return EPlayerScript::Unchanged;
     }
-    for (const char* const request :
-         {"MovePlayer", "RequestColor", "RequestConvertToObserver", "RequestConvertToPlayer"}) {
-      if (type->IsString(request)) {
-        return EPlayerScript::Refused;
-      }
+    // `PlayerOptions` keeps a player's Ready; `AddPlayer` what their lobby says about them when they join.
+    constexpr std::array<std::string_view, 1> kReady = {"Ready"};
+    constexpr std::array<std::string_view, 15> kJoining = {
+      "PlayerName",
+      "OwnerID",
+      "Human",
+      "PlayerColor",
+      "Faction",
+      "PlayerClan",
+      "PL",
+      "NG",
+      "MEAN",
+      "DEV",
+      "Country",
+      "Version",
+      "GameType",
+      "Commit",
+      "Ready",
+    };
+    const bool joining = type->IsString("AddPlayer");
+    if (!joining && !type->IsString("PlayerOptions")) {
+      return EPlayerScript::Refused;
     }
-    if (!type->IsString("PlayerOptions")) {
-      return EPlayerScript::Unchanged;
-    }
-    SLuaBytesValue* const options = root.Field("Options");
+    const std::span<const std::string_view> allowed =
+      joining ? std::span<const std::string_view>(kJoining) : std::span<const std::string_view>(kReady);
+    SLuaBytesValue* const options = root.Field(joining ? "PlayerOptions" : "Options");
     if (options == nullptr || options->kind != SLuaBytesValue::EKind::Table) {
       return EPlayerScript::Refused;
     }
-    bool changed = false;
-    for (std::size_t i = options->keys.size(); i-- > 0;) {
-      if (!options->keys[i].IsString("Ready")) {
-        options->keys.erase(options->keys.begin() + static_cast<std::ptrdiff_t>(i));
-        options->values.erase(options->values.begin() + static_cast<std::ptrdiff_t>(i));
-        changed = true;
+    SLuaBytesValue kept;
+    kept.kind = SLuaBytesValue::EKind::Table;
+    for (std::size_t i = 0; i < options->keys.size(); ++i) {
+      if (std::ranges::any_of(allowed, [&](const std::string_view one) {
+        return options->keys[i].IsString(one);
+      })) {
+        kept.keys.push_back(std::move(options->keys[i]));
+        kept.values.push_back(std::move(options->values[i]));
       }
     }
+    const bool changed = kept.keys.size() != options->keys.size();
+    *options = std::move(kept);
     if (options->keys.empty()) {
       return EPlayerScript::Refused;
     }

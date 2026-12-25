@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "CGeomSolid3.h"
+#include "platform/NanSign.h"
 
 #include <cstddef>
 #include <cmath>
@@ -15,7 +16,7 @@ namespace
   {
     // Reject-test corner selection: choose the corner that yields the smallest
     // signed distance against the plane.
-    return std::signbit(planeAxis) ? maxValue : minValue;
+    return platform::SignBit(planeAxis) ? maxValue : minValue;
   }
 
   [[nodiscard]] float SelectSupportCoordinate(
@@ -26,7 +27,7 @@ namespace
   {
     // Inside-test corner selection: choose the corner that yields the largest
     // signed distance against the plane.
-    return std::signbit(planeAxis) ? minValue : maxValue;
+    return platform::SignBit(planeAxis) ? minValue : maxValue;
   }
 
   /**

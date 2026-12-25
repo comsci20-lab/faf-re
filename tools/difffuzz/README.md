@@ -21,7 +21,7 @@ tools\difffuzz\build\difffuzz_release.exe --list                # targets, retai
 | `--snan` | allow signalling NaNs in generated inputs (off: engine maths never makes one, and x87 `fld` quiets them) |
 | `--cw 0xNNNN` | x87 control word for the comparison (default `0x007F`) |
 | `--mxcsr 0xNNNN` | MXCSR for the comparison (default `0x1FBF`) |
-| `--sse2 N` | value poked into retail `global_mode_sse2` (default 0; 1 tests the CRT's SSE2 math bodies) |
+| `--sse2 N` | value poked into retail `global_mode_sse2` (default 0, as the game runs; with 1 it takes the CRT's SSE2 math bodies, which ours no longer has, so `pow`, `acos` and `asin` differ) |
 | `--image PATH` | retail exe (default: found by walking up from the tool to `bin\2025.7.1\`) |
 | `--spec FILE` | call every auto-callable function of the retail-recorder spec file (see "Spec rows") |
 | `--spec-iters N` | iterations per spec row (default 100,000) |
@@ -71,7 +71,7 @@ difffuzz_release.exe --dump retail.txt                    # retail's file (Windo
 
 To find a difference, compare the files: the input hash says whether the generator or the function differs, and the block number gives the range. Then run both sides with `--filter <target> --lines --from <block × 65536> --iters <(block + 1) × 65536>` and diff those.
 
-- **Floating-point environment:** our function runs as `scfa_sim_math_tests` runs the sim's code: x87 precision 24 bits on x86 and the CRT's SSE2 lane off. The generator runs at the x87 default (53 bits), because the x86 build converts its 64-bit integers to double with `fild`.
+- **Floating-point environment:** our function runs as `scfa_sim_math_tests` runs the sim's code: x87 precision 24 bits on x86. The generator runs at the x87 default (53 bits), because the x86 build converts its 64-bit integers to double with `fild`.
 - **Generator rules:** one random draw per expression. A call's arguments are evaluated right to left by the Microsoft ABI and left to right by System V, and cl and clang order a binary operator's operands differently. A float the generator computes from other lanes goes through `DerivedFloat`, which turns a NaN into `7FC00000`, because the sign and payload arithmetic leaves on a NaN are the compiler's choice.
 - **NaN payloads in outputs:** which operand's payload an operation keeps follows the x87/SSE split and the compiler's operand order, so by default they are canonicalised, as difffuzz tallies them instead of failing. A double output is replaced only when the whole double is a NaN: its low word is part of the significand, and a float NaN's shape there is an ordinary number (#630). A target with integer outputs (`lua_randomseed`) sets `rawOutputs`, and its words are never treated as NaNs.
 - **Retail stubs:** `src\retail_absent.cpp` defines every `retail::` thunk as an abort, so the targets table links unchanged. Add a stub there with each new thunk.

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <array>
@@ -16,8 +16,9 @@
 #include "remote/wire/ArmyLane.h"
 #include "remote/wire/CommandLane.h"
 
-// Added in our engine implementation, server mode (plan WP6.9, switch `srv_ViewAudit`, docs/SWITCHES.md): the server's
-// own check of what it puts in each player's view, against the rules that view is held to. The spy client (headless
+// Added in our engine implementation, server mode (plan WP6.9, switch `srv_ViewAudit`, docs/reference/SWITCHES.md): the
+// server's own check of what it puts in each player's view, against the rules that view is held to. The spy client
+// (headless
 // `--spy`) checks the same from a client's side, after the wire; this runs on the server, before it, in a real game
 // too.
 //

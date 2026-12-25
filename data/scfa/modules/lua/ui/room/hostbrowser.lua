@@ -8,23 +8,18 @@ local Launcher = import('/scfa/modules/lua/ui/launcher/launcher.lua')
 local Escape = import('/lua/ui/dialogs/eschandler.lua')
 local Group = import('/lua/maui/group.lua').Group
 local L = import('/lua/maui/layouthelpers.lua')
+local T = import('/scfa/modules/lua/ui/launcher/lang.lua').T
 local C = Theme.Colors
 local Scale = Theme.Scale
 
-local function Line(panel, top, size, color, right)
-    local label = Theme.Cell(panel, size, color, true)
-    L.AtLeftTopIn(label, panel, 24, top)
-    L.AtRightIn(label, panel, right or 24)
-    return label
-end
-
 local function CheckSwitch(target)
     local status = FafOnline_Status()
-    if status.lobby ~= 'signedin' or status.match ~= 'running' then
+    -- A lobby on our server needs no FAF lobby connection; a FAF game to switch to does.
+    if status.match ~= 'running' or (status.lobby ~= 'signedin' and not (status.serverGame and target.server)) then
         return 'Disconnected from FAF. Your room may no longer be listed.'
     end
     local game = Launcher.FindListedGame(target.uid, target.server)
-    if not game or (not target.server and game.uid == status.matchGame) then
+    if not game or (not target.server and game.uid == status.matchGame) or (target.server and game.seated) then
         return 'That game is no longer available.'
     end
     return Cards.WhyNotJoinable(game, status)
@@ -44,13 +39,10 @@ function Open(view)
     view.browser = cover
 
     local root = Group(cover, 'hosted launcher')
-    L.AtLeftTopIn(root, cover, 0, 60)
-    L.AtRightIn(root, cover, 0)
-    L.AtBottomIn(root, cover, 0)
+    L.FillParent(root, cover)
     Theme.SizeFromEdges(root)
     root.Depth:Set(function() return cover.Depth() + 1 end)
-    local heading = Line(cover, 8, 15, C.accent, 410)
-    local notice = Line(cover, 32, 13, C.text, 410)
+    local heading, title -- the texts of the dock
     local confirmation
     local function Detach()
         if view.browser == cover then
@@ -123,58 +115,83 @@ function Open(view)
         -- Esc reaches Widgets.CloseNewest first, which calls this instead of destroying the dialog behind our back.
         confirmation.Close = Cancel
     end
-    local back = Theme.Button(cover, 'Return to Lobby', Back, 'primary', { width = 232, icon = 'arrowLeft' })
-    L.AtRightTopIn(back, cover, 24, 12)
-    local close = Theme.Button(cover, leaveLabel, function() Confirm(nil) end, 'danger', { width = 128 })
-    L.AtRightTopIn(close, cover, 268, 12)
+    -- The lobby in the menu's top bar: who is in it and its name; a click anywhere on it returns, the cross leaves.
+    local function Dock(bar, low)
+        local dock = Theme.Panel(bar, C.raised, C.accent, 'button')
+        L.SetHeight(dock, low and 34 or 44)
+        dock:SetLit(true)
+        local light = Theme.Wash(dock, nil, nil, 'button')
+        local tip
+        Theme.HitArea(dock, function(self, event)
+            if event.Type == 'MouseEnter' then
+                light:Light(true)
+                tip = tip or Theme.Tip(bar, 260)
+                tip:Say(hosting and T('Back to your lobby. It stays open while you browse.') or
+                    T('Back to the lobby. The host can start the game while you browse.'), C.text, dock)
+            elseif event.Type == 'MouseExit' then
+                light:Light(false)
+                if tip then tip:Quiet() end
+            elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
+                Theme.ClickSound()
+                Back()
+                return true
+            end
+            return false
+        end)
+        local arrow = Theme.Icon(dock, 'arrowLeft', 16, C.accent)
+        L.AtLeftIn(arrow, dock, 10)
+        L.AtVerticalCenterIn(arrow, dock)
+        local close = Theme.Button(dock, '', function() Confirm(nil) end, 'ghost', { icon = 'close', width = 28, height = 28 })
+        close.Depth:Set(function() return dock.Depth() + 40 end)
+        close.onHover = function(over)
+            tip = tip or Theme.Tip(bar, 260)
+            if over then
+                tip:Say(hosting and T('Close the lobby: everyone in it is disconnected') or T('Leave the lobby'), C.text, close)
+            else
+                tip:Quiet()
+            end
+        end
+        L.AtRightIn(close, dock, 6)
+        L.AtVerticalCenterIn(close, dock)
+        heading, title = Theme.Cell(dock, 11, C.accent, true), Theme.Cell(dock, low and 12 or 14, C.text, true)
+        for _, label in { heading, title } do
+            label.Left:Set(function() return arrow.Right() + Scale(10) end)
+            label.Right:Set(function() return close.Left() - Scale(6) end)
+        end
+        heading.Top:Set(function() return dock.Top() + Scale(low and 2 or 6) end)
+        title.Top:Set(function() return heading.Bottom() + Scale(low and 0 or 2) end)
+        return dock
+    end
 
-    local previous, lastCount
     local function Refresh()
         local info = api.GameInfo()
-        if not info or not info.PlayerOptions or not info.PlayerOptions.pairs then return end
-        local names, changes, humans = {}, {}, 0
+        if not heading or not info or not info.PlayerOptions or not info.PlayerOptions.pairs then return end
+        local humans = 0
         for _, player in info.PlayerOptions:pairs() do
-            if player.Human then
-                humans = humans + 1
-                names[player.PlayerName] = true
-            end
+            if player.Human then humans = humans + 1 end
         end
-        for _, observer in info.Observers:pairs() do
-            if observer.PlayerName then names[observer.PlayerName] = true end
+        local count = '   ' .. humans .. '/' .. api.NumSlots()
+        local status = FafOnline_Status()
+        local role = hosting and T('Your lobby') or T('In a lobby')
+        Theme.SetText(title, view.title.shown or '')
+        -- A lobby on our server is listed by the server, with or without FAF's lobby connection.
+        local connected = status.lobby == 'signedin'
+        if status.serverGame or connected and view.match and view.match.state == 'open' then
+            Theme.SetColor(heading, C.accent)
+            Theme.SetText(heading, role .. count)
+        else
+            Theme.SetColor(heading, C.warn)
+            Theme.SetText(heading, (connected and T('Not listed on FAF') or T('Disconnected from FAF')) .. count)
         end
-        if previous then
-            for name in pairs(names) do
-                if not previous[name] then table.insert(changes, name .. ' joined') end
-            end
-            for name in pairs(previous) do
-                if not names[name] then table.insert(changes, name .. ' left') end
-            end
-        end
-        if not previous or changes[1] then
-            local hint = hosting and 'Your lobby stays open while you browse.' or
-                'You stay connected. The host can start the game while you browse.'
-            Theme.SetText(notice, changes[1] and table.concat(changes, '  /  ') or hint)
-        end
-        previous = names
-        local count = humans .. '/' .. api.NumSlots()
-        if count ~= lastCount then
-            lastCount = count
-            back:SetLabel('Return to Lobby (' .. count .. ')')
-        end
-        local connected = FafOnline_Status().lobby == 'signedin'
-        local listed = view.match and view.match.state == 'open'
-        Theme.SetColor(heading, connected and listed and C.accent or C.warn)
-        local role = hosting and 'Hosting' or 'In lobby'
-        Theme.SetText(heading, (not connected and 'Disconnected from FAF' or listed and role or 'Not listed on FAF')
-            .. '   ' .. (view.title.shown or ''))
     end
     cover.RefreshGames = Refresh
-    local ok, why = pcall(Launcher.OpenHostedMenu, root, Back, Confirm)
+    local ok, menu = pcall(Launcher.OpenHostedMenu, root, Back, Confirm, Dock) -- the menu, or why it did not open
     if not ok then
         Back()
-        WARN('Hosted launcher: ' .. tostring(why))
+        WARN('Hosted launcher: ' .. tostring(menu))
         Widgets.Message(view.root, 'Main menu unavailable', 'Your lobby is still open.')
         return
     end
+    cover.menu = menu -- its notices tell who joined and left meanwhile (roomalerts.lua)
     Refresh()
 end

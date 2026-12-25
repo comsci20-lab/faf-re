@@ -19,7 +19,7 @@ local kMaxToasts = 3
 local kKeep = 30
 -- The notices worth a Windows notification while another app is in front: the ones the player answers. Update and
 -- game-file notices stay in the launcher; their text can hold file names and error details.
-local kDesktopKinds = { match = true, party = true, message = true, mention = true, friend = true }
+local kDesktopKinds = { match = true, party = true, message = true, mention = true, friend = true, room = true }
 
 local Notifier = {}
 Notifier.__index = Notifier
@@ -35,7 +35,8 @@ local function Enabled(key)
     return not Prefs.GetOption or Prefs.GetOption(key) ~= false
 end
 
---- One notice: kind ('friend', 'message', 'mention', 'match', 'party', 'discord'), title, text, and what a click does.
+--- One notice: kind ('friend', 'message', 'mention', 'match', 'party', 'discord', and 'room' for who joined or left the
+--- lobby under the main menu, roomalerts.lua), title, text, and what a click does.
 --- Filtered after polling, so turning a category back on does not replay old events; match and Discord notices
 --- follow only the shared pop-up setting.
 function Notifier:Add(kind, title, text, action)
@@ -86,8 +87,9 @@ function Notifier:Toast(notice)
     toast.Depth:Set(function() return root.Depth() + 300 end)
     LayoutHelpers.SetDimensions(toast, 360, 74)
     toast.Right:Set(function() return root.Right() - Scale(24) end)
-    local icon = Theme.Icon(toast, ({ friend = 'users', message = 'chat', mention = 'chat', match = 'play', discord = 'chat' })[notice.kind] or
-        'bell', 20, C.accent)
+    local icons = { friend = 'users', room = 'users', message = 'chat', mention = 'chat', match = 'play',
+        discord = 'chat' }
+    local icon = Theme.Icon(toast, icons[notice.kind] or 'bell', 20, C.accent)
     LayoutHelpers.AtLeftTopIn(icon, toast, 14, 14)
     local title = Theme.Cell(toast, 14, C.text, true)
     title.Left:Set(function() return icon.Right() + Scale(12) end)

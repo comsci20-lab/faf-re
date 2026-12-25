@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/core/CpuBudget.h"
 
 #include <algorithm>
@@ -10,6 +10,10 @@
 #include <Windows.h>
 
 #include "moho/misc/StartupHelpers.h"
+#include "platform/PlatformDefines.h"
+#if SCFA_PLATFORM_POSIX
+#include "platform/posix/SystemPosix.h"
+#endif
 
 namespace moho
 {
@@ -17,11 +21,18 @@ namespace moho
   {
     [[nodiscard]] unsigned int ReadProcessCpus() noexcept
     {
+#if SCFA_PLATFORM_POSIX
+      // The affinity mask holds CPUs 0-63 only, a Linux process can have more.
+      if (const unsigned int count = platform::posix::ProcessCpuCount(); count != 0) {
+        return count;
+      }
+#else
       DWORD_PTR processMask = 0;
       DWORD_PTR systemMask = 0;
       if (::GetProcessAffinityMask(::GetCurrentProcess(), &processMask, &systemMask) && processMask != 0) {
         return static_cast<unsigned int>(std::popcount(static_cast<std::uintptr_t>(processMask)));
       }
+#endif
       return std::thread::hardware_concurrency();
     }
 

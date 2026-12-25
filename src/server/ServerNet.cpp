@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "platform/PlatformDefines.h"
 #include "server/ServerNet.h"
 #include "remote/SpeedLimit.h"
@@ -113,9 +113,9 @@ namespace scfa::server
       return text;
     }
 
-    // Plan WP10.13 (docs/SWITCHES.md, server): in a 10-minute 8v8 with two remote players, level 3 sent them 30.9 MB
-    // of datagrams for 2.9 s more of the network thread's CPU, level 1 32.8 MB for 1.2 s more, off 56.6 MB. Level 3:
-    // the fewest bytes, and the cost is on the network thread, not the sim's.
+    // Plan WP10.13 (docs/reference/SWITCHES.md, server): in a 10-minute 8v8 with two remote players, level 3 sent
+    // them 30.9 MB of datagrams for 2.9 s more of the network thread's CPU, level 1 32.8 MB for 1.2 s more, off 56.6
+    // MB. Level 3: the fewest bytes, and the cost is on the network thread, not the sim's.
     constexpr int kDefaultViewCompression = 3;
     constexpr int kMaxViewCompression = 19;
     std::int32_t srv_ViewCompression = kDefaultViewCompression;
@@ -145,7 +145,7 @@ namespace scfa::server
     : mConfig(config)
     , mLinks([&config] {
       remote::net::ChannelConfig channel;
-      channel.congestionControl = config.congestionControl;                                             // plan WP10.7
+      channel.congestionControl = config.congestionControl; // plan WP10.7
       channel.congestionDelayTargetUs = static_cast<std::uint64_t>(std::max(0.0, config.congestionDelayMs) * 1000.0);
       channel.reorderPersist = config.reorderPersist;                                                   // issue #529
       channel.timeoutCopyUs = static_cast<std::uint64_t>(std::max(0.0, config.timeoutCopyMs) * 1000.0); // issue #529
@@ -174,19 +174,17 @@ namespace scfa::server
     const std::int32_t uid,
     const char* const name,
     const std::string& token,
-    remote::CServerClient& seat
+    remote::ISeat& seat
   )
   {
     SSeat& entry = mSeats[uid];
     entry.name = name;
     entry.token = token;
     entry.seat = &seat;
-    entry.clientIndex = seat.GetIndex();
-    const moho::BVIntSet* const sources = seat.GetValidCommandSources();
-    for (unsigned int value = sources->GetNext(~0u); value != sources->Max(); value = sources->GetNext(value)) {
-      if (entry.sources.size() < remote::wire::SRosterEntry::kMaxSources) {
-        entry.sources.push_back(static_cast<std::uint8_t>(value));
-      }
+    entry.clientIndex = seat.SeatIndex();
+    entry.sources = seat.SeatSources();
+    if (entry.sources.size() > remote::wire::SRosterEntry::kMaxSources) {
+      entry.sources.resize(remote::wire::SRosterEntry::kMaxSources);
     }
     mIntake.AddSeat(uid, seat);
     mLinks.AddPlayer(uid, remote::net::MakeToken(token));
@@ -287,6 +285,9 @@ namespace scfa::server
       const std::uint64_t beat = reader.Varint();
       return reader.Ok() ? beat : 0u;
     }
+
+    /** Issue #721: how long a player that just joined a host of carried players has to say what it holds. */
+    constexpr std::uint64_t kResumeWaitUs = 500'000u;
   } // namespace
 
   void CServerNet::QueueView(
@@ -339,6 +340,27 @@ namespace scfa::server
             tableLog = log->second; // with the queue's: they were taken together
           }
         }
+      }
+      if (seat.resumeWait && mNowUs - seat.resumeWaitSinceUs > kResumeWaitUs) {
+        // It said nothing about what it holds: a whole view, as a returning player gets.
+        seat.resumeWait = false;
+        seat.tail.Clear();
+        const std::scoped_lock lock(mNewsLock);
+        mReturned.push_back(uid);
+      }
+      if (mConfig.resumeBeats != 0u && !seat.gone && (seat.lost || seat.resumeWait || seat.checksOnly)) {
+        // Issue #721: nobody takes these views here, but a player coming from another host may go on from them.
+        for (SQueuedMessage& queued : mViewSending) {
+          if (queued.bytes.empty()) {
+            continue;
+          }
+          const auto kind = static_cast<remote::net::ESeatMessage>(queued.bytes[0]);
+          if (seat.checksOnly && !seat.lost && kind == remote::net::ESeatMessage::ViewCheck) {
+            (void)mLinks.SendReliable(uid, queued.bytes.data(), queued.bytes.size());
+          }
+          seat.tail.Keep(std::move(queued.bytes), mConfig.resumeBeats);
+        }
+        continue;
       }
       if (seat.gone || seat.lost) {
         continue;
@@ -406,6 +428,9 @@ namespace scfa::server
       }
       for (std::size_t i = first; i < mViewSending.size(); ++i) {
         const std::vector<std::uint8_t>& bytes = mViewSending[i].bytes;
+        if (seat.tail.HeldAlready(bytes)) {
+          continue;
+        }
         std::size_t streamBytes = 0;
         (void)mLinks.SendReliable(uid, bytes.data(), bytes.size(), &streamBytes);
         // Plan WP10.7: where this view ends in the stream, to tell how many beats the player's link is behind. As the
@@ -776,6 +801,7 @@ namespace scfa::server
       state.loaded = seat.loaded;
       state.lost = seat.lost;
       state.gone = seat.gone;
+      state.playsHere = seat.joinedEver && !seat.lost && !seat.gone && !seat.checksOnly && !seat.resumeWait;
       state.away = seat.lobbyAway;
       state.content = seat.contentVerdict;
       if (const std::optional<bool> ready = mLobby.ReadyOf(uid); ready) {
@@ -788,7 +814,10 @@ namespace scfa::server
         Say(seat.name + "'s flag in the lobby: " + (state.country.empty() ? std::string("none") : state.country));
       }
       state.address = seat.address;
-      state.speedLimit = seat.gone ? std::nullopt : seat.speedLimit;
+      // A host of carried players (issue #721) counts the ones it serves: a player whose link is down here, or who
+      // takes only this host's checks, may play from another host, and that host reports its limit.
+      const bool elsewhere = mConfig.resumeBeats != 0u && (seat.lost || seat.checksOnly || seat.resumeWait);
+      state.speedLimit = seat.gone || elsewhere ? std::nullopt : seat.speedLimit;
       state.cameraUpdates = seat.cameraUpdates;
       // Plan WP10.7: the views the peer has acked whole leave the list; the oldest left is the first it lacks.
       state.backlogBytes = seat.gone ? 0u : mLinks.ReliableUnacked(uid);
@@ -1031,7 +1060,7 @@ namespace scfa::server
     seat.gone = true;
     seat.lost = false;
     mLobby.RemoveParticipant(uid);
-    seat.seat->Eject();
+    seat.seat->LeaveGame();
     mIntake.Forget(uid);
     mToUnlink.push_back(uid);
     {
@@ -1321,10 +1350,20 @@ namespace scfa::server
     if (returning && seat.lobbyAway && mLobby.Open()) {
       NoteLobbyPresence(uid, seat, false);
     }
+    const bool mayResume = returning && mConfig.resumeBeats != 0u;
+    seat.checksOnly = false;
+    seat.tail.StopSkipping();
+    if (mayResume) {
+      seat.speedLimit.reset(); // what it reported on an earlier link may be old: its game says it again on this one
+    }
     if (returning) {
       seat.viewBroken = true;
+      seat.resumeWait = mayResume;
+      seat.resumeWaitSinceUs = mNowUs;
       const std::scoped_lock lock(mNewsLock);
-      mReturned.push_back(uid);
+      if (!mayResume) {
+        mReturned.push_back(uid);
+      }
       if (wasLost) {
         mPresence.push_back(SPresence{uid, false});
       }
@@ -1332,7 +1371,9 @@ namespace scfa::server
     seat.address = from.Text();
     Say(
       seat.name + (returning ? " is back, from " : " joined, from ") + from.Text() +
-      (returning ? "; their view comes whole with the next beat" : "")
+      (mayResume     ? ""
+         : returning ? "; their view comes whole with the next beat"
+                     : "")
     );
   }
 
@@ -1423,6 +1464,48 @@ namespace scfa::server
         Remove(uid, seat, "left");
       }
       return;
+    case remote::net::ESeatMessage::WatchViews:
+      if (mConfig.resumeBeats != 0u && seat.viewBroken) {
+        seat.checksOnly = true;
+        seat.resumeWait = false;
+        Say(seat.name + " plays from another host's views and takes this host's checks");
+      }
+      return;
+    case remote::net::ESeatMessage::ResumeViews: {
+      if (mConfig.resumeBeats == 0u || !seat.viewBroken || !(seat.resumeWait || seat.checksOnly)) {
+        return;
+      }
+      remote::net::ByteReader reader(message.data() + 1, message.size() - 1u);
+      const std::uint64_t heldView = reader.Varint();
+      const std::uint64_t heldTables = reader.Varint();
+      const std::uint64_t heldLua = reader.Varint();
+      seat.resumeWait = false;
+      seat.checksOnly = false;
+      std::vector<std::vector<std::uint8_t>> lacking;
+      if (!reader.Ok() || !seat.tail.Resume(heldView, heldTables, heldLua, lacking)) {
+        seat.tail.Clear();
+        {
+          const std::scoped_lock lock(mNewsLock);
+          mReturned.push_back(uid);
+        }
+        Say(
+          seat.name + " holds views up to beat " + std::to_string(heldView) +
+          ", which this host no longer has the next of; their view comes whole with the next beat"
+        );
+        return;
+      }
+      seat.viewBroken = false;
+      seat.viewBytesQueued = 0; // a new channel; its acked prefix starts again
+      seat.viewEnds.clear();
+      for (const std::vector<std::uint8_t>& kept : lacking) {
+        (void)mLinks.SendReliable(uid, kept.data(), kept.size());
+      }
+      Say(
+        seat.name + " goes on with this host's views after beat " + std::to_string(heldView) +
+        ", no whole view needed (" + std::to_string(lacking.size()) + " kept messages sent)"
+      );
+      return;
+    }
     case remote::net::ESeatMessage::ViewMismatch:
       // Plan WPR.30: the next view goes whole. At most one in `kResyncSeconds`, as each costs a whole frame.
       ++mViewMismatches;

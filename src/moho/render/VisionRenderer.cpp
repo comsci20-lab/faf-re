@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/render/VisionRenderer.h"
 
 #include <algorithm>
@@ -33,6 +33,7 @@
 #include "moho/render/d3d/CD3DDevice.h"
 #include "moho/render/GpuArrayStream.h"
 #include "moho/render/GpuPathSettings.h"
+#include "moho/render/VisionCover.h"
 #include "moho/render/VisionShader.h"
 #include "moho/render/d3d/CD3DEffectTechnique.h"
 #include "moho/sim/CWldSession.h"
@@ -130,7 +131,8 @@ namespace
    * own depth/stencil state. The emitters are collected from the vision tree only when it
    * changed (`VisionDB::EmitterStateVersion`), and only the blocks of the buffer that differ
    * are uploaded; the per-frame interpolation and footprint test run in the vertex shader. The
-   * CPU walk this replaces interpolated and box-tested the tree every frame.
+   * CPU walk this replaces interpolated and box-tested the tree every frame. Emitters whose circle the others cover
+   * aren't drawn (`ren_FogCover`, VisionCover.h).
    */
   class GpuVisionCaster
   {
@@ -184,6 +186,10 @@ namespace
     const moho::VisionDB* mEmitterSource = nullptr;
     std::uint64_t mEmitterVersion = ~0ull;
     std::vector<moho::VisionDB::EmitterCircles> mEmitters;
+    moho::VisionCover mCover;
+    std::vector<moho::VisionDB::EmitterCircles> mNeeded; // the emitters in the buffer while mReduced
+    bool mReduced = false;
+    std::uint32_t mDrawn = 0U; // how many emitters the buffer holds
     scfa::gal::GpuBuffer* mEmitterBuffer = nullptr;
     moho::GpuArrayStream mEmitterStream{"VisionEmitters", sizeof(moho::VisionDB::EmitterCircles)};
   };
@@ -199,6 +205,15 @@ namespace moho
     "of the vision effect. -1 (auto, the default) turns it on where the backend has verified this path, 1 wherever it "
     "can, 0 never.",
     &ren_GpuFog
+  );
+
+  bool ren_FogCover = true;
+
+  TConVar<bool> gTConVar_ren_FogCover(
+    "ren_FogCover",
+    "With ren_GpuFog: 1 (the default) leaves out the vision circles that others cover wholly, as in an army that "
+    "stands together. The picture is the same. 0 draws every circle.",
+    &ren_FogCover
   );
 } // namespace moho
 
@@ -306,9 +321,18 @@ namespace
       return false;
     }
     const std::uint64_t version = moho::VisionDB::EmitterStateVersion();
-    if (&db != mEmitterSource || version != mEmitterVersion || mEmitterBuffer == nullptr) {
+    if (
+      &db != mEmitterSource || version != mEmitterVersion || mEmitterBuffer == nullptr || mReduced != moho::ren_FogCover
+    ) {
       db.CollectEmitters(mEmitters);
-      mEmitterBuffer = mEmitterStream.Update(mEmitters.data(), mEmitters.size());
+      mReduced = moho::ren_FogCover;
+      if (mReduced) {
+        const scfa::gal::RenderProfileScope profile("FogCover");
+        mCover.Reduce(mEmitters, mNeeded);
+      }
+      const std::vector<moho::VisionDB::EmitterCircles>& drawn = mReduced ? mNeeded : mEmitters;
+      mDrawn = static_cast<std::uint32_t>(drawn.size());
+      mEmitterBuffer = mEmitterStream.Update(drawn.data(), drawn.size());
       mEmitterSource = &db;
       mEmitterVersion = version;
     }
@@ -372,8 +396,9 @@ namespace
     constants.projection = camera.projection;
     constants.boxCenter[0] = box.Center.x;
     constants.boxCenter[1] = box.Center.y;
-    constants.boxExtent[0] = box.Extent[0];
-    constants.boxExtent[1] = box.Extent[1];
+    const float margin = mReduced ? mCover.BoxMargin() : 0.0f;
+    constants.boxExtent[0] = box.Extent[0] + margin;
+    constants.boxExtent[1] = box.Extent[1] + margin;
     constants.interpolant = interpolant;
 
     scfa::gal::GpuDrawCall call{};
@@ -384,7 +409,7 @@ namespace
     call.bindings.readBuffers[1] = mEmitterBuffer;
     call.indexBuffer = renderer.mGeometry.mIndexBuffer.get();
     call.vertexCountPerInstance = static_cast<std::uint32_t>(renderer.mIndexCount);
-    call.instanceCount = static_cast<std::uint32_t>(mEmitters.size());
+    call.instanceCount = mDrawn;
     mDevice->DrawGpuProgram(call);
   }
 } // namespace

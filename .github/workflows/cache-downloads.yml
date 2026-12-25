@@ -1,0 +1,127 @@
+# Stores what the builds download, for the checks of pull requests: libraries, the DirectX SDK and LLVM's installer. Each
+# file is compared with its digest where it is used, so without an entry, or with an old one, a build only takes longer.
+# Then deletes the entries that a newer one replaced. docs/development/COMMANDS.md, "GitHub's cache".
+name: Downloads for the cache
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - ".github/actions/**"
+      - ".github/workflows/cache-downloads.yml"
+      - "cmake/ScfaDependencies.cmake"
+      - "cmake/ScfaDownloads.cmake"
+      - "cmake/settings/tools.cmake"
+  schedule: # GitHub deletes what nobody read for a week, and the oldest when it is full
+    - cron: "47 2 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: cache-downloads-${{ github.ref }}
+  cancel-in-progress: false
+
+cache-mode: read
+jobs:
+  downloads:
+    cache-mode: write
+    name: Downloads for ${{ matrix.system }}
+    # Another branch may not save, so its run would fetch everything for nothing.
+    if: github.repository == 'Draiget/scfa-re' && github.ref == 'refs/heads/master'
+    permissions:
+      contents: read # the checkout
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {system: Linux, runner: ubuntu-24.04}
+          - {system: Windows, runner: windows-2022}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: tools
+        uses: $/.github/actions/tools
+      # No `restore-keys`: from an older entry, the files that nothing reads any more would go into the new one.
+      - if: matrix.system == 'Linux'
+        id: linux
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: dependencies/.downloads
+          key: deps-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
+      - if: matrix.system == 'Windows'
+        id: windows
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            dependencies/.downloads
+            llvm-installer
+          key: windows-downloads-${{ steps.tools.outputs.windows-llvm }}-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
+      - if: matrix.system == 'Windows' && steps.windows.outputs.cache-hit != 'true'
+        shell: pwsh
+        env:
+          LLVM_VERSION: ${{ steps.tools.outputs.windows-llvm }}
+          LLVM_SHA256: ${{ steps.tools.outputs.windows-llvm-sha256 }}
+        run: .github/actions/windows-build/get-llvm.ps1
+      - if: matrix.system == 'Windows' && steps.windows.outputs.cache-hit != 'true'
+        run: cmake "-DSCFA_DEPENDENCIES_BUT=FX11;ffmpeg;vulkan;zlib-1.2.3" -P cmake/ScfaDependencies.cmake
+      # For Linux, macOS and Android: the SDK of DirectX alone would take 570 MB, and submodules are not in the entry.
+      - if: matrix.system == 'Linux' && steps.linux.outputs.cache-hit != 'true'
+        run: cmake -DSCFA_DEPENDENCIES_OF_ALL=ON "-DSCFA_DEPENDENCIES_BUT=dxsdk;FX11;ffmpeg;vulkan;zlib-1.2.3" -P cmake/ScfaDependencies.cmake
+      - if: matrix.system == 'Linux' && steps.linux.outputs.cache-hit != 'true'
+        uses: $/.github/actions/save-cache
+        with:
+          path: dependencies/.downloads
+          key: deps-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
+      - if: matrix.system == 'Windows' && steps.windows.outputs.cache-hit != 'true'
+        uses: $/.github/actions/save-cache
+        with:
+          path: |
+            dependencies/.downloads
+            llvm-installer
+          key: windows-downloads-${{ steps.tools.outputs.windows-llvm }}-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
+
+  # Each change of a version adds an entry, and the one before it stays until GitHub needs the room. It may then delete
+  # what was not read for longest, such as the maps of the replay checks. An older entry goes only when the one that the
+  # files of master name is there, and nothing here makes the run fail.
+  replaced:
+    name: Entries that a newer one replaced
+    needs: downloads
+    if: ${{ !cancelled() && github.repository == 'Draiget/scfa-re' && github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # the checkout
+      actions: write # deletes entries
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: tools
+        uses: $/.github/actions/tools
+      - continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # The keys as the steps that save them write them, each behind what all of its kind begin with.
+          KEPT: |
+            deps- deps-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
+            windows-downloads- windows-downloads-${{ steps.tools.outputs.windows-llvm }}-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
+            gradle- gradle-caches-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/wrapper/gradle-wrapper.properties', 'android/gradle.properties') }}
+            android-gradle- android-gradle-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties') }}
+        run: |-
+          caches="repos/$GITHUB_REPOSITORY/actions/caches"
+          while read -r kind kept; do
+            if [ -z "$kind" ]; then continue; fi
+            entries=$(gh api --paginate "$caches?ref=$GITHUB_REF&key=$kind&per_page=100" \
+              --jq '.actions_caches[] | "\(.id) \(.key)"') || { echo "$kind: GitHub gave no list"; continue; }
+            if ! grep -q " $kept\$" <<< "$entries"; then
+              echo "$kind: $kept is not there, so the others stay"
+              continue
+            fi
+            while read -r id key; do
+              if [ "$key" = "$kept" ]; then continue; fi
+              if gh api --method DELETE "$caches/$id" > /dev/null; then echo "deleted $key"; else echo "$key stays"; fi
+            done <<< "$entries"
+          done <<< "$KEPT"

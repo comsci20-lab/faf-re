@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Tile sizes from texel density (src/editor/tools/EdTexScale.cpp, FAF Studio's texscale.lua) and texture sets
 // (src/editor/tools/EdTextureSets.cpp, its texsets.lua).
 

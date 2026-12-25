@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <chrono>
@@ -70,9 +70,10 @@ namespace scfa::online
   private:
     PortMapping() = default;
 
-    int mId = -1;
-    std::uintptr_t mToken = 0; ///< how libplum's callback finds this mapping
-    bool mUsesPlum = false;
+    // A build without libplum, as Android's, has no use for these three.
+    [[maybe_unused]] int mId = -1;
+    [[maybe_unused]] std::uintptr_t mToken = 0; ///< how libplum's callback finds this mapping
+    [[maybe_unused]] bool mUsesPlum = false;
     mutable std::mutex mLock;
     mutable std::condition_variable mChanged;
     mutable SPortMappingResult mResult; // Result() refreshes it from libplum

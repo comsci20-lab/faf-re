@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (dedicated-server plan WPL.5): the crash diagnostics of
 // scfa/core/diagnostics (CrashHooks.h, CrashReport.h, ProbeWatch.h) for the Linux build, in
 // place of CrashHooks.cpp, CrashReport.cpp and ProbeWatch.cpp, which are built on dbghelp,
@@ -38,6 +38,7 @@
 
 #include <csignal>
 #include <print>
+#include <string>
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <sys/utsname.h>
@@ -71,40 +72,54 @@ namespace
   thread_local bool tWritingReport = false; // this thread writes the report now (a nested fault)
   thread_local bool tInFatalSignal = false; // this thread's fatal signal was taken (OnFatalSignal)
 
-  char gExeDir[kPathBytes]{};
   char gDiagLogPath[kPathBytes]{};
   char gReportPath[kPathBytes]{};
   char gLatestReportPath[kPathBytes]{};
   char gDumpPath[kPathBytes]{};
 
-  /// The directory of the running executable, with a trailing '/'.
-  const char* ExeDir()
+  /// The running program.
+  struct SProgram
   {
-    if (gExeDir[0] == '\0') {
-#if SCFA_PLATFORM_ANDROID // the client is a library in the app's process, where /proc/self/exe is the app runtime
-      // The program path the app named (SystemPosix.h), found here once before a fatal signal can ask:
-      // InstallCrtDiagnosticHooks writes its line to the log beside it.
-      const std::string exe = platform::posix::ExecutablePath();
-      const std::size_t slash = exe.rfind('/');
-      std::snprintf(
-        gExeDir, sizeof(gExeDir), "%s", slash != std::string::npos ? exe.substr(0, slash + 1).c_str() : "./"
-      );
-#else
-      char exe[kPathBytes]{};
-      const ssize_t length = ::readlink("/proc/self/exe", exe, sizeof(exe) - 1);
-      if (length > 0) {
-        exe[length] = '\0';
-        char* const slash = std::strrchr(exe, '/');
-        if (slash != nullptr) {
-          slash[1] = '\0';
-        }
-        std::snprintf(gExeDir, sizeof(gExeDir), "%s", exe);
-      } else {
-        std::snprintf(gExeDir, sizeof(gExeDir), "./");
+    char path[kPathBytes]{};        // empty when unknown
+    char folder[kPathBytes]{};      // where it writes its reports, with a trailing '/'
+    char commandLine[kPathBytes]{}; // as a report shows it; empty when unknown
+  };
+
+  /// Writes the process's arguments into `out` as one line, each quoted as GetCommandLine quotes it, so a path with a
+  /// space stays one word. Values of secret options (tokens, the launcher's nonce) are [redact]: players share reports.
+  void ReadCommandLine(
+    char (&out)[kPathBytes]
+  )
+  {
+    char args[kPathBytes];
+    const std::size_t got = platform::posix::ReadArguments(args, sizeof(args));
+    std::string line;
+    for (std::size_t at = 0; at < got;) {
+      const std::size_t length = ::strnlen(args + at, got - at);
+      if (at != 0) {
+        line += ' ';
       }
-#endif
+      platform::AppendQuotedArgument(std::string_view(args + at, length), [&line](const char c) {
+        line += c;
+      });
+      at += length + 1;
     }
-    return gExeDir;
+    std::snprintf(out, sizeof(out), "%s", scfa::diag::RedactedCommandLine(line).c_str());
+  }
+
+  /// Looked up once. InstallCrtDiagnosticHooks asks first: the lookup takes memory and reads the process's arguments,
+  /// and a crash may leave neither.
+  const SProgram& Program()
+  {
+    static const SProgram program = [] {
+      SProgram found;
+      const std::string path = platform::posix::ExecutablePath();
+      std::snprintf(found.path, sizeof(found.path), "%s", path.c_str());
+      std::snprintf(found.folder, sizeof(found.folder), "%s", std::string(scfa::diag::ReportFolderOf(path)).c_str());
+      ReadCommandLine(found.commandLine);
+      return found;
+    }();
+    return program;
   }
 
   void AppendToFile(
@@ -290,6 +305,7 @@ namespace scfa::diag
     // glibc loads its unwinder at the first call, which takes memory: here, not in a crash that broke the heap.
     void* frame = nullptr;
     (void)platform::posix::Backtrace(&frame, 1);
+    (void)Program();
 
     TakeFatalSignals(&OnFatalSignal, SA_ONSTACK);
     std::set_terminate(&OnTerminate);
@@ -299,7 +315,7 @@ namespace scfa::diag
   const char* DiagLogPath()
   {
     if (gDiagLogPath[0] == '\0') {
-      std::snprintf(gDiagLogPath, sizeof(gDiagLogPath), "%sscfa_diag.log", ExeDir());
+      std::snprintf(gDiagLogPath, sizeof(gDiagLogPath), "%sscfa_diag.log", Program().folder);
     }
     return gDiagLogPath;
   }
@@ -412,8 +428,8 @@ namespace scfa::diag
       char stamp[32]{};
       (void)std::strftime(stamp, sizeof(stamp), "%Y%m%d_%H%M%S", &parts);
       const char* const suffix = assertion ? "_assert" : "";
-      std::snprintf(gReportPath, sizeof(gReportPath), "%sscfa_crash_%s%s.txt", ExeDir(), stamp, suffix);
-      std::snprintf(gDumpPath, sizeof(gDumpPath), "%sscfa_crash_%s%s.dmp", ExeDir(), stamp, suffix);
+      std::snprintf(gReportPath, sizeof(gReportPath), "%sscfa_crash_%s%s.txt", Program().folder, stamp, suffix);
+      std::snprintf(gDumpPath, sizeof(gDumpPath), "%sscfa_crash_%s%s.dmp", Program().folder, stamp, suffix);
     }
   } // namespace
 
@@ -428,7 +444,7 @@ namespace scfa::diag
   const char* CrashLatestReportPath()
   {
     if (gLatestReportPath[0] == '\0') {
-      std::snprintf(gLatestReportPath, sizeof(gLatestReportPath), "%sscfa_crash_latest.txt", ExeDir());
+      std::snprintf(gLatestReportPath, sizeof(gLatestReportPath), "%sscfa_crash_latest.txt", Program().folder);
     }
     return gLatestReportPath;
   }
@@ -528,33 +544,11 @@ namespace scfa::diag
   )
   {
     std::println(sink, "Commit    : {}", BuildIdentity());
-    char exe[kPathBytes]{};
-    const ssize_t exeLength = ::readlink("/proc/self/exe", exe, sizeof(exe) - 1);
-    std::println(sink, "exe       : {}", exeLength > 0 ? exe : "(unknown)");
-    if (std::FILE* const cmdline = std::fopen("/proc/self/cmdline", "rb")) {
-      char args[kPathBytes]{};
-      const std::size_t got = std::fread(args, 1, sizeof(args) - 1, cmdline);
-      std::fclose(cmdline);
-      // One line, each argument quoted as GetCommandLine quotes it, so a path with a space stays one word.
-      char line[kPathBytes]{};
-      std::size_t out = 0;
-      const auto put = [&line, &out](const char c) {
-        if (out + 1 < sizeof(line)) {
-          line[out++] = c;
-        }
-      };
-      for (std::size_t at = 0; at < got;) {
-        const std::size_t length = ::strnlen(args + at, got - at);
-        if (at != 0) {
-          put(' ');
-        }
-        platform::AppendQuotedArgument(std::string_view(args + at, length), put);
-        at += length + 1;
-      }
-      // Secret option values (tokens, the launcher's nonce) show as [redact]: players share these reports.
-      (void)std::fputs("cmdline   : ", sink);
-      WriteRedactedCommandLine(sink, std::string_view(line, out));
-      (void)std::fputc('\n', sink);
+    const char* const exe = Program().path;
+    std::println(sink, "exe       : {}", exe[0] != '\0' ? exe : "(unknown)");
+    // Both as C strings: std::format prints a char array whole, its NULs included.
+    if (const char* const commandLine = Program().commandLine; commandLine[0] != '\0') {
+      std::println(sink, "cmdline   : {}", commandLine);
     }
     utsname system{};
     if (::uname(&system) == 0) {

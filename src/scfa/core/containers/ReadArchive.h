@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstddef>
@@ -186,6 +186,15 @@ namespace scfa
     virtual void EndSection(bool);
 
     virtual int NextMarker() = 0;
+
+    /** Added in our engine implementation: the bytes the archive still has, or the largest number when unknown. */
+    [[nodiscard]] virtual std::uint64_t BytesLeft();
+
+    /** Added in our engine implementation: throws when the archive is too short to hold `count` more items. */
+    void CheckCount(std::int64_t count);
+
+    /** Added in our engine implementation: a list's length, checked before anything is allocated for it. */
+    void ReadCount(unsigned int* outCount);
 
     /**
      * Reads one typed object payload using reflection serializer callbacks.

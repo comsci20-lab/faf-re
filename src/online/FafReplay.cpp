@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (in-game launcher plan, WP5, the launcher's replays): FAF's .fafreplay file
 // (online/FafReplay.h).
 
@@ -308,6 +308,23 @@ namespace scfa::online
     return summary;
   }
 
+  std::string MapFolderOf(
+    const std::string& path
+  )
+  {
+    std::string lower = path;
+    for (char& c : lower) {
+      if (c >= 'A' && c <= 'Z') {
+        c = static_cast<char>(c - 'A' + 'a');
+      }
+    }
+    if (!lower.starts_with("/maps/")) {
+      return lower;
+    }
+    const std::size_t end = lower.find('/', 6);
+    return lower.substr(6, end == std::string::npos ? std::string::npos : end - 6);
+  }
+
   std::expected<JsonNode, std::string> ReadFafReplayHeader(
     const std::string& raw
   )
@@ -321,6 +338,28 @@ namespace scfa::online
       return std::unexpected(std::string("not a FAF replay (its header isn't JSON)"));
     }
     return header;
+  }
+
+  std::expected<std::string, std::string> EncodeFafReplay(
+    JsonNode header,
+    const std::string_view stream
+  )
+  {
+    header.members.emplace_back("compression", JsonString("zstd"));
+    header.members.emplace_back("version", JsonNumber(2));
+    std::string file = ToJson(header) + "\n";
+    const std::size_t head = file.size();
+    file.resize(head + ZSTD_compressBound(stream.size()));
+    // The level of FAF's replay server:
+    // https://github.com/FAForever/faf-rust-replayserver/blob/0071ac16d07a522756444841e5270a711dab6939/docs/documented_config.yml
+    constexpr int kLevel = 10;
+    const std::size_t packed =
+      ZSTD_compress(file.data() + head, file.size() - head, stream.data(), stream.size(), kLevel);
+    if (ZSTD_isError(packed) != 0u) {
+      return std::unexpected(std::string("the replay can't be packed: ") + ZSTD_getErrorName(packed));
+    }
+    file.resize(head + packed);
+    return file;
   }
 
   std::expected<FafReplayFile, std::string> DecodeFafReplay(

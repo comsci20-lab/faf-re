@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/unit/CUnitMotion.h"
 #include "moho/misc/EconomyRequestRelease.h"
 #include "moho/sim/SimArchiveMode.h"
@@ -50,6 +50,7 @@
 #include "moho/misc/DiagnosticBudget.h"
 #include "moho/console/CConCommand.h"
 #include "moho/sim/SimSharedField.h"
+#include "platform/NanSign.h"
 
 namespace moho
 {
@@ -1213,7 +1214,7 @@ namespace moho
     NormalizeQuatInPlace(&transform.orient_);
 
     const float pendingVelocityScale = 1.0f / timeStep;
-    const float orientationNormDelta = std::fabs(moho::math::Quaternionf::LengthSq(transform.orient_) - 1.0f);
+    const float orientationNormDelta = platform::Abs(moho::math::Quaternionf::LengthSq(transform.orient_) - 1.0f);
     if (!IsValidVector3f(transform.pos_) || orientationNormDelta >= kMoveToQuatUnitTolerance) {
       scfa::Logf("Unit %s is trying to go to a nonexistent position", mUnit->GetBlueprint()->mBlueprintId.c_str());
     }
@@ -2260,7 +2261,7 @@ namespace moho
       diveDepthLimit = surfaceDepthLimit;
     }
 
-    float depthPhase = std::fabs(mSubElevation / diveDepthLimit);
+    float depthPhase = platform::Abs(mSubElevation / diveDepthLimit);
     const float baseDiveSpeed = mUnit->GetBlueprint()->Physics.DiveSurfaceSpeed * kDiveSpeedScale;
     if (depthPhase > kDiveCurveHalfPoint) {
       depthPhase = 1.0f - depthPhase;
@@ -2452,7 +2453,7 @@ namespace moho
           fa::Atan2Difference(targetPosition.x - unitPosition.x, targetPosition.z - unitPosition.z, headingY, headingX)
         );
         const moho::math::Vector3f forward = moho::QuatForwardAxis(unit->GetTransform().orient_);
-        const float absHeadingDelta = std::fabs(headingDelta);
+        const float absHeadingDelta = platform::Abs(headingDelta);
         const float slavedArcRange = slavedWeapon->mWeaponBlueprint->SlavedToBodyArcRange;
 
         if (mTurningToSlavedTarget) {
@@ -2831,10 +2832,11 @@ namespace moho
     }
 
     const moho::math::Vector3f referenceVectorQuarterTurn = RotateByQuaternion(referenceVector, kQuatYawPos90);
+    // Minus() keeps a multiplication: a compiler takes one by a plain -1 for a change of the sign, a NaN's too.
     const float turnSign =
       0.0f > ((referenceVectorQuarterTurn.z * selectedVector.z) + (referenceVectorQuarterTurn.y * selectedVector.y) +
               (referenceVectorQuarterTurn.x * selectedVector.x))
-      ? -1.0f
+      ? platform::Minus(1.0f)
       : 1.0f;
 
     float turnDelta =
@@ -2849,12 +2851,13 @@ namespace moho
 
     const float maxTurnSpeed = (combatState == kAirCombatStateCombatTurn) ? air.CombatTurnSpeed : air.TurnSpeed;
     const float maxTurnDelta = maxTurnSpeed * 0.1f;
+    const float minTurnDelta = platform::Minus(maxTurnDelta);
     // `comiss max, delta` + `jbe`: NaN clamps to the maximum.
     if (!(maxTurnDelta > turnDelta)) {
       turnDelta = maxTurnDelta;
     }
-    if (turnDelta < -maxTurnDelta) {
-      turnDelta = -maxTurnDelta;
+    if (turnDelta < minTurnDelta) {
+      turnDelta = minTurnDelta;
     }
 
     // The clamped delta is scaled by 10.0 and then halved, so this is the
@@ -2970,7 +2973,7 @@ namespace moho
       }
 
       const float maxElevationOffset = air.CirclingElevationChangeRatio * physics.AttackElevation;
-      mCirclingElevationOffset = randomStream.FRand(-maxElevationOffset, maxElevationOffset);
+      mCirclingElevationOffset = randomStream.FRand(platform::Minus(maxElevationOffset), maxElevationOffset);
       mCirclingRadiusRatio = randomStream.FRand(air.CirclingRadiusChangeMinRatio, air.CirclingRadiusChangeMaxRatio);
 
       // `(freq * 2) * 10` and `freq * 10`, each through the frndint +
@@ -4393,9 +4396,9 @@ namespace moho
     // (state 10) pitches along it.
     if (mUnit->IsUnitState(UNITSTATE_MovingUp)) {
       const VAxes3 axes(mUnit->mVarDat.mCurTransform.orient_);
-      rollTargetX = ((-0.0f - axes.vZ.x) * mDivingSpeed) * kRollHackAxisScale;
+      rollTargetX = (platform::Minus(axes.vZ.x) * mDivingSpeed) * kRollHackAxisScale;
       rollTargetY = (mDivingSpeed * -0.0f) * kRollHackAxisScale;
-      rollTargetZ = ((-0.0f - axes.vZ.z) * mDivingSpeed) * kRollHackAxisScale;
+      rollTargetZ = (platform::Minus(axes.vZ.z) * mDivingSpeed) * kRollHackAxisScale;
     } else if (mUnit->IsUnitState(UNITSTATE_MovingDown)) {
       const VAxes3 axes(mUnit->mVarDat.mCurTransform.orient_);
       rollTargetX = (axes.vZ.x * mDivingSpeed) * kRollHackAxisScale;
@@ -4432,7 +4435,7 @@ namespace moho
     const float terrainElevation = heightField->GetElevation(snapped.pos_.x, snapped.pos_.z);
 
     Unit* const raisedPlatformUnit = mRaisedPlatformUnit.GetObjectPtr();
-    const float occupiedRectElevation = heightField->GetElevation(snapped.pos_.x, snapped.pos_.z);
+    const float occupiedRectElevation = terrainElevation;
     float footprintElevation = occupiedRectElevation;
     if (raisedPlatformUnit != nullptr) {
       footprintElevation += raisedPlatformUnit->DistanceToOccupiedRect(&snapped.pos_);
@@ -4486,11 +4489,13 @@ namespace moho
 
     const float halfSizeX = blueprint->mSizeX * 0.5f;
     const float halfSizeZ = blueprint->mSizeZ * 0.5f;
+    const float minusSizeX = platform::Minus(halfSizeX);
+    const float minusSizeZ = platform::Minus(halfSizeZ);
 
     moho::math::Vector3f frontRight = snapped.pos_ + RotateByQuaternion({halfSizeX, 0.0f, halfSizeZ}, snapped.orient_);
-    moho::math::Vector3f frontLeft = snapped.pos_ + RotateByQuaternion({-halfSizeX, 0.0f, halfSizeZ}, snapped.orient_);
-    moho::math::Vector3f backLeft = snapped.pos_ + RotateByQuaternion({-halfSizeX, 0.0f, -halfSizeZ}, snapped.orient_);
-    moho::math::Vector3f backRight = snapped.pos_ + RotateByQuaternion({halfSizeX, 0.0f, -halfSizeZ}, snapped.orient_);
+    moho::math::Vector3f frontLeft = snapped.pos_ + RotateByQuaternion({minusSizeX, 0.0f, halfSizeZ}, snapped.orient_);
+    moho::math::Vector3f backLeft = snapped.pos_ + RotateByQuaternion({minusSizeX, 0.0f, minusSizeZ}, snapped.orient_);
+    moho::math::Vector3f backRight = snapped.pos_ + RotateByQuaternion({halfSizeX, 0.0f, minusSizeZ}, snapped.orient_);
 
     const bool hoverMotion = blueprint->Physics.MotionType == RULEUMT_Hover;
     frontRight.y = SampleSnapElevation(mRaisedPlatformUnit.GetObjectPtr(), frontRight, *mapData, hoverMotion);

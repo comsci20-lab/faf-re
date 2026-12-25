@@ -9,8 +9,20 @@ do
     local fafCreateUI = CreateUI
     local fafSelectOperation = SelectOperation
     local fafCreditsChooser = CreditsChooser
+    local afterTimeline = nil
+
+    --- The timeline's film for the launcher's Campaign page: `done()` runs at its end instead of this screen.
+    function ScfaTimeline(done)
+        afterTimeline = done
+        TimelineFMV(true)
+    end
 
     function CreateUI()
+        if afterTimeline then
+            local done = afterTimeline
+            afterTimeline = nil
+            return done()
+        end
         -- The first visit plays the timeline's film, which comes back here at its end.
         if not Prefs.GetFromCurrentProfile('ViewedTimeline') then
             return fafCreateUI()

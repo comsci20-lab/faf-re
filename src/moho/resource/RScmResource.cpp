@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/resource/RScmResource.h"
 
 #include <algorithm>
@@ -8,8 +8,8 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 #include <new>
-#include <thread>
 #include <typeinfo>
 
 #include "scfa/core/containers/ReadArchive.h"
@@ -130,8 +130,9 @@ namespace moho
       return;
     }
     (void)GetSkeleton();
+    CAniSkel* const skeleton = mSkeleton.load(std::memory_order_acquire);
     const char* const base = reinterpret_cast<const char*>(&file);
-    for (const SAniSkelBone& bone : mSkeleton.load(std::memory_order_acquire)->mBones) {
+    for (const SAniSkelBone& bone : skeleton->mBones) {
       if (bone.mBoneName != nullptr && bone.mBoneName + std::strlen(bone.mBoneName) >= base + keptBytes) {
         return; // bone names after the bones
       }
@@ -143,7 +144,7 @@ namespace moho
     trimmed->mVertexCount = 0u;
     trimmed->mIndexCount = 0u;
     const std::shared_ptr<const SScmFile> trimmedFile(trimmed, &DeleteTrimmedScmFile);
-    mSkeleton.load(std::memory_order_acquire)->RebindFile(trimmedFile);
+    skeleton->RebindFile(trimmedFile);
     mFile = trimmedFile;
   }
 
@@ -152,19 +153,9 @@ namespace moho
    */
   RScmResource::~RScmResource()
   {
-    delete mSkeleton.exchange(nullptr, std::memory_order_acq_rel);
+    // No other thread can reach a resource that is being destroyed.
+    delete mSkeleton.load(std::memory_order_relaxed);
   }
-
-  namespace
-  {
-    /// Added in our engine implementation: the value `mSkeleton` holds while
-    /// one thread parses the skeleton, so another can tell "not built" from
-    /// "being built". Never dereferenced and never handed to a caller.
-    const char sSkeletonBuildInProgressStorage = 0;
-
-    CAniSkel* const kSkeletonBuildInProgress =
-      reinterpret_cast<CAniSkel*>(const_cast<char*>(&sSkeletonBuildInProgressStorage));
-  } // namespace
 
   /**
    * Lazily constructs the owned skeleton on first request by parsing this resource's SCM file into a
@@ -172,41 +163,19 @@ namespace moho
    */
   std::shared_ptr<const CAniSkel> RScmResource::GetSkeleton()
   {
-    CAniSkel* skeleton = nullptr;
-    for (;;) {
-      CAniSkel* const current = mSkeleton.load(std::memory_order_acquire);
-      if (current != nullptr && current != kSkeletonBuildInProgress) {
-        skeleton = current;
-        break;
+    CAniSkel* skeleton = mSkeleton.load(std::memory_order_acquire);
+    if (skeleton == nullptr) {
+      // The sim thread and the effect workers can ask for one model's skeleton
+      // first at the same time: the lock lets one parse it while the others wait.
+      const std::scoped_lock buildLock(mSkeletonBuildMutex);
+      skeleton = mSkeleton.load(std::memory_order_relaxed);
+      if (skeleton == nullptr) {
+        // If the parse throws, nothing is stored and the lock is released, so
+        // the next call parses again.
+        auto* const parsed = new CAniResourceSkel(mName, mFile);
+        mSkeleton.store(parsed, std::memory_order_release);
+        skeleton = parsed;
       }
-
-      if (current == kSkeletonBuildInProgress) {
-        // Another thread is parsing this resource's skeleton. Let it finish
-        // rather than parsing it a second time.
-        std::this_thread::yield();
-        continue;
-      }
-
-      CAniSkel* expected = nullptr;
-      if (!mSkeleton.compare_exchange_weak(
-            expected, kSkeletonBuildInProgress, std::memory_order_acq_rel, std::memory_order_acquire
-          )) {
-        // Lost the claim: `expected` holds what the winner stored, and the next
-        // pass either returns that or waits for it.
-        continue;
-      }
-
-      try {
-        skeleton = new CAniResourceSkel(mName, mFile);
-        mSkeleton.store(skeleton, std::memory_order_release);
-      } catch (...) {
-        // Parsing can fail (the bone tables are resized). Put the slot back to
-        // "not built" before letting the exception out, so the next caller tries
-        // again instead of spinning on a marker no thread will ever clear.
-        mSkeleton.store(nullptr, std::memory_order_release);
-        throw;
-      }
-      break;
     }
 
     struct KeepOwnerAlive

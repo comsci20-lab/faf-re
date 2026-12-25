@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/sim/SimWorkerPool.h"
 #include "scfa/core/profiling/Profiler.h"
 
@@ -15,6 +15,7 @@
 
 #include <Windows.h>
 
+#include "legacy/math/X87Block.h"
 #include "platform/FpControl.h"
 #include "platform/SpinPause.h"
 
@@ -111,7 +112,7 @@ namespace moho
     SFpuControlState state{};
 #if SCFA_ARCH_X86
     std::uint16_t controlWord = 0;
-    __asm { fnstcw controlWord }
+    SCFA_X87("fnstcw %[controlWord]\n", ([controlWord] "=m"(controlWord)));
     state.mX87ControlWord = controlWord;
 #endif
 #if SCFA_ARCH_X86 || SCFA_ARCH_X64
@@ -127,7 +128,7 @@ namespace moho
   {
 #if SCFA_ARCH_X86
     std::uint16_t controlWord = static_cast<std::uint16_t>(mX87ControlWord);
-    __asm { fldcw controlWord }
+    SCFA_X87("fldcw %[controlWord]\n", (), [controlWord] "m"(controlWord));
 #endif
 #if SCFA_ARCH_X86 || SCFA_ARCH_X64
     platform::WriteMxcsr(
@@ -212,6 +213,7 @@ namespace moho
 
     void WorkerMain(
       const unsigned int index,
+      const SThreadPlacement placement,
       std::uint64_t seenGeneration
     )
     {
@@ -222,7 +224,7 @@ namespace moho
       // Collector threads can outnumber the worker CPUs of the placement plan, where they would share one CPU, so
       // the OS places them.
       if (!collector) {
-        PlaceCurrentThread(EThreadRole::SimWorker, index);
+        PlaceCurrentThread(placement);
       }
 
       // `seenGeneration` is the generation current when this thread was started, so a pool that
@@ -259,6 +261,12 @@ namespace moho
       }
     }
 
+    /**
+     * The placement of each worker comes from here, so that a worker reads no setting. The destructor joins the workers
+     * when the program ends. On Windows exit() then holds a lock of the C runtime, and a worker that had only just
+     * begun needed it, to build the static object behind the launch arguments: both stood for ever
+     * (https://github.com/Draiget/scfa-re/issues/912).
+     */
     void Start()
     {
       threads.reserve(workerCount);
@@ -268,8 +276,9 @@ namespace moho
         startGeneration = generation;
       }
       for (unsigned int index = 0; index < workerCount; ++index) {
-        threads.emplace_back([this, index, startGeneration] {
-          WorkerMain(index, startGeneration);
+        const SThreadPlacement placement = collector ? SThreadPlacement{} : PlacementFor(EThreadRole::SimWorker, index);
+        threads.emplace_back([this, index, placement, startGeneration] {
+          WorkerMain(index, placement, startGeneration);
         });
       }
       scfa::Logf("SimWorkerPool: started %u %s threads", workerCount, collector ? "collector" : "worker");
@@ -332,12 +341,15 @@ namespace moho
 
   CSimWorkerPool& CSimWorkerPool::Get()
   {
+    // On Windows its threads build no static object: `PlacementFor(EThreadRole`, `PlaceCurrentThread(placement);`.
     static CSimWorkerPool sPool(false);
     return sPool;
   }
 
   CSimWorkerPool& CSimWorkerPool::GetCollector()
   {
+    // On Windows its threads build no static object: `PlacementFor(EThreadRole`, `PlaceCurrentThread(placement);`.
+    // A collector goes without both: the OS places it.
     static CSimWorkerPool sCollectorPool(true);
     return sCollectorPool;
   }

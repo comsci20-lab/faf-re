@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The camera under the fingers of the touch scheme Griff (data/scfa/modules/lua/ui/griff/griff.lua): two fingers move
 // and zoom it, but not while the game holds the view's input, as in a mission's cutscene. FAF's controls are stand-ins
 // that take whatever is asked of them; the camera looks straight down, a pixel of the picture to a unit at a zoom of
@@ -160,5 +160,84 @@ namespace
     EXPECT_TRUE(Bool("return camera.moves == 0"));
     Run("view.locked = false ToGroup(0)");
     EXPECT_TRUE(Bool("return camera.moves == 1 and camera.focus[1] == 30 and camera.focus[3] == 40"));
+  }
+
+  // The selection's box on the screen, which the handle stands beside, holds a tall unit's body, not the ground about
+  // its feet alone. Here the camera leans: ten pixels a length across, and up eight for one of height, with the head
+  // shifted by two; what is 30 up or higher is behind it.
+  TEST_F(
+    LuaGriffCamera,
+    ATallUnitsBoxHoldsItsBody
+  )
+  {
+    Run(R"(
+      asked = 0
+      function Lean(_, place)
+        asked = asked + 1
+        local up = place[2] >= 30 and -9 or place[2]
+        return {place[1] * 10 + up * 2, place[3] * 10 - up * 8}
+      end
+      function Unit(blueprint, x, z)
+        return {GetPosition = function() return {x or 10, 0, z or 20} end, GetBlueprint = function() return blueprint end}
+      end
+      -- Looking steeply down: low on the screen a head is a little below the feet, in front of the camera.
+      function Steep(_, place)
+        asked = asked + 1
+        return {place[1] * 10, place[3] * 10 + place[2]}
+      end
+      function Seen(blueprint, project, scale)
+        asked = 0
+        local view = {Project = project or Lean, Top = function() return 40 end, Bottom = function() return 540 end}
+        return string.format('%.1f %.1f box %.1f %.1f %.1f %.1f', Extent(view, Unit(blueprint), scale or 10)) ..
+          ' asked ' .. asked
+      end
+      factory = {SizeX = 4.2, SizeY = 0.6, SizeZ = 4.4, Physics = {MeshExtentsY = 4.5}}
+      colossus = {SizeX = 3, SizeY = 7, SizeZ = 1.9, CollisionOffsetY = 0.3, Physics = {MeshExtentsY = 6.75}}
+      tank = {SizeX = 0.7, SizeY = 0.5, SizeZ = 1.1, Physics = {MeshExtentsY = 0.35}})");
+    // 7.3 lengths up to a Galactic Colossus' head: 58.4 pixels above its feet, and 14.6 to the right.
+    EXPECT_EQ(Str("return Seen(colossus)"), "100.0 200.0 box 65.0 141.6 135.0 235.0 asked 2");
+    // A tank is flat: the ground about it holds it, and its head isn't asked for.
+    EXPECT_EQ(Str("return Seen(tank)"), "100.0 200.0 box 94.5 194.5 105.5 205.5 asked 1");
+    // A UEF land factory is hit up to 0.6 and drawn up to 4.5.
+    EXPECT_EQ(Str("return Seen(factory)"), "100.0 200.0 box 78.0 164.0 131.0 222.0 asked 2");
+    // Zoomed out its head is below its feet too, and its box doesn't go up to the view's top for that.
+    EXPECT_EQ(Str("return Seen(factory, Steep)"), "100.0 200.0 box 78.0 178.0 122.0 222.0 asked 5");
+    // The head behind the camera, which projects below the feet: the body goes on past the view's top.
+    EXPECT_EQ(Str("return Seen({SizeX = 3, SizeY = 30, SizeZ = 3})"), "100.0 200.0 box -50.0 0.0 250.0 350.0 asked 5");
+    // Also where the selection's first unit, whose scale it is, stands further away.
+    EXPECT_EQ(
+      Str("return Seen({SizeX = 3, SizeY = 30, SizeZ = 3}, nil, 5)"), "100.0 200.0 box 25.0 0.0 175.0 275.0 asked 5"
+    );
+  }
+
+  // The box as the engine gets it each frame, on a view that begins at (40, 30) of the picture.
+  TEST_F(
+    LuaGriffCamera,
+    TheReportHoldsAllOfTheSelectionInThePicture
+  )
+  {
+    Run(R"(
+      function At(value) return function() return value end end
+      view.Left, view.Top, view.Right, view.Bottom = At(40), At(30), At(1040), At(830)
+      function view:Project(place) return {place[1] * 10 + place[2] * 2, place[3] * 10 - place[2] * 8} end
+      files['/lua/ui/game/gamemain.lua'].gameUIHidden = false
+      categories = {MOBILE = 'mobile'}
+      function EntityCategoryFilterDown(_, units) return units end
+      function Unit(blueprint, x, z)
+        return {GetPosition = function() return {x, 0, z} end, GetBlueprint = function() return blueprint end}
+      end
+      selected = {
+        Unit({SizeX = 3, SizeY = 7, SizeZ = 1.9, CollisionOffsetY = 0.3}, 10, 20),
+        Unit({SizeX = 0.7, SizeY = 0.5, SizeZ = 1.1}, 30, 24),
+      }
+      function GetSelectedUnits() return selected end
+      function Griff_Box(...) box = arg end
+      controls = {}
+      Start(New())
+      Frame()
+      words = {}
+      for at = 1, 11 do table.insert(words, string.format('%.1f', box[at])) end)");
+    // Two units about (200, 220) of the view, from the Colossus' head to the tank's right.
+    EXPECT_EQ(Str("return table.concat(words, ' ')"), "2.0 240.0 250.0 105.0 171.6 345.5 275.5 40.0 30.0 1040.0 830.0");
   }
 } // namespace

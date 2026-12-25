@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/render/lights/LightBinding.h"
 
 #include <algorithm>
@@ -47,6 +47,14 @@ namespace moho::lights
     "1 "
     "(0.7 by default). Below 1 bright ground never turns white under a light, so the effect stays visible over it.",
     &ren_DynLightsRoom
+  );
+  static float ren_DynLightsRelative = 0.8f;
+  static TConVar<float> gTConVar_ren_DynLightsRelative(
+    "ren_DynLightsRelative",
+    "Dynamic Lights on the ground: how much brighter than its lit colour a light may make the ground, 0.8 by default "
+    "(up to 1.8 times as bright; dark ground in shadow counts as dim grey), 0.1 to 4. Keeps a light in step with the "
+    "scene's brightness and the exposure instead of glowing toward white.",
+    &ren_DynLightsRelative
   );
 
   namespace
@@ -362,6 +370,11 @@ namespace moho::lights
     }
   }
 
+  float RelativeLimit() noexcept
+  {
+    return std::clamp(ren_DynLightsRelative, 0.1f, 4.0f);
+  }
+
   void BindGround(
     const bool hdrCurve
   )
@@ -369,7 +382,10 @@ namespace moho::lights
     // the white the room of a light ends at: 1 on a frame that clips there, above it when the HDR pass maps the frame
     // with a curve of its own (bright ground then rolls off instead of clipping)
     const float ground[4] = {
-      std::max(ren_DynLightsGround, 0.0f), std::clamp(ren_DynLightsRoom, 0.0f, 1.0f), hdrCurve ? 1.6f : 1.0f, 0.0f
+      std::max(ren_DynLightsGround, 0.0f),
+      std::clamp(ren_DynLightsRoom, 0.0f, 1.0f),
+      hdrCurve ? 1.6f : 1.0f,
+      RelativeLimit(),
     };
     (void)SetVec(GetState().terrain.ground, ground);
   }

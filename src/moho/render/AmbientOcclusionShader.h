@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation.
@@ -17,6 +17,11 @@
 // With GTAO as the occlusion kernel (AmbientOcclusion.h) `KernelOff` skips the screen-space samples: the pass then adds
 // only the contact and terrain shadows (and the traced occlusion, while the frame has a ray-traced scene, in place of
 // both kernels).
+//
+// With `SCFA_RAY_POINTS` defined, and RayPointsShader.h's helpers in front, the same entries trace on a coarser grid
+// (`ren_RayPoints`): the traced occlusion alone, one point every RayGrid.x pixels, each with the surface it lies on,
+// and a composite that takes only the points of a pixel's own surface. With `SCFA_LIGHT_LAYER` too, and
+// LightLayerShader.h's helpers, `AoCS` writes the points of the light layer (`ren_LightLayer`), which draws them.
 //
 // Positions are rebuilt in world space from the camera's inverse view-projection.
 // The scene depth is the depth target bound when the dispatch runs
@@ -51,6 +56,10 @@ cbuffer AoConstants : register(b0)
     float4 ShadowCascades[9]; // the effects' scfa_ShadowCascades (ren_ShadowCascades, scfa/gal/effects/ShadowCascades.h)
     float4 RayParams;     // 1 when occlusion is traced (ren_RayAo), rays per point, ray lift per unit of camera distance,
                           // how far under the traced ground a drawn ground point can lie (RayTracedShadows.h [7].y)
+#ifdef SCFA_RAY_POINTS
+    float4 RayGrid;       // the coarser grid (RayPoints.h): pixels between two points, a point's place in its block of
+                          // pixels (x, y), world units between two points at camera distance 1
+#endif
 };
 
 #define CONTACT_STEPS 8
@@ -58,9 +67,16 @@ cbuffer AoConstants : register(b0)
 #define AO_SAMPLES 12
 #define AO_TURNS 7.0
 
+#ifdef SCFA_RAY_POINTS
+// One element a point (the bits of its occlusion and camera distance, RaySurface, the surface's plane), then
+// RayDepthsEach elements a point with the depths of its block's pixels.
+RWStructuredBuffer<uint4> AoTerms : register(u0);
+StructuredBuffer<uint4> AoInput : register(t0);
+#else
 RWStructuredBuffer<float2> AoTerms : register(u0);
-RWStructuredBuffer<float> TerrainShadowOut : register(u1);
 StructuredBuffer<float2> AoInput : register(t0);
+#endif
+RWStructuredBuffer<float> TerrainShadowOut : register(u1);
 StructuredBuffer<uint> TerrainHeights : register(t1); // two 16-bit samples per element, row by row
 StructuredBuffer<float> TerrainShadow : register(t2);
 #ifdef __spirv__
@@ -351,6 +367,43 @@ float TerrainShadowFactor(float3 world, float distance)
     return 1.0 - TerrainGrid.w * (1.0 - v) * lit * fadeIn;
 }
 
+// A sample's result: the light it leaves and its camera distance (1e9 for the sky). The coarser grid also keeps the
+// surface at `center`, facing `normal`.
+void StoreTerm(uint index, float light, float distance, float3 center, float3 normal, int2 pixel)
+{
+#ifdef SCFA_RAY_POINTS
+#ifdef SCFA_LIGHT_LAYER
+    AoTerms[index] = LayerPoint(normal, DepthRoughness(center, pixel), light, center - Eye.xyz, distance);
+    return;
+#endif
+    const uint surface = RaySurface(normal, DepthRoughness(center, pixel));
+    AoTerms[index] = uint4(asuint(light), asuint(distance), surface, asuint(dot(RaySurfaceNormal(surface), center - Eye.xyz)));
+#else
+    AoTerms[index] = float2(light, distance);
+#endif
+}
+
+#ifdef SCFA_RAY_POINTS
+// The depths of the pixels in point `id`'s block, for the composite: each pixel is weighed by its own place.
+void StoreDepths(uint2 id, uint index)
+{
+    const uint step = (uint)RayGrid.x;
+    const uint each = RayDepthsEach(step);
+    const uint first = (uint)BufferSize.x * (uint)BufferSize.y + index * each;
+    const int2 corner = int2(ViewRect.xy) + int2(id * step);
+    const int2 high = int2(ViewRect.xy) + int2(ViewRect.zw) - 1;
+    for (uint slot = 0; slot < each; ++slot) {
+        float4 depths = 0.0;
+        [unroll]
+        for (uint i = 0; i < 4; ++i) {
+            const uint at = slot * 4 + i;
+            depths[i] = SceneDepth.Load(int3(min(corner + int2(at % step, at / step), high), 0));
+        }
+        AoTerms[first + slot] = asuint(depths);
+    }
+}
+#endif
+
 [numthreads(8, 8, 1)]
 void AoCS(uint3 id : SV_DispatchThreadID)
 {
@@ -358,6 +411,20 @@ void AoCS(uint3 id : SV_DispatchThreadID)
         return;
     }
     const uint index = id.y * (uint)BufferSize.x + id.x;
+#ifdef SCFA_RAY_POINTS
+    const int2 pixel = int2(ViewRect.xy) + RayPointPixel(int2(id.xy), RayGrid, int2(ViewRect.zw));
+    StoreDepths(id.xy, index);
+    const float depth = SceneDepth.Load(int3(pixel, 0));
+    if (depth <= 0.0 || depth >= 1.0) {
+#ifdef SCFA_LIGHT_LAYER
+        AoTerms[index] = LayerSky();
+        return;
+#endif
+        // The sky: a plane no pixel lies on.
+        AoTerms[index] = uint4(asuint(1.0), asuint(1.0e9), RaySurface(float3(0.0, 1.0, 0.0), 0.0), asuint(1.0e9));
+        return;
+    }
+#else
     const int2 pixel = int2(ViewRect.xy) + int2(id.xy) * 2;
     // The distances of the 2x2 pixels this sample stands for, after the terms: the composite weighs by the pixel's own.
     const uint count = (uint)BufferSize.x * (uint)BufferSize.y;
@@ -372,6 +439,7 @@ void AoCS(uint3 id : SV_DispatchThreadID)
         AoTerms[index] = float2(1.0, 1.0e9);
         return;
     }
+#endif
 
     const float3 center = WorldPosition(pixel, depth);
     const float distance = length(center - Eye.xyz);
@@ -384,6 +452,7 @@ void AoCS(uint3 id : SV_DispatchThreadID)
     if (dot(normal, Eye.xyz - center) < 0.0) {
         normal = -normal;
     }
+    const float3 facing = normal;
     // Cut-out foliage: the normal from its depth is noise, and a crown read as a deep crease went black. Its
     // hemisphere turns up and it takes less occlusion (Contact.z).
     const float rough = (Contact.z > 0.0) ? DepthRoughness(center, pixel) : 0.0;
@@ -400,23 +469,30 @@ void AoCS(uint3 id : SV_DispatchThreadID)
     }
     const bool gtaoInTerm = ShadowParams.y > 0.0 && KernelOff > 0.5;
     if (fade <= 0.0 || sampleRadius < 1.0) {
-        AoTerms[index] = float2((1.0 - (1.0 - gtao) * sky) * terrain, distance);
+        StoreTerm(index, (1.0 - (1.0 - gtao) * sky) * terrain, distance, center, facing, pixel);
+#ifndef SCFA_RAY_POINTS
         if (gtaoInTerm) {
             AoTerms[count * 3 + index] = float2(sky, porous);
         }
+#endif
         return;
     }
 
     // Interleaved gradient noise turns the spiral per sample; the composite blur averages it out.
+#ifdef SCFA_RAY_POINTS
+    const float spin = RayPointSpin(id.xy, RayGrid);
+#else
     const float spin = frac(52.9829189 * frac(dot(float2(id.xy), float2(0.06711056, 0.00583715)))) * 6.2831853;
+#endif
 #ifdef SCFA_RAY_QUERY
     if (RayParams.x > 0.0) {
         // Traced: occlusion by rays with the terrain bake; the screen-space contact shadow is the kernel's alone.
         const float traced = lerp(1.0, TracedOcclusion(center, normal, spin, distance), fade * porous);
-        AoTerms[index] = float2((1.0 - (1.0 - traced) * sky) * terrain, distance);
+        StoreTerm(index, (1.0 - (1.0 - traced) * sky) * terrain, distance, center, facing, pixel);
         return;
     }
 #endif
+#ifndef SCFA_RAY_POINTS
     const float radius2 = Radius * Radius;
     const int2 low = int2(ViewRect.xy);
     const int2 high = low + int2(ViewRect.zw) - 1;
@@ -473,10 +549,11 @@ void AoCS(uint3 id : SV_DispatchThreadID)
         }
     }
     const float ambient = lerp(1.0, kernel, fade * porous) * gtao;
-    AoTerms[index] = float2((1.0 - (1.0 - ambient) * sky) * lerp(1.0, contact, fade) * terrain, distance);
+    StoreTerm(index, (1.0 - (1.0 - ambient) * sky) * lerp(1.0, contact, fade) * terrain, distance, center, facing, pixel);
     if (gtaoInTerm) {
         AoTerms[count * 3 + index] = float2(sky, porous);
     }
+#endif
 }
 
 // GTAO's share of a term at its stored value `stored` (GtaoResult), as AoCS put it in: 1 - (1 - G) * sky.
@@ -492,6 +569,40 @@ float4 AoCompositeVS(uint vertexId : SV_VertexID) : SV_Position
     return float4(corner * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0);
 }
 
+#ifdef SCFA_RAY_POINTS
+// The points around the pixel, those on its own surface alone where there are any (RayPointWeight).
+float4 AoCompositePS(float4 position : SV_Position) : SV_Target
+{
+    const int2 size = int2(BufferSize.xy);
+    const int2 view = int2(ViewRect.zw);
+    const int2 local = clamp(int2(position.xy) - int2(ViewRect.xy), int2(0, 0), view - 1);
+    const uint2 slot = RayDepthSlot(uint2(local), (uint)RayGrid.x, uint2(size));
+    const float depth = asfloat(AoInput[slot.x][slot.y]);
+    if (depth <= 0.0 || depth >= 1.0) {
+        return 1.0; // the sky
+    }
+    const float3 seen = WorldPosition(int2(ViewRect.xy) + local, depth) - Eye.xyz;
+    const float reference = length(seen);
+    const int2 base = int2(floor((float2(local) - RayGrid.yz) / RayGrid.x));
+    float total = 0.0;
+    float weight = 0.0;
+    [unroll]
+    for (int y = -1; y <= 2; ++y) {
+        [unroll]
+        for (int x = -1; x <= 2; ++x) {
+            const int2 cell = clamp(base + int2(x, y), int2(0, 0), size - 1);
+            const uint4 term = AoInput[cell.y * size.x + cell.x];
+            const float2 d = float2(local - RayPointPixel(cell, RayGrid, view)) / RayGrid.x;
+            const float w = exp(-0.5 * dot(d, d)) *
+                RayPointWeight(term.z, asfloat(term.w), asfloat(term.y), seen, reference, RayGrid.w);
+            total += asfloat(term.x) * w;
+            weight += w;
+        }
+    }
+    const float light = total / weight;
+    return float4(light, light, light, 1.0);
+}
+#else
 float4 AoCompositePS(float4 position : SV_Position) : SV_Target
 {
     const int2 size = int2(BufferSize.xy);
@@ -530,5 +641,6 @@ float4 AoCompositePS(float4 position : SV_Position) : SV_Target
     }
     return float4(occlusion, occlusion, occlusion, 1.0);
 }
+#endif
 )hlsl";
 } // namespace moho

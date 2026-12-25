@@ -1,12 +1,12 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-// Added in our engine implementation (issue #480): the touch scheme Griff's covers (docs/TOUCH_CONTROLS.md, "What
-// Griff shows"): the layer's own pieces over the game's picture, the undo's button while it shows and a short while
-// after it went (Lingering). A finger on one is the piece's, never the game's; the game keeps the handle clear of them
-// and finds nothing of the game's under them for a gesture, as under FAF's panels. Each frame the layer gives every
-// piece, shown or not, in the picture's pixels; the game hears the covering ones when they changed.
+// Added in our engine implementation (issue #480): the touch scheme Griff's covers (docs/playing/TOUCH_CONTROLS.md,
+// "What Griff shows"): the layer's own pieces over the game's picture, the undo's button while it shows and a short
+// while after it went (Lingering). A finger on one is the piece's, never the game's; the game keeps the handle clear of
+// them and finds nothing of the game's under them for a gesture, as under FAF's panels. Each frame the layer gives
+// every piece, shown or not, in the picture's pixels; the game hears the covering ones when they changed.
 
 #include <algorithm>
 #include <array>

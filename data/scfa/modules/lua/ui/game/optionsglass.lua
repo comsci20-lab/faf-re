@@ -187,7 +187,9 @@ function Build(panel, dialog, onPlace)
     local hover = { tab = nil, row = nil, button = nil }
     local layer = {} -- what Layout made, destroyed when it lays out again
     local rowsLayer = {}
-    local points = {} -- where the shown rows' parts are, in design pixels, by option key (tests: dialog.Point)
+    local scroll = nil -- Glass.ScrollArea handle for the options list
+    local lastGeom = nil
+    local points = {} -- where the rows' parts are, in window design pixels (unscrolled), by option key
     local hintText
 
     local frame = Frame.Attach(panel, 'holo', skin, 0)
@@ -228,40 +230,39 @@ function Build(panel, dialog, onPlace)
         return Rows(view.data[view.tab])
     end
 
-    -- Which row goes in which slot from row `from` on (0-based slots), and the row after the last shown.
-    local function Placement(rows, g, from)
+    -- Assigns every row to a column and vertical index (0-based), plus the total scrollable content height.
+    local function ColumnSplit(rows, g)
         local n = table.getn(rows)
-        local half = 0
-        if g.cols > 1 and n <= 2 * g.per then
-            local best
-            for i = 1, n - 1 do -- 0-based i: rows[i + 1]
-                if rows[i + 1].k == 'h' and i <= g.per and n - i <= g.per then
-                    if not best or math.abs(2 * i - n) < math.abs(2 * best - n) then
-                        best = i
-                    end
+        local out = {}
+        if g.cols <= 1 or n <= 1 then
+            for i = 1, n do
+                table.insert(out, { i, 0, i - 1 })
+            end
+            return out, 8 + n * g.RH + 8
+        end
+        local half = math.ceil(n / 2)
+        local best = nil
+        for i = 2, n - 1 do
+            if rows[i].k == 'h' then
+                local splitAt = i - 1
+                if not best or math.abs(2 * splitAt - n) < math.abs(2 * best - n) then
+                    best = splitAt
                 end
             end
-            half = best or 0
         end
-        local out = {}
-        if half > 0 then
-            for i = 0, n - 1 do
-                table.insert(out, { i + 1, i < half and i or g.per + i - half })
-            end
-            return out, n
+        if best and math.abs(2 * best - n) <= math.max(4, math.floor(n * 0.35)) then
+            half = best
+        elseif half > 1 and rows[half].k == 'h' then
+            half = half - 1
         end
-        local slot = 0
-        for i = from, n - 1 do
-            if rows[i + 1].k == 'h' and math.mod(slot, g.per) == g.per - 1 then
-                slot = slot + 1
-            end
-            if slot >= g.per * g.cols then
-                return out, i
-            end
-            table.insert(out, { i + 1, slot })
-            slot = slot + 1
+        for i = 1, half do
+            table.insert(out, { i, 0, i - 1 })
         end
-        return out, n
+        for i = half + 1, n do
+            table.insert(out, { i, 1, i - half - 1 })
+        end
+        local maxRows = math.max(half, n - half)
+        return out, 8 + maxRows * g.RH + 8
     end
 
     local function Set(item, value)
@@ -277,10 +278,12 @@ function Build(panel, dialog, onPlace)
         warned = warned + 1
         local mine = warned
         local h = 28
-        local y = yy + g.RH
-        if y + h > g.top + g.lh then
-            y = yy - h
+        local visY = yy - (scroll and scroll:ScrollPos() or 0)
+        local y = visY + g.RH
+        if y + h > g.top + g.lh - 4 then
+            y = visY - h
         end
+        y = math.max(g.top + 4, math.min(g.top + g.lh - h - 4, y))
         Solid(warning, x0 - 16, y, g.cw + 24, h, 30, 'f00e0a04')
         Solid(warning, x0 - 16, y, 3, h, 31, 'ffe0b74a')
         local t = Text(warning, x0, y + 18.5, text, 14, 'ffe0b74a', false, nil, 31)
@@ -293,40 +296,42 @@ function Build(panel, dialog, onPlace)
         end)
     end
 
-    -- One option's row in slot `slot`.
-    local function Row(list, rows, index, slot, g)
+    -- One option's row in column `col` at vertical index `rowIndex` (0-based), inside `rcanvas`.
+    local function Row(rcanvas, list, rows, index, col, rowIndex, g)
+        local rowPanel = rcanvas.panel
+        local ox0 = rcanvas.origin[1]
+        local rPicture, rSolid, rText, rArea = rcanvas.Picture, rcanvas.Solid, rcanvas.Text, rcanvas.Area
         local r = rows[index]
         local item = r.item
-        local c = math.floor(slot / g.per)
-        local x0 = g.L + 24 + c * (g.cw + g.gap)
+        local x0 = g.L + 24 + col * (g.cw + g.gap)
         local x1 = x0 + g.cw
-        local yy = g.top + 8 + math.mod(slot, g.per) * g.RH
+        local yy = g.top + 8 + rowIndex * g.RH
         local mid = yy + g.RH / 2
         local title = LOC(item.title or '')
         if r.k == 'h' then
-            local t = Text(list, x0, mid + 8, title, 14, Argb(T.glow), true)
+            local t = rText(list, x0, mid + 8, title, 14, Argb(T.glow), true)
             local px = Px()
-            local hair = Solid(list, x0, mid + 3, 1, 1, 6, Argb(T.dim, 0.55))
+            local hair = rSolid(list, x0, mid + 3, 1, 1, 6, Argb(T.dim, 0.55))
             hair.Left:Set(function() return t.Right() + math.floor(14 * px) end)
-            hair.Width:Set(function() return math.max(1, panel.Left() + math.floor(x1 * px) - hair.Left()) end)
+            hair.Width:Set(function() return math.max(1, rowPanel.Left() + math.floor((x1 - ox0) * px) - hair.Left()) end)
             return
         end
         local cwid = math.max(180, math.min(420, g.cw * 0.345, g.cw - 445))
-        local first = math.mod(slot, g.per) == 0 or (rows[index - 1] and rows[index - 1].k == 'h')
-        local hov = Solid(list, x0 - 16, yy + 1, g.cw + 24, g.RH - 2, 3, Argb(T.glow, 0.1))
-        local hov2 = Solid(list, x0 - 16, yy + 1, 3, g.RH - 2, 4, Argb(T.core))
+        local first = rowIndex == 0 or (rows[index - 1] and rows[index - 1].k == 'h')
+        local hov = rSolid(list, x0 - 16, yy + 1, g.cw + 24, g.RH - 2, 3, Argb(T.glow, 0.1))
+        local hov2 = rSolid(list, x0 - 16, yy + 1, 3, g.RH - 2, 4, Argb(T.core))
         local function Lit(on)
             if on then hov:Show() hov2:Show() else hov:Hide() hov2:Hide() end
         end
         Lit(false)
         if not first then
-            Solid(list, x0, yy, g.cw, 1, 5, Argb(T.dim, 0.22))
+            rSolid(list, x0, yy, g.cw, 1, 5, Argb(T.dim, 0.22))
         end
         -- Another option decides this one for now: it shows the value that applies, dimmed, and why, and takes no change.
         local lockedWhy, lockedValue = OptionsPage.Locked(item, view.pending)
         local pt = { row = { x0 + 40, mid - 6 }, cells = {}, bars = {}, arrows = {} }
         points[item.key] = pt
-        Text(list, x0, mid + 5.5, title, 17, lockedWhy and Argb(T.soft) or 'ffe6f0f2')
+        rText(list, x0, mid + 5.5, title, 17, lockedWhy and Argb(T.soft) or 'ffe6f0f2')
         local help = lockedWhy and LOC(lockedWhy) or OptionsPage.Help(item) or ''
         -- a press on a locked row or its control says why nothing changes
         local function Refuse()
@@ -335,7 +340,7 @@ function Build(panel, dialog, onPlace)
             end
         end
         -- The whole row shows the hint; the control's own areas lie over it.
-        Area(list, x0 - 16, yy + 1, g.cw + 24, g.RH - 2, 14, function(event)
+        rArea(list, x0 - 16, yy + 1, g.cw + 24, g.RH - 2, 14, function(event)
             if event.Type == 'ButtonPress' and lockedWhy then
                 Refuse()
                 return true
@@ -384,7 +389,7 @@ function Build(panel, dialog, onPlace)
                 end
                 v = order[1] == v and 1 or 2
                 local w, h, x = 60, 26, x1 - 120
-                Picture(list, x - 8, mid - h / 2 - 8, 2 * w + 16, h + 16, 8, 'pill' .. v, function()
+                rPicture(list, x - 8, mid - h / 2 - 8, 2 * w + 16, h + 16, 8, 'pill' .. v, function()
                     local s = ''
                     for j = 0, 1 do
                         local on = v == j + 1
@@ -403,9 +408,9 @@ function Build(panel, dialog, onPlace)
                     local on = v == j + 1
                     local color = on and (j > 0 and 'ff04090b' or 'ffffffff') or Argb(T.soft)
                     local state = states[order[j + 1]]
-                    Text(list, x + j * w + w / 2, mid + 5, LOC(state.text), 14.5, color, true, 'middle')
+                    rText(list, x + j * w + w / 2, mid + 5, LOC(state.text), 14.5, color, true, 'middle')
                     table.insert(pt.cells, { x + j * w + w / 2, mid })
-                    Area(list, x + j * w, mid - h / 2, w, h, 16, function(event)
+                    rArea(list, x + j * w, mid - h / 2, w, h, 16, function(event)
                         Over(event)
                         if event.Type == 'ButtonPress' and lockedWhy then
                             Refuse()
@@ -421,7 +426,7 @@ function Build(panel, dialog, onPlace)
                 local x = x1 - w
                 local c2 = x + w / 2
                 local gp = math.min(34, (w - 100) / count)
-                Picture(list, x - 2, mid - 16, w + 4, 32, 8, 'step' .. count .. '|' .. v .. (lockedWhy and '|locked' or ''), function()
+                rPicture(list, x - 2, mid - 16, w + 4, 32, 8, 'step' .. count .. '|' .. v .. (lockedWhy and '|locked' or ''), function()
                     local s = '<path d="' .. P.Box(x, mid - 14, w, 28, 6) .. '" fill="#04080a" fill-opacity=".6" stroke="#' ..
                         T.dim .. '" stroke-opacity=".55"/>'
                     for j = 0, count - 1 do
@@ -439,12 +444,12 @@ function Build(panel, dialog, onPlace)
                     end
                     return s
                 end)
-                Text(list, c2, mid + 2.5, LOC(states[v].text), 15.5, 'ffffffff', true, 'middle')
+                rText(list, c2, mid + 2.5, LOC(states[v].text), 15.5, 'ffffffff', true, 'middle')
                 -- each bar picks its own state, the strip under the name divided between them
                 for j = 0, count - 1 do
                     local pick = j + 1
                     table.insert(pt.bars, { c2 - count * gp / 2 + (j + 0.5) * gp, mid + 7 })
-                    Area(list, c2 - count * gp / 2 + j * gp, mid + 1, gp, 13, 16, function(event)
+                    rArea(list, c2 - count * gp / 2 + j * gp, mid + 1, gp, 13, 16, function(event)
                         Over(event)
                         if event.Type == 'ButtonPress' then
                             if lockedWhy then
@@ -460,7 +465,7 @@ function Build(panel, dialog, onPlace)
                     local step = k
                     local ex = step < 0 and x or x1 - 40
                     table.insert(pt.arrows, { ex + 20, mid })
-                    Area(list, ex, mid - 14, 40, 28, 16, function(event)
+                    rArea(list, ex, mid - 14, 40, 28, 16, function(event)
                         Over(event)
                         if event.Type == 'ButtonPress' then
                             local to = v + step
@@ -482,7 +487,7 @@ function Build(panel, dialog, onPlace)
             local function Q(v)
                 return hi > lo and math.max(0, math.min(1, ((v or lo) - lo) / (hi - lo))) or 0
             end
-            Picture(list, sx - 4, mid - 4, cwid + 8, 16, 8, 'track', function()
+            rPicture(list, sx - 4, mid - 4, cwid + 8, 16, 8, 'track', function()
                 local s = '<path d="M' .. N(sx) .. ' ' .. N(mid) .. 'H' .. N(sx + cwid) .. '" stroke="#' .. T.dim ..
                     '" stroke-width="1.6" opacity=".7"/>'
                 for j = 0, 10 do
@@ -492,16 +497,16 @@ function Build(panel, dialog, onPlace)
                 return s
             end)
             -- The lit part: the whole tube drawn once, shown up to the knob.
-            local fill = Picture(list, sx - 6, mid - 7, cwid + 12, 14, 9, 'fill', function()
+            local fill = rPicture(list, sx - 6, mid - 7, cwid + 12, 14, 9, 'fill', function()
                 return P.Tube(T, 'M' .. N(sx) .. ' ' .. N(mid) .. 'H' .. N(sx + cwid), 2.2, 1)
             end)
-            local knob = Picture(list, sx - 9, mid - 12, 18, 24, 10, 'knob', function()
+            local knob = rPicture(list, sx - 9, mid - 12, 18, 24, 10, 'knob', function()
                 local kx = sx
                 return '<path d="M' .. N(kx - 5) .. ' ' .. N(mid - 10) .. 'h10l3 4v12l-3 4h-10l-3 -4v-12z" fill="#0b1113" ' ..
                     'stroke="#' .. T.core .. '" stroke-width="1.5"/><path d="M' .. N(kx) .. ' ' .. N(mid - 5.5) .. 'V' ..
                     N(mid + 5.5) .. '" stroke="#' .. T.glow .. '" stroke-width="2.6"/>'
             end)
-            local number = Text(list, x1, mid + 5.5, SliderText(item, value), 16, 'ffffffff', true, 'end')
+            local number = rText(list, x1, mid + 5.5, SliderText(item, value), 16, 'ffffffff', true, 'end')
             local px = Px()
             local function Show(v)
                 local q = Q(v)
@@ -514,20 +519,20 @@ function Build(panel, dialog, onPlace)
                     fill.Width:Set(math.max(1, shown))
                     fill:SetUV(0, 0, shown / full, 1)
                 end
-                local kx = math.floor((sx - 9 + cwid * q) * px)
-                knob.Left:Set(function() return panel.Left() + kx end)
+                local kx = math.floor((sx - ox0 - 9 + cwid * q) * px)
+                knob.Left:Set(function() return rowPanel.Left() + kx end)
                 number:SetText(SliderText(item, v))
             end
             Show(value)
             local dragging = false
             local function At(mx)
-                local q = math.max(0, math.min(1, (mx - (panel.Left() + sx * px)) / (cwid * px)))
+                local q = math.max(0, math.min(1, (mx - (rowPanel.Left() + (sx - ox0) * px)) / (cwid * px)))
                 local v = lo + q * (hi - lo)
                 v = lo + math.floor((v - lo) / inc + 0.5) * inc
                 return math.max(lo, math.min(hi, v))
             end
             -- Pressed: the value follows the mouse until it is let go, then it is set once (with its preview).
-            Area(list, sx - 10, yy + 3, cwid + 20, g.RH - 6, 16, function(event, self)
+            rArea(list, sx - 10, yy + 3, cwid + 20, g.RH - 6, 16, function(event, self)
                 Over(event)
                 if event.Type == 'ButtonPress' and lockedWhy then
                     Refuse()
@@ -565,23 +570,9 @@ function Build(panel, dialog, onPlace)
         return measure:GetStringAdvance(text) / Px() <= 52
     end
 
-    local function Scroll(rows, g, by)
-        local most = 0
-        while true do
-            local _, after = Placement(rows, g, most)
-            if after >= table.getn(rows) then
-                break
-            end
-            most = most + 1
-        end
-        local to = math.max(0, math.min(most, view.scroll + by))
-        return to, most
-    end
-
-    local bar = {}
-    local grab = false
-    PaintRows = function()
-        if dialog.closed or IsDestroyed(panel) then
+    local pendingReset = false
+    PaintRows = function(resetScroll)
+        if dialog.closed or IsDestroyed(panel) or not scroll then
             return -- closed meanwhile: a destroyed window stays until the engine frees it, and a cancel repaints
         end
         Clear(rowsLayer)
@@ -590,81 +581,46 @@ function Build(panel, dialog, onPlace)
         -- the rows under the mouse are new: they light when it moves onto them
         hover.row = nil
         Hint('')
-        if not grab then
-            Clear(bar)
-            bar.thumb = nil
-        end
         local g = Geometry()
+        lastGeom = g
         local rows = CurrentRows()
         for _, r in rows do
             local states = r.item.custom and r.item.custom.states
             r.pill = r.k == 'st' and table.getn(states) == 2 and Fits(LOC(states[1].text)) and Fits(LOC(states[2].text))
         end
-        local most
-        view.scroll, most = Scroll(rows, g, 0)
-        local placed = Placement(rows, g, view.scroll)
+        local placed, totalH = ColumnSplit(rows, g)
         -- inside the list, left of every row's own area
         points._list = { cells = {}, bars = {}, arrows = {}, row = { g.L + 4, g.top + 30 } }
-        for _, pair in placed do
-            Row(rowsLayer, rows, pair[1], pair[2], g)
+        for _, entry in placed do
+            Row(scroll.canvas, rowsLayer, rows, entry[1], entry[2], entry[3], g)
         end
-        -- The scroll bar: a tube on a dim line, as long as the share of the rows in view.
-        if grab and bar.thumb then
-            local oy = math.floor((g.top + 12 - 6 + (g.lh - 18 - bar.th) * view.scroll / most) * Px())
-            bar.thumb.Top:Set(function() return panel.Top() + oy end)
-        elseif most > 0 then
-            local n = table.getn(rows)
-            local bx, b0, bh = g.R - 13, g.top + 12, g.lh - 18
-            local th = math.max(40, bh * math.min(1, g.per * g.cols / n))
-            local ty = b0 + (bh - th) * view.scroll / most
-            Solid(bar, bx - 1, b0, 2, bh, 6, Argb(T.dim, 0.5))
-            bar.th = th
-            bar.thumb = Picture(bar, bx - 8, ty - 6, 16, th + 12, 9, 'thumb', function()
-                return P.Tube(T, 'M' .. N(bx) .. ' ' .. N(ty + 2) .. 'V' .. N(ty + th - 2), 3, 0.9)
-            end)
-            Area(bar, bx - 9, b0, 18, bh, 16, function(event, self)
-                if event.Type == 'ButtonPress' and event.Modifiers.Left then
-                    grab = { y = event.MouseY, from = view.scroll }
-                    AddInputCapture(self)
-                    return true
-                elseif event.Type == 'MouseMotion' and grab then
-                    local per = (bh - th) * Px() / most
-                    local to = math.max(0, math.min(most, grab.from + math.floor((event.MouseY - grab.y) / per + 0.5)))
-                    if to ~= view.scroll then
-                        view.scroll = to
-                        view:Paint()
-                    end
-                    return true
-                elseif event.Type == 'ButtonRelease' and grab then
-                    grab = false
-                    RemoveInputCapture(self)
-                    view:Paint()
-                    return true
-                end
-            end)
+        -- Layout made the list anew when the window's size changed: it goes on where it was
+        local kept = view.scroll
+        scroll:SetContentHeight(totalH, resetScroll)
+        if not resetScroll and kept ~= scroll:ScrollPos() then
+            scroll:Jump(kept)
         end
     end
 
     -- The rows are made again after the event that changed them is handled (it may be one of theirs).
     local due = false
-    function view:Paint()
+    function view:Paint(resetScroll)
+        if resetScroll then
+            pendingReset = true
+        end
         if not due then
             due = true
             ForkThread(function()
                 due = false
-                PaintRows()
+                local reset = pendingReset
+                pendingReset = false
+                PaintRows(reset)
             end)
         end
     end
 
     OnWheel = function(event)
-        local rows = CurrentRows()
-        local to = Scroll(rows, Geometry(), event.WheelRotation > 0 and -1 or 1)
-        if to ~= view.scroll then
-            view.scroll = to
-            view:Paint()
-        end
-        return true
+        return scroll and scroll:OnWheel(event) or true
     end
 
     function view:Hush()
@@ -693,7 +649,7 @@ function Build(panel, dialog, onPlace)
         if query ~= view.search then
             view.search = query
             view.scroll = 0
-            view:Paint()
+            view:Paint(true)
         end
     end
     search.OnEnterPressed = function(self) return true end
@@ -710,8 +666,17 @@ function Build(panel, dialog, onPlace)
         if dialog.closed or IsDestroyed(panel) then
             return
         end
+        Clear(rowsLayer)
+        if scroll then
+            scroll:Destroy()
+            scroll = nil
+        end
         Clear(layer)
         local g = Geometry()
+        if lastGeom then
+            view.scroll = view.scroll * g.RH / lastGeom.RH -- the same row at the top: a row's height goes with the window's
+        end
+        lastGeom = g
         local cx0 = W / 2
         -- Title with its lines (holoTitle)
         Text(layer, cx0, 47, LOC('<LOC _Options>Options'), 27, 'fff4fbfc', 'title', 'middle')
@@ -739,7 +704,7 @@ function Build(panel, dialog, onPlace)
                 view.scroll = 0
                 ForkThread(function()
                     Layout()
-                    PaintRows()
+                    PaintRows(true)
                 end)
             end
         end)
@@ -757,7 +722,7 @@ function Build(panel, dialog, onPlace)
         if search:GetText() ~= '' then
             searchHint:Hide()
         end
-        -- The list's box, the line between its columns, the wheel over it.
+        -- The list's box, the line between its columns, and the smooth scroll region over it.
         Picture(layer, g.L - 1, g.top - 1, W - 42, g.bot - g.top + 2, 2, 'list', function()
             return '<path d="' .. P.Box(g.L, g.top, W - 44, g.bot - g.top, 8) .. '" fill="#04080a" fill-opacity=".66"/>'
         end)
@@ -765,7 +730,16 @@ function Build(panel, dialog, onPlace)
             Solid(layer, g.L + 24 + g.cw + g.gap / 2, g.top + 14, 1, g.lh - 18, 3, Argb(T.dim, 0.35))
         end
         -- above the window's mover (gamemenu.lua puts it at the panel's depth + 1), which would take the turn
-        Area(layer, g.L, g.top, W - 44, g.lh, 2, function() end)
+        scroll = canvas.ScrollArea(layer, g.L, g.top, W - 44, g.lh, 4, {
+            wheelDepth = 2,
+            wheelStep = g.RH * 2.0,
+            consumeWheel = true,
+            bar = { bx = g.R - 13, b0 = g.top + 12, bh = g.lh - 18, minThumb = 40 },
+            onScroll = function(pos)
+                view.scroll = pos
+                Clear(warning)
+            end,
+        })
         -- The hint line.
         Solid(layer, g.L + 8, g.bot - 43, W - 44 - 36, 1, 3, Argb(T.dim, 0.35))
         Picture(layer, g.L + 22, g.bot - 34, 22, 22, 4, 'info', function()
@@ -790,31 +764,7 @@ function Build(panel, dialog, onPlace)
         }
         for i, label in labels do
             local index = i
-            local x = b0 + (i - 1) * (bw + 14)
-            local by = H - 82
-            local looks = {}
-            for _, over in { false, true } do
-                local lit = over
-                looks[over and 2 or 1] = Picture(layer, x - 14, by - 14, bw + 28, 50 + 28, 6, 'button', function()
-                    return P.HButton(T, x, by, bw, 50, nil, lit, { c = 9, inset = 7, flat = true })
-                end)
-            end
-            looks[2]:Hide()
-            local text = Text(layer, x + bw / 2, by + 25 + 19 * 0.35, LOC(label), 19, 'ffeef8fa', 'title', 'middle')
-            Area(layer, x, by, bw, 50, 20, function(event)
-                if event.Type == 'MouseEnter' then
-                    looks[1]:Hide()
-                    looks[2]:Show()
-                    text:SetColor('ffffffff')
-                elseif event.Type == 'MouseExit' then
-                    looks[2]:Hide()
-                    looks[1]:Show()
-                    text:SetColor('ffeef8fa')
-                elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
-                    actions[index]()
-                    return true
-                end
-            end)
+            canvas.Button(layer, b0 + (i - 1) * (bw + 14), H - 82, bw, 50, LOC(label), 19, function() actions[index]() end)
         end
         -- The grip in the lower right corner.
         Picture(layer, W - 50, H - 50, 46, 46, 7, 'grip', function()
@@ -854,9 +804,17 @@ function Build(panel, dialog, onPlace)
         if not at or type(at[1]) ~= 'number' then
             return nil
         end
+        local x, y = at[1], at[2]
+        if key ~= '_list' and scroll and lastGeom then
+            y = y - scroll:ScrollPos()
+            if y < lastGeom.top or y > lastGeom.top + lastGeom.lh then
+                return nil
+            end
+        end
         local px = Px()
-        return math.floor(panel.Left() + at[1] * px + 0.5), math.floor(panel.Top() + at[2] * px + 0.5)
+        return math.floor(panel.Left() + x * px + 0.5), math.floor(panel.Top() + y * px + 0.5)
     end
+    dialog.ScrollPos = function() return scroll and scroll:ScrollPos() or 0 end
     dialog.Laid = function() return laid end
     dialog.Hovered = function() return hover.row end
     dialog.ShowTab = function(key)
@@ -864,7 +822,7 @@ function Build(panel, dialog, onPlace)
             view.tab = key
             view.scroll = 0
             Layout()
-            PaintRows()
+            PaintRows(true)
         end
     end
     return view

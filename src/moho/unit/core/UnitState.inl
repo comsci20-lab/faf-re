@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Part of Unit.cpp, included there: busy, navigator and guard state.
 
 /**
@@ -600,8 +600,8 @@ bool Unit::OverlapsWith(
   const scfa::Rect2f thisSkirt = GetSkirtRect();
   const scfa::Rect2f otherSkirt = other->GetSkirtRect();
 
-  const float xEdgeDelta0 = std::fabs(thisSkirt.x0 - otherSkirt.x1);
-  const float xEdgeDelta1 = std::fabs(thisSkirt.x1 - otherSkirt.x0);
+  const float xEdgeDelta0 = platform::Abs(thisSkirt.x0 - otherSkirt.x1);
+  const float xEdgeDelta1 = platform::Abs(thisSkirt.x1 - otherSkirt.x0);
   const bool xEdge0WithinTolerance = xEdgeDelta0 >= 0.0f && xEdgeDelta0 < 1.0f;
   const bool xEdge1WithinTolerance = xEdgeDelta1 >= 0.0f && xEdgeDelta1 < 1.0f;
 
@@ -610,8 +610,8 @@ bool Unit::OverlapsWith(
       (otherSkirt.z0 >= thisSkirt.z0 && thisSkirt.z1 >= otherSkirt.z1);
   }
 
-  const float yEdgeDelta0 = std::fabs(thisSkirt.z0 - otherSkirt.z1);
-  const float yEdgeDelta1 = std::fabs(thisSkirt.z1 - otherSkirt.z0);
+  const float yEdgeDelta0 = platform::Abs(thisSkirt.z0 - otherSkirt.z1);
+  const float yEdgeDelta1 = platform::Abs(thisSkirt.z1 - otherSkirt.z0);
   const bool yEdge0WithinTolerance = yEdgeDelta0 >= 0.0f && yEdgeDelta0 < 1.0f;
   const bool yEdge1WithinTolerance = yEdgeDelta1 >= 0.0f && yEdgeDelta1 < 1.0f;
 

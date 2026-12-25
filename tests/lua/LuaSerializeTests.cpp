@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Lua values leaving and re-entering a state: the SCR byte stream (LuaObject::ToByteStream,
 // and SCR_FromByteStream) that lobby messages and sim callbacks use, the `serialize`
 // library's text archives, and string.dump with loadstring's binary chunks (LuaDump.cpp,

@@ -38,9 +38,12 @@ def load(paths):
     return wins
 
 
+ROOTS = {"main": ("WinMain", "moho::WIN_AppExecute"), "sim": ("moho::Sim::AdvanceBeat",)}
+
+
 def thread_of(w, which):
     names = w["names"]
-    want = {"main": ("WinMain", "moho::WIN_AppExecute"), "sim": ("moho::Sim::AdvanceBeat",)}.get(which)
+    want = ROOTS.get(which)
     if want is None:
         return which
     best = (0, None)
@@ -52,6 +55,55 @@ def thread_of(w, which):
 
 def is_wait(name):
     return any(x in name for x in WAITS)
+
+
+FRAMES_HEAD = "window  frames    fps  ms/frame  main cpu ms/frame"
+
+
+def frames_row(w):
+    """The line of `frames` for one window."""
+    frames, secs = w.get("frames"), float(w.get("window_s", 60.0))
+    if not frames:
+        return "%6s  (no frame count)" % w.get("window")
+    cpu = w["cpu_100ns"].get(thread_of(w, "main"), 0) / 1e4
+    return "%6s  %6d  %5.1f  %8.1f  %17.1f" % (
+        w.get("window"),
+        frames,
+        frames / secs,
+        1000.0 * secs / frames,
+        cpu / frames,
+    )
+
+
+class Top:
+    """Adds up the functions of <which> over windows. Each session has a sim thread of its own, and a window may see the
+    end of one and the start of the next. Holds a number for each function, however many windows there are."""
+
+    def __init__(self, which):
+        self.which = which
+        self.flat, self.incl, self.tot, self.busy = collections.Counter(), collections.Counter(), 0, 0
+
+    def add(self, w):
+        names = w["names"]
+        want = ROOTS.get(self.which)
+        tids = {self.which} if want is None else {str(t) for t, k, v in w["incl"] if names[k] in want}
+        self.tot += sum(w["samples"].get(tid, 0) for tid in tids)
+        for t, c, v in w["chains"]:
+            if str(t) not in tids:
+                continue
+            ch = [names[k] for k in c]
+            if not is_wait(ch[0]):
+                self.busy += v
+            self.flat[ch[0]] += v
+            for f in set(ch):
+                self.incl[f] += v
+
+    def show(self, n=40):
+        print("samples %d, busy %d (%.1f%%)" % (self.tot, self.busy, 100.0 * self.busy / max(self.tot, 1)))
+        for title, counts in (("flat", self.flat), ("inclusive", self.incl)):
+            print("-- " + title)
+            for k, v in counts.most_common(n):
+                print("%6.2f%% %s" % (100.0 * v / max(self.tot, 1), k[:150]))
 
 
 def curve(d):
@@ -105,15 +157,9 @@ def main():
         return
 
     if cmd == "frames":
-        print("window  frames    fps  ms/frame  main cpu ms/frame")
+        print(FRAMES_HEAD)
         for w in load(sys.argv[2:]):
-            frames, secs = w.get("frames"), float(w.get("window_s", 60.0))
-            if not frames:
-                print("%6s  (no frame count)" % w.get("window"))
-                continue
-            cpu = w["cpu_100ns"].get(thread_of(w, "main"), 0) / 1e4
-            print("%6s  %6d  %5.1f  %8.1f  %17.1f" % (w.get("window"), frames, frames / secs, 1000.0 * secs / frames,
-                                                       cpu / frames))
+            print(frames_row(w))
         return
 
     which = sys.argv[2]
@@ -127,7 +173,13 @@ def main():
     if cmd in ("under", "callers"):
         func, args = args[0], args[1:]
     wins = load(args)
-    flat, incl, tot, busy = collections.Counter(), collections.Counter(), 0, 0
+    if cmd == "top":
+        top = Top(which)
+        for w in wins:
+            top.add(w)
+        top.show(n)
+        return
+    tot, busy = 0, 0
     split = collections.Counter()
     fsamples = 0
     for w in wins:
@@ -142,32 +194,19 @@ def main():
             ch = [names[k] for k in c]
             if not is_wait(ch[0]):
                 busy += v
-            if cmd == "top":
-                flat[ch[0]] += v
-                for f in set(ch):
-                    incl[f] += v
+            idx = [i for i, f in enumerate(ch) if f == func]
+            if not idx:
+                continue
+            i = max(idx)  # outermost occurrence
+            fsamples += v
+            if cmd == "under":
+                split[ch[i - 1] if i > 0 else "<self>"] += v
             else:
-                idx = [i for i, f in enumerate(ch) if f == func]
-                if not idx:
-                    continue
-                i = max(idx)  # outermost occurrence
-                fsamples += v
-                if cmd == "under":
-                    split[ch[i - 1] if i > 0 else "<self>"] += v
-                else:
-                    split[ch[i + 1] if i + 1 < len(ch) else "<root>"] += v
+                split[ch[i + 1] if i + 1 < len(ch) else "<root>"] += v
     print("samples %d, busy %d (%.1f%%)" % (tot, busy, 100.0 * busy / max(tot, 1)))
-    if cmd == "top":
-        print("-- flat")
-        for k, v in flat.most_common(n):
-            print("%6.2f%% %s" % (100.0 * v / tot, k[:150]))
-        print("-- inclusive")
-        for k, v in incl.most_common(n):
-            print("%6.2f%% %s" % (100.0 * v / tot, k[:150]))
-    else:
-        print("%s: %.2f%% of thread" % (func, 100.0 * fsamples / max(tot, 1)))
-        for k, v in split.most_common(n):
-            print("%6.2f%% (%5.1f%% of it) %s" % (100.0 * v / tot, 100.0 * v / max(fsamples, 1), k[:150]))
+    print("%s: %.2f%% of thread" % (func, 100.0 * fsamples / max(tot, 1)))
+    for k, v in split.most_common(n):
+        print("%6.2f%% (%5.1f%% of it) %s" % (100.0 * v / tot, 100.0 * v / max(fsamples, 1), k[:150]))
 
 
 if __name__ == "__main__":

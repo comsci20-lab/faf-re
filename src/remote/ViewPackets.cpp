@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "remote/ViewPackets.h"
 
 #include <algorithm>
@@ -45,6 +45,7 @@ namespace scfa::remote
       std::uint32_t dead;
       std::uint32_t vision;
       bool hasVision;
+      bool isAllied;
 
       [[nodiscard]] bool operator==(const SBlipKey&) const = default;
     };
@@ -548,11 +549,12 @@ namespace scfa::remote
       if (!visibility.published) {
         continue;
       }
-      const moho::SPerArmyReconInfo& recon =
-        changed.target.blip
-          ->mReconDat[static_cast<std::size_t>(ReconArmyFor(static_cast<std::int32_t>(army), changed.facts))];
+      const std::int32_t reconArmy = ReconArmyFor(static_cast<std::int32_t>(army), changed.facts);
+      const moho::SPerArmyReconInfo& recon = changed.target.blip->mReconDat[static_cast<std::size_t>(reconArmy)];
       std::uint32_t vision = 0;
       const bool hasVision = ViewVision(changed, army, vision);
+      const bool isAllied =
+        moho::IsAlliedBlip(*changed.target.blip, changed.target.blip->mCreator.GetObjectPtr(), reconArmy);
       const SBlipKey key{
         static_cast<std::int32_t>(visibility.mode),
         static_cast<std::uint32_t>(recon.mReconFlags),
@@ -562,7 +564,8 @@ namespace scfa::remote
         std::bit_cast<std::uint32_t>(recon.mFractionComplete),
         static_cast<std::uint32_t>(recon.mMaybeDead),
         vision,
-        hasVision
+        hasVision,
+        isAllied
       };
       int match = 0;
       while (match < count && !(keys[match] == key)) {
@@ -716,15 +719,19 @@ namespace scfa::remote
             const std::size_t view = changed.blipRecordView[k];
             std::uint32_t vision = 0;
             const bool hasVision = ViewVision(changed, view, vision);
+            const std::int32_t reconArmy = ReconArmyFor(static_cast<std::int32_t>(view), changed.facts);
+            const std::optional<moho::SAlliedBlipOverrides> allied =
+              moho::AlliedBlipOverrides(*changed.target.blip, changed.target.blip->mCreator.GetObjectPtr(), reconArmy);
             mSharedRecords->FillBlipRecord(
               mSharedRecords->BlipRecord(changed.firstBlipRecord + k),
               block,
               *changed.target.blip,
               changed.target.requestRefreshUI,
-              static_cast<std::size_t>(ReconArmyFor(static_cast<std::int32_t>(view), changed.facts)),
+              static_cast<std::size_t>(reconArmy),
               VisibilityFor(sim, static_cast<std::int32_t>(view), changed.facts).mode,
               vision,
-              hasVision
+              hasVision,
+              allied
             );
           }
         }
@@ -861,9 +868,10 @@ namespace scfa::remote
         changed.target.shared->UseMode(visibility.mode);
         direct.created = !wasCreated;
       }
+      const std::int32_t reconArmy = ReconArmyFor(army, changed.facts);
       direct.target = &changed.target;
       direct.blipRecord = blipRecord;
-      direct.army = static_cast<std::uint8_t>(ReconArmyFor(army, changed.facts));
+      direct.army = static_cast<std::uint8_t>(reconArmy);
       direct.mode = static_cast<std::uint8_t>(visibility.mode);
       direct.vision = vision;
       direct.hasVision = hasVision;
@@ -880,9 +888,11 @@ namespace scfa::remote
     } else if (blip != nullptr) {
       const moho::SPerArmyReconInfo& recon = blip->mReconDat[static_cast<std::size_t>(army)];
       moho::Unit* const creator = blip->mCreator.GetObjectPtr();
+      const std::optional<moho::SAlliedBlipOverrides> allied = moho::AlliedBlipOverrides(*blip, creator, army);
       if (hasVision) {
         block.mIntelAttributes.SetIntelRadius(moho::ENTATTR_Vision, static_cast<int>(vision));
       }
+      ApplyAlliedBlipEntityOverrides(block, allied);
 
       moho::SUnitVariableUpdateEntry& update = out.mUnitUpdates.emplace_back();
       update.mEntityId = entity.id_;
@@ -892,6 +902,7 @@ namespace scfa::remote
       if (creator != nullptr) {
         update.mVariableData.mStunTicks = creator->mUnitVarDat.mStunTicks != 0 ? 1 : 0;
       }
+      moho::ApplyAlliedBlipUnitOverrides(update.mVariableData, allied);
       update.mReconFlags = static_cast<std::int32_t>(recon.mReconFlags);
 
       // The entity block from the recon record.

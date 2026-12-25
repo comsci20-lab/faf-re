@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (#247): the user preferences from several threads at once.
 //
 // The preferences live in a Lua state of their own (CUserPrefs), and the game uses them from two
@@ -15,7 +15,7 @@
 // race back: on 2026-11-01 four such runs ended in 0xC0000409 (a stack cookie overwritten) twice,
 // 0xC0000005 once and a hang once, each within 4 s; with the lock every run passed in 0.5 s.
 
-#include <atomic>
+#include <latch>
 #include "platform/EnvNames.h"
 #include <cstdio>
 #include <cstdlib>
@@ -53,12 +53,11 @@ TEST(
   moho::IUserPrefs* const prefs = moho::USER_GetPreferences();
   ASSERT_NE(prefs, nullptr) << "no preferences object";
 
-  std::atomic<int> ready{0};
+  std::latch start(kThreads);
   std::vector<std::thread> threads;
   for (int t = 0; t < kThreads; ++t) {
     threads.emplace_back([&, t] {
-      ++ready;
-      while (ready.load() < kThreads) {}
+      start.arrive_and_wait();
       const fa::string missing("prefs_thread_test.missing");
       const fa::string fallback("fallback");
       for (int i = 0; i < iterations; ++i) {

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 namespace scfa::gal
@@ -75,4 +75,20 @@ namespace scfa::gal
    * each change.
    */
   extern bool gVulkanPreciseBarriers;
+
+  /**
+   * Added in our engine implementation: the Direct3D 12 device writes its commands into a stream that a draw
+   * thread replays into the command list (backends/d3d12/CommandRecorderD3D12.h), so the driver's share of every
+   * draw, copy and state change leaves the frame thread. 0: every command goes to the list on the frame thread.
+   * Console variable `d3d_DrawThread` (moho), taken up between frames.
+   */
+  extern int gD3D12DrawThread;
+
+  /**
+   * Added in our engine implementation: the Direct3D 12 device leaves out a state call that repeats what the command
+   * list already holds (the same pipeline, vertex and index buffers, root arguments, topology, blend factor, stencil
+   * reference, viewport and scissor as the call before). The device sets all of them for every draw. 0: every call
+   * goes to the list. Console variable `d3d_StateFilter` (moho), taken up between frames.
+   */
+  extern int gD3D12StateFilter;
 } // namespace scfa::gal

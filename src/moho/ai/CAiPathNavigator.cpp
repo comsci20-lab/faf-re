@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "scfa/core/utils/Logging.h"
 #include "moho/ai/CAiPathNavigator.h"
 #include "moho/path/PathAhead.h"
@@ -898,7 +898,7 @@ void CAiPathNavigator::OnEvent(
         static_cast<int>(static_cast<std::uint16_t>(cell.x)),
         static_cast<int>(static_cast<std::uint16_t>(cell.z))
       );
-      mSim->mContext.Update(&cell, sizeof(cell));
+      mSim->mContext.UpdateAsIs(cell);
     }
   }
   if (mState == AIPATHNAVSTATE_PathEvent3) {
@@ -1246,7 +1246,7 @@ void CAiPathNavigator::SetCurrentPosition(
       static_cast<int>(static_cast<std::uint16_t>(mCurrentPos.x)),
       static_cast<int>(static_cast<std::uint16_t>(mCurrentPos.z))
     );
-    mSim->mContext.Update(&mCurrentPos, sizeof(mCurrentPos));
+    mSim->mContext.UpdateAsIs(mCurrentPos);
   }
 }
 
@@ -1274,7 +1274,7 @@ void CAiPathNavigator::SetTargetPoint(
       static_cast<int>(static_cast<std::uint16_t>(mTargetPos.z))
     );
     mSim->Logf("  mPath.size()=%d\n", mPath.CountInt());
-    mSim->mContext.Update(&mTargetPos, sizeof(mTargetPos));
+    mSim->mContext.UpdateAsIs(mTargetPos);
     if (mSim->IsSyncLogOn()) {
       const scfa::MD5Digest digest = mSim->mContext.Digest();
       mSim->Logf("checksum=%s\n", digest.ToString().c_str());
@@ -1692,7 +1692,7 @@ moho::math::Vector3f CAiPathNavigator::GetTargetPos() const
         static_cast<double>(mLeaderTargetPos.y),
         static_cast<double>(mLeaderTargetPos.z)
       );
-      mSim->mContext.Update(&mLeaderTargetPos, sizeof(mLeaderTargetPos));
+      mSim->mContext.UpdateFloats(mLeaderTargetPos);
     }
     return mLeaderTargetPos;
   }
@@ -1704,7 +1704,7 @@ moho::math::Vector3f CAiPathNavigator::GetTargetPos() const
       static_cast<int>(static_cast<std::uint16_t>(mTargetPos.x)),
       static_cast<int>(static_cast<std::uint16_t>(mTargetPos.z))
     );
-    mSim->mContext.Update(&mTargetPos, sizeof(mTargetPos));
+    mSim->mContext.UpdateAsIs(mTargetPos);
   }
 
   // The cell centre is placed on the map surface via COORDS_ToWorldPos(map,

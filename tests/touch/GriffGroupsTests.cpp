@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (issue #480): the touch scheme Griff's groups (src/moho/ui/GriffGroups.h): which
 // group a unit is in, by the gesture that ordered it last or the run of the factory that made it, and where it goes
 // back to when an undo takes that gesture back; which units a factory's run holds; from which zoom the game draws a

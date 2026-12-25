@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 /* The FreeType modules MSDF text links: the TrueType and CFF drivers and what they need. No Type 1,
  * PCF, BDF, WinFNT or SVG drivers, and no renderers, since the cook only reads outlines. */
 FT_USE_MODULE( FT_Driver_ClassRec, tt_driver_class )

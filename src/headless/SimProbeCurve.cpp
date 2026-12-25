@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (issue #779): the probe curve's text, the build and CPU it belongs to, and when
 // it should be measured again. Apart from SimProbe.cpp, so tests compile it without the replay runner.
 #include "headless/SimProbe.h"

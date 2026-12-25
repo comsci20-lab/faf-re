@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // FAF Studio's mask brush options in the editor's mask brush (src/editor/tools/EdMaskBrush.cpp): a target weight, the
 // per-stroke coverage model (no pile-up) beside build-up, Erase by coverage, scatter that stays the same at every
 // copy, a minimum slope, and shaped masks read in the cursor's frame.

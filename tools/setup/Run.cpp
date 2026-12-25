@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // scfa-re-setup: the command line, the run, and what the game's updater asks of it (Setup.h). The game's updater
 // starts setup, then quits (src/moho/app/LauncherUpdates.cpp): setup waits for the game to end (--wait-pid), installs
 // the release the game downloaded and checked (--package, --manifest), writes the outcome for the game's next start
@@ -51,7 +51,7 @@ usage: scfa-re-setup [options]
   -y, --yes        don't ask; on Windows, don't wait for Enter at the end
 
 On macOS, where releases carry no package, setup only checks and brings FAF's game files: the
-app is built on the Mac (docs/MACOS.md) and runs setup itself on its first start.
+app is built on the Mac (docs/playing/MACOS.md) and runs setup itself on its first start.
 
 Used by the game's updater, which starts setup and then quits:
 

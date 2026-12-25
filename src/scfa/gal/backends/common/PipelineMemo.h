@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <array>
@@ -32,6 +32,12 @@ namespace scfa::gal
    * snapshot's offset. Changes between frames.
    */
   inline bool gVulkanDynamicConstants = true;
+
+  /**
+   * Vulkan: copies into buffers and compute work on them go into a command buffer that runs before the frame's own, as
+   * long as nothing in that has touched the buffers (`ren_VulkanWorkAhead`): either ends the render pass it comes in.
+   */
+  inline bool gVulkanWorkAhead = true;
 
   /**
    * A table of recent pipelines by the raw bytes of everything a pipeline depends on. `Inputs` is cleared with memset

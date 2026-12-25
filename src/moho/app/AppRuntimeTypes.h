@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstdarg>
@@ -299,6 +299,10 @@ namespace moho
   protected:
     void Tick() override;
     void Draw() override;
+    /**
+     * The key the player has for `WIN_ToggleLogDialog`, which opened the window, and Escape.
+     */
+    [[nodiscard]] bool ClosesWithKey(int virtualKey, std::uint32_t modifiers) override;
 
   private:
     struct OutputLine

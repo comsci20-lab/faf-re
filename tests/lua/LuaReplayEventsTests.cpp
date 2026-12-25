@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The replay timeline's key moments (data/scfa/modules/lua/ui/game/replay_events.lua): the lines of the hidden process
 // that prepares the replay ahead (src/headless/ReplayMoments.h), and the score as a replay shows it when nothing does.
 

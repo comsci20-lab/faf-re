@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <type_traits>
@@ -433,6 +433,10 @@ namespace moho
     bool MapLoad(scfa::StrArg mapName, LuaPlus::LuaState* state, bool previewOnly, CBackgroundTaskControl& loadControl);
 
   private:
+    /** MapLoad's work; throws `BinaryReader::PrematureEOF` for a damaged file. */
+    [[nodiscard]]
+    bool
+    LoadFile(scfa::StrArg mapName, LuaPlus::LuaState* state, bool previewOnly, CBackgroundTaskControl& loadControl);
     /**
      * Releases and clears all owned preview/terrain/props resources.
      */

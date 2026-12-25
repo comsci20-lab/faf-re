@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Whether the POSIX SetFocus raises a window (src/platform/sdl/SetFocusRaise.h) and records it for
 // GetForegroundWindow (src/platform/posix/Win32WindowPosix.cpp), issue #594.
 

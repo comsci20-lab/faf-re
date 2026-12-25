@@ -1,12 +1,15 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/ui/UiPrivate.h"
+#include "moho/ui/UiLazyVar.h"
 #include "moho/ui/UiTransition.h"
 #include "moho/ui/UiShownList.h"
 #include "moho/misc/WeakPtr.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
+#include <iterator>
 #include <unordered_map>
 #include <vector>
 
@@ -1587,8 +1590,12 @@ int moho::cfunc_CMauiControlSetAlphaL(
   const float scaledAlpha = 255.0f * alpha;
   const std::uint32_t alphaByte = scaledAlpha >= 255.0f ? 0xFFu : static_cast<std::uint32_t>(scaledAlpha);
   const auto applyAlpha = [alpha, alphaByte](CMauiControl& target) {
+    const std::uint32_t vertexAlpha = (target.mVertexAlpha & 0x00FFFFFFu) | (alphaByte << 24);
+    if (target.mAlpha != alpha || target.mVertexAlpha != vertexAlpha) {
+      target.LookChanged();
+    }
     target.mAlpha = alpha;
-    target.mVertexAlpha = (target.mVertexAlpha & 0x00FFFFFFu) | (alphaByte << 24);
+    target.mVertexAlpha = vertexAlpha;
   };
 
   if (lua_toboolean(state->m_state, 3) != 0) {
@@ -1857,6 +1864,7 @@ moho::CMauiControl::CMauiControl(
     mRenderPass = parent->mRenderPass;
     mRootFrame = parent->mRootFrame;
     UI_ShownListControlAdded(mRootFrame); // Added in our engine implementation (UiShownList.h)
+    UI_FrameListStale();                  // Added in our engine implementation (UiFrameList.h)
   }
 
   LuaPlus::LuaObject& controlLuaObject = mLuaObj;
@@ -1904,6 +1912,8 @@ moho::CMauiControl::~CMauiControl()
 
   // Added in our engine implementation: no transition may name this control once it is gone.
   UI_ForgetTransitions(this);
+  UI_QuietFramesForget(*this);
+  UI_FrameListStale();
 
   mInvalidated = true;
 
@@ -1944,7 +1954,10 @@ void moho::CMauiControl::SetNeedsFrameUpdate(
   const bool needsFrameUpdate
 )
 {
-  mNeedsFrameUpdate = needsFrameUpdate;
+  if (mNeedsFrameUpdate != needsFrameUpdate) {
+    mNeedsFrameUpdate = needsFrameUpdate;
+    UI_FrameListStale(); // Added in our engine implementation (UiFrameList.h)
+  }
 }
 
 /**
@@ -1991,6 +2004,10 @@ void moho::CMauiControl::SetRenderPass(
   const std::int32_t renderPass
 )
 {
+  if (mRenderPass != renderPass) {
+    UI_KeptBlocksStale();
+    UI_ShownListStale();
+  }
   mRenderPass = renderPass;
 }
 
@@ -2016,6 +2033,9 @@ void moho::CMauiControl::SetCustomRender(
   const bool enabled
 )
 {
+  if (GetCustomRender() != enabled) {
+    UI_KeptBlocksStale();
+  }
   if (enabled) {
     CustomRenderEnabledMap()[this] = true;
   } else {
@@ -2068,6 +2088,7 @@ void moho::CMauiControl::SetParent(
     currentParent->Invalidate();
   }
 
+  UI_FrameListStale(); // Added in our engine implementation (UiFrameList.h)
   ListUnlink();
   mParent = newParent;
 
@@ -2103,6 +2124,7 @@ void moho::CMauiControl::Destroy()
   CMauiFrame* const rootFrame = static_cast<CMauiFrame*>(mRootFrame);
   mInvisible = true;
   mParent = nullptr;
+  UI_FrameListStale(); // Added in our engine implementation (UiFrameList.h)
 
   if (this != rootFrame) {
     ListLinkBefore(static_cast<CMauiControlListNode*>(&rootFrame->mDeletedControlList));
@@ -2186,6 +2208,9 @@ void moho::CMauiControl::Render()
       if (ui_DepthDirtyVerify) {
         // the check: every shown control read as the full walk reads it; none may differ from the refresh above
         for (CMauiControl* const control : *shown) {
+          if (control->IsHidden()) {
+            continue;
+          }
           if (const float depth = control->Layout(kLayoutDepth); depth != control->mDepth) {
             SCFA_PROFILE_COUNT("ui.depth.missed", 1);
             if (gDepthMissedWarnings < 20) {
@@ -2202,6 +2227,9 @@ void moho::CMauiControl::Render()
         clean->uncached.clear();
       }
       for (CMauiControl* const control : *shown) {
+        if (control->IsHidden()) {
+          continue; // drawn while its hide transition runs: its depth stays, as the walk leaves a hidden control's
+        }
         const std::uint64_t uncachedBefore = gLayoutUncachedReads;
         if (RefreshDepthLaneForControl(control)) {
           depthChanged = true;
@@ -2441,6 +2469,7 @@ void moho::CMauiControl::SetClip(
   if (mClipChildren == clipChildren) {
     return;
   }
+  UI_KeptBlocksStale(); // kept quads are cut to it
   const bool wasClipActive = mClipChildren && !mIsHidden;
   mClipChildren = clipChildren;
   if (clipChildren) {
@@ -2502,6 +2531,10 @@ namespace
         }
       }
       control->mLayoutValid = false;
+      control->LookChanged();
+      if (control->GetClip()) {
+        moho::UI_KeptBlocksStale(); // its children's kept quads are cut to it
+      }
     }
     return 0;
   }
@@ -2572,6 +2605,11 @@ moho::CScriptLazyVar_float& moho::CMauiControl::LayoutVar(
   default:
     return mDepthLV;
   }
+}
+
+lua_CFunction moho::UI_LayoutObserverHandler() noexcept
+{
+  return &LayoutObserverDirty;
 }
 
 /**
@@ -2791,10 +2829,16 @@ namespace moho
 
   namespace
   {
+    struct PassList
+    {
+      std::uint64_t generation = 0;
+      std::vector<CMauiControl*> controls;
+    };
     struct ShownList
     {
       std::uint64_t generation = 0;
       std::vector<CMauiControl*> controls;
+      std::array<PassList, 3> passes; // of the draw passes 1, 4 and 8
     };
     std::uint64_t gShownGeneration = 1;
     std::unordered_map<const CMauiControl*, ShownList> gShownLists;
@@ -2804,6 +2848,11 @@ namespace moho
   void UI_ShownListStale() noexcept
   {
     ++gShownGeneration;
+  }
+
+  std::uint64_t UI_ShownListChanges() noexcept
+  {
+    return gShownGeneration;
   }
 
   void UI_ShownListControlAdded(
@@ -2852,13 +2901,44 @@ namespace moho
       list.generation = gShownGeneration;
       list.controls.clear();
       for (CMauiControl* const* cursor = begin; cursor != end; ++cursor) {
-        if (*cursor != nullptr && !(*cursor)->IsHidden()) {
+        // a control drawn while its hide transition runs is hidden already, and still on screen
+        if (*cursor != nullptr && (!(*cursor)->IsHidden() || (*cursor)->mLeaving)) {
           list.controls.push_back(*cursor);
         }
       }
       SCFA_PROFILE_COUNT("ui.shownlist.rebuilds", 1);
     }
     return &list.controls;
+  }
+
+  bool ui_PassLists = true;
+
+  TConVar<bool> gTConVar_ui_PassLists(
+    "ui_PassLists",
+    "Interface: 1 (default, with ui_ShownList) keeps the shown controls of each draw pass, so a pass visits only its "
+    "own; 0 walks all of them in each of the three passes. The same pixels.",
+    &ui_PassLists
+  );
+
+  const std::vector<CMauiControl*>* UI_ShownListOfPass(
+    CMauiControl* const root,
+    const std::int32_t drawMask
+  )
+  {
+    const std::vector<CMauiControl*>* const shown = UI_ShownList(root);
+    if (shown == nullptr || !ui_PassLists || (drawMask != 1 && drawMask != 4 && drawMask != 8)) {
+      return shown;
+    }
+    ShownList& list = gShownLists[root];
+    PassList& pass = list.passes[drawMask == 1 ? 0u : drawMask == 4 ? 1u : 2u];
+    if (pass.generation != list.generation) {
+      pass.generation = list.generation;
+      pass.controls.clear();
+      std::copy_if(shown->begin(), shown->end(), std::back_inserter(pass.controls), [drawMask](CMauiControl* const c) {
+        return (c->GetRenderPass() & drawMask) != 0;
+      });
+    }
+    return &pass.controls;
   }
 } // namespace moho
 

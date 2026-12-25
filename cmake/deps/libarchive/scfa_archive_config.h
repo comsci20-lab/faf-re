@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 /*
  * libarchive's configuration for the scfa-re build (cmake/deps/libarchive): what bionic (Android, API level 26 and
  * later) and glibc both have, for a library that only reads archives. Written by hand in place of the configure

@@ -58,6 +58,14 @@ def select(corpus, which, sample, seed, desynced=()):
     return named + rest
 
 
+def game_time(beats):
+    """2:12.5 for beat 1325: ten beats are a second."""
+    minutes, tenths = divmod(beats, 600)
+    hours, minutes = divmod(minutes, 60)
+    text = "%d:%02d" % (hours, minutes) if hours else "%d" % minutes
+    return "%s:%02d%s" % (text, tenths // 10, ".%d" % (tenths % 10) if tenths % 10 else "")
+
+
 def pack(items, capacity):
     """First fit decreasing: lists of items whose `est` sums stay within capacity."""
     bins = []
@@ -111,8 +119,17 @@ def main():
     parser.add_argument("--batch", default="1/1",
                         help="K/N: play only the K-th of N equal id ranges of the set, so a set too big for "
                              "one run (GitHub cancels a job that waits 24 hours for a runner) takes N runs")
-    parser.add_argument("--out", required=True)
+    parser.add_argument("--only", type=int, nargs="+", metavar="ID", help="only these replays of the set")
+    parser.add_argument(
+        "--reach",
+        type=int,
+        metavar="BEAT",
+        help="write nothing; fail when a replay is not in the set or ends before this beat",
+    )
+    parser.add_argument("--out", help="the plan; needed without --reach")
     args = parser.parse_args()
+    if not args.out and args.reach is None:
+        parser.error("--out or --reach is missing")
 
     corpus = read_corpus(args.corpus)
     index = {}
@@ -138,6 +155,21 @@ def main():
         with open(args.replays_of, encoding="utf-8") as f:
             scheduled = {r["id"] for s in json.load(f)["shards"] for r in s["replays"]}
         left = [i for i in left if i in scheduled]
+    if args.only:
+        missing = sorted(set(args.only) - set(left))
+        for replay_id in missing:
+            print("There is no replay %d in the set %s." % (replay_id, args.which))
+        if missing:
+            return 1
+        left = [i for i in left if i in args.only]
+    if args.reach is not None:
+        short = [i for i in left if corpus[i]["ticks"] < args.reach]
+        for i in short:
+            print(
+                "Replay %d ends at beat %d, game time %s, before beat %d."
+                % (i, corpus[i]["ticks"], game_time(corpus[i]["ticks"]), args.reach)
+            )
+        return 1 if short else 0
     k, n = map(int, args.batch.split("/"))
     if not 1 <= k <= n:
         parser.error("--batch wants K/N with 1 <= K <= N")

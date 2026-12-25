@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "legacy/containers/Vector.h"
 #include "moho/sim/SConditionTriggerTypes.h"
 
@@ -221,7 +221,7 @@ namespace
     {
       auto& vec = *static_cast<scfa::fastvector_n<moho::SCondition, 2>*>(objectPtr);
       unsigned int count = 0;
-      archive->ReadUInt(&count);
+      archive->ReadCount(&count);
 
       const moho::SCondition fill{};
       vec.Resize(static_cast<std::size_t>(count), fill);
@@ -333,7 +333,7 @@ namespace
 
     auto* const destination = static_cast<UnitBlueprintWeightMap*>(objectPtr);
     unsigned int count = 0u;
-    archive->ReadUInt(&count);
+    archive->ReadCount(&count);
     destination->clear();
 
     const scfa::RRef owner = ownerRef ? *ownerRef : scfa::RRef{};
@@ -392,7 +392,7 @@ namespace
 
     auto* const destination = static_cast<StringToArmyStatItemMap*>(objectPtr);
     unsigned int count = 0u;
-    archive->ReadUInt(&count);
+    archive->ReadCount(&count);
     destination->clear();
 
     const scfa::RRef owner = ownerRef ? *ownerRef : scfa::RRef{};

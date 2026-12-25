@@ -1,8 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Added in our engine implementation (issue #480): the touch layer (TouchLayer.h, docs/TOUCH_CONTROLS.md "Fingers as
-// a mouse", "Griff"). It works in the window's pixels; Griff measures its gestures in millimetres of the glass, from
-// the screen's short side the system gives (platform::window::touch::ScreenMillimetres).
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+// Added in our engine implementation (issue #480): the touch layer (TouchLayer.h, docs/playing/TOUCH_CONTROLS.md
+// "Fingers as a mouse", "Griff"). It works in the window's pixels; Griff measures its gestures in millimetres of the
+// glass, from the screen's short side the system gives (platform::window::touch::ScreenMillimetres).
 //
 // A finger on one of the pieces of Griff's that FAF's UI draws (Box, Plus, the undo's button, the draft's tick, its
 // cross and the tick with Plus's +) is the piece's, never the map's: their boxes as FAF's UI placed them are the hit
@@ -91,6 +91,9 @@ namespace
   constexpr double kCrowdMm = kNearMm;
   /// Griff Enhanced: how wide a lasso is at least; a narrower loop of the finger is a box's drag.
   constexpr double kLassoMm = 6;
+  /// How near the view's edge a finger that draws or takes something along moves the map on: its half, from
+  /// which on it goes at full speed, is where a fingertip is as it touches the edge.
+  constexpr double kEdgeMm = 6;
 
   /// Whether the scheme is Griff, with or without what is being tried out in it.
   [[nodiscard]] constexpr bool IsGriff(
@@ -312,6 +315,7 @@ namespace
       const float* waypointYs,
       int waypoints
     ) override;
+    [[nodiscard]] bool StrokeOnMap(float x, float y, float* xs, float* ys, int count) override;
     void StrokeHover(float x, float y) override;
     void StrokeGivenUp() override;
     int Rail() override;
@@ -666,6 +670,7 @@ namespace
       PassDrag();
       if (mGriffPolling) {
         ReadGriff();
+        mTouch.Frame(Now());
       }
     }
 
@@ -702,6 +707,15 @@ namespace
     {
       const int place = PictureY(y);
       return mGriff ? std::max(1, std::min(mPictureHeight - 2, place)) : place;
+    }
+
+    /// Whether a place is in the picture: a stroke's may be beyond its edges, where the map went on.
+    [[nodiscard]] bool InPicture(
+      const float x,
+      const float y
+    ) const
+    {
+      return x >= 0 && y >= 0 && x <= static_cast<float>(mPictureWidth) && y <= static_cast<float>(mPictureHeight);
     }
 
     /// This many mm on the glass in the picture's pixels.
@@ -892,6 +906,7 @@ namespace
         sizes.dragsWaypoints = true;
         sizes.drawsFromGroups = true;
         sizes.crowdReach = static_cast<float>(kCrowdMm * pixels);
+        sizes.edge = static_cast<float>(kEdgeMm * pixels);
       }
       moho::griff::input::SetGriff(true, sizes);
     }
@@ -1724,10 +1739,11 @@ namespace
   {
     std::vector<int> places(static_cast<std::size_t>(2 * std::max(0, count)));
     for (int at = 0; at < count; ++at) {
-      places[static_cast<std::size_t>(2 * at)] = mLayer.FingerX(xs[at]);
-      places[static_cast<std::size_t>(2 * at + 1)] = mLayer.FingerY(ys[at]);
+      const bool inPicture = mLayer.InPicture(xs[at], ys[at]);
+      places[static_cast<std::size_t>(2 * at)] = inPicture ? mLayer.FingerX(xs[at]) : mLayer.PictureX(xs[at]);
+      places[static_cast<std::size_t>(2 * at + 1)] = inPicture ? mLayer.FingerY(ys[at]) : mLayer.PictureY(ys[at]);
     }
-    moho::griff::input::Route(places.data(), count, rail, patrol);
+    moho::griff::input::Route(places.data(), count, rail, patrol, mLayer.StrokeNumber());
   }
 
   void GameMouse::StrokeShown(
@@ -1741,6 +1757,17 @@ namespace
   )
   {
     mLayer.StrokeShown(xs, ys, count, mode, waypointXs, waypointYs, waypoints);
+  }
+
+  bool GameMouse::StrokeOnMap(
+    const float x,
+    const float y,
+    float* const xs,
+    float* const ys,
+    const int count
+  )
+  {
+    return moho::griff::input::StrokeOnMap(mLayer.StrokeNumber(), x, y, xs, ys, count);
   }
 
   void GameMouse::StrokeHover(
@@ -2174,6 +2201,15 @@ namespace
     return 0;
   }
 
+  /// Whether a control's handler of a click reads the right button, for a control no list of touchtips.lua names.
+  int TouchReadsRightButton(
+    lua_State* const lua
+  )
+  {
+    lua_pushboolean(lua, moho::touch::mouse::ReadsRightButton(lua, 1) ? 1 : 0);
+    return 1;
+  }
+
   /// Whether the schemes apply here, for FAF's options (Touch_Screen).
   int TouchScreen(
     lua_State* const lua
@@ -2203,6 +2239,17 @@ namespace
     "finger held on the screen stays after the lift until the next finger comes, and the rest that read it clicks "
     "nothing, unless the right click of the tip's control does something of its own (rightClicks). Engine addition "
     "(issue #480)."
+  );
+
+  moho::CScrLuaBinder gTouchReadsRightButtonBinder(
+    moho::SCR_UserLuaInitSet(),
+    "Touch_ReadsRightButton",
+    &TouchReadsRightButton,
+    nullptr,
+    "<global>",
+    "Touch_ReadsRightButton(handler) - whether a control's handler of a click reads the right button "
+    "(event.Modifiers.Right), so that a finger's rest on the control is a right click also while its tip shows. False "
+    "for what is no script function. Engine addition (issue #480)."
   );
 
   moho::CScrLuaBinder gSetTouchSchemeBinder(

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The sim job stream (moho/sim/SimJobStream.h) with the pool's one worker: FinishAll runs the jobs no worker has
 // claimed on the thread that asks for them while the worker still runs an older one, and then waits only for what the
 // worker runs; every job runs once, wherever it runs.

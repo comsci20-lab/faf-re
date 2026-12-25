@@ -1,0 +1,10 @@
+{
+  "version": 0,
+  "redirecting-with": "redirect-only",
+  "roots": [
+    {"type": "file", "name": "@profile@", "external-contents": "@profile@"},
+    {"type": "file", "name": "@names@", "external-contents": "@names@"},
+    {"type": "file", "name": "@ignored@", "external-contents": "@ignored@"},
+    {"type": "directory-remap", "name": "@own_files@/share", "external-contents": "@own_files@/share"}
+  ]
+}

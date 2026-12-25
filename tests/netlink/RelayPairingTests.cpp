@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Our relayed-candidate pairing rule: a relayed candidate on a public address is not paired with a remote address the
 // internet doesn't route to (private, shared, loopback, link-local, unspecified, special-purpose, multicast, reserved),
 // since coturn deletes the whole allocation when its send to an address it can't route fails. The rule is ours, carried

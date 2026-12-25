@@ -23,7 +23,7 @@ def jobs():
     return {name: "\n".join(lines) for name, lines in found.items()}
 
 
-BUILD_JOBS = ("build", "build-linux", "build-android")
+BUILD_JOBS = ("build", "build-linux", "build-android", "build-macos")
 
 
 class ReleaseWorkflow(unittest.TestCase):
@@ -33,8 +33,14 @@ class ReleaseWorkflow(unittest.TestCase):
 
     def test_the_build_jobs_say_which_version_they_must_build(self):
         for name in BUILD_JOBS:
-            self.assertIn("-DSCFA_EXPECT_VERSION=", jobs()[name], name)
-            self.assertIn("-DSCFA_FA_LUA_DIR=", jobs()[name], name)
+            self.assertRegex(
+                jobs()[name],
+                # The words, such as `game --target linux-x64 --processor x86-64`, come from the commit that is built.
+                r"""./scfa(\.cmd)? package (\$env:WORDS\.Split\(" "\)|"\$\{words\[@\]\}") """
+                r"--version .*TAG.* --fa-lua build/",
+                name,
+            )
+        self.assertIn(".words", jobs()["plan"])
 
     def test_the_packages_are_checked_before_they_are_signed(self):
         release = jobs()["release"]
@@ -43,14 +49,30 @@ class ReleaseWorkflow(unittest.TestCase):
             self.assertLess(check, release.index("release-sign"), script)
             self.assertLess(check, release.index("gh release create"), script)
 
-    def test_the_windows_packages_leave_the_engine_data_to_the_exe(self):
-        # Issue #700: the data is in the exe; a release build leaves a loose scfa folder or scfa-ui.nx2 out.
-        build = jobs()["build"]
-        package = build[build.index("Compress-Archive") - 1500:build.index("Compress-Archive")]
-        self.assertNotIn("scfa-ui.nx2", package)
-        self.assertNotIn('"$src/scfa"', package)
-        self.assertIn("-DSCFA_UI_TEXTURES=ON", build)
-        self.assertIn("--data data/scfa zips/scfa-engine-*.zip", jobs()["release"])
+    def test_the_windows_packages_are_compared_with_the_engine_data(self):
+        # Issue #700: the data is in the exe, so no loose copy that could differ lies beside it.
+        self.assertIn("--data data/scfa zips/scfa-engine-*-x64*.zip zips/scfa-engine-*-x86*.zip", jobs()["release"])
+
+    def test_only_the_mac_job_may_fail(self):
+        # Without its app a release is still one for everybody else; without another package it is none.
+        condition = jobs()["release"].split("    needs:")[0]
+        for name in ("plan", "build", "build-linux", "check-linux", "build-android"):
+            self.assertIn("needs.%s.result == 'success'" % name, condition)
+        self.assertNotIn("build-macos", condition)
+        self.assertNotIn("continue-on-error", jobs()["build-macos"])  # the run must show that it failed
+        self.assertNotIn("build-macos", jobs()["retry"])  # a second attempt would publish the release again
+
+    def test_the_exes_on_their_own_run_on_every_computer(self):
+        # FAF takes main_x64.exe: one out of a package for newer processors would not start for the other players.
+        release = jobs()["release"]
+        unzip = next(line for line in release.splitlines() if "unzip" in line)
+        self.assertIn('for z in "scfa-engine-$TAG-x64.zip" "scfa-engine-$TAG-x86.zip"; do', unzip)
+
+    def test_what_the_command_made_is_what_goes_out(self):
+        for name in BUILD_JOBS:
+            paths = r"^ +(?:path: |apk=\")?(\S*(?:scfa-engine-|scfa-re-setup|scfa-release-sign)\S*)$"
+            for path in re.findall(paths, jobs()[name], re.MULTILINE):
+                self.assertTrue(path.startswith("tmp/release/"), path)
 
     def test_the_release_waits_for_every_build(self):
         needs = re.search(r"needs: \[([^\]]*)\]", jobs()["release"]).group(1)
@@ -61,7 +83,7 @@ class ReleaseWorkflow(unittest.TestCase):
         android, release = jobs()["build-android"], jobs()["release"]
         self.assertIn("secrets.SCFA_ANDROID_KEYSTORE_BASE64", android)
         self.assertIn("apksigner", android)
-        self.assertIn("name: zip-android-arm64", android)
+        self.assertIn("name: zip-${{ matrix.name }}", android)
         self.assertIn("scfa-engine-*.apk", release[release.index("sha256sum"):])
         self.assertIn("apk[@]", release[release.index("gh release create"):])
 

@@ -1,8 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "remote/client/InterpBuffer.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <vector>
 
@@ -10,6 +11,23 @@
 
 namespace scfa::remote::client
 {
+  namespace
+  {
+    std::atomic<double> sSessionDisplayPace{1.0};
+  } // namespace
+
+  double SessionDisplayPace() noexcept
+  {
+    return sSessionDisplayPace.load(std::memory_order_relaxed);
+  }
+
+  void SetSessionDisplayPace(
+    const double pace
+  ) noexcept
+  {
+    sSessionDisplayPace.store(pace, std::memory_order_relaxed);
+  }
+
   void CInterpBuffer::Configure(
     const SInterpConfig& config
   ) noexcept
@@ -33,6 +51,12 @@ namespace scfa::remote::client
   ) noexcept
   {
     if (seconds > 0.0) {
+      if (std::abs(seconds - mBeatSeconds) > 1e-9) {
+        // Another game speed: the gaps measured at the old one say nothing about the pace at this one.
+        mPaceGaps.clear();
+        mPaceBeats = 0.0;
+        mPaceSeconds = 0.0;
+      }
       mBeatSeconds = seconds;
     }
   }
@@ -40,7 +64,8 @@ namespace scfa::remote::client
   SBeatStamp CInterpBuffer::OnView(
     const std::int32_t beat,
     const double serverSeconds,
-    const double now
+    const double now,
+    const bool stamped
   )
   {
     ++mStats.views;
@@ -77,6 +102,32 @@ namespace scfa::remote::client
       mInOutageBurst = false;
     }
     mLastViewAt = now;
+    // The server's own pace, from its stamps alone (the link's jitter isn't in them): a server that runs under the
+    // game speed (a loaded machine, a host that waits for its players) sends fewer beats a second than the display
+    // shows. A gap the server stood in (a pause, a hitch an outage long past the beats' own time) is no pace, and
+    // neither is one that ends or begins at a view without the server's stamp, nor one with far more beats than its
+    // time holds (views missed, a whole view after a reconnect). After an outage on this side the views may be another
+    // host's, stamped by another clock (a reconnect, a change of host): the gap across it measures nothing. What was
+    // measured before stays until the next views replace it, as after most outages the server is the same.
+    if (gap > kOutageSeconds + mBeatSeconds) {
+      mPaceBeat = -1;
+    }
+    if (stamped && mPaceBeat >= 0 && beat > mPaceBeat && serverSeconds > mPaceServerSeconds) {
+      const SPaceGap gap{static_cast<double>(beat - mPaceBeat), serverSeconds - mPaceServerSeconds};
+      if (std::abs(gap.seconds - gap.beats * mBeatSeconds) <= kOutageSeconds) {
+        mPaceGaps.push_back(gap);
+        mPaceBeats += gap.beats;
+        mPaceSeconds += gap.seconds;
+        while (mPaceGaps.size() > kPaceWindow) {
+          mPaceBeats -= mPaceGaps.front().beats;
+          mPaceSeconds -= mPaceGaps.front().seconds;
+          mPaceGaps.pop_front();
+        }
+      }
+    }
+    mPaceBeat = stamped ? beat : -1;
+    mPaceServerSeconds = stamped ? serverSeconds : 0.0;
+    mStats.serverPace = ServerPace();
     if (!mInOutageBurst) {
       mTransits.push_back(now - serverSeconds);
       while (mTransits.size() > kWindow) {
@@ -123,7 +174,7 @@ namespace scfa::remote::client
           // Slowly: each beat less is a beat of display time taken back, and the views' lateness comes in bursts.
           if (mShorterSince < 0.0) {
             mShorterSince = now;
-          } else if (now - mShorterSince >= kShrinkSeconds) {
+          } else if (now - mShorterSince >= (mTarget - need >= 2 ? kShrinkFastSeconds : kShrinkSeconds)) {
             --mTarget;
             ++mStats.lowered;
             mShorterSince = now;
@@ -144,7 +195,8 @@ namespace scfa::remote::client
   }
 
   std::optional<SBeatStamp> CInterpBuffer::OnUnderrun(
-    const double now
+    const double now,
+    const bool mayMakeUp
   )
   {
     if (mLastRealBeat < 0) {
@@ -157,7 +209,7 @@ namespace scfa::remote::client
       ++mStats.underruns;
     }
     const std::int32_t ahead = wanted - mLastRealBeat;
-    if (mConfig.enabled && ahead >= 1 && ahead <= mConfig.synthBeats) {
+    if (mConfig.enabled && mayMakeUp && ahead >= 1 && ahead <= mConfig.synthBeats) {
       SBeatStamp stamp;
       stamp.kind = EBeatKind::Synthesized;
       stamp.beat = mLastRealBeat;
@@ -219,7 +271,18 @@ namespace scfa::remote::client
       return 0.0;
     }
     const double off = static_cast<double>(mTarget) - Depth(now);
+    // The depth's error alone: the server's pace reaches the display as a rate of its own (`ServerPace`). Steered by
+    // the error only, the display kept a server 7 % under the game speed by standing over two beats ahead of it (3 %
+    // a beat of error): past the newest view at any target under three, every beat on the screen made up.
     return std::clamp(off * kSkewPerBeat, -kMaxSkew, kMaxSkew);
+  }
+
+  double CInterpBuffer::ServerPace() const noexcept
+  {
+    if (!mConfig.enabled || mPaceGaps.size() < kPaceWarmup || mPaceSeconds <= 0.0) {
+      return 1.0;
+    }
+    return std::clamp(mPaceBeats / mPaceSeconds * mBeatSeconds, kLeastPace, kMostPace);
   }
 
   std::int32_t CInterpBuffer::TargetDepth() const noexcept

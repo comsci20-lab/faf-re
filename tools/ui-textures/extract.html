@@ -13,6 +13,8 @@ svg { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
 <svg id="master" viewBox="0 0 1920 1080" xmlns="http://www.w3.org/2000/svg"></svg>
 <pre id="out"></pre>
 <script>
+// What goes wrong becomes the page's title, for render.py, which takes nothing from a page that isn't "done".
+addEventListener('error', e => { document.title ||= e.error?.stack || e.message || `No ${e.target.src}`; }, true);
 const blank = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>');
 window.IMG = new Proxy({}, { get: () => blank });
 window.$ = () => null;
@@ -244,7 +246,7 @@ function extract() {
     out[c.key] = `<svg xmlns="${NS}" viewBox="${x} ${y} ${w} ${h}" preserveAspectRatio="${MEET.has(c.key) ? 'xMidYMid meet' : 'none'}"><defs>${definitions(body, svg)}</defs>${body}</svg>`;
   }
   document.getElementById('out').textContent = JSON.stringify(out);
-  document.title = 'done';
+  document.title ||= 'done';
 }
 
 function run() {

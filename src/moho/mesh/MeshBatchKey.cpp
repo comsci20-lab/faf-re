@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "MeshBatchKey.h"
 
 namespace moho
@@ -32,7 +32,10 @@ namespace moho
       return lhs.mIsStaticPose == 0U;
     }
 
-    return reinterpret_cast<std::uintptr_t>(lhs.mLod) < reinterpret_cast<std::uintptr_t>(rhs.mLod);
+    if (lhs.mLod != rhs.mLod) {
+      return reinterpret_cast<std::uintptr_t>(lhs.mLod) < reinterpret_cast<std::uintptr_t>(rhs.mLod);
+    }
+    return lhs.mAutoLevel < rhs.mAutoLevel;
   }
 
   /**

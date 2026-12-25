@@ -1,5 +1,5 @@
-The engine's native Linux build (no Wine). Needs Linux x64 with glibc 2.34 or newer (Ubuntu 22.04,
-Debian 12, Mint 21, RHEL 9 and their successors; Fedora, Arch, SteamOS 3, openSUSE Tumbleweed), a Vulkan
+The engine's native Linux build (no Wine). Needs Linux x64 with the glibc of RHEL 9 or a newer one
+(Ubuntu 22.04, Debian 12, Mint 21, RHEL 9 and their successors; Fedora, Arch, SteamOS 3, openSUSE Tumbleweed), a Vulkan
 driver (Mesa or NVIDIA), FAF's game data and Forged Alliance itself.
 It plays with players on the rebuilt engine (Windows or Linux) over its own network links; it can't join
 games of the original ForgedAlliance.exe.
@@ -8,7 +8,7 @@ What is in this package
   ForgedAlliance                 the engine (Vulkan)
   scfa-launch                    starts it with your Forged Alliance install and FAF's game data
   libdxcompiler.so, libdxil.so   shader compiler; must stay next to ForgedAlliance
-  libfaf-glibc-compat.so         a few C library functions the shader compiler needs on glibc 2.34-2.37
+  libfaf-glibc-compat.so         a few C library functions the shader compiler needs on older systems
   scfa/lua/...                   the engine's own Lua hook files; must sit in a folder named scfa
                                  next to ForgedAlliance (the engine mounts it at /scfa)
   scfa-lua.nx2                   fixes to FAF's interface Lua that FAF hasn't released yet; the engine
@@ -24,7 +24,7 @@ Run, from that folder:
 scfa-launch finds Forged Alliance (FAF's fa_path.lua, then Steam's library folders) and FAF's data folder
 (FAF's client.prefs, then ~/.faforever), which FAF's client fills when it first starts a game or replay.
 `./scfa-launch --show` prints what it found; --fa DIR and --faf-data DIR name the folders when it
-doesn't find them. It writes its own fa_path.lua into ~/.local/share/scfa-re/init and leaves FAF's files
+doesn't find them. It writes its own fa_path.lua into a folder of ~/.local/share/scfa-re/init and leaves FAF's files
 alone.
 
 From a FAF client that starts the rebuilt engine (a test build of FAForever/downlords-faf-client#3599, or #3590 for returning after a crash),

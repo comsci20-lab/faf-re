@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "IWinApp.h"
 
 #include <Windows.h>
@@ -121,6 +121,8 @@ bool IWinApp::AppInitCommonServices()
       }
     }
     if (logStream != nullptr) {
+      // The program can stand at its end when it waits for this thread:
+      // https://github.com/Draiget/scfa-re/issues/913
       static scfa::StreamLogTarget sStartupLogTarget(*logStream, 3U);
     }
   }
@@ -129,6 +131,9 @@ bool IWinApp::AppInitCommonServices()
   // from, as the log's first line, after the `/log` target exists so the line
   // lands in the .sclog.
   scfa::Logf("Engine build: %s", scfa::diag::BuildIdentity());
+  if (CFG_GetArgOption("/sse2", 0, nullptr)) {
+    scfa::Warnf("/sse2 has no effect any more: the game always computes acos, asin and pow as without it");
+  }
   scfa::Logf("Engine replay-tested on FAF game versions: %s", scfa::diag::BuildTestedGameVersions());
 
 #if SCFA_ARCH_64BIT

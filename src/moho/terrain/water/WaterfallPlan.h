@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstddef>
@@ -8,7 +8,7 @@
 
 #include "moho/sim/WaterRivers.h"
 
-// The pure part of the waterfalls and rapids of a river (docs/projects/RIVERS.md, "Waterfall rendering" and "Particles
+// The pure part of the waterfalls and rapids of a river (docs/modding/RIVERS.md, "Waterfall rendering" and "Particles
 // and foam emitters"): where water is thrown, how much, which of it is near enough to be drawn, and what one particle
 // or one strip of the curtain looks like. Plain values in, plain values out, no engine objects: Waterfall.cpp feeds the
 // result to the particle renderer, the beam renderer and the wave simulation, and the host tests (tests/water) run it

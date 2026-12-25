@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Nothing here uses Direct3D 10: the formatter asks the active device for its vertex format, so
 // Direct3D 11, 12 and Vulkan use it too, and the Linux client links this file (issue #255).
 #include "scfa/gal/backends/d3d10/HardwareVertexFormatterD3D10.hpp"

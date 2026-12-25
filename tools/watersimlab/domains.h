@@ -1,7 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// The domain tests of the headless water lab (docs/WATER_SIMULATION.md, "Water bodies"): the simulation per water of a
-// map with water bodies. Included by watersimlab.cpp; `watersimlab --src <WaterSimulation.cpp> --domains` runs them.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+// The domain tests of the headless water lab (docs/graphics/WATER_SIMULATION.md, "Water bodies"): the simulation per
+// water of a map with water bodies. Included by watersimlab.cpp; `watersimlab --src <WaterSimulation.cpp> --domains`
+// runs them.
 //
 // Tests 6 to 8 are pure CPU (domains_cpu.h: the shore fields per domain, the window centre); 1 to 5 and 9 run the real
 // compute shader of the game on WARP over synthetic maps with several waters:

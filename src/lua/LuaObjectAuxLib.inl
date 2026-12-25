@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Part of LuaObject.cpp, included there: library opening and the auxiliary library (lauxlib).
 
 /**
@@ -688,8 +688,7 @@ lua_State* luaE_newthread(
     state->l_G, sweep_boundaries::kListThreads, valtogco(thread)
   ); // Added in our engine implementation: lua_ParallelSweep
 
-  thread->marked = 0;
-  scfa_lua51_gc_color_thread(state, thread);
+  thread->marked = lua::igc::NewObjectMark(state->l_G); // Added in our engine implementation: 0, or the white
   thread->stack = nullptr;
   thread->stacksize = 0;
   thread->openupval = nullptr;
@@ -1129,11 +1128,6 @@ Closure* luaF_newLclosure(
   luaC_link(state, valtogco(closure), LUA_TFUNCTION);
 
   closure->l.g = *environment;
-  scfa_lua51_gc_barrier_value(
-    state,
-    valtogco(closure),
-    environment
-  ); // Lua 5.1.5 lfunc.c: luaF_newLclosure() environment barrier
   closure->l.nupvalues = static_cast<lu_byte>(nelems);
   return closure;
 }

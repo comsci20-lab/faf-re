@@ -1,9 +1,10 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/sim/CWldSessionPrivate.h"
 #include "platform/EnvNames.h"
 #include "moho/sim/PlannedFactoryProxy.h"
 #include "moho/ui/UnitBars.h"
+#include "platform/NanSign.h"
 #include <ranges>
 
 /**
@@ -944,9 +945,7 @@ namespace moho
      */
     [[nodiscard]] const moho::math::Vector2f& InvalidScreenPoint()
     {
-      static const moho::math::Vector2f sentinel{
-        std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::quiet_NaN()
-      };
+      static const moho::math::Vector2f sentinel{platform::kPositiveNaN, platform::kPositiveNaN};
       return sentinel;
     }
 
@@ -1971,11 +1970,18 @@ namespace moho
         ((unit->mIntelStateFlags & kHasBlueprintIconDataMask) != 0u && !blueprint.IsMobile());
     }
 
-    /** Whether a friendly unit has the paused overlay: it is paused, or one of its toggles is off. */
+    /**
+     * Whether a friendly unit has the paused overlay: it is paused, or one of its toggles is off. An ally's toggles
+     * don't count, as the client has them for the range rings alone (`AlliedBlipOverrides`).
+     */
     [[nodiscard]] bool ShowsPausedOverlay(
-      const UserUnit& unit
+      const UserUnit& unit,
+      const UserArmy* const focusArmy
     )
     {
+      if (focusArmy != nullptr && unit.mArmy != focusArmy) {
+        return unit.mUnitVarDat.mIsPaused;
+      }
       const std::uint32_t toggleCaps = unit.GetAttributes().toggleCapsMask;
       // Shield uses the opposite polarity; weapon and special toggles are
       // excluded.
@@ -2006,7 +2012,7 @@ namespace moho
       const bool friendly =
         focusArmy == nullptr || focusArmy->IsAlly(static_cast<std::uint32_t>(entity.mArmy->mArmyIndex));
       // The paused overlay draws with `ui_RenderIcons` 0 too.
-      return (friendly && ShowsPausedOverlay(*unit)) ||
+      return (friendly && ShowsPausedOverlay(*unit, focusArmy)) ||
         (ui_RenderIcons && (unit->mUnitVarDat.mStunTicks != 0 || !MeshStandsForIcon(unit, blueprint)));
     }
   } // namespace
@@ -2114,7 +2120,8 @@ namespace moho
           focusArmy == nullptr || focusArmy->IsAlly(static_cast<std::uint32_t>(entity->mArmy->mArmyIndex));
 
         iconData.mShowStunnedOverlay = asUnit != nullptr && asUnit->mUnitVarDat.mStunTicks != 0;
-        iconData.mShowPausedOverlay = iconData.mIsFriendly && asUnit != nullptr && ShowsPausedOverlay(*asUnit);
+        iconData.mShowPausedOverlay =
+          iconData.mIsFriendly && asUnit != nullptr && ShowsPausedOverlay(*asUnit, focusArmy);
 
         if (focusArmy == nullptr || entity->mArmy == focusArmy) {
           if (
@@ -2257,7 +2264,7 @@ namespace moho
           return;
         }
 
-        const bool paused = friendly && asUnit != nullptr && ShowsPausedOverlay(*asUnit);
+        const bool paused = friendly && asUnit != nullptr && ShowsPausedOverlay(*asUnit, focusArmy);
 
         std::uint16_t flags = 0U;
         const auto set = [&flags](const bool condition, const StrategicIconSource::Flags flag) {

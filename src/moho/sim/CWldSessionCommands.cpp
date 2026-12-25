@@ -1,8 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/sim/CWldSessionPrivate.h"
 #include "moho/sim/PlannedFactoryProxy.h"
 #include "moho/sim/ScriptOrderRoute.h"
+#include "platform/NanSign.h"
 
 #include <utility>
 
@@ -29,6 +30,7 @@ namespace moho
   // Address lanes:
   // as process-global convar-backed toggles used by selection paths.
   bool ui_DebugAltClick = false;
+  bool ui_AssistConstructionOrders = false;
   namespace
   {
 
@@ -1058,7 +1060,7 @@ namespace moho
     // No-rush / playability gate - identical shape to ISSUE_Command's own gate
     // (Sim.cpp) and moho::ISSUE_SetCommandTarget's (Sim.cpp).
     if (commandIssueData.mTarget.mType != EAiTargetType::AITARGET_None) {
-      constexpr float kInvalidLane = std::numeric_limits<float>::quiet_NaN();
+      constexpr float kInvalidLane = platform::kPositiveNaN;
       moho::math::Vector3f targetPoint{kInvalidLane, kInvalidLane, kInvalidLane};
 
       if (commandIssueData.mTarget.mType == EAiTargetType::AITARGET_Entity) {
@@ -1167,6 +1169,11 @@ namespace moho
 
     for (UserUnit* const unit : units) {
       if (unit == nullptr) {
+        continue;
+      }
+      // Added in our engine implementation (`ui_QueueOverDying`): what waits on this client comes after what the
+      // simulation has.
+      if (unit->DropLastHeldOrder()) {
         continue;
       }
 
@@ -1441,14 +1448,145 @@ namespace moho
       ISSUE_FactoryCommand(factories, commandData, clearQueue);
     }
 
+    /**
+     * Returns true when `unit` is a mobile unit that can build `targetBlueprint`
+     * (matching the sim's `Unit::CanBuild` check for `UNITCOMMAND_BuildMobile`).
+     */
+    [[nodiscard]] bool UnitCanBuildBlueprint(
+      UserUnit& unit,
+      const RUnitBlueprint& targetBlueprint
+    )
+    {
+      if (unit.mArmy == nullptr) {
+        return false;
+      }
+      const std::uint32_t ordinal = targetBlueprint.mBlueprintOrdinal;
+      IUnit* const iunit = GetIUnitBridge(&unit);
+      const RUnitBlueprint* const blueprint = iunit != nullptr ? iunit->GetBlueprint() : nullptr;
+      return blueprint != nullptr && blueprint->IsMobile() &&
+        unit.mArmy->mVarDat.mCategoryFilterSet.ContainsBit(ordinal) &&
+        blueprint->Economy.CategoryCache.ContainsBit(ordinal) &&
+        !iunit->GetAttributes().restrictionCategory.ContainsBit(ordinal);
+    }
+
+    /**
+     * Returns true when `unit` is already assigned to build the targeted planned factory proxy or queued
+     * `UNITCOMMAND_BuildMobile` command, preventing duplicate queued orders or wiping its own queue.
+     */
+    [[nodiscard]] bool UnitAlreadyBuildsTarget(
+      UserUnit& unit,
+      const PlannedUnitProxy* const plannedProxy,
+      UserCommandIssueHelper* const draggedCommand
+    )
+    {
+      if (plannedProxy != nullptr) {
+        const std::uint32_t unitId = static_cast<std::uint32_t>(unit.mParams.mEntityId);
+        for (const PlannedUnitProxy::Builder& entry : plannedProxy->mBuilders) {
+          if (entry.builderId == unitId) {
+            return true;
+          }
+        }
+        return false;
+      }
+      if (draggedCommand != nullptr) {
+        WeakSet<UserUnit>* const assigned = ResolveCommandIssueCursorEntities(*draggedCommand);
+        return assigned != nullptr && assigned->Find(&unit) != assigned->end();
+      }
+      return false;
+    }
+
+    /**
+     * Issues a `UNITCOMMAND_BuildMobile` assist order when hovering a planned factory proxy
+     * (`ui_FactoryPreOrders`) or dragging/hovering a queued construction blueprint ghost.
+     * Eligible non-owner builders receive the assist command; units that already own the target are skipped;
+     * every remaining unit (factories, wrong-tier engineers, non-builders) is placed in `outRemaining`.
+     */
+    [[nodiscard]] bool TryIssueAssistConstructionOrder(
+      const CommandModeData& commandMode,
+      CWldSession& session,
+      UserEntity* const hovered,
+      const WeakSet<UserEntity>& units,
+      const bool clearQueue,
+      WeakSet<UserEntity>& outRemaining,
+      const bool plannedProxyOnly = false
+    )
+    {
+      UserUnit* const hoveredUnit = hovered != nullptr ? hovered->IsUserUnit() : nullptr;
+      const PlannedUnitProxy* const plannedProxy =
+        (hoveredUnit != nullptr && PlannedFactoryManager::IsPlannedProxyUnit(hoveredUnit))
+        ? PlannedFactoryManager::Get().FindByUserUnit(hoveredUnit)
+        : nullptr;
+
+      UserCommandIssueHelper* draggedCommand = nullptr;
+      if (plannedProxy == nullptr && !plannedProxyOnly && HasDraggedCommand(commandMode)) {
+        UserCommandIssueHelper* const candidate = FindCommandIssueHelperInSession(&session, commandMode.mIsDragged);
+        if (
+          candidate != nullptr &&
+          ResolveCommandIssueHelperCommandType(*candidate) == EUnitCommandType::UNITCOMMAND_BuildMobile
+        ) {
+          draggedCommand = candidate;
+        }
+      }
+
+      if (plannedProxy == nullptr && draggedCommand == nullptr) {
+        return false;
+      }
+
+      const REntityBlueprint* genericBlueprint = nullptr;
+      moho::math::Vector3f targetPos{};
+      if (plannedProxy != nullptr) {
+        genericBlueprint = plannedProxy->mBlueprint;
+        targetPos =
+          moho::math::Vector3f{plannedProxy->mPosition.x, plannedProxy->mPosition.y, plannedProxy->mPosition.z};
+      } else {
+        genericBlueprint = draggedCommand->mConstantData.blueprint;
+        if (ResolveCommandIssueTargetPosition(&targetPos, *draggedCommand) == nullptr) {
+          return false;
+        }
+      }
+
+      const RUnitBlueprint* const unitBlueprint =
+        genericBlueprint != nullptr ? genericBlueprint->IsUnitBlueprint() : nullptr;
+      if (unitBlueprint == nullptr || !IsValidVector3f(targetPos)) {
+        return false;
+      }
+
+      WeakSet<UserEntity> builders;
+      outRemaining.Clear();
+      for (UserEntity* const entity : units) {
+        UserUnit* const unit = entity != nullptr ? entity->IsUserUnit() : nullptr;
+        if (unit != nullptr && UnitAlreadyBuildsTarget(*unit, plannedProxy, draggedCommand)) {
+          continue;
+        }
+        if (unit != nullptr && UnitCanBuildBlueprint(*unit, *unitBlueprint)) {
+          (void)builders.Add(entity);
+        } else if (entity != nullptr) {
+          (void)outRemaining.Add(entity);
+        }
+      }
+
+      if (builders.Empty()) {
+        outRemaining.Clear();
+        return false;
+      }
+
+      SSTICommandIssueData assistCommand(EUnitCommandType::UNITCOMMAND_BuildMobile);
+      SetGroundTarget(assistCommand, targetPos);
+      assistCommand.mBlueprint = const_cast<RUnitBlueprint*>(unitBlueprint);
+      ISSUE_Command(builders, assistCommand, clearQueue);
+      return true;
+    }
+
     /** Splits the selection into rally-point holders and everything else. */
     void IssueMoveOrderForDrag(
       CommandModeData& commandMode,
       CWldSession& session,
       WeakSet<UserEntity>& selection,
+      UserEntity* const hovered,
       const bool attackMoveModifier,
       [[maybe_unused]] const bool queueModifier,
-      const bool clearQueue
+      const bool clearQueue,
+      const bool isImplicitRightClick
     )
     {
       const moho::math::Vector3f& dragWorldPos = commandMode.mMouseDragStart.mMouseWorldPos;
@@ -1464,33 +1602,41 @@ namespace moho
 
       if (!otherUnits.Empty()) {
         const CFormation& formation = *session.mCurFormation;
-        SSTICommandIssueData commandData(moveCommand);
-        ApplyFormationLanes(commandData, formation);
+        const bool isFormationDrag = IsFormationSettled(formation);
+        WeakSet<UserEntity> moveUnits;
+        const bool assisted = ui_AssistConstructionOrders && isImplicitRightClick && !attackMoveModifier &&
+          !isFormationDrag &&
+          TryIssueAssistConstructionOrder(commandMode, session, hovered, otherUnits, clearQueue, moveUnits);
+        WeakSet<UserEntity>& effectiveOtherUnits = assisted ? moveUnits : otherUnits;
+        if (!effectiveOtherUnits.Empty()) {
+          SSTICommandIssueData commandData(moveCommand);
+          ApplyFormationLanes(commandData, formation);
 
-        moho::math::Vector3f destination = dragWorldPos;
-        if (otherUnits.Size() > 1 && IsFormationSettled(formation)) {
-          commandData.mCommandType = formMoveCommand;
-          destination = formation.mFinish;
-        }
-        SetGroundTarget(commandData, destination);
-
-        if (HasDraggedCommand(commandMode)) {
-          UserCommandIssueHelper* const draggedCommand =
-            FindCommandIssueHelperInSession(&session, commandMode.mIsDragged);
-          if (CanRestartMoveCommandAsPatrol(selection, draggedCommand)) {
-            RestartMoveCommandAsPatrol(selection, draggedCommand);
-            UI_StartCursorText(
-              ToMauiMousePos(commandMode.mMouseDragStart.mMouseScreenPos),
-              "<LOC Engine0012>Patrol Initiated to location!",
-              kPatrolInitiatedBannerColor,
-              kCursorBannerSeconds,
-              true
-            );
-            return;
+          moho::math::Vector3f destination = dragWorldPos;
+          if (effectiveOtherUnits.Size() > 1 && isFormationDrag) {
+            commandData.mCommandType = formMoveCommand;
+            destination = formation.mFinish;
           }
-        }
+          SetGroundTarget(commandData, destination);
 
-        ISSUE_Command(otherUnits, commandData, clearQueue);
+          if (HasDraggedCommand(commandMode)) {
+            UserCommandIssueHelper* const draggedCommand =
+              FindCommandIssueHelperInSession(&session, commandMode.mIsDragged);
+            if (CanRestartMoveCommandAsPatrol(selection, draggedCommand)) {
+              RestartMoveCommandAsPatrol(selection, draggedCommand);
+              UI_StartCursorText(
+                ToMauiMousePos(commandMode.mMouseDragStart.mMouseScreenPos),
+                "<LOC Engine0012>Patrol Initiated to location!",
+                kPatrolInitiatedBannerColor,
+                kCursorBannerSeconds,
+                true
+              );
+              return;
+            }
+          }
+
+          ISSUE_Command(effectiveOtherUnits, commandData, clearQueue);
+        }
       }
 
       if (!rallyPointUnits.Empty()) {
@@ -1813,8 +1959,8 @@ namespace moho
 
     /**
      * Hands the pending script command to `/lua/user/UserScriptCommand.lua:VerifyScriptCommand` and, when the script
-     * sets `UserValidated`, re-issues it to exactly the units the script listed in `AuthorizedUnits`. Factories alone
-     * get their rally point from an attack-move (`RouteScriptOrder`).
+     * sets `UserValidated`, re-issues it to exactly the units the script listed in `AuthorizedUnits`. An attack-move of
+     * factories alone is their rally point, and one that has to wait is the real order (`RouteScriptOrder`).
      */
     void IssueScriptCommandForDrag(
       WeakSet<UserEntity>& selection,
@@ -1851,8 +1997,23 @@ namespace moho
       const auto isRallyFactory = [&](const UserUnit* const unit) {
         return unit != nullptr && unit->IsInCategory(structureCategory) && unit->IsInCategory(rallyPointCategory);
       };
+      // Without Shift the order takes the place of what a unit holds.
+      const auto holdsOrders = [&](const UserUnit* const unit) {
+        return !clearQueue && unit != nullptr && unit->HoldsOrders();
+      };
       const auto issueRallyPoint = [&](const scfa::fastvector<UserUnit*>& factories) {
         IssueRallyPoint(factories, EUnitCommandType::UNITCOMMAND_AggressiveMove, dragWorldPos, clearQueue);
+      };
+      const auto issueAttackMove = [&](const scfa::fastvector<UserUnit*>& units) {
+        scfa::fastvector<UserUnit*> mobileUnits{};
+        for (UserUnit* const unit : units) {
+          if (unit != nullptr && !unit->IsInCategory(structureCategory)) {
+            mobileUnits.push_back(unit);
+          }
+        }
+        SSTICommandIssueData attackMove(EUnitCommandType::UNITCOMMAND_AggressiveMove);
+        SetGroundTarget(attackMove, dragWorldPos);
+        ISSUE_Command(mobileUnits, attackMove, clearQueue);
       };
       const auto issueScript = [&](const scfa::fastvector<UserUnit*>& units) {
         verifyResult.SetNil("AuthorizedUnits");
@@ -1861,7 +2022,13 @@ namespace moho
 
       const LuaPlus::LuaObject taskName = verifyResult["TaskName"];
       RouteScriptOrder(
-        taskName.IsString() ? taskName.GetString() : "", authorizedUnits, isRallyFactory, issueRallyPoint, issueScript
+        taskName.IsString() ? taskName.GetString() : "",
+        authorizedUnits,
+        isRallyFactory,
+        holdsOrders,
+        issueRallyPoint,
+        issueAttackMove,
+        issueScript
       );
     }
 
@@ -1919,7 +2086,8 @@ namespace moho
       const bool formationModifier,
       const bool attackMoveModifier,
       const bool queueModifier,
-      const bool clearQueue
+      const bool clearQueue,
+      const bool isImplicitRightClick
     )
     {
       WeakSet<UserEntity>& selection = session.mSelection;
@@ -1927,7 +2095,9 @@ namespace moho
 
       switch (commandMode.mCommandCaps) {
       case RULEUCC_Move:
-        IssueMoveOrderForDrag(commandMode, session, selection, attackMoveModifier, queueModifier, clearQueue);
+        IssueMoveOrderForDrag(
+          commandMode, session, selection, hovered, attackMoveModifier, queueModifier, clearQueue, isImplicitRightClick
+        );
         return;
 
       case RULEUCC_Attack: {
@@ -1969,14 +2139,30 @@ namespace moho
         return;
       }
 
-      case RULEUCC_Guard:
+      case RULEUCC_Guard: {
         // A settled drag formation turns a guard gesture into a formation move.
         if (IsFormationSettled(*session.mCurFormation)) {
-          IssueMoveOrderForDrag(commandMode, session, selection, attackMoveModifier, queueModifier, clearQueue);
+          IssueMoveOrderForDrag(
+            commandMode,
+            session,
+            selection,
+            hovered,
+            attackMoveModifier,
+            queueModifier,
+            clearQueue,
+            isImplicitRightClick
+          );
           return;
         }
-        IssueGuardOrderForDrag(commandMode, session, selection, hovered, queueModifier, clearQueue);
+        WeakSet<UserEntity> guardUnits;
+        const bool assisted = ui_AssistConstructionOrders && isImplicitRightClick &&
+          TryIssueAssistConstructionOrder(commandMode, session, hovered, selection, clearQueue, guardUnits, true);
+        WeakSet<UserEntity>& effectiveSelection = assisted ? guardUnits : selection;
+        if (!effectiveSelection.Empty()) {
+          IssueGuardOrderForDrag(commandMode, session, effectiveSelection, hovered, queueModifier, clearQueue);
+        }
         return;
+      }
 
       case RULEUCC_Patrol:
         IssuePatrolOrderForDrag(commandMode, session, selection, hovered, queueModifier, clearQueue);
@@ -2002,7 +2188,11 @@ namespace moho
         return;
 
       case RULEUCC_Reclaim: {
-        if (hovered == nullptr) {
+        WeakSet<UserEntity> reclaimUnits;
+        const bool assisted = ui_AssistConstructionOrders && isImplicitRightClick &&
+          TryIssueAssistConstructionOrder(commandMode, session, hovered, selection, clearQueue, reclaimUnits);
+        WeakSet<UserEntity>& effectiveSelection = assisted ? reclaimUnits : selection;
+        if (effectiveSelection.Empty() || hovered == nullptr) {
           return;
         }
 
@@ -2015,12 +2205,29 @@ namespace moho
           return;
         }
 
-        IssueOrderAtEntity(selection, UnitCommandCapToCommandType(commandMode.mCommandCaps), *hovered, clearQueue);
+        IssueOrderAtEntity(
+          effectiveSelection, UnitCommandCapToCommandType(commandMode.mCommandCaps), *hovered, clearQueue
+        );
+        return;
+      }
+
+      case RULEUCC_Repair: {
+        UserUnit* const hoveredUnit = hovered != nullptr ? hovered->IsUserUnit() : nullptr;
+        const bool hoveredRealUnit = hoveredUnit != nullptr && !PlannedFactoryManager::IsPlannedProxyUnit(hoveredUnit);
+        WeakSet<UserEntity> repairUnits;
+        const bool assisted = ui_AssistConstructionOrders && !hoveredRealUnit &&
+          TryIssueAssistConstructionOrder(commandMode, session, hovered, selection, clearQueue, repairUnits);
+        WeakSet<UserEntity>& effectiveSelection = assisted ? repairUnits : selection;
+        if (effectiveSelection.Empty() || hovered == nullptr) {
+          return;
+        }
+        IssueOrderAtEntity(
+          effectiveSelection, UnitCommandCapToCommandType(commandMode.mCommandCaps), *hovered, clearQueue
+        );
         return;
       }
 
       case RULEUCC_Sacrifice:
-      case RULEUCC_Repair:
       case RULEUCC_Capture:
       case RULEUCC_Overcharge:
         if (hovered == nullptr) {
@@ -2057,7 +2264,8 @@ namespace moho
    */
   void CommandModeData::HandleEvent(
     CWldSession& session,
-    const bool isDragUpdate
+    const bool isDragUpdate,
+    const bool isImplicitRightClick
   )
   {
     const bool queueModifier = (mModifiers & COMMODMOD_Queue) != 0;
@@ -2070,7 +2278,15 @@ namespace moho
     switch (mMode) {
     case COMMOD_Order:
       DispatchOrderCommandMode(
-        *this, session, hovered, isDragUpdate, formationModifier, attackMoveModifier, queueModifier, clearQueue
+        *this,
+        session,
+        hovered,
+        isDragUpdate,
+        formationModifier,
+        attackMoveModifier,
+        queueModifier,
+        clearQueue,
+        isImplicitRightClick
       );
       return;
 

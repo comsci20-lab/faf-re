@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include "platform/PlatformDefines.h"
@@ -60,7 +60,7 @@
 #else
 /*
  * Added in our engine implementation (dedicated-server plan WPL.5, WPL.18): the same
- * phase on ELF. A constructor of priority 101 goes into `.init_array.00101`, which the
+ * phase on ELF. A constructor of priority 101 goes into `.init_array.101`, which the
  * loader runs before the unprioritised `.init_array` that holds ordinary dynamic
  * initializers; among themselves they run in link order, as the `.CRT$XCL` entries do.
  */

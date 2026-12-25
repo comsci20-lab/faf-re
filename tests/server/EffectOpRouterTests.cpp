@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (dedicated-server plan WP9.2): server/EffectOpRouter.h picks each view's effect
 // ops: an effect goes to a view only while its client holds the entity it is on (or sees the point it is at), a create
 // waits until then or is dropped when the effect ends first, an unattached beam goes with its first attachment,
@@ -787,4 +787,44 @@ TEST(
   EXPECT_EQ(game.lanes[1], (Bytes{0x00, 0x00}));
   (void)game.Beat(true);
   EXPECT_TRUE(game.lanes[0].empty());
+}
+
+TEST(
+  EffectRoutes,
+  AViewGetsItsLiveEffectsInTheOrderTheyWereMade
+)
+{
+  // Two PCs that run the same game must write the same lane for one view, so the order of the effects a view gains
+  // can't follow a hash table or the addresses the effects sit at (the addresses here are in no order).
+  SGame game;
+  game.holds[0] = {100};
+  const std::uintptr_t made[] = {37, 5, 61, 18, 44, 2, 53, 29, 11, 48, 23, 7, 58, 33, 15, 40, 64, 1, 27, 50};
+  for (const std::uintptr_t n : made) {
+    game.encoder.Record(
+      EEffectOp::CreateEmitterOnEntity, {.effect = Effect(n), .entity = 100, .army = 0, .blueprint = "/a.bp"}
+    );
+  }
+  auto beat = game.Beat();
+  ASSERT_EQ(beat[0].size(), std::size(made));
+  std::vector<std::uint32_t> ids;
+  for (const SOp& op : beat[0]) {
+    ids.push_back(op.id);
+  }
+  const auto idsOf = [](const std::vector<SOp>& ops) {
+    std::vector<std::uint32_t> out;
+    for (const SOp& op : ops) {
+      out.push_back(op.id);
+    }
+    return out;
+  };
+
+  // Entity 100 enters view 1: every create, oldest first.
+  game.holds[1] = {100};
+  beat = game.Beat();
+  EXPECT_EQ(idsOf(beat[1]), ids);
+
+  // View 0 comes back from a lost connection: the same.
+  game.fresh[0] = true;
+  beat = game.Beat();
+  EXPECT_EQ(idsOf(beat[0]), ids);
 }

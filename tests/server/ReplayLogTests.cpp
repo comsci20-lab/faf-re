@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Plan WP13.1, WP15.3: the replay log (server/ReplayLog.h): only bytes old enough are read, in order, and the tee
 // writes the same bytes to the replay file and the log.
 #include <gtest/gtest.h>

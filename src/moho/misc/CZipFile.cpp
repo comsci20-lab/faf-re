@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/misc/CZipFile.h"
 
 #include <zlib.h>
@@ -21,6 +21,7 @@
 #include "scfa/core/utils/Logging.h"
 #include "moho/console/CConCommand.h"
 #include "moho/misc/StartupHelpers.h"
+#include "platform/NanSign.h"
 
 namespace
 {
@@ -252,6 +253,12 @@ namespace
   }
 } // namespace
 
+// They hold whole numbers alone (platform/NanSign.h).
+template <>
+inline constexpr bool platform::kNoFloats<SZipCentralDirectoryFileHeader> = true;
+template <>
+inline constexpr bool platform::kNoFloats<SZipEndOfCentralDirectoryRecord> = true;
+
 namespace moho
 {
   /**
@@ -271,6 +278,7 @@ namespace moho
     }
 
     const std::uint64_t fileSize = zipStream->VirtSeek(scfa::Stream::ModeReceive, scfa::Stream::OriginEnd, 0);
+    mArchiveSize = fileSize;
     const std::size_t tailBytesToRead =
       static_cast<std::size_t>(std::min<std::uint64_t>(fileSize, kZipDirectoryScanTailLimit));
     const std::uint64_t tailStartOffset = fileSize - tailBytesToRead;
@@ -298,7 +306,7 @@ namespace moho
 
     scfa::BinaryReader reader(zipStream.get());
     SZipEndOfCentralDirectoryRecord endOfCentralDirectory{};
-    reader.ReadExact(endOfCentralDirectory);
+    reader.ReadWithoutFloats(endOfCentralDirectory);
     if (endOfCentralDirectory.mSignature != kZipEndOfCentralDirectoryMagic) {
       scfa::Warnf("Unable to locate zip directory of '%s'", archivePath);
       return;
@@ -340,7 +348,7 @@ namespace moho
         std::memcpy(&directoryHeader, directoryBytes.data() + directoryCursor, sizeof(directoryHeader));
         directoryCursor += sizeof(directoryHeader);
       } else {
-        reader.ReadExact(directoryHeader);
+        reader.ReadWithoutFloats(directoryHeader);
       }
       if (directoryHeader.mSignature != kZipCentralDirectoryFileHeaderMagic) {
         scfa::Warnf("Fault reading zip directory entry for '%s'", archivePath);
@@ -693,14 +701,29 @@ namespace moho
       return {};
     }
 
-    if (entry.mCompressionMethod == kZipCompressionStored) {
+    // Added in our engine implementation: the sizes are the archive's own words, so they are held against the
+    // archive's size before memory is taken for them. A damaged entry reads as an empty one.
+    const bool stored = entry.mCompressionMethod == kZipCompressionStored;
+    // Deflate can't pack tighter than 1032 to 1.
+    constexpr std::uint64_t kMaxDeflateRatio = 1032u;
+    const std::uint64_t packedSize = stored ? entry.mUncompressedSize : entry.mCompressedSize;
+    if (packedSize > mArchiveSize || (!stored && entry.mUncompressedSize > (packedSize + 1u) * kMaxDeflateRatio)) {
+      scfa::Logf("%s(%s): the entry is damaged", mPath.c_str(), entry.mName.c_str());
+      return {};
+    }
+
+    if (stored) {
       scfa::MemBuffer<char> uncompressedBytes = scfa::AllocMemBuffer(static_cast<std::size_t>(entry.mUncompressedSize));
       if (entry.mUncompressedSize != 0 && uncompressedBytes.data() == nullptr) {
         return {};
       }
 
-      if (entry.mUncompressedSize != 0) {
-        (void)zipStream->Read(uncompressedBytes.data(), static_cast<std::size_t>(entry.mUncompressedSize));
+      if (
+        entry.mUncompressedSize != 0 &&
+        zipStream->Read(uncompressedBytes.data(), static_cast<std::size_t>(entry.mUncompressedSize)) !=
+          entry.mUncompressedSize
+      ) {
+        return {};
       }
 
       if (!gKeepEntryData) {
@@ -725,8 +748,12 @@ namespace moho
         return {};
       }
 
-      if (entry.mCompressedSize != 0) {
-        (void)zipStream->Read(compressedBytes.data(), static_cast<std::size_t>(entry.mCompressedSize));
+      if (
+        entry.mCompressedSize != 0 &&
+        zipStream->Read(compressedBytes.data(), static_cast<std::size_t>(entry.mCompressedSize)) !=
+          entry.mCompressedSize
+      ) {
+        return {};
       }
       compressedBytes.data()[entry.mCompressedSize] = '\0';
 
@@ -746,8 +773,9 @@ namespace moho
         return {};
       }
 
+      // A stream that ends early leaves the rest of the memory unwritten, so it counts as damaged too.
       const int inflateResult = inflate(&inflateState, Z_FINISH);
-      if (inflateResult != Z_STREAM_END) {
+      if (inflateResult != Z_STREAM_END || inflateState.avail_out != 0) {
         scfa::Logf("%s(%s): inflate errors (err=%d)", mPath.c_str(), entry.mName.c_str(), inflateResult);
         (void)inflateEnd(&inflateState);
         return {};

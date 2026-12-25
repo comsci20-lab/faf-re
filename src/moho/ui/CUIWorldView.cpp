@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/ui/UiRuntimeTypes.h"
 #include "scfa/gal/RenderProfiler.h"
 
@@ -342,8 +342,8 @@ namespace moho
   }
 
   /**
-   * Added in our engine implementation (issue #480, docs/TOUCH_CONTROLS.md "The draft"): what FAF's build mode draws
-   * while it is armed, for the touch scheme Griff's draft (griff::skirts::gDraft), which ends that mode.
+   * Added in our engine implementation (issue #480, docs/playing/TOUCH_CONTROLS.md "The draft"): what FAF's build mode
+   * draws while it is armed, for the touch scheme Griff's draft (griff::skirts::gDraft), which ends that mode.
    */
   void DrawDraftSkirts(
     CameraImpl* const camera,

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation (issue #779): the lobby's sim-speed prediction. A reference replay was played
@@ -165,6 +165,12 @@ namespace scfa::headless
    * or 2. A steady offset inside the limits is what the factor is for; measuring again would only reset it.
    */
   [[nodiscard]] bool SIMSPEED_CorrectionDrifted(const SSimSpeedCorrection& correction);
+
+  /**
+   * Added in our engine implementation (issue #722): the game time a PC simulates per real time at the heaviest step
+   * its probe measured, 1000 = real time; 0 for a curve without steps.
+   */
+  [[nodiscard]] std::uint32_t SIMSPEED_PermilleAtHeaviestStep(const SProbeCurve& curve);
 
   /** The curve as the lobby uses it: its regular beats times the correction's factor. */
   [[nodiscard]] SProbeCurve SIMSPEED_Corrected(SProbeCurve curve, const SSimSpeedCorrection& correction);

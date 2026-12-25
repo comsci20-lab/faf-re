@@ -1,9 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation: a QR code of a short text, for the launcher's Share to phone tab, whose code a
-// phone's camera reads (docs/PHONE_SHARE.md). Byte mode at error correction level M, versions 1 to 9 (up to 180
+// phone's camera reads (docs/playing/PHONE_SHARE.md). Byte mode at error correction level M, versions 1 to 9 (up to 180
 // bytes), laid out as ISO/IEC 18004 has it.
 
 #include <cstdint>

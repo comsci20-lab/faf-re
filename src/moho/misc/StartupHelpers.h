@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include "scfa/core/utils/SharedPtrUtils.h"
@@ -339,7 +339,7 @@ namespace moho
     void ReleaseDirectSound();
 
     IDirectSound* mDirectSound;
-    IDirectSoundBuffer* mPrimaryBuffer;
+    [[maybe_unused]] IDirectSoundBuffer* mPrimaryBuffer; // only Windows has DirectSound
     float mVolume; // hundredths of a dB, DSBVOLUME_MIN..0
   };
 
@@ -495,7 +495,7 @@ namespace moho
 
   /**
    * Added in our engine implementation: whether CFG_GetArgOption answers `/gpgnet` from the real command line, the
-   * legacy launch through the FAF client's ICE adapter (docs/LEGACY_GPGNET.md). Set once by the startup check
+   * legacy launch through the FAF client's ICE adapter (docs/network/LEGACY_GPGNET.md). Set once by the startup check
    * (moho/app/OutsideLaunch.h); false until then.
    */
   void CFG_SetLegacyGpgNetAllowed(bool allowed);
@@ -507,6 +507,14 @@ namespace moho
    */
   void CFG_SetFafClientStart(bool started);
   [[nodiscard]] bool CFG_FafClientStart();
+
+  /**
+   * Added in our engine implementation: whether FAF's client can be signed in to FAF beside this run
+   * (update/UpdateRules.h, FafClientMayBeSignedIn). FAF ends the older of two sessions on one account, so the game then
+   * leaves FAF's lobby to it. Set once by the startup check (moho/app/OutsideLaunch.h); false until then.
+   */
+  void CFG_SetFafClientMayBeSignedIn(bool signedIn);
+  [[nodiscard]] bool CFG_FafClientMayBeSignedIn();
 
   /**
    * Lua C callback thunk that unwraps `lua_State*` to `LuaPlus::LuaState*` and

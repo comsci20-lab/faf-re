@@ -1,18 +1,87 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/ui/UiPrivate.h"
 #include "platform/sdl/TestInput.h"
 
 #include "scfa/gal/RenderProfiler.h"
-#include "lua/LuaIncrementalGc.h"
+#include "lua/LuaGcIncremental.h"
+#include "moho/console/TConVarbool.h"
+#include "platform/Window.h"
+#include <array>
+#include <cstddef>
+#include <cstdint>
 #include <utility>
 
 namespace moho
 {
-}
+  // Added in our engine implementation: read once, when the front end's Lua state is made (USER_GetLuaState).
+  bool lua_IncrementalGC = true;
+  TConVar<bool> gTConVar_lua_IncrementalGC(
+    "lua_IncrementalGC",
+    "The front end's and the session UI's Lua states collect incrementally: the 5-second collection is spread over "
+    "the frames that follow (1, the default), or each one runs whole, as in the original game (0). Read at startup.",
+    &lua_IncrementalGC
+  );
+} // namespace moho
+
+namespace moho
+{
+  // Added in our engine implementation: on Windows the keyboard is read once after messages were taken from the
+  // system, in place of a system call for each key a frame asks about (the world views alone ask for some eighteen).
+  bool ui_KeyStateMemo = false;
+  TConVar<bool> gTConVar_ui_KeyStateMemo(
+    "ui_KeyStateMemo",
+    "Interface, Windows: 1 reads the whole keyboard once after messages were taken from the system and answers every "
+    "key check from that; 0 (default, until checked with a real keyboard) asks the system on every check.",
+    &ui_KeyStateMemo
+  );
+
+  bool ui_KeyStateMemoVerify = false;
+  TConVar<bool> gTConVar_ui_KeyStateMemoVerify(
+    "ui_KeyStateMemoVerify",
+    "Interface check, slower: 1 also asks the system on every key check and logs an answer of ui_KeyStateMemo that "
+    "differs. 0 (default) off.",
+    &ui_KeyStateMemoVerify
+  );
+} // namespace moho
 
 namespace
 {
+  /** Whether `virtualKey` is down for this thread, as GetKeyState tells it. */
+  bool KeyStateDown(
+    const int virtualKey
+  )
+  {
+#if SCFA_PLATFORM_WINDOWS
+    if (moho::ui_KeyStateMemo && virtualKey >= 0 && virtualKey <= 255) {
+      thread_local std::uint64_t tTaken = ~std::uint64_t{0};
+      thread_local bool tRead = false;
+      thread_local std::array<std::uint8_t, 256> tKeys{};
+      const std::uint64_t taken = platform::window::EventsTakenCount();
+      if (taken != tTaken) {
+        tTaken = taken;
+        tRead = ::GetKeyboardState(tKeys.data()) != FALSE;
+      }
+      if (tRead) {
+        const bool down = (tKeys[static_cast<std::size_t>(virtualKey)] & 0x80u) != 0u;
+        if (moho::ui_KeyStateMemoVerify) {
+          const bool asked = ::GetKeyState(virtualKey) < 0;
+          if (asked != down) {
+            static int sWarnings = 0;
+            if (sWarnings < 20) {
+              ++sWarnings;
+              scfa::Warnf("ui_KeyStateMemoVerify: key %d kept as %d, the system says %d", virtualKey, down, asked);
+            }
+            return asked;
+          }
+        }
+        return down;
+      }
+    }
+#endif
+    // elsewhere the key state is the process's own table, which costs no more to ask than to keep
+    return ::GetKeyState(virtualKey) < 0;
+  }
 
   LuaPlus::LuaState* gUserLuaState = nullptr;
 
@@ -114,6 +183,7 @@ bool moho::cam_Free = false;
 float moho::ren_BgLowerBound = 125.0f;
 bool moho::ui_DisableCursorFixing = false;
 float moho::ui_SelectTolerance = 4.0f;
+float moho::ui_ReclaimPropZoom = 150.0f;
 float moho::ui_ExtractSnapTolerance = 20.0f;
 float moho::ui_MinExtractSnapPixels = 20.0f;
 float moho::ui_MaxExtractSnapPixels = 90.0f;
@@ -155,7 +225,7 @@ bool moho::MAUI_KeyIsDown(
   // Changed in our engine implementation: the same answer with the costly check last.
   // GetForegroundWindow enters the kernel, the world view asks for Shift each frame, and the key is
   // rarely down.
-  return ::GetKeyState(virtualKey) < 0 && scfa::gal::WindowIsForeground();
+  return KeyStateDown(virtualKey) && scfa::gal::WindowIsForeground();
 }
 
 moho::CScrLuaMetatableFactory<moho::CUIWorldView> moho::CScrLuaMetatableFactory<moho::CUIWorldView>::sInstance{};
@@ -1039,9 +1109,10 @@ LuaPlus::LuaState* moho::USER_GetLuaState()
     return state;
   }
 
-  static LuaPlus::LuaState sLuaState(
-    LuaPlus::LuaState::LIB_BASE, std::to_underlying(moho::lua_incremental::ELuaVmRole::FrontendUi)
-  );
+  // Added in our engine implementation: lua_IncrementalGC is latched here, before the state exists; the session UI's
+  // state follows the same choice (CWldSessionLoaderImpl.cpp).
+  lua::IncrementalGcLatchUiChoice(lua_IncrementalGC);
+  static LuaPlus::LuaState sLuaState(LuaPlus::LuaState::LIB_BASE, lua::IncrementalGcUiChoice());
   static CTaskStage sStage;
 
   sUserStage = &sStage;

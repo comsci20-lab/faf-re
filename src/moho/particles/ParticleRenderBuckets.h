@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include "legacy/containers/Set.h"
@@ -42,6 +42,16 @@ namespace moho
   using TrailSegmentPool = fa::set<STrailSegmentBuffer*>;
 
   /**
+   * Added in our engine implementation: which of a particle technique's versions draws the bucket.
+   */
+  enum class ParticleTechnique : std::uint8_t
+  {
+    Plain,
+    LowResolution, // `_LR`: into the low-resolution target
+    Vertices,      // `_XV`: particles as plain vertices
+  };
+
+  /**
    * One world-particle render bucket: everything that decides how a particle is
    * drawn (drag, both textures, technique tag, blend and z modes), the particles
    * waiting to be uploaded, and the work items currently drawing them.
@@ -50,9 +60,9 @@ namespace moho
   {
     /**
      * Publishes this bucket's drag flag and two textures to their shader variables, then selects `tag` + the blend-mode
-     * suffix as the active technique.
+     * suffix as the active technique. False when that has no `Vertices` version, as a mod's effect may lack some.
      */
-    void SelectTechnique(bool lowResolution = false) const;
+    bool SelectTechnique(ParticleTechnique version) const;
 
     bool dragEnabled = false; // SWorldParticle::mDragEnabled
     CParticleTexture::TextureResourceHandle texture0;
@@ -156,6 +166,24 @@ namespace moho
    * the prepared bucket.
    */
   void DrawParticleBucket(SParticleRenderBucket& bucket, ParticleDrawPass pass);
+
+  /**
+   * Added in our engine implementation: whether buckets are drawn gathered (`ren_ParticleBatch`).
+   */
+  [[nodiscard]] bool ParticleBatchActive();
+
+  /**
+   * Added in our engine implementation: whether gathered buckets are drawn as plain vertices
+   * (`ren_ParticleVertices`), as far as the effect has the techniques for it (`ParticleVerticesReady`).
+   */
+  [[nodiscard]] bool ParticleVerticesWanted();
+
+  /**
+   * Added in our engine implementation (`ren_ParticleBatch`): `PrepareParticleBucket`, for a bucket about to be drawn;
+   * `GatherParticleBucketsAhead` then writes the gathered runs of all of them at once, before their draws.
+   */
+  void PrepareParticleBucketAhead(SParticleRenderBucket& bucket, float frameValue);
+  void GatherParticleBucketsAhead();
 
   /**
    * Added in our engine implementation: adds to `stats` the large quads of the prepared bucket's live particles at

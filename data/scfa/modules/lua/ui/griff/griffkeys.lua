@@ -1,10 +1,12 @@
--- FAF's key actions for the touch scheme Griff (docs/TOUCH_CONTROLS.md "Keys"), as a touch screen has no keyboard: the
+-- FAF's key actions for the touch scheme Griff (docs/playing/TOUCH_CONTROLS.md "Keys"), as a touch screen has no keyboard: the
 -- rail's button Keys (griffhud.lua) opens this panel of them in FAF's own popup, and a tap runs one as its key does. A
 -- rest on one, FAF's right press, puts it in the rail as a button of its own or takes it out, and the profile keeps
 -- those. Each shows FAF's own words for it, those of its key list (F1). The panel leaves out what FAF's panels have a
--- button for or Griff a gesture, what acts where the mouse is, and what FAF's developers have keys for.
+-- button for or Griff a gesture, what acts where the mouse is, and what FAF's developers have keys for. Griff Enhanced
+-- has some of those that act at the mouse too: they wait for the next tap on the map (WaitForTap).
 
 local Bitmap = import('/lua/maui/bitmap.lua').Bitmap
+local CommandMode = import('/lua/ui/game/commandmode.lua')
 local Group = import('/lua/maui/group.lua').Group
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local Popup = import('/lua/ui/controls/popups/popup.lua').Popup
@@ -61,6 +63,14 @@ local COLUMNS = {
         {'reset_game_speed', 'Normal', 'speed'},
     },
 }
+--- Griff Enhanced's column: actions that act where the mouse is, each with what the player is told to tap for it.
+local AT_TAP = {'At the next tap',
+    {'copy_orders', 'Copy', 'orders', 'Tap the unit whose orders to copy'},
+    {'upgrade_structure', 'Upgrade', 'building', 'Tap the building to upgrade'},
+    {'cap', 'Cap', 'building', 'Tap the building to cap'},
+    {'set_target_priority', 'Target', 'this kind', 'Tap a unit of the kind to target first'},
+    {'split_mouse_axis', 'Split', 'by a line', 'Tap where the line through the middle goes'},
+}
 --- The panel in FAF's pixels: a row holds an action's name over FAF's words for it and is as high as a finger needs.
 local COLUMN, ROW, GAP, MARGIN = 236, 40, 6, 18
 local TITLE, HEADING = 42, 26
@@ -98,25 +108,87 @@ local function Actions()
     return import('/lua/keymap/keymapper.lua').GetKeyActions()
 end
 
---- Runs FAF's action `name` as its key does.
-function Run(name)
-    local ok, failure = pcall(function()
-        if name == 'spreadattack' then
-            Distribute()
-        else
-            ConExecute(Actions()[name].action)
+--- What the player is told to tap for an action of AT_TAP; nil for any other.
+local function WhatToTap(name)
+    for at = 2, table.getn(AT_TAP) do
+        if AT_TAP[at][1] == name then
+            return AT_TAP[at][4]
         end
-    end)
+    end
+end
+
+--- The action that waits for the next tap on the map, or false.
+function Waiting()
+    local mode, data = unpack(CommandMode.GetCommandMode())
+    return mode == 'ping' and data.griffKey or false
+end
+
+--- Runs FAF's action `name` as its key does, here and now.
+local function Act(name)
+    if name == 'spreadattack' then
+        Distribute()
+    else
+        ConExecute(Actions()[name].action)
+    end
+end
+
+--- Calls `act` for the action `name`; a failure is told in the log.
+local function Guarded(act, name)
+    local ok, failure = pcall(act, name)
     if not ok then
         WARN('Griff: the key action ' .. name .. ': ' .. tostring(failure))
     end
 end
 
+--- A finger's tap on the map with a command mode armed (the engine's TapByPlace), where the mouse is by now: the action
+--- that waits for it runs. Whether one did. Nothing else runs it: FAF's mode ends the same way, not as a cancel, by a
+--- right click and by a change of the selection, so its end says nothing of a tap, and puts the action away.
+function Tapped()
+    local name = Waiting()
+    if not name then
+        return false
+    end
+    -- The mode first: what changes the selection ends one again, and FAF's splits start the one they find anew.
+    CommandMode.EndCommandMode(true)
+    Guarded(Act, name)
+    return true
+end
+
+--- The action of AT_TAP waits for the next tap on the map (Tapped), or, if it does already, no more. It waits in the
+--- command mode of FAF's pings (multifunction.lua), which gives no order: so the camera moves meanwhile, and what puts an
+--- armed order away puts it away too.
+local function WaitForTap(name)
+    if Waiting() == name then
+        CommandMode.EndCommandMode(true)
+        return
+    end
+    CommandMode.StartCommandMode('ping', {griffKey = name})
+    -- An open draft with plans comes first (griff.lua ModeWhileDrafting).
+    if Waiting() then
+        import('/scfa/modules/lua/ui/griff/griffhud.lua').Say(WhatToTap(name))
+    end
+end
+
+--- Runs FAF's action `name` as its key does, or lets it wait for a tap.
+function Run(name)
+    Guarded(WhatToTap(name) and WaitForTap or Act, name)
+end
+
+--- The panel's columns for the player's touch scheme.
+local function Columns()
+    local columns = {unpack(COLUMNS)}
+    local options = Prefs.GetFromCurrentProfile('options')
+    if options and options.touch_scheme == 'griff_enhanced' then
+        table.insert(columns, AT_TAP)
+    end
+    return columns
+end
+
 --- The actions in the rail, in the order the player put them there, each with its button's two words, less those that
---- this FAF doesn't have.
+--- this FAF or the touch scheme doesn't have.
 function Pinned()
     local words, actions = {}, Actions()
-    for _, column in COLUMNS do
+    for _, column in Columns() do
         for at = 2, table.getn(column) do
             words[column[at][1]] = column[at]
         end
@@ -196,8 +268,9 @@ function Open(changed)
     for _, entry in Pinned() do
         pinned[entry[1]] = true
     end
-    local columns, rows = table.getn(COLUMNS), 0
-    for _, column in COLUMNS do
+    local shown = Columns()
+    local columns, rows = table.getn(shown), 0
+    for _, column in shown do
         rows = math.max(rows, table.getn(column) - 1)
     end
     local width = 2 * MARGIN + columns * COLUMN + (columns - 1) * GAP
@@ -220,7 +293,7 @@ function Open(changed)
         help:SetColor(QUIET)
         LayoutHelpers.AtRightTopIn(help, content, MARGIN + 8, 14)
 
-        for index, column in COLUMNS do
+        for index, column in shown do
             local left = MARGIN + (index - 1) * (COLUMN + GAP)
             local heading = UIUtil.CreateText(content, column[1], 15, UIUtil.bodyFont)
             heading:SetColor(UIUtil.factionTextColor)

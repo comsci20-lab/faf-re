@@ -44,7 +44,7 @@ def collect(build: pathlib.Path, repo: pathlib.Path) -> list[tuple[pathlib.Path,
     files = [(editor / "ScfaEditor_x64.exe", "ScfaEditor_x64.exe")]
     if (editor / "ScfaEditor_x64.pdb").exists():
         files.append((editor / "ScfaEditor_x64.pdb", "ScfaEditor_x64.pdb"))
-    files.append((repo / "docs" / "MAP_EDITOR.md", "MAP_EDITOR.md"))
+    files.append((repo / "docs" / "playing" / "MAP_EDITOR.md", "MAP_EDITOR.md"))
     missing = [str(source) for source, _ in files if not source.exists()]
     if missing:
         raise SystemExit("missing: " + ", ".join(missing))

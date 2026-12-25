@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstddef>
@@ -223,6 +223,15 @@ namespace scfa::remote
     {
       mViewDump = file;
     }
+    /** `--view-dump-every <n>` and `--view-dump-until <beat>`: every `every` beats instead, up to beat `until`. */
+    void SetViewDumpBeats(
+      const std::uint32_t every,
+      const std::uint32_t until
+    ) noexcept
+    {
+      mViewDumpEvery = every != 0u ? every : 2000u;
+      mViewDumpUntil = until;
+    }
     /** `army`'s last frame against the one before, as `wire::EncodeFrame` writes it. */
     [[nodiscard]] bool EncodeHeldFrame(std::int32_t army, wire::BitWriter& writer) const;
     /**
@@ -333,13 +342,13 @@ namespace scfa::remote
     {
       // What the client holds is the world's record, unless the view's differs (`ownSlot`).
       scfa::core::ChunkedVector<wire::SEntityRecord> own; // in the view's ids
-      std::vector<std::uint32_t> ownSlot;                // per slot: index into `own`, or `kNoOwn`
-      std::vector<std::uint32_t> ownFree;                // elements of `own` no slot uses
-      std::vector<std::uint8_t> sent;                    // per slot: the client holds a record
-      std::vector<std::uint8_t> keep;                    // per slot: in this beat's frame
-      std::vector<std::uint64_t> references;             // per slot: a filter of the sim ids the record names
-      std::vector<std::uint32_t> referrers;              // the slots with a filter, and some that no longer have one
-      std::vector<std::uint8_t> isReferrer;              // per slot: in `referrers`
+      std::vector<std::uint32_t> ownSlot;                 // per slot: index into `own`, or `kNoOwn`
+      std::vector<std::uint32_t> ownFree;                 // elements of `own` no slot uses
+      std::vector<std::uint8_t> sent;                     // per slot: the client holds a record
+      std::vector<std::uint8_t> keep;                     // per slot: in this beat's frame
+      std::vector<std::uint64_t> references;              // per slot: a filter of the sim ids the record names
+      std::vector<std::uint32_t> referrers;               // the slots with a filter, and some that no longer have one
+      std::vector<std::uint8_t> isReferrer;               // per slot: in `referrers`
       std::size_t count = 0;
       std::uint32_t frameId = 0;
       std::uint32_t baselineId = wire::kNoBaseline;
@@ -452,6 +461,8 @@ namespace scfa::remote
     double mViewWaitSeconds = 0.0;
     std::unique_ptr<CViewJobs> mJobs;
     std::FILE* mViewDump = nullptr;
+    std::uint32_t mViewDumpEvery = 2000u;
+    std::uint32_t mViewDumpUntil = 0xFFFFFFFFu;
     std::vector<std::unique_ptr<CViewIdMap>> mIdMaps;
     std::vector<std::unordered_set<std::uint32_t>> mRetiring; // per view: deleted or erased, still held
     std::vector<std::vector<std::uint32_t>> mRetired;         // per view: no longer held; retired next beat

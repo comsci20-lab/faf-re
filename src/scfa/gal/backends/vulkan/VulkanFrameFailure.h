@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation: what DeviceVulkan::CheckFrame makes of the result of a call a frame stands
 // on (getting, beginning, ending, submitting or waiting for a command buffer, and an acquire or a present that
 // answers VK_ERROR_DEVICE_LOST), apart from the call that ends the program, so that

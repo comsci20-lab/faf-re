@@ -1,15 +1,19 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-// Added in our engine implementation (`ren_BackgroundShaders`): the order in which the shader workers take their jobs.
+// Added in our engine implementation (`ren_BackgroundShaders`): the order in which the shader workers take their jobs,
+// and what stands between an exception in one and the rest of the game.
 
 #include <algorithm>
 #include <array>
+#include <condition_variable>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <exception>
 #include <functional>
+#include <mutex>
 #include <utility>
 
 namespace scfa::gal::effects
@@ -57,5 +61,79 @@ namespace scfa::gal::effects
     };
 
     std::array<std::deque<Job>, 3> mJobs; // by ShaderTurn
+  };
+
+  /**
+   * Added in our engine implementation: runs `job`; what it throws goes to `report` as text, not on to the caller's
+   * thread, which an exception would end with the game. Returns whether the job came to its end.
+   */
+  template <class Job, class Report>
+  bool RunShaderJob(
+    Job&& job,
+    Report&& report
+  ) noexcept
+  {
+    try {
+      try {
+        job();
+        return true;
+      } catch (const std::exception& error) {
+        report(error.what());
+      } catch (...) {
+        report("not a std::exception");
+      }
+    } catch (...) {
+      // The report found no memory either: the job goes unmentioned.
+    }
+    return false;
+  }
+
+  /**
+   * Added in our engine implementation: holds the mark of an entry (CompiledEntry) that this thread prepares. Unless
+   * dismissed it counts the entry as failed and wakes the threads that wait for it, whatever the way out.
+   */
+  template <class Entry>
+  class ShaderPreparationGuard
+  {
+  public:
+    /** `entry` is marked preparing already; `mutex` guards it and `prepared` tells of its end. */
+    ShaderPreparationGuard(
+      std::mutex& mutex,
+      std::condition_variable& prepared,
+      Entry& entry
+    ) noexcept
+      : mMutex(mutex)
+      , mPrepared(prepared)
+      , mEntry(entry)
+    {}
+    ShaderPreparationGuard(const ShaderPreparationGuard&) = delete;
+    ShaderPreparationGuard& operator=(const ShaderPreparationGuard&) = delete;
+
+    ~ShaderPreparationGuard()
+    {
+      if (mDismissed) {
+        return;
+      }
+      {
+        const std::lock_guard<std::mutex> lock(mMutex);
+        mEntry.preparing = false;
+        mEntry.awaited = false;
+        mEntry.attempted = true;
+        mEntry.succeeded = false;
+      }
+      mPrepared.notify_all();
+    }
+
+    /** The preparation came to a regular end, which clears the mark itself. */
+    void Dismiss() noexcept
+    {
+      mDismissed = true;
+    }
+
+  private:
+    std::mutex& mMutex;
+    std::condition_variable& mPrepared;
+    Entry& mEntry;
+    bool mDismissed = false;
   };
 } // namespace scfa::gal::effects

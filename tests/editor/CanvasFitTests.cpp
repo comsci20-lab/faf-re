@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The node canvases' fit (src/editor/ui/EdCanvasFit.cpp): a graph fitted with a margin at the panels' scale, no
 // larger than the cap, and when it would be too small to read, the readable floor centred on the selection.
 

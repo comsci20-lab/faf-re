@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The launcher's QR codes (src/online/QrCode.h): the expected matrices are those of the Python library qrcode 8.2 for
 // the same bytes, version, level M and mask, which decoders read back.
 

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Part of LuaObject.cpp, included there: the code generator and parser (lcode, lparser).
 
 /**
@@ -79,11 +79,7 @@ int addk(
   );
 
   functionProto->k[functionState->nk] = *valueObject;
-  scfa_lua51_gc_barrier_value(
-    functionState->L,
-    valtogco(functionProto),
-    valueObject
-  ); // Lua 5.1.5 lcode.c: addk() constant barrier
+  LuaGcBarrierValue(functionState->L, valtogco(functionProto), *valueObject); // Added in our engine implementation
 
   TObject* const insertedSlot = luaH_set(functionState->L, functionState->h, keyObject);
   insertedSlot->value.n = static_cast<float>(functionState->nk);
@@ -744,7 +740,8 @@ TObject* luaH_set(
   }
 
   table->flags = 0;
-  scfa_lua51_gc_barrier_back(state, table);
+  LuaTableWritten(table);          // lua_GcCleanLists
+  LuaGcBarrierTable(state, table); // Added in our engine implementation: the caller stores into the slot
   if (slot == &luaO_nilobject) {
     if (key->tt == LUA_TNIL) {
       luaG_runerror(state, "table index is nil");
@@ -771,7 +768,8 @@ TObject* luaH_setnum(
   const int key
 )
 {
-  scfa_lua51_gc_barrier_back(state, table);
+  LuaTableWritten(table);          // lua_GcCleanLists
+  LuaGcBarrierTable(state, table); // Added in our engine implementation: the caller stores into the slot
   const TObject* slot = luaH_getnum(table, key);
   if (slot == &luaO_nilobject) {
     TObject numericKey{};
@@ -843,7 +841,7 @@ int indexupvalue(
   );
 
   proto->upvalues[existingUpvalueCount] = name;
-  scfa_lua51_gc_barrier_f(fs->L, valtogco(proto), valtogco(name));
+  LuaGcBarrierObject(fs->L, valtogco(proto), valtogco(name)); // Added in our engine implementation
   fs->upvalues[existingUpvalueCount] = *value;
   proto->nups = static_cast<lu_byte>(existingUpvalueCount + 1);
   return existingUpvalueCount;
@@ -909,8 +907,7 @@ namespace
       userdata = static_cast<Udata*>(luaM_reallocblock(state, nullptr, {0u, 0u}, sizeudata(nullptr)));
       userdata->type = nullptr;
       userdata->tt = LUA_TUSERDATA;
-      userdata->marked = 0u;
-      scfa_lua51_gc_color_userdata(state, userdata);
+      userdata->marked = lua::igc::NewObjectMark(state->l_G); // Added in our engine implementation: 0, or the white
 
       global_State* const globalState = state->l_G;
       userdata->metatable = DefaultUserdataMetatable(globalState);
@@ -959,8 +956,9 @@ extern "C" Udata* luaS_newudata(
 
   userdata->type = const_cast<scfa::RType*>(type);
   userdata->tt = LUA_TUSERDATA;
-  userdata->marked = (type->dtrFunc_ != nullptr) ? 2u : 0u;
-  scfa_lua51_gc_color_userdata(state, userdata);
+  // Added in our engine implementation: the incremental collector's white beside the finalizer bit.
+  userdata->marked =
+    static_cast<lu_byte>(((type->dtrFunc_ != nullptr) ? 2u : 0u) | lua::igc::NewObjectMark(state->l_G));
 
   global_State* const globalState = state->l_G;
   userdata->metatable = DefaultUserdataMetatable(globalState);
@@ -1001,8 +999,9 @@ namespace
 
     userdata->type = const_cast<scfa::RType*>(sourceType);
     userdata->tt = LUA_TUSERDATA;
-    userdata->marked = (sourceType->dtrFunc_ != nullptr) ? 2u : 0u;
-    scfa_lua51_gc_color_userdata(state, userdata);
+    // Added in our engine implementation: the incremental collector's white beside the finalizer bit.
+    userdata->marked =
+      static_cast<lu_byte>(((sourceType->dtrFunc_ != nullptr) ? 2u : 0u) | lua::igc::NewObjectMark(state->l_G));
 
     global_State* const globalState = state->l_G;
     userdata->metatable = DefaultUserdataMetatable(globalState);

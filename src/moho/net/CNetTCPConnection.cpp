@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "CNetTCPConnection.h"
 
 #include <cstring>
@@ -118,6 +118,11 @@ void CNetTCPConnection::Write(
   const auto* const begin = reinterpret_cast<const char*>(data->start);
   const size_t size = static_cast<size_t>(data->end - data->start);
   mOutputStream.Write(begin, size);
+}
+
+size_t CNetTCPConnection::UnsentBytes()
+{
+  return mOutputStream.GetLength();
 }
 
 /**

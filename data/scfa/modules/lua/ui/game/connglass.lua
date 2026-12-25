@@ -69,7 +69,7 @@ end
 
 function Close()
     if current then
-        current.root:Destroy()
+        import('/scfa/modules/lua/ui/launcher/anim.lua').Leave(current.root)
         current = false
         pcall(function() import('/lua/ui/override/sessionclients.lua').ResetInterval() end)
     end
@@ -126,28 +126,11 @@ local function Create(clients, quietNames)
     c.Text(dialog.fixed, L + 12, fy + 26, 'The game is paused for everyone until each player is back or ejected. ' ..
         'Each row says whom that player voted to eject; click Votes to light up the voters.', 14.5, Argb(T.soft))
     -- Leave the Game: FAF's End Game, with its question first.
-    local bx, bw = R - 236, 236
-    local looks = {}
-    for _, over in { false, true } do
-        local lit = over
-        looks[over and 2 or 1] = c.Picture(dialog.fixed, bx - 14, H - 86, bw + 28, 74, 6, 'cleave', function()
-            return P.HButton(T, bx, H - 72, bw, 46, 'ff5a4a', lit, { c = 9, inset = 7, flat = true })
-        end)
-    end
-    looks[2]:Hide()
-    c.Text(dialog.fixed, bx + bw / 2, H - 72 + 23 + 17 * 0.35, 'Leave the Game', 17, 'ffffd2cb', 'title', 'middle')
-    c.Area(dialog.fixed, bx, H - 72, bw, 46, 20, function(event)
-        if event.Type == 'MouseEnter' then
-            looks[1]:Hide() looks[2]:Show()
-        elseif event.Type == 'MouseExit' then
-            looks[2]:Hide() looks[1]:Show()
-        elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
-            UIUtil.QuickDialog(GetFrame(0), "<LOC EXITDLG_0001>Are you sure you'd like to quit?",
-                '<LOC _Yes>', function() import('/lua/ui/game/tabs.lua').EndGame() end, '<LOC _No>', nil, nil, nil,
-                true, { escapeButton = 3, enterButton = 1, worldCover = true })
-            return true
-        end
-    end)
+    c.Button(dialog.fixed, R - 236, H - 72, 236, 46, 'Leave the Game', 17, function()
+        UIUtil.QuickDialog(GetFrame(0), "<LOC EXITDLG_0001>Are you sure you'd like to quit?",
+            '<LOC _Yes>', function() import('/lua/ui/game/tabs.lua').EndGame() end, '<LOC _No>', nil, nil, nil,
+            true, { escapeButton = 3, enterButton = 1, worldCover = true })
+    end, { rim = 'ff5a4a', color = 'ffffd2cb' })
     LOG('CONNECTIVITY: open (updated visuals), ' .. count .. ' players')
     return dialog
 end

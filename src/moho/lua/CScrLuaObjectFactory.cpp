@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/lua/CScrLuaObjectFactory.h"
 #include "platform/EnvNames.h"
 
@@ -33,6 +33,7 @@
 #include "moho/lua/ScriptChunkCache.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/sim/CVFSImpl.h"
+#include "platform/NanSign.h"
 
 // The Lua core's own table and string primitives (defined in lua/LuaObject.cpp), for SCR_Copy's
 // table walk.
@@ -154,7 +155,7 @@ namespace
     ) {
       return false;
     }
-    *static_cast<float*>(destination.mObj) = value.m_object.value.n;
+    *static_cast<float*>(destination.mObj) = platform::NanFromPc(value.m_object.value.n);
     return true;
   }
 

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/render/shadow/ShadowFilter.h"
 
 #include <algorithm>
@@ -24,7 +24,8 @@ namespace moho::shadowfilter
 
   static TConVar<int> gTConVar_ren_ShadowFilter(
     "ren_ShadowFilter",
-    "Shadow filtering (docs/SHADOW_FILTERING.md): 0 Off (the shipped map, 5-tap lookup and blurred caster mask), 1 "
+    "Shadow filtering (docs/graphics/SHADOW_FILTERING.md): 0 Off (the shipped map, 5-tap lookup and blurred caster "
+    "mask), 1 "
     "Low, 2 Medium, 3 High, 4 Ultra. "
     "A level sets the smallest shadow map size, the number of taps of the rotated-disk lookup, and (High, Ultra) "
     "contact-hardening soft shadows. "
@@ -106,6 +107,8 @@ namespace moho::shadowfilter
       ShaderVar terrainFilter2{};
       ShaderVar meshFilter3{};
       ShaderVar terrainFilter3{};
+      ShaderVar meshClouds{};
+      ShaderVar terrainClouds{};
       FilterVars()
       {
         RegisterShaderVar("shadowFilter", &meshFilter, "mesh");
@@ -114,6 +117,8 @@ namespace moho::shadowfilter
         RegisterShaderVar("ShadowFilter2", &terrainFilter2, "terrain");
         RegisterShaderVar("shadowFilter3", &meshFilter3, "mesh");
         RegisterShaderVar("ShadowFilter3", &terrainFilter3, "terrain");
+        RegisterShaderVar("shadowFilterClouds", &meshClouds, "mesh");
+        RegisterShaderVar("ShadowFilterClouds", &terrainClouds, "terrain");
       }
     };
 
@@ -309,7 +314,8 @@ namespace moho::shadowfilter
 
   void UpdateShaderVars(
     const int textureSize,
-    const bool cameraValid
+    const bool cameraValid,
+    const std::array<float, 16>& clouds
   )
   {
     float filter[4] = {0.0f, 0.0f, 0.0f, 0.0f};
@@ -340,6 +346,8 @@ namespace moho::shadowfilter
     const float noFade[4] = {0.0f, 0.0f, 0.0f, 0.0f};
     SetShaderVarMem(vars.meshFilter3, 4U, cameraValid ? gShadowFade : noFade);
     SetShaderVarMem(vars.terrainFilter3, 4U, cameraValid ? gShadowFade : noFade);
+    SetShaderVarMem(vars.meshClouds, 16U, clouds.data());
+    SetShaderVarMem(vars.terrainClouds, 16U, clouds.data());
     if (!cameraValid) {
       filter[0] =
         0.0f; // the terrain's shipped lookup: the shadow map is cleared to lit, the matrix is from an earlier frame

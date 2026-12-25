@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "D3D11VertexLayouts.h"
 
 #include "D3D11Common.h"
@@ -258,6 +258,26 @@ namespace scfa::gal::d3d11
       {"TEXCOORD", 1U, DXGI_FORMAT_R32G32B32A32_FLOAT, 1U, 20U, D3D11_INPUT_PER_INSTANCE_DATA, 1U},
     };
 
+    /**
+     * Added in our engine implementation: particles as plain vertices, format 19's instance record filled up to 96
+     * bytes and four vertices to it, so 24 bytes apart. A vertex reads 168 bytes from its own place on. Wherever it
+     * stands in its record, the whole record is in them, 72 bytes in for the first vertex and 24 less for each after it
+     * (`WorldVSVertex` in ParticleEffectPatch.cpp). So the first record begins 72 bytes into the buffer.
+     */
+    constexpr D3D11_INPUT_ELEMENT_DESC kEngineFormatParticleVertices[11] = {
+      {"TEXCOORD", 0U, DXGI_FORMAT_R32G32B32A32_FLOAT, 0U, 0U, D3D11_INPUT_PER_VERTEX_DATA, 0U},
+      {"TEXCOORD", 1U, DXGI_FORMAT_R32G32B32A32_FLOAT, 0U, 16U, D3D11_INPUT_PER_VERTEX_DATA, 0U},
+      {"TEXCOORD", 2U, DXGI_FORMAT_R32G32B32A32_FLOAT, 0U, 32U, D3D11_INPUT_PER_VERTEX_DATA, 0U},
+      {"TEXCOORD", 3U, DXGI_FORMAT_R32G32B32A32_FLOAT, 0U, 48U, D3D11_INPUT_PER_VERTEX_DATA, 0U},
+      {"TEXCOORD", 4U, DXGI_FORMAT_R32G32B32A32_FLOAT, 0U, 64U, D3D11_INPUT_PER_VERTEX_DATA, 0U},
+      {"TEXCOORD", 5U, DXGI_FORMAT_R32G32B32A32_FLOAT, 0U, 80U, D3D11_INPUT_PER_VERTEX_DATA, 0U},
+      {"TEXCOORD", 6U, DXGI_FORMAT_R32G32B32A32_FLOAT, 0U, 96U, D3D11_INPUT_PER_VERTEX_DATA, 0U},
+      {"TEXCOORD", 7U, DXGI_FORMAT_R32G32B32A32_FLOAT, 0U, 112U, D3D11_INPUT_PER_VERTEX_DATA, 0U},
+      {"TEXCOORD", 8U, DXGI_FORMAT_R32G32B32A32_FLOAT, 0U, 128U, D3D11_INPUT_PER_VERTEX_DATA, 0U},
+      {"TEXCOORD", 9U, DXGI_FORMAT_R32G32B32A32_FLOAT, 0U, 144U, D3D11_INPUT_PER_VERTEX_DATA, 0U},
+      {"TEXCOORD", 10U, DXGI_FORMAT_R32G32_FLOAT, 0U, 160U, D3D11_INPUT_PER_VERTEX_DATA, 0U},
+    };
+
     struct LayoutTable
     {
       const D3D11_INPUT_ELEMENT_DESC* elements;
@@ -298,6 +318,7 @@ namespace scfa::gal::d3d11
       Table(kVertexLayoutElements_Format21),
       Table(kEngineFormatPackedMesh),
       Table(kEngineFormatPackedWideUvMesh),
+      Table(kEngineFormatParticleVertices),
     };
   } // namespace
 

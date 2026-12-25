@@ -1,4 +1,4 @@
-// Command scfa-faf-wrap lets FAF's Java client start the engine for FAF Develop games (docs/LEGACY_GPGNET.md). Put it
+// Command scfa-faf-wrap lets FAF's Java client start the engine for FAF Develop games (docs/network/LEGACY_GPGNET.md). Put it
 // beside the engine (main_x64.exe of an official release) and set the client's Settings > Forged Alliance >
 // "Executable decorator" to
 //

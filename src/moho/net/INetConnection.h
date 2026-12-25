@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstddef>
@@ -59,6 +59,12 @@ namespace moho
     virtual fa::string ToString() = 0;
 
     virtual void ScheduleDestroy() = 0;
+
+    /** Added in our engine implementation: bytes queued here that the other side hasn't let us send yet. */
+    [[nodiscard]] virtual size_t UnsentBytes()
+    {
+      return 0;
+    }
 
     /**
      * Queues one whole message (3-byte header + payload) through Write(NetDataSpan*).

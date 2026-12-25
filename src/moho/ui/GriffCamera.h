@@ -1,12 +1,12 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation (issue #480): which camera the touch scheme Griff's gestures move
-// (docs/TOUCH_CONTROLS.md, "Griff", the split screen). FAF splits the screen into two map views, each with a camera of
-// its own (the map's options or the minimap's), and a finger moves the camera of the view it is on, as a PC's middle
-// button and wheel move the one under the mouse. The game decides which (src/moho/ui/Griff.cpp) and griff.lua moves
-// it; here the rules alone, for their tests (tests/touch/GriffCameraTests.cpp).
+// (docs/playing/TOUCH_CONTROLS.md, "Griff", the split screen). FAF splits the screen into two map views, each with a
+// camera of its own (the map's options or the minimap's), and a finger moves the camera of the view it is on, as a PC's
+// middle button and wheel move the one under the mouse. The game decides which (src/moho/ui/Griff.cpp) and griff.lua
+// moves it; here the rules alone, for their tests (tests/touch/GriffCameraTests.cpp).
 
 #include <optional>
 #include <string_view>

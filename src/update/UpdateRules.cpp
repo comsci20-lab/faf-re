@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "update/UpdateRules.h"
 
 #include <algorithm>
@@ -196,5 +196,24 @@ namespace moho
       fafSwitch = fafSwitch || name == "/nobugreport" || name == "/replay";
     }
     return fafSwitch;
+  }
+
+  bool FafClientMayBeSignedIn(
+    const bool legacyLaunchAllowed,
+    const std::vector<std::string>& args
+  )
+  {
+    if (std::ranges::any_of(args, [](const std::string& arg) {
+      return Lower(arg) == kBesideFafClientArg;
+    })) {
+      return true;
+    }
+    if (!StartedByFafClient(legacyLaunchAllowed, args)) {
+      return false;
+    }
+    return legacyLaunchAllowed || std::ranges::any_of(args, [](const std::string& arg) {
+      const std::string name = Lower(arg);
+      return name == "/replay" || name == "/map";
+    });
   }
 } // namespace moho

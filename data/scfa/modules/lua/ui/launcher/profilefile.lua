@@ -288,11 +288,32 @@ function Export(say)
     end)
 end
 
---- Turns the file's UI mods on, those that aren't here after getting them from the vault; the mods on now stay on. For
---- a thread. Returns the ones that aren't on, each with `why`: a mod that changes the game itself is none of a profile's.
-local function TurnOn(launcher, mods, say)
+--- Turns those of `mods` on that are here; the mods on now stay on. Returns the ones that aren't on, each with `why`: a
+--- mod that changes the game itself is none of a profile's.
+local function TurnOn(mods)
     local installed = Mods().AllMods()
-    local missing, failed = {}, {}
+    local selected, failed = {}, {}
+    for uid, on in Mods().GetSelectedMods() do
+        selected[uid] = on
+    end
+    for _, mod in mods do
+        local here = installed[mod.uid]
+        if here and here.ui_only then
+            selected[mod.uid] = true
+        else
+            mod.why = mod.why or (here and T('it is no UI mod')) or T('it is not installed')
+            table.insert(failed, mod)
+        end
+    end
+    Mods().SetSelectedMods(selected)
+    SavePreferences()
+    return failed
+end
+
+--- Gets those of `mods` from the vault that aren't here. For a thread.
+local function GetMissing(launcher, mods, say)
+    local installed = Mods().AllMods()
+    local missing = {}
     for _, mod in mods do
         if not installed[mod.uid] then
             table.insert(missing, mod)
@@ -305,24 +326,7 @@ local function TurnOn(launcher, mods, say)
     end
     if missing[1] then
         Mods().ClearCache()
-        installed = Mods().AllMods()
     end
-    local selected = {}
-    for uid, on in Mods().GetSelectedMods() do
-        selected[uid] = on
-    end
-    for _, mod in mods do
-        local here = installed[mod.uid]
-        if here and here.ui_only then
-            selected[mod.uid] = true
-        else
-            mod.why = mod.why or T('it is no UI mod')
-            table.insert(failed, mod)
-        end
-    end
-    Mods().SetSelectedMods(selected)
-    SavePreferences()
-    return failed
 end
 
 --- How an import went, as the player reads it: `name` is the new profile's, nil when only the mods were wanted, and
@@ -342,6 +346,11 @@ local function Result(name, renamed, mods, failed)
     return text
 end
 
+local function Tell(text)
+    UIUtil.QuickDialog(GetFrame(0), text, T('OK'), nil, nil, nil, nil, nil, true,
+        { worldCover = true, enterButton = 1, escapeButton = 1 })
+end
+
 local function Apply(launcher, file, withProfile, say, done)
     local name, renamed
     if withProfile then
@@ -351,7 +360,8 @@ local function Apply(launcher, file, withProfile, say, done)
         SetPreference('profile.current', table.getn(profiles))
         SavePreferences()
     end
-    local failed = TurnOn(launcher, file.uiMods, say)
+    GetMissing(launcher, file.uiMods, say)
+    local failed = TurnOn(file.uiMods)
     for _, mod in failed do
         WARN('LAUNCHER: the profile\'s UI mod ' .. mod.uid .. ': ' .. tostring(mod.why))
     end
@@ -366,8 +376,7 @@ local function Apply(launcher, file, withProfile, say, done)
         UIUtil.QuickDialog(GetFrame(0), text .. ' ' .. T('Its options hold after the game starts again.'),
             T(label), button, T('Later'), nil, nil, nil, true, { worldCover = true, enterButton = 1, escapeButton = 2 })
     elseif failed[1] then
-        UIUtil.QuickDialog(GetFrame(0), text, T('OK'), nil, nil, nil, nil, nil, true,
-            { worldCover = true, enterButton = 1, escapeButton = 1 })
+        Tell(text)
     end
 end
 
@@ -407,4 +416,45 @@ function Import(launcher, say, done)
             mods[1] and T('Cancel') or nil, nil, true,
             { worldCover = true, enterButton = 1, escapeButton = mods[1] and 3 or 2 })
     end)
+end
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- The UI mods of a computer that shares with a phone (phonepage.lua, docs/playing/PHONE_SHARE.md)
+
+--- What the share gives of them: their list, as a file with nothing else in it, and their folders as the game mounts
+--- them (/mods/...): the engine knows where they are on this computer.
+function ForShare()
+    local installed = Mods().AllMods()
+    local mods = ActiveUiMods(installed, Mods().GetSelectedMods())
+    local folders = {}
+    for _, mod in mods do
+        table.insert(folders, installed[mod.uid].location)
+    end
+    return Contents({}, mods, Device()), folders
+end
+
+--- On the phone, at the launcher's start: the mods the app took from a computer, and any of the player's own that came
+--- back, are in the mods folder from here on. Before a page reads the mods, as FAF then turns off for good each that
+--- isn't on the disk (mods.lua GetSelectedMods). Gives the list for TurnOnShared, nil without one.
+function TakeShared()
+    local take = rawget(_G, 'FafLibrary_TakeSharedMods')
+    return take and take()
+end
+
+--- Turns on the UI mods of TakeShared's list, if any, and says so. A notice shows one line, so which mods aren't on is a
+--- dialog's to say.
+function TurnOnShared(launcher, list)
+    local file = Read(list)
+    if not file or not file.uiMods[1] then
+        return
+    end
+    Mods().ClearCache()
+    local failed = TurnOn(file.uiMods)
+    local text = Result(nil, nil, file.uiMods, failed)
+    LOG('LAUNCHER: the UI mods from the computer: ' .. text)
+    if failed[1] then
+        Tell(text)
+    else
+        launcher.notify:Add('mods', T('UI mods from your computer'), text)
+    end
 end

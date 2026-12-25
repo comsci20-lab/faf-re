@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation: the interface as one instanced draw (`ren_GpuText`, `ren_GpuUiQuads`,
@@ -26,6 +26,7 @@
 #include <memory>
 #include "moho/math/VMatrix4.h"
 #include "moho/render/d3d/CD3DPrimBatcher.h"
+#include "moho/ui/UiKeptBlocks.h"
 #include "moho/ui/UiRasterCache.h"
 #include "moho/ui/UiShape.h"
 
@@ -111,6 +112,16 @@ namespace moho
     float cursor[3] = {};
   };
 
+  /** Added in our engine implementation (ui_KeptBlocks): the quads of neighbouring controls, in one draw's order. */
+  struct MsdfKeptQuads final : UiKeptContent
+  {
+    std::vector<MsdfUiQuad> quads;
+    std::vector<UiRasterCache::Ticket> tickets;
+    std::shared_ptr<CD3DDynamicTextureSheet> page; // the glyphs' atlas page, when there are any
+    const void* pageTexture = nullptr;
+    std::uint32_t draw = 0u; // the draw they were recorded in
+  };
+
   class MsdfTextGpuRenderer
   {
   public:
@@ -191,6 +202,27 @@ namespace moho
      */
     void BeginRetain(MsdfRetained& into, const CD3DPrimBatcher& batcher, bool fromCache = true);
     void EndRetain(bool drawn);
+
+    /**
+     * Added in our engine implementation (ui_KeptBlocks): from BeginPiece on, what one control draws is noted;
+     * PieceKept then tells whether all of it was quads that can be queued again, and AppendPiece adds them.
+     */
+    void BeginPiece();
+    void EndPiece();
+    [[nodiscard]] bool PieceKept() const;
+    [[nodiscard]] bool AppendPiece(MsdfKeptQuads& into) const;
+    /** The piece's quads are `kept`'s from `at` on, which moves past them. */
+    [[nodiscard]] bool PieceMatches(const MsdfKeptQuads& kept, std::size_t& at) const;
+    /** Something was drawn that can't be queued again. */
+    void PieceNotKept();
+    /** The piece's glyphs read `page`. */
+    void PieceReads(const std::shared_ptr<CD3DDynamicTextureSheet>& page);
+    /** What kept quads read is still there and they can join the list now. */
+    [[nodiscard]] bool KeptUsable(CD3DPrimBatcher& batcher, const MsdfKeptQuads& kept);
+    /** Queues kept quads that are KeptUsable again. */
+    void QueueKept(CD3DPrimBatcher& batcher, const MsdfKeptQuads& kept);
+    /** The settings kept quads depend on, in one number. */
+    [[nodiscard]] static std::uint64_t KeptSwitches();
 
     /**
      * Added in our engine implementation: queues `retained` again when every piece is still in the raster cache and
@@ -343,6 +375,19 @@ namespace moho
     bool mCacheFailed = false; // its texture could not be made: everything is drawn directly
     MsdfRetained* mRetaining = nullptr; // BeginRetain's record, and whether all it got came from the cache
     bool mRetainCached = false;
+    // ui_KeptBlocks: the piece being noted: its quads are mPending's from `first` on while `draw` is the draw's number
+    struct Piece
+    {
+      bool active = false;
+      bool kept = true;
+      bool any = false;
+      std::size_t first = 0u;
+      std::uint32_t draw = 0u;
+      std::vector<UiRasterCache::Ticket> tickets;
+      std::shared_ptr<CD3DDynamicTextureSheet> page;
+    };
+    Piece mPiece;
+    std::uint32_t mDrawNumber = 0u; // counts Flush's draws
     bool mInitialized = false;
     bool mSupported = false;
   };

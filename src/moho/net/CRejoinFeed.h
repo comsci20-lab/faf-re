@@ -1,11 +1,12 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <chrono>
 #include <cstdint>
 #include <expected>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "CMessage.h"
@@ -52,7 +53,8 @@ namespace moho
       int handoverBeat,
       bool live,
       int recordingPeer = -1,
-      int skipBeats = 0
+      int skipBeats = 0,
+      bool takeover = false
     );
     ~CRejoinFeed();
 
@@ -134,8 +136,16 @@ namespace moho
     int mRecordingPeer;
     int mPeersReported = 0;
     int32_t mSkippedBeats = 0;
+    // Issue #725: this client takes a kept seat. Seats and command sources differ, and some seats have no player.
+    bool mTakeover = false;
+    bool mTakeoverStuck = false;
+    /// A client whose reports and stream this one waits for.
+    [[nodiscard]] bool IsPeer(const CClientBase* client) const;
     std::chrono::steady_clock::time_point mReportedAt{};
     std::chrono::steady_clock::time_point mBackAt{};
+    // Added in our engine implementation: the bytes each peer has sent that wait here, against kMaxPeerBytes.
+    std::vector<std::size_t> mPeerBytes;
+    [[nodiscard]] bool TakesMore(const CNetClient& peer, std::size_t bytes);
     // Per reporting peer: its dispatched beat, and the queued beat of every client.
     std::vector<int32_t> mPeerDispatched;
     std::vector<std::vector<int32_t>> mPeerQueued;
@@ -219,6 +229,24 @@ namespace moho
   [[nodiscard]] std::expected<void, fa::string>
   REJOIN_BeginSetup(const char* peers, int localSource, unsigned short localPort);
 
+  /// Issue #725: one seat of a game with carried players. `source` is its player's command source, also for a seat
+  /// kept for a carried player (`kept`), who has it in a simulating player's stream until it takes the seat.
+  struct STakeoverSeat
+  {
+    std::string name;
+    int ownerId{0};
+    int source{-1};
+    bool kept{false};
+  };
+
+  /**
+   * Added in our engine implementation (issue #725): as `REJOIN_BeginSetup`, for a carried player that becomes a
+   * simulating one on kept seat `localSeat`. `peers` is written `address:port=seat,...` and names every simulating
+   * player still in the game; the first sends the save. `REJOIN_PollSetup` then gives the session.
+   */
+  [[nodiscard]] std::expected<void, fa::string>
+  REJOIN_BeginTakeover(const char* peers, std::vector<STakeoverSeat> seats, int localSeat, unsigned short localPort);
+
   /// Whether `REJOIN_BeginSetup` has started something `REJOIN_PollSetup` hasn't finished.
   [[nodiscard]] bool REJOIN_SetupPending();
 
@@ -236,6 +264,12 @@ namespace moho
    * launch info load it, as `CSavedGame::CreateSinglePlayerSessionInfo` builds a saved game's.
    */
   void REJOIN_PrepareRestore(SWldSessionInfo& sessionInfo);
+
+  /**
+   * Added in our engine implementation (issue #725): the recording that came with the save of a player taking a kept
+   * seat, header and every command up to the save, and the beats it holds; once. Its own replay goes on from it.
+   */
+  [[nodiscard]] bool REJOIN_TakeReceivedRecording(std::vector<char>& bytes, int& beats);
 
   /// Added in our engine implementation (issue #275): main thread, each frame: asks `driver` for a save a
   /// peer is waiting for.

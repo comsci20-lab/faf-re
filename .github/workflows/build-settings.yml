@@ -1,0 +1,98 @@
+name: Build settings
+
+# Whether the engine still builds with its settings on each system: optimized, with equal results on every computer, strict
+# (cmake/ScfaCheckSettings.cmake). It only configures and reads the commands, so it answers within minutes, where the
+# workflows that build take many times that. A pull request's code runs here with a read-only token and no secrets.
+on:
+  push:
+    branches: [master]
+    paths: &paths
+      - ".github/actions/**"
+      - "**/CMakeLists.txt" # `**/` takes the root too
+      - "CMakePresets.json"
+      - "cmake/**"
+      - "dependencies/**"
+      - ".gitmodules"
+      - "tools/linux/**"
+      - ".github/workflows/build-settings.yml"
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-settings-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+cache-mode: read
+jobs:
+  windows:
+    if: github.repository == 'Draiget/scfa-re'
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/windows-build
+        with:
+          packages: numpy pillow # the packages make the interface's textures
+      - run: cmake -DWORK=tmp/build-settings -P cmake/ScfaCheckPresets.cmake
+
+  linux:
+    if: github.repository == 'Draiget/scfa-re'
+    runs-on: ubuntu-24.04
+    container: ubuntu:22.04@sha256:076e7bf82319619f28dd0aa9c02ab34b055ad37100395b4f49a2ffba04fb5e11
+    steps:
+      - run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates zstd
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          bash tools/linux/toolchain.sh --client
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: dependencies/.downloads
+          key: deps-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
+          restore-keys: deps-
+      - run: cmake -DWORK=tmp/build-settings -P cmake/ScfaCheckPresets.cmake
+
+  macos:
+    if: github.repository == 'Draiget/scfa-re'
+    # Its Xcode has the Apple clang that cmake/toolchains/macos-clang-arm64.cmake asks for.
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/python
+        with:
+          packages: ninja numpy pillow
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: dependencies/.downloads
+          key: deps-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
+          restore-keys: deps-
+      - run: cmake -DWORK=tmp/build-settings -P cmake/ScfaCheckPresets.cmake
+
+  android:
+    if: github.repository == 'Draiget/scfa-re'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/android-build
+        with:
+          packages: numpy pillow
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: dependencies/.downloads
+          key: deps-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
+          restore-keys: deps-
+      - run: cmake -DWORK=tmp/build-settings -DANDROID=ON -P cmake/ScfaCheckPresets.cmake

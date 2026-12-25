@@ -6,9 +6,12 @@ on:
   push:
     branches: [master]
     paths: &paths
+      - ".github/actions/**"
+      - "cmake/ScfaTools.cmake" # the Python of our action comes from it, through cmake/settings/tools.cmake
+      - "cmake/settings/tools.cmake"
       - "tools/simspeed/**"
       - "data/scfa/maps/scfa_probe/**"
-      - "tools/replay-parity/replayfile.py"
+      - "tools/replay-parity/replayfile.py" # the tests import it
       - ".github/workflows/simspeed.yml"
   pull_request:
     paths: *paths
@@ -16,14 +19,15 @@ on:
 permissions:
   contents: read
 
+cache-mode: none
 jobs:
   test:
     if: github.repository == 'Draiget/scfa-re'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          python-version: "3.14"
+          persist-credentials: false
+      - uses: $/.github/actions/python
       - run: python -m unittest discover -s tools/simspeed -p "test_*.py" -v

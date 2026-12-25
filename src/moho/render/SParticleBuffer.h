@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstddef>
@@ -51,17 +51,17 @@ namespace moho
     [[nodiscard]] int Size() const;
 
     /**
-     * Ensures particle GPU resources exist, then locks instance data from start.
+     * Ensures particle GPU resources exist, then returns the memory of `count` instances from the start: a new fill.
      */
     [[nodiscard]] Instanced* Lock(int count);
 
     /**
-     * Ensures particle GPU resources exist, then locks one instance-data subrange.
+     * Ensures particle GPU resources exist, then returns the memory of one instance subrange, or nullptr outside it.
      */
     [[nodiscard]] Instanced* Lock(int start, int count);
 
     /**
-     * Ensures particle GPU resources exist, then unlocks instance data stream.
+     * Ends a `Lock`. The instances reach the card when a draw needs them there.
      */
     void UnlockInstanceBuffer();
 
@@ -76,6 +76,14 @@ namespace moho
      */
     void RenderInstances(const std::shared_ptr<scfa::gal::VertexBuffer>& instances, int count, int startIndex);
 
+    /**
+     * Added in our engine implementation: the instances as written, `Size()` of them, or nullptr before the first lock.
+     */
+    [[nodiscard]] const Instanced* Instances() const noexcept
+    {
+      return mInstances.get();
+    }
+
   public:
     int mMaxParticles;
     bool mInitialized;
@@ -86,8 +94,55 @@ namespace moho
 
   private:
     /**
+     * Added in our engine implementation: makes the card's instance buffer hold the first `end` instances.
+     */
+    [[nodiscard]] bool SendToCard(int end);
+
+    // Added in our engine implementation: every lock writes here, once per particle. The card's own buffer takes the
+    // instances only for a draw of this buffer alone; a gathered draw copies them from here.
+    std::unique_ptr<Instanced[]> mInstances;
+    int mOnCard = 0; // how many leading instances the card's buffer holds
+
+    /**
      * Lazily creates particle vertex/index GPU resources and seeds static quad data.
      */
     [[nodiscard]] bool Initialize();
+  };
+
+  /** Added in our engine implementation: the gal vertex format of `ParticleVertices`. */
+  inline constexpr std::uint32_t kParticleVerticesFormat = 25U;
+
+  /**
+   * Added in our engine implementation (`ren_ParticleVertices`): draws a run of particles as plain triangles, for GPUs
+   * that take their time over each instance. The buffer holds the particles' `ParticleBuffer::Instanced`, each filled
+   * up to `kRecord` bytes, and the vertex format steps a quarter of that per vertex: the four vertices of a quad find
+   * the same record around them, at a place that depends on which of the four they are. The current technique must be a
+   * `_XV` one (ParticleEffectPatch.h), which sorts that out.
+   */
+  class ParticleVertices
+  {
+  public:
+    static constexpr std::uint32_t kRecord = 96U; // bytes from one particle to the next
+    static constexpr std::uint32_t kStride = kRecord / 4U;
+    static constexpr std::uint32_t kReach = 168U;            // bytes that a vertex reads from its own place on
+    static constexpr std::uint32_t kLead = kReach - kRecord; // bytes before the first record: the first vertex's reach
+
+    /** The vertices, in strides, of a buffer for `particles`: the last one reads past the last record. */
+    [[nodiscard]] static constexpr std::uint32_t VertexCount(
+      const std::uint32_t particles
+    ) noexcept
+    {
+      return particles * 4U + (kReach - kStride) / kStride;
+    }
+
+    /** Draws `count` particles from `first` on. False without the quads. */
+    [[nodiscard]] bool
+    Render(const std::shared_ptr<scfa::gal::VertexBuffer>& particles, std::uint32_t first, std::uint32_t count);
+
+  private:
+    [[nodiscard]] bool Initialize();
+
+    std::shared_ptr<scfa::gal::VertexFormat> mVertexFormat;
+    std::shared_ptr<scfa::gal::IndexBuffer> mIndices; // last to be made: there when both are
   };
 } // namespace moho

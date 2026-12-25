@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The pure part of the waterfalls and rapids of a river (src/moho/terrain/water/WaterfallPlan.{h,cpp}): the emitters a
 // river gives, the strips of a curtain, the rates, the budget, the frustum test, the game clock and the live count. No
 // engine objects, no device.

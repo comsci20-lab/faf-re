@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Dear ImGui's test-engine hooks for scfa_imgui_core (built with IMGUI_ENABLE_TEST_ENGINE): they forward to what a program
 // set with scfa::imgui_hooks::SetItemHooks, and do nothing otherwise. See scfa_imgui_hooks.h.
 

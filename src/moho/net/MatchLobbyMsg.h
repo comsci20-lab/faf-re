@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include <cstdint>
 
@@ -114,7 +114,7 @@ namespace moho
 
     /**
      * Added in our engine implementation: the peer announcement while in the
-     * lobby, and its feature traffic (docs/PEER_FEATURES.md, LobbyPeerFeatures.h).
+     * lobby, and its feature traffic (docs/modding/PEER_FEATURES.md, LobbyPeerFeatures.h).
      *
      * Data payload: kind byte, then as that kind says.
      */

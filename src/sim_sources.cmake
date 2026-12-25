@@ -58,7 +58,7 @@ set(_scfa_client_only_patterns
   "^moho/vision/VisionDB\\.cpp$"
   # The lobby, launcher link, its native peer links and LAN discovery (the game
   # connection and the replay stream stay).
-  "^moho/net/(MatchLobby|MatchLobbyTypeInfo|MatchLobbyPeerFeatures|LauncherLink|NetlinkPeers|CDiscoveryService|CDiscoveryServiceTypeInfo)\\.cpp$"
+  "^moho/net/(MatchLobby|MatchLobbyCarry|MatchLobbyTypeInfo|MatchLobbyPeerFeatures|LauncherLink|NetlinkPeers|CDiscoveryService|CDiscoveryServiceTypeInfo)\\.cpp$"
   # The user world's client-manager UI callbacks (the interface's defaults stay).
   "^moho/net/CWldUiInterface\\.cpp$"
   # The user session's listeners (idle units, pause, selection) and its save data.
@@ -84,6 +84,10 @@ set(_scfa_sim_patterns
   # The sim's half of the Lua dynamic lights (Sim::Tick, Sim's destructor and the Lua light methods call it; it draws
   # nothing and includes no render header).
   "^moho/render/lights/SimLights\\.cpp$"
+  # The sim's half of the map environment (Sim::AdvanceBeat, Sim's destructor and the sim's Lua functions call it;
+  # it draws nothing and includes no render header) and the settings' range checks both halves share. The light
+  # arithmetic (EnvironmentModel.cpp) stays out: it takes sines and powers from the host, which sim code may not.
+  "^moho/render/environment/(EnvironmentLua|EnvironmentSpec)\\.cpp$"
   # The base of the sim's debug overlays (moho/debug, RDebugCollision, ...).
   "^moho/render/RDebugOverlay\\.cpp$"
   # Transform and camera geometry the sim computes with (entity transforms,

@@ -30,7 +30,7 @@ local function Finish(dialog)
     current = false
     dialog.edit.OnLoseKeyboardFocus = nil
     dialog.edit:AbandonFocus()
-    dialog.root:Destroy()
+    import('/scfa/modules/lua/ui/launcher/anim.lua').Leave(dialog.root)
     if dialog.OnClosed then
         dialog.OnClosed()
     end
@@ -145,5 +145,7 @@ function Open(title, text, onOk, onCancel)
     canvas.Button(parts, L, 140, 150, 44, LOC('<LOC _Cancel>Cancel'), 18, function() Cancel() end,
         { c = 8, inset = 6, color = 'ffeef8fa' })
     canvas.Button(parts, Rr - 150, 140, 150, 44, LOC('<LOC _Ok>Ok'), 18, Ok, { c = 8, inset = 6, color = 'ffeef8fa' })
+    -- the panel has its place already
+    import('/scfa/modules/lua/ui/launcher/anim.lua').DialogIn(dim, panel, root, function() end)
     return dialog
 end

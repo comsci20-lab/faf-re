@@ -21,6 +21,8 @@
 # /winsdkversion and derive the per-architecture include and library paths
 # from them.
 
+include("${CMAKE_CURRENT_LIST_DIR}/../ScfaGlob.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/../ScfaTools.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/scfa-legacy-names.cmake")
 
 if(NOT DEFINED SCFA_TARGET_ARCH)
@@ -44,6 +46,10 @@ set(SCFA_LLVM_ROOT "${SCFA_LLVM_ROOT}" CACHE PATH "LLVM install root (clang-cl, 
 if(NOT EXISTS "${SCFA_LLVM_ROOT}/bin/clang-cl.exe")
   message(FATAL_ERROR "clang-cl.exe not found under SCFA_LLVM_ROOT=${SCFA_LLVM_ROOT}")
 endif()
+execute_process(COMMAND "${SCFA_LLVM_ROOT}/bin/clang-cl.exe" --version OUTPUT_VARIABLE _scfa_clang_banner)
+scfa_clang_version(_scfa_clang_version "${_scfa_clang_banner}")
+scfa_tool_of(_scfa_release WINDOWS llvm RELEASE)
+scfa_at_least(WINDOWS llvm "${_scfa_clang_version}" "LLVM" "winget install --exact --id LLVM.LLVM --version ${_scfa_release}")
 
 # --- MSVC toolset (STL and CRT headers and libraries) -------------------------
 if(NOT SCFA_MSVC_TOOLS_DIR)
@@ -90,7 +96,8 @@ if(NOT SCFA_WINSDK_VERSION)
   if(DEFINED ENV{WindowsSDKVersion})
     string(REGEX REPLACE "[/\\\\]$" "" SCFA_WINSDK_VERSION "$ENV{WindowsSDKVersion}")
   else()
-    file(GLOB _scfa_sdk_versions RELATIVE "${SCFA_WINSDK_DIR}/Include" "${SCFA_WINSDK_DIR}/Include/10.*")
+    scfa_glob_pattern(pattern "${SCFA_WINSDK_DIR}")
+    file(GLOB _scfa_sdk_versions RELATIVE "${SCFA_WINSDK_DIR}/Include" "${pattern}/Include/10.*")
     set(SCFA_WINSDK_VERSION "")
     foreach(_v IN LISTS _scfa_sdk_versions)
       if(EXISTS "${SCFA_WINSDK_DIR}/Include/${_v}/um/windows.h" AND _v VERSION_GREATER SCFA_WINSDK_VERSION)

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation: see Vulkan11.h.
 
 #include "VulkanLoader.h"
@@ -22,6 +22,16 @@ namespace scfa::gal::vulkan
   {
     /** The colour and the depth format, VK_FORMAT_UNDEFINED for an attachment there isn't. */
     using Formats = std::pair<VkFormat, VkFormat>;
+    /** How a pass gets its colour, depth and stencil, their contents or a clear in their place, and what it keeps. */
+    struct Loads
+    {
+      VkAttachmentLoadOp color = VK_ATTACHMENT_LOAD_OP_LOAD;
+      VkAttachmentLoadOp depth = VK_ATTACHMENT_LOAD_OP_LOAD;
+      VkAttachmentLoadOp stencil = VK_ATTACHMENT_LOAD_OP_LOAD;
+      VkAttachmentStoreOp depthStore = VK_ATTACHMENT_STORE_OP_STORE; ///< the stencil's too
+
+      auto operator<=>(const Loads&) const = default;
+    };
     /** The colour and the depth view and the area's size. */
     using Target = std::tuple<VkImageView, VkImageView, std::uint32_t, std::uint32_t>;
 
@@ -31,7 +41,7 @@ namespace scfa::gal::vulkan
       VkDevice device = VK_NULL_HANDLE;
       std::mutex mutex; // pipelines are built on other threads
       std::map<VkImageView, VkFormat> views;
-      std::map<Formats, VkRenderPass> renderPasses;
+      std::map<std::pair<Formats, Loads>, VkRenderPass> renderPasses;
       std::map<Target, VkFramebuffer> framebuffers;
       // The driver's functions behind the ones replaced here.
       PFN_vkCreateImageView vkCreateImageView = nullptr;
@@ -46,31 +56,50 @@ namespace scfa::gal::vulkan
       return passes;
     }
 
-    /** The render pass for `formats`, which a pipeline made for them draws in too. Call with the mutex held. */
+    /**
+     * The render pass for `formats` that begins with `loads`. A pipeline or a framebuffer made for one of a format's
+     * passes goes with all of them: how a pass loads doesn't count for that. Call with the mutex held.
+     */
     VkRenderPass RenderPassFor(
-      const Formats& formats
+      const Formats& formats,
+      const Loads& loads
     )
     {
-      VkRenderPass& pass = ThePasses().renderPasses[formats];
+      VkRenderPass& pass = ThePasses().renderPasses[{formats, loads}];
       if (pass != VK_NULL_HANDLE) {
         return pass;
       }
       VkAttachmentDescription attachments[2]{};
       std::uint32_t count = 0U;
-      const auto attach = [&](const VkFormat format, const VkImageLayout layout) {
+      const auto attach = [&](
+                            const VkFormat format,
+                            const VkImageLayout layout,
+                            const VkAttachmentLoadOp load,
+                            const VkAttachmentLoadOp stencilLoad,
+                            const VkAttachmentStoreOp store
+                          ) {
         if (format == VK_FORMAT_UNDEFINED) {
           return VkAttachmentReference{VK_ATTACHMENT_UNUSED, VK_IMAGE_LAYOUT_UNDEFINED};
         }
         VkAttachmentDescription& attachment = attachments[count];
         attachment.format = format;
         attachment.samples = VK_SAMPLE_COUNT_1_BIT;
-        attachment.loadOp = attachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
-        attachment.storeOp = attachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_STORE;
+        attachment.loadOp = load;
+        attachment.stencilLoadOp = stencilLoad;
+        attachment.storeOp = attachment.stencilStoreOp = store;
         attachment.initialLayout = attachment.finalLayout = layout;
         return VkAttachmentReference{count++, layout};
       };
-      const VkAttachmentReference color = attach(formats.first, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
-      const VkAttachmentReference depth = attach(formats.second, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+      const VkAttachmentReference color = attach(
+        formats.first,
+        VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+        loads.color,
+        VK_ATTACHMENT_LOAD_OP_LOAD,
+        VK_ATTACHMENT_STORE_OP_STORE
+      );
+      const VkAttachmentReference depth = attach(
+        formats.second, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, loads.depth, loads.stencil, loads.depthStore
+      );
       VkSubpassDescription subpass{};
       subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
       subpass.colorAttachmentCount = (formats.first != VK_FORMAT_UNDEFINED) ? 1U : 0U;
@@ -217,7 +246,8 @@ namespace scfa::gal::vulkan
           info.pNext = rendering.pNext;
           info.renderPass = RenderPassFor(
             {(rendering.colorAttachmentCount != 0U) ? rendering.pColorAttachmentFormats[0] : VK_FORMAT_UNDEFINED,
-             rendering.depthAttachmentFormat}
+             rendering.depthAttachmentFormat},
+            {}
           );
         }
       }
@@ -234,16 +264,32 @@ namespace scfa::gal::vulkan
       const VkImageView depth =
         (info->pDepthAttachment != nullptr) ? info->pDepthAttachment->imageView : VK_NULL_HANDLE;
       const VkExtent2D& size = info->renderArea.extent;
+      Loads loads;
+      VkClearValue clears[2]{};
+      std::uint32_t attachments = 0U;
+      if (color != VK_NULL_HANDLE) {
+        loads.color = info->pColorAttachments[0].loadOp;
+        clears[attachments++] = info->pColorAttachments[0].clearValue;
+      }
+      if (depth != VK_NULL_HANDLE) {
+        loads.depth = info->pDepthAttachment->loadOp;
+        loads.depthStore = info->pDepthAttachment->storeOp;
+        loads.stencil =
+          (info->pStencilAttachment != nullptr) ? info->pStencilAttachment->loadOp : VK_ATTACHMENT_LOAD_OP_LOAD;
+        clears[attachments++] = info->pDepthAttachment->clearValue; // the stencil's is the same
+      }
       Passes& passes = ThePasses();
       VkRenderPassBeginInfo begin{};
       begin.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
       begin.renderArea = info->renderArea;
+      begin.clearValueCount = attachments;
+      begin.pClearValues = clears;
       {
         const std::lock_guard<std::mutex> lock(passes.mutex);
         const auto formatOf = [&](const VkImageView view) {
           return (view != VK_NULL_HANDLE) ? passes.views.at(view) : VK_FORMAT_UNDEFINED;
         };
-        begin.renderPass = RenderPassFor({formatOf(color), formatOf(depth)});
+        begin.renderPass = RenderPassFor({formatOf(color), formatOf(depth)}, loads);
         begin.framebuffer = FramebufferFor(begin.renderPass, {color, depth, size.width, size.height});
       }
       Vk().vkCmdBeginRenderPass(commands, &begin, VK_SUBPASS_CONTENTS_INLINE);

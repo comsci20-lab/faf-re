@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstdint>
@@ -58,6 +58,9 @@ namespace moho
      * Queues span bytes into outbound pipe stream.
      */
     void Write(NetDataSpan* data) override;
+
+    /** Added in our engine implementation: what `Write` took and the socket hasn't. */
+    [[nodiscard]] size_t UnsentBytes() override;
 
     /**
      * Closes outbound direction for this connection.

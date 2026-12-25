@@ -1,13 +1,11 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/particles/ParticleRenderBuckets.h"
-#include "platform/EnvNames.h"
 
 #include <utility>
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <new>
@@ -21,6 +19,7 @@
 #include "moho/particles/BeamRenderHelpers.h"
 #include "moho/particles/CParticleTextureCountedPtr.h"
 #include "moho/particles/CWorldParticles.h"
+#include "moho/particles/ParticleEffectPatch.h"
 #include "moho/particles/ParticleLowRes.h"
 #include "moho/particles/ParticleRenderWorkItem.h"
 #include "moho/particles/SWorldBeam.h"
@@ -370,9 +369,9 @@ namespace moho
     }
   } // namespace
 
-  [[nodiscard]] bool ParticleBatchActive();
-  void MirrorUploadedParticles(ParticleBuffer& particleBuffer, std::uint32_t first, std::uint32_t count);
-  void ForgetMirroredParticles(const ParticleBuffer& particleBuffer);
+  void ForgetParticleEstimate(const ParticleBuffer& particleBuffer);
+  void GatheredParticlesChanged(const SParticleRenderBucket& bucket);
+  void ForgetGatheredParticles(const SParticleRenderBucket& bucket);
 
   int ren_ParticleLinearUpload = 1;
 
@@ -431,7 +430,7 @@ namespace moho
           return;
         }
         // Keep the batch's texture references and tag allocations released
-        // before Unlock/Mirror, as with the old per-batch erase. Only empty
+        // before Unlock, as with the old per-batch erase. Only empty
         // payload storage remains until the guard compacts once on exit.
         for (std::size_t index = consumed; index < consumed + count; ++index) {
           auto& particle = particles[index];
@@ -545,13 +544,9 @@ namespace moho
         instance->inverseResistanceSq = instance->inverseResistance * instance->inverseResistance;
       }
 
-      const std::uint32_t uploadFirst = workItem.mRenderStartIndex;
       workItem.mRenderStartIndex += static_cast<std::uint32_t>(maxUploadCount);
       pending.Consume(maxUploadCount);
       particleBuffer->UnlockInstanceBuffer();
-      // Added in our engine implementation (`ren_ParticleBatch`): keep a GPU-resident copy of what
-      // was just uploaded.
-      MirrorUploadedParticles(*particleBuffer, uploadFirst, static_cast<std::uint32_t>(maxUploadCount));
     }
   } // namespace
 
@@ -567,7 +562,7 @@ namespace moho
       if (workItem == nullptr) {
         continue;
       }
-      ForgetMirroredParticles(
+      ForgetParticleEstimate(
         *static_cast<const ParticleBuffer*>(workItem->mParticleBuffer)
       ); // Added in our engine implementation
       bucket.owner->ReleaseParticleBuffer(static_cast<ParticleBuffer*>(workItem->mParticleBuffer));
@@ -585,6 +580,7 @@ namespace moho
   )
   {
     RecycleAndDestroyParticleBucketWorkItems(bucket);
+    ForgetGatheredParticles(bucket); // Added in our engine implementation
     // The two vectors' `_Tidy`.
     bucket.activeWorkItems.tidy();
     bucket.pendingParticles.tidy();
@@ -656,7 +652,7 @@ namespace moho
       }
 
       if (AdvanceParticleRenderWorkItemCursorToFrame(*workItem, frameValue)) {
-        ForgetMirroredParticles(
+        ForgetParticleEstimate(
           *static_cast<const ParticleBuffer*>(workItem->mParticleBuffer)
         ); // Added in our engine implementation
         bucket.owner->ReleaseParticleBuffer(static_cast<ParticleBuffer*>(workItem->mParticleBuffer));
@@ -681,6 +677,9 @@ namespace moho
     const float frameDelta
   )
   {
+    if (!bucket.pendingParticles.empty()) {
+      GatheredParticlesChanged(bucket); // Added in our engine implementation
+    }
     ParticlePendingCursor pending{bucket.pendingParticles, ren_ParticleLinearUpload > 0};
     const std::size_t workItemCount = bucket.activeWorkItems.size();
     if (workItemCount != 0U) {
@@ -716,170 +715,192 @@ namespace moho
 
   TConVar<int> gTConVar_ren_ParticleBatch(
     "ren_ParticleBatch",
-    "Draw each particle bucket with one instanced draw: the GPU copies every pooled 200-particle buffer's "
-    "live range, in the original draw order, into one instance buffer first. Same particles, same order, "
-    "same blending. -1 (auto, the default) turns it on where the backend has verified this path, 1 wherever it can, 0 "
-    "never.",
+    "Draw each particle bucket with one instanced draw: every pooled 200-particle buffer's live range is copied, "
+    "in the original draw order, into a run of one instance buffer on the card, and copied again only when the "
+    "particles the bucket draws change. Same particles, same order, same blending. -1 (auto, the default) turns it "
+    "on where the backend has verified this path, 1 everywhere, 0 never. 2 is a check for developers: as 1, and "
+    "every gathered run is compared at its draw with what the per-buffer draws would send, a difference logged.",
     &ren_ParticleBatch
   );
 
   bool ParticleBatchActive()
   {
-    return GpuPathEnabled(ren_ParticleBatch, scfa::gal::kGpuPathParticleBatch, scfa::gal::kGpuFeatureBufferCopy);
+    return GpuPathEnabled(ren_ParticleBatch, scfa::gal::kGpuPathParticleBatch, 0U);
+  }
+
+  int ren_ParticleVertices = -1;
+
+  TConVar<int> gTConVar_ren_ParticleVertices(
+    "ren_ParticleVertices",
+    "Draw the gathered particles (ren_ParticleBatch) as plain triangles instead of one instance each: the same "
+    "particles in the same order, for GPUs that take their time over each instance. -1 (auto, the default) turns it "
+    "on where the backend reports such a GPU (Vulkan on Android), 1 with Direct3D 11, 12 and Vulkan, 0 never. "
+    "Turning it on in a game builds the particle effect anew, with the shaders for it.",
+    &ren_ParticleVertices
+  );
+
+  bool ParticleVerticesWanted()
+  {
+    return ParticleBatchActive() && GpuPathEnabled(ren_ParticleVertices, scfa::gal::kGpuPathParticleVertices, 0U) &&
+      !ParticleAdditionsDisabled();
   }
 
   namespace
   {
     /**
-     * Added in our engine implementation (`ren_ParticleBatch`): the instance
-     * buffer a bucket's pooled buffers are gathered into before its one draw. A
-     * ring: each bucket takes the next free range, starting over at the front when
-     * the rest is too small (the GPU executes the copies and draws in order, so an
-     * older range is no longer read by the time it is overwritten).
+     * Added in our engine implementation (`ren_ParticleBatch`): where a bucket's particles are, in draw order, in the
+     * gathered buffer. The run is the bucket's for as long as the bucket would draw the same particles buffer by
+     * buffer.
      */
-    struct ParticleGatherBuffer
+    struct GatheredParticles
     {
-      scfa::gal::Device* mDevice = nullptr;
-      std::shared_ptr<scfa::gal::VertexBuffer> mBuffer;
-      std::uint32_t mCapacity = 0U;
-      std::uint32_t mCursor = 0U;
+      std::uint32_t first = 0U;
+      std::uint32_t count = 0U;
+      std::uint32_t round = 0U; // the store's round the run was written in; 0 for none
+      std::uint32_t asked = 0U; // the store's gather that last asked for the run
+      bool mirrored = false;    // `ren_ParticleBatch 2`: the store's `written` holds this run too
+    };
 
-      /** The first instance of a free range of `count` instances, or -1. */
-      [[nodiscard]] int Reserve(
+    std::uint32_t GatherParticleRanges(
+      const SParticleRenderBucket& bucket,
+      void* out,
+      std::size_t step = sizeof(ParticleBuffer::Instanced)
+    );
+
+    /**
+     * Added in our engine implementation (`ren_ParticleBatch`): one buffer on the card that the buckets' runs are
+     * written into one behind the other. When a run no longer fits, a new round starts at the buffer's front and every
+     * bucket is gathered anew. With more than `kLargest` particles live, what does not fit is drawn buffer by buffer.
+     */
+    struct ParticleGatherStore
+    {
+      static constexpr std::uint32_t kSmallest = 0x10000U;
+      static constexpr std::uint32_t kLargest = 0x40000U;
+      static constexpr std::uint32_t kStride = sizeof(ParticleBuffer::Instanced);
+      static constexpr std::uint32_t kDrawn = 32U; // gathers after which a bucket nobody asked for needs no room
+
+      scfa::gal::Device* device = nullptr;
+      std::shared_ptr<scfa::gal::VertexBuffer> buffer;
+      std::uint32_t capacity = 0U;
+      std::uint32_t next = 0U;
+      std::uint32_t round = 1U;
+      bool asVertices = false; // the buffer holds what `vertices` draws, not instances
+      ParticleVertices vertices;
+      std::unordered_map<const SParticleRenderBucket*, GatheredParticles> buckets;
+      std::vector<const SParticleRenderBucket*> ahead; // the buckets the coming draws are of
+      std::uint32_t gathers = 0U;                      // GatherParticleBucketsAhead calls so far
+      bool saidOverfull = false;                       // it is in the log that not every run fits
+      // `ren_ParticleBatch 2` only: what was written to the buffer, at the same places, and the tally of its compares.
+      std::vector<ParticleBuffer::Instanced> written;
+      std::vector<ParticleBuffer::Instanced> fresh;
+      std::uint64_t compared = 0U;
+      std::uint64_t differed = 0U;
+
+      /** Whether `count` more instances fit behind the last run. */
+      [[nodiscard]] bool Fits(
+        const std::uint32_t count
+      ) const noexcept
+      {
+        return buffer != nullptr && count <= capacity - next;
+      }
+
+      /**
+       * Whether a round may start for want of room: when the runs of every bucket fit into one, `count` instances of
+       * the coming draws and those of the other buckets. With more particles live than the buffer holds every call
+       * would start one and undo the upload of the call before. Only buckets of the last gathers count, as they are
+       * now: one without particles, or that another pass draws, is not asked for again and would count for the whole
+       * game.
+       */
+      [[nodiscard]] bool MayStartRound(
+        const std::uint32_t count,
+        const SParticleRenderBucket* const* const coming,
+        const std::size_t comingCount
+      )
+      {
+        std::uint64_t live = count;
+        for (const auto& [bucket, gathered] : buckets) {
+          if (
+            gathers - gathered.asked < kDrawn && std::find(coming, coming + comingCount, bucket) == coming + comingCount
+          ) {
+            live += GatherParticleRanges(*bucket, nullptr);
+          }
+        }
+        if (live <= kLargest) {
+          return true;
+        }
+        if (!std::exchange(saidOverfull, true)) {
+          scfa::Logf(
+            "particle batch: %llu particles are live and the gathered buffer holds %u; what does not fit is drawn per "
+            "buffer",
+            static_cast<unsigned long long>(live),
+            kLargest
+          );
+        }
+        return false;
+      }
+
+      /**
+       * Starts at the front again, every run out of date, in a buffer that holds `count` instances, four times over
+       * where `kLargest` allows. False without a buffer.
+       */
+      [[nodiscard]] bool NewRound(
         const std::uint32_t count
       )
       {
-        scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
-        if (device != mDevice) {
-          *this = ParticleGatherBuffer{};
-          mDevice = device;
+        ForgetRuns();
+        std::uint32_t wanted = kSmallest;
+        while (wanted / 4U < count && wanted < kLargest) {
+          wanted *= 2U;
         }
-        if (count > mCapacity) {
-          scfa::gal::VertexBufferContext context{};
-          context.type_ = 3U;
-          context.usage_ = 1U; // default usage: written by GPU copies only
-          context.stride_ = sizeof(ParticleBuffer::Instanced);
-          context.vertexCount_ = std::max<std::uint32_t>(16384U, count * 2U);
-          mBuffer =
-            device != nullptr ? device->CreateVertexBuffer(&context) : std::shared_ptr<scfa::gal::VertexBuffer>();
-          mCapacity = mBuffer != nullptr ? context.vertexCount_ : 0U;
-          mCursor = 0U;
-          if (count > mCapacity) {
-            return -1;
-          }
+        if (buffer != nullptr && wanted <= capacity) {
+          return true;
         }
-        if (mCursor + count > mCapacity) {
-          mCursor = 0U;
+        scfa::gal::VertexBufferContext context{};
+        context.type_ = 3U;
+        context.usage_ = 1U;
+        context.stride_ = asVertices ? ParticleVertices::kStride : kStride;
+        context.vertexCount_ = asVertices ? ParticleVertices::VertexCount(wanted) : wanted;
+        buffer = device->CreateVertexBuffer(&context);
+        capacity = buffer != nullptr ? wanted : 0U;
+        return buffer != nullptr;
+      }
+
+      /** From one particle to the next in the buffer, in bytes. */
+      [[nodiscard]] std::uint32_t Step() const noexcept
+      {
+        return asVertices ? ParticleVertices::kRecord : kStride;
+      }
+
+      /** Where the buffer's first particle lies, in bytes. */
+      [[nodiscard]] std::uint32_t Lead() const noexcept
+      {
+        return asVertices ? ParticleVertices::kLead : 0U;
+      }
+
+      /** Every run is out of date, and the next goes to the front. */
+      void ForgetRuns() noexcept
+      {
+        next = 0U;
+        if (++round == 0U) {
+          round = 1U;
         }
-        const std::uint32_t first = mCursor;
-        mCursor += count;
-        return static_cast<int>(first);
+      }
+
+      /** Takes up `ren_ParticleVertices`, with a new buffer when it changed. */
+      void FollowSwitch()
+      {
+        const bool wanted = ParticleVerticesWanted() && ParticleVerticesReady();
+        if (wanted == asVertices) {
+          return;
+        }
+        asVertices = wanted;
+        ForgetRuns();
+        buffer.reset();
+        capacity = 0U;
       }
     };
 
-    ParticleGatherBuffer sParticleGather;
-
-    /**
-     * Added in our engine implementation (`ren_ParticleBatch`): a GPU-resident
-     * (default-usage) copy of every pooled particle buffer, one fixed slot each.
-     * Uploads go to the pooled dynamic buffers exactly as before and are copied
-     * into the slot once, right after their unlock; the per-frame gather then
-     * copies from video memory instead of reading the dynamic buffers again. A
-     * buffer counts as mirrored from its first upload that starts at instance 0 (a
-     * fresh fill).
-     *
-     * A buffer holds its slot while it is in use and gives it back when it
-     * returns to the pool (`ForgetMirroredParticles`), so the store covers the
-     * buffers in use at once rather than every buffer the pool has. With FAF
-     * FA-Binary-Patches #165 the pool has 4096 buffers, far more than kSlots;
-     * buffers in use beyond kSlots are copied from their own dynamic buffer.
-     */
-    struct ParticleMirrorStore
-    {
-      static constexpr std::uint32_t kSlots = 512U;
-      static constexpr std::uint32_t kSlotInstances = 256U;
-
-      scfa::gal::Device* mDevice = nullptr;
-      std::shared_ptr<scfa::gal::VertexBuffer> mBuffer;
-      std::unordered_map<const ParticleBuffer*, std::uint32_t> mSlotOf;
-      std::unordered_map<const ParticleBuffer*, bool> mMirrored;
-      std::vector<std::uint32_t> mFreeSlots; // slots given back by buffers returned to the pool
-      std::uint32_t mSlotsUsed = 0U;         // slots handed out so far (the rest were never used)
-
-      [[nodiscard]] bool Ready()
-      {
-        scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
-        if (device != mDevice) {
-          *this = ParticleMirrorStore{};
-          mDevice = device;
-          if (device != nullptr) {
-            scfa::gal::VertexBufferContext context{};
-            context.type_ = 3U;
-            context.usage_ = 1U;
-            context.stride_ = sizeof(ParticleBuffer::Instanced);
-            context.vertexCount_ = kSlots * kSlotInstances;
-            mBuffer = device->CreateVertexBuffer(&context);
-          }
-        }
-        return mBuffer != nullptr;
-      }
-
-      /** The first store instance of `particleBuffer`'s slot, or -1. */
-      [[nodiscard]] int SlotBase(
-        const ParticleBuffer& particleBuffer
-      )
-      {
-        if (particleBuffer.mMaxParticles > static_cast<int>(kSlotInstances)) {
-          return -1;
-        }
-        const auto found = mSlotOf.find(&particleBuffer);
-        if (found != mSlotOf.end()) {
-          return static_cast<int>(found->second * kSlotInstances);
-        }
-        std::uint32_t slot = 0U;
-        if (!mFreeSlots.empty()) {
-          slot = mFreeSlots.back();
-          mFreeSlots.pop_back();
-        } else if (mSlotsUsed < kSlots) {
-          slot = mSlotsUsed++;
-        } else {
-          return -1;
-        }
-        mSlotOf.emplace(&particleBuffer, slot);
-        return static_cast<int>(slot * kSlotInstances);
-      }
-
-      /** `particleBuffer` went back to the pool: its slot is free and its next fill starts unmirrored. */
-      void Release(
-        const ParticleBuffer& particleBuffer
-      )
-      {
-        const auto found = mSlotOf.find(&particleBuffer);
-        if (found != mSlotOf.end()) {
-          mFreeSlots.push_back(found->second);
-          mSlotOf.erase(found);
-        }
-        mMirrored.erase(&particleBuffer);
-      }
-    };
-
-    ParticleMirrorStore sParticleMirror;
-
-    /**
-     * Engine diagnostics (`ren_ParticleBatch`): SCFA_PARTICLE_BATCH_DIAG=1 draws every gathered work item on its own
-     * (same data, the per-buffer draw split), to tell a data difference from a draw difference. 0 when unset.
-     */
-    [[nodiscard]] int ParticleBatchDiagnosticMode()
-    {
-      static const int sMode = [] {
-        char value[8] = {};
-        std::size_t length = 0U;
-        return (::getenv_s(&length, value, sizeof(value), SCFA_ENV("PARTICLE_BATCH_DIAG")) == 0 && length != 0U)
-          ? std::atoi(value)
-          : 0;
-      }();
-      return sMode;
-    }
+    ParticleGatherStore sParticleGather;
 
     /** `RenderParticleBucket`'s drawn range of one work item, with `ParticleBuffer::Render`'s own clamp. */
     [[nodiscard]] int DrawnParticleCount(
@@ -894,105 +915,260 @@ namespace moho
     }
 
     /**
-     * Added in our engine implementation (`ren_ParticleBatch`): `RenderParticleBucket`'s per-buffer draws as one. Every
-     * work item's drawn range is copied.
+     * The bucket's drawn ranges, newest pooled buffer first as the per-buffer draws go: copied to `out` unless that is
+     * nullptr, `step` bytes from one to the next. Returns their total.
      */
-    bool RenderParticleBucketBatched(
-      SParticleRenderBucket& bucket
+    std::uint32_t GatherParticleRanges(
+      const SParticleRenderBucket& bucket,
+      void* const out,
+      const std::size_t step
     )
     {
-      scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
-      if (device == nullptr) {
-        return false;
-      }
-      if (ParticleBatchDiagnosticMode() == 2) {
-        // Diagnostics: each item straight from its own buffer through RenderInstances.
-        for (std::size_t index = bucket.activeWorkItems.size(); index > 0U; --index) {
-          SParticleRenderWorkItem* const workItem = bucket.activeWorkItems[index - 1U];
-          if (workItem == nullptr || workItem->mParticleBuffer == nullptr) {
-            continue;
-          }
-          auto* const particleBuffer = static_cast<ParticleBuffer*>(workItem->mParticleBuffer);
-          const int count = DrawnParticleCount(*workItem, *particleBuffer);
-          if (count > 0 && particleBuffer->mInstanceVertexBuffer != nullptr) {
-            particleBuffer->RenderInstances(
-              particleBuffer->mInstanceVertexBuffer, count, static_cast<int>(workItem->mIntervalCursor)
-            );
-          }
-        }
-        return true;
-      }
-      ParticleBuffer* drawer = nullptr;
       std::uint32_t total = 0U;
       for (std::size_t index = bucket.activeWorkItems.size(); index > 0U; --index) {
-        SParticleRenderWorkItem* const workItem = bucket.activeWorkItems[index - 1U];
+        const SParticleRenderWorkItem* const workItem = bucket.activeWorkItems[index - 1U];
         if (workItem == nullptr || workItem->mParticleBuffer == nullptr) {
           continue;
         }
-        auto* const particleBuffer = static_cast<ParticleBuffer*>(workItem->mParticleBuffer);
+        const auto* const particleBuffer = static_cast<const ParticleBuffer*>(workItem->mParticleBuffer);
         const int count = DrawnParticleCount(*workItem, *particleBuffer);
-        if (count > 0 && particleBuffer->mInstanceVertexBuffer != nullptr) {
-          total += static_cast<std::uint32_t>(count);
-          drawer = particleBuffer;
+        if (count <= 0 || particleBuffer->Instances() == nullptr) {
+          continue;
         }
+        if (out != nullptr) {
+          constexpr std::size_t kSize = sizeof(ParticleBuffer::Instanced);
+          const ParticleBuffer::Instanced* const from = particleBuffer->Instances() + workItem->mIntervalCursor;
+          auto* const to = static_cast<std::uint8_t*>(out) + total * step;
+          if (step == kSize) {
+            std::memcpy(to, from, static_cast<std::size_t>(count) * kSize);
+          } else {
+            for (std::size_t particle = 0U; particle < static_cast<std::size_t>(count); ++particle) {
+              std::memcpy(to + particle * step, from + particle, kSize);
+            }
+          }
+        }
+        total += static_cast<std::uint32_t>(count);
       }
-      if (total == 0U || drawer == nullptr) {
-        return true;
-      }
-      const int first = sParticleGather.Reserve(total);
-      if (first < 0) {
-        return false;
-      }
+      return total;
+    }
 
-      constexpr std::uint32_t kStride = sizeof(ParticleBuffer::Instanced);
-      std::uint32_t written = 0U;
-      for (std::size_t index = bucket.activeWorkItems.size(); index > 0U; --index) {
-        SParticleRenderWorkItem* const workItem = bucket.activeWorkItems[index - 1U];
-        if (workItem == nullptr || workItem->mParticleBuffer == nullptr) {
-          continue;
+    /** The gather store on the current device, emptied when that changed; nullptr without a device. */
+    [[nodiscard]] ParticleGatherStore* CurrentGatherStore()
+    {
+      scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
+      if (device != sParticleGather.device) {
+        sParticleGather = ParticleGatherStore{};
+        sParticleGather.device = device;
+      }
+      if (device == nullptr) {
+        return nullptr;
+      }
+      sParticleGather.FollowSwitch();
+      return &sParticleGather;
+    }
+
+    /**
+     * Whether the run was written this round and holds exactly what the bucket draws now. New particles reset the
+     * round; without them the drawn ranges only lose particles, so the same total means the same particles.
+     */
+    [[nodiscard]] bool GatheredRunCurrent(
+      const ParticleGatherStore& store,
+      const GatheredParticles& gathered,
+      const SParticleRenderBucket& bucket
+    )
+    {
+      return gathered.round == store.round && GatherParticleRanges(bucket, nullptr) == gathered.count;
+    }
+
+    /**
+     * Writes the runs of those of `buckets` whose run is out of date, with one upload; false when it could not, and
+     * those runs stay out of date.
+     */
+    bool WriteGatheredRuns(
+      ParticleGatherStore& store,
+      const SParticleRenderBucket* const* const buckets,
+      const std::size_t bucketCount
+    )
+    {
+      std::uint32_t total = 0U;
+      for (std::size_t index = 0U; index < bucketCount; ++index) {
+        GatheredParticles& gathered = store.buckets[buckets[index]];
+        gathered.asked = store.gathers;
+        if (!GatheredRunCurrent(store, gathered, *buckets[index])) {
+          total += GatherParticleRanges(*buckets[index], nullptr);
         }
-        auto* const particleBuffer = static_cast<ParticleBuffer*>(workItem->mParticleBuffer);
-        const int count = DrawnParticleCount(*workItem, *particleBuffer);
-        if (count <= 0 || particleBuffer->mInstanceVertexBuffer == nullptr) {
-          continue;
+      }
+      if (total != 0U && !store.Fits(total)) {
+        // A new round: the buckets that were up to date are not any more.
+        total = 0U;
+        for (std::size_t index = 0U; index < bucketCount; ++index) {
+          total += GatherParticleRanges(*buckets[index], nullptr);
         }
-        // From the GPU-resident mirror when it holds this buffer, else from the buffer itself.
-        const auto mirrored = sParticleMirror.mMirrored.find(particleBuffer);
-        const int slotBase =
-          (mirrored != sParticleMirror.mMirrored.end() && mirrored->second && sParticleMirror.Ready())
-          ? sParticleMirror.SlotBase(*particleBuffer)
-          : -1;
-        const bool copied = slotBase >= 0
-          ? device->CopyVertexBufferRegion(
-              *sParticleGather.mBuffer,
-              (static_cast<std::uint32_t>(first) + written) * kStride,
-              *sParticleMirror.mBuffer,
-              (static_cast<std::uint32_t>(slotBase) + workItem->mIntervalCursor) * kStride,
-              static_cast<std::uint32_t>(count) * kStride
-            )
-          : device->CopyVertexBufferRegion(
-              *sParticleGather.mBuffer,
-              (static_cast<std::uint32_t>(first) + written) * kStride,
-              *particleBuffer->mInstanceVertexBuffer,
-              workItem->mIntervalCursor * kStride,
-              static_cast<std::uint32_t>(count) * kStride
-            );
-        if (!copied) {
-          // Nothing drawn yet: the caller draws the buffers one by one.
+        if (!store.MayStartRound(total, buckets, bucketCount) || !store.NewRound(total)) {
           return false;
         }
-        if (ParticleBatchDiagnosticMode() == 1) {
-          // Diagnostics: the gathered copy of this item, drawn on its own.
-          drawer->RenderInstances(sParticleGather.mBuffer, count, first + static_cast<int>(written));
+      }
+      // Buckets with nothing to draw need no memory: their runs are empty ones.
+      std::uint8_t* locked = nullptr;
+      if (total != 0U) {
+        locked = static_cast<std::uint8_t*>(store.buffer->Lock(
+          store.Lead() + store.next * store.Step(), total * store.Step(), scfa::gal::MohoD3DLockFlags::None
+        ));
+        if (locked == nullptr) {
+          return false;
         }
-        written += static_cast<std::uint32_t>(count);
       }
-      if (ParticleBatchDiagnosticMode() != 1) {
-        drawer->RenderInstances(sParticleGather.mBuffer, static_cast<int>(written), first);
+      std::uint32_t written = 0U;
+      for (std::size_t index = 0U; index < bucketCount; ++index) {
+        GatheredParticles& gathered = store.buckets[buckets[index]];
+        if (GatheredRunCurrent(store, gathered, *buckets[index])) {
+          continue;
+        }
+        gathered.first = store.next + written;
+        gathered.count =
+          total != 0U ? GatherParticleRanges(*buckets[index], locked + written * store.Step(), store.Step()) : 0U;
+        gathered.round = store.round;
+        gathered.mirrored = ren_ParticleBatch == 2 && gathered.count != 0U;
+        if (gathered.mirrored) {
+          store.written.resize(store.capacity);
+          (void)GatherParticleRanges(*buckets[index], store.written.data() + gathered.first);
+        }
+        written += gathered.count;
       }
+      if (locked != nullptr) {
+        store.buffer->Unlock();
+      }
+      store.next += written;
       return true;
     }
+
+    /**
+     * `ren_ParticleBatch 2`: compares the run about to be drawn with what the per-buffer draws would send now, and
+     * logs a difference (the first twenty) and a tally now and then.
+     */
+    void CheckGatheredRun(
+      ParticleGatherStore& store,
+      const GatheredParticles& gathered,
+      const SParticleRenderBucket& bucket
+    )
+    {
+      store.fresh.resize(gathered.count);
+      const std::uint32_t now = GatherParticleRanges(bucket, store.fresh.data());
+      const bool same = now == gathered.count &&
+        std::memcmp(
+          store.fresh.data(),
+          store.written.data() + gathered.first,
+          static_cast<std::size_t>(gathered.count) * sizeof(ParticleBuffer::Instanced)
+        ) == 0;
+      if (!same && store.differed++ < 20U) {
+        scfa::Warnf(
+          "particle batch: a gathered run of %u particles at %u is not what its bucket draws now (%u)",
+          gathered.count,
+          gathered.first,
+          now
+        );
+      }
+      if ((++store.compared & 0xFFFFU) == 1U) {
+        scfa::Logf(
+          "particle batch: %llu gathered runs compared with fresh ones, %llu differed (ren_ParticleBatch 2)",
+          static_cast<unsigned long long>(store.compared),
+          static_cast<unsigned long long>(store.differed)
+        );
+      }
+    }
+
+    /**
+     * Added in our engine implementation (`ren_ParticleBatch`): `DrawParticleBucket`'s per-buffer draws as one, from
+     * the run `GatherParticleBucketsAhead` wrote. False without a current run: the caller draws buffer by buffer.
+     */
+    bool DrawParticleBucketGathered(
+      const SParticleRenderBucket& bucket
+    )
+    {
+      ParticleGatherStore* const store = CurrentGatherStore();
+      if (store == nullptr) {
+        return false;
+      }
+      const auto found = store->buckets.find(&bucket);
+      if (found == store->buckets.end() || !GatheredRunCurrent(*store, found->second, bucket)) {
+        return false;
+      }
+      if (found->second.count == 0U) {
+        return true;
+      }
+      if (ren_ParticleBatch == 2 && found->second.mirrored) {
+        CheckGatheredRun(*store, found->second, bucket);
+      }
+      if (store->asVertices) {
+        return bucket.SelectTechnique(ParticleTechnique::Vertices) &&
+          store->vertices.Render(store->buffer, found->second.first, found->second.count);
+      }
+      for (const SParticleRenderWorkItem* const workItem : bucket.activeWorkItems) {
+        if (workItem != nullptr && workItem->mParticleBuffer != nullptr) {
+          (void)bucket.SelectTechnique(ParticleTechnique::Plain);
+          static_cast<ParticleBuffer*>(workItem->mParticleBuffer)
+            ->RenderInstances(
+              store->buffer, static_cast<int>(found->second.count), static_cast<int>(found->second.first)
+            );
+          return true;
+        }
+      }
+      return false;
+    }
   } // namespace
+
+  void PrepareParticleBucketAhead(
+    SParticleRenderBucket& bucket,
+    const float frameValue
+  )
+  {
+    if (PrepareParticleBucket(bucket, frameValue)) {
+      sParticleGather.ahead.push_back(&bucket);
+    }
+  }
+
+  void GatherParticleBucketsAhead()
+  {
+    ParticleGatherStore* const store = CurrentGatherStore();
+    if (store != nullptr && !sParticleGather.ahead.empty()) {
+      ++store->gathers;
+      (void)WriteGatheredRuns(*store, sParticleGather.ahead.data(), sParticleGather.ahead.size());
+    }
+    sParticleGather.ahead.clear();
+  }
+
+  /**
+   * Added in our engine implementation: `bucket` is getting new particles, so its gathered copy is out of date.
+   */
+  void GatheredParticlesChanged(
+    const SParticleRenderBucket& bucket
+  )
+  {
+    if (sParticleGather.buckets.empty()) {
+      return;
+    }
+    const auto found = sParticleGather.buckets.find(&bucket);
+    if (found != sParticleGather.buckets.end()) {
+      found->second.round = 0U;
+    }
+  }
+
+  /**
+   * Added in our engine implementation: `bucket` is ending, and so does what is known of its gathered run.
+   */
+  void ForgetGatheredParticles(
+    const SParticleRenderBucket& bucket
+  )
+  {
+    sParticleGather.buckets.erase(&bucket);
+    std::erase(sParticleGather.ahead, &bucket);
+    if (sParticleGather.buckets.empty()) {
+      // The last bucket of a world: the buffer goes too, and the next world makes one of its own size.
+      sParticleGather.buffer.reset();
+      sParticleGather.capacity = 0U;
+      sParticleGather.next = 0U;
+    }
+  }
 
   /**
    * Added in our engine implementation: drops the per-particle copies of the large-quad estimate (it
@@ -1005,60 +1181,14 @@ namespace moho
   }
 
   /**
-   * Added in our engine implementation (`ren_ParticleBatch`): `particleBuffer` is about to go back
-   * to the pool, so its mirror slot can serve the next buffer in use (see `ParticleMirrorStore`).
+   * Added in our engine implementation: `particleBuffer` is about to go back to the pool, so the copy the
+   * large-quad estimate keeps of its particles goes too.
    */
-  void ForgetMirroredParticles(
+  void ForgetParticleEstimate(
     const ParticleBuffer& particleBuffer
   )
   {
-    sParticleShadows.erase(&particleBuffer); // the low-resolution path's copy goes with the buffer's contents
-    if (!sParticleMirror.mSlotOf.empty() || !sParticleMirror.mMirrored.empty()) {
-      sParticleMirror.Release(particleBuffer);
-    }
-  }
-
-  void MirrorUploadedParticles(
-    ParticleBuffer& particleBuffer,
-    const std::uint32_t first,
-    std::uint32_t count
-  )
-  {
-    if (!ParticleBatchActive()) {
-      // Not mirrored while the path is off: this upload would leave the slot stale.
-      if (!sParticleMirror.mMirrored.empty()) {
-        sParticleMirror.mMirrored.erase(&particleBuffer);
-      }
-      return;
-    }
-    if (count == 0U || particleBuffer.mInstanceVertexBuffer == nullptr || !sParticleMirror.Ready()) {
-      return;
-    }
-    // The lock was clamped to the buffer; a copy box past its end would be dropped whole.
-    const auto bufferCount = static_cast<std::uint32_t>(std::max(particleBuffer.mMaxParticles, 0));
-    count = first < bufferCount ? std::min(count, bufferCount - first) : 0U;
-    if (count == 0U) {
-      return;
-    }
-    const int slotBase = sParticleMirror.SlotBase(particleBuffer);
-    if (slotBase < 0) {
-      return;
-    }
-    bool& mirrored = sParticleMirror.mMirrored[&particleBuffer];
-    if (first == 0U) {
-      mirrored = true; // a fresh fill: everything the buffer will draw passes through here
-    }
-    if (!mirrored) {
-      return;
-    }
-    constexpr std::uint32_t kStride = sizeof(ParticleBuffer::Instanced);
-    mirrored = scfa::gal::Device::GetInstance()->CopyVertexBufferRegion(
-      *sParticleMirror.mBuffer,
-      (static_cast<std::uint32_t>(slotBase) + first) * kStride,
-      *particleBuffer.mInstanceVertexBuffer,
-      first * kStride,
-      count * kStride
-    );
+    sParticleShadows.erase(&particleBuffer);
   }
 
   /**
@@ -1183,13 +1313,15 @@ namespace moho
   )
   {
     const std::size_t activeWorkItemCount = bucket.activeWorkItems.size();
-    bucket.SelectTechnique(pass == ParticleDrawPass::LowResolution);
-
-    if (pass == ParticleDrawPass::SmallOnly) {
-      particlelowres::SelectQuads(true); // one draw for the whole bucket has one size class; the loop sets its own
-    }
-    if (ParticleBatchActive() && RenderParticleBucketBatched(bucket)) {
+    // The extra passes choose their pooled buffers anew every frame, so those are drawn one by one.
+    if (pass == ParticleDrawPass::Normal && ParticleBatchActive() && DrawParticleBucketGathered(bucket)) {
       return;
+    }
+    (void)bucket.SelectTechnique(
+      pass == ParticleDrawPass::LowResolution ? ParticleTechnique::LowResolution : ParticleTechnique::Plain
+    );
+    if (pass == ParticleDrawPass::SmallOnly) {
+      particlelowres::SelectQuads(true); // the loop sets its own
     }
 
     for (std::size_t index = activeWorkItemCount; index > 0U; --index) {

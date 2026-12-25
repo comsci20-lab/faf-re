@@ -8,7 +8,8 @@ second historical checkout. Both switch values run the same compiled code.
 
 Requirements: CMake 3.25+, Python 3, a C++20 compiler, and this repository's
 GoogleTest dependency. On a fresh checkout, prepare only
-the two needed dependencies with the existing repository helper:
+the two needed dependencies with the existing repository helper. `scfa-re`
+does not build this project, because it is configured without the engine:
 
 ```sh
 cmake -DSCFA_DEPENDENCIES_ONLY="googletest" -P cmake/ScfaDependencies.cmake

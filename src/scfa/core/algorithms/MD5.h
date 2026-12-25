@@ -1,13 +1,15 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <string>
+#include <type_traits>
 
 #include "legacy/containers/String.h" // fa::string
+#include "platform/NanSign.h"
 
 namespace scfa
 {
@@ -65,6 +67,39 @@ namespace scfa
      * Update with a std::string.
      */
     void Update(const std::string& s);
+
+    /**
+     * Added in our engine implementation (https://github.com/Draiget/scfa-re/issues/978): the bytes of a float, or of a
+     * structure that holds floats and nothing else, with the NaNs of a PC.
+     */
+    template <typename Floats>
+    void UpdateFloats(
+      const Floats& value
+    )
+    {
+      const Floats onPc = platform::NansToPc(value);
+      Update(static_cast<const void*>(&onPc), sizeof(onPc));
+    }
+
+    /**
+     * Added in our engine implementation: the bytes of a structure that holds no float, or one whose floats have been
+     * through platform::NansToPc. A second time would turn the engine's own NaNs round again.
+     */
+    template <typename Whole>
+    void UpdateAsIs(
+      const Whole& value
+    )
+    {
+      Update(static_cast<const void*>(&value), sizeof(value));
+    }
+
+    /**
+     * Added in our engine implementation: floats must take UpdateFloats, or a Mac and a PC get different checksums of
+     * the same game. So whatever may hold one says which of the two above it is.
+     */
+    template <typename Other>
+      requires(!std::is_void_v<Other> && !std::is_integral_v<Other> && !std::is_enum_v<Other>)
+    void Update(const Other* data, std::size_t size) = delete;
 
     /**
      * Reset context to MD5 initial vector.
@@ -240,3 +275,7 @@ namespace scfa
   static_assert(offsetof(MD5Block, size) == 56, "MD5Block.size must be at +56");
   static_assert(sizeof(MD5Block) == 64, "MD5Block must be 64 bytes");
 } // namespace scfa
+
+// It holds whole numbers alone (platform/NanSign.h).
+template <>
+inline constexpr bool platform::kNoFloats<scfa::MD5Digest> = true;

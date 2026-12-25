@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "online/HostedGame.h"
 
 #include <algorithm>
@@ -162,6 +162,10 @@ namespace scfa::online
       args.push_back("--restore-folder");
       args.push_back(spec.saveFolder);
     }
+    if (!spec.mapsFolder.empty()) {
+      args.push_back("--host-maps");
+      args.push_back(spec.mapsFolder);
+    }
     args.insert(args.end(), spec.engineArgs.begin(), spec.engineArgs.end());
     return args;
   }
@@ -210,6 +214,7 @@ namespace scfa::online
     game->mServer = std::move(*server);
     game->mHostJoin = HostedJoinLine("127.0.0.1:" + std::to_string(spec.port), game->mSeats.front());
     game->mListedAddress = PublicAddress(spec);
+    game->mListedMap = spec.mapId;
     for (std::size_t i = 1; i < game->mSeats.size(); ++i) {
       game->mOpenLines.push_back(HostedJoinLine(game->mListedAddress, game->mSeats[i]));
     }
@@ -346,6 +351,14 @@ namespace scfa::online
     mStatus = std::move(text);
   }
 
+  void HostedGame::SetMap(
+    std::string mapId
+  )
+  {
+    std::lock_guard<std::mutex> lock(mLock);
+    mListedMap = std::move(mapId);
+  }
+
   void HostedGame::Heartbeats()
   {
     DecideAddress();
@@ -363,7 +376,6 @@ namespace scfa::online
       PlayerGame listing;
       listing.id = ListingId();
       listing.name = mSpec.name;
-      listing.map = mSpec.mapId;
       SPortMappingResult mapping;
       if (mMapping) {
         mapping = mMapping->Result();
@@ -394,6 +406,7 @@ namespace scfa::online
         mReach.protocol = std::move(reach.protocol);
         mReach.text = std::move(reach.text);
         listing.address = mListedAddress;
+        listing.map = mListedMap;
         listing.seats = mOpenLines;
         listing.players = 1 + mClaimed;
       }

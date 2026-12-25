@@ -1,11 +1,11 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation: what DeviceVulkan checks against the device's limits before it makes its
 // pipeline layouts and GPU programs. Vulkan promises only its minimum limits (VkPhysicalDeviceLimits), which
 // desktop GPUs exceed many times over and a phone's GPU need not: per shader stage 16 sampled images, 16
 // samplers, 4 storage buffers and 12 uniform buffers, 128 threads in a compute work group, 64 fragment input
-// components. Header-only and free of Vulkan calls, so that tests/vulkan/LimitsTests.cpp checks it with limits
-// of its own.
+// components. Header-only and free of Vulkan calls, so that tests/vulkan/LimitsTests.cpp checks it
+// with limits of its own.
 #pragma once
 
 #include <algorithm>

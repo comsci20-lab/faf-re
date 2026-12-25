@@ -30,7 +30,7 @@ PROFILES = {
     'loss1': {'jitter': 5.0, 'loss': 0.01},
     'loss3': {'jitter': 5.0, 'loss': 0.03},
     'loss5': {'jitter': 5.0, 'loss': 0.05},
-    # The bench's profiles (docs/NETWORK_MEASUREMENTS.md), as a home connection: half the bench's one-way delay, so two
+    # The bench's profiles (docs/measurements/NETWORK_MEASUREMENTS.md), as a home connection: half the bench's one-way delay, so two
     # such players are the bench's delay apart.
     'lan': {'delay': 0.5, 'jitter': 0.5},
     'good': {'delay': 10.0, 'jitter': 3.0, 'loss': 0.001},

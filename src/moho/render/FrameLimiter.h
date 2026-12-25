@@ -1,8 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-// Added in our engine implementation: the user-facing frame rate limit (docs/RENDERER_BACKENDS.md, "Frame rate limit").
+// Added in our engine implementation: the user-facing frame rate limit (docs/graphics/RENDERER_BACKENDS.md, "Frame rate
+// limit").
 //
 // The mechanism is the main loop's own: CScApp::Main returns to the message pump with WIN_SetWakeupTimer for the rest
 // of the frame when less than the shortest frame time has passed, and sc_FrameTimeCarry gives a late wake-up back to

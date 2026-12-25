@@ -21,6 +21,12 @@ end
 local WorldViewBase = WorldView
 
 WorldView = ClassUI(WorldViewBase) {
+    CanIssueReclaimOrders = function(self)
+        if not self.Camera then
+            self.Camera = GetCamera('WorldCamera')
+        end
+        return self.Camera:GetZoom() < GetReclaimZoomThreshold()
+    end,
     HandleEvent = function(self, event)
         -- Left button only: a middle-button press near a hologram must still reach the camera.
         if event.Type == 'ButtonPress' and event.Modifiers and event.Modifiers.Left then

@@ -1,0 +1,10 @@
+# What AddressSanitizer passes over in the builds of `scfa test memory`. Each entry is one fault of the engine
+# that is known and does no harm, with the open issue that cures it, and goes with the cure. Never a pattern, a file
+# or a function: the look stays on for all else. OptimizeRules.TheMemoryTestsPassOverNothingUnsaid reads this file.
+# Its form: https://clang.llvm.org/docs/SanitizerSpecialCaseList.html
+
+# moho::CScrLuaMetatableFactory<moho::CDecalHandle>::sInstance. EffectLuaStartupRegistrations.cpp writes a number into it
+# before its constructor has run, which then replaces the number. `init` takes only this object out of the look at the
+# order of the initializers; reads and writes past its end are still found.
+# https://github.com/Draiget/scfa-re/issues/900
+global:_ZN4moho23CScrLuaMetatableFactoryINS_12CDecalHandleEE9sInstanceE=init

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The view frame of a Camera Info marker (src/editor/tools/EdCameraFrame.cpp, after FAF Studio's camframe.lua): the
 // field of view over the zoom, the frustum from the marker's focus, heading, pitch and zoom, and where its corner
 // rays meet the ground.

@@ -1,11 +1,11 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <string>
 
-// Source-level patch of FAF's water2.fx (docs/WATER_REFLECTIONS.md): what the water pixel shader shows of the scene
-// around it.
+// Source-level patch of FAF's water2.fx (docs/graphics/WATER_REFLECTIONS.md): what the water pixel shader shows of the
+// scene around it.
 //
 //   - screen-space reflections: the reflected view ray is marched through a copy of the scene depth and, where it goes
 //   behind what the scene

@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Added in our engine implementation, server mode (docs/SWITCHES.md, "headless"): the entry
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+// Added in our engine implementation, server mode (docs/reference/SWITCHES.md, "headless"): the entry
 // point of `headless`, a console program that plays one replay with no window, render device or
 // audio engine and reports whether every checksum the players recorded matches.
 //
@@ -20,10 +20,13 @@
 
 #include <algorithm>
 #include <cfloat>
+#include <charconv>
 #include <cstdio>
 #include <cstdlib>
+#include <format>
 #include <print>
 #include <string>
+#include <system_error>
 
 #include "scfa/core/utils/Global.h"
 #include "moho/app/IWinApp.h"
@@ -38,11 +41,13 @@
 #include "moho/misc/StartupHelpers.h"
 #include "moho/resource/RScmResource.h"
 #include "moho/sim/CWldSessionLoaderImpl.h"
+#include "moho/sim/SimWorkerPool.h"
 #include "platform/FpControl.h"
 #include "platform/X87Precision.h"
 #include "headless/ReplayLaunchCheck.h"
 #include "headless/HeadlessMain.h"
 #include "headless/ReplayRunner.h"
+#include "moho/net/RejoinKey.h"
 #include "moho/path/FlowField.h"
 #include "moho/animation/CAniActor.h"
 #if SCFA_SERVER_MODE
@@ -202,7 +207,8 @@ namespace
       "<b:a>      at beat b, the sim's focus moves to army a, as a lockstep client's does\n  --state-digests <file>    "
       "write \"beat digest\" of what the sim published, every beat\n  --bot-obs <file>          with --focus: that "
       "army's view (fog of war as its UI shows it) and its player's\n                            commands, one JSON "
-      "line per sample (bot training data; docs/SWITCHES.md lists the\n                            switches it can't "
+      "line per sample (bot training data; docs/reference/SWITCHES.md lists the\n                            switches "
+      "it can't "
       "be combined with)\n  --bot-obs-every <beats>   with --bot-obs: one sample every <beats> (default 10, one second "
       "of game time)\n  --fpu-report              at beat 1, every thread's floating-point control state (sampled): "
       "x87 control word and MXCSR, FPCR on arm64\n  "
@@ -211,7 +217,12 @@ namespace
       "--keyframe-dir <dir>      where the keyframe files go (default: keyframes)\n  --keyframe-keep           keep "
       "the keyframe files after measuring them\n  --keyframe-prepare        for the replay viewer: files get their "
       "names when complete, nothing is measured\n  --keyframe-quiet          with --keyframe-prepare: compressed as "
-      "they are saved, named by their tick; the init file can't raise the priority\n  --resume-from <file>      "
+      "they are saved, named by their tick; the init file can't raise the priority\n  --keyframe-limits "
+      "<bytes>:<bytes>\n"
+      "                            with --keyframe-every: each keyframe is packed as it is saved and kept, as "
+      "<name>.bin.zst,\n                            when it is whole and has at most so many bytes unpacked and "
+      "packed; "
+      "else nothing\n                            is left of it, and the game goes on\n  --resume-from <file>      "
       "continue the replay from one of its keyframes instead of its start\n  --seek <beat,beat,...>    with "
       "--keyframe-every: move to each beat in turn inside this process, by ending\n                            the "
       "session and restoring the newest keyframe before it, then play to the end;\n                            "
@@ -255,7 +266,9 @@ namespace
       "timed (CSV: build, send and beat ms, entities,\n                            bytes; server-mode build; not with "
       "the checks above)\n  --keep-client-data        keep what only a client reads: model vertices and indices, the "
       "session's and the rules' blueprint tables, files read from archives, what effects draw, the pose handles kept "
-      "for a client\n  --view-bench-check        with --view-bench: every view's kept frame is compared with one built "
+      "for a client\n  --any-mod-version         play a replay whose mod folders hold another version than it was "
+      "recorded with (it is refused otherwise)\n  --view-bench-check        with --view-bench: every view's kept frame "
+      "is compared with one built "
       "whole\n  --lua-routing             with --view-bench: the Lua lane too: each player's Sync routed "
       "(remote/SyncRouting.h)\n  --view-pipeline <n>       with --view-bench: n threads finish the views while the sim "
       "goes on (default 0: it waits)\n  --view-teams              with --view-pipeline: one view per team and each "
@@ -278,7 +291,15 @@ namespace
       "(serial views): per beat and unit, an army's command queues as\n                            its client holds "
       "them: with --focus <army> lockstep's, unfocused with\n                            --command-dump-army <army> "
       "its server-mode client's; two runs compare line for line\n  --view-dump <file>       with --view-bench: what "
-      "each player's client holds every 2000 beats, to compare two runs\n  --parallel-views          with "
+      "each player's client holds every 2000 beats, to compare two runs\n"
+      "  --view-dump-every <n> [--view-dump-until <beat>]  with --view-dump: every n beats instead, up to a beat,\n"
+      "                            each record also as its client holds it, and each frame's created and\n"
+      "                            changed records with their field masks\n"
+      "  --view-bytes <file>      with --view-bench: each lane's size and a hash of its bytes, per beat and view\n"
+      "                            (CSV), to compare two machines' runs of one replay (issue #718)\n"
+      "  --view-lane-text <beat>  with --view-bytes: the effects and pose lanes as text for 100 beats from this\n"
+      "                            one, to <file>.lanes.txt (serial views)\n"
+      "  --parallel-views          with "
       "--view-frames or --view-bench: the views are built on the sim's workers\n  --cpus <list>             run on "
       "these CPUs only, for example 8-15 or 0,2,4,6; a CPU set from taskset or a\n                            "
       "container counts too, and FAF's init scripts cannot change it\n  --sync-policy <file>      with --lua-routing: "
@@ -303,14 +324,52 @@ namespace
       "                            match file, linked to its other human players over native links; with\n"
       "                            --live-signal-dir <dir> (shared ICE signalling), --live-bind <addr>,\n"
       "                            --live-ice-servers <json>, --live-relay, --live-connect-seconds <s>,\n"
+      "                            --live-tunnel <address:port> (the links go through this PC's game),\n"
       "                            --orders <schedule>, --order-log <csv>, --beat-log <csv>, --link-log <csv>,\n"
       "                            --stop-beat <n> (issue #529, tools/netcompare), --record <replay> (issue #608)\n"
+      "                            --live-carried-orders <schedule>: the orders of the players the match's\n"
+      "                            MatchCarried table gives this one to carry; --live-quit-beat <n>: end at\n"
+      "                            once at this beat, as a crash; --live-beat-work-ms <n>: this player's PC\n"
+      "                            takes n ms longer over every beat, as a slow PC does (issue #724);\n"
+      "                            --live-eject-seconds <s>: eject a player\n"
+      "                            whose link has been down this long or who has held the game up this\n"
+      "                            long; --live-carried-leave <uid> <beat>:\n"
+      "                            that carried player leaves the game at that beat (issue #719);\n"
+      "                            --live-host-listen <ip:port>: serve the match's carried players there, as\n"
+      "                            a game server serves its players (scfa_server_probe plays one; their\n"
+      "                            tokens are the match's MatchTokens; --view-pipeline: its threads;\n"
+      "                            --live-host-digests <csv>: each view message's beat, army, size and hash,\n"
+      "                            to compare two hosts of one game; --live-host-beat-clock: the views carry\n"
+      "                            the beat's time, not this host's clock) (issue #720); --live-own-seat:\n"
+      "                            this player's own army is served there too, to a game window that joins\n"
+      "                            as this player and gives its orders (not with --orders);\n"
+      "                            --live-wait-players <s>: the first beat waits up to that long for the\n"
+      "                            players this one serves from the start to load; --live-host-alter-beat <n>:\n"
+      "                            from that beat this host's views carry altered values (issue #721);\n"
+      "                            --live-carried-gone-seconds <s>: a carried player with no link to the\n"
+      "                            simulating player that serves it for that long has its command source\n"
+      "                            ended (default 30, 0: never); --live-keep-ejected: a simulating player\n"
+      "                            that is ejected keeps its army and becomes a carried player\n"
+      "                            with three or more simulating players the state most of them hold is the\n"
+      "                            game: the others eject a player whose state differs, and that player\n"
+      "                            leaves (issue #723); --live-alter-state-beat <n>: this player's state is\n"
+      "                            altered at that beat, to test it; --live-takeover-port <port>: this\n"
+      "                            simulating player's game port, where a carried player whose key the\n"
+      "                            match's MatchSeatKeys gives may ask for the seat kept for it;\n"
+      "                            --live-takeover-from <uid@ip:port,...>: this player is a carried player\n"
+      "                            and becomes a simulating one: it asks those simulating players for its\n"
+      "                            seat (the first sends a save) with the key in /rejoinkeyfile (issue #725);\n"
+      "                            --live-takeover-seconds <s>: a carried player that was given its seat and\n"
+      "                            holds the game up that long is ejected from it and stays carried (default\n"
+      "                            120, 0: never)\n"
+      "  --make-seat-key           no game: makes a seat key in the file /rejoinkeyfile names and prints its\n"
+      "                            public half, for a match file's MatchSeatKeys (issue #725)\n"
       "  --checksum-period <n>     sim_ChecksumPeriod for this run (default: "
       "the game's, 50)\n  --lead <n>                beats the sim may run ahead (sim_ReplayLead, default 10)\n  --pace "
       "<ms>               one beat per this many ms, as a live game plays (100 is speed 0); time a late\n              "
       "              beat loses is not made up, and the run prints how much was lost\n  --timeout <minutes>       give "
       "up after this long (default 180)\n  --label <text>            prefix for every printed line\n  engine flags as "
-      "in the game: /log <file>, /synclog <dir>, /simworkers <n>,\n  /con <name=value;...>, /prefs <file>, /sse2, "
+      "in the game: /log <file>, /synclog <dir>, /simworkers <n>,\n  /con <name=value;...>, /prefs <file>, "
       "/noversioncheck"
     );
   }
@@ -358,6 +417,19 @@ int HEADLESS_Main(
 #endif
   scfa::SetDieHandler(&ReplayDieHandler);
 
+  // Issue #725: a key for the seat a match keeps for a carried player; its public half goes into the match file.
+  if (moho::CFG_GetArgOption("--make-seat-key", 0, nullptr)) {
+    if (!moho::REJOIN_CreateKey()) {
+      return kExitBadInput;
+    }
+    std::string hex;
+    for (const std::uint8_t byte : moho::REJOIN_PublicKey()) {
+      hex += std::format("{:02x}", byte);
+    }
+    std::println("seat key: {}", hex);
+    return 0;
+  }
+
   scfa::headless::SReplayOptions options{};
   bool bad = false;
   (void)ReadOption("--label", gLabel);
@@ -384,6 +456,7 @@ int HEADLESS_Main(
     bad = !ReadIntOption("--live-uid", options.live.uid, bad) || bad;
     (void)ReadOption("--live-signal-dir", options.live.signalDir);
     (void)ReadOption("--live-bind", options.live.bindAddress);
+    (void)ReadOption("--live-tunnel", options.live.tunnel);
     (void)ReadOption("--live-ice-servers", options.live.iceServersPath);
     options.live.forceRelay = moho::CFG_GetArgOption("--live-relay", 0, nullptr);
     if (std::string seconds; ReadOption("--live-connect-seconds", seconds)) {
@@ -395,6 +468,43 @@ int HEADLESS_Main(
     (void)ReadOption("--link-log", options.live.linkLogPath);
     (void)ReadIntOption("--stop-beat", options.live.stopBeat, bad);
     (void)ReadOption("--record", options.live.recordPath);
+    (void)ReadOption("--live-carried-orders", options.live.carriedOrdersPath);
+    (void)ReadIntOption("--live-quit-beat", options.live.quitBeat, bad);
+    (void)ReadIntOption("--live-beat-work-ms", options.live.beatWorkMs, bad);
+    (void)ReadIntOption("--live-host-alter-beat", options.live.hostAlterBeat, bad);
+    (void)ReadIntOption("--live-alter-state-beat", options.live.alterStateBeat, bad);
+    (void)ReadOption("--live-host-listen", options.live.hostListen);
+    options.live.ownSeat = moho::CFG_GetArgOption("--live-own-seat", 0, nullptr);
+    if (std::string seconds; ReadOption("--live-wait-players", seconds)) {
+      options.live.waitPlayersSeconds = std::atof(seconds.c_str());
+    }
+    // The own seat's player is a game window that joins at --live-host-listen and gives the orders itself.
+    if (options.live.ownSeat && options.live.hostListen.empty()) {
+      std::println(stderr, "[{}] --live-own-seat needs --live-host-listen, where this player's game joins", gLabel);
+      return kExitBadInput;
+    }
+    if (options.live.ownSeat && moho::CFG_GetArgOption("--orders", 0, nullptr)) {
+      std::println(stderr, "[{}] --live-own-seat and --orders: this player's game gives its orders", gLabel);
+      return kExitBadInput;
+    }
+    (void)ReadIntOption("--live-takeover-port", options.live.takeoverPort, bad);
+    (void)ReadOption("--live-takeover-from", options.live.takeoverFrom);
+    if (std::string seconds; ReadOption("--live-takeover-seconds", seconds)) {
+      options.live.takeoverSeconds = std::atof(seconds.c_str());
+    }
+    (void)ReadOption("--live-host-digests", options.live.hostDigests);
+    options.live.hostBeatClock = moho::CFG_GetArgOption("--live-host-beat-clock", 0, nullptr);
+    if (fa::vector<fa::string> leave; moho::CFG_GetArgOption("--live-carried-leave", 2, &leave) && leave.size() == 2) {
+      options.live.carriedLeaveUid = std::atoi(leave[0].c_str());
+      options.live.carriedLeaveBeat = std::atoi(leave[1].c_str());
+    }
+    if (std::string seconds; ReadOption("--live-carried-gone-seconds", seconds)) {
+      options.live.carriedGoneSeconds = std::atof(seconds.c_str());
+    }
+    options.live.keepEjected = moho::CFG_GetArgOption("--live-keep-ejected", 0, nullptr);
+    if (std::string seconds; ReadOption("--live-eject-seconds", seconds)) {
+      options.live.ejectSeconds = std::atof(seconds.c_str());
+    }
   }
   (void)ReadOption("--digests", options.digestPath);
   (void)ReadOption("--tick-times", options.tickTimesPath);
@@ -444,6 +554,23 @@ int HEADLESS_Main(
   }
   options.keyframeKeep = moho::CFG_GetArgOption("--keyframe-keep", 0, nullptr);
   options.keyframePrepare = moho::CFG_GetArgOption("--keyframe-prepare", 0, nullptr);
+  if (options.keyframePrepare) {
+    // The replay viewer's hidden copy has to stay ahead of the viewer. Two workers take about a tenth off the time of
+    // its sim, and four hardly more: they wait for the next job without sleeping, so each costs a quarter of a CPU.
+    moho::gSimDefaultWorkers = 2;
+  }
+  if (options.keyframePrepare && moho::CFG_GetArgOption("--keyframe-quiet", 0, nullptr)) {
+    options.keyframeLimits.emplace(); // packed, however large
+  }
+  if (std::string text; ReadOption("--keyframe-limits", text)) {
+    scfa::headless::SKeyframeLimits& limits = options.keyframeLimits.emplace();
+    const char* const end = text.data() + text.size();
+    const auto [colon, first] = std::from_chars(text.data(), end, limits.raw);
+    const bool pair = first == std::errc{} && colon != end && *colon == ':';
+    const auto [rest, second] =
+      pair ? std::from_chars(colon + 1, end, limits.packed) : std::from_chars_result{colon, std::errc{}};
+    bad = bad || !pair || second != std::errc{} || rest != end || options.keyframeEvery <= 0;
+  }
 #if !SCFA_PLATFORM_WINDOWS
   // The replay viewer's preparer (moho/sim/ReplayTimeline.cpp) ends with the game that started it;
   // on Windows the game's job object does that.
@@ -461,7 +588,9 @@ int HEADLESS_Main(
         seekPlan.push_back(std::atoi(seekText.substr(begin, end - begin).c_str()));
         begin = end + 1;
       }
-      bad = bad || seekPlan.empty() || options.keyframeEvery <= 0 || !options.resumeFrom.empty();
+      // A session starts from an unpacked keyframe.
+      bad = bad || seekPlan.empty() || options.keyframeEvery <= 0 || !options.resumeFrom.empty() ||
+        options.keyframeLimits.has_value();
     }
   }
   options.loopback = moho::CFG_GetArgOption("--loopback", 0, nullptr);
@@ -534,6 +663,10 @@ int HEADLESS_Main(
     options.statsEvery = std::atoi(statsEvery.c_str());
   }
   (void)ReadOption("--view-dump", options.viewDumpPath);
+  (void)ReadOption("--view-bytes", options.viewBytesPath);
+  (void)ReadIntOption("--view-lane-text", options.viewLaneTextBeat, bad);
+  (void)ReadIntOption("--view-dump-every", options.viewDumpEvery, bad);
+  (void)ReadIntOption("--view-dump-until", options.viewDumpUntil, bad);
   if (ReadIntOption("--view-pipeline", options.viewPipelineThreads, bad) && options.viewPipelineThreads < 0) {
     bad = true;
   }
@@ -557,6 +690,7 @@ int HEADLESS_Main(
   }
   options.viewBenchCheck = moho::CFG_GetArgOption("--view-bench-check", 0, nullptr);
   options.keepClientData = moho::CFG_GetArgOption("--keep-client-data", 0, nullptr);
+  options.anyModVersion = moho::CFG_GetArgOption("--any-mod-version", 0, nullptr);
   options.spy = moho::CFG_GetArgOption("--spy", 0, nullptr);
   options.inboundCheck = moho::CFG_GetArgOption("--inbound-check", 0, nullptr);
   // --bot-obs: one army's view from the game's first beat, with the decoder's one message observer to itself.
@@ -689,7 +823,6 @@ int HEADLESS_Main(
   moho::PLAT_Init();
 
   // `CScApp::Init`, without the splash, fonts, UI manager and device.
-  (void)SetSse2Mode(moho::CFG_GetArgOption("/sse2", 0, nullptr) ? 1 : 0);
   platform::UseBaselineCrtMath(); // the same C runtime math results on every processor
   ReplayApp app;
   if (!app.Init()) {
@@ -798,7 +931,11 @@ int HEADLESS_Main(
   // digests different spans of hashed data, so those comparisons say nothing.
   const bool recordedChecksumsComparable =
     options.checksumPeriod <= 0 || options.checksumPeriod == kRecordedChecksumPeriod;
-  if (recordedChecksumsComparable) {
+  if (!result.started && !result.crashed && !result.error.empty() && result.beats == 0) {
+    // Refused before its first beat, with the ERROR line above saying why: no checksum was compared, so the line
+    // carries no count that a reader could take for a game played in sync.
+    std::println("[{}] VERDICT ended=False not-played crash=False", label);
+  } else if (recordedChecksumsComparable) {
     std::println(
       "[{}] VERDICT ended={} mismatches={} crash={}{}",
       label,

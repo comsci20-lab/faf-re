@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "headless/ReplayKeyframes.h"
 
 #include <algorithm>
@@ -11,7 +11,6 @@
 #include <vector>
 
 #include <zlib.h>
-#include <zstd.h>
 
 #include <memory>
 #include "scfa/core/algorithms/MD5.h"
@@ -49,69 +48,6 @@ namespace scfa::headless
      * `Save` on the main thread, which hands the result back and deletes the request, as
      * `CSaveGameRequestImpl::Save` does.
      */
-    /** A keyframe for the viewer, compressed as it is saved, so only the small file ever reaches the disk. */
-    class CKeyframeZstdSink final : public scfa::WriteArchiveSink
-    {
-    public:
-      explicit CKeyframeZstdSink(
-        std::FILE* const file
-      )
-        : mFile(file)
-        , mContext(ZSTD_createCCtx())
-        , mOut(ZSTD_CStreamOutSize())
-      {
-        (void)ZSTD_CCtx_setParameter(mContext, ZSTD_c_compressionLevel, moho::kSimKeyframeZstdLevel);
-      }
-
-      ~CKeyframeZstdSink() override
-      {
-        ZSTD_freeCCtx(mContext);
-      }
-
-      [[nodiscard]] bool Write(
-        const void* const bytes,
-        const std::size_t byteCount
-      ) override
-      {
-        ZSTD_inBuffer in{bytes, byteCount, 0u};
-        while (in.pos < in.size) {
-          if (!Step(in, ZSTD_e_continue)) {
-            return false;
-          }
-        }
-        return true;
-      }
-
-      /** Ends the compressed stream. False if anything failed. */
-      [[nodiscard]] bool Finish()
-      {
-        ZSTD_inBuffer in{nullptr, 0u, 0u};
-        mRemaining = 1u;
-        while (mRemaining != 0u) {
-          if (!Step(in, ZSTD_e_end)) {
-            return false;
-          }
-        }
-        return true;
-      }
-
-    private:
-      [[nodiscard]] bool Step(
-        ZSTD_inBuffer& in,
-        const ZSTD_EndDirective mode
-      )
-      {
-        ZSTD_outBuffer out{mOut.data(), mOut.size(), 0u};
-        mRemaining = ZSTD_compressStream2(mContext, &out, &in, mode);
-        return !ZSTD_isError(mRemaining) && std::fwrite(mOut.data(), 1u, out.pos, mFile) == out.pos;
-      }
-
-      std::FILE* mFile;
-      ZSTD_CCtx* mContext;
-      std::vector<char> mOut;
-      std::size_t mRemaining = 0u;
-    };
-
     class CKeyframeRequest final : public moho::ISaveRequest
     {
     public:
@@ -131,6 +67,9 @@ namespace scfa::headless
         mBeat = mSim != nullptr ? mSim->mCurBeat : 0u;
         moho::gSimExactSaveCount.fetch_add(1u);
         moho::gSimExactArchive.store(true);
+        if (const SKeyframeLimits* const limits = mOwner.PackLimits()) {
+          return PackedArchive(*limits);
+        }
         std::FILE* file = nullptr;
         const std::string writePath = mOwner.IsPreparing() ? mPath + ".part" : mPath;
         if (fopen_s(&file, writePath.c_str(), "wb") != 0 || file == nullptr) {
@@ -138,24 +77,15 @@ namespace scfa::headless
           throw std::runtime_error("cannot write " + mPath);
         }
         mFile = std::shared_ptr<std::FILE>(file, moho::SFileStarCloser{});
-        const bool compress = mOwner.IsPreparing() && moho::CFG_GetArgOption("--keyframe-quiet", 0, nullptr);
-        if (compress) {
-          mSink = std::make_unique<CKeyframeZstdSink>(file);
-        }
         if (mSim != nullptr) {
           moho::SSimKeyframeHeader header{};
           moho::SIM_CaptureKeyframeHeader(*mSim, header);
-          mTick = header.tick;
-          if (compress ? !WriteHeaderToSink(header) : !moho::SIM_WriteKeyframeHeader(file, header)) {
+          if (!moho::SIM_WriteKeyframeHeader(file, header)) {
             throw std::runtime_error("cannot write " + mPath);
           }
         }
-        if (compress) {
-          mArchive = scfa::CreateFastBinaryWriteArchive(*mSink);
-        } else {
-          mArchive = save_FastKeyframeArchive ? scfa::CreateFastBinaryWriteArchive(mFile)
-                                              : scfa::CreateBinaryWriteArchive(mFile);
-        }
+        mArchive =
+          save_FastKeyframeArchive ? scfa::CreateFastBinaryWriteArchive(mFile) : scfa::CreateBinaryWriteArchive(mFile);
         return mArchive;
       }
 
@@ -166,21 +96,12 @@ namespace scfa::headless
         const double seconds = std::chrono::duration<double>(Clock::now() - mStart).count();
         delete mArchive;
         mArchive = nullptr;
-        const bool finished = mSink == nullptr || mSink->Finish();
-        const bool compressed = mSink != nullptr;
-        mSink.reset();
         mFile.reset();
-        if (mOwner.IsPreparing() && data.useSuggestedName) {
+        if (mPacked != nullptr) {
+          SavePacked(data, seconds);
+        } else if (mOwner.IsPreparing() && data.useSuggestedName) {
           std::error_code ignored;
-          if (!finished) {
-            std::filesystem::remove(mPath + ".part", ignored);
-          } else if (compressed) {
-            // The viewer takes the tick from the name, without unpacking it.
-            const std::filesystem::path name = "keyframe_" + std::to_string(mTick) + ".bin.zst";
-            std::filesystem::rename(mPath + ".part", std::filesystem::path(mPath).parent_path() / name, ignored);
-          } else {
-            std::filesystem::rename(mPath + ".part", mPath, ignored);
-          }
+          std::filesystem::rename(mPath + ".part", mPath, ignored);
           mOwner.OnPrepared(mBeat, seconds);
         } else {
           mOwner.OnSaved(mBeat, mPath, seconds, data.useSuggestedName, data.saveName.c_str());
@@ -194,27 +115,43 @@ namespace scfa::headless
         delete mArchive;
       }
 
-      /** The header goes through a small file of its own, as it is written to a file. */
-      [[nodiscard]] bool WriteHeaderToSink(
-        const moho::SSimKeyframeHeader& header
+      /** Packed as it is saved, so only the small file ever reaches the disk. */
+      [[nodiscard]] scfa::WriteArchive* PackedArchive(
+        const SKeyframeLimits& limits
       )
       {
-        std::FILE* file = nullptr;
-        if (fopen_s(&file, (mPath + ".header").c_str(), "w+bDT") != 0 || file == nullptr) {
-          return false;
+        // The viewer waits for these: the sim's thread leaves the packing to one of zstd's, which is faster than it.
+        mPacked = std::make_unique<CKeyframeFile>(mPath, limits, mOwner.IsPreparing() ? 1 : 0);
+        if (mSim != nullptr && mPacked->Error().empty()) {
+          moho::SSimKeyframeHeader header{};
+          moho::SIM_CaptureKeyframeHeader(*mSim, header);
+          mTick = header.tick;
+          (void)moho::SIM_WriteKeyframeHeader(*mPacked, header); // the file keeps why it failed
         }
-        bool ok = moho::SIM_WriteKeyframeHeader(file, header) && std::fflush(file) == 0;
-        std::rewind(file);
-        std::vector<char> bytes(64u * 1024u);
-        while (ok) {
-          const std::size_t got = std::fread(bytes.data(), 1u, bytes.size(), file);
-          if (got == 0u) {
-            break;
-          }
-          ok = mSink->Write(bytes.data(), got);
+        if (!mPacked->Error().empty()) {
+          throw std::runtime_error(mPacked->Error());
         }
-        std::fclose(file);
-        return ok;
+        mArchive = scfa::CreateFastBinaryWriteArchive(*mPacked);
+        return mArchive;
+      }
+
+      /** Names the file when the sim was saved and every byte of it was written; else nothing is left of it. */
+      void SavePacked(
+        const moho::SSaveGameDispatchData& data,
+        const double seconds
+      )
+      {
+        // The viewer takes the tick from the name, without unpacking it.
+        const std::filesystem::path path = mOwner.IsPreparing()
+          ? std::filesystem::path(mPath).parent_path() / ("keyframe_" + std::to_string(mTick) + ".bin.zst")
+          : std::filesystem::path(mPath + ".zst");
+        if (!data.useSuggestedName || !mPacked->Commit(path)) {
+          mOwner.OnFailed(mBeat, mPacked->Error().empty() ? data.saveName.c_str() : mPacked->Error());
+        } else if (mOwner.IsPreparing()) {
+          mOwner.OnPrepared(mBeat, seconds);
+        } else {
+          mOwner.OnPacked(mBeat, mPacked->RawBytes(), mPacked->PackedBytes(), seconds);
+        }
       }
 
       CReplayKeyframes& mOwner;
@@ -223,7 +160,7 @@ namespace scfa::headless
       std::uint32_t mBeat = 0;
       Clock::time_point mStart{};
       std::shared_ptr<std::FILE> mFile;
-      std::unique_ptr<CKeyframeZstdSink> mSink;
+      std::unique_ptr<CKeyframeFile> mPacked;
       std::uint32_t mTick = 0;
       scfa::WriteArchive* mArchive = nullptr;
     };
@@ -292,9 +229,7 @@ namespace scfa::headless
     mPending = false;
     std::vector<unsigned char> bytes;
     if (!succeeded || !ReadWholeFile(path, bytes) || bytes.empty()) {
-      ++mFailures;
-      std::println("[{}] KEYFRAME-FAILED beat {}: {}", mLabel, beat, succeeded ? "empty file" : error.c_str());
-      std::fflush(stdout);
+      OnFailed(beat, succeeded ? "empty file" : error);
       return;
     }
 
@@ -339,6 +274,40 @@ namespace scfa::headless
       std::error_code ignored;
       std::filesystem::remove(path, ignored);
     }
+  }
+
+  void CReplayKeyframes::OnFailed(
+    const std::uint32_t beat,
+    const std::string& error
+  )
+  {
+    mPending = false;
+    ++mFailures;
+    std::println("[{}] KEYFRAME-FAILED beat {}: {}", mLabel, beat, error);
+    std::fflush(stdout);
+  }
+
+  void CReplayKeyframes::OnPacked(
+    const std::uint32_t beat,
+    const std::uint64_t rawBytes,
+    const std::uint64_t packedBytes,
+    const double saveSeconds
+  )
+  {
+    mPending = false;
+    ++mCount;
+    mLargestRaw = std::max(mLargestRaw, rawBytes);
+    mLongestSave = std::max(mLongestSave, saveSeconds);
+    mTotalSave += saveSeconds;
+    std::println(
+      "[{}] keyframe beat {}: {} bytes, packed {} bytes, saved within {:.0f} ms",
+      mLabel,
+      beat,
+      rawBytes,
+      packedBytes,
+      saveSeconds * 1000.0
+    );
+    std::fflush(stdout);
   }
 
   void CReplayKeyframes::OnPrepared(

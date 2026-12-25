@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstdint>
@@ -50,7 +50,7 @@ namespace moho
     /// so (`SCFA_LaunchHasFlowField`), which every player's must; `sim_FixFlowFieldPathing` forces it for tests.
     FlowFieldPathing = 7,
     /// Engine feature: a water body with a `River` (a sloped surface along a centreline, falls that block
-    /// movement, docs/projects/RIVERS.md). Needs `WaterBodies`. In no release yet: on only by `sim_FixRivers`.
+    /// movement, docs/modding/RIVERS.md). Needs `WaterBodies`. In no release yet: on only by `sim_FixRivers`.
     /// Off, a river body with an `Elevation` is a flat lake and one without is skipped.
     WaterRivers = 8,
     /// Engine feature: an engineer told to assist a unit that doesn't move, already in build range of it, works from

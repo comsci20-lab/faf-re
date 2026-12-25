@@ -11,6 +11,9 @@
 --   into the campaign table, while SetToCurrentProfile stores that name as one key, so the briefing starts at Normal.)
 -- * CreateUI's title is the operation data's opName, which FAF's missions have. Forged Alliance's own operations call it
 --   long_name, as the 2007 briefing does, and the title read "[no text]"; it is taken over here.
+-- * With no parent (the campaign's own briefing, not the co-op lobby's) our engine's briefing opens instead
+--   (/scfa/modules/lua/ui/launcher/briefing.lua) and its way back is the launcher's Campaign page. All of the above
+--   stays for a build where it fails to open.
 do
     local scfaBriefingCreateUI = CreateUI
 
@@ -18,8 +21,21 @@ do
         if type(parent) == 'string' and type(scenarioPath) == 'table' and scenarioPath.opMap then
             if type(campaignID) == 'string' then
                 Prefs.SetToCurrentProfile('last_faction', campaignID)
+                Prefs.SetToCurrentProfile('LastFaction', ({ uef = 1, aeon = 2, cybran = 3 })[campaignID] or 1)
             end
             parent, scenarioPath = nil, scenarioPath.opMap
+        end
+
+        if not parent then
+            local opened, why = pcall(function()
+                import('/scfa/modules/lua/ui/launcher/briefing.lua').Open(scenarioPath, function()
+                    import('/scfa/modules/lua/ui/launcher/launcher.lua').ShowCampaign()
+                end)
+            end)
+            if opened then
+                return
+            end
+            WARN("BRIEFING: failed to open, FAF's briefing instead: " .. tostring(why))
         end
 
         local operation = import((string.gsub(scenarioPath, '_scenario.lua', '_operation.lua'))).operationData

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The engine's hook of FAF's /lua/ui/game/orders.lua (data/scfa/lua/ui/game/orders.lua): the attack-move button for
 // factories. The engine appends the hook to FAF's file, so the test runs a stand-in for it with the hook after it.
 

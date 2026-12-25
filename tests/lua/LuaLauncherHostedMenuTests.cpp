@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The main menu opened from a FAF lobby (data/scfa/modules/lua/ui/room/hostbrowser.lua and launcher.lua's
 // OpenHostedMenu) without a launcher or a live FAF session: returning keeps the room, leaving and switching games ask
 // first, and the menu's own actions can't start a second session. Each test appends its checks to the module's source
@@ -34,12 +34,18 @@ namespace
     Run(R"LUA(
       local function noop() end
       local function control()
-          return { Depth = { Set = noop }, Destroy = function(self) if self.OnDestroy then self.OnDestroy() end end,
-                   SetLabel = function(_, s) returnLabel = s end }
+          local edge = setmetatable({ Set = noop }, { __call = function() return 0 end })
+          return setmetatable({ Depth = edge, Left = edge, Right = edge, Top = edge, Bottom = edge, Width = edge,
+              Height = edge, gone = false, OnDestroy = false,
+              Destroy = function(self) if self.OnDestroy then self.OnDestroy() end end,
+          }, { __index = function() return noop end })
       end
+      -- The lobby's bar in the menu's top bar: a click on it, and its cross (a button without words).
+      function Return() assert(dockEvent(nil, { Type = 'ButtonPress', Modifiers = { Left = true } })) end
       buttons, escapes, exits, returns, modals = {}, 1, 0, 0, 0
       local ui = setmetatable({
-          Group = control, Rect = control, Colors = {}, Cell = control,
+          Group = control, Rect = control, Colors = {}, Cell = control, Panel = control, Icon = control, Wash = control,
+          Tip = control, HitArea = function(_, handler) dockEvent = handler end,
           FrameUnits = function() return 1280, 720 end,
           Button = function(_, label, click) buttons[label] = click return control() end,
           Modal = function()
@@ -58,11 +64,12 @@ namespace
           end,
           PushEscapeHandler = function() escapes = escapes + 1 end,
           PopEscapeHandler = function() escapes = escapes - 1 end,
-          OpenHostedMenu = function(_, back, confirm) switch = confirm end,
+          OpenHostedMenu = function(_, back, confirm, dock) switch = confirm dock(control(), false) end,
           -- Under /gpgnet the room closes through the engine's ExitApplication, which calls ReturnToMenu itself.
           SafeQuit = function() exits = exits + 1 end,
           ReturnToMenu = function() returns = returns + 1 end,
-          FindListedGame = function(uid) return { uid = uid } end,
+          FindListedGame = function(uid) return { uid = uid, seated = uid == 'own' } end,
+          SetText = function(_, text) lastText = text end,
       }, { __index = function() return noop end })
       function import(path)
         if path == '/scfa/modules/lua/ui/launcher/lang.lua' then return launcherLang end
@@ -84,15 +91,15 @@ namespace
     Run(ReadLuaFile(std::string(SCFA_LAUNCHER_LUA_DIR) + "/../room/hostbrowser.lua") + R"LUA(
       -- A guest: two players of twelve slots, Return keeps the room, Leave asks and Cancel stays.
       Open(view)
-      assert(returnLabel == 'Return to Lobby (2/12)' and not buttons['Close lobby'])
-      buttons['Leave lobby']()
+      assert(lastText == 'In a lobby   2/12', tostring(lastText))
+      buttons['']()
+      assert(buttons['Leave lobby'] and not buttons['Close lobby'])
       buttons.Cancel()
-      buttons['Return to Lobby']()
+      Return()
       assert(not view.browser and exits == 0 and escapes == 1 and not pending)
       -- Esc reaches Widgets.CloseNewest first, which calls the dialog's Close: Leave asks again afterwards.
-      -- The dialog's own confirm button has the same label, so the menu's button is kept before it opens.
       Open(view)
-      local leave = buttons['Leave lobby']
+      local leave = buttons['']
       leave()
       lastModal:Close()
       assert(lastModal.gone, 'Close left the dialog')
@@ -113,17 +120,36 @@ namespace
       -- The host closes the lobby only after confirming it.
       host, escapes, pending, buttons = true, 1, nil, {}
       Open(view)
-      assert(buttons['Close lobby'] and not buttons['Leave lobby'])
-      buttons['Close lobby']()
+      assert(lastText == 'Your lobby   2/12', tostring(lastText))
+      buttons['']()
+      assert(not buttons['Leave lobby'])
       buttons['Close lobby']()
       assert(exits == 2 and returns == 0 and escapes == 0 and not pending)
       -- Without /gpgnet (a LAN room) the lobby's own way back runs instead.
       function HasCommandLineArg() return false end
       escapes, buttons = 1, {}
       Open(view)
-      buttons['Close lobby']()
+      buttons['']()
       buttons['Close lobby']()
       assert(exits == 2 and returns == 1 and escapes == 0)
+      -- A lobby on our server is listed without a FAF connection, a FAF one isn't, and a switch to another game of the server needs no FAF connection.
+      function FafOnline_Status() return { lobby = 'failed', match = 'running', matchGame = '', serverGame = true } end
+      host, escapes, pending, buttons = false, 1, nil, {}
+      Open(view)
+      assert(lastText == 'In a lobby   2/12', tostring(lastText))
+      switch({ uid = 'h/2', source = 'server', title = 'Next', host = 'h' })
+      buttons['Leave and join']()
+      assert(returns == 2 and pending.uid == 'h/2' and pending.server and not view.browser)
+      -- A FAF game can't be reached without FAF, and the room's own game on the server is no other game: both stay.
+      for _, game in { { uid = '2', source = 'faf' }, { uid = 'own', source = 'server' } } do
+          escapes, pending, buttons = 1, nil, {}
+          Open(view)
+          game.title, game.host = 'Next', 'Other'
+          switch(game)
+          buttons['Leave and join']()
+          assert(returns == 2 and not pending and view.browser, game.uid)
+          view.browser.Back()
+      end
     )LUA");
   }
 
@@ -171,6 +197,17 @@ namespace
       assert(not menu:PlayCoopAlone('coop_mission') and said == 'In a lobby')
       said = nil
       assert(not menu:RestartOn('coop', 'join') and said == 'In a lobby')
+      -- The Campaign page may be read over a lobby. A saved mission and the game's own campaign screen end the room.
+      menu.PageView = function(_, page) return page == 'coop' and campaignPage end
+      said, campaignPage = nil, {}
+      menu:Campaign()
+      assert(menu.page == 'coop' and not said)
+      campaignPage = nil
+      menu:Campaign()
+      assert(said == 'In a lobby')
+      said = nil
+      menu:LoadMission()
+      assert(said == 'In a lobby')
       -- A started game neither switches nor returns.
       menu:JoinGame({ uid = '3', started = true })
       assert(switched == 0 and returned == 0)
@@ -186,6 +223,12 @@ namespace
       -- The player's own game returns to the room.
       menu:JoinGame({ uid = '1' })
       assert(returned == 1)
+      -- In a lobby on our server its own card returns too, and another game of the server asks to switch.
+      menu.lastStatus = { match = 'running', matchGame = '', serverGame = true, lobby = 'signedin' }
+      menu:JoinGame({ uid = '2', source = 'server', seated = true })
+      assert(returned == 2 and switched == 3)
+      menu:JoinGame({ uid = '2', source = 'server' })
+      assert(returned == 2 and switched == 4)
     )LUA");
   }
 

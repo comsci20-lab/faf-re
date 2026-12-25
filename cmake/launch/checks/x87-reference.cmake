@@ -1,0 +1,10 @@
+# The software x87 against what an Intel processor stored.
+scfa_check_only_on_github("all sets take one computer hours, so there each part has its own" "scfa_x87_soft_digest --check")
+scfa_check_only_on_github("it reads what ninja noted of a build from an empty folder" "ninja -t deps" "scfa_x87_workflow_tests")
+scfa_check_needs(ANDROID)
+scfa_check_configure(android-x64-release -DSCFA_ANDROID_STATIC_EXECUTABLES=ON)
+scfa_check_build(android-x64-release --target scfa_x87_workflow_tests scfa_x87_soft_digest)
+scfa_check_configure(android-arm64-release -DSCFA_ANDROID_STATIC_EXECUTABLES=ON)
+scfa_check_build(android-arm64-release --target scfa_x87_soft_tests scfa_x87_soft_digest)
+scfa_check_needs(SYSTEM linux MACHINE arm64)
+scfa_check_run("${SCFA_CHECK_BUILD}/scfa_x87_soft_tests")

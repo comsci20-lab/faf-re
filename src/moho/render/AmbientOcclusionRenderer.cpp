@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/render/AmbientOcclusionRenderer.h"
 #include "platform/EnvNames.h"
 #include "moho/render/camera/EyeRelative.h"
@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 #include <print>
 #include <string>
 #include <vector>
@@ -28,6 +29,9 @@
 #include "moho/render/lights/LightField.h"
 #include "moho/render/shadow/ShadowFilter.h"
 #include "moho/render/BoundDepthSupport.h"
+#include "moho/render/LightLayer.h"
+#include "moho/render/LightLayerShader.h"
+#include "moho/render/RayPointsShader.h"
 #include "moho/render/ID3DRenderTarget.h"
 #include "moho/render/Shadow.h"
 #include "moho/render/camera/GeomCamera3.h"
@@ -184,8 +188,9 @@ namespace moho
       float shadowParams[4];
       float shadowCascades[scfa::gal::effects::kShadowCascadeVectors][4];
       float rayParams[4];
+      float rayGrid[4]; // ren_RayPoints: only the programs of the coarser grid declare it
     };
-    static_assert(sizeof(AoConstants) == 512, "AoConstants matches the shader's cbuffer");
+    static_assert(sizeof(AoConstants) == 528, "AoConstants matches the shader's cbuffer");
 
     /** Terrain-shadow cells across the larger side of the map at most. */
     constexpr std::int32_t kTerrainShadowCells = 1024;
@@ -403,6 +408,52 @@ namespace moho
     return true;
   }
 
+  bool AmbientOcclusionRenderer::PreparePointPrograms()
+  {
+    if (!mPointProgramsTried) {
+      mPointProgramsTried = true;
+      const std::string source = std::string("#define SCFA_RAY_QUERY 1\n#define SCFA_RAY_POINTS 1\n") +
+        kRayPointsShaderHelpers + kAmbientOcclusionShaderSource;
+      scfa::gal::GpuProgramDesc compute{};
+      compute.name = "AmbientOcclusionPoints";
+      compute.source = source.c_str();
+      compute.sourceBytes = source.size();
+      compute.computeEntry = "AoCS";
+      mPointCompute = mDevice->CreateGpuProgram(compute);
+
+      scfa::gal::GpuProgramDesc composite{};
+      composite.name = "AmbientOcclusionPointsComposite";
+      composite.source = source.c_str();
+      composite.sourceBytes = source.size();
+      composite.vertexEntry = "AoCompositeVS";
+      composite.pixelEntry = "AoCompositePS";
+      composite.blend = scfa::gal::GpuBlend::Multiply;
+      composite.colorWriteMask = 0x07U; // alpha is the glow amount and the water mask
+      composite.depthTest = false;
+      composite.depthWrite = false;
+      composite.cullBackFaces = false;
+      mPointComposite = mDevice->CreateGpuProgram(composite);
+    }
+    return mPointCompute != nullptr && mPointComposite != nullptr;
+  }
+
+  bool AmbientOcclusionRenderer::PrepareLayerProgram()
+  {
+    if (!mLayerProgramTried) {
+      mLayerProgramTried = true;
+      const std::string source =
+        std::string("#define SCFA_RAY_QUERY 1\n#define SCFA_RAY_POINTS 1\n#define SCFA_LIGHT_LAYER 1\n") +
+        kRayPointsShaderHelpers + kLightLayerShaderHelpers + kAmbientOcclusionShaderSource;
+      scfa::gal::GpuProgramDesc compute{};
+      compute.name = "AmbientOcclusionLayer";
+      compute.source = source.c_str();
+      compute.sourceBytes = source.size();
+      compute.computeEntry = "AoCS";
+      mLayerCompute = mDevice->CreateGpuProgram(compute);
+    }
+    return mLayerCompute != nullptr;
+  }
+
   void AmbientOcclusionRenderer::Render(
     const GeomCamera3& camera,
     const int x,
@@ -446,20 +497,42 @@ namespace moho
       return;
     }
     const bool kernelOff = gtaoQuality > 0;
-    const auto samplesAcross = static_cast<std::uint32_t>(width + 1) / 2U;
-    const auto samplesDown = static_cast<std::uint32_t>(height + 1) / 2U;
-    const std::uint32_t needed = samplesAcross * samplesDown;
-    if (mTerms == nullptr || needed > mTermCapacity) {
-      scfa::gal::GpuBufferDesc desc{};
-      desc.name = "AmbientOcclusionTerms";
-      desc.stride = 2U * sizeof(float);
-      desc.capacity = needed * 4U; // the terms, the distances of each sample's 2x2 pixels, GTAO's share (AoCS)
-      desc.shaderWrite = true;
-      mTerms = mDevice->CreateGpuBuffer(desc);
-      mTermCapacity = (mTerms != nullptr) ? needed : 0U;
-      if (mTerms == nullptr) {
-        return;
+    // Added in our engine implementation (ren_RayPoints): over a large view the traced occlusion takes a coarser grid.
+    RayPointGrid grid = RayPointGrid::EverySecond(width, height);
+    // Added in our engine implementation (ren_LightLayer): with the lamps or bounce light after it, the traced
+    // occlusion goes into the layer their call draws.
+    LightLayer& layer = LightLayer::Get();
+    scfa::gal::GpuBuffer* const layered =
+      (rayAo && layer.Wanted() && PrepareLayerProgram()) ? layer.TakeAmbient(camera, x, y, width, height) : nullptr;
+    if (layered != nullptr) {
+      grid = layer.Grid();
+    } else if (rayAo) {
+      const RayPointGrid wanted = REN_RayPointGrid(camera, x, y, width, height, mPointFrame++);
+      if (wanted.Coarse() && PreparePointPrograms()) {
+        grid = wanted;
       }
+      mPointLog.Note("ambient light", grid, width, height);
+    }
+    const bool coarse = grid.Coarse();
+    const std::uint32_t samplesAcross = grid.across;
+    const std::uint32_t samplesDown = grid.down;
+    const std::uint32_t needed = samplesAcross * samplesDown;
+    scfa::gal::GpuBuffer* terms = layered;
+    if (layered != nullptr) {
+      mTerms.Rest();
+      mPointTerms.Rest();
+    } else if (coarse) {
+      terms = mPointTerms.Use(
+        *mDevice, "AmbientOcclusionPoints", 4U * sizeof(std::uint32_t), RayPointElements(needed, grid.step)
+      );
+      mTerms.Rest();
+    } else {
+      // the terms, the distances of each sample's 2x2 pixels, GTAO's share (AoCS)
+      terms = mTerms.Use(*mDevice, "AmbientOcclusionTerms", 2U * sizeof(float), needed * 4U);
+      mPointTerms.Rest();
+    }
+    if (terms == nullptr) {
+      return;
     }
 
     AoConstants constants{};
@@ -535,6 +608,9 @@ namespace moho
       constants.rayParams[1] = static_cast<float>(std::clamp(ren_RayAoRays, 1, 16));
       constants.rayParams[2] = std::max(ren_RayAoLift, 0.0f);
       constants.rayParams[3] = scfa::gal::effects::gRayShadows.vectors[7][1];
+      if (coarse || layered != nullptr) {
+        std::copy(std::begin(grid.shader), std::end(grid.shader), constants.rayGrid);
+      }
     }
 
     // Added in our engine implementation: GTAO's result, read at its own resolution (ShadowParams.yzw).
@@ -553,10 +629,10 @@ namespace moho
     }
 
     scfa::gal::GpuDispatch dispatch{};
-    dispatch.program = mCompute.get();
+    dispatch.program = layered != nullptr ? mLayerCompute.get() : coarse ? mPointCompute.get() : mCompute.get();
     dispatch.bindings.constants = &constants;
     dispatch.bindings.constantBytes = sizeof(constants);
-    dispatch.bindings.writeBuffers[0] = mTerms.get();
+    dispatch.bindings.writeBuffers[0] = terms;
     if (shadowSurface) {
       dispatch.bindings.targets[0] = shadowSurface.get();
     }
@@ -572,12 +648,15 @@ namespace moho
       const scfa::gal::RenderProfileScope scope("AoKernel");
       mDevice->DispatchGpuProgram(dispatch);
     }
+    if (layered != nullptr) {
+      return; // the call the layer waits for draws it
+    }
 
     scfa::gal::GpuDrawCall draw{};
-    draw.program = mComposite.get();
+    draw.program = coarse ? mPointComposite.get() : mComposite.get();
     draw.bindings.constants = &constants;
     draw.bindings.constantBytes = sizeof(constants);
-    draw.bindings.readBuffers[0] = mTerms.get();
+    draw.bindings.readBuffers[0] = terms;
     draw.bindings.targets[1] = gtaoResult; // GTAO's result at its own size, for each pixel's own value
     draw.vertexCountPerInstance = 3U;
     draw.instanceCount = 1U;

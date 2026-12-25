@@ -16,10 +16,10 @@ base={'vsync':'0','fps_limit':"'off'"}
 user=dict(base)
 off=dict(base); off.update({'dynlights_quality':"'off'",'particle_quality':"'full'",'soft_particles':"'off'",'ambient_occlusion':"'0'",
  'fxaa_on':'0','post_aa':"'off'",'sharpen_level':'0','sharpen_quality':"'off'",'grade_on':'0','bloom_wide_level':'0','render_scale':"'x100'",
- 'taa':'0','atmosphere':'0','shadow_filter':"'off'",'water_quality':"'off'",'water_caustics':'0'})
+ 'taa':'0','atmosphere':'0','shadow_filter':"'off'",'water_quality':"'off'",'water_caustics':'0','hidden_units':"'off'"})
 # default profile: the engine defaults (feature keys removed would need a different mechanism; use registry defaults explicitly)
 dflt=dict(base); dflt.update({'dynlights_quality':"'off'",'particle_quality':"'half'",'soft_particles':"'low'",'ambient_occlusion':"'-1'",'fxaa_on':'1','post_aa':"'fxaa'",
- 'sharpen_level':'2','sharpen_quality':"'medium'",'grade_on':'1','bloom_wide_level':'0','texture_anisotropy':'2','render_scale':"'x100'",'taa':'0','atmosphere':'0','shadow_filter':"'off'"})
+ 'sharpen_level':'2','sharpen_quality':"'medium'",'grade_on':'1','bloom_wide_level':'0','texture_anisotropy':'2','render_scale':"'x100'",'taa':'0','atmosphere':'0','shadow_filter':"'off'",'hidden_units':"'silhouette'"})
 off_base=dict(off); off_base['ambient_occlusion']='0'  # placeholder
 for name,ch in (('user',user),('off',off),('default',dflt),('off_base',off_base)):
     open(P+"Game_perf_%s.prefs"%name,'w',errors='replace').write(patch(src,ch))

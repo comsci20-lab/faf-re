@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Host test of the decal early-out patch (src/moho/terrain/TerrainDecalPatch): the check uses the shader's own alpha
 // and goes after the locals it reads, a shader whose alpha can change after that is left alone, unknown text is left
 // untouched, and with SCFA_STOCK_FX_DIR (a folder with FAF's stock terrain.fx) the real file is patched and the patches

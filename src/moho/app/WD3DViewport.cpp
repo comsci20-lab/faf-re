@@ -1,8 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/app/AppPrivate.h"
 #include "moho/app/CScApp.h"
 #include "moho/app/NetworkPanel.h"
+#include "moho/render/GeometryDebug.h"
 #include "platform/Window.h"
 
 #include <cmath>
@@ -257,6 +258,17 @@ namespace
       (event.modifiers & platform::window::kModifierShift) != 0
     ) {
       moho::NETPANEL_Toggle();
+      return true;
+    }
+
+    // Added in our engine implementation (ren_GeometryDebug): Ctrl+Shift+F10 flips the geometry debug view, here for
+    // the reason the network panel's key is. The first press of a held key.
+    if (
+      event.type == EventType::KeyDown && event.virtualKey == VK_F10 && !event.repeat &&
+      (event.modifiers & platform::window::kModifierControl) != 0 &&
+      (event.modifiers & platform::window::kModifierShift) != 0
+    ) {
+      moho::geomdebug::Toggle();
       return true;
     }
 

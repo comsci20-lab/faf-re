@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 //
 // The lobby's sim-speed prediction (headless/SimSpeedPredict.h, issue #779) against tools/simspeed/lobby.py, the same
 // model in Python: the expected values come from tools/simspeed/lobby_vectors.py on the synthetic games built here.
@@ -333,4 +333,20 @@ TEST(
   const SProbeCurve corrected = scfa::headless::SIMSPEED_Corrected(Fast(), c);
   EXPECT_NEAR(corrected.steps[4].meanMs, 44.9 * c.factor, 1e-9);
   EXPECT_DOUBLE_EQ(corrected.gcBaseMs, Fast().gcBaseMs); // collections are measured by the probe alone
+}
+
+TEST(
+  SimSpeedPredict,
+  TheSpeedAtTheHeaviestStepSaysWhoHoldsRealTime
+)
+{
+  // 58.2 ms a beat at 8010 units is 1.7 times real time; 140 ms is 0.7 of it, a PC a lobby would carry.
+  EXPECT_EQ(scfa::headless::SIMSPEED_PermilleAtHeaviestStep(Fast()), 1718u);
+  EXPECT_EQ(scfa::headless::SIMSPEED_PermilleAtHeaviestStep(Slow()), 714u);
+  EXPECT_EQ(scfa::headless::SIMSPEED_PermilleAtHeaviestStep(SProbeCurve{}), 0u);
+
+  // Games that ran twice as slow as the probe said halve it.
+  scfa::headless::SSimSpeedCorrection twice;
+  twice.factor = 2.0;
+  EXPECT_EQ(scfa::headless::SIMSPEED_PermilleAtHeaviestStep(scfa::headless::SIMSPEED_Corrected(Fast(), twice)), 859u);
 }

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "CClientBase.h"
 
 #include <utility>
@@ -559,6 +559,12 @@ void CClientBase::UpdateState(
         for (unsigned int source = mValidCommandSources.GetNext(std::numeric_limits<unsigned int>::max());
              source < mValidCommandSources.Max();
              source = mValidCommandSources.GetNext(source)) {
+          // Added in our engine implementation (issue #723): the player keeps its army as a carried one.
+          if (mManager->mEjectedStayCarried && source < mManager->mBecameCarriedAtBeat.size()) {
+            (void)mManager->mCarriedSources.Add(source);
+            mManager->mBecameCarriedAtBeat[source].store(std::max(beat, 1), std::memory_order_relaxed);
+            continue;
+          }
           WriteSetCommandSourceMessage(source, outPipe, lastEmittedSource);
           outPipe->Write(terminateSourceMessage.mBuff.start_, terminateSourceMessage.mBuff.Size());
         }
@@ -592,7 +598,13 @@ void CClientBase::UpdateState(
         uint8_t claimedSource = 0;
         reader.ReadExact(claimedSource);
 
-        if (!mValidCommandSources.Contains(claimedSource)) {
+        // Added in our engine implementation (issue #720): who speaks for a carried player serves it.
+        if (mManager->mCarriedSources.Contains(claimedSource)) {
+          mManager->mCarriedSpeaker[claimedSource].store(static_cast<std::int8_t>(mIndex), std::memory_order_relaxed);
+        }
+
+        // Added in our engine implementation (issue #719): any client may speak for a carried player.
+        if (!mValidCommandSources.Contains(claimedSource) && !mManager->mCarriedSources.Contains(claimedSource)) {
           scfa::Logf(
             "Client %d:%s claims command source %d, yet lacks permission for it.",
             mIndex,
@@ -687,10 +699,19 @@ void CClientBase::UpdateState(
         if (op == ECmdStreamOp::CMDST_CommandSourceTerminated) {
           (void)mValidCommandSources.Remove(mCommandSourceId);
           mValidCommandSources.Finalize();
+          // Added in our engine implementation (issue #719): a carried player that left is nobody's to speak for from
+          // here in the merged stream on, which is the same point on every machine.
+          if (mManager->mCarriedSources.Contains(mCommandSourceId)) {
+            (void)mManager->mCarriedSources.Remove(mCommandSourceId);
+            mManager->mCarriedSources.Finalize();
+          }
           hasCommandSource = false;
           mCommandSourceId = kInvalidCommandSource;
         }
-      } else if (op == ECmdStreamOp::CMDST_EndGame && static_cast<IClient*>(this) == mManager->GetLocalClient()) {
+      } else if (
+        op == ECmdStreamOp::CMDST_EndGame &&
+        (static_cast<IClient*>(this) == mManager->GetLocalClient() || mEndsGameWithoutSource)
+      ) {
         // Fixed in our engine implementation (issue #651): leaving the game (`SessionEndGame`) ends it in our own sim
         // also with no command source, as a replay's viewer has; the score screen and the way out wait for game over.
         WriteSetCommandSourceMessage(kInvalidCommandSource, outPipe, lastEmittedSource);

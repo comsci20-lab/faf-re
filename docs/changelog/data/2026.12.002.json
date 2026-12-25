@@ -1,0 +1,127 @@
+{
+  "version": "2026.12.002",
+  "date": "2026-12-10",
+  "previous": "2026.12.001",
+  "commit": "89c2c81fb7269b965042c4d68943426a73552ee6",
+  "summary": "The FAF client can start the game again, a Visual preset for the graphics additions, and faster big games.",
+  "areas": [
+    {
+      "name": "Starting and signing in",
+      "entries": [
+        {
+          "type": "fixed",
+          "text": "**The FAF client can start the game again:** it hands over its sign-in and the game to play, and the game connects by itself. Only official releases start this way; an unsupported launcher gets a message saying so."
+        },
+        {
+          "type": "changed",
+          "text": "Signing in to FAF from the game no longer needs a separate faf-uid program.",
+          "commits": [
+            "9176490d0"
+          ]
+        },
+        {
+          "type": "changed",
+          "text": "The game opens straight on the main menu; the logo and intro movies play only with `/movies`.",
+          "commits": [
+            "236c5f9fd"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Graphics",
+      "entries": [
+        {
+          "type": "new",
+          "text": "**A Visual preset** in Options > Video switches the new graphics effects between Original, Balanced and Enhanced at once, next to a new Water Simulation entry. Laptops and integrated graphics start on Balanced.",
+          "commits": [
+            "b77648b7a"
+          ]
+        },
+        {
+          "type": "changed",
+          "text": "The water and sharper near shadow options are hidden on renderers that can't draw them.",
+          "commits": [
+            "a0ef5aec4"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "Turning HDR lighting on or changing Dynamic Lights no longer makes the map flash black and units vanish for a moment.",
+          "commits": [
+            "04a3d4c2a"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "Glowing effects in a row across the map each light the ground again.",
+          "commits": [
+            "98202b8cc"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Interface",
+      "entries": [
+        {
+          "type": "faster",
+          "text": "Selecting the commander, an engineer or a factory, moving the mouse over such units, and moving the camera over reclaim make the game hitch much less."
+        },
+        {
+          "type": "fixed",
+          "text": "The build menu and reclaim labels follow a change of the interface scale at once; collapsed panels stay collapsed, and no empty frame shows at the bottom of the screen."
+        },
+        {
+          "type": "fixed",
+          "text": "In a small window with a large UI Scale the HUD panels no longer overlap: the interface uses the largest scale that fits.",
+          "commits": [
+            "a3dbc2b25"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "In FAF chat, a fast reply no longer shows up above the message it answers.",
+          "commits": [
+            "ee7032317"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Speed",
+      "entries": [
+        {
+          "type": "faster",
+          "text": "Big games simulate faster. Measured against the 2007 game on the same PC, a 12-player game runs 1.98 times as fast with 4 sim worker threads (1.49 times on one thread), and an AI game 1.65 times (1.34 times)."
+        }
+      ]
+    },
+    {
+      "name": "Fixes",
+      "entries": [
+        {
+          "type": "fixed",
+          "text": "Closing the game no longer crashes it on exit.",
+          "commits": [
+            "53ee0fac6"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "Watching a replay with some UI mods no longer crashes the game while it loads.",
+          "commits": [
+            "d8d8b6cc9"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "Players on slow connections in games on our servers no longer get a frozen, choppy picture.",
+          "commits": [
+            "1812821e4"
+          ]
+        }
+      ]
+    }
+  ]
+}

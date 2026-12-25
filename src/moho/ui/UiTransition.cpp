@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (see UiTransition.h).
 
 #include "moho/ui/UiTransition.h"
@@ -14,6 +14,7 @@
 #include "moho/render/d3d/CD3DPrimBatcher.h"
 #include "moho/render/font/MsdfTextGpuRenderer.h"
 #include "moho/ui/UiRuntimeTypes.h"
+#include "moho/ui/UiShownList.h"
 
 namespace moho
 {
@@ -29,12 +30,29 @@ namespace moho
       return s.mAlpha == 1.0f && s.mX == 0.0f && s.mY == 0.0f && s.mScale == 1.0f;
     }
 
+    // The mark of the draw pass last started (CMauiControl::mEffectMark); 0 is a control never marked.
+    std::uint32_t sMark = 0u;
+
+    void MarkSubtree(
+      CMauiControl* const root
+    )
+    {
+      root->mEffectMark = sMark;
+      root->EffectChanged();
+      for (CMauiControl* c = root->DepthFirstSuccessor(root); c != nullptr; c = c->DepthFirstSuccessor(root)) {
+        c->mEffectMark = sMark;
+        c->EffectChanged();
+      }
+    }
+
     void Track(
       CMauiControl* const control
     )
     {
       if (std::find(sAffected.begin(), sAffected.end(), control) == sAffected.end()) {
         sAffected.push_back(control);
+        // a transition a script starts while a pass draws counts for the controls that pass has yet to reach
+        MarkSubtree(control);
       }
     }
 
@@ -68,9 +86,18 @@ namespace moho
     )
     {
       // marking happens before the hide reaches the subtree's flags, so a control hidden on its own stays out
-      root->mLeaving = leaving && !root->mIsHidden;
+      bool changed = false;
+      const auto mark = [&changed, leaving](CMauiControl* const control) {
+        const bool value = leaving && !control->mIsHidden;
+        changed = changed || control->mLeaving != value;
+        control->mLeaving = value;
+      };
+      mark(root);
       for (CMauiControl* c = root->DepthFirstSuccessor(root); c != nullptr; c = c->DepthFirstSuccessor(root)) {
-        c->mLeaving = leaving && !c->mIsHidden;
+        mark(c);
+      }
+      if (changed) {
+        UI_ShownListStale(); // the list of shown controls holds the leaving ones while they are drawn
       }
     }
 
@@ -218,6 +245,24 @@ namespace moho
   bool UI_TransitionsRunning()
   {
     return !sAffected.empty();
+  }
+
+  bool UI_TransitionsDrawHidden()
+  {
+    return std::any_of(sAffected.begin(), sAffected.end(), [](const CMauiControl* const control) {
+      return control->mLeaving || (control->mTransitions != nullptr && control->mTransitions->mLeaving);
+    });
+  }
+
+  std::uint32_t UI_MarkTransitionSubtrees()
+  {
+    if (++sMark == 0u) {
+      ++sMark;
+    }
+    for (CMauiControl* const root : sAffected) {
+      MarkSubtree(root);
+    }
+    return sMark;
   }
 
   UiDrawEffect UI_TransitionEffect(

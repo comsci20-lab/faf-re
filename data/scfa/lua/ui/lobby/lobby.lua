@@ -285,6 +285,78 @@ do
     end
 end
 
+-- What the host chooses in a player's menu is meant for that player. FAF keeps the seat's number alone, and reads who
+-- has the seat when the choice is made, for a kick only when the reason is written. By then the player can have left
+-- or moved, and somebody else can have the seat (https://github.com/Draiget/scfa-re/issues/976).
+do
+    --- The seat of `player` now, or nil when they have none. For `player` false, a seat that was empty, it is `slot`
+    --- while nobody has it. A computer player has the host's ID, so only its own table tells it; a person's table can
+    --- be made anew when they change seat, so the ID tells them too.
+    local function SeatOf(player, slot)
+        if (gameInfo.PlayerOptions[slot] or false) == player then
+            return slot
+        end
+        if not player then
+            return nil
+        end
+        for seat, seated in gameInfo.PlayerOptions:pairs() do
+            if seated == player then
+                return seat
+            end
+        end
+        return player.Human and FindSlotForID(player.OwnerID) or nil
+    end
+
+    --- FAF's kick, by the ID of `player`, a person, instead of the seat: also when they moved or observe by now. For
+    --- one who has left it says so in the chat, before the dialog or after it, and kicks nobody.
+    local function Kick(player)
+        local function HasLeft()
+            if IsPlayer(player.OwnerID) or IsObserver(player.OwnerID) then
+                return false
+            end
+            AddChatText(player.PlayerName .. ' has left already. Nobody was kicked.')
+            return true
+        end
+        if HasLeft() then
+            return
+        end
+        local title = LOC('<LOC lobui_0428>Kick Player') .. ': ' .. player.PlayerName
+        CreateInputDialog(GUI, title, function(_, reason)
+            if HasLeft() then
+                return
+            end
+            SendSystemMessage('lobui_0756', player.PlayerName)
+            lobbyComm:EjectPeer(player.OwnerID, '\n Kicked by host. \n Reason: ' .. reason)
+            Prefs.SetToCurrentProfile('lastKickMessage', UTF.EscapeString(reason))
+            lastKickMessage = reason
+        end, lastKickMessage)
+    end
+
+    local installed, problem = pcall(function()
+        local fafSlotBehavior = DoSlotBehavior
+        assert(type(fafSlotBehavior) == 'function', 'FAF\'s DoSlotBehavior is not there')
+        --- `meant`: the player whom the menu showed, false for a seat without one, nil from FAF's own menus.
+        DoSlotBehavior = function(slot, key, name, meant)
+            local seat = slot
+            if meant ~= nil then
+                seat = SeatOf(meant, slot)
+            end
+            local player = seat and gameInfo.PlayerOptions[seat] or meant
+            if key == 'remove_to_kik' and player and player.Human then
+                Kick(player) -- also one who went to the observers meanwhile
+            elseif seat then
+                fafSlotBehavior(seat, key, name)
+            else
+                AddChatText((meant and meant.PlayerName .. ' has left' or 'Somebody has taken') .. ' seat ' .. slot ..
+                    ' meanwhile. Nothing was changed.')
+            end
+        end
+    end)
+    if not installed then
+        WARN('scfa-re lobby hook: a choice in a player\'s menu goes by the seat alone: ' .. tostring(problem))
+    end
+end
+
 -- An observer's "become a player" button lists the open seats to pick from. FAF's own button sends no seat, and the
 -- host gives the first free one; a pick goes out as FAF's seat request (DoSlotBehavior 'occupy').
 do
@@ -303,11 +375,11 @@ do
     -- Manual seat choices use FAF's targeted request. The stock observer button
     -- sends no destination, leaving the host to choose the first available slot.
     local occupy = DoSlotBehavior
-    DoSlotBehavior = function(slot, key, name)
+    DoSlotBehavior = function(slot, key, name, meant)
         if key == 'occupy' and GUI and IsObserver(localPlayerID) then
             GUI.microchipRequestedSlot = slot
         end
-        return occupy(slot, key, name)
+        return occupy(slot, key, name, meant)
     end
 
     local create = CreateUI
@@ -525,6 +597,10 @@ end
 
 -- Match Custom Games' conservative TrueSkill rating. Keep FAF's hundred-point PL for
 -- seat ordering and game logic, and as a fallback for players without rating data.
+local function RatingSortEnabled()
+    return not GetPreference or GetPreference('microchip_rating_sort') ~= false
+end
+
 local function ScfaDisplayRating(player)
     if not player or not player.Human then return nil end
     local mean, deviation = tonumber(player.MEAN), tonumber(player.DEV)
@@ -679,6 +755,7 @@ local function RatingComboOpen(combo)
 end
 
 local function SortClassicLobbyRows(updateSeats)
+    if not RatingSortEnabled() then return end
     if not GUI or not GUI.labelGroup or not GUI.slots or not gameInfo or not gameInfo.PlayerOptions then return end
     local count = table.getn(GUI.slots)
     local hidden = {}
@@ -1194,7 +1271,7 @@ function ScfaTestPressLaunch()
 end
 
 --- Each peer's round trip in ms, by peer id as a string: FAF's lobby ping (lobbyComm:GetPeers()) where it has one,
---- else the engine link's (ScfaNet_Links().peers[].rttMs).
+--- else the engine link's (ScfaNet_Links().peers[].rtt).
 function ScfaPeerPings(peers, links)
     local pings = {}
     for _, peer in pairs(peers or {}) do
@@ -1204,8 +1281,8 @@ function ScfaPeerPings(peers, links)
     end
     for _, link in ipairs(links and links.peers or {}) do
         local id = tostring(link.id)
-        if not pings[id] and link.rttMs and link.rttMs >= 0 then
-            pings[id] = math.floor(link.rttMs + 0.5)
+        if not pings[id] and link.rtt and link.rtt >= 0 then
+            pings[id] = math.floor(link.rtt + 0.5)
         end
     end
     return pings
@@ -1264,58 +1341,6 @@ do
     end
 end
 
---- Engine addition: the host's connection test (connectiontest.lua, docs/CONNECTION_TEST.md). Each lobby connection
---- takes the test's messages, and the classic multiplayer screen gets a Lag Test button beside its Settings button
---- (GUI.LobbyOptions), where FAF's layout leaves room at every window size; FAF's own controls don't move. Players
---- whose engine has the test announce it (EPeerFeature::LobbyConnectionTest); the script reads that from
---- CLobby.GetPeers. A connectiontest.lua that fails leaves the lobby as it was.
---- Create the classic button before the room view so the latter can reuse its action and hide it in the new layout.
-do
-    local function ConnectionTest()
-        local ok, module = pcall(import, '/scfa/lua/ui/lobby/connectiontest.lua')
-        if not ok then
-            WARN('scfa-re lobby connection test not loaded: ' .. tostring(module))
-            return nil
-        end
-        if type(module) == 'table' and type(module.Attach) == 'function' and type(module.Show) == 'function' then
-            return module
-        end
-        return nil
-    end
-
-    local setup = InitLobbyComm
-    if type(setup) == 'function' then
-        InitLobbyComm = function(...)
-            setup(unpack(arg))
-            local test = lobbyComm and ConnectionTest()
-            if test then
-                local ok, problem = pcall(test.Attach, lobbyComm)
-                if not ok then
-                    WARN('scfa-re lobby connection test not attached: ' .. tostring(problem))
-                end
-            end
-        end
-    end
-
-    local create = CreateUI
-    CreateUI = function(maxPlayers)
-        create(maxPlayers)
-        if singlePlayer or not lobbyComm then
-            return
-        end
-        local test = ConnectionTest()
-        if not test then
-            return
-        end
-        local ok, problem = pcall(function()
-            GUI.scfaLagTest = test.Show(GUI, GUI.LobbyOptions)
-        end)
-        if not ok then
-            WARN('scfa-re lobby Lag Test button not shown: ' .. tostring(problem))
-        end
-    end
-end
-
 --- Engine addition (in-game launcher, WP5b): scfa-re's lobby screen (/scfa/modules/lua/ui/room/roomview.lua)
 --- draws over this lobby. ScfaLobbyApi is all it touches: reads of this file's state and the calls FAF's own
 --- controls make, so the lobby's logic, network and host rules stay FAF's. Built after CreateUI; any error leaves
@@ -1338,6 +1363,7 @@ do
     api.NumSlots = function() return numOpenSlots end
     api.DisplayRating = ScfaDisplayRating
     api.RatedSlotOrder = function()
+        if not RatingSortEnabled() then return nil end
         return ScfaRatingOrder(gameInfo.PlayerOptions, {}, numOpenSlots)
     end
     api.GUI = function() return GUI end
@@ -1363,7 +1389,8 @@ do
         end
         return GetSlotMenuTables(state, hostKey)
     end
-    api.SlotAction = function(slot, key, text) DoSlotBehavior(slot, key, text) end
+    --- `meant`: the player whom the menu showed, false for a seat without one.
+    api.SlotAction = function(slot, key, text, meant) DoSlotBehavior(slot, key, text, meant) end
 
     --- A new map, as the map dialog's selectBehavior does it for the host (no other option changed).
     api.SetMap = function(scenarioFile)
@@ -1578,6 +1605,158 @@ do
     end
 end
 
+--- Engine addition: a map this player lacks comes by itself, also when the host changes it in the open lobby
+--- (/scfa/modules/lua/ui/lobby/lobbymap.lua). FAF's lobby still tells the host at once that the map is missing. Once it
+--- is here, the player's own PlayerOptions message takes the host's BadMap flag back; an observer has no such message,
+--- and theirs goes with the next map.
+---
+--- A player's Ready is held while the map comes, as the host could launch a game this one can't load, and given once the
+--- lobby's map is here. Clicking Ready meanwhile takes the held one back, or holds one.
+do
+    local lobby = false -- this lobby for lobbymap.lua, made anew with each lobbyComm
+    local failed = false
+
+    local function ThisLobby()
+        local comm = lobbyComm
+        if lobby and lobby.comm == comm then
+            return lobby
+        end
+        lobby = { comm = comm }
+        lobby.Open = function() return lobbyComm == comm and GUI and GUI.uiCreated and true or false end
+        lobby.Say = function(text) AddChatText(text) end
+        -- FAF's screen has the map's name over its picture; UpdateGame writes the name there again.
+        lobby.Show = function(text)
+            if GUI.MapNameLabel then
+                GUI.MapNameLabel:SetText(text)
+            end
+        end
+        lobby.Arrived = function()
+            local slot = FindSlotForID(localPlayerID)
+            if slot then
+                SetPlayerOption(slot, 'BadMap', false, true)
+            end
+            UpdateGame()
+        end
+        return lobby
+    end
+
+    local function Seat()
+        local slot = FindSlotForID(localPlayerID)
+        return slot, slot and gameInfo.PlayerOptions[slot] or nil
+    end
+
+    --- Whether a Ready is held: only for the seat it was meant for, as FAF's lobby takes a Ready back when it moves a
+    --- player or makes them an observer (each seat taken has a PlayerData of its own; two swapped ones keep theirs).
+    local function ReadyHeld()
+        local slot, player = Seat()
+        local held = lobby and lobby.held
+        return held and player and held.slot == slot and held.player == player or false
+    end
+
+    local function Hold(on)
+        local slot, player = Seat()
+        lobby.held = on and { slot = slot, player = player }
+        local T = import('/scfa/modules/lua/ui/launcher/lang.lua').T
+        AddChatText(on and T('You will be ready once the map is here.') or T("You won't be ready once the map is here."))
+    end
+
+    --- Holds the player's Ready while the map `file` is `coming`, and gives it once the lobby's map is here. FAF's own
+    --- check box does both, so everyone hears of it as of a click there.
+    local function HoldReady(file, coming)
+        local slot, player = Seat()
+        if not player then
+            return
+        elseif player.Ready and coming then
+            Hold(not ReadyHeld()) -- held already: this one is a click on FAF's box
+            GUI.slots[slot].ready:SetCheck(false)
+        elseif player.Ready then
+            lobby.held = false -- the player's own click since
+        elseif not coming and ReadyHeld() and DiskGetFileInfo(file) then
+            lobby.held = false
+            GUI.slots[slot].ready:SetCheck(true)
+        end
+    end
+
+    -- The host asks everyone for their Ready anew (FAF's default options): a held one goes too.
+    for _, name in { 'SetAllPlayerNotReady', 'SetPlayerNotReady' } do
+        local handler = MessageHandlers and MessageHandlers[name]
+        if handler then
+            local handle = handler.Handle
+            handler.Handle = function(data)
+                if lobby then
+                    lobby.held = false
+                end
+                return handle(data)
+            end
+        end
+    end
+
+    local function FollowMap()
+        local file = gameInfo.GameOptions.ScenarioFile
+        if not singlePlayer and lobbyComm and not lobbyComm:IsHost() and file and file ~= '' then
+            local LobbyMap = import('/scfa/modules/lua/ui/lobby/lobbymap.lua')
+            LobbyMap.Follow(ThisLobby(), file)
+            local _, coming = LobbyMap.State(file)
+            HoldReady(file, coming)
+        end
+    end
+
+    if type(UpdateGame) == 'function' then
+        local updateGame = UpdateGame
+        UpdateGame = function(...)
+            local result = updateGame(unpack(arg))
+            local ok, why = pcall(FollowMap)
+            if not ok and not failed then
+                failed = true
+                WARN('scfa-re lobby: the map can\'t be followed: ' .. tostring(why))
+            end
+            return result
+        end
+        if ScfaLobbyApi then
+            --- While this computer lacks the game's map: how far it is, or why it doesn't come, and whether it still may.
+            ScfaLobbyApi.MapFetch = function()
+                return import('/scfa/modules/lua/ui/lobby/lobbymap.lua').State(gameInfo.GameOptions.ScenarioFile)
+            end
+            --- Another try for a map that didn't come.
+            ScfaLobbyApi.FetchMapAgain = function()
+                import('/scfa/modules/lua/ui/lobby/lobbymap.lua').Again()
+            end
+            ScfaLobbyApi.ReadyHeld = ReadyHeld
+            local toggleReady = ScfaLobbyApi.ToggleReady
+            ScfaLobbyApi.ToggleReady = function()
+                local _, coming = ScfaLobbyApi.MapFetch()
+                if ReadyHeld() then
+                    Hold(false)
+                elseif coming and Seat() then
+                    Hold(true)
+                else
+                    toggleReady()
+                end
+            end
+            --- FAF's lobby opens all of its slots while it can't read the map. Our screen's rows would jump over its
+            --- chat for as long as the map takes: it keeps the last map's slots, and those with players past them.
+            local numSlots = ScfaLobbyApi.NumSlots
+            ScfaLobbyApi.NumSlots = function()
+                local slots, known, file = numSlots(), ThisLobby(), gameInfo.GameOptions.ScenarioFile
+                if file and DiskGetFileInfo(file) then
+                    known.slots = slots
+                elseif known.slots then
+                    local last = known.slots
+                    for slot = last + 1, slots do
+                        if gameInfo.PlayerOptions[slot] then
+                            last = slot
+                        end
+                    end
+                    return last
+                end
+                return slots
+            end
+        end
+    else
+        WARN('scfa-re lobby: UpdateGame is not a function here: a missing map stays missing')
+    end
+end
+
 --- Engine addition: a host may let the game's title invite players (Options, Menu Settings, "Invite players in my game
 --- title", scfa_lobby_rotate_invitations, off by default). Every three seconds the classic lobby's title gets the next
 --- invitation after the title the host chose. Each change is one title update to FAF's server, which every client's
@@ -1788,6 +1967,15 @@ do
             SetPlayerOptions = function(slot, options) return SetPlayerOptions(slot, options) end,
             SetGameOptions = function(options) return SetGameOptions(options) end,
             AddChatText = function(text) return AddChatText(text) end,
+            -- A yes or no question. Test switch: /restoresavelobbyaccept answers yes, as scenarios can't click.
+            Ask = function(text, onYes, onNo)
+                if HasCommandLineArg('/restoresavelobbyaccept') then
+                    onYes()
+                    return nil
+                end
+                return UIUtil.QuickDialog(GetFrame(0), text, '<LOC _Yes>', onYes, '<LOC _No>', onNo, nil, nil, true,
+                    { worldCover = false, enterButton = 2, escapeButton = 2 })
+            end,
         }
         Restore.Install(L, MessageHandlers)
         -- Test switch: /restoresavelobbylaunch ticks the host's Ready and launches once the lobby matches the save and
@@ -2005,6 +2193,57 @@ do
     end
 end
 
+--- Engine addition: the host's connection test (connectiontest.lua, docs/playing/CONNECTION_TEST.md). Each lobby connection
+--- takes the test's messages, and the classic multiplayer screen gets a Lag Test button beside its Settings button
+--- (GUI.LobbyOptions), where FAF's layout leaves room at every window size; FAF's own controls don't move. Players
+--- whose engine has the test announce it (EPeerFeature::LobbyConnectionTest); the script reads that from
+--- CLobby.GetPeers. A connectiontest.lua that fails leaves the lobby as it was.
+do
+    local function ConnectionTest()
+        local ok, module = pcall(import, '/scfa/lua/ui/lobby/connectiontest.lua')
+        if not ok then
+            WARN('scfa-re lobby connection test not loaded: ' .. tostring(module))
+            return nil
+        end
+        if type(module) == 'table' and type(module.Attach) == 'function' and type(module.Show) == 'function' then
+            return module
+        end
+        return nil
+    end
+
+    local setup = InitLobbyComm
+    if type(setup) == 'function' then
+        InitLobbyComm = function(...)
+            setup(unpack(arg))
+            local test = lobbyComm and ConnectionTest()
+            if test then
+                local ok, problem = pcall(test.Attach, lobbyComm)
+                if not ok then
+                    WARN('scfa-re lobby connection test not attached: ' .. tostring(problem))
+                end
+            end
+        end
+    end
+
+    local create = CreateUI
+    CreateUI = function(maxPlayers)
+        create(maxPlayers)
+        if singlePlayer or not lobbyComm then
+            return
+        end
+        local test = ConnectionTest()
+        if not test then
+            return
+        end
+        local ok, problem = pcall(function()
+            GUI.scfaLagTest = test.Show(GUI, GUI.LobbyOptions)
+        end)
+        if not ok then
+            WARN('scfa-re lobby Lag Test button not shown: ' .. tostring(problem))
+        end
+    end
+end
+
 -- Unify lobby windowed mode with the Windowed Menu & Lobby option (windowedmenu.lua). The lobby's "Windowed mode"
 -- checkbox stores the same choice, so the option is brought up to date before the switch.
 do
@@ -2136,7 +2375,9 @@ do
                 return SimSpeed.Headline(entry, measuring, p and p.references)
             end, function()
                 local p, entry, measuring = Entry()
-                return SimSpeed.Tip(entry, p, measuring)
+                -- With carried players (the block at this file's end): the player's part in the game.
+                local note = ScfaLobbyApi and ScfaLobbyApi.CarryNote
+                return SimSpeed.Tip(entry, p, measuring, note and note(slotNumber) or nil)
             end, delay)
         end
 
@@ -2276,5 +2517,238 @@ do
     end)
     if not installed then
         WARN('scfa-re lobby sim speed: not installed, FAF\'s CPU score shows: ' .. tostring(problem))
+    end
+end
+
+--- Engine addition (issue #722, docs/network/CARRIED_PLAYERS_LOBBY.md): a game in which only the fastest PCs simulate.
+--- The host's game option Carried Players turns the mode on for this lobby (CLobby.SetCarriedPlayers). Every game shows
+--- the host's plan (CLobby.GetCarryPlan; the engine calls CarryPlanChanged when it changes) in the sim speed column: a
+--- simulating player's speed in green, "carried" for a carried one, and who carries whom in the slot's tip. With a
+--- lobby object of another engine nothing here changes.
+do
+    local installed, problem = pcall(function()
+        local SIMULATES, CARRIED = 'ff8fd97c', 'ff7cc4e8'
+        local plan = nil
+
+        --- The engine's own methods are C functions, which this Lua's `type` names 'cfunction'.
+        local function Callable(value)
+            local kind = type(value)
+            return kind == 'function' or kind == 'cfunction'
+        end
+
+        --- The lobby's connection when the engine has the mode.
+        local function Lobby()
+            local comm = lobbyComm
+            return comm and Callable(comm.GetCarryPlan) and comm or nil
+        end
+
+        local function Players()
+            local out = {}
+            local options = gameInfo and gameInfo.PlayerOptions
+            if type(options) ~= 'table' then
+                return out
+            end
+            if Callable(options.pairs) then
+                for slot, player in options:pairs() do
+                    out[slot] = player
+                end
+            else
+                for slot, player in options do
+                    out[slot] = player
+                end
+            end
+            return out
+        end
+
+        local function NameOf(id)
+            for _, player in Players() do
+                if type(player) == 'table' and tostring(player.OwnerID) == id then
+                    return player.PlayerName or ('player ' .. id)
+                end
+            end
+            return 'player ' .. tostring(id)
+        end
+
+        --- The plan's entry of a slot's player: { simulates, carries } or { carriedBy }; nil in a plain game.
+        local function Entry(player)
+            if not (plan and plan.active and type(plan.players) == 'table') then
+                return nil
+            end
+            if type(player) ~= 'table' or not player.Human or player.OwnerID == nil then
+                return nil
+            end
+            return plan.players[tostring(player.OwnerID)]
+        end
+
+        --- What a slot's tip says about its player's part in the game; nil in a plain game.
+        local function Note(slot)
+            local player = gameInfo and gameInfo.PlayerOptions and gameInfo.PlayerOptions[slot]
+            local entry = Entry(player)
+            if not entry then
+                -- The mode is on and the game stays as any other: why, for every player's row.
+                if plan and plan.on and not plan.active and type(player) == 'table' and player.Human then
+                    return 'Carried Players is on, and every PC simulates this game: ' .. tostring(plan.reason) .. '.'
+                end
+                return nil
+            end
+            if entry.carriedBy then
+                return 'Carried: this PC doesn\'t simulate the game. ' .. NameOf(entry.carriedBy) ..
+                    '\'s PC sends it what its player sees and takes its orders.'
+            end
+            local names = {}
+            for _, id in entry.carries or {} do
+                table.insert(names, NameOf(id))
+            end
+            if table.getn(names) == 0 then
+                return 'Simulates the game.'
+            end
+            return 'Simulates the game and carries ' .. table.concat(names, ', ') .. '.'
+        end
+
+        --- A slot's sim speed cell after FAF's or the sim speed's own update of it.
+        local function Tag(slot, player)
+            local row = GUI and GUI.slots and GUI.slots[slot]
+            local bar = row and row.CPUSpeedBar
+            if not bar then
+                return
+            end
+            local entry = Entry(player)
+            local speed = bar.scfaSpeedText
+            local word, colour = nil, nil
+            if entry and entry.carriedBy then
+                word, colour = 'carried', CARRIED
+            elseif entry and entry.simulates and not speed then
+                word, colour = 'simulates', SIMULATES
+            end
+            if speed then
+                speed:SetColor(entry and entry.simulates and SIMULATES or UIUtil.fontColor)
+                if word then
+                    speed:Hide()
+                end
+            end
+            local tag = bar.scfaCarryTag
+            if not word then
+                if tag then
+                    -- Emptied too: showing a row shows everything in it again.
+                    tag:SetText('')
+                    tag:Hide()
+                end
+                return
+            end
+            if not tag then
+                -- In the cell, not in the bar: a carried player's bar may be hidden, without a measured speed.
+                tag = UIUtil.CreateText(row.CPUGroup or bar, '', 13, 'Arial')
+                -- It ends where the speed's own text ends: the word is wider, and the ping stands right of it.
+                LayoutHelpers.AtVerticalCenterIn(tag, bar)
+                tag.Right:Set(function()
+                    return math.floor(bar.Left() + bar.Width() / 2) + LayoutHelpers.ScaleNumber(12)
+                end)
+                tag.Depth:Set(function() return bar.Depth() + 3 end)
+                tag:SetDropShadow(true)
+                tag:DisableHitTest()
+                bar.scfaCarryTag = tag
+            end
+            tag:SetText(word)
+            tag:SetColor(colour)
+            tag:Show()
+        end
+
+        local function Refresh()
+            local comm = Lobby()
+            local ok, result = false, nil
+            if comm then
+                ok, result = pcall(comm.GetCarryPlan, comm)
+            end
+            plan = ok and type(result) == 'table' and result or nil
+            if not (GUI and GUI.slots and gameInfo and gameInfo.PlayerOptions) then
+                return
+            end
+            for slot, row in GUI.slots do
+                local player = gameInfo.PlayerOptions[slot]
+                if player and row.CPUSpeedBar then
+                    SetSlotCPUBar(slot, player)
+                else
+                    Tag(slot, nil)
+                end
+            end
+        end
+
+        --- The host's game tells the engine its option whenever it differs from what this lobby's engine was told.
+        local function TellChoice()
+            local comm = Lobby()
+            if not comm or not Callable(comm.SetCarriedPlayers) or not comm:IsHost() then
+                return
+            end
+            local options = gameInfo and gameInfo.GameOptions
+            local on = type(options) == 'table' and options.ScfaCarriedPlayers == 'On'
+            -- Not for a game on a server, which simulates itself, or one restored from a save, which goes on as it
+            -- was played.
+            local restore = ScfaLobbyApi and ScfaLobbyApi.Restore
+            local asked, restoring = false, false
+            if restore and restore.Active then
+                asked, restoring = pcall(restore.Active)
+            end
+            if rawget(_G, 'ServerLobbySession') or (asked and restoring) then
+                on = false
+            end
+            if comm.scfaCarryTold ~= on then
+                comm.scfaCarryTold = on
+                comm:SetCarriedPlayers(on)
+            end
+        end
+
+        local setBar = SetSlotCPUBar
+        if type(setBar) ~= 'function' then
+            error('FAF\'s SetSlotCPUBar is gone', 0)
+        end
+        SetSlotCPUBar = function(slot, playerInfo)
+            setBar(slot, playerInfo)
+            local ok, why = pcall(Tag, slot, playerInfo)
+            if not ok then
+                WARN('scfa-re lobby carried players: ' .. tostring(why))
+            end
+        end
+
+        local updateGame = UpdateGame
+        UpdateGame = function(...)
+            local results = { updateGame(unpack(arg)) }
+            for _, step in { TellChoice, Refresh } do
+                local ok, why = pcall(step)
+                if not ok then
+                    WARN('scfa-re lobby carried players: ' .. tostring(why))
+                end
+            end
+            return unpack(results)
+        end
+
+        local setup = InitLobbyComm
+        if type(setup) == 'function' then
+            InitLobbyComm = function(...)
+                setup(unpack(arg))
+                if lobbyComm then
+                    lobbyComm.CarryPlanChanged = function()
+                        local ok, why = pcall(Refresh)
+                        if not ok then
+                            WARN('scfa-re lobby carried players: ' .. tostring(why))
+                        end
+                    end
+                end
+            end
+        end
+
+        -- Our screen's reads (roomview.lua), and the sim speed tip's last paragraph.
+        if ScfaLobbyApi then
+            ScfaLobbyApi.CarryPlan = function()
+                return plan
+            end
+            ScfaLobbyApi.CarryNote = Note
+            ScfaLobbyApi.CarryPart = function(slot)
+                local entry = Entry(gameInfo and gameInfo.PlayerOptions and gameInfo.PlayerOptions[slot])
+                return entry and (entry.carriedBy and 'carried' or 'simulates') or nil
+            end
+        end
+    end)
+    if not installed then
+        WARN('scfa-re lobby carried players: not installed, the chat alone says who simulates: ' .. tostring(problem))
     end
 end

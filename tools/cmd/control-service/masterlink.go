@@ -1,6 +1,6 @@
 package main
 
-// The master link (docs/MASTER_LINK.md): this service is one operator's control plane under a master server. It signs
+// The master link (docs/servers/MASTER_LINK.md): this service is one operator's control plane under a master server. It signs
 // every call with the operator's Ed25519 key (tools/opsig) and only ever calls the master, so the master needs no
 // address or credential of the plane's:
 //

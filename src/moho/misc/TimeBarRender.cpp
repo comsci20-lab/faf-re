@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (dedicated-server plan WPL.4, WPR.11):
 // TIME_RenderTimeBars, the time-bar panel drawn with the render device's font and batcher,
 // moved unchanged out of TimeBar.cpp, which keeps the time-bar sections and events the

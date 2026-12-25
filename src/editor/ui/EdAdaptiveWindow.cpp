@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The Adaptive Map window (View > Adaptive Map): an adaptive map's setup by what the player picks in the lobby (user
 // ask 2026-11-11: the old panel showed files and mechanics; make it easy to understand and edit). Left, the lobby's
 // options; right, the picked one: its name and description, its choices with what each puts on the map, and every

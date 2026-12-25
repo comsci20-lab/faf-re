@@ -1,4 +1,4 @@
-"""Builds the water-rivers junction map (docs/projects/RIVERS.md, the render checks of PR B): a river, a lake, a river
+"""Builds the water-rivers junction map (docs/modding/RIVERS.md, the render checks of PR B): a river, a lake, a river
 and the sea in one line, for looking at the places where a sloped surface meets a flat one.
 
     python make_junction_map.py <base map folder> <output maps folder>

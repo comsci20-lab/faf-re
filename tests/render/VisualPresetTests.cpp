@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The engine's decisions behind Options > Video's Visual preset (src/moho/render/VisualPreset.cpp, issue #553): which
 // graphics cards count as weak, which state each preset gives a feature, and which preset a profile's values match.
 // No device and no Lua.
@@ -228,6 +228,21 @@ namespace
     EXPECT_STREQ(PresetStateKey("texture_anisotropy", VisualPreset::High), "3");
     EXPECT_STREQ(PresetStateKey("splat_stack", VisualPreset::High), "3");
     EXPECT_STREQ(PresetStateKey("splat_stack", VisualPreset::Original), "0");
+    EXPECT_STREQ(PresetStateKey("grass_tufts", VisualPreset::High), "1");
+    EXPECT_STREQ(PresetStateKey("grass_tufts", VisualPreset::Balanced), "0");
+    EXPECT_STREQ(PresetStateKey("grass_tufts", VisualPreset::Original), "0");
+    EXPECT_STREQ(PresetStateKey("wreck_glow", VisualPreset::High), "1");
+    EXPECT_STREQ(PresetStateKey("wreck_glow", VisualPreset::Original), "0");
+    EXPECT_STREQ(PresetStateKey("hit_marks", VisualPreset::High), "1");
+    EXPECT_STREQ(PresetStateKey("hit_marks", VisualPreset::Balanced), "0");
+    EXPECT_STREQ(PresetStateKey("shield_ripples", VisualPreset::High), "1");
+    EXPECT_STREQ(PresetStateKey("shield_ripples", VisualPreset::Balanced), "0");
+    EXPECT_STREQ(PresetStateKey("ground_relief", VisualPreset::High), "1");
+    EXPECT_STREQ(PresetStateKey("ground_relief", VisualPreset::Balanced), "0");
+    // shown wherever the shipped picture was not asked for
+    EXPECT_STREQ(PresetStateKey("hidden_units", VisualPreset::High), "silhouette");
+    EXPECT_STREQ(PresetStateKey("hidden_units", VisualPreset::Balanced), "silhouette");
+    EXPECT_STREQ(PresetStateKey("hidden_units", VisualPreset::Original), "off");
     // TAA does the anti-aliasing in High
     EXPECT_STREQ(PresetStateKey("fxaa_on", VisualPreset::High), "0");
     // every feature the presets set has a High key

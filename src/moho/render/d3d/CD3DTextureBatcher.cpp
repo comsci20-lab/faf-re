@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/render/d3d/CD3DTextureBatcher.h"
 #include "scfa/gal/RenderProfiler.h"
 #include <algorithm>
@@ -14,6 +14,7 @@
 #include "scfa/gal/Device.hpp"
 #include "moho/render/textures/CD3DBatchTexture.h"
 #include "moho/render/textures/CD3DDynamicTextureSheet.h"
+#include "moho/ui/UiKeptBlocks.h"
 
 namespace moho
 {
@@ -274,6 +275,7 @@ namespace moho
   {
     if (!mMap.empty()) {
       SCFA_PROFILE_COUNT("atlas.resets", 1); // an atlas with images starts over; the constructor's reset isn't one
+      UI_KeptBlocksStale();                  // kept quads hold places in it
     }
     std::memset(sAtlasCache, 0, sizeof(sAtlasCache));
     mMap.clear();

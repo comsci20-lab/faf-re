@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/core/ThreadPlacement.h"
 
 #include <algorithm>
@@ -213,7 +213,7 @@ namespace moho
       );
     }
 
-    /// Every worker asks as it starts: the first thread to fill the setting in stores, the others take its value.
+    /// Several threads may ask at once: the first one to fill the setting in stores, the others take its value.
     [[nodiscard]] int ResolvePlacementMode()
     {
       std::atomic_ref<int> setting(sys_ThreadPlacement);
@@ -434,21 +434,18 @@ namespace moho
   }
 #endif
 
-  void PlaceCurrentThread(
+  SThreadPlacement PlacementFor(
     const EThreadRole role,
     const unsigned int index
   )
   {
-#if SCFA_PLATFORM_ANDROID // KeepToFastCores sets their cores
-    MarkGameThread();
-#endif
     const int mode = ResolvePlacementMode();
     if (mode != 1 && mode != 2) {
-      return;
+      return {};
     }
     std::call_once(sPlanOnce, BuildPlan);
     if (!sPlan.mValid) {
-      return;
+      return {};
     }
 
     SLogicalCpu cpu;
@@ -469,21 +466,38 @@ namespace moho
       cpu = WorkerCpu(false, index);
       break;
     }
+    return {.mMode = mode, .mGroup = cpu.mGroup, .mNumber = cpu.mNumber};
+  }
 
-    if (mode == 2) {
+  void PlaceCurrentThread(
+    const SThreadPlacement& placement
+  )
+  {
+#if SCFA_PLATFORM_ANDROID // KeepToFastCores sets their cores
+    MarkGameThread();
+#endif
+    if (placement.mMode == 2) {
       GROUP_AFFINITY affinity{};
-      affinity.Group = cpu.mGroup;
-      affinity.Mask = KAFFINITY{1} << cpu.mNumber;
+      affinity.Group = placement.mGroup;
+      affinity.Mask = KAFFINITY{1} << placement.mNumber;
       if (!::SetThreadGroupAffinity(::GetCurrentThread(), &affinity, nullptr)) {
         scfa::Warnf("ThreadPlacement: SetThreadGroupAffinity failed (%lu)", ::GetLastError());
       }
-    } else {
+    } else if (placement.mMode == 1) {
       PROCESSOR_NUMBER ideal{};
-      ideal.Group = cpu.mGroup;
-      ideal.Number = cpu.mNumber;
+      ideal.Group = placement.mGroup;
+      ideal.Number = placement.mNumber;
       if (!::SetThreadIdealProcessorEx(::GetCurrentThread(), &ideal, nullptr)) {
         scfa::Warnf("ThreadPlacement: SetThreadIdealProcessorEx failed (%lu)", ::GetLastError());
       }
     }
+  }
+
+  void PlaceCurrentThread(
+    const EThreadRole role,
+    const unsigned int index
+  )
+  {
+    PlaceCurrentThread(PlacementFor(role, index));
   }
 } // namespace moho

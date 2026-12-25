@@ -1,112 +1,130 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (#262): one hash per software x87 routine over a fixed set of inputs - every
-// float for the one-argument routines, a seeded random corpus for the rest. The same digests on
-// x86-64 and ARM64 show the software gives the same bits on both, so tools/x87-oracle/X87Oracle.cpp's
-// comparison with the x87 unit (x86-64 only) holds for the ARM64 build too.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+// Engine addition (#262): the software x87 (legacy/math/x87) against the digests an Intel CPU's x87 unit
+// gave (tests/x87_reference/digests.txt), on any CPU. It never runs this CPU's x87 unit, so an AMD one can't pass
+// for Intel's.
 //
-//   scfa_x87_soft_digest [random cases per routine] [threads]
+//   scfa_x87_soft_digest --check <digests.txt> [--part <i>/<n>] [set...]   fails on any other digest
+//   scfa_x87_soft_digest --list                                           the sets
+//   scfa_x87_soft_digest --parts                                          the parts for one check of all sets, as JSON
+//
+// Without a set it takes all of them. `--part 2/4` takes every fourth block of each set, from the second, for a
+// check that several machines share. How many `--parts` names follows from the number of cases (X87Parts.h).
+//
+// Nothing here writes the software's digests in the file's form: only scfa_x87_oracle, on an Intel CPU, records one.
 
-#include "legacy/math/X87Soft.h"
+#include "X87Cases.h"
+#include "X87Parts.h"
 
-#include <bit>
+#include <algorithm>
+#include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
-#include <cstdlib>
+#include <deque>
+#include <latch>
+#include <optional>
 #include <print>
 #include <string>
+#include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
+
+using namespace x87_reference;
 
 namespace
 {
-  /// FNV-1a over 64-bit words.
-  struct Digest
+  /// The blocks of a set that this run evaluates, and their results in the same order.
+  struct Evaluation
   {
-    std::uint64_t value = 0xCBF29CE484222325ull;
-
-    void Add(
-      const std::uint64_t word
-    ) noexcept
-    {
-      for (int i = 0; i < 8; ++i) {
-        value = (value ^ ((word >> (8 * i)) & 0xFF)) * 0x100000001B3ull;
-      }
-    }
+    const CaseSet* set = nullptr;
+    /// Intel's digests of the whole set.
+    const std::vector<std::uint64_t>* stored = nullptr;
+    std::vector<std::uint32_t> blocks;
+    std::vector<BlockResult> results;
   };
 
-  std::uint64_t Mix(
-    std::uint64_t z
-  ) noexcept
-  {
-    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
-    z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
-    return z ^ (z >> 31);
-  }
-
-  /// A float from a counter: any bit pattern, or values in the game's ranges.
-  float CaseFloat(
-    const std::uint64_t index,
-    const int lane
-  ) noexcept
-  {
-    const std::uint64_t r = Mix(index * 16 + static_cast<std::uint64_t>(lane) + 0x9E3779B97F4A7C15ull);
-    switch (r & 3) {
-    case 0:
-      return std::bit_cast<float>(static_cast<std::uint32_t>(r >> 32));
-    case 1:
-      return (static_cast<float>(r >> 40) * 0x1p-24f - 0.5f) * 2048.0f;
-    case 2:
-      return (static_cast<float>(r >> 40) * 0x1p-24f - 0.5f) * 4.0f;
-    default:
-      return (static_cast<float>(r >> 40) * 0x1p-24f) * 0x1p-20f;
-    }
-  }
-
-  std::uint64_t Bits(
-    const float v
-  ) noexcept
-  {
-    return std::bit_cast<std::uint32_t>(v);
-  }
-  std::uint64_t Bits(
-    const double v
-  ) noexcept
-  {
-    return std::bit_cast<std::uint64_t>(v);
-  }
-
-  /// Hashes `count` cases of `body(index, digest)` in 64 fixed slices, whatever the thread count,
-  /// so every machine forms the same digest from the same results.
-  template <class Body>
-  std::uint64_t Run(
-    const std::uint64_t count,
-    const unsigned threads,
-    Body body
+  /// Prints the blocks where the software's digest is not the stored one.
+  /// @return Whether every digest is the stored one.
+  bool Report(
+    const Evaluation& evaluation
   )
   {
-    constexpr unsigned kSlices = 64;
-    std::vector<Digest> slices(kSlices);
-    std::vector<std::thread> workers;
-    for (unsigned t = 0; t < threads; ++t) {
-      workers.emplace_back([&, t] {
-        for (unsigned slice = t; slice < kSlices; slice += threads) {
-          const std::uint64_t begin = count * slice / kSlices;
-          const std::uint64_t end = count * (slice + 1) / kSlices;
-          for (std::uint64_t i = begin; i < end; ++i) {
-            body(i, slices[slice]);
-          }
-        }
+    const CaseSet& set = *evaluation.set;
+    std::size_t different = 0;
+    std::uint64_t cases = 0;
+    for (std::size_t i = 0; i < evaluation.blocks.size(); ++i) {
+      const std::uint32_t block = evaluation.blocks[i];
+      const BlockResult& software = evaluation.results[i];
+      const std::uint64_t intel = (*evaluation.stored)[block];
+      cases += software.cases;
+      if (software.digest == intel) {
+        continue;
+      }
+      ++different;
+      std::println(
+        "  {} block {}, from {}: Intel {:016X}, software {:016X}",
+        set.name,
+        block,
+        DescribeBlock(set, block),
+        intel,
+        software.digest
+      );
+    }
+    std::println("{:26} {:>10} cases, {} of {} blocks differ", set.name, cases, different, evaluation.blocks.size());
+    std::fflush(stdout);
+    return different == 0;
+  }
+
+  /**
+   * @brief Evaluates the blocks of all sets in one pool, so that no core waits for the last block of a set.
+   *
+   * Each set is reported, in the given order, as soon as it and those before it are complete.
+   * @return Whether every digest is the stored one.
+   */
+  bool Run(
+    std::vector<Evaluation>& evaluations
+  )
+  {
+    struct Job
+    {
+      std::size_t evaluation;
+      std::size_t index;
+    };
+    std::vector<Job> jobs;
+    std::deque<std::latch> unfinished; // one per set, counting its blocks
+    for (std::size_t e = 0; e < evaluations.size(); ++e) {
+      const std::size_t blocks = evaluations[e].blocks.size();
+      evaluations[e].results.resize(blocks);
+      unfinished.emplace_back(static_cast<std::ptrdiff_t>(blocks));
+      for (std::size_t i = 0; i < blocks; ++i) {
+        jobs.push_back({e, i});
+      }
+    }
+    // Only this thread prints: a reader that stops reading the output must not stop the evaluation.
+    std::thread evaluation([&] {
+      ForEachInParallel(static_cast<std::uint32_t>(jobs.size()), [&](const std::uint32_t j) {
+        const auto [e, i] = jobs[j];
+        evaluations[e].results[i] = EvaluateBlock(kSoftware, *evaluations[e].set, evaluations[e].blocks[i]);
+        unfinished[e].count_down();
       });
+    });
+    bool same = true;
+    for (std::size_t e = 0; e < evaluations.size(); ++e) {
+      unfinished[e].wait();
+      same &= Report(evaluations[e]);
     }
-    for (std::thread& worker : workers) {
-      worker.join();
-    }
-    Digest total;
-    for (const Digest& slice : slices) {
-      total.Add(slice.value);
-    }
-    return total.value;
+    evaluation.join();
+    return same;
+  }
+
+  [[nodiscard]] int Usage()
+  {
+    std::println(
+      stderr, "usage: scfa_x87_soft_digest --check <digests.txt> [--part <i>/<n>] [set...] | --list | --parts"
+    );
+    return 2;
   }
 } // namespace
 
@@ -115,134 +133,82 @@ int main(
   char** const argv
 )
 {
-  const std::uint64_t randomCases = argc > 1 ? std::strtoull(argv[1], nullptr, 10) : 50'000'000ull;
-  const unsigned threads = argc > 2
-    ? static_cast<unsigned>(std::strtoul(argv[2], nullptr, 10))
-    : (std::thread::hardware_concurrency() != 0 ? std::thread::hardware_concurrency() : 4);
-  constexpr std::uint64_t kAll = 1ull << 32;
-  const auto unary = [&](const char* name, auto f) {
-    std::println(
-      "{:26} {:016x}", name, static_cast<unsigned long long>(Run(kAll, threads, [&](const std::uint64_t i, Digest& d) {
-      d.Add(Bits(f(std::bit_cast<float>(static_cast<std::uint32_t>(i)))));
-    }))
-    );
-    std::fflush(stdout);
-  };
-  unary("sinf", [](float x) {
-    return fa::x87::Sinf(x);
-  });
-  unary("cosf", [](float x) {
-    return fa::x87::Cosf(x);
-  });
-  unary("tanf", [](float x) {
-    return fa::x87::Tanf(x);
-  });
-  unary("round_to_int", [](float x) {
-    return static_cast<float>(fa::x87::RoundToInt(x));
-  });
-  unary("exp", [](float x) {
-    return fa::x87::IntrinsicExp(x);
-  });
-  unary("ln", [](float x) {
-    return fa::x87::IntrinsicLn(x);
-  });
-  unary("log10", [](float x) {
-    return fa::x87::IntrinsicLog10(x);
-  });
-  unary("asin", [](float x) {
-    return fa::x87::Asin(x);
-  });
-  unary("acos", [](float x) {
-    return fa::x87::Acos(x);
-  });
+  const std::vector<std::string_view> args(argv + 1, argv + argc);
+  if (args.empty()) {
+    return Usage();
+  }
+  if (args[0] == "--list") {
+    for (const CaseSet& set : CaseSets()) {
+      std::println("{}", set.name);
+    }
+    return 0;
+  }
+  if (args[0] == "--parts") {
+    std::string list;
+    for (const std::string& part : PartsOf(CaseSets())) {
+      list += (list.empty() ? "\"" : ", \"") + part + '"';
+    }
+    std::println("[{}]", list);
+    return 0;
+  }
 
-  const auto random = [&](const char* name, auto body) {
-    std::println("{:26} {:016x}", name, static_cast<unsigned long long>(Run(randomCases, threads, body)));
-    std::fflush(stdout);
-  };
-  random("atan2f", [](std::uint64_t i, Digest& d) {
-    d.Add(Bits(fa::x87::Atan2f(CaseFloat(i, 0), CaseFloat(i, 1))));
-  });
-  random("pow", [](std::uint64_t i, Digest& d) {
-    d.Add(Bits(fa::x87::Pow(CaseFloat(i, 0), static_cast<double>(static_cast<int>(CaseFloat(i, 1)) % 8))));
-  });
-  random("pow_fraction", [](std::uint64_t i, Digest& d) {
-    d.Add(Bits(fa::x87::Pow(CaseFloat(i, 0), CaseFloat(i, 1))));
-  });
-  random("atan2_difference", [](std::uint64_t i, Digest& d) {
-    d.Add(Bits(fa::x87::Atan2Difference(CaseFloat(i, 0), CaseFloat(i, 1), CaseFloat(i, 2), CaseFloat(i, 3))));
-  });
-  random("atan2_plus", [](std::uint64_t i, Digest& d) {
-    d.Add(Bits(fa::x87::Atan2Plus(CaseFloat(i, 0), CaseFloat(i, 1), CaseFloat(i, 2))));
-  });
-  random("sin_times_cos", [](std::uint64_t i, Digest& d) {
-    d.Add(Bits(fa::x87::SinTimesCos(CaseFloat(i, 0), CaseFloat(i, 1))));
-  });
-  random("sin_of_product_times", [](std::uint64_t i, Digest& d) {
-    d.Add(Bits(fa::x87::SinOfProductTimes(CaseFloat(i, 0), CaseFloat(i, 1), CaseFloat(i, 2))));
-  });
-  random("cos_times_cos", [](std::uint64_t i, Digest& d) {
-    d.Add(Bits(fa::x87::CosTimesCos(CaseFloat(i, 0), CaseFloat(i, 1))));
-  });
-  random("twister_word_in_range", [](std::uint64_t i, Digest& d) {
-    d.Add(Bits(fa::x87::TwisterWordInRange(CaseFloat(i, 0), CaseFloat(i, 1), static_cast<std::uint32_t>(Mix(i)))));
-  });
-  random("slerp_spherical_blend", [](std::uint64_t i, Digest& d) {
-    const float q1[4] = {CaseFloat(i, 0), CaseFloat(i, 1), CaseFloat(i, 2), CaseFloat(i, 3)};
-    const float rhs[4] = {CaseFloat(i, 4), CaseFloat(i, 5), CaseFloat(i, 6), CaseFloat(i, 7)};
-    float out[4];
-    fa::x87::SlerpSphericalBlend(out, q1, rhs, CaseFloat(i, 8), CaseFloat(i, 9), CaseFloat(i, 10));
-    for (const float lane : out) {
-      d.Add(Bits(lane));
+  if (args[0] != "--check" || args.size() < 2) {
+    return Usage();
+  }
+  const std::optional<std::string> text = ReadFile(argv[2]);
+  std::string error = "cannot read it";
+  const auto stored = text ? ParseDigests(*text, error) : std::nullopt;
+  if (!stored) {
+    std::println(stderr, "{}: {}", args[1], error);
+    return 2;
+  }
+  std::size_t next = 2;
+  Part part;
+  if (args.size() > 3 && args[2] == "--part") {
+    const std::optional<Part> given = ParsePart(args[3]);
+    if (!given) {
+      return Usage();
     }
-  });
-  random("ln_quotient", [](std::uint64_t i, Digest& d) {
-    d.Add(Bits(fa::x87::IntrinsicLnQuotient(CaseFloat(i, 0), CaseFloat(i, 1))));
-  });
-  random("scaled_ln_quotient", [](std::uint64_t i, Digest& d) {
-    d.Add(Bits(fa::x87::ScaledLnQuotient(CaseFloat(i, 0), CaseFloat(i, 1), CaseFloat(i, 2))));
-  });
-  random("bilinear_height", [](std::uint64_t i, Digest& d) {
-    d.Add(Bits(
-      fa::x87::BilinearHeight(
-        CaseFloat(i, 0), CaseFloat(i, 1), CaseFloat(i, 2), CaseFloat(i, 3), CaseFloat(i, 4), CaseFloat(i, 5)
-      )
-    ));
-  });
-  random("subtract_bilinear_height", [](std::uint64_t i, Digest& d) {
-    d.Add(Bits(
-      fa::x87::SubtractBilinearHeight(
-        CaseFloat(i, 6),
-        CaseFloat(i, 0),
-        CaseFloat(i, 1),
-        CaseFloat(i, 2),
-        CaseFloat(i, 3),
-        CaseFloat(i, 4),
-        CaseFloat(i, 5)
-      )
-    ));
-  });
-  random("scale_vectors", [](std::uint64_t i, Digest& d) {
-    float x = CaseFloat(i, 0), y = CaseFloat(i, 1), z = CaseFloat(i, 2);
-    fa::x87::ScaleVectorMaxLength(&x, &y, &z, CaseFloat(i, 3), CaseFloat(i, 4));
-    const float source[3] = {CaseFloat(i, 5), CaseFloat(i, 6), CaseFloat(i, 7)};
-    const float target[3] = {CaseFloat(i, 8), CaseFloat(i, 9), CaseFloat(i, 10)};
-    float a[3], b[3], c[3];
-    fa::x87::ScaleVectorToLength(a, source, CaseFloat(i, 11), CaseFloat(i, 12));
-    fa::x87::ScaleVector(b, source, CaseFloat(i, 13));
-    fa::x87::ScaleVectorToLengthOf(c, source, target, CaseFloat(i, 14));
-    for (const float v : {x, y, z, a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]}) {
-      d.Add(Bits(v));
+    part = *given;
+    next = 4;
+  }
+
+  std::vector<const CaseSet*> sets;
+  for (; next < args.size(); ++next) {
+    const CaseSet* const set = FindCaseSet(args[next]);
+    if (set == nullptr) {
+      std::println(stderr, "no set {}: --list names them", args[next]);
+      return 2;
     }
-  });
-  random("box_and_length", [](std::uint64_t i, Digest& d) {
-    float box[15];
-    for (int lane = 0; lane < 15; ++lane) {
-      box[lane] = CaseFloat(i, lane);
+    sets.push_back(set);
+  }
+  if (sets.empty()) {
+    for (const CaseSet& set : CaseSets()) {
+      sets.push_back(&set);
     }
-    const float axis[3] = {CaseFloat(i, 15), CaseFloat(i + 1, 0), CaseFloat(i + 1, 1)};
-    d.Add(Bits(fa::x87::BoxRadiusOnAxis(box, axis)));
-    d.Add(Bits(fa::x87::VectorLengthZYX(axis)));
-  });
-  return 0;
+  }
+
+  if (std::ranges::none_of(sets, [&](const CaseSet* const set) {
+    return part.index <= set->blocks;
+  })) {
+    std::println(stderr, "part {} of {} has no block", part.index, part.count);
+    return 2;
+  }
+
+  bool complete = true;
+  std::vector<Evaluation> evaluations;
+  for (const CaseSet* const set : sets) {
+    const auto found = std::ranges::find(*stored, set, &StoredDigests::set);
+    if (found == stored->end()) {
+      std::println("{:26} has no stored digests", set->name);
+      complete = false;
+      continue;
+    }
+    evaluations.push_back({.set = set, .stored = &found->blocks, .blocks = BlocksOf(*set, part)});
+  }
+  const auto start = std::chrono::steady_clock::now();
+  const bool same = Run(evaluations);
+  const std::chrono::duration<double> seconds = std::chrono::steady_clock::now() - start;
+  std::println("{} sets in {:.0f} s", evaluations.size(), seconds.count());
+  return complete && same ? 0 : 1;
 }

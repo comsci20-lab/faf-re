@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The server's view audit (remote/ViewAudit.h, `srv_ViewAudit`): what it counts as an incident in a view's Lua `Sync`,
 // command-records lane and army lane, on hand-made lanes.
 

@@ -13,7 +13,7 @@ import (
 	"faf-main/tools/seat"
 )
 
-// Games of our engine have no GPGNet (docs/LAUNCHER_HANDOFF.md): a seat hands each one over (seat.Handoff) and the
+// Games of our engine have no GPGNet (docs/network/LAUNCHER_HANDOFF.md): a seat hands each one over (seat.Handoff) and the
 // run serves a stand-in FAF lobby they sign in to. The original exe, fakegame and builds of ours from before the
 // handoff keep GPGNet. This file decides which player is which and what a run with games of ours can do.
 
@@ -102,7 +102,7 @@ func (l *Launcher) resolveLaunches() error {
 			if !strings.EqualFold(choice, "native") {
 				return fmt.Errorf("player %d runs our engine by a handoff, which can't sit behind an ICE adapter "+
 					"(adapter %q); use adapter: native for it, or launch: gpgnet with init_fafdevelop.lua for the legacy "+
-					"launch (docs/LEGACY_GPGNET.md)", uid, choice)
+					"launch (docs/network/LEGACY_GPGNET.md)", uid, choice)
 			}
 		}
 	}

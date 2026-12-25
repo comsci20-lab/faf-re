@@ -1,12 +1,12 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation (issue #480): what the player opened of FAF's, which nothing of the touch scheme
-// Griff's may cover (docs/TOUCH_CONTROLS.md, "What Griff shows"): FAF's windows, its popups, the dropouts of its
-// multifunction panel and the content of its tabs, as griff.lua reports those that show (opened.lua), in the picture's
-// pixels. Box, Plus, the undo's button and the draft's tick and cross, which FAF's UI draws (griffhud.lua), step aside
-// there as FAF's UI says, and the fingers' targets over them with them.
+// Griff's may cover (docs/playing/TOUCH_CONTROLS.md, "What Griff shows"): FAF's windows, its popups, the dropouts of
+// its multifunction panel and the content of its tabs, as griff.lua reports those that show (opened.lua), in the
+// picture's pixels. Box, Plus, the undo's button and the draft's tick and cross, which FAF's UI draws (griffhud.lua),
+// step aside there as FAF's UI says, and the fingers' targets over them with them.
 
 #include <algorithm>
 #include <array>

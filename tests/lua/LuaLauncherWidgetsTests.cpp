@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The launcher's shared pieces (data/scfa/modules/lua/ui/launcher/widgets.lua) without the launcher: which picture a
 // mod shows, a list row's thumbnail that is reused for another mod, a dialog moved and resized by the mouse, what the
 // open dialogs cover and which of them Esc closes, and where a page's parts stand in a low window, as a phone's is.
@@ -81,7 +81,10 @@ namespace
         function import(path)
           if path == '/scfa/modules/lua/ui/launcher/lang.lua' then return launcherLang end
           if path == '/scfa/modules/lua/ui/launcher/theme.lua' then
-            return { Colors = { clear = 'clear', raised = 'raised', selected = 'selected' },
+            local function Light() local piece = Control() piece.Light = Noop return piece end
+            return { Colors = { clear = 'clear', raised = 'raised', selected = 'selected', hover = 'hover' },
+                     Wash = Light, Lightable = function(piece) piece.Light = Noop return piece end, Press = Noop,
+                     Underline = Light, HoverFill = function() return 'hover' end,
                      Upper = launcherLang.Upper, Cell = Control, Text = Control, SetText = Noop, SetColor = Noop, Touch = function() return false end,
                      RowHeight = function() return 28 end, Scale = function(n) return n end, Low = function() return low end,
                      SetVisible = function(control, visible) control.visible = visible end,
@@ -89,6 +92,15 @@ namespace
                      Panel = function() return Control() end, Title = function() return Control() end, HitArea = Noop,
                      SizeFromEdges = function() end, Brackets = function() end, WheelArea = function() end,
                      WheelNotches = function(event) return event.WheelRotation > 0 and -1 or 1 end }
+          elseif path == '/scfa/modules/lua/ui/launcher/avatars.lua' then
+            -- avatarOf: login -> address; avatarFiles: address -> the picture once it is there
+            return { Width = 40, Height = 20,
+                     Of = function(login) return avatarOf and avatarOf[login] end,
+                     Get = function(url, tag)
+                       if avatarFiles and avatarFiles[url] then return avatarFiles[url] end
+                       avatarWaiter = tag
+                       return nil
+                     end }
           elseif path == '/lua/user/prefs.lua' then
             return { GetFromCurrentProfile = function(key) return saved and saved[key] end,
                      SetToCurrentProfile = function(key, value) saved = { [key] = value } end }
@@ -197,7 +209,7 @@ namespace
     )");
     EXPECT_TRUE(Bool("return first == list.rows[1] and not first.destroyed and sixth and hovered == 'a'"));
     EXPECT_EQ(Num("return first.cells[1].Right()"), 304.0);
-    EXPECT_TRUE(Bool("return first.color == 'raised' and writes == 1"));
+    EXPECT_TRUE(Bool("return first.color == 'hover' and writes == 1"));
     Run(R"(
       list.selectedKey = 'a'
       list:Paint()
@@ -242,6 +254,39 @@ namespace
     );
     Run("tag:Set(nil)");
     EXPECT_TRUE(Bool("return not tag.flag.visible and tag.name.Left() == 0 and tag.login == nil"));
+  }
+
+  TEST_F(
+    LuaLauncherWidgets,
+    PlayerTagShowsThePictureFafGaveBetweenTheFlagAndTheClan
+  )
+  {
+    Run(R"(
+      files['/countries/gb.dds'] = true
+      avatarOf = { A = 'https://content.example/avatars/a.png' }
+      tag = PlayerTag({}, 13)
+      tag:Set({ login='A', country='GB', clan='one' })
+    )");
+    // Still downloading: the name stands where it stood, and the tag waits to be told.
+    EXPECT_TRUE(Bool("return not tag.avatar.visible and tag.name.Left() == 31 and avatarWaiter == tag"));
+    Run("avatarFiles = { ['https://content.example/avatars/a.png'] = '/thumbnails/a.png' } tag:AvatarCame()");
+    EXPECT_TRUE(Bool("return tag.avatar.visible and tag.avatar.texture == '/thumbnails/a.png'"));
+    EXPECT_TRUE(Bool("return tag.name.Left() == 77")); // flag 26, picture 40 + 6, clan gap 5
+    // The same picture again is not loaded again; a player without one gives the room back.
+    Run("tag:Set({ login='A', country='GB', clan='one' })");
+    EXPECT_TRUE(Bool("return tag.avatar.loads == 1 and tag.name.Left() == 77"));
+    Run("tag:Set({ login='B', country='GB', clan='one' })");
+    EXPECT_TRUE(Bool("return not tag.avatar.visible and tag.name.Left() == 31"));
+    // No flag: the picture starts the tag. A caller can also say there is none.
+    Run("tag:Set({ login='A', clan='one' })");
+    EXPECT_TRUE(Bool("return tag.avatar.visible and tag.name.Left() == 51 and tag.name.Width() == 0"));
+    Run("tag:Set({ login='A', clan='one', avatar=false })");
+    EXPECT_TRUE(Bool("return not tag.avatar.visible and tag.name.Left() == 5"));
+    // In a column: the picture is left out when the name would pass the column's edge, and is back when it fits.
+    Run("tag.name.Width:Set(60) tag.roomRight = function() return 100 end tag:Set({ login='A', clan='one' })");
+    EXPECT_TRUE(Bool("return not tag.avatar.visible and tag.name.Left() == 5"));
+    Run("tag.roomRight = function() return 120 end tag:Set({ login='A', clan='one' })");
+    EXPECT_TRUE(Bool("return tag.avatar.visible and tag.name.Left() == 51"));
   }
 
   TEST_F(
@@ -546,6 +591,10 @@ namespace
     EXPECT_EQ(Str("return closed"), "its own way: second first ");
     EXPECT_FALSE(Bool("return CloseNewest()"));
     EXPECT_EQ(Num("return OpenModals()"), 0.0);
+    // one that fades out is closed already
+    Run("root = Control() Open('leaving') root.scfaLeaving = true");
+    EXPECT_EQ(Num("return OpenModals()"), 0.0);
+    EXPECT_FALSE(Bool("return CloseNewest()"));
   }
 
   TEST_F(
@@ -1617,5 +1666,126 @@ namespace
     EXPECT_TRUE(Bool("remastered = true return menu.OwnOptions()"));
     EXPECT_TRUE(Bool("platform, remastered = 'android', false return menu.OwnOptions()"));
     EXPECT_FALSE(Bool("fafmenu = true return menu.OwnOptions()"));
+  }
+
+  // The loader of FAF's player pictures, alone: every way a download can end.
+  TEST_F(
+    LuaLauncherWidgets,
+    PlayerPicturesAreAskedForOnceRetriedAfterAFailureAndStopAskingWhenThereIsNone
+  )
+  {
+    const std::string path = std::string(SCFA_LAUNCHER_LUA_DIR) + "/avatars.lua";
+    std::ifstream in(path, std::ios::binary);
+    ASSERT_TRUE(in.good()) << path;
+    const std::string source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    std::string escaped;
+    for (const char c : source) {
+      if (c == '\r') {
+        continue;
+      }
+      if (c == '\n') {
+        escaped += "\\n";
+        continue;
+      }
+      if (c == '\\' || c == '"') {
+        escaped.push_back('\\');
+      }
+      escaped.push_back(c);
+    }
+    Run(R"(
+      now = 100
+      function GetSystemTimeSeconds() return now end
+      function WARN() end
+      asked, mounts, mountWorks, nextId = {}, 0, true, 1
+      onDisk, jobState, refused, notMounted = {}, {}, {}, {}
+      function FafLibrary_Thumbnail(url)
+        asked[url] = (asked[url] or 0) + 1
+        if refused[url] then return nil end
+        if onDisk[url] then return onDisk[url] end
+        if notMounted[url] then return nil, 0 end
+        local id = nextId
+        nextId = nextId + 1
+        jobState[id] = { state = 'working' }
+        lastJob = id
+        return nil, id
+      end
+      function FafLibrary_Job(id) return jobState[id] end
+      function FafLibrary_MountThumbnails() mounts = mounts + 1 return mountWorks end
+      local baseImport = import
+      function import(path)
+        if path == '/lua/maui/group.lua' then
+          return { Group = function()
+            local group = Control()
+            function group:SetNeedsFrameUpdate(need) self.needsFrame = need end
+            pictureDriver = group
+            return group
+          end }
+        end
+        return baseImport(path)
+      end
+      function LoadPictures(src)
+        local env = setmetatable({}, { __index = _G })
+        local fn, err = loadstring(src)
+        assert(fn, err)
+        setfenv(fn, env)
+        fn()
+        return env
+      end
+    )");
+    Run("Pictures = LoadPictures(\"" + escaped + "\")");
+    Run(R"(
+      -- a tag as Widgets.PlayerTag: told, it asks again
+      function Tag(url)
+        local tag = { url = url, told = 0 }
+        function tag:AvatarCame()
+          self.told = self.told + 1
+          self.path = Pictures.Get(self.url, self)
+        end
+        tag.path = Pictures.Get(url, tag)
+        return tag
+      end
+      function Frame() if pictureDriver.needsFrame then pictureDriver:OnFrame(0.016) end end
+    )");
+
+    // A download that works: asked once however many tags want it, the folder mounted once, both tags told.
+    Run("a = Tag('u/ok.png') b = Tag('u/ok.png') Frame()");
+    EXPECT_TRUE(Bool("return not a.path and asked['u/ok.png'] == 1 and a.told == 0 and pictureDriver.needsFrame"));
+    Run("jobState[lastJob].state = 'done' onDisk['u/ok.png'] = '/thumbnails/ok.png' Frame() Frame()");
+    EXPECT_TRUE(Bool("return a.path == '/thumbnails/ok.png' and b.path == a.path and a.told == 1 and mounts == 1"));
+    EXPECT_TRUE(Bool("return pictureDriver.needsFrame == false"));
+    Run("c = Tag('u/ok.png')");
+    EXPECT_TRUE(Bool("return c.path == '/thumbnails/ok.png' and asked['u/ok.png'] == 2 and c.told == 0"));
+
+    // The network failed: not asked again for a minute, then asked again by the tag that still waits.
+    Run("d = Tag('u/net.png') jobState[lastJob] = { state = 'failed', message = 'timed out' } Frame()");
+    EXPECT_TRUE(Bool("return d.told == 1 and not d.path and asked['u/net.png'] == 1"));
+    Run("for i = 1, 50 do now = now + 1 Frame() end");
+    EXPECT_TRUE(Bool("return asked['u/net.png'] == 1 and pictureDriver.needsFrame"));
+    Run("now = now + 11 Frame()");
+    EXPECT_TRUE(Bool("return asked['u/net.png'] == 2 and d.told == 2"));
+    Run("jobState[lastJob].state = 'done' onDisk['u/net.png'] = '/thumbnails/net.png' Frame() Frame()");
+    EXPECT_TRUE(Bool("return d.path == '/thumbnails/net.png' and pictureDriver.needsFrame == false"));
+
+    // No such picture on the server: remembered, never asked again, nothing left running.
+    Run("e = Tag('u/gone.png') jobState[lastJob] = { state = 'failed', message = 'HTTP 404' } Frame() Frame()");
+    Run("now = now + 500 f = Tag('u/gone.png') Frame()");
+    EXPECT_TRUE(Bool("return asked['u/gone.png'] == 1 and not e.path and not f.path"));
+    EXPECT_TRUE(Bool("return pictureDriver.needsFrame == false"));
+
+    // An address the engine refuses is asked once.
+    Run("refused['x/other.png'] = true g = Tag('x/other.png') h = Tag('x/other.png')");
+    EXPECT_TRUE(Bool("return asked['x/other.png'] == 1 and not g.path and not h.path"));
+
+    // On disk from an earlier run but not readable yet: the folder is mounted, then the picture shows.
+    Run("mounts = 0 notMounted['u/old.png'] = true i = Tag('u/old.png')");
+    Run("onDisk['u/old.png'] = '/thumbnails/old.png' Frame() Frame()");
+    EXPECT_TRUE(Bool("return mounts == 1 and i.path == '/thumbnails/old.png' and pictureDriver.needsFrame == false"));
+
+    // The folder can't be mounted: the picture is not asked for on every frame, and is tried again later.
+    Run("mountWorks = false j = Tag('u/late.png') jobState[lastJob].state = 'done' Frame()");
+    Run("before = asked['u/late.png'] for n = 1, 30 do now = now + 1 Frame() end");
+    EXPECT_TRUE(Bool("return asked['u/late.png'] == before and not j.path and pictureDriver.needsFrame"));
+    Run("mountWorks = true onDisk['u/late.png'] = '/thumbnails/late.png' now = now + 40 Frame() Frame()");
+    EXPECT_TRUE(Bool("return j.path == '/thumbnails/late.png' and pictureDriver.needsFrame == false"));
   }
 } // namespace

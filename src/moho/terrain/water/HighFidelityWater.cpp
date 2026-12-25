@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/terrain/water/HighFidelityWater.h"
 #include "moho/render/WRenViewport.h"
 
@@ -19,6 +19,7 @@
 #include "moho/render/textures/CD3DDynamicTextureSheet.h"
 #include "moho/sim/CWldMap.h"
 #include "moho/sim/CWldSession.h"
+#include "moho/render/environment/Environment.h"
 #include "moho/terrain/water/CWaterShaderProperties.h"
 #include "moho/terrain/water/RiverFlowBind.h"
 #include "moho/terrain/water/WaterBanksBind.h"
@@ -158,7 +159,7 @@ namespace moho
       const std::shared_ptr<ID3DTextureSheet>& texture
     )
     {
-      shaderVar.GetTexture(std::static_pointer_cast<CD3DDynamicTextureSheet>(texture));
+      shaderVar.GetTexture(texture);
     }
 
     /**
@@ -380,14 +381,13 @@ namespace moho
     device->SelectTechnique("TWaterLayAlphaMask");
 
     IWldTerrainRes* const terrainRes = mTerrainRes;
-    std::shared_ptr<CD3DDynamicTextureSheet> utilityTexture =
-      std::static_pointer_cast<CD3DDynamicTextureSheet>(terrainRes->GetWaterMap());
+    const std::shared_ptr<ID3DTextureSheet> utilityTexture = terrainRes->GetWaterMap();
     GetWater2UtilityTextureCShaderVar().GetTexture(utilityTexture);
 
     std::int32_t primitiveType = kTriangleListPrimitiveToken;
     // Added in our engine implementation (water bodies): the mask is laid at each water's own level. FAF (banks):
     // the mask of a lake or a river is the depth test alone, so its edge is where the surface meets the ground
-    // (docs/WATER_SIMULATION.md, "Banks"); the sea's is the shipped one.
+    // (docs/graphics/WATER_SIMULATION.md, "Banks"); the sea's is the shipped one.
     if (const auto* const levels = WaterBodySurfaces::For(terrainRes); levels != nullptr) {
       bool drawn = true;
       for (const WaterBodySurfaces::Level& level : *levels) {
@@ -446,7 +446,7 @@ namespace moho
     GetWater2RefractionMapShaderVar().SetRenderTargetTexture(refractionTexture);
     GetWater2ReflectionMapShaderVar().SetRenderTargetTexture(reflectionTexture);
     GetWater2TimeShaderVar().SetFloat(static_cast<float>(tick) + tickLerp);
-    water::BindShaderParams(); // FAF: the filter tap counts of the patched effect (docs/WATER_SIMULATION.md)
+    water::BindShaderParams(); // FAF: the filter tap counts of the patched effect (docs/graphics/WATER_SIMULATION.md)
 
     const WaterShaderNumericState& shaderState = shaderProperties->mNumericState;
     if (
@@ -467,13 +467,25 @@ namespace moho
 
     BindTextureShaderVar(GetWater2FresnelLookupShaderVar(), mFresnelLookupTexture);
 
-    SetShaderVarMem(GetWater2WaterColorShaderVar(), 3U, shaderState.mWaterColor);
+    const float* const hourTint = Environment::Get().DisplayTint();
+    const float waterColor[3] = {
+      shaderState.mWaterColor[0] * hourTint[0],
+      shaderState.mWaterColor[1] * hourTint[1],
+      shaderState.mWaterColor[2] * hourTint[2],
+    };
+    SetShaderVarMem(GetWater2WaterColorShaderVar(), 3U, waterColor);
     SetShaderVarMem(GetWater2WaterLerpShaderVar(), 2U, shaderState.mWaterLerp);
     GetWater2RefractionScaleShaderVar().SetFloat(shaderState.mRefractionScale);
     GetWater2FresnelBiasShaderVar().SetFloat(shaderState.mFresnelBias);
     GetWater2FresnelPowerShaderVar().SetFloat(shaderState.mFresnelPower);
     GetWater2UnitReflectionAmountShaderVar().SetFloat(shaderState.mUnitReflectionAmount);
-    GetWater2SkyReflectionAmountShaderVar().SetFloat(shaderState.mSkyReflectionAmount);
+    // The sky the water mirrors is as bright as the hour's light: less of it shows by night. The shader reads
+    // an amount of exactly 1.5 as 1, so that is what a dimmed 1.5 starts from.
+    const float hourGrey = 0.2126f * hourTint[0] + 0.7152f * hourTint[1] + 0.0722f * hourTint[2];
+    const float skyAmount = shaderState.mSkyReflectionAmount;
+    GetWater2SkyReflectionAmountShaderVar().SetFloat(
+      hourGrey < 0.999f ? (skyAmount == 1.5f ? 1.0f : skyAmount) * hourGrey : skyAmount
+    );
     SetShaderVarMem(GetWater2NormalRepeatRateShaderVar(), 4U, shaderState.mNormalRepeatRate);
     SetShaderVarMem(GetWater2Normal1MovementShaderVar(), 2U, shaderState.mNormal1Movement);
     SetShaderVarMem(GetWater2Normal2MovementShaderVar(), 2U, shaderState.mNormal2Movement);
@@ -481,13 +493,16 @@ namespace moho
     SetShaderVarMem(GetWater2Normal4MovementShaderVar(), 2U, shaderState.mNormal4Movement);
     GetWater2SunShininessShaderVar().SetFloat(shaderState.mSunShininess);
     GetWater2SunReflectionAmountShaderVar().SetFloat(shaderState.mSunReflectionAmount);
-    SetShaderVarMem(GetWater2SunDirectionShaderVar(), 3U, shaderState.mSunDirection);
-
-    const float sunColor[3] = {
+    // Added in our engine implementation (docs/modding/MAP_ENVIRONMENT.md): while a day runs, the water's sun
+    // moves and dims with the map's, and its own colour takes the hour's light as the ground does.
+    float sunDirection[3] = {shaderState.mSunDirection[0], shaderState.mSunDirection[1], shaderState.mSunDirection[2]};
+    float sunColor[3] = {
       shaderState.mSunColor[0] * shaderState.mSunReflectionAmount,
       shaderState.mSunColor[1] * shaderState.mSunReflectionAmount,
       shaderState.mSunColor[2] * shaderState.mSunReflectionAmount,
     };
+    Environment::Get().WaterSun(sunDirection, sunColor);
+    SetShaderVarMem(GetWater2SunDirectionShaderVar(), 3U, sunDirection);
     SetShaderVarMem(GetWater2SunColorShaderVar(), 3U, sunColor);
     GetWater2SunGlowShaderVar().SetFloat(shaderState.mSunGlow);
     // Added in our engine implementation (ren_WaterDetail): which water the pass draws; the effect has
@@ -516,7 +531,7 @@ namespace moho
     // vertices). The call also switches the grid off for the draws below when there is none (it keeps the last value
     // otherwise); a map with water bodies draws one water at a time (below): the projected grid of the water where it
     // is near enough, else the meshes of WaterBodySurfaces, and the ripples bend the normals of both
-    // (docs/WATER_SIMULATION.md, "Water bodies").
+    // (docs/graphics/WATER_SIMULATION.md, "Water bodies").
     const WaterExtents2D gridExtents = GetWaterMapExtents(*mTerrainRes);
     const bool projectedGrid = water::BindWaterGrid(*camera, gridExtents.x, gridExtents.z) && EnsureWaterGrid();
     // Added in our engine implementation (water bodies): each water at its own level. Only the sea
@@ -532,7 +547,7 @@ namespace moho
         std::static_pointer_cast<ID3DTextureSheet>(WaterBodySurfaces::OwnerTexture(mTerrainRes));
       const bool gridSheet = owner != nullptr && EnsureWaterGrid();
       // FAF (rivers): the flow of the map's rivers; a river is drawn as its own mesh (the sloped surface, the vertices
-      // keep their heights), never as a grid, and never mirrors at a plane (docs/projects/RIVERS.md)
+      // keep their heights), never as a grid, and never mirrors at a plane (docs/modding/RIVERS.md)
       for (const WaterBodySurfaces::Level& level : *levels) {
         GetWater2WaterElevationShaderVar().SetFloat(level.elevation);
         // FAF (banks): the detailed water takes the edge of a lake or a river from the mask, not the baked depth

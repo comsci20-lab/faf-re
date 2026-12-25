@@ -21,16 +21,19 @@
 
 // How deep the darkest crack goes, in world units (a land factory is about 4 wide).
 static const float TerrainTessDepthScale = 0.3;
-// Relief from brightness: how much darker than its surroundings a texel must be to reach full depth.
-static const float TerrainTessContrast = 3.0;
+// Relief from brightness: how fast the ground sinks as it gets darker than its surroundings.
+static const float TerrainTessContrast = 4.0;
 // Mip levels between the fine texture sample and the "surroundings" sample.
-static const float TerrainTessCoarseLevels = 4.0;
+static const float TerrainTessCoarseLevels = 3.0;
+// The smallest feature that counts, in world units, for a layer texture of 1024 texels: the grain below it is colour,
+// not relief, and would light up as noise.
+static const float TerrainTessFeature = 0.1;
 // Tessellation: pieces per world unit of edge at distance 1; the result is capped.
-static const float TerrainTessDensity = 300.0;
-static const float TerrainTessMaxFactor = 32.0;
+static const float TerrainTessDensity = 110.0;
+static const float TerrainTessMaxFactor = 12.0;
 // Camera distance over which the effect fades out; past the end the terrain is untouched.
-static const float TerrainTessFadeStart = 60.0;
-static const float TerrainTessFadeEnd = 160.0;
+static const float TerrainTessFadeStart = 50.0;
+static const float TerrainTessFadeEnd = 130.0;
 // Camera distance at which the relief reads mip 0; each doubling reads one level coarser.
 static const float TerrainTessLodDistance = 12.0;
 // Share of relief layers in the ground's blend where relief starts, and where it is at full strength.
@@ -104,23 +107,81 @@ float TerrainTessLuma(float4 colour)
     return dot(colour.rgb, float3(0.299, 0.587, 0.114));
 }
 
-// 0 where a texel is as bright as its surroundings or brighter, up to 1 where it is much darker,
-// times the layer's weight (TerrainTessLayers*) and its share of the blend; no texture reads for a
-// layer without relief or one that barely shows.
-float TerrainTessRelief(sampler2D s, float2 uv, float lod, float weight, float share)
+// The mip level at which a layer's texel is TerrainTessFeature wide, or `lod` when that is coarser.
+float TerrainTessLayerLod(float tile, float lod)
 {
-    if (weight * share <= 0.01) {
-        return 0;
-    }
-    float fine = TerrainTessLuma(tex2Dlod(s, float4(uv, 0, lod)));
-    float coarse = TerrainTessLuma(tex2Dlod(s, float4(uv, 0, lod + TerrainTessCoarseLevels)));
-    return saturate((coarse - fine) * TerrainTessContrast / max(coarse, 0.05)) * weight * share;
+    return max(lod, log2(max(1024.0 * TerrainTessFeature * tile * TerrainScale.x, 1.0)));
 }
 
-// How far below the surface the ground at `world` goes, blended over the strata the same way
-// the colour pass blends their albedos. Always all eight strata: every pass must place the
-// ground alike, and the basis passes don't know the map's shader (on a four-strata map the
-// second mask is empty and adds nothing).
+// -1..1: positive where the fine sample is darker than its surroundings, without a hard limit.
+float TerrainTessSoft(float fine, float coarse)
+{
+    float x = (coarse - fine) * TerrainTessContrast / max(coarse, 0.05);
+    return x / (1 + abs(x));
+}
+
+// What each layer's relief counts for at `uv`: its weight (TerrainTessLayers*) times its share of the blend, the same way
+// the colour pass blends the albedos. Always all eight strata: every pass must place the ground alike, and the basis
+// passes don't know the map's shader (on a four-strata map the second mask is empty and adds nothing).
+struct TerrainTessBlend
+{
+    float4 first;  // lower, strata 0 to 2
+    float4 second; // strata 3 to 6
+    float last;    // stratum 7
+};
+
+TerrainTessBlend TerrainTessLayersAt(float2 uv, float lod)
+{
+    float4 mask0 = saturate(tex2Dlod(UtilitySamplerA, float4(uv, 0, 0)) * 2 - 1);
+    float4 mask1 = saturate(tex2Dlod(UtilitySamplerB, float4(uv, 0, 0)) * 2 - 1);
+    // The colour pass lerps lower, stratum 0, ... stratum 7 in turn, so a layer keeps its mask times what every later
+    // layer leaves.
+    TerrainTessBlend blend;
+    blend.last = mask1.w;
+    float rest = 1 - mask1.w;
+    blend.second.w = mask1.z * rest; rest *= 1 - mask1.z;
+    blend.second.z = mask1.y * rest; rest *= 1 - mask1.y;
+    blend.second.y = mask1.x * rest; rest *= 1 - mask1.x;
+    blend.second.x = mask0.w * rest; rest *= 1 - mask0.w;
+    blend.first.w = mask0.z * rest; rest *= 1 - mask0.z;
+    blend.first.z = mask0.y * rest; rest *= 1 - mask0.y;
+    blend.first.y = mask0.x * rest; rest *= 1 - mask0.x;
+    blend.first.x = rest;
+    blend.first *= TerrainTessLayers0;
+    blend.second *= TerrainTessLayers1;
+    blend.last *= TerrainTessLayers2.x;
+    // How much of the visible ground is a layer with relief. Where grass half covers sand, the sand's ripples would
+    // otherwise shade ground that looks green; the relief fades out as that share drops below about half. The upper
+    // albedo layer paints over the strata and has no relief of its own.
+    float coverage = dot(blend.first, 1) + dot(blend.second, 1) + blend.last;
+    float strength = smoothstep(TerrainTessCoverageStart, TerrainTessCoverageFull, coverage);
+    if (strength > 0) {
+        strength *= 1 - tex2Dlod(UpperAlbedoSampler, float4(uv * UpperAlbedoTile.xy, 0, lod)).w;
+    }
+    blend.first *= strength;
+    blend.second *= strength;
+    blend.last *= strength;
+    return blend;
+}
+
+float TerrainTessLod(float distanceToCamera)
+{
+    return clamp(log2(max(distanceToCamera, 1.0) / TerrainTessLodDistance), 0, 8);
+}
+
+// One layer's part of the depth; no texture reads for a layer without relief or one that barely shows.
+float TerrainTessLayerDepth(sampler2D s, float2 uv, float tile, float lod, float weight)
+{
+    if (weight <= 0.01 || tile < 1) { // under 1: one texture over the whole map, which holds no ground pattern
+        return 0;
+    }
+    lod = TerrainTessLayerLod(tile, lod);
+    float fine = TerrainTessLuma(tex2Dlod(s, float4(uv * tile, 0, lod)));
+    float coarse = TerrainTessLuma(tex2Dlod(s, float4(uv * tile, 0, lod + TerrainTessCoarseLevels)));
+    return max(TerrainTessSoft(fine, coarse), 0) * weight;
+}
+
+// How far below the surface the ground at `world` goes.
 float TerrainTessDepth(float3 world)
 {
     float distanceToCamera = distance(world, CameraPosition.xyz);
@@ -129,46 +190,17 @@ float TerrainTessDepth(float3 world)
         return 0;
     }
     float2 uv = world.xz * TerrainScale.xy;
-    float lod = clamp(log2(max(distanceToCamera, 1.0) / TerrainTessLodDistance), 0, 8);
-
-    float4 mask0 = saturate(tex2Dlod(UtilitySamplerA, float4(uv, 0, 0)) * 2 - 1);
-    float4 mask1 = saturate(tex2Dlod(UtilitySamplerB, float4(uv, 0, 0)) * 2 - 1);
-    // Each layer's share of the blend: the colour pass lerps lower, stratum 0, ... stratum 7 in turn,
-    // so a layer keeps its mask times what every later layer leaves. Same result as that chain, but a
-    // layer that doesn't show is never sampled (most ground shows two or three of the nine).
-    float share7 = mask1.w;
-    float rest = 1 - mask1.w;
-    float share6 = mask1.z * rest; rest *= 1 - mask1.z;
-    float share5 = mask1.y * rest; rest *= 1 - mask1.y;
-    float share4 = mask1.x * rest; rest *= 1 - mask1.x;
-    float share3 = mask0.w * rest; rest *= 1 - mask0.w;
-    float share2 = mask0.z * rest; rest *= 1 - mask0.z;
-    float share1 = mask0.y * rest; rest *= 1 - mask0.y;
-    float share0 = mask0.x * rest; rest *= 1 - mask0.x;
-    float shareLower = rest;
-    // How much of the visible ground is a layer with relief. Where grass half covers sand, the sand's
-    // ripples would otherwise shade ground that looks green; the relief fades out as that share drops
-    // below about half.
-    float coverage = shareLower * TerrainTessLayers0.x + share0 * TerrainTessLayers0.y + share1 * TerrainTessLayers0.z +
-                     share2 * TerrainTessLayers0.w + share3 * TerrainTessLayers1.x + share4 * TerrainTessLayers1.y +
-                     share5 * TerrainTessLayers1.z + share6 * TerrainTessLayers1.w + share7 * TerrainTessLayers2.x;
-    float strength = smoothstep(TerrainTessCoverageStart, TerrainTessCoverageFull, coverage);
-    if (strength <= 0) {
-        return 0;
-    }
-    float relief = TerrainTessRelief(LowerAlbedoSampler, uv * LowerAlbedoTile.xy, lod, TerrainTessLayers0.x, shareLower);
-    relief += TerrainTessRelief(Stratum0AlbedoSampler, uv * Stratum0AlbedoTile.xy, lod, TerrainTessLayers0.y, share0);
-    relief += TerrainTessRelief(Stratum1AlbedoSampler, uv * Stratum1AlbedoTile.xy, lod, TerrainTessLayers0.z, share1);
-    relief += TerrainTessRelief(Stratum2AlbedoSampler, uv * Stratum2AlbedoTile.xy, lod, TerrainTessLayers0.w, share2);
-    relief += TerrainTessRelief(Stratum3AlbedoSampler, uv * Stratum3AlbedoTile.xy, lod, TerrainTessLayers1.x, share3);
-    relief += TerrainTessRelief(Stratum4AlbedoSampler, uv * Stratum4AlbedoTile.xy, lod, TerrainTessLayers1.y, share4);
-    relief += TerrainTessRelief(Stratum5AlbedoSampler, uv * Stratum5AlbedoTile.xy, lod, TerrainTessLayers1.z, share5);
-    relief += TerrainTessRelief(Stratum6AlbedoSampler, uv * Stratum6AlbedoTile.xy, lod, TerrainTessLayers1.w, share6);
-    relief += TerrainTessRelief(Stratum7AlbedoSampler, uv * Stratum7AlbedoTile.xy, lod, TerrainTessLayers2.x, share7);
-    relief *= strength;
-    // The upper albedo layer paints over the strata and has no relief of its own.
-    float upper = tex2Dlod(UpperAlbedoSampler, float4(uv * UpperAlbedoTile.xy, 0, lod)).w;
-    relief *= 1 - upper;
+    float lod = TerrainTessLod(distanceToCamera);
+    TerrainTessBlend blend = TerrainTessLayersAt(uv, lod);
+    float relief = TerrainTessLayerDepth(LowerAlbedoSampler, uv, LowerAlbedoTile.x, lod, blend.first.x);
+    relief += TerrainTessLayerDepth(Stratum0AlbedoSampler, uv, Stratum0AlbedoTile.x, lod, blend.first.y);
+    relief += TerrainTessLayerDepth(Stratum1AlbedoSampler, uv, Stratum1AlbedoTile.x, lod, blend.first.z);
+    relief += TerrainTessLayerDepth(Stratum2AlbedoSampler, uv, Stratum2AlbedoTile.x, lod, blend.first.w);
+    relief += TerrainTessLayerDepth(Stratum3AlbedoSampler, uv, Stratum3AlbedoTile.x, lod, blend.second.x);
+    relief += TerrainTessLayerDepth(Stratum4AlbedoSampler, uv, Stratum4AlbedoTile.x, lod, blend.second.y);
+    relief += TerrainTessLayerDepth(Stratum5AlbedoSampler, uv, Stratum5AlbedoTile.x, lod, blend.second.z);
+    relief += TerrainTessLayerDepth(Stratum6AlbedoSampler, uv, Stratum6AlbedoTile.x, lod, blend.second.w);
+    relief += TerrainTessLayerDepth(Stratum7AlbedoSampler, uv, Stratum7AlbedoTile.x, lod, blend.last);
     return relief * TerrainTessDepthScale * fade;
 }
 
@@ -235,19 +267,59 @@ VS_OUTPUT TerrainTessGlowDS(float3 weights, TERRAIN_TESS_POINT a, TERRAIN_TESS_P
 
 // Slope gain: 1 tilts as much as the sunken geometry slopes. The geometry sinks at most
 // TerrainTessDepthScale, too little for the eye from above; the shading carries most of the depth.
-static const float TerrainTessShade = 6.0;
+static const float TerrainTessShade = 2.2;
+// The most the relief tilts a normal, however sharp the texture's edge: more turns ground in low sun into black specks.
+static const float TerrainTessShadeMost = 0.55;
+// How much stronger the ripples of the layers' own normal maps get on ground with relief.
+static const float TerrainTessOwnShade = 1.45;
 // World units between the slope samples.
 static const float TerrainTessShadeStep = 0.15;
 // Direction of the normal maps' y axis against world z.
 static const float TerrainTessShadeSignY = 1.0;
 
+// One layer's part of the slope along world x and z.
+float2 TerrainTessLayerSlope(sampler2D s, float2 uv, float tile, float lod, float weight)
+{
+    if (weight <= 0.01 || tile < 1) { // under 1: one texture over the whole map, which holds no ground pattern
+        return 0;
+    }
+    lod = TerrainTessLayerLod(tile, lod);
+    float2 ahead = TerrainTessShadeStep * TerrainScale.xy;
+    float coarse = TerrainTessLuma(tex2Dlod(s, float4(uv * tile, 0, lod + TerrainTessCoarseLevels)));
+    float here = TerrainTessSoft(TerrainTessLuma(tex2Dlod(s, float4(uv * tile, 0, lod))), coarse);
+    float alongX = TerrainTessSoft(TerrainTessLuma(tex2Dlod(s, float4((uv + float2(ahead.x, 0)) * tile, 0, lod))), coarse);
+    float alongZ = TerrainTessSoft(TerrainTessLuma(tex2Dlod(s, float4((uv + float2(0, ahead.y)) * tile, 0, lod))), coarse);
+    return float2(alongX - here, alongZ - here) * weight;
+}
+
 float4 TerrainTessTilt(float4 encoded, float3 world)
 {
-    float depth = TerrainTessDepth(world);
-    float alongX = TerrainTessDepth(world + float3(TerrainTessShadeStep, 0, 0)) - depth;
-    float alongZ = TerrainTessDepth(world + float3(0, 0, TerrainTessShadeStep)) - depth;
+    float distanceToCamera = distance(world, CameraPosition.xyz);
+    float fade = TerrainTessFade(distanceToCamera);
+    // A cliff's texture is stretched down it, and its dark streaks are no furrows.
+    float3 face = normalize(cross(ddx(world), ddy(world)));
+    fade *= smoothstep(0.45, 0.75, abs(face.y));
+    if (fade <= 0) {
+        return encoded;
+    }
+    float2 uv = world.xz * TerrainScale.xy;
+    float lod = TerrainTessLod(distanceToCamera);
+    TerrainTessBlend blend = TerrainTessLayersAt(uv, lod);
+    float2 slope = TerrainTessLayerSlope(LowerAlbedoSampler, uv, LowerAlbedoTile.x, lod, blend.first.x);
+    slope += TerrainTessLayerSlope(Stratum0AlbedoSampler, uv, Stratum0AlbedoTile.x, lod, blend.first.y);
+    slope += TerrainTessLayerSlope(Stratum1AlbedoSampler, uv, Stratum1AlbedoTile.x, lod, blend.first.z);
+    slope += TerrainTessLayerSlope(Stratum2AlbedoSampler, uv, Stratum2AlbedoTile.x, lod, blend.first.w);
+    slope += TerrainTessLayerSlope(Stratum3AlbedoSampler, uv, Stratum3AlbedoTile.x, lod, blend.second.x);
+    slope += TerrainTessLayerSlope(Stratum4AlbedoSampler, uv, Stratum4AlbedoTile.x, lod, blend.second.y);
+    slope += TerrainTessLayerSlope(Stratum5AlbedoSampler, uv, Stratum5AlbedoTile.x, lod, blend.second.z);
+    slope += TerrainTessLayerSlope(Stratum6AlbedoSampler, uv, Stratum6AlbedoTile.x, lod, blend.second.w);
+    slope += TerrainTessLayerSlope(Stratum7AlbedoSampler, uv, Stratum7AlbedoTile.x, lod, blend.last);
+    float2 tilt = float2(slope.x, slope.y * TerrainTessShadeSignY) *
+                  (TerrainTessDepthScale * TerrainTessShade / TerrainTessShadeStep);
+    tilt /= sqrt(1 + dot(tilt, tilt) / (TerrainTessShadeMost * TerrainTessShadeMost));
+    float weight = saturate(dot(blend.first, 1) + dot(blend.second, 1) + blend.last) * fade;
     float3 normal = encoded.xyz * 2 - 1;
-    normal.xy += float2(alongX, alongZ * TerrainTessShadeSignY) * (TerrainTessShade / TerrainTessShadeStep);
+    normal.xy = normal.xy * lerp(1, TerrainTessOwnShade, weight) + tilt * fade;
     return float4(normalize(normal) * 0.5 + 0.5, encoded.w);
 }
 

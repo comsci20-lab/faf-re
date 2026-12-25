@@ -1,7 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "CAniActor.h"
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -14,6 +15,7 @@
 #include "scfa/core/containers/ArchiveSerialization.h"
 #include "scfa/core/containers/String.h"
 #include "scfa/core/reflection/SerializationError.h"
+#include "scfa/core/utils/Logging.h"
 #include "lua/LuaObject.h"
 #include "moho/animation/CAniPose.h"
 #include "moho/animation/CAniSkel.h"
@@ -58,6 +60,22 @@ namespace moho
 
 namespace
 {
+
+  bool sim_PoseSpareCheck = false;
+  moho::TConVar<bool> gTConVar_sim_PoseSpareCheck(
+    "sim_PoseSpareCheck",
+    "Check mode for sim_PoseSpare and sim_RecyclePose: every pose started in a reused object is compared with a newly "
+    "made one, and the first difference is logged as POSESPARE-CHECK.",
+    &sim_PoseSpareCheck
+  );
+
+  bool sim_PoseSpare = true;
+  moho::TConVar<bool> gTConVar_sim_PoseSpare(
+    "sim_PoseSpare",
+    "With a client holding a unit's poses, a pose update writes the new pose into the one retired an update earlier "
+    "once the client let go of it, instead of allocating and copying a new one each time (64-bit; same results).",
+    &sim_PoseSpare
+  );
 
   bool sim_PoseSteadySkip = true;
   moho::TConVar<bool> gTConVar_sim_PoseSteadySkip(
@@ -400,6 +418,7 @@ namespace moho
     RememberPoseLane();
 #if SCFA_ARCH_64BIT
     mPriorPoseMatches = false; // Added in our engine implementation (sim_PoseSteadySkip)
+    mSparePose.reset();        // Added in our engine implementation (sim_PoseSpare): belongs to the poses replaced
 #endif
     DeserializeManipulatorList(this, archive);
   }
@@ -459,8 +478,84 @@ namespace moho
     RememberPoseLane();
 #if SCFA_ARCH_64BIT
     mPriorPoseMatches = false; // Added in our engine implementation (sim_PoseSteadySkip): new poses
+    mSparePose.reset();        // Added in our engine implementation (sim_PoseSpare): it fitted the old poses
 #endif
   }
+
+#if SCFA_ARCH_64BIT
+  bool CAniActor::TakeSparePose() noexcept
+  {
+    const CAniPose* const spare = mSparePose.get();
+    if (
+      spare != nullptr && mSparePose.use_count() == 1 && spare->mSkeleton == mPriorPose->mSkeleton &&
+      spare->mBones.size() == mPriorPose->mBones.size()
+    ) {
+      // The count was read after the last other holder released the pose: what that holder wrote is visible from here.
+      std::atomic_thread_fence(std::memory_order_acquire);
+      mPose.swap(mSparePose);
+      return true;
+    }
+    // The pose retired now is the next spare, unless it is the prior pose as well (an actor made with one pose
+    // for both), which is never free.
+    if (mPose.get() != mPriorPose.get()) {
+      mSparePose = std::move(mPose);
+    } else {
+      mSparePose.reset();
+    }
+    mPose.reset();
+    return false;
+  }
+#endif
+
+#if SCFA_ARCH_64BIT
+  const char* CAniActor::ReusedPoseDifference(
+    const VTransform& worldTransform,
+    std::size_t* const bone
+  ) const
+  {
+    CAniPose fresh(*mPriorPose);
+    fresh.UpdateBones();
+    fresh.SetWorldTransform(worldTransform);
+
+    const CAniPose& pose = *mPose;
+    const char* what = nullptr;
+    std::size_t at = 0u;
+    if (pose.mBones.size() != fresh.mBones.size()) {
+      what = "bone count";
+    } else if (pose.mSkeleton != fresh.mSkeleton) {
+      what = "skeleton";
+    } else if (std::memcmp(&pose.mLocalTransform, &fresh.mLocalTransform, sizeof(VTransform)) != 0) {
+      what = "world transform";
+    } else if (std::memcmp(&pose.mScale, &fresh.mScale, sizeof(pose.mScale)) != 0) {
+      what = "scale";
+    } else if (std::memcmp(&pose.mMaxOffset, &fresh.mMaxOffset, sizeof(pose.mMaxOffset)) != 0) {
+      what = "max offset";
+    } else {
+      const CAniPoseBone* const reused = pose.mBones.begin();
+      const CAniPoseBone* const made = fresh.mBones.begin();
+      for (std::size_t index = 0; index < pose.mBones.size() && what == nullptr; ++index) {
+        const CAniPoseBone& a = reused[index];
+        const CAniPoseBone& b = made[index];
+        if (a.mVisible != b.mVisible) {
+          what = "visible flag";
+        } else if (a.mSkipNextInterp != b.mSkipNextInterp) {
+          what = "skip-interpolation flag";
+        } else if (a.mCompositeIsLocal != b.mCompositeIsLocal) {
+          what = "composite-is-local flag";
+        } else if (std::memcmp(&a.mLocalTransform, &b.mLocalTransform, sizeof(VTransform)) != 0) {
+          what = "local transform";
+        } else if (std::memcmp(&a.GetCompositeTransform(), &b.GetCompositeTransform(), sizeof(VTransform)) != 0) {
+          what = "composite transform";
+        }
+        at = index;
+      }
+    }
+    if (bone != nullptr) {
+      *bone = at;
+    }
+    return what;
+  }
+#endif
 
 #if SCFA_ARCH_64BIT
   bool sim_PoseEditWatch = true;
@@ -557,6 +652,9 @@ namespace moho
           }
         }
         mPoseAsleep = !unwatchedInput;
+        if (mPoseAsleep) {
+          mSparePose.reset(); // Added in our engine implementation (sim_PoseSpare): no update until a wake
+        }
       }
       return;
     }
@@ -577,6 +675,9 @@ namespace moho
     // released. Added in our engine implementation (sim_RecyclePose): when unique, overwrite
     // in-place without heap reallocation.
     bool started = false;
+#if SCFA_ARCH_64BIT
+    bool reused = false; // Added in our engine implementation (sim_PoseSpareCheck)
+#endif
     if (
       sim_RecyclePose && mPose != nullptr && mPose.use_count() == 1 &&
       mPose->mBones.size() != CAniPoseBoneArray::kBinaryLaneBones
@@ -586,12 +687,26 @@ namespace moho
       if (!started) {
         mPose->OverwritePose(*mPriorPose);
       }
+#if SCFA_ARCH_64BIT
+      mSparePose.reset(); // Added in our engine implementation (sim_PoseSpare): nobody else holds this actor's poses
+      reused = true;
+#endif
     } else {
 #if SCFA_ARCH_64BIT
-      // Added in our engine implementation (sim_PoseDeltaRest): the pose and its use count in one block, so the
-      // recycle test above reads the pose's own first line instead of a separate count block. Not for an
-      // 11-bone pose (as above).
-      if (sim_PoseDeltaRest && mPriorPose->mBones.size() != CAniPoseBoneArray::kBinaryLaneBones) {
+      const bool laneBones = mPriorPose->mBones.size() == CAniPoseBoneArray::kBinaryLaneBones;
+      // Added in our engine implementation (sim_PoseSpare): someone else (a client's sync data, a recon record) still
+      // holds the pose retired now, so the pose retired an update earlier is overwritten as above when it is free;
+      // the one retired now waits its turn. Not for an 11-bone pose (as above).
+      if (sim_PoseSpare && !laneBones && TakeSparePose()) {
+        started = mPose->StartFromRest(*mPriorPose, worldTransform);
+        if (!started) {
+          mPose->OverwritePose(*mPriorPose);
+        }
+        reused = true;
+      } else if (sim_PoseDeltaRest && !laneBones) {
+        // Added in our engine implementation (sim_PoseDeltaRest): the pose and its use count in one block, so the
+        // recycle test above reads the pose's own first line instead of a separate count block. Not for an
+        // 11-bone pose (as above).
         mPose = std::make_shared<CAniPose>(*mPriorPose);
       } else {
         mPose.reset(new CAniPose(*mPriorPose));
@@ -606,6 +721,22 @@ namespace moho
       mPose->UpdateBones();
       mPose->SetWorldTransform(worldTransform);
     }
+#if SCFA_ARCH_64BIT
+    if (sim_PoseSpareCheck && reused) {
+      std::size_t bone = 0u;
+      if (const char* const what = ReusedPoseDifference(worldTransform, &bone); what != nullptr) {
+        static std::atomic<int> sReported{0};
+        if (sReported.fetch_add(1, std::memory_order_relaxed) < 30) {
+          scfa::Warnf(
+            "POSESPARE-CHECK: a pose started in a reused object differs from a new one: %s (bone %u of %u)",
+            what,
+            static_cast<unsigned>(bone),
+            static_cast<unsigned>(mPose->mBones.size())
+          );
+        }
+      }
+    }
+#endif
 
     const AniBoneWriteHook hook = gAniBoneWriteHook;
     std::vector<VTransform> before;

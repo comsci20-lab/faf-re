@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstddef>
@@ -77,14 +77,12 @@ namespace moho
 
     void DebugMouseOverControl(CD3DPrimBatcher* primBatcher) override;
 
-  private:
     /**
-     * Added in our engine implementation (lua_IncrementalGC): Init, SetNewLuaState and ClearFrames store
-     * `mLuaState` directly there. The outgoing state stops being frame-driven, so its allocations pace it again.
+     * Added in our engine implementation: Init, SetNewLuaState and ClearFrames change the displayed Lua state
+     * only through here (public for the collector's tests). The incremental collector's frame share follows it.
      */
     void SetFrameLuaState(LuaPlus::LuaState* state);
 
-  public:
     scfa::fastvector_n<std::shared_ptr<CMauiFrame>, 2> mFrames;
     WeakPtr<CMauiCursor> mCursor;
     LuaPlus::LuaState* mLuaState = nullptr;

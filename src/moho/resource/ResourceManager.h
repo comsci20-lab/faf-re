@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <chrono>
@@ -10,7 +10,8 @@
 #include "legacy/thread/Condition.h"
 #include "legacy/thread/Thread.h"
 #include <memory>
-#include <memory>
+#include <string>
+#include <unordered_map>
 #include "scfa/core/containers/String.h"
 #include "legacy/containers/Deque.h"
 #include "legacy/containers/Map.h"
@@ -198,6 +199,12 @@ namespace moho
      */
     [[nodiscard]] std::shared_ptr<void> LoadRecord(ResourceRecord& record, fa::recursive_mutex::scoped_lock& lock);
 
+    /**
+     * Added in our engine implementation: the record of (`name`, `type`), a fresh idle one when there was none. Found
+     * through an index by the name in lower case; the ordered set compares whole mounted paths at every step.
+     */
+    [[nodiscard]] ResourceRecord& RecordFor(const fa::string& name, const scfa::RType* type);
+
     mutable fa::recursive_mutex mLock;
     fa::vector<ResourceFactoryBase*> mPendingFactories;
     fa::map<const scfa::RType*, ResourceFactoryBase*> mFactories;
@@ -205,6 +212,8 @@ namespace moho
     int mLoadsInProgress;
     std::chrono::steady_clock::time_point mLastLoadTime;
     ResourceRecordSet mRecords;
+    std::unordered_map<std::string, ResourceRecord*> mRecordIndex; // records are never taken out of the set
+    std::string mRecordKey;                                        // RecordFor's, kept for its storage
     fa::deque<std::weak_ptr<PrefetchData>> mPrefetchQueue;
     fa::condition mPrefetchQueued;
     fa::condition mLoadFinished;

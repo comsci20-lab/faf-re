@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include <functional>
 #include <initializer_list>
@@ -162,7 +162,7 @@ namespace moho
 
     /**
      * Added in our engine implementation: the link's other end is a GPGNet socket, the FAF client's ICE adapter on
-     * 127.0.0.1 (legacy launch, docs/LEGACY_GPGNET.md). Connects and reads on a thread of its own.
+     * 127.0.0.1 (legacy launch, docs/network/LEGACY_GPGNET.md). Connects and reads on a thread of its own.
      */
     void AttachSocket(u_long address, u_short port);
 
@@ -418,8 +418,9 @@ namespace moho
   void LAUNCHLINK_AttachInProcess(CLauncherLink::InProcessSink toLauncher);
 
   /**
-   * Added in our engine implementation (legacy launch, docs/LEGACY_GPGNET.md): creates the process-global launcher
-   * link with a GPGNet socket to the FAF client's ICE adapter as its other end. Throws when a link exists already.
+   * Added in our engine implementation (legacy launch, docs/network/LEGACY_GPGNET.md): creates the process-global
+   * launcher link with a GPGNet socket to the FAF client's ICE adapter as its other end. Throws when a link exists
+   * already.
    */
   void LAUNCHLINK_AttachSocket(u_long address, u_short port);
 

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The Android app's import of Forged Alliance's files from an archive (src/update/FaArchive.h): which of an archive's
 // files are the game's and where they go, never out of the folder they are unpacked to; Forged Alliance's folder among
 // others, and FAF's data folder never; a stopped import that goes on where it was; a full device, a file that needs a

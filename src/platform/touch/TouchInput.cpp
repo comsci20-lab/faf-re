@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (issue #480): fingers as a mouse, and the touch scheme Griff's
 // gestures (TouchInput.h).
 
@@ -1350,6 +1350,22 @@ void platform::touch::TouchInput::StrokeTo(
     return;
   }
   AddStrokePoint(x, y);
+  ShowStroke();
+}
+
+void platform::touch::TouchInput::Frame(
+  const Millis time
+)
+{
+  if (
+    mState != State::kStroke || mStrokeFar <= mGriffSlop || mDistributes ||
+    !mMouse.StrokeOnMap(mFirst.x, mFirst.y, mStrokeX.data(), mStrokeY.data(), mStrokeCount)
+  ) {
+    return;
+  }
+  mStartX = mStrokeX[0];
+  mStartY = mStrokeY[0];
+  StrokeTo(mFirst.x, mFirst.y, time);
   ShowStroke();
 }
 

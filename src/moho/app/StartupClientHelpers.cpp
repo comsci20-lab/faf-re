@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (dedicated-server plan WPL.4, WPR.11): the
 // client-only part of moho/misc/StartupHelpers.cpp, moved unchanged: window and
 // device options, the movie manager and its volume, adapter, fidelity, shadow
@@ -309,27 +309,30 @@ namespace
     return 0;
   }
 
-  /** The independent movie backend's ADXM_SetupThrd does not. */
-  void RaiseTimerResolution()
+  /** SCFA_HRTIMER=0 turns the 1 ms timer off; without it the number after /hrtimer decides, and the default is on. */
+  [[nodiscard]] bool FineTimerWanted()
   {
-    static const bool sRaised = [] {
-      bool enabled = true;
-      char value[4] = {};
-      const DWORD written = ::GetEnvironmentVariableA(SCFA_ENV("HRTIMER"), value, static_cast<DWORD>(sizeof(value)));
-      if (written == 1u && value[0] == '0') {
-        enabled = false;
-      } else {
-        fa::vector<fa::string> args;
-        if (moho::CFG_GetArgOption("/hrtimer", 1, &args) && !args.empty()) {
-          enabled = std::atoi(args[0].c_str()) != 0;
-        }
-      }
+    const char* const variable = std::getenv(SCFA_ENV("HRTIMER"));
+    if (variable != nullptr && std::strcmp(variable, "0") == 0) {
+      return false;
+    }
 
-      const bool raised = enabled && ::timeBeginPeriod(1u) == TIMERR_NOERROR;
-      scfa::Logf("time: 1 ms timer resolution %s", raised ? "on" : (enabled ? "failed" : "off"));
-      return raised;
-    }();
-    (void)sRaised;
+    fa::vector<fa::string> values;
+    const bool given = moho::CFG_GetArgOption("/hrtimer", 1, &values);
+    return !given || values.empty() || std::atoi(values[0].c_str()) != 0;
+  }
+
+  /** Asks Windows for 1 ms waits, once per process; our movie backend's ADXM_SetupThrd leaves that to its caller. */
+  void UseFineTimer()
+  {
+    static std::once_flag sAsked;
+    std::call_once(sAsked, [] {
+      const char* outcome = "off";
+      if (FineTimerWanted()) {
+        outcome = ::timeBeginPeriod(1u) == TIMERR_NOERROR ? "on" : "failed";
+      }
+      scfa::Logf("time: 1 ms timer resolution %s", outcome);
+    });
   }
 
   constexpr char kAntiAliasingKey[] = "antialiasing";
@@ -1092,7 +1095,7 @@ moho::CMovieManager::CMovieManager()
   ::ADXPC_SetupSoundDirectSound8(mDirectSound);
   ::ADXPC_SetupFileSystem(nullptr);
   ::ADXM_SetupThrd(nullptr);
-  RaiseTimerResolution();
+  UseFineTimer();
 
   MwsfdInitPrm initParams{};
   initParams.vhz = kMovieSofdecVideoRefreshHz;

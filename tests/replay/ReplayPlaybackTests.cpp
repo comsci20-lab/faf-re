@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Recorded games played back by headless, every recorded checksum compared (docs/PR_REPLAY_CHECK.md):
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+// Recorded games played back by headless, every recorded checksum compared (docs/development/PR_REPLAY_CHECK.md):
 // the simulation as a whole under test. Needs the game data, so it is skipped without it:
 //
 //   SCFA_REPLAY_DATA   folder with replays/vault_<id>.scfareplay and faf/bin/<init>
@@ -202,7 +202,7 @@ namespace
   {
     EXPECT_EQ(run.exitCode, 0) << "headless exit code (1 mismatch, 2 incomplete, 3 crash, 4 bad input)\n" << run.tail;
     // VERDICT's `ended` is the game's own Lua GameEnded, which a game without a victory never sets
-    // (docs/SWITCHES.md); `game-over` on the beats line is the sim's last beat.
+    // (docs/reference/SWITCHES.md); `game-over` on the beats line is the sim's last beat.
     EXPECT_NE(run.beats.find("game-over=True"), std::string::npos) << run.beats;
     EXPECT_NE(run.verdict.find("mismatches=0"), std::string::npos) << run.verdict;
     EXPECT_NE(run.verdict.find("crash=False"), std::string::npos) << run.verdict;
@@ -224,8 +224,8 @@ TEST(
   }
 }
 
-// The replay viewer's rewind (docs/REPLAY_VIEWER.md): the first replay played with a keyframe every 300 beats and
-// moved through SCFA_REPLAY_SEEK (default 3000,900,6000: a jump back, then forward past several keyframes). Each
+// The replay viewer's rewind (docs/playing/REPLAY_VIEWER.md): the first replay played with a keyframe every 300 beats
+// and moved through SCFA_REPLAY_SEEK (default 3000,900,6000: a jump back, then forward past several keyframes). Each
 // move restarts from a keyframe, and the recorded checksums after it still have to match.
 TEST(
   ReplayPlayback,
@@ -395,10 +395,10 @@ TEST(
   std::filesystem::remove_all(keyframes, ignored);
 }
 
-// The analysis modes (docs/SWITCHES.md, headless --help) on the first replay, all in one run: the sim builds army 0's
-// view and moves it to army 1 at beat 3000, as a player's client does, keeps what only a client reads, and writes
-// the checksum digests, the published state, the Sync keys, the sync lanes, the bones, the blueprint order, the Lua
-// pairs order and every file it touched. None of that may change the recorded checksums, and every file is written.
+// The analysis modes (docs/reference/SWITCHES.md, headless --help) on the first replay, all in one run: the sim builds
+// army 0's view and moves it to army 1 at beat 3000, as a player's client does, keeps what only a client reads, and
+// writes the checksum digests, the published state, the Sync keys, the sync lanes, the bones, the blueprint order, the
+// Lua pairs order and every file it touched. None of that may change the recorded checksums, and every file is written.
 TEST(
   ReplayPlayback,
   AnalysisModesWriteTheirFilesAndKeepTheChecksums
@@ -710,7 +710,7 @@ TEST(
 #endif
 
 // The checks above can fail: with /desynctestbeat this client alone nudges one unit's health at beat 1500
-// (sim_DesyncTestNudgeBeat, docs/SWITCHES.md "Desync recorder"), so the recorded checksums stop matching from
+// (sim_DesyncTestNudgeBeat, docs/reference/SWITCHES.md "Desync recorder"), so the recorded checksums stop matching from
 // there. Headless must report the mismatch with exit code 1, and /desyncdump must write the desync dump for
 // beat 1500 next to the log.
 TEST(

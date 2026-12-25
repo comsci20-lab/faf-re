@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (in-game launcher plan, WP4): a FAF match's switches
 // (src/online/LaunchArgs.h).
 
@@ -102,6 +102,12 @@ namespace scfa::online
     }
     player.country = record.String("country");
     player.clan = record.String("clan");
+    if (
+      const JsonNode* const avatar = record.Get("avatar"); avatar != nullptr && avatar->kind == JsonNode::Kind::Object
+    ) {
+      player.avatarUrl = avatar->String("url");
+      player.avatarTip = avatar->String("tooltip");
+    }
     if (
       const JsonNode* const ratings = record.Get("ratings");
       ratings != nullptr && ratings->kind == JsonNode::Kind::Object

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation.
@@ -18,9 +18,9 @@
 // its own hue. Direct3D 12 and Vulkan only (it reads the bound depth target, as ren_Ao does).
 //
 // This is the simple tier of the engine's two effect-light systems. The other one, the Dynamic Lights option
-// (moho/render/lights, docs/DYNAMIC_LIGHTS.md), lights the world from an irradiance field with shadows, in the shaders
-// of the materials, on every render API. The two never run together: while that one is on (lights::Enabled) this one
-// collects and draws nothing.
+// (moho/render/lights, docs/graphics/DYNAMIC_LIGHTS.md), lights the world from an irradiance field with shadows, in the
+// shaders of the materials, on every render API. The two never run together: while that one is on (lights::Enabled)
+// this one collects and draws nothing.
 
 #include <cstdint>
 #include <map>
@@ -43,6 +43,7 @@ namespace moho
   struct SParticleBuffer;
 
   extern int ren_DynamicLights;
+  extern int ren_DynamicLightTiles;
 
   class DynamicLights
   {
@@ -52,8 +53,23 @@ namespace moho
     /** Gathers the beat's light sources; `tick` is the game tick the beat brings. */
     void AddParticles(const SParticleBuffer& batch, int tick);
 
-    /** `ren_DynamicLights` is on, the renderer is Direct3D 12 or Vulkan with compute, and the programs built. */
+    /**
+     * `ren_DynamicLights` is on, the renderer is Direct3D 12 or Vulkan with compute, and the programs built. For the
+     * view about to be lit: false when its bounce light draws the lamps too (ren_LightLayer).
+     */
     [[nodiscard]] bool IsActive();
+
+    /** The lamps are on and their light can go into the light layer (ren_LightLayer). */
+    [[nodiscard]] bool JoinsLayer();
+
+    /** The lamps are on and the light of at least one of them reaches the view. */
+    [[nodiscard]] bool InView(const GeomCamera3& camera, int width, int height);
+
+    /** Adds the lamps to the light layer's points; false when none of them reaches the view. */
+    [[nodiscard]] bool RenderInLayer(const GeomCamera3& camera, int x, int y, int width, int height);
+
+    /** How the lamps' light goes over a copy of the frame: LayerLampsOver's limits (LightLayerShader.h). */
+    static void OverLimits(float (&limits)[4]);
 
     /**
      * Lights the bound colour target over the view at (`x`, `y`), `width` by `height`, from the bound depth. Call it
@@ -97,6 +113,9 @@ namespace moho
     };
 
   private:
+    /** IsActive() without the light layer's say. */
+    [[nodiscard]] bool IsOn();
+
     struct RampColor
     {
       float color[3]{1.0f, 0.62f, 0.32f}; // the colour, brightest channel 1
@@ -128,6 +147,8 @@ namespace moho
     std::shared_ptr<scfa::gal::GpuProgram> mOver; // over a copy of the frame
     std::shared_ptr<scfa::gal::GpuBuffer> mTerms;
     std::uint32_t mTermCapacity = 0U;
+    std::shared_ptr<scfa::gal::GpuProgram> mLayerCompute;
+    bool mLayerProgramTried = false;
     std::vector<Light> mLights;
     int mLastTick = -1;
   };

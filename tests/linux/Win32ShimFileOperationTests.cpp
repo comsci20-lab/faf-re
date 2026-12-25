@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (issue #255): the POSIX SHFileOperation deletes as Windows'
 // shell does. The engine deletes saves, replays and profiles with it (DISK_Recycle: FO_DELETE with
 // FOF_ALLOWUNDO, the recycle bin) and purges its cache (USER_PurgeAppCacheDir: "<cache>\*"). Its
@@ -14,6 +14,7 @@
 #include "moho/misc/StartupHelpers.h"
 #include "platform/PlatformDefines.h"
 #include "platform/posix/NativePath.h"
+#include "platform/posix/SystemPosix.h"
 
 #if SCFA_PLATFORM_LINUX // mount(2) with tmpfs and MS_BIND, umount2: Linux only
 #include <sys/mount.h>
@@ -228,6 +229,31 @@ namespace
     EXPECT_TRUE(fs::exists(mRoot + "/Documents/My Games/replays"));
   }
 
+#if SCFA_PLATFORM_MACOS // NSFileManager's trashItem
+  // FOF_ALLOWUNDO, DISK_Recycle's flag: the file goes to the Trash that Finder lists, and not to the Linux desktops'
+  // (#621). Another test must not fill the Trash of whoever runs it, so this one takes its file out again.
+  TEST_F(
+    ShellFileOperation,
+    AllowUndoMovesToFindersTrash
+  )
+  {
+    const std::string own = MakeFile("Documents/savegames/Player/scfa-re file " + std::to_string(::getpid()), "save");
+    const std::string there = platform::posix::MoveToSystemTrash(own);
+    EXPECT_FALSE(fs::exists(own));
+    EXPECT_NE(there.find("/.Trash"), std::string::npos) << there; // ~/.Trash, or /Volumes/<disk>/.Trashes
+    std::error_code refused;                                      // macOS lets only some programs into the Trash
+    fs::remove(there, refused);
+    EXPECT_EQ(platform::posix::MoveToSystemTrash(own), ""); // it is gone
+
+    const std::string save = MakeFile("Documents/savegames/Player/scfa-re file " + std::to_string(::getpid()), "save");
+    EXPECT_EQ(DeleteW({Wide(save)}, kQuiet | FOF_ALLOWUNDO), 0);
+    EXPECT_FALSE(fs::exists(save));
+    EXPECT_FALSE(fs::exists(Trash()));
+    const bool arrived = fs::exists(there, refused);
+    EXPECT_TRUE(arrived || refused) << "deleted for good, not moved to " << there;
+    fs::remove(there, refused);
+  }
+#else
   // FOF_ALLOWUNDO, DISK_Recycle's flag: the file goes to the desktop's trash, with the info file a file
   // manager restores it from, and a second file of the same name takes a free one.
   TEST_F(
@@ -285,6 +311,8 @@ namespace
     EXPECT_FALSE(fs::exists(file));
     EXPECT_EQ(ReadAll(Trash() + "/files/\xD0\xA1\xD0\xB5\xD0\xB9\xD0\xB2.SCFAsave"), "save");
   }
+
+#endif
 
   // A save, replay or profile on another file system than the home trash (a second disk, a USB
   // stick): SCFA_TEST_OTHER_DISK or /dev/shm plays that disk, where it is a file system of its own (a container, most
@@ -454,12 +482,16 @@ namespace
       "Documents/savegames/\xD0\x98\xD0\xB3\xD1\x80\xD0\xBE\xD0\xBA/\xD0\xA1\xD0\xB5\xD0\xB9\xD0\xB2.SCFAsave", "save"
     );
     // "ИГРОК\сейв.SCFAsave" for "Игрок/Сейв.SCFAsave".
-    moho::DISK_Recycle((mRoot +
-                        "/Documents\\savegames\\\xD0\x98\xD0\x93\xD0\xA0\xD0\x9E\xD0\x9A\\\xD1\x81\xD0\xB5\xD0"
-                        "\xB9\xD0\xB2.SCFAsave")
-                         .c_str());
+    const std::string asked = mRoot +
+      "/Documents\\savegames\\\xD0\x98\xD0\x93\xD0\xA0\xD0\x9E\xD0\x9A\\\xD1\x81\xD0\xB5\xD0\xB9\xD0\xB2.SCFAsave";
+#if SCFA_PLATFORM_MACOS // deleted for good: the recycle bin is the Trash of whoever runs the test
+    EXPECT_EQ(DeleteW({WideUtf8(asked)}, kQuiet), 0);
+    EXPECT_FALSE(fs::exists(save));
+#else
+    moho::DISK_Recycle(asked.c_str());
     EXPECT_FALSE(fs::exists(save));
     EXPECT_EQ(ReadAll(Trash() + "/files/\xD0\xA1\xD0\xB5\xD0\xB9\xD0\xB2.SCFAsave"), "save");
+#endif
 
     // "Ärger/Ωmega.txt" found as "ärger/ωMEGA.TXT". A volume that folds case itself (APFS) opens the name as asked,
     // so the shim has nothing to look up and returns it unchanged (#622).

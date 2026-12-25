@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation: the Direct3D 12 gal device.
 
 #include "DeviceD3D12.h"
@@ -28,6 +28,7 @@
 #include "scfa/core/utils/Logging.h"
 #include "scfa/gal/backends/common/BackendErrors.h"
 #include "scfa/gal/backends/common/CopyRegion.h"
+#include "scfa/gal/backends/common/DynamicResolution.h"
 #include "scfa/gal/backends/common/ImageCodec.h"
 #include "scfa/gal/backends/common/RuntimeInfo.h"
 #include "scfa/gal/backends/d3d11/D3D11VertexLayouts.h"
@@ -49,6 +50,7 @@
 #include "scfa/gal/IndexBufferContext.hpp"
 #include "scfa/gal/PipelineDefer.h"
 #include "scfa/gal/PlacedResources.h"
+#include "scfa/gal/RenderProfiler.h"
 #include "scfa/gal/RenderTargetContext.hpp"
 #include "scfa/gal/TextureContext.h"
 #include "scfa/gal/VertexBufferContext.hpp"
@@ -539,9 +541,10 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
 
   void DeviceD3D12::Shutdown() noexcept
   {
-    if (mQueue != nullptr && mFence != nullptr) {
+    if (mQueue != nullptr && mFence != nullptr && mRealList != nullptr) {
       try {
-        mList->Close();
+        static_cast<void>(mList->Close());
+        mRecorder.Drain();
         // Let the GPU finish everything recorded and submitted.
         const std::uint64_t serial = ++mSubmittedSerial;
         mQueue->Signal(mFence.Get(), serial);
@@ -582,8 +585,10 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     mRootSignature.Reset();
     mDrawMarkers = nullptr;
     mDrawMarkerBuffer.Reset();
-    mList2.Reset();
-    mList.Reset();
+    mRecorder.Shutdown();
+    mList2 = nullptr;
+    mRealList2.Reset();
+    mRealList.Reset();
     mQueue.Reset();
     mFence.Reset();
     if (mFenceEvent != nullptr) {
@@ -689,9 +694,10 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
       "DeviceD3D12.cpp",
       __LINE__,
       mDevice->CreateCommandList(
-        0U, D3D12_COMMAND_LIST_TYPE_DIRECT, mFrames[0].allocator.Get(), nullptr, IID_PPV_ARGS(&mList)
+        0U, D3D12_COMMAND_LIST_TYPE_DIRECT, mFrames[0].allocator.Get(), nullptr, IID_PPV_ARGS(&mRealList)
       )
     );
+    mRecorder.Initialize(mRealList.Get(), mQueue.Get(), mFence.Get());
     // Created recording; BeginRecording resets it.
     CheckHresult("DeviceD3D12.cpp", __LINE__, mList->Close());
     CreateDrawMarkers();
@@ -931,6 +937,8 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
       Submit(true);
       Submit(true);
       WaitForSerial(mSubmittedSerial);
+      // The callers release or resize what the list was drawing into: nothing may be left to replay.
+      mRecorder.Drain();
       CollectCompleted();
     } catch (const std::exception& error) {
       scfa::Warnf("D3D12: draining the GPU failed: %s", error.what());
@@ -1435,9 +1443,11 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
 
   void DeviceD3D12::CreateDrawMarkers()
   {
-    if (!mDredEnabled || FAILED(mList.As(&mList2))) {
+    if (!mDredEnabled || FAILED(mRealList.As(&mRealList2))) {
       return;
     }
+    mRecorder.SetList2(mRealList2.Get());
+    mList2 = &mRecorder;
     // Write-back system memory: still readable after the device is removed.
     D3D12_HEAP_PROPERTIES heap{};
     heap.Type = D3D12_HEAP_TYPE_CUSTOM;
@@ -1472,11 +1482,8 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
   )
   {
     FlushBarriers();
-    CheckDeviceHresult(__LINE__, mList->Close(), "command list close");
-    ID3D12CommandList* const lists[1] = {mList.Get()};
-    mQueue->ExecuteCommandLists(1U, lists);
     const std::uint64_t serial = ++mSubmittedSerial;
-    CheckDeviceHresult(__LINE__, mQueue->Signal(mFence.Get(), serial), "queue signal");
+    ExecuteRecorded(serial, "command list close");
     mFrames[mFrameIndex].serial = serial;
     if (wait) {
       WaitForSerial(serial);
@@ -1491,6 +1498,17 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     // frame slot comes round again and its last submission has completed.
     CheckHresult("DeviceD3D12.cpp", __LINE__, mList->Reset(mFrames[mFrameIndex].allocator.Get(), nullptr));
     BindFrameState();
+  }
+
+  void DeviceD3D12::ExecuteRecorded(
+    const std::uint64_t serial,
+    const char* const during
+  )
+  {
+    // With a draw thread these three are records too; a failure it met is reported by the next of them.
+    CheckDeviceHresult(__LINE__, mList->Close(), during);
+    mList->Execute();
+    CheckDeviceHresult(__LINE__, mList->Signal(serial), "queue signal");
   }
 
   bool DeviceD3D12::CarryBoundPass()
@@ -3258,19 +3276,76 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     }
     FlushBarriers();
     CheckDeviceHresult(__LINE__, mList->Close(), "command list close");
-    ID3D12CommandList* const lists[1] = {mList.Get()};
-    mQueue->ExecuteCommandLists(1U, lists);
+    mList->Execute();
+    // The frame is shown from this thread, after everything recorded for it has reached the queue.
+    {
+      const CpuProfileScope profileDrain("DrawThreadWait"); // render profile: waiting for the draw thread's replay
+      mRecorder.Drain();
+    }
+    CheckDeviceHresult(__LINE__, mRecorder.TakeError(), "command list replay");
 
-    PresentSwapChains();
+    {
+      const CpuProfileScope profilePresent("PresentCall"); // render profile: inside the swap chain's Present
+      PresentSwapChains();
+    }
     const std::uint64_t serial = ++mSubmittedSerial;
-    CheckDeviceHresult(__LINE__, mQueue->Signal(mFence.Get(), serial), "queue signal");
+    CheckDeviceHresult(__LINE__, mList->Signal(serial), "queue signal");
     mFrames[mFrameIndex].serial = serial;
     static_cast<void>(CarryBoundPass());
+    // gD3D12DrawThread, taken up between frames: nothing is recorded and waiting here.
+    mRecorder.Drain();
+    mRecorder.SetThreaded(gD3D12DrawThread > 0);
+    mRecorder.SetFiltering(gD3D12StateFilter > 0);
+    if (mRecorder.Timed() && (mFrameNumber % 600U) == 0U) {
+      const d3d12::CommandRecorder::Timing timing = mRecorder.TakeTiming();
+      scfa::Logf(
+        "D3D12 command list over 600 frames: %.0f calls and %.3f ms a frame in the list on the %s thread, %.3f ms a "
+        "frame waiting for the draw thread, %.0f repeated state calls a frame left out",
+        static_cast<double>(timing.calls) / 600.0,
+        timing.callMilliseconds / 600.0,
+        mRecorder.Threaded() ? "draw" : "frame",
+        timing.drainMilliseconds / 600.0,
+        static_cast<double>(timing.filtered) / 600.0
+      );
+      // The kinds of call the draw thread replayed, most frequent first.
+      std::array<std::uint32_t, d3d12::CommandRecorder::kOpCount> opCalls{};
+      mRecorder.TakeOpCalls(opCalls);
+      std::array<std::size_t, d3d12::CommandRecorder::kOpCount> order{};
+      for (std::size_t index = 0U; index < order.size(); ++index) {
+        order[index] = index;
+      }
+      std::sort(order.begin(), order.end(), [&](const std::size_t left, const std::size_t right) {
+        return opCalls[left] > opCalls[right];
+      });
+      std::string kinds;
+      for (std::size_t rank = 0U; rank < 12U && opCalls[order[rank]] != 0U; ++rank) {
+        char text[96]{};
+        std::snprintf(
+          text,
+          sizeof(text),
+          "%s%s %.0f",
+          rank != 0U ? ", " : "",
+          d3d12::CommandRecorder::OpName(order[rank]),
+          static_cast<double>(opCalls[order[rank]]) / 600.0
+        );
+        kinds += text;
+      }
+      if (!kinds.empty()) {
+        scfa::Logf("D3D12 command list calls a frame by kind: %s", kinds.c_str());
+      }
+    }
 
     // The next frame slot: wait for the GPU to finish what it last recorded.
     mFrameIndex = (mFrameIndex + 1U) % d3d12::kFramesInFlight;
     ++mFrameCount;
-    WaitForSerial(mFrames[mFrameIndex].serial);
+    {
+      const CpuProfileScope profileWait("GpuFrameWait"); // render profile: waiting for the GPU to free a frame slot
+      // The time the frame thread stands still for the card (ren_RenderScaleFps reads it); a wait for the display in
+      // Present is not part of it.
+      const std::chrono::steady_clock::time_point waitStart = std::chrono::steady_clock::now();
+      WaitForSerial(mFrames[mFrameIndex].serial);
+      NoteFramePresented(waitStart);
+    }
     CollectCompleted();
     CheckHresult("DeviceD3D12.cpp", __LINE__, mFrames[mFrameIndex].allocator->Reset());
     mFrames[mFrameIndex].views.Reset();

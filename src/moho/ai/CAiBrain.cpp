@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/ai/CAiBrainPrivate.h"
 
 namespace moho
@@ -21,7 +21,7 @@ namespace
   constexpr std::uint32_t kAiDebugAttackRingDepth = 0xFFFF0000u;
   constexpr std::uint32_t kAiDebugAttackRingPrecision = 6u;
   constexpr float kAiDebugAttackRingRadius = 5.0f;
-  std::int32_t gRecoveredCScrLuaMetatableFactoryCAiBrainIndex = 0;
+  [[maybe_unused]] std::int32_t gRecoveredCScrLuaMetatableFactoryCAiBrainIndex = 0;
 
   /**
    * Records whether one grid cell holds enemy units, advancing the row's next-cell cursor. `row.mOccupancyWords` holds

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/render/Weather.h"
 #include "moho/render/HdrRenderer.h"
 
@@ -24,6 +24,7 @@
 #include "moho/render/Shadow.h"
 #include "moho/render/SkyDome.h"
 #include "moho/render/WeatherShader.h"
+#include "moho/render/environment/Environment.h"
 #include "moho/render/camera/EyeRelative.h"
 #include "moho/render/camera/GeomCamera3.h"
 #include "moho/render/d3d/CD3DPrimBatcher.h"
@@ -45,7 +46,9 @@ namespace moho
     TConVar<int> gTConVar_ren_Weather(
       "ren_Weather",
       "Direct3D 9, 12 and Vulkan: weather drawn by this client on any map: 1 rain, 2 snow, 3 storm (heavy rain with "
-      "lightning), 0 none (default). Wet ground and snow fade over ren_WeatherRampSeconds after it stops.",
+      "lightning), 4 the weather the map's environment file or its scripts give (docs/modding/MAP_ENVIRONMENT.md; none "
+      "when they give none), 5 the map's, or weather that changes by itself on a map that gives none, 0 none "
+      "(default). Wet ground and snow fade over ren_WeatherRampSeconds after it stops.",
       &ren_Weather
     );
     TConVar<float> gTConVar_ren_WeatherRampSeconds(
@@ -86,12 +89,19 @@ namespace moho
       float shadowCascades[scfa::gal::effects::kShadowCascadeVectors][4];
       float mapSun[4];
       float mapAmbience[4];
+      float dayTint[4];
     };
-    static_assert(sizeof(WeatherConstants) == 544, "WeatherConstants matches the shader's cbuffer");
+    static_assert(sizeof(WeatherConstants) == 560, "WeatherConstants matches the shader's cbuffer");
 
     constexpr int kRain = 1;
     constexpr int kSnow = 2;
     constexpr int kStorm = 3;
+
+    /** The kind to draw now: the player's own choice, or the map environment's for "from the map" and "changing". */
+    [[nodiscard]] int ActiveKind()
+    {
+      return std::clamp(Environment::Get().WeatherKind(ren_Weather), 0, kStorm);
+    }
 
     /** Drops or flakes in the box at ren_WeatherAmount 1. */
     constexpr std::uint32_t kRainParticles = 30000U;
@@ -138,12 +148,13 @@ namespace moho
     // terrain mesh, a patch of the water plane and indexed quads from the existing batcher.
     struct WeatherVariables
     {
-      ShaderVar ground{}, snowParams{}, box{}, fall{}, pixels{}, color{}, water{};
+      ShaderVar ground{}, snowParams{}, snowTint{}, box{}, fall{}, pixels{}, color{}, water{};
 
       WeatherVariables()
       {
         RegisterShaderVar("WeatherGround", &ground, "terrain");
         RegisterShaderVar("WeatherSnowParams", &snowParams, "terrain");
+        RegisterShaderVar("WeatherSnowTint", &snowTint, "terrain");
         RegisterShaderVar("WeatherBox", &box, "primbatcher");
         RegisterShaderVar("WeatherFall", &fall, "primbatcher");
         RegisterShaderVar("WeatherPixels", &pixels, "primbatcher");
@@ -407,7 +418,8 @@ namespace moho
 
   bool Weather::IsActive()
   {
-    if (ren_Weather <= 0 && mWetness <= 0.0f && mSnow <= 0.0f) {
+    if (ActiveKind() <= 0 && mWetness <= 0.0f && mSnow <= 0.0f) {
+      mFalling = 0.0f;
       mLastSeconds = -1.0;
       return false;
     }
@@ -432,13 +444,15 @@ namespace moho
     mLastSeconds = now;
     mSeconds += elapsed;
 
-    const int kind = std::clamp(ren_Weather, 0, kStorm);
-    const float ramp = std::max(ren_WeatherRampSeconds, 0.0f);
+    const int kind = ActiveKind();
+    const float ramp = std::max(Environment::Get().WeatherRamp(ren_Weather, ren_WeatherRampSeconds), 0.0f);
     const float rise = ramp <= 0.0f ? 1.0f : static_cast<float>(elapsed) / ramp;
     const float fall = ramp <= 0.0f ? 1.0f : static_cast<float>(elapsed) / (2.0f * ramp);
     const bool raining = kind == kRain || kind == kStorm;
     mWetness = std::clamp(mWetness + (raining ? rise : -fall), 0.0f, 1.0f);
     mSnow = std::clamp(mSnow + (kind == kSnow ? rise : -fall), 0.0f, 1.0f);
+    // What is in the air comes and goes over a few seconds; the fog and the haze thicken with it (Atmosphere).
+    mFalling += ((kind != 0 ? 1.0f : 0.0f) - mFalling) * std::min(static_cast<float>(elapsed) / 4.0f, 1.0f);
 
     // Lightning: a flash every 5 to 14 seconds in a storm, with a second flicker.
     mFlash = std::max(0.0f, mFlash - static_cast<float>(elapsed) * 5.0f);
@@ -525,7 +539,7 @@ namespace moho
       return;
     }
     const scfa::gal::RenderProfileScope profile("WeatherSnow"); // FAF instrumentation (scfa/gal/RenderProfiler.h)
-    const int kind = std::clamp(ren_Weather, 0, kStorm);
+    const int kind = ActiveKind();
     const float dim = kind == kStorm ? 0.22f : kind == kRain ? 0.12f : 0.0f;
     const float data[] = {mWetness, mSnow, mFlash, dim};
     vars.ground.mEffectVariable->SetFloatArray(4U, data);
@@ -536,6 +550,12 @@ namespace moho
         static_cast<float>(std::clamp(ren_WeatherSnowDebug, 0, 2)), 0.866f, 0.5f, PackedHdrCurve()
       };
       vars.snowParams.mEffectVariable->SetFloatArray(4U, params);
+    }
+    if (vars.snowTint.Exists()) {
+      // the hour of the day on the snow, which is drawn as a display colour (Environment::DisplayTint)
+      const float* const day = Environment::Get().DisplayTint();
+      const float tint[] = {day[0], day[1], day[2], 0.0f};
+      vars.snowTint.mEffectVariable->SetFloatArray(4U, tint);
     }
     terrainMesh.CondDrawTerrainTechnique({fa::string("TWeatherSnow"), camera.projection, camera.view});
     mGroundSnowDrawn = true;
@@ -554,7 +574,7 @@ namespace moho
     if (!mSupported || width < 1 || height < 1) {
       return;
     }
-    const int kind = std::clamp(ren_Weather, 0, kStorm);
+    const int kind = ActiveKind();
     const float dim = kind == kStorm ? 0.22f : kind == kRain ? 0.12f : 0.0f;
     if (mWetness <= 0.0f && mSnow <= 0.0f && mFlash <= 0.0f && dim <= 0.0f) {
       return;
@@ -617,6 +637,9 @@ namespace moho
     std::copy(light.mapSun, light.mapSun + 3, constants.mapSun);
     constants.mapSun[3] = light.multiplier;
     std::copy(light.mapAmbience, light.mapAmbience + 3, constants.mapAmbience);
+    std::copy(Environment::Get().DisplayTint(), Environment::Get().DisplayTint() + 3, constants.dayTint);
+    // how hard rain falls now: the streams down units' sides and the drops bursting on the ground go by it
+    constants.mapAmbience[3] = kind == kStorm ? mFalling : kind == kRain ? 0.7f * mFalling : 0.0f;
     std::copy(light.shadowFill, light.shadowFill + 3, constants.shadowParams + 1);
     // The sun's shadow texture, so a taller unit's shadow falls on the snow on units.
     ID3DRenderTarget::SurfaceHandle shadowSurface{};
@@ -673,7 +696,7 @@ namespace moho
     const GeomCamera3& camera
   )
   {
-    const int kind = std::clamp(ren_Weather, 0, kStorm);
+    const int kind = ActiveKind();
     if (
       !mSupported || !mLastSurfaceValid || mSurfaceBuffer == nullptr || (kind != kRain && kind != kStorm) ||
       mWetness <= 0.0f
@@ -721,7 +744,7 @@ namespace moho
     CD3DPrimBatcher* const batcher
   )
   {
-    const int kind = std::clamp(ren_Weather, 0, kStorm);
+    const int kind = ActiveKind();
     if (!mSupported || kind == 0 || width < 1 || height < 1) {
       return;
     }
@@ -786,7 +809,8 @@ namespace moho
     std::copy(light.sunColor, light.sunColor + 3, constants.sunColor);
     std::copy(light.ambient, light.ambient + 3, constants.ambient);
     std::copy(light.sky, light.sky + 3, constants.skyTint);
-    const float amount = std::clamp(ren_WeatherAmount, 0.1f, 3.0f) * (kind == kStorm ? 1.5f : 1.0f);
+    const float amount = std::clamp(ren_WeatherAmount * Environment::Get().WeatherAmount(ren_Weather), 0.1f, 3.0f) *
+      (kind == kStorm ? 1.5f : 1.0f);
     const auto count = static_cast<std::uint32_t>(static_cast<float>(snow ? kSnowParticles : kRainParticles) * amount);
     constants.grid[0] = static_cast<float>(mFieldWidth);
     constants.grid[1] = static_cast<float>(mFieldHeight);

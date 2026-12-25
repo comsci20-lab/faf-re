@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // What editor mods read and change of the map's props, decals and units (ui/EdModHost.cpp's Editor table), each change
 // one undo step through the same edits the view's own tools make.
 

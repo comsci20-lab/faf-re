@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (see GpuPathSettings.h).
 
 #include "moho/render/GpuPathSettings.h"
@@ -19,6 +19,7 @@
 #include "scfa/gal/PlacedResources.h"
 #include "moho/console/CConCommand.h"
 #include "moho/render/ProjectileIconRenderer.h"
+#include "moho/render/RangeFieldRenderer.h"
 #include "moho/render/RangeGpuRenderer.h"
 #include "moho/render/SelectionBracketGpuRenderer.h"
 #include "moho/render/StrategicIconRenderer.h"
@@ -70,6 +71,22 @@ namespace moho
       "Direct3D 12: small static buffers sit at offsets inside large buffers (1, the default), or each takes at "
       "least 64 KB of a heap (0). Needs d3d_PlacedResources. Read at each creation.",
       &scfa::gal::gSharedBuffers
+    );
+
+    /** Added in our engine implementation: `d3d_DrawThread` (see scfa/gal/PlacedResources.h). */
+    TConVar<int> gTConVar_d3d_DrawThread(
+      "d3d_DrawThread",
+      "Direct3D 12: 1 replays the frame's draw commands into the command list on a second thread while the frame "
+      "thread prepares the next ones, 0 (default) records them on the frame thread. Taken up between frames.",
+      &scfa::gal::gD3D12DrawThread
+    );
+
+    /** Added in our engine implementation: `d3d_StateFilter` (see scfa/gal/PlacedResources.h). */
+    TConVar<int> gTConVar_d3d_StateFilter(
+      "d3d_StateFilter",
+      "Direct3D 12: 1 (default) leaves out a state call that repeats what the command list already holds, 0 sends "
+      "every call as the device makes it. Taken up between frames.",
+      &scfa::gal::gD3D12StateFilter
     );
 #endif
 
@@ -137,6 +154,15 @@ namespace moho
       "the "
       "default), or allocates and writes a new set (0). Read between frames.",
       &scfa::gal::gVulkanDynamicConstants
+    );
+
+    /** Added in our engine implementation. */
+    TConVar<bool> gTConVar_ren_VulkanWorkAhead(
+      "ren_VulkanWorkAhead",
+      "Vulkan: copies into buffers and compute work on them run before the frame's first draw, as long as nothing in "
+      "the frame has touched those buffers. Either ends the render pass it comes in, and a phone's GPU then writes out "
+      "and reads back the whole picture. 0 runs them where they come.",
+      &scfa::gal::gVulkanWorkAhead
     );
 
     /** Added in our engine implementation: `ren_LockedRangeOnly` (see scfa/gal/PlacedResources.h). */
@@ -287,6 +313,7 @@ namespace moho
   extern int ren_GpuFog;
   extern int ren_GpuSelectBrackets;
   extern int ren_ParticleBatch;
+  extern int ren_ParticleVertices;
   extern int ren_GpuProjectileIcons;
   extern int ren_GpuShapes;
   extern int ren_GpuRanges;
@@ -314,7 +341,8 @@ namespace moho
        &ren_GpuSelectBrackets,
        scfa::gal::kGpuPathSelectBrackets,
        scfa::gal::kGpuFeatureVertexPulling},
-      {"ren_ParticleBatch", &ren_ParticleBatch, scfa::gal::kGpuPathParticleBatch, scfa::gal::kGpuFeatureBufferCopy},
+      {"ren_ParticleBatch", &ren_ParticleBatch, scfa::gal::kGpuPathParticleBatch, 0U},
+      {"ren_ParticleVertices", &ren_ParticleVertices, scfa::gal::kGpuPathParticleVertices, 0U},
       {"ren_GpuProjectileIcons",
        &ren_GpuProjectileIcons,
        scfa::gal::kGpuPathProjectileIcons,
@@ -372,6 +400,7 @@ int moho::REN_PrepareGpuPaths()
   active += SelectionBracketGpuRenderer::Get().IsActive() ? 1 : 0;
   active += WorldShapeGpuRenderer::Get().IsActive() ? 1 : 0;
   active += RangeGpuRenderer::Get().IsActive() ? 1 : 0;
+  active += RangeFieldRenderer::Get().IsActive() ? 1 : 0;
   active += REN_PrepareGpuVisionCaster() ? 1 : 0;
   return active;
 }

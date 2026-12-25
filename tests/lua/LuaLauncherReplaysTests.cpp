@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -22,10 +22,12 @@ namespace
         R"(
         ui = { Colors = {}, Scale = function(n) return n end, Upper = launcherLang.Upper, Clicks = launcherLang.T,
                GetOption = function() return 0 end }
-        widgets = { MapTitle = function(map) return map == 'scmp_007' and 'Open Palms' or map end }
+        widgets = { MapTitle = function(map) return map == 'scmp_007' and 'Open Palms' or map end,
+                    ForgetScenario = function() end }
         function import(path)
             if path == '/scfa/modules/lua/ui/launcher/lang.lua' then return launcherLang end
             if path == '/scfa/modules/lua/ui/launcher/widgets.lua' then return widgets end
+            if path == '/scfa/modules/lua/ui/launcher/downloads.lua' then return downloads or ui end
             return ui
         end
         function ui.Group() return Control() end
@@ -38,6 +40,8 @@ namespace
                      } }
         end)"
       );
+      LoadModule("downloads", std::string(SCFA_LAUNCHER_LUA_DIR) + "/downloads.lua");
+      LoadModule("mapfetch", std::string(SCFA_LAUNCHER_LUA_DIR) + "/mapfetch.lua");
       Run(std::string{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()});
       Run(R"(
         local function Noop() end
@@ -318,6 +322,7 @@ namespace
       local ui = { Leave = Noop, ForgetScenario = Noop, FafGameVersion = function() return 3841 end }
       function import(path)
           if path == '/scfa/modules/lua/ui/launcher/lang.lua' then return launcherLang end
+          if path == '/scfa/modules/lua/ui/launcher/mapfetch.lua' then return mapfetch end
           return ui
       end
       LOG, WARN, ConExecute = Noop, Noop, Noop
@@ -365,6 +370,7 @@ namespace
       local ui = { Leave = Noop, ForgetScenario = Noop, FafGameVersion = function() return 3841 end }
       function import(path)
           if path == '/scfa/modules/lua/ui/launcher/lang.lua' then return launcherLang end
+          if path == '/scfa/modules/lua/ui/launcher/mapfetch.lua' then return mapfetch end
           return ui
       end
       LOG, WARN, ConExecute = Noop, Noop, Noop
@@ -404,6 +410,7 @@ namespace
       function ui.AllMods() return { here = {} } end
       function import(path)
           if path == '/scfa/modules/lua/ui/launcher/lang.lua' then return launcherLang end
+          if path == '/scfa/modules/lua/ui/launcher/mapfetch.lua' then return mapfetch end
           return ui
       end
       LOG, WARN, ConExecute = Noop, Noop, Noop
@@ -449,6 +456,7 @@ namespace
       local ui = { SetMainMenuVisible = Noop, MenuCleanup = Noop }
       function import(path)
           if path == '/scfa/modules/lua/ui/launcher/lang.lua' then return launcherLang end
+          if path == '/scfa/modules/lua/ui/launcher/mapfetch.lua' then return mapfetch end
           return ui
       end
       LOG, SetFrontEndData = Noop, Noop
@@ -481,6 +489,7 @@ namespace
       local ui = { Leave = Noop, ForgetScenario = Noop, FafGameVersion = function() return 3841 end }
       function import(path)
           if path == '/scfa/modules/lua/ui/launcher/lang.lua' then return launcherLang end
+          if path == '/scfa/modules/lua/ui/launcher/mapfetch.lua' then return mapfetch end
           return ui
       end
       LOG, WARN, ConExecute, DiskGetFileInfo = Noop, Noop, Noop, Noop
@@ -488,19 +497,17 @@ namespace
           return { map = 'seton.v0003', mapPath = '/maps/seton.v0003/seton.scmap', version = 3841 }
       end
       function ForkThread(fn) fn() end
-      function FafLibrary_Api() return 1 end
       function FafLibrary_InstallMap(args)
-          installed = args.name .. ' ' .. args.url .. ' ' .. tostring(args.forGame)
+          installed = args.name .. ' ' .. tostring(args.url) .. ' ' .. tostring(args.forGame)
           return 2
       end
-      function FafLibrary_Job(id)
-          return { state = 'done', data = id == 1 and { data = { { attributes = { downloadUrl = 'zip' } } } } or nil }
-      end
+      function FafLibrary_Job() return { state = 'done' } end
+      function ScfaLibrary_HasMap(folder) return folder == 'seton.v0003' end
       function FafLibrary_PrepareReplay() return false, 'stop here' end
     )");
     Run(source + "\nTestLauncher = Launcher");
     Run("TestLauncher:WatchReplay('28295620')");
-    EXPECT_EQ(Str("return installed"), "seton.v0003 zip true");
+    EXPECT_EQ(Str("return installed"), "seton.v0003 nil true") << "by its folder's name, as a match's map";
   }
 
   // Nor the maps of a matchmaker queue, which come before the search starts.

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation (issues #233, #274): the peer links in the
@@ -75,7 +75,7 @@ namespace moho
   void NETLINK_Shutdown();
 
   // Issue #274, native mode (net_NativeNet, or /nativenet): no ICE adapter; the launcher talks to the game directly and
-  // the game links every peer itself (docs/LAUNCHER_NATIVE_NETWORK.md).
+  // the game links every peer itself (docs/network/LAUNCHER_NATIVE_NETWORK.md).
   [[nodiscard]] bool NATIVENET_Enabled();
 
   // After GameState Idle (CLauncherLink::Connected). Main thread.

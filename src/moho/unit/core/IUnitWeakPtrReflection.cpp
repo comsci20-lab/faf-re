@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/unit/core/IUnitWeakPtrReflection.h"
 
 #include <cstddef>
@@ -188,7 +188,7 @@ namespace
     auto& weakUnits = *static_cast<scfa::core::FastVectorInline<moho::WeakPtr<moho::IUnit>>*>(objectPtr);
 
     unsigned int count = 0;
-    archive->ReadUInt(&count);
+    archive->ReadCount(&count);
     weakUnits.resize(count, moho::WeakPtr<moho::IUnit>{});
     for (unsigned int i = 0; i < count; ++i) {
       archive->Read(CachedWeakPtrIUnitType(), &weakUnits[i], *ownerRef);

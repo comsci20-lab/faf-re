@@ -1,8 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation: the busy spinner's drawing and switch (UiBusy.h).
 
 #include "moho/ui/UiBusy.h"
+#include "platform/NanSign.h"
 
 #include <algorithm>
 #include <chrono>
@@ -242,7 +243,7 @@ namespace moho
       Vector3f{0.0f, -1.0f, 0.0f},
       WithAlpha(spec.mRemastered ? 0xEEF4F5u : 0xE0E0E0u, alpha),
       1.0f,
-      std::numeric_limits<float>::quiet_NaN()
+      platform::kPositiveNaN
     );
   }
 } // namespace moho

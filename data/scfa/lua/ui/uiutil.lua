@@ -45,6 +45,11 @@ do
     function SetCurrentSkin(skin, overrideTable)
         local result = OldSetCurrentSkin(skin, overrideTable)
         local Remaster = import('/scfa/modules/lua/ui/remaster/remaster.lua')
+        -- the panel frames and their glass follow the skin: they are looked at in the next frame
+        local wake = rawget(_G, 'ScfaUi_QuietFrames')
+        if wake then
+            wake(true)
+        end
         if Remaster.Enabled() and DiskGetFileInfo('/scfa/fonts/Exo2-SemiBold.ttf') then
             bodyFont:Set('Exo 2 SemiBold')
             titleFont:Set('Exo 2 Bold')

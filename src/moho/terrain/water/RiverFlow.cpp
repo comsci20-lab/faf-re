@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation: the flow texture and the shader variables
 // of the rivers of a map, see RiverFlow.h.
 #include "moho/terrain/water/RiverFlow.h"
@@ -34,7 +34,7 @@ namespace moho::water
 
   static TConVar<int> gTConVar_ren_River(
     "ren_River",
-    "Rivers (docs/projects/RIVERS.md): 1 (the default) the water of a river flows (the normals scroll along the "
+    "Rivers (docs/modding/RIVERS.md): 1 (the default) the water of a river flows (the normals scroll along the "
     "current, faster where the river falls steeply) and steep reaches are white; 0 it is still. Live; render only.",
     &ren_River
   );

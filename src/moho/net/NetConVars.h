@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <atomic>
@@ -12,11 +12,11 @@ namespace moho
   extern bool net_DebugCrash;
   extern bool net_LogPackets;
   extern int32_t net_DebugLevel;
-  extern int32_t net_PeerFeatures;       // Added in our engine implementation (issue #285), off by default
-  extern int32_t net_LobbyPeerFeatures;  // Added in our engine implementation, on by default
-  extern int32_t net_RejoinAccept;       // Added in our engine implementation (issue #275), off by default
-  extern int32_t net_SessionSave;        // Added in our engine implementation (issue #575), on by default
-  extern int32_t net_SessionSaveTestAsk; // test switch (issue #575): ask for a save at this beat
+  extern int32_t net_PeerFeatures;          // Added in our engine implementation (issue #285), off by default
+  extern int32_t net_LobbyPeerFeatures;     // Added in our engine implementation, on by default
+  extern int32_t net_RejoinAccept;          // Added in our engine implementation (issue #275), off by default
+  extern int32_t net_SessionSave;           // Added in our engine implementation (issue #575), on by default
+  extern int32_t net_SessionSaveTestAsk;    // test switch (issue #575): ask for a save at this beat
   extern int32_t net_SessionSaveTestAnswer; // test switch (issue #575): -1 none, 0 no, 1 yes
   extern int32_t net_SessionSaveTestRehost; // test switch (issue #580): 1 asks to save and rehost once a player drops
   extern int32_t net_RejoinSendRate;        // Added in our engine implementation (issue #275)
@@ -90,6 +90,15 @@ namespace moho
   extern int32_t net_DuplicateLossySeconds;
   extern int32_t net_LateConnectGuard;
   extern int32_t net_ServerReconnect;
+  extern int32_t net_ServerFallbackSeconds;
+  extern int32_t net_CarriedPlayers; // Added in our engine implementation (issue #722), off by default
+  extern int32_t net_CarrySimSpeed;  // Added in our engine implementation (issue #722)
+  /// Added in our engine implementation (issue #722): this PC's measured speed for `net_CarrySimSpeed` 0, in its
+  /// unit; set by what measures it (the speed probe), null where nothing does. 0: not measured.
+  extern std::uint32_t (*net_CarryMeasuredSpeed)();
+  extern int32_t net_CarryUploadKbps; // Added in our engine implementation (issue #722)
+  extern int32_t net_CarryPort;       // Added in our engine implementation (issue #722)
+  extern int32_t net_CarryTunnel;     // Added in our engine implementation (issue #720)
   extern int32_t net_ServerLinkThread;
   extern int32_t net_ServerLinkCongestion;
   extern int32_t net_ServerLinkTimeoutFromAck;

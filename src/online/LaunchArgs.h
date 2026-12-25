@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation (in-game launcher plan, WP4): a FAF match's switches, as the official client
@@ -33,6 +33,10 @@ namespace scfa::online
     std::string id;
     std::string country;
     std::string clan;
+    /// The picture FAF gave the player ("avatar": a 40x20 image on the content server) and what it is for; empty
+    /// for a player without one.
+    std::string avatarUrl;
+    std::string avatarTip;
     std::map<std::string, LaunchRating> ratings; ///< by rating type: global, ladder_1v1, tmm_2v2...
   };
 

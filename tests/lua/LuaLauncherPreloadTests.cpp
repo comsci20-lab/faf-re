@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The launcher's pages built on first use (data/scfa/modules/lua/ui/launcher/launcher.lua): the menu over a lobby
 // room preloads none, a replay asked for during the menu battle goes on on the Replays page even when that page
 // was still waiting to be built, and a live game asked for when that page can't be built changes nothing. The checks

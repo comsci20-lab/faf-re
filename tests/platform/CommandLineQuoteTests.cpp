@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // One argument in a command line as CommandLineToArgvW reads it back (src/platform/CommandLineQuote.h). Windows checks
 // every row against CommandLineToArgvW itself; Linux and macOS check that GetCommandLine keeps an argument with a space
 // or a quote one word, as ctest starts the test with such arguments (cmake/ScfaPosix.cmake).

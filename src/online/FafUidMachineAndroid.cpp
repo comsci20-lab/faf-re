@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (issue #542): this phone's details for the lobby's unique_id (FafUid.h). Android
 // gives an app no serial number of the phone, so what tells one phone from another is the id the system makes for each
 // app on it, ANDROID_ID. The rest is what android.os.Build says of the phone; everything else is "invalid", faf-uid's

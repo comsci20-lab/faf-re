@@ -1,5 +1,5 @@
 -- Engine hook (data/scfa, appended to FAF's /lua/ui/game/construction.lua): with the touch scheme Griff (issue #480,
--- docs/TOUCH_CONTROLS.md "The draft"), a build icon of this panel puts its building into Griff's draft instead of FAF's
+-- docs/playing/TOUCH_CONTROLS.md "The draft"), a build icon of this panel puts its building into Griff's draft instead of FAF's
 -- ghost (griff.lua BuildIconClicked, after FAF's own handler). The panel's buttons take the handler when they are made,
 -- after this runs. FAF's build mode keys arm the build mode themselves (buildmode.lua) and never come here; a
 -- template's key comes without a mouse button (BuildTemplate) and a template's click is no build item's, so both stay

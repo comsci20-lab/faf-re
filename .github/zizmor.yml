@@ -1,0 +1,5 @@
+# All audits of https://docs.zizmor.sh/audits/, the ones for auditors too, but those below.
+rules:
+  # A job without a name shows its key, which says enough.
+  anonymous-definition:
+    disable: true

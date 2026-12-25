@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The classic lobby's invitations in the game's title (data/scfa/lua/ui/lobby/lobby.lua): off unless the host turns
 // the option on; then every three seconds the next invitation after the host's title, within FAF's 128 characters, and the
 // host's own title back when the option goes off, the room view shows, or a launch is tried.

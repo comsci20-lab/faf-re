@@ -1,14 +1,12 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation: see VulkanLoader.h.
 
 #include "VulkanLoader.h"
 
 #include "Vulkan11.h"
 
-#if SCFA_PLATFORM_MACOS // MoltenVK's path beside the executable
-#include <filesystem>
-
+#if SCFA_PLATFORM_MACOS // the library's path
 #include "platform/posix/SystemPosix.h"
 #endif
 
@@ -28,14 +26,8 @@ namespace scfa::gal::vulkan
 #if SCFA_PLATFORM_WINDOWS
     module = ::LoadLibraryA("vulkan-1.dll");
 #elif SCFA_PLATFORM_MACOS   // MoltenVK, Vulkan over Metal: macOS has no system Vulkan
-    // The macOS client (issue #263): MoltenVK beside the executable is the whole Vulkan API, with no
-    // loader in between; a system loader (the Vulkan SDK's or Homebrew's) when it isn't there.
-    // LoadLibraryA is dlopen here.
-    const std::filesystem::path beside = std::filesystem::path(platform::posix::ExecutablePath()).parent_path();
-    module = ::LoadLibraryA((beside / "libMoltenVK.dylib").c_str());
-    if (module == nullptr) {
-      module = ::LoadLibraryA("libvulkan.1.dylib");
-    }
+    // The macOS client (issue #263); LoadLibraryA is dlopen here.
+    module = ::LoadLibraryA(platform::posix::VulkanLibrary().c_str());
 #elif SCFA_PLATFORM_ANDROID // the system's loader, whose name has no version there
     module = ::LoadLibraryA("libvulkan.so");
 #else

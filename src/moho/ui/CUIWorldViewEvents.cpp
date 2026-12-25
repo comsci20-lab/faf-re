@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/ui/UiPrivate.h"
 #include "moho/ui/UserQueueReorder.h"
 #include "moho/unit/core/UserUnit.h"
@@ -7,6 +7,7 @@
 #include "moho/lua/CScrLuaObjectFactory.h"
 #include "moho/sim/PlannedFactoryProxy.h"
 #include "moho/sim/UserArmy.h"
+#include "platform/NanSign.h"
 #include <utility>
 #include <chrono>
 #include <unordered_map>
@@ -932,11 +933,7 @@ namespace
   /// lanes (which C++ provides for free).
   [[nodiscard]] const moho::math::Vector3f& InvalidBuildDragVector() noexcept
   {
-    static const moho::math::Vector3f sInvalid(
-      std::numeric_limits<float>::quiet_NaN(),
-      std::numeric_limits<float>::quiet_NaN(),
-      std::numeric_limits<float>::quiet_NaN()
-    );
+    static const moho::math::Vector3f sInvalid(platform::kPositiveNaN, platform::kPositiveNaN, platform::kPositiveNaN);
     return sInvalid;
   }
 } // namespace
@@ -1962,7 +1959,7 @@ moho::CUIWorldView::CUIWorldView(
   // The root frame's `mTargetHead` picks the viewport head.
   moho::ren_Viewport->AddWorldView(this, static_cast<moho::CMauiFrame*>(mRootFrame)->mTargetHead, mWorldViewDepth);
 
-  mNeedsFrameUpdate = true;
+  SetNeedsFrameUpdate(true);
 
   LuaPlus::LuaObject module =
     moho::SCR_Import(moho::g_UIManager->mLuaState, scfa::StrArg("/lua/ui/controls/worldview.lua"));
@@ -2608,7 +2605,7 @@ void moho::CUIWorldView::UpdateSelection(
 {
   MouseInfo hit;
   hit.mIsDragger = 0;
-  hit.mMouseScreenPos.y = std::numeric_limits<float>::quiet_NaN();
+  hit.mMouseScreenPos.y = platform::kPositiveNaN;
   hit.mMouseWorldPos = mCamera->CameraScreenToSurface(mouseScreenPos);
   const bool raycastHitWorld = IsValidVector3f(hit.mMouseWorldPos);
   hit.mHitValid = raycastHitWorld ? 1u : 0u;
@@ -2639,8 +2636,9 @@ void moho::CUIWorldView::UpdateSelection(
       UserEntity* nearest = nullptr;
       scfa::fastvector<UserEntity*> collected;
       auto* const spatialDb = mWldSession->GetEntitySpatialDbStorage();
-      const EEntityType volumeEntityMask =
-        (cameraZoom <= 150.0f) ? static_cast<EEntityType>(ENTITYTYPE_Unit | ENTITYTYPE_Prop) : ENTITYTYPE_Unit;
+      const EEntityType volumeEntityMask = (cameraZoom <= moho::ui_ReclaimPropZoom)
+        ? static_cast<EEntityType>(ENTITYTYPE_Unit | ENTITYTYPE_Prop)
+        : ENTITYTYPE_Unit;
       (void)spatialDb->CollectInVolume(collected, volumeEntityMask, &selectionSolid);
 
       float bestDistSq = std::numeric_limits<float>::max();
@@ -3031,6 +3029,44 @@ static void ApplyDragFormationAndDispatchLeftCommand(
 }
 
 /**
+ * Added in our engine implementation (issue #480): the click's order without its mouse, as its press and release give
+ * it with no drag between them. The cursor is one over the ground at the place.
+ */
+void moho::UI_OrderAt(
+  const float x,
+  const float y,
+  const float z,
+  const bool append
+)
+{
+  CWldSession* const session = WLD_GetActiveSession();
+  if (session == nullptr || session->GetSelection().Size() == 0) {
+    return;
+  }
+  MouseInfo cursor;
+  cursor.mHitValid = 1;
+  cursor.mMouseWorldPos = math::Vector3f(x, y, z);
+  cursor.mIsDragger = -1;
+  const int modifiers = append ? MEM_Shift : 0;
+  UICommandModeData mode{};
+  UI_GetCommandMode(mode);
+  CommandModeData command{};
+  if (mode.mMode == "order") {
+    (void)session->GetLeftMouseButtonAction(&command, &cursor, modifiers);
+  } else {
+    (void)func_GetRightMouseButtonAction(&command, &cursor, modifiers, session);
+  }
+  if (command.mMode != COMMOD_Order) {
+    return;
+  }
+  WeakSet<UserUnit> formationUnits;
+  session->GetSelectionUnits(formationUnits);
+  session->mCurFormation->ProcessMouse(&formationUnits, true, cursor.mMouseWorldPos, append);
+  command.HandleEvent(*session, false, mode.mMode != "order");
+  ClearPendingDragFormation(*session);
+}
+
+/**
  * see the declaration.
  */
 bool moho::CUIWorldView::HandleEvent(
@@ -3409,7 +3445,7 @@ bool moho::CUIWorldView::HandleEvent(
       }
     } else {
       if (mCommandData.mMode != COMMOD_None && sMouseIsScrubbing == 0u) {
-        mCommandData.HandleEvent(*mWldSession, mLastRightButtonEvent == MET_ButtonDClick);
+        mCommandData.HandleEvent(*mWldSession, mLastRightButtonEvent == MET_ButtonDClick, true);
       }
     }
 

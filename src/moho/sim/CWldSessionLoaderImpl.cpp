@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "CWldSessionLoaderImpl.h"
 #include "platform/X87Precision.h"
 
@@ -15,6 +15,7 @@
 
 #include "scfa/core/containers/String.h"
 #include "scfa/core/utils/Global.h"
+#include "lua/LuaGcIncremental.h"
 #include "lua/LuaObject.h"
 #include "moho/console/CConCommand.h"
 #include "moho/lua/CScrLuaInitForm.h"
@@ -28,7 +29,6 @@
 #include "moho/misc/CZipFile.h"
 #include "moho/sim/Sim.h"
 #include "lua/LuaCrashDump.h"
-#include "lua/LuaIncrementalGc.h"
 
 namespace moho
 {
@@ -119,9 +119,9 @@ namespace moho
         (void)marker;
       }
 
-      auto* const createdState = new LuaPlus::LuaState(
-        LuaPlus::LuaState::LIB_BASE, std::to_underlying(moho::lua_incremental::ELuaVmRole::SessionUi)
-      );
+      // Added in our engine implementation: the collector the front end's state was made with (lua_IncrementalGC);
+      // never latched in headless and on the server, so the shipped one there.
+      auto* const createdState = new LuaPlus::LuaState(LuaPlus::LuaState::LIB_BASE, lua::IncrementalGcUiChoice());
       if (
         LuaPlus::LuaState* const previousState = scenario->mState;
         createdState != previousState && previousState != nullptr

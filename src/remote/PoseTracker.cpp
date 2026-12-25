@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "remote/PoseTracker.h"
 
 #include <algorithm>
@@ -533,7 +533,9 @@ namespace scfa::remote
           // through `FILE_ToMountedPath`).
           fa::string gamePath;
           (void)moho::FILE_ToMountedPath(&gamePath, animation.mAnimationRef->mFilename.c_str());
-          track.sent.name = mNames->Name(gamePath.c_str());
+          // Not its id yet: this runs on the workers, and ids are given in the order names are first asked for.
+          track.pendingName = gamePath.c_str();
+          unit.namesPending = true;
         }
         track.sent.looping = animation.mLooping;
         track.sent.overwrite = animation.mOverwriteMode;
@@ -833,12 +835,15 @@ namespace scfa::remote
     std::atomic<std::size_t> changed{0};
     std::mutex lock;
     std::vector<SUnit*> reindex; // units whose index entry must follow their actor (few a beat)
-    const auto read = [this, &changed, &lock, &reindex, beat](const std::size_t from, const std::size_t to) {
+    std::vector<SUnit*> naming;  // units with a track whose animation has no name id yet (few a game)
+    const auto read = [this, &changed, &lock, &reindex, &naming, beat](const std::size_t from, const std::size_t to) {
       std::size_t chunkChanged = 0;
       thread_local std::vector<SUnit*> chunkTouched;
       thread_local std::vector<SUnit*> chunkReindex;
+      thread_local std::vector<SUnit*> chunkNaming;
       chunkTouched.clear();
       chunkReindex.clear();
+      chunkNaming.clear();
       for (std::size_t i = from; i < to; ++i) {
         SUnit& unit = *mWork[i].unit;
         if (mNames != nullptr && (WantsTracks(unit) || !unit.covered.empty())) {
@@ -851,6 +856,9 @@ namespace scfa::remote
         } else {
           ReadUnit(unit);
         }
+        if (unit.namesPending) {
+          chunkNaming.push_back(&unit);
+        }
         chunkChanged += unit.changed.size();
         if (!unit.changed.empty() || unit.reset || unit.tracksChanged || !unit.flips.empty()) {
           chunkTouched.push_back(&unit);
@@ -860,10 +868,11 @@ namespace scfa::remote
         }
       }
       changed.fetch_add(chunkChanged, std::memory_order_relaxed);
-      if (!chunkTouched.empty() || !chunkReindex.empty()) {
+      if (!chunkTouched.empty() || !chunkReindex.empty() || !chunkNaming.empty()) {
         const std::lock_guard<std::mutex> guard(lock);
         mTouched.insert(mTouched.end(), chunkTouched.begin(), chunkTouched.end());
         reindex.insert(reindex.end(), chunkReindex.begin(), chunkReindex.end());
+        naming.insert(naming.end(), chunkNaming.begin(), chunkNaming.end());
       }
     };
     constexpr std::size_t kGrain = 32;
@@ -871,6 +880,18 @@ namespace scfa::remote
       moho::CSimWorkerPool::Get().ParallelFor(mWork.size(), kGrain, read);
     } else {
       read(0u, mWork.size());
+    }
+    // The beat's new animation names get their ids here, by unit id and then track: the same order on every machine,
+    // whatever order the workers read the units in.
+    std::ranges::sort(naming, {}, &SUnit::id);
+    for (SUnit* const unit : naming) {
+      for (STrack& track : unit->tracks) {
+        if (!track.pendingName.empty()) {
+          track.sent.name = mNames->Name(track.pendingName);
+          track.pendingName.clear();
+        }
+      }
+      unit->namesPending = false;
     }
     // Before the next tick, whose pose jobs read the index: new units in, changed actors moved, poseless ones out.
     for (SUnit* const unit : reindex) {

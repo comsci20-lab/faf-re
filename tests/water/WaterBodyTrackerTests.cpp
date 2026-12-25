@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The body tracker of the water simulation (src/moho/terrain/water/HullDisplacement.h): a body that stays at the pose
 // its bins were worked out from is only kept (Hold), one that moved goes through Update and emits the change. Pure C++.
 

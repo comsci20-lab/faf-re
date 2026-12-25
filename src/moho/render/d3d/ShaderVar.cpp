@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/render/d3d/ShaderVar.h"
 
 #include <cstddef>
@@ -165,6 +165,9 @@ namespace moho
     try {
       mEffectVariable = baseEffect->GetVariable(mVariableName.c_str());
     } catch (const scfa::gal::Error&) {
+      // Added in our engine implementation: a rebuilt effect may lack the variable its predecessor had, and the
+      // handle kept from that one must not answer for it.
+      mEffectVariable.reset();
       return false;
     }
     return mEffectVariable.get() != nullptr;

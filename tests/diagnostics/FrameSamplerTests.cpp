@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // scfa/core/diagnostics/FrameSampler (Windows only): with SCFA_FRAME_SAMPLER=<ms> the first FrameSamplerMark starts a
 // thread that samples the marking thread's stack once a millisecond, and every frame of at least <ms> is reported as
 // [FRAMESAMPLE] log lines; with SCFA_FRAME_SAMPLER_DUMP=<path> each non-zero dbg_FrameSamplerPhase's whole stacks are

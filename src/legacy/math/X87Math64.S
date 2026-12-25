@@ -7,6 +7,9 @@
 // moves. tests/sim_math checks the results bit for bit against the Windows x64
 // build.
 
+// Included here: scfa_x87_oracle forces it into C++ only, and an undefined macro would read as 0.
+#include "platform/PlatformDefines.h"
+
     .intel_syntax noprefix
     .text
 
@@ -24,6 +27,17 @@
     fldcw   word ptr [rsp-8]
 .endm
 
+#if SCFA_PLATFORM_MACOS // Mach-O: a C symbol has a leading underscore, and there is no .type or .size
+// For scfa_x87_oracle, which records Intel's results on a Mac with an Intel CPU.
+.macro FUNC name
+    .globl  _\name
+    .p2align 4
+_\name:
+.endm
+
+.macro ENDF name
+.endm
+#else
 .macro FUNC name
     .globl  \name
     .type   \name, @function
@@ -34,6 +48,7 @@
 .macro ENDF name
     .size   \name, . - \name
 .endm
+#endif
 
 // int32_t msvc8_x87_round_to_int(float value)
 FUNC msvc8_x87_round_to_int
@@ -153,13 +168,6 @@ FUNC msvc8_x87_atan2f
     movss   xmm0, dword ptr [rsp-16]
     ret
 ENDF msvc8_x87_atan2f
-
-// unsigned msvc8_x87_control_word()
-FUNC msvc8_x87_control_word
-    fnstcw  word ptr [rsp-16]
-    movzx   eax, word ptr [rsp-16]
-    ret
-ENDF msvc8_x87_control_word
 
 // double msvc8_x87_acos(double x), the simulation's original PC24 CRT lane.
 FUNC msvc8_x87_acos
@@ -625,4 +633,6 @@ FUNC msvc8_x87_vector_length_zyx
     ret
 ENDF msvc8_x87_vector_length_zyx
 
+#if !SCFA_PLATFORM_MACOS // ELF: the stack stays non-executable; Mach-O has no such section
     .section .note.GNU-stack,"",@progbits
+#endif

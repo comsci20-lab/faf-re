@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Part of LuaObject.cpp, included there: the base library and coroutines (lbaselib).
 
 /**
@@ -11,16 +11,6 @@ int luaB_collectgarbage(
 {
   const lua_Number threshold = luaL_optnumber(state, 1, 0.0f);
   lua_setgcthreshold(state, static_cast<int>(threshold));
-  // Added in our engine implementation (lua_IncrementalGC, #278): a frame-driven UI state skips
-  // the collection lua_setgcthreshold asks for, so a script's own request runs the incremental
-  // collector's full cycle.
-  global_State* const globalState = state->l_G;
-  if (
-    moho::lua_IncrementalGC && moho::lua_incremental::IsUiState(globalState) &&
-    globalState->nblocks >= globalState->GCthreshold
-  ) {
-    scfa_lua51_gc_full(state);
-  }
   return 0;
 }
 
@@ -488,6 +478,11 @@ extern "C" int lua_resume(
 {
   CallInfo* const ci = state->ci;
 
+  // Added in our engine implementation: a task's count of arguments can come from a save.
+  if (nargs < 0 || nargs > state->top - state->base) {
+    return resume_error(state, "cannot resume with arguments that aren't there");
+  }
+
   if (ci == state->base_ci) {
     if (nargs >= state->top - state->base) {
       return resume_error(state, "cannot resume dead coroutine");
@@ -816,6 +811,8 @@ const TString* FindInternedString(
         candidate->len == static_cast<size_t>(keyLength) &&
         std::memcmp(candidate->str, key, static_cast<size_t>(keyLength)) == 0
       ) {
+        // Added in our engine implementation: found again before the incremental sweep frees it, it lives on.
+        lua::igc::ReviveIfDead(state->l_G, current);
         return candidate;
       }
     }
@@ -1186,11 +1183,8 @@ namespace LuaPlus
 
     TString* const loadedSource = LuaLoadTString(loadState);
     proto->source = (loadedSource != nullptr) ? loadedSource : fallbackSource;
-    scfa_lua51_gc_barrier_f(
-      loadState->state,
-      valtogco(proto),
-      valtogco(proto->source)
-    ); // Lua 5.1.5 lparser.c: Proto source barrier
+    // Added in our engine implementation: the incremental collector's barrier (Lua 5.1's lundump.c).
+    LuaGcBarrierObject(loadState->state, valtogco(proto), valtogco(proto->source));
 
     int lineDefined = 0;
     LuaLoadBlock(4u, &lineDefined, loadState);
@@ -1277,21 +1271,24 @@ extern "C" void luaV_settable(
 
       if (slot->tt != LUA_TNIL) {
         *slot = *val;
-        scfa_lua51_gc_barrier_back(state, table); // Lua 5.1.5 lvm.c: luaV_settable()
+        LuaTableWritten(table);          // lua_GcCleanLists
+        LuaGcBarrierTable(state, table); // Added in our engine implementation
         return;
       }
 
       Table* const metatable = table->metatable;
       if ((metatable->flags & kNoNewIndexTagMethodFlag) != 0) {
         *slot = *val;
-        scfa_lua51_gc_barrier_back(state, table); // Lua 5.1.5 lvm.c: luaV_settable()
+        LuaTableWritten(table);          // lua_GcCleanLists
+        LuaGcBarrierTable(state, table); // Added in our engine implementation
         return;
       }
 
       handler = luaT_gettm(metatable, kTagMethodNewIndex, state->l_G->tmname[kTagMethodNewIndex]);
       if (handler == nullptr) {
         *slot = *val;
-        scfa_lua51_gc_barrier_back(state, table); // Lua 5.1.5 lvm.c: luaV_settable()
+        LuaTableWritten(table);          // lua_GcCleanLists
+        LuaGcBarrierTable(state, table); // Added in our engine implementation
         return;
       }
     } else {
@@ -1456,18 +1453,6 @@ namespace moho
    */
   bool lua_ParallelMark = true;
 
-  // Off until the game's startup copies the convar in (CaptureIncrementalGcStartupSetting, from
-  // CScApp::Init). Headless, the server and the tools never do, so their session states keep the
-  // shipped collector and their sim paths skip the incremental checks.
-  bool lua_IncrementalGC = false;
-  bool lua_IncrementalGCSetting = true;
-
-  TConVar<bool> gTConVar_lua_IncrementalGC(
-    "lua_IncrementalGC",
-    "Use the Lua 5.1-style incremental collector (default on); 0 keeps the shipped full stop-the-world collector.",
-    &lua_IncrementalGCSetting
-  );
-
   TConVar<bool> gTConVar_lua_ParallelMark(
     "lua_ParallelMark",
     "Mark the sim Lua heap on the sim worker threads during a collection (same results).",
@@ -1484,7 +1469,7 @@ namespace moho
 
   /**
    * Added in our engine implementation: `lua_GcPrefetch`, see
-   * LuaIncrementalGc.h. Live.
+   * LuaGcSwitches.h. Live.
    */
   bool lua_GcPrefetch = true;
 
@@ -1495,7 +1480,7 @@ namespace moho
   );
 
   /**
-   * Added in our engine implementation: `lua_GcSweepShadow`, see LuaIncrementalGc.h. Live
+   * Added in our engine implementation: `lua_GcSweepShadow`, see LuaGcSwitches.h. Live
    * (next serial sweep).
    */
   bool lua_GcSweepShadow = true;
@@ -1509,7 +1494,7 @@ namespace moho
 
   /**
    * Additions made in our engine implementation: the collector's memory-level switches, see
-   * LuaIncrementalGc.h. Live (next collection).
+   * LuaGcSwitches.h. Live (next collection).
    */
   int lua_GcSweepLanes = 8;
 
@@ -1582,7 +1567,7 @@ namespace moho
   bool lua_GcVerify = false;
 
   /**
-   * Added in our engine implementation, debugging aid: `lua_GcCheck`, see LuaIncrementalGc.h and
+   * Added in our engine implementation, debugging aid: `lua_GcCheck`, see LuaGcSwitches.h and
    * LuaGcReference.inl. Live (next collection).
    */
   bool lua_GcCheck = false;
@@ -1594,7 +1579,7 @@ namespace moho
   );
 
   /**
-   * Added in our engine implementation: `lua_GcSideMarks`, see LuaIncrementalGc.h and
+   * Added in our engine implementation: `lua_GcSideMarks`, see LuaGcSwitches.h and
    * LuaGcSideMarks.inl. Live (next collection).
    */
   bool lua_GcSideMarks = true;
@@ -1607,7 +1592,7 @@ namespace moho
   );
 
   /**
-   * Added in our engine implementation: `lua_GcCleanLists` and its check, see LuaIncrementalGc.h. Live
+   * Added in our engine implementation: `lua_GcCleanLists` and its check, see LuaGcSwitches.h. Live
    * (next collection).
    */
   bool lua_GcCleanLists = true;
@@ -1645,7 +1630,7 @@ namespace moho
   );
 
   /**
-   * Added in our engine implementation: `lua_GcSweepSkipLive`, see LuaIncrementalGc.h. Live
+   * Added in our engine implementation: `lua_GcSweepSkipLive`, see LuaGcSwitches.h. Live
    * (next collection).
    */
   bool lua_GcSweepSkipLive = true;
@@ -1658,7 +1643,7 @@ namespace moho
   );
 
   /**
-   * Added in our engine implementation: `lua_GcLeafSkip`, see LuaIncrementalGc.h. Live
+   * Added in our engine implementation: `lua_GcLeafSkip`, see LuaGcSwitches.h. Live
    * (next collection).
    */
   bool lua_GcLeafSkip = true;
@@ -1671,7 +1656,7 @@ namespace moho
   );
 
   /**
-   * Added in our engine implementation: `lua_GcGrayPrefetch`, see LuaIncrementalGc.h. Live
+   * Added in our engine implementation: `lua_GcGrayPrefetch`, see LuaGcSwitches.h. Live
    * (next collection).
    */
   bool lua_GcGrayPrefetch = true;

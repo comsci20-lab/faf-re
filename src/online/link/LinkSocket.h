@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include "platform/PlatformDefines.h"
@@ -134,10 +134,11 @@ namespace scfa::online::link
     return ntohs(a.sin_port);
   }
 
-  // A TCP listener on ip:port (port 0: any).
+  // A TCP listener on ip:port (port 0: any). `waiting`: how many connections may wait to be accepted.
   inline SocketHandle ListenTcp(
     const char* ip,
-    const std::uint16_t port
+    const std::uint16_t port,
+    const int waiting = 4
   )
   {
     SocketHandle s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
@@ -149,7 +150,7 @@ namespace scfa::online::link
     setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
 #endif
     const sockaddr_in a = MakeAddress(ip, port);
-    if (bind(s, reinterpret_cast<const sockaddr*>(&a), sizeof(a)) != 0 || listen(s, 4) != 0) {
+    if (bind(s, reinterpret_cast<const sockaddr*>(&a), sizeof(a)) != 0 || listen(s, waiting) != 0) {
       CloseSocket(s);
       return kInvalidSocket;
     }

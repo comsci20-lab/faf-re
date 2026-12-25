@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstddef>
@@ -8,8 +8,8 @@
 
 #include "moho/render/lights/LightCollector.h"
 
-// The CPU image of the two light textures a lit shader reads (docs/DYNAMIC_LIGHTS.md, "Textures"). Pure data and
-// arithmetic, no engine headers and no GPU: the host test checks it, LightBinding uploads it.
+// The CPU image of the two light textures a lit shader reads (docs/graphics/DYNAMIC_LIGHTS.md, "Textures"). Pure data
+// and arithmetic, no engine headers and no GPU: the host test checks it, LightBinding uploads it.
 //
 //   Light data   RGBA32F, kDataWidth texels wide. Light i owns texels 3i .. 3i+2 (row-major, rows of kDataWidth):
 //                  A = (pos.x, pos.y, pos.z, radius)
@@ -47,10 +47,10 @@ namespace moho::lights
   constexpr std::size_t kMaxGridLights =
     4096; // the data texture holds this many (12288 texels = 12 rows); the first patch had 16 / 28
 
-  // Shadows (docs/DYNAMIC_LIGHTS.md, "Shadows"): the shadow casters of the view are oriented boxes in the data texture,
-  // behind the lights (texel kMaxGridLights * kTexelsPerLight on: row 12), four texels each: (centre, 0) and the three
-  // half-extent vectors with 1 / length squared in w. A cell lists the occluders that can shadow it next to its lights
-  // (table texel z = first list texel, w = list texels).
+  // Shadows (docs/graphics/DYNAMIC_LIGHTS.md, "Shadows"): the shadow casters of the view are oriented boxes in the data
+  // texture, behind the lights (texel kMaxGridLights * kTexelsPerLight on: row 12), four texels each: (centre, 0) and
+  // the three half-extent vectors with 1 / length squared in w. A cell lists the occluders that can shadow it next to
+  // its lights (table texel z = first list texel, w = list texels).
   constexpr std::uint32_t kOccluderTexels = 4;
   constexpr std::size_t kMaxOccluders = 1024; // 4096 texels = 4 rows
   constexpr std::uint32_t kOccluderRows = 4;

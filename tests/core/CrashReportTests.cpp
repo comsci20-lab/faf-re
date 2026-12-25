@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The crash report writer without a crash: Windows (src/scfa/core/diagnostics/CrashReport.cpp) writes a report from
 // a made-up access violation beside this test program (<exe dir>\scfa_crash_<time>.txt, mirrored to
 // scfa_crash_latest.txt), with one registered section before the thread stacks and one after, then the minidump;
@@ -21,6 +21,7 @@
 #include <filesystem>
 #include <fstream>
 #include <print>
+#include <set>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -34,9 +35,9 @@
 #else
 #include <csignal>
 #include <cstdlib>
-#include <sys/mman.h>
 #include <unistd.h>
 
+#include "platform/posix/SystemPosix.h"
 #include "scfa/core/diagnostics/CrashHooks.h"
 #endif
 
@@ -132,6 +133,77 @@ namespace
     text << in.rdbuf();
     return text.str();
   }
+
+#if SCFA_PLATFORM_POSIX
+  /// The game may lie beside this program, and so may its crash reports: afterwards they are as before, and those that
+  /// name this program are gone.
+  class OwnReports
+  {
+  public:
+    OwnReports()
+      : aside_(std::string(scfa::diag::CrashLatestReportPath()) + ".before-test")
+    {
+      // A death test starts this program again, whose newest report is then the one of the death test before, and the
+      // game's is put aside already.
+      std::error_code none; // there is no newest report
+      if (std::filesystem::exists(aside_) && IsOwn(scfa::diag::CrashLatestReportPath())) {
+        std::filesystem::remove(scfa::diag::CrashLatestReportPath(), none);
+      } else {
+        std::filesystem::rename(scfa::diag::CrashLatestReportPath(), aside_, none);
+      }
+      before_ = Reports();
+    }
+
+    OwnReports(const OwnReports&) = delete;
+    OwnReports& operator=(const OwnReports&) = delete;
+
+    ~OwnReports()
+    {
+      for (const std::filesystem::path& report : Reports()) {
+        if (IsOwn(report) && !before_.contains(report)) {
+          Remove(report);
+        }
+      }
+      std::error_code none;
+      if (std::filesystem::exists(scfa::diag::CrashLatestReportPath())) { // the game wrote a newer one
+        std::filesystem::remove(aside_, none);
+      } else {
+        std::filesystem::rename(aside_, scfa::diag::CrashLatestReportPath(), none);
+      }
+    }
+
+  private:
+    static bool IsOwn(
+      const std::filesystem::path& report
+    )
+    {
+      return ReadAll(report.c_str()).contains("scfa_core_tests"); // in its exe line, or in its stack
+    }
+
+    static std::set<std::filesystem::path> Reports()
+    {
+      std::set<std::filesystem::path> reports;
+      const std::filesystem::path latest = scfa::diag::CrashLatestReportPath();
+      for (const auto& file : std::filesystem::directory_iterator(latest.parent_path())) {
+        if (file.path().filename().string().starts_with("scfa_crash_")) {
+          reports.insert(file.path());
+        }
+      }
+      return reports;
+    }
+
+    static void Remove(
+      const std::filesystem::path& report
+    )
+    {
+      std::error_code ignored;
+      std::filesystem::remove(report, ignored);
+    }
+
+    std::set<std::filesystem::path> before_;
+    std::filesystem::path aside_;
+  };
+#endif
 
   /// A failed assertion, a fatal report from another thread while the assertion's is written, then the paths:
   /// returns the assertion's report path.
@@ -263,6 +335,7 @@ TEST(
   latestDump.replace_extension(".dmp");
   std::filesystem::remove(latestDump, ignored);
 }
+
 #else
 TEST(
   CrashReport,
@@ -270,6 +343,7 @@ TEST(
 )
 {
   scfa::diag::AddCrashSection("Test asserting", &AssertingSection, 20);
+  const OwnReports reports;
 
   scfa::diag::CrashReportContext crash{};
   crash.reason = "SIGSEGV (segmentation fault) at address 0x10";
@@ -283,33 +357,33 @@ TEST(
   EXPECT_NE(report.find("== Test asserting =="), std::string::npos) << report;
   EXPECT_NE(report.find("== Game ==\ngame id   : "), std::string::npos) << report; // moho/sim/CrashUpload.cpp
   EXPECT_NE(report.find("\nCommit    : "), std::string::npos) << report; // the build, as the Windows report names it
-  EXPECT_NE(report.find("\ncmdline   : "), std::string::npos) << report;
+  // Which program crashed and how it was started, from the system: this test, whose name both lines hold.
+  for (const char* const line : {"\nexe       : ", "\ncmdline   : "}) {
+    const std::size_t begin = report.find(line);
+    ASSERT_NE(begin, std::string::npos) << line << report;
+    const std::string text = report.substr(begin + 1, report.find('\n', begin + 1) - begin - 1);
+    EXPECT_NE(text.find("scfa_core_tests"), std::string::npos) << text;
+  }
+  // Beside the program, whatever folder it was started from.
+  EXPECT_EQ(
+    std::filesystem::path(scfa::diag::CrashReportPath()).parent_path(),
+    std::filesystem::path(platform::posix::ExecutablePath()).parent_path()
+  );
   EXPECT_EQ(ReadAll(scfa::diag::CrashLatestReportPath()), report);
 
   ExpectWriterClosed(crash);
-
-  std::error_code ignored;
-  for (const char* path : {assertPath.c_str(), scfa::diag::CrashReportPath(), scfa::diag::CrashLatestReportPath()}) {
-    std::filesystem::remove(path, ignored);
-  }
 }
 
 namespace
 {
-  /// A crash in a process of its own, and the files it leaves beside this program.
+  /// A crash in a process of its own.
   class CrashReportDeathTest : public ::testing::Test
   {
   protected:
     void SetUp() override
     {
       GTEST_FLAG_SET(death_test_style, "threadsafe"); // a program started anew, not a copy of this one
-      RemoveReports();
       diagLogBefore_ = ReadAll(scfa::diag::DiagLogPath()).size();
-    }
-
-    void TearDown() override
-    {
-      RemoveReports();
     }
 
     /** What the crash added to scfa_diag.log. */
@@ -324,24 +398,24 @@ namespace
     }
 
   private:
-    static void RemoveReports()
-    {
-      const std::filesystem::path latest = scfa::diag::CrashLatestReportPath();
-      for (const auto& file : std::filesystem::directory_iterator(latest.parent_path())) {
-        if (file.path().filename().string().starts_with("scfa_crash_")) {
-          std::error_code ignored;
-          std::filesystem::remove(file.path(), ignored);
-        }
-      }
-    }
-
+    OwnReports reports_;
     std::size_t diagLogBefore_ = 0;
   };
 
   /// Memory no one may touch, for a fault at a known address.
   void* NoAccess()
   {
-    return ::mmap(nullptr, 4096, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    return reinterpret_cast<void*>(0x1000);
+  }
+
+  /// The fault has to come from this line. A volatile write is an atomic one here (-fms-volatile), which goes through
+  /// ThreadSanitizer's runtime even with no_sanitize("thread"): the fault came while the runtime held a lock that the
+  /// report's snprintf needs, and macOS ended the program for it.
+  [[clang::disable_sanitizer_instrumentation, gnu::noinline]] void WriteTo(
+    void* const place
+  )
+  {
+    *static_cast<volatile int*>(place) = 1;
   }
 
   void* gFaultsAt = nullptr;
@@ -382,7 +456,7 @@ namespace
   )
   {
     std::thread([] {
-      *static_cast<volatile int*>(NoAccess()) = 1;
+      WriteTo(NoAccess());
     }).detach();
     std::this_thread::sleep_for(std::chrono::milliseconds(300));
     std::println(sink, "written after the other thread's crash");
@@ -398,7 +472,7 @@ TEST_F(
     {
       InstallOverASystemHandler();
       gFaultsAt = NoAccess();
-      *static_cast<volatile int*>(gFaultsAt) = 1;
+      WriteTo(gFaultsAt);
     },
     ::testing::ExitedWithCode(3),
     "FAF crashed; report: "
@@ -425,7 +499,7 @@ TEST_F(
     {
       InstallOverASystemHandler();
       scfa::diag::AddCrashSection("Test failing", &FailingSection, 20);
-      *static_cast<volatile int*>(NoAccess()) = 1;
+      WriteTo(NoAccess());
     },
     ::testing::ExitedWithCode(4),
     ""
@@ -453,3 +527,17 @@ TEST_F(
   EXPECT_NE(Report().find("== Stack =="), std::string::npos) << Report();
 }
 #endif
+
+// A file more in a signed Mac app breaks its signature.
+TEST(
+  CrashReport,
+  LiesBesideTheProgramButNotInAMacApp
+)
+{
+  EXPECT_EQ(scfa::diag::ReportFolderOf("/games/fa/scfa_client"), "/games/fa/");
+  EXPECT_EQ(scfa::diag::ReportFolderOf("/Applications/My Game.app/Contents/MacOS/scfa_client"), "./");
+  EXPECT_EQ(scfa::diag::ReportFolderOf("/games/fa.app/scfa_client"), "/games/fa.app/");
+  EXPECT_EQ(scfa::diag::ReportFolderOf("/scfa_client"), "/");
+  EXPECT_EQ(scfa::diag::ReportFolderOf("scfa_client"), "./");
+  EXPECT_EQ(scfa::diag::ReportFolderOf(""), "./");
+}

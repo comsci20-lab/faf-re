@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Part of LuaObject.cpp, included there: the string library (lstrlib).
 
 /**
@@ -513,6 +513,16 @@ const char* scanformat(
   return cursor;
 }
 
+/// A number argument with the bits that the script holds, for its text and for its bytes (`%bf`, `%bF`)
+/// (https://github.com/Draiget/scfa-re/issues/978).
+[[nodiscard]] static float ScriptNumber(
+  lua_State* const state,
+  const int argumentIndex
+)
+{
+  return platform::NanToPc(static_cast<float>(luaL_checknumber(state, argumentIndex)));
+}
+
 /**
  * The body of `string.format`, split out so callers can supply their own buffer and first-argument index. Beyond stock
  * Lua 5.0 this build adds two conversions: - `%b<T>`, which appends the argument as raw little-endian bytes with
@@ -586,7 +596,7 @@ int str_format_helper(
     case 'G':
       // Plan WPL.17: the Windows CRT's NaN text (LuaNumberText.h).
       (void)lua::FormatNumberLikeWindowsCrt(
-        item, sizeof(item), form, static_cast<double>(luaL_checknumber(state, argumentIndex))
+        item, sizeof(item), form, static_cast<double>(ScriptNumber(state, argumentIndex))
       );
       break;
 
@@ -609,7 +619,7 @@ int str_format_helper(
       // luaL_addlstring — raw buffer IO by design.
       switch (packWidth) {
       case 'F': {
-        const double packed = static_cast<double>(luaL_checknumber(state, argumentIndex));
+        const double packed = static_cast<double>(ScriptNumber(state, argumentIndex));
         // Pack lane: scalar bits written into the byte scratch item for luaL_addlstring.
         std::memcpy(item, &packed, sizeof(packed));
         luaL_addlstring(buffer, item, sizeof(packed));
@@ -617,7 +627,7 @@ int str_format_helper(
       }
 
       case 'f': {
-        const float packed = static_cast<float>(luaL_checknumber(state, argumentIndex));
+        const float packed = ScriptNumber(state, argumentIndex);
         // Pack lane: scalar bits written into the byte scratch item for luaL_addlstring.
         std::memcpy(item, &packed, sizeof(packed));
         luaL_addlstring(buffer, item, sizeof(packed));
@@ -1094,7 +1104,6 @@ bool LuaTableInsertFast(
   }
   int currentCount = 0;
   if (recordedObject != nullptr) {
-    scfa_lua51_gc_revive_string(state, reinterpret_cast<GCObject*>(const_cast<TString*>(nKey))); // as interning does
     currentCount = static_cast<int>(recordedObject->value.n);
     // The slots above the top as luaL_getn leaves them: the caller's frame may later mark them.
     LuaSetTableObject(state->top, sizes);
@@ -1126,14 +1135,13 @@ bool LuaTableInsertFast(
     if (globalState->nblocks != blocksBefore || globalState->GCthreshold != thresholdBefore) {
       LuaSetnAfterCheck(state, newCount);
     } else {
-      // luaH_set finds the same slot, clears the flags and sets the barrier, and lua_rawset sets it again.
-      scfa_lua51_gc_revive_string(state, reinterpret_cast<GCObject*>(const_cast<TString*>(nKey)));
+      // luaH_set finds the same slot and clears the flags, and lua_rawset marks the table written.
       sizes->flags = 0;
-      scfa_lua51_gc_barrier_back(state, sizes);
       TObject* const recordedSlot = const_cast<TObject*>(recordedObject);
       recordedSlot->tt = LUA_TNUMBER;
       recordedSlot->value.n = static_cast<lua_Number>(newCount);
-      scfa_lua51_gc_barrier_back(state, sizes);
+      LuaTableWritten(sizes);          // lua_GcCleanLists
+      LuaGcBarrierTable(state, sizes); // Added in our engine implementation
       // The slots above the top as luaL_setn leaves them.
       LuaSetTableObject(state->top, sizes);
       state->top[1] = *state->base;

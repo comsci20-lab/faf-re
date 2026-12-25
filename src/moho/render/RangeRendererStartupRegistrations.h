@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 namespace moho
@@ -91,6 +91,10 @@ namespace moho
    * volume as the original does. Render only.
    */
   extern bool range_ViewCull;
+
+  /** Merge allied Radar, Sonar, Omni, and CounterIntel range rings into active overlays (0=off, 1=buildings,
+   * 2=all). */
+  extern int range_RenderAlliedIntel;
 
   extern bool ren_Ranges;
 

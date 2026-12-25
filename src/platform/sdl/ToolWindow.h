@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation (issue #412): the developer windows (log window, Lua
@@ -15,6 +15,7 @@
 #include <string>
 
 struct ImGuiContext;
+struct SDL_KeyboardEvent;
 struct SDL_Renderer;
 struct SDL_Window;
 
@@ -88,8 +89,22 @@ namespace platform::tools
     {
       Show(false);
     }
+    // Whether this key closes the window too, by its Windows virtual-key code and the modifiers held
+    // (platform::window::kModifierShift and the rest). Asked as it goes down, with this window's ImGui
+    // context, whose state is that of the last frame.
+    [[nodiscard]] virtual bool ClosesWithKey(
+      const int virtualKey,
+      const std::uint32_t modifiers
+    )
+    {
+      (void)virtualKey;
+      (void)modifiers;
+      return false;
+    }
 
   private:
+    // A key event of this window: true when it closed the window.
+    bool FollowClosingKey(const SDL_KeyboardEvent& key);
     // Gives the window the owner it has now, shown or not (OwnerNow).
     void SyncOwner(bool shown);
 
@@ -99,9 +114,15 @@ namespace platform::tools
     SDL_Window* mWindow = nullptr;
     // The owner SetOwner named, by SDL window id (0 for none): the window takes it when shown.
     std::uint32_t mOwnerId = 0;
+    // The owner went without this window for its display mode (OwnerNow), as of the last SyncOwner.
+    bool mStandsAlone = false;
     SDL_Renderer* mRenderer = nullptr;
     ImGuiContext* mContext = nullptr;
     bool mShown = false;
+    // The scan code of the key that went down and closes the window as it comes up, 0 for none; and the window that had
+    // the keyboard then, this one but for a script's keys (TestInput.cpp).
+    int mClosingKey = 0;
+    SDL_Window* mKeyboardAtClosingKey = nullptr;
     unsigned long long mLastFrameTicks = 0;
     // Until then the window draws at the input rate: ImGui's hover, press and tooltip states
     // settle over the frames after an event.

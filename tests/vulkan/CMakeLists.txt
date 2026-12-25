@@ -54,8 +54,9 @@ set_target_properties(scfa_vulkan_frame_failure_tests PROPERTIES FOLDER "Tests/V
 add_test(NAME vulkan_frame_failure COMMAND scfa_vulkan_frame_failure_tests)
 set_tests_properties(vulkan_frame_failure PROPERTIES LABELS "Vulkan" TIMEOUT 120)
 
-# Attachment barriers between dynamic-rendering instances: header-only, SDK structs only.
-add_executable(scfa_vulkan_attachment_tests EXCLUDE_FROM_ALL AttachmentBarrierTests.cpp)
+# Attachment barriers between dynamic-rendering instances, and a clear as the start of one: header-only, SDK structs only.
+add_executable(scfa_vulkan_attachment_tests EXCLUDE_FROM_ALL AttachmentBarrierTests.cpp PassClearTests.cpp
+  WorkOrderTests.cpp)
 target_include_directories(scfa_vulkan_attachment_tests PRIVATE
   ${CMAKE_CURRENT_LIST_DIR}/../../src
   ${SCFA_DEPENDENCIES_DIR}/vulkan/include)

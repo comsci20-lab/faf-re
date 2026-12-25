@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation.
 //
 // Added in our engine implementation (ren_RayTracing, RayTracing.h): the Direct3D 12 side of the
@@ -140,16 +140,18 @@ namespace scfa::gal
     const bool model =
       SUCCEEDED(mDevice->CheckFeatureSupport(D3D12_FEATURE_SHADER_MODEL, &shaderModel, sizeof(shaderModel))) &&
       shaderModel.HighestShaderModel >= D3D_SHADER_MODEL_6_5;
-    if (!tier || !model || FAILED(mDevice.As(&mDevice5)) || FAILED(mList.As(&mList4))) {
+    if (!tier || !model || FAILED(mDevice.As(&mDevice5)) || FAILED(mRealList.As(&mRealList4))) {
       scfa::Logf(
         "D3D12: no inline ray queries (raytracing tier %d, shader model 0x%X); ray tracing off",
         static_cast<int>(options5.RaytracingTier),
         static_cast<unsigned>(shaderModel.HighestShaderModel)
       );
       mDevice5.Reset();
-      mList4.Reset();
+      mRealList4.Reset();
       return;
     }
+    mRecorder.SetList4(mRealList4.Get());
+    mList4 = &mRecorder;
     mRayQuery = true;
     effects::gRayQueryShaders = true;
     scfa::Logf("D3D12: inline ray queries available (raytracing tier %d)", static_cast<int>(options5.RaytracingTier));
@@ -180,7 +182,11 @@ namespace scfa::gal
     mRayRecordsBytes = 0U;
     mRayRecordsAddress = 0U;
     mRayTablesFrame = ~0ULL;
-    mList4.Reset();
+    // Builds still in the stream reach the list before it loses the interface.
+    mRecorder.Drain();
+    mRecorder.SetList4(nullptr);
+    mList4 = nullptr;
+    mRealList4.Reset();
     mDevice5.Reset();
     mRayQuery = false;
     effects::gRayQueryShaders = false;

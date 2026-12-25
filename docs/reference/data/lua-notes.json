@@ -1,0 +1,1578 @@
+{
+ "about": "Kept by hand: what the source's help lines don't say about a Lua function, by its key `state|class|name`. arguments and returns: lists of {name, type, text, optional}; text: a longer description; example: Lua, with example_text above it; warning; changed: [{since, text}] for a function of the game this engine changed. tools/docs/lua_api.py puts it into lua-api.json and the pages under docs/reference/lua/, and its `check` lists the added functions that still lack types.",
+ "functions": {
+  "sim||CreateLight": {
+   "text": "The light follows the bone until the entity dies or `DestroyLight` is called. With no entity the light stands at a point of the map; place it with `SetLightPosition`. Lights are drawing only: nothing in the simulation reads them back, they are not part of the checksum, and a handle comes back whatever Dynamic Lights is set to, so the same script runs for every player.",
+   "arguments": [
+    {"name": "entity", "type": "Entity | nil", "text": "the unit, projectile or prop that carries the light; nil for a light at a point of the map"},
+    {"name": "bone", "type": "string | number | nil", "text": "the bone the light sits on, by name or index; read only when an entity is given"},
+    {"name": "r", "type": "number", "text": "red, 0 to 1"},
+    {"name": "g", "type": "number", "text": "green, 0 to 1"},
+    {"name": "b", "type": "number", "text": "blue, 0 to 1"},
+    {"name": "radius", "type": "number", "text": "how far the light reaches, in world units"},
+    {"name": "intensity", "type": "number", "text": "brightness, 0 to 100"}
+   ],
+   "returns": [
+    {"name": "id", "type": "number", "text": "the light's handle for the other light functions; 0 when no light was made"}
+   ],
+   "example_text": "A warm light above a unit's turret that goes out after three seconds.",
+   "example": "local id = CreateLight(unit, 'Turret', 1.0, 0.7, 0.3, 12, 40)\nif id ~= 0 then\n    SetLightOffset(id, 0, 0.5, 0)\n    ForkThread(function()\n        WaitSeconds(3)\n        DestroyLight(id)\n    end)\nend"
+  },
+  "sim||SetLight": {
+   "arguments": [
+    {"name": "id", "type": "number", "text": "the handle `CreateLight` returned"},
+    {"name": "r", "type": "number", "text": "red, 0 to 1"},
+    {"name": "g", "type": "number", "text": "green, 0 to 1"},
+    {"name": "b", "type": "number", "text": "blue, 0 to 1"},
+    {"name": "radius", "type": "number", "text": "how far the light reaches, in world units"},
+    {"name": "intensity", "type": "number", "text": "brightness, 0 to 100"}
+   ],
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "false when no light has that handle"}
+   ],
+   "text": "Changes a light's colour, reach and brightness."
+  },
+  "sim||SetLightOffset": {
+   "arguments": [
+    {"name": "id", "type": "number", "text": "the handle `CreateLight` returned"},
+    {"name": "x", "type": "number", "text": "offset from the bone along its x axis, in world units"},
+    {"name": "y", "type": "number", "text": "offset along the bone's y axis"},
+    {"name": "z", "type": "number", "text": "offset along the bone's z axis"}
+   ],
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "false when no light has that handle"}
+   ],
+   "text": "Moves a light away from its bone. The offset is in the bone's own space, so it turns with the bone."
+  },
+  "sim||SetLightPosition": {
+   "arguments": [
+    {"name": "id", "type": "number", "text": "the handle `CreateLight` returned"},
+    {"name": "x", "type": "number", "text": "position on the map"},
+    {"name": "y", "type": "number", "text": "height"},
+    {"name": "z", "type": "number", "text": "position on the map"}
+   ],
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "false when no light has that handle"}
+   ],
+   "text": "Places a light that was made without an entity at a point of the map.",
+   "example": "local id = CreateLight(nil, nil, 0.4, 0.6, 1.0, 20, 60)\nlocal pos = unit:GetPosition()\nSetLightPosition(id, pos[1], pos[2] + 2, pos[3])"
+  },
+  "sim||SetLightSpot": {
+   "arguments": [
+    {"name": "id", "type": "number", "text": "the handle `CreateLight` returned"},
+    {"name": "dx", "type": "number", "text": "the direction the spotlight points, in the bone's own space"},
+    {"name": "dy", "type": "number", "text": "the direction's y part"},
+    {"name": "dz", "type": "number", "text": "the direction's z part"},
+    {"name": "coneDegrees", "type": "number", "text": "the cone's angle in degrees; 0 or less makes it a point light again"}
+   ],
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "false when no light has that handle"}
+   ],
+   "text": "Turns a light into a spotlight that shines along a direction."
+  },
+  "sim||DestroyLight": {
+   "arguments": [
+    {"name": "id", "type": "number", "text": "the handle `CreateLight` returned"}
+   ],
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when the light existed"}
+   ],
+   "text": "Removes a light. A light on an entity also ends by itself when the entity dies."
+  },
+  "sim||DrawWorldText": {
+   "arguments": [
+    {"name": "position", "type": "Vector", "text": "the point on the map the label stands at"},
+    {"name": "text", "type": "string | number | boolean", "text": "what to write; numbers and booleans are written as Lua prints them"},
+    {"name": "color", "type": "Color", "text": "a colour as the game's Lua writes it, such as `'ffff8000'`"},
+    {"name": "size", "type": "number", "optional": true, "text": "the text's size, 6 to 64"}
+   ],
+   "text": "A debugging aid: the label shows for the tick it was drawn in, so draw it every tick while it should stay.",
+   "example": "ForkThread(function()\n    while not unit.Dead do\n        DrawWorldText(unit:GetPosition(), unit:GetHealth(), 'ffffff00', 14)\n        WaitTicks(1)\n    end\nend)"
+  },
+  "sim||DrawScreenTable": {
+   "arguments": [
+    {"name": "x", "type": "number", "text": "the first line's left edge, in screen pixels"},
+    {"name": "y", "type": "number", "text": "the first line's top, in screen pixels"},
+    {"name": "rows", "type": "table", "text": "the lines, at most 64: each a string, or `{ label, value }`, written as `label: value`"},
+    {"name": "color", "type": "Color", "optional": true, "text": "the text's colour; white without it"},
+    {"name": "size", "type": "number", "optional": true, "text": "the text's size, 6 to 64"}
+   ],
+   "example": "DrawScreenTable(40, 200, {\n    'Army 1',\n    { 'mass', brain:GetEconomyStored('MASS') },\n    { 'units', brain:GetCurrentUnits(categories.ALLUNITS) },\n}, 'ff80ff80')"
+  },
+  "sim|UnitWeapon|SetWeaponBusy": {
+   "text": "A weapon's own fire lock. With the fix for per-weapon busy on (`sim_FixPerWeaponBusy`, FA-Binary-Patches #179) a weapon fires unless this lock is set, instead of holding fire while its whole unit is busy.",
+   "arguments": [
+    {"name": "busy", "type": "boolean", "text": "true stops this weapon from firing, false lets it fire again"}
+   ]
+  },
+  "user|CUIWorldView|IsInView": {
+   "text": "Whether a point of the map is inside what this view's camera sees. A point behind the camera projects onto the screen mirrored, so check this before using a projected position.",
+   "arguments": [
+    {"name": "position", "type": "Vector", "text": "a point on the map"}
+   ],
+   "returns": [
+    {"type": "boolean", "text": "true when the point is in the camera's view"}
+   ],
+   "example": "local view = import('/lua/ui/game/worldview.lua').viewLeft\nif view:IsInView(position) then\n    local screen = view:Project(position)\nend"
+  },
+  "user|ScriptedDecal|SetOrientation": {
+   "arguments": [
+    {"name": "heading", "type": "number", "text": "the turn about the vertical axis, in radians"}
+   ]
+  },
+  "user|UserUnit|SetSelectionBracketPositionOverride": {
+   "text": "Draws the unit's selection bracket round another point than the unit's own centre, until `ClearSelectionBracketPositionOverride` is called.",
+   "arguments": [
+    {"name": "position", "type": "Vector", "text": "the bracket's new centre, a point on the map"}
+   ]
+  },
+  "user||ScfaSave_Available": {
+   "text": "True in a multiplayer game with more than one player when multiplayer saves are on in it and every player's game supports them. In a game on a server it is always true: the server decides who votes.",
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when a save vote can be started now"},
+    {"name": "reason", "type": "string", "text": "why not, as a sentence for the player; empty when it can"}
+   ],
+   "example": "local ok, reason = ScfaSave_Available()\nsaveButton:SetEnabled(ok)\nif not ok then\n    Tooltip.AddControlTooltip(saveButton, { text = 'Save', body = reason })\nend"
+  },
+  "user||ScfaSave_Request": {
+   "text": "Starts the vote. Every player whose army is still in the game is asked; the game is saved on every computer at the same beat when all agree. Read the vote's progress with `ScfaSave_State`.",
+   "arguments": [
+    {"name": "rehost", "type": "boolean", "text": "true to save and host the game again without the players who dropped out", "optional": true}
+   ],
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when the vote started"},
+    {"name": "reason", "type": "string", "text": "why it did not; empty otherwise"}
+   ],
+   "example": "local ok, reason = ScfaSave_Request()\nif not ok then\n    UIUtil.QuickDialog(GetFrame(0), reason, '<LOC _Ok>')\nend"
+  },
+  "user||ScfaSave_Answer": {
+   "text": "Does nothing when no vote is running or this player is not asked (`canAnswer` of `ScfaSave_State` is false).",
+   "arguments": [
+    {"name": "yes", "type": "boolean", "text": "true to agree to the save, false to refuse it; one refusal ends the vote"}
+   ]
+  },
+  "user||ScfaSave_State": {
+   "returns": [
+    {"type": "table", "text": "`phase` (`'idle'`, `'voting'`, `'saving'`, `'saved'` or `'failed'`), `text` (a sentence for the player), `path` (the save's file once saved), `asker` (name), `askerIsLocal`, `secondsLeft`, `canAnswer`, `rehost`, `voters` (a list of `{ name, answer, isLocal }`) and `dropped` (names of players who dropped out)"}
+   ],
+   "example_text": "A panel that follows the vote from the interface's beat function.",
+   "example": "local function OnBeat()\n    local vote = ScfaSave_State()\n    if vote.phase == 'voting' then\n        panel.title:SetText(vote.asker .. ' asks to save the game (' .. math.ceil(vote.secondsLeft) .. ' s)')\n        panel.yes:SetHidden(not vote.canAnswer)\n    elseif vote.phase == 'saved' then\n        panel.title:SetText(vote.text)\n    end\nend"
+  },
+  "user||ScfaSave_List": {
+   "returns": [
+    {"type": "table", "text": "a list with one table for each save: `path`, `id`, `map`, `localPlayer`, `build`, `sameBuild` (whether this build wrote it), `time` (Unix seconds), `beat`, `gameSeconds` and `players` (a list of `{ name, ownerId, army, source }`)"}
+   ],
+   "example": "for _, save in ScfaSave_List() do\n    if save.sameBuild then\n        LOG(save.map .. ', ' .. math.floor(save.gameSeconds / 60) .. ' min, ' .. table.getn(save.players) .. ' players')\n    end\nend"
+  },
+  "user||ScfaSave_Find": {
+   "arguments": [
+    {"name": "id", "type": "string", "text": "a save's id, as `ScfaSave_List` and a lobby's host give it"}
+   ],
+   "returns": [
+    {"type": "string", "text": "the save's path in this computer's save folder; nothing when it has no save with that id"}
+   ]
+  },
+  "user||ScfaSave_Launch": {
+   "text": "What a lobby needs to set up the game a save continues, read from the save without loading it.",
+   "arguments": [
+    {"name": "path", "type": "string", "text": "a save's file, as `ScfaSave_List` gives it"}
+   ],
+   "returns": [
+    {"name": "info", "type": "table", "text": "the save's row as in `ScfaSave_List`, with `scenario` (the scenario's table) and `armies` (each army's player options, by army number); nil when the save can't be read"},
+    {"name": "why", "type": "string", "text": "the reason when `info` is nil"}
+   ]
+  },
+  "user||ScfaSave_Arm": {
+   "text": "Call it in the lobby before the game is launched: the launch then loads the save in place of starting the map. Every player's computer must arm the same save.",
+   "arguments": [
+    {"name": "path", "type": "string", "text": "the save's file"},
+    {"name": "replacements", "type": "table", "text": "for seats that changed hands: the saved player's name as key, the name of the player who sits there now as value", "optional": true}
+   ],
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when it worked"},
+    {"name": "why", "type": "string", "text": "the reason when it did not, as a sentence for the player; empty otherwise"}
+   ],
+   "example": "local path = ScfaSave_Find(saveId)\nlocal ok, why = ScfaSave_Arm(path, { ['PlayerWhoLeft'] = 'PlayerWhoJoined' })\nif not ok then\n    AddChatText(why)\nend"
+  },
+  "user||ScfaSave_Armed": {
+   "returns": [
+    {"type": "string", "text": "the armed save's id; nothing when the next game starts fresh"}
+   ]
+  },
+  "user||ScfaSave_Fetch": {
+   "text": "Starts the copy and returns at once; `ScfaSave_FetchState` says how far it is. The file goes into this computer's save folder.",
+   "arguments": [
+    {"name": "hostId", "type": "string", "text": "the lobby id of the player who has the save, usually the host"},
+    {"name": "id", "type": "string", "text": "the save's id"}
+   ],
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when it worked"},
+    {"name": "why", "type": "string", "text": "the reason when it did not, as a sentence for the player; empty otherwise"}
+   ]
+  },
+  "user||ScfaSave_FetchState": {
+   "returns": [
+    {"type": "table", "text": "`phase` (`'idle'`, `'fetching'`, `'done'` or `'failed'`), `id`, `received` and `total` (bytes), `path` (the file once done) and `text` (a sentence for the player)"}
+   ]
+  },
+  "user||ScfaUi_Box": {
+   "text": "The picture is drawn once and kept: the same arguments give the same path again.",
+   "arguments": [
+    {"name": "widthPixels", "type": "number", "text": "the box's width in screen pixels, 1 to 4096"},
+    {"name": "heightPixels", "type": "number", "text": "its height, 1 to 4096"},
+    {"name": "radiusPixels", "type": "number", "text": "the corners' radius"},
+    {"name": "fill", "type": "string", "text": "the inside's colour: 6 or 8 hex digits, such as `'e0101820'`"},
+    {"name": "border", "type": "string", "text": "the border's colour", "optional": true},
+    {"name": "borderWidth", "type": "number", "text": "the border's width in pixels", "optional": true}
+   ],
+   "returns": [
+    {"type": "string", "text": "the path of a texture the engine drew, for `Bitmap:SetTexture`; nil and a message when the arguments are wrong"}
+   ],
+   "example": "local panel = Bitmap(parent)\npanel:SetTexture(ScfaUi_Box(320, 120, 8, 'e0101820', 'ff2a3a4a', 1))"
+  },
+  "user||ScfaUi_Corner": {
+   "arguments": [
+    {"name": "corner", "type": "number", "text": "which corner: 0 top left, then clockwise to 3 bottom left"},
+    {"name": "radiusPixels", "type": "number", "text": "the corner's radius, at least 1"},
+    {"name": "fill", "type": "string", "text": "the inside's colour: 6 or 8 hex digits, such as `'e0101820'`"},
+    {"name": "border", "type": "string", "text": "the border's colour", "optional": true},
+    {"name": "borderWidth", "type": "number", "text": "the border's width in pixels", "optional": true}
+   ],
+   "returns": [
+    {"type": "string", "text": "the path of a texture the engine drew, for `Bitmap:SetTexture`; nil and a message when the arguments are wrong"}
+   ]
+  },
+  "user||ScfaUi_Icon": {
+   "arguments": [
+    {"name": "svgElements", "type": "string", "text": "the icon's SVG elements, such as `<path d=\"...\"/>`, without the `<svg>` around them"},
+    {"name": "sizePixels", "type": "number", "text": "the picture's width and height in screen pixels"},
+    {"name": "color", "type": "string", "text": "the colour the strokes are drawn in: 6 or 8 hex digits"},
+    {"name": "strokeWidth", "type": "number", "text": "the strokes' width in the icon's own units; 2 without it", "optional": true},
+    {"name": "viewBox", "type": "number", "text": "the size of the square the elements are drawn in; 24 without it", "optional": true}
+   ],
+   "returns": [
+    {"type": "string", "text": "the path of a texture the engine drew, for `Bitmap:SetTexture`; nil and a message when the arguments are wrong"}
+   ],
+   "example": "local check = '<path d=\"M5 12l5 5L20 7\"/>'\nicon:SetTexture(ScfaUi_Icon(check, 24, 'ff8fd3ff', 1.8))"
+  },
+  "user||ScfaUi_Svg": {
+   "arguments": [
+    {"name": "widthPixels", "type": "number", "text": "the picture's width in screen pixels"},
+    {"name": "heightPixels", "type": "number", "text": "its height"},
+    {"name": "layers", "type": "table", "text": "a list of layers, drawn first to last: each an SVG document as a string, or a table with `svg` (the document) or `file`, and its own `blur`, `opacity` and `inset`"}
+   ],
+   "returns": [
+    {"type": "string", "text": "the path of a texture the engine drew, for `Bitmap:SetTexture`; nil and a message when the arguments are wrong"}
+   ]
+  },
+  "user||ScfaUi_Backdrop": {
+   "arguments": [
+    {"name": "areas", "type": "table", "text": "a list of `{ left, top, right, bottom, cutTopLeft, cutTopRight, cutBottomRight, cutBottomLeft }` in screen pixels, one for each glass panel"}
+   ],
+   "returns": [
+    {"type": "boolean", "text": "whether the last frame drew a world behind the interface"}
+   ]
+  },
+  "user||ScfaUi_BusyBox": {
+   "arguments": [
+    {"name": "control", "type": "Control | nil", "text": "the control the box hangs under; nil for the top middle of the screen"},
+    {"name": "text", "type": "string", "text": "the box's words"},
+    {"name": "remastered", "type": "boolean", "text": "true for the look of the updated interface"},
+    {"name": "lightArgb", "type": "number", "text": "the colour of the box's light, as one number"}
+   ]
+  },
+  "user||ScfaUi_Edges": {
+   "arguments": [
+    {"name": "controls", "type": "table", "text": "the list of controls to read"},
+    {"name": "out", "type": "table", "text": "the list that takes seven entries for each shown control: control, left, top, right, bottom, depth, alpha"},
+    {"name": "ownerKey", "type": "string", "text": "a field of each control to compare with `owner`", "optional": true},
+    {"name": "owner", "type": "any", "text": "what that field must still be for a control to count", "optional": true}
+   ],
+   "returns": [
+    {"name": "changed", "type": "boolean", "text": "true when `out` held other values before"},
+    {"name": "shown", "type": "number", "text": "how many controls were written to `out`"},
+    {"name": "gone", "type": "number", "text": "how many controls were destroyed, or no longer belong to `owner`"}
+   ]
+  },
+  "user||ScfaUi_FrameOnChange": {
+   "arguments": [
+    {"name": "control", "type": "Control", "text": "a control with an `OnFrame` function"},
+    {"name": "most", "type": "number", "text": "the most frames in a row that may pass without a call, 0 to 1000; 0 calls it every frame again"}
+   ]
+  },
+  "user||ScfaUi_QuietFrames": {
+   "arguments": [
+    {"name": "wake", "type": "boolean", "text": "true to say that something changed which only Lua knows of", "optional": true}
+   ],
+   "returns": [
+    {"type": "boolean", "text": "whether `ui_QuietFrames` is on"}
+   ]
+  },
+  "user||ScfaUi_ShapeScale": {
+   "arguments": [
+    {"name": "scale", "type": "number", "text": "the new scale", "optional": true}
+   ],
+   "returns": [
+    {"type": "number", "text": "the scale in use"}
+   ]
+  },
+  "user||ScfaUi_SolveLayout": {
+   "arguments": [
+    {"name": "rules", "type": "table", "text": "19 numbers for each node"},
+    {"name": "inputs", "type": "table", "text": "6 numbers for the root, then 4 for each node"},
+    {"name": "scale", "type": "number", "text": "the interface's scale"},
+    {"name": "out", "type": "table", "text": "takes 6 numbers for each node"}
+   ],
+   "returns": [
+    {"type": "boolean", "text": "true when the layout was solved"}
+   ]
+  },
+  "user||Touch_Screen": {
+   "returns": [
+    {"type": "boolean", "text": "true when the game takes a touch screen's fingers itself"}
+   ]
+  },
+  "user||Touch_ReadsRightButton": {
+   "arguments": [
+    {"name": "handler", "type": "function", "text": "a control's click handler"}
+   ],
+   "returns": [
+    {"type": "boolean", "text": "true when the handler reads `event.Modifiers.Right`; false for anything that is no script function"}
+   ]
+  },
+  "user||Touch_SetFingers": {
+   "arguments": [
+    {"name": "menu", "type": "boolean", "text": "true for the fingers of the menus, false for those of a game"}
+   ]
+  },
+  "user||Touch_SetHud": {
+   "arguments": [
+    {"name": "factor", "type": "number", "text": "the interface's size factor in the session"}
+   ]
+  },
+  "user||Touch_SetScheme": {
+   "arguments": [
+    {"name": "scheme", "type": "string", "text": "`'griff'`, `'griff_enhanced'`, `'mouse'` or `'off'`"}
+   ],
+   "example": "if Touch_Screen() then\n    Touch_SetScheme('griff')\nend"
+  },
+  "user||Touch_TipShown": {
+   "arguments": [
+    {"name": "shown", "type": "boolean", "text": "true while a hover tip is on the screen"},
+    {"name": "rightClicks", "type": "boolean", "text": "true when a right click on the tip's control does something of its own"}
+   ]
+  },
+  "user|CLobby|GetCarryPlan": {
+   "text": "The lobby host's last plan for a game with carried players ([CARRIED_PLAYERS_LOBBY.md](../../network/CARRIED_PLAYERS_LOBBY.md)). The engine calls the lobby object's `CarryPlanChanged(self)`, when it has one, each time the plan changes.",
+   "returns": [
+    {"type": "table", "text": "`on` (the host turned the mode on), `active` (some players are carried), `text` (the line the lobby's chat got), `reason` (why the plan is what it is), `overLinks` (the game travels over the lobby's links) and `players`, by player id as a string: `{ simulates = true, carries = { ids } }` for a simulating player, `{ carriedBy = id }` for a carried one. `players` is empty while every PC simulates"}
+   ],
+   "example": "local plan = lobbyComm:GetCarryPlan()\nlocal mine = plan.players[lobbyComm:GetLocalPlayerID()]\nif mine and mine.carriedBy then\n    LOG('carried by player ' .. mine.carriedBy)\nend"
+  },
+  "user|CLobby|SetCarriedPlayers": {
+   "text": "Turns the mode on or off for this lobby, as the game option Carried Players does. Only the host's game makes the plan: in another player's game the call changes nothing. `net_CarriedPlayers 1` on the host turns the mode on whatever this says.",
+   "arguments": [
+    {"name": "on", "type": "boolean", "text": "true: the fastest PCs simulate when a player's PC would slow the game down"}
+   ]
+  },
+  "user|CMauiBitmap|SetBars": {
+   "arguments": [
+    {"name": "bars", "type": "table | nil", "text": "a flat list with five values for each bar: left, top, width, height and a colour string; nil removes the bars"}
+   ]
+  },
+  "user|CMauiBitmap|SetPicture": {
+   "arguments": [
+    {"name": "name", "type": "string | nil", "text": "the picture's name in the interface's vector pack; nil goes back to the texture"},
+    {"name": "color", "type": "string", "text": "the colour the picture's `currentColor` parts are drawn in", "optional": true},
+    {"name": "strokeScale", "type": "number", "text": "how many times as wide the strokes are drawn, above 0 and at most 8", "optional": true}
+   ],
+   "returns": [
+    {"type": "boolean", "text": "false when the picture can't be drawn (no pack, no such picture, no GPU path): the bitmap keeps its texture"}
+   ],
+   "example": "local icon = Bitmap(parent)\nif not icon:SetPicture('close', 'ffe6edf3') then\n    icon:SetTexture(UIUtil.UIFile('/widgets/close.dds'))\nend"
+  },
+  "user|CMauiBitmap|SetPlot": {
+   "arguments": [
+    {"name": "values", "type": "table | nil", "text": "the graph's values, spread evenly across the bitmap; nil removes the graph"},
+    {"name": "top", "type": "number", "text": "the value drawn at the bitmap's top edge"},
+    {"name": "lineColor", "type": "string", "text": "the line's colour"},
+    {"name": "lineWidth", "type": "number", "text": "the line's width in design units"},
+    {"name": "fillColor", "type": "string", "text": "the colour under the line", "optional": true},
+    {"name": "slots", "type": "number", "text": "how many places the width is divided into; the last value sits at the right edge", "optional": true}
+   ],
+   "example": "local graph = Bitmap(panel)\ngraph:SetPlot({ 12, 18, 9, 30, 22 }, 40, 'ff8fd3ff', 1.5, '408fd3ff', 60)"
+  },
+  "user|CMauiBitmap|SetShapes": {
+   "arguments": [
+    {"name": "layers", "type": "table | nil", "text": "a list of layers, each a table with `kind` (`'box'`, `'line'` or `'circle'`) and the fields the description names; nil goes back to the texture"},
+    {"name": "scale", "type": "number", "text": "by which every length of the layers is multiplied", "optional": true}
+   ]
+  },
+  "user|CMauiControl|SetClip": {
+   "arguments": [
+    {"name": "clip", "type": "boolean", "text": "true to cut what the control's children draw at the control's edges"}
+   ]
+  },
+  "user|CMauiControl|Transition": {
+   "text": "Only the drawing changes: the control's layout and what the mouse hits stay where they are, so nothing has to be laid out again while it runs.",
+   "arguments": [
+    {"name": "spec", "type": "table", "text": "`alpha`, `x`, `y`, `scale` (each a target value, or `{ from, to }`), `seconds` (0.2), `delay` (0), `ease` (`'out'`, `'linear'`, `'in'`, `'inout'` or `'back'`) and `notify` (true calls `OnTransitionDone(self, leaving)` at the end)"}
+   ],
+   "example": "dialog:Transition({ alpha = { 0, 1 }, y = { 12, 0 }, seconds = 0.18, ease = 'out' })"
+  },
+  "user|CMauiControl|SetShowTransition": {
+   "arguments": [
+    {"name": "spec", "type": "table | nil", "text": "a transition as `Transition` takes it; nil shows the control at once again"}
+   ]
+  },
+  "user|CMauiControl|SetHideTransition": {
+   "arguments": [
+    {"name": "spec", "type": "table | nil", "text": "a transition as `Transition` takes it; nil hides the control at once again"}
+   ],
+   "example": "panel:SetShowTransition({ alpha = { 0, 1 }, seconds = 0.15 })\npanel:SetHideTransition({ alpha = { 1, 0 }, seconds = 0.1 })\npanel:Hide()  -- fades out; panel:IsHidden() is true at once"
+  },
+  "user|CMauiText|SetTextScale": {
+   "arguments": [
+    {"name": "scale", "type": "number", "text": "1 draws the text at its own size"},
+    {"name": "pivotX", "type": "number", "text": "the point that stays in place, 0 (left) to 1 (right); given together with pivotY", "optional": true},
+    {"name": "pivotY", "type": "number", "text": "0 (top) to 1 (bottom)", "optional": true}
+   ]
+  },
+  "user|CMauiText|SetEllipsis": {
+   "arguments": [
+    {"name": "on", "type": "boolean", "text": "true to end a text that does not fit in '...'"}
+   ]
+  },
+  "user||LoadFont": {
+   "arguments": [
+    {"name": "path", "type": "string", "text": "a `.ttf` or `.otf` file under `/mods/<mod>/fonts/`"}
+   ],
+   "returns": [
+    {"type": "string", "text": "the font's family name, to pass to `Text:SetFont`; nil when the file is refused"}
+   ],
+   "example": "local family = LoadFont('/mods/mymod/fonts/Orbitron-Bold.ttf')\nif family then\n    title:SetFont(family, 18)\nend"
+  },
+  "user||QueueMoveCommand": {
+   "arguments": [
+    {"name": "commandId", "type": "number", "text": "the id of the queued order to move"},
+    {"name": "targetCommandId", "type": "number", "text": "the id of the order it is put before"}
+   ],
+   "returns": [
+    {"type": "boolean", "text": "true when the request was sent to the simulation"}
+   ]
+  },
+  "user||QueueTakeFirst": {
+   "arguments": [
+    {"name": "commandId", "type": "number", "text": "the id of the queued order to do first"}
+   ],
+   "returns": [
+    {"type": "boolean", "text": "true when the request was sent to the simulation"}
+   ]
+  },
+  "user||ReplaySeek": {
+   "arguments": [
+    {"name": "tick", "type": "number", "text": "the tick to move to; an earlier one loads a keyframe and plays forward from it"}
+   ],
+   "example": "local total = GetReplayTotalTicks()\nif total > 0 then\n    ReplaySeek(math.floor(total / 2))\nend"
+  },
+  "user||ReplaySeekKind": {
+   "arguments": [
+    {"name": "tick", "type": "number", "text": "a tick of the replay"}
+   ],
+   "returns": [
+    {"type": "string", "text": "`'load'` when a keyframe would be loaded, `'play'` when the replay would play forward; nil when nothing would happen or it is not known yet"}
+   ]
+  },
+  "user||ReplaySeekProgress": {
+   "returns": [
+    {"type": "table", "text": "`targetTick`, `currentTick`, `progress` and `restarting`; nil when the replay is not seeking"}
+   ]
+  },
+  "user||GetReplayKeyframeTicks": {
+   "returns": [
+    {"type": "table", "text": "a list of ticks, in order"}
+   ]
+  },
+  "user||GetReplayTotalTicks": {
+   "returns": [
+    {"type": "number", "text": "the replay's length in ticks; 0 when not known"}
+   ]
+  },
+  "user||GetReplayMomentLines": {
+   "arguments": [
+    {"name": "from", "type": "number", "text": "the first line wanted; 1 without it", "optional": true}
+   ],
+   "returns": [
+    {"name": "lines", "type": "table", "text": "a list of strings; empty when nothing prepares the replay ahead"},
+    {"name": "more", "type": "boolean", "text": "true while more lines can still come"}
+   ]
+  },
+  "user||GetDisplayScale": {
+   "returns": [
+    {"type": "number", "text": "1.0 at 100 %, 1.5 at 150 %"}
+   ]
+  },
+  "user||GetReclaimZoomThreshold": {
+   "returns": [
+    {"type": "number", "text": "camera zoom threshold below which props can be picked for reclaim (default 150)"}
+   ]
+  },
+  "user||GetEngineInfo": {
+   "returns": [
+    {"type": "table", "text": "`Name`, `Version`, `Commit`, `TestedGameVersions`, `OldestGameVersion`, `LatestGameVersion` and `FafClientStart`"}
+   ],
+   "example_text": "The function does not exist on the original executable, so a mod that runs on both looks it up first.",
+   "example": "local info = rawget(_G, 'GetEngineInfo') and GetEngineInfo()\nif info then\n    LOG('running on ' .. info.Name .. ' ' .. info.Version)\nend"
+  },
+  "user||SelectCargoUnits": {
+   "arguments": [
+    {"name": "unitList", "type": "table", "text": "the units to select, such as a transport's cargo; only living units of the player's own army are taken"},
+    {"name": "addToCurSel", "type": "boolean", "text": "true to add to the selection in place of replacing it", "optional": true}
+   ]
+  },
+  "user||Griff_Answer": {
+   "arguments": [
+    {"name": "answer", "type": "number", "text": "the answer's number"}
+   ]
+  },
+  "user||Griff_Box": {
+   "arguments": [
+    {"name": "count", "type": "number", "text": "how many units are selected; 0 when none"},
+    {"name": "middleX", "type": "number", "text": "the selection's middle on the screen, x"},
+    {"name": "middleY", "type": "number", "text": "the selection's middle, y"},
+    {"name": "left", "type": "number", "text": "the left edge of the selection's units on the screen"},
+    {"name": "top", "type": "number", "text": "their top edge"},
+    {"name": "right", "type": "number", "text": "their right edge"},
+    {"name": "bottom", "type": "number", "text": "their bottom edge"},
+    {"name": "viewLeft", "type": "number", "text": "the left edge of the map's view"},
+    {"name": "viewTop", "type": "number", "text": "its top edge"},
+    {"name": "viewRight", "type": "number", "text": "its right edge"},
+    {"name": "viewBottom", "type": "number", "text": "its bottom edge"}
+   ]
+  },
+  "user||Griff_Draft": {
+   "arguments": [
+    {"name": "blueprintId", "type": "string", "text": "the building's blueprint id"}
+   ]
+  },
+  "user||Griff_DraftPlans": {
+   "returns": [
+    {"type": "number", "text": "how many plans the draft holds; -1 without a draft"}
+   ]
+  },
+  "user||Griff_Escapes": {
+   "returns": [
+    {"type": "boolean", "text": "whether the cross shows"}
+   ]
+  },
+  "user||Griff_Ghost": {
+   "arguments": [
+    {"name": "blueprintId", "type": "string", "text": "the building's blueprint id"}
+   ],
+   "returns": [
+    {"name": "mesh", "type": "string", "text": "the building's mesh"},
+    {"name": "scale", "type": "number", "text": "the blueprint's uniform scale"}
+   ]
+  },
+  "user||Griff_GroupStored": {
+   "arguments": [
+    {"name": "group", "type": "number", "text": "the control group's number"},
+    {"name": "appended", "type": "number", "text": "1 when the units were added to the group, 0 when they replaced it"},
+    {"name": "before", "type": "string", "text": "the ids of the units the group held before, with commas between them"},
+    {"name": "after", "type": "string", "text": "the ids of the units it holds now"}
+   ]
+  },
+  "user||Griff_Groups": {
+   "arguments": [
+    {"name": "places", "type": "table", "text": "takes four numbers for each group's icon: x, y, count, all selected", "optional": true}
+   ]
+  },
+  "user||Griff_Hud": {
+   "returns": [
+    {"name": "looks", "type": "number", "text": "how the rail's two buttons look (idle, held or lit) and which other buttons a finger is on, as bits"},
+    {"name": "undo", "type": "number", "text": "the undo button's state: none, offered, or waiting for its undo"},
+    {"name": "undoLeft", "type": "number", "text": "the part of the undo's time that is left"}
+   ]
+  },
+  "user||Griff_HudPlaces": {
+   "arguments": [
+    {"name": "left", "type": "number", "text": "the left edge of a piece `griffhud.lua` drew"},
+    {"name": "top", "type": "number", "text": "its top edge"},
+    {"name": "right", "type": "number", "text": "its right edge"},
+    {"name": "bottom", "type": "number", "text": "its bottom edge"},
+    {"name": "aside", "type": "number", "text": "whether the piece stepped aside because something the player opened lies over it"},
+    {"name": "...", "type": "number", "text": "the same five numbers for each further piece"}
+   ]
+  },
+  "user||Griff_Marked": {
+   "returns": [
+    {"name": "x", "type": "number", "text": "where FAF draws the waypoint, x"},
+    {"name": "y", "type": "number", "text": "its height"},
+    {"name": "z", "type": "number", "text": "its z"},
+    {"name": "hovered", "type": "boolean", "text": "whether FAF's cursor hovers it"}
+   ]
+  },
+  "user||Griff_Opened": {
+   "arguments": [
+    {"name": "left", "type": "number", "text": "the left edge of something the player opened"},
+    {"name": "top", "type": "number", "text": "its top edge"},
+    {"name": "right", "type": "number", "text": "its right edge"},
+    {"name": "bottom", "type": "number", "text": "its bottom edge"},
+    {"name": "...", "type": "number", "text": "the same four numbers for each further one"}
+   ]
+  },
+  "user||Griff_Ordered": {
+   "arguments": [
+    {"name": "commandType", "type": "string", "text": "the order's kind"},
+    {"name": "attackMove", "type": "number", "text": "1 for an attack move, 0 otherwise"},
+    {"name": "clear", "type": "number", "text": "1 when the order replaced the units' queue"},
+    {"name": "unitIds", "type": "string", "text": "the ids of the units that got the order, with commas between them"},
+    {"name": "targetId", "type": "string", "text": "the id of the order's target unit; empty without one"}
+   ]
+  },
+  "user||Griff_Plans": {
+   "arguments": [
+    {"name": "places", "type": "table", "text": "takes x, y, z and flags for each plan, then the line's place and aim"},
+    {"name": "ids", "type": "table", "text": "takes the plans' blueprint ids"}
+   ],
+   "returns": [
+    {"type": "number", "text": "how many plans"}
+   ]
+  },
+  "user||Griff_Shown": {
+   "arguments": [
+    {"name": "piece", "type": "number", "text": "which piece"},
+    {"name": "values", "type": "table", "text": "takes the piece's numbers"}
+   ],
+   "returns": [
+    {"type": "number", "text": "how many numbers were written"}
+   ]
+  },
+  "user||Griff_Wanted": {
+   "returns": [
+    {"type": "boolean", "text": "true while the touch scheme Griff is on"}
+   ]
+  },
+  "user||Griff_Waypoint": {
+   "arguments": [
+    {"name": "x", "type": "number", "text": "the order's place on the map, x"},
+    {"name": "y", "type": "number", "text": "its height"},
+    {"name": "z", "type": "number", "text": "its z"},
+    {"name": "units", "type": "number", "text": "how many units have the order"}
+   ],
+   "returns": [
+    {"name": "halfSide", "type": "number", "text": "half the side of the waypoint, in world units"},
+    {"name": "lineWidth", "type": "number", "text": "the order line's width, in world units"}
+   ]
+  },
+  "user||ScfaLibrary_HasMap": {
+   "arguments": [
+    {"name": "folder", "type": "string", "text": "the map's folder name"}
+   ],
+   "returns": [
+    {"type": "boolean", "text": "true when the game can see the map's files"}
+   ]
+  },
+  "user||ScfaLogs_Share": {
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when the share sheet opened"},
+    {"name": "why", "type": "string", "text": "the reason when it did not; nil otherwise"}
+   ]
+  },
+  "user||ScfaNet_PeerStyle": {
+   "arguments": [
+    {"name": "id", "type": "string", "text": "a lobby player's id"}
+   ],
+   "returns": [
+    {"type": "string", "text": "the colour as `rrggbb`; nil when the player set none"}
+   ]
+  },
+  "user||ScfaNet_ReconnectPeer": {
+   "arguments": [
+    {"name": "id", "type": "string", "text": "a link's id, as `ScfaNet_Links` gives it"}
+   ],
+   "returns": [
+    {"type": "boolean", "text": "true when the reconnect was asked for"}
+   ]
+  },
+  "user||ScfaPhoneShare_Qr": {
+   "arguments": [
+    {"name": "text", "type": "string", "text": "what the code says"}
+   ],
+   "returns": [
+    {"name": "code", "type": "table", "text": "`size` and `rows`, each row a string of `#` (dark) and `.` (light); nil when the text is too long"},
+    {"name": "why", "type": "string", "text": "the reason when `code` is nil"}
+   ],
+   "example": "local code = ScfaPhoneShare_Qr('http://192.0.2.10:8080/#1234')\nif code then\n    for y, row in code.rows do\n        for x = 1, code.size do\n            if string.sub(row, x, x) == '#' then DarkSquare(x, y) end\n        end\n    end\nend"
+  },
+  "user||ScfaPhoneShare_Start": {
+   "arguments": [
+    {"name": "uiMods", "type": "table | string", "text": "the mods to share with their list; or the string `'apk'`, which shares only the ready Android app file"},
+    {"name": "folders", "type": "table", "text": "the mounted folders the mods are in"}
+   ],
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when the share started"},
+    {"name": "result", "type": "table | string", "text": "the mods it leaves out, each with why, when it started; the reason when it did not"}
+   ]
+  },
+  "user||ScfaProfile_Export": {
+   "arguments": [
+    {"name": "name", "type": "string", "text": "the file name the dialog proposes"},
+    {"name": "table", "type": "table", "text": "the profile to save"}
+   ],
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when the dialog opened"},
+    {"name": "why", "type": "string", "text": "the reason when it did not"}
+   ]
+  },
+  "user||ScfaProfile_Import": {
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when the dialog opened"},
+    {"name": "why", "type": "string", "text": "the reason when it did not"}
+   ]
+  },
+  "user||ScfaProfile_Answer": {
+   "returns": [
+    {"type": "table", "text": "`chosen`, `why` and `data` (an imported profile's table); nil until the dialog closed, and after it was read once"}
+   ],
+   "example": "ScfaProfile_Import()\n-- later, from the frame function:\nlocal answer = ScfaProfile_Answer()\nif answer and answer.data then\n    ApplyProfile(answer.data)\nend"
+  },
+  "user||ScfaSimProbe_Parse": {
+   "arguments": [
+    {"name": "text", "type": "string", "text": "a probe curve as text"}
+   ],
+   "returns": [
+    {"type": "table", "text": "`build`, `cpu`, `cpus`, `time`, `seconds`, `gcBase`, `gcPerByte` and `steps`; nil when the text is no curve"}
+   ]
+  },
+  "user||ScfaSimSpeed_NoteGame": {
+   "arguments": [
+    {"name": "game", "type": "table", "text": "`players`, `ai` and `mapSize` of the game that starts"}
+   ]
+  },
+  "user||ScfaSimSpeed_Predict": {
+   "arguments": [
+    {"name": "game", "type": "table", "text": "`count`, `curves`, `players`, `ai`, `mapSize`, `requested` and `lag`"}
+   ],
+   "returns": [
+    {"type": "table", "text": "the prediction; nil without reference games"}
+   ]
+  },
+  "user||ScfaUpdate_Start": {
+   "arguments": [
+    {"name": "release", "type": "table", "text": "a GitHub release with its `assets`"}
+   ],
+   "returns": [
+    {"type": "boolean", "text": "true when the download started"}
+   ]
+  },
+  "user||ScfaUpdate_Install": {
+   "arguments": [
+    {"name": "restart", "type": "boolean", "text": "true to quit this game and start it again after the install"}
+   ],
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when the install is set to run"},
+    {"name": "why", "type": "string", "text": "the reason when it is not"}
+   ]
+  },
+  "user||FafChat_Channel": {
+   "arguments": [
+    {"name": "channel", "type": "string", "text": "the channel's name, such as `'#aeolus'`"}
+   ],
+   "returns": [
+    {"type": "table", "text": "`topic` and `users` (a list of nicks)"}
+   ]
+  },
+  "user||FafChat_Join": {
+   "arguments": [
+    {"name": "channel", "type": "string", "text": "the channel's name"}
+   ],
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when it worked"},
+    {"name": "why", "type": "string", "text": "the reason when it did not"}
+   ]
+  },
+  "user||FafChat_Leave": {
+   "arguments": [
+    {"name": "channel", "type": "string", "text": "the channel's name"}
+   ],
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when it worked"},
+    {"name": "why", "type": "string", "text": "the reason when it did not"}
+   ]
+  },
+  "user||FafChat_Lines": {
+   "arguments": [
+    {"name": "channel", "type": "string", "text": "the channel's name"},
+    {"name": "from", "type": "number", "text": "the number of the first line wanted; lines are counted from 0"}
+   ],
+   "returns": [
+    {"type": "table", "text": "`total` (lines the channel has had) and `lines`, a list of `{ from, text, time }`"}
+   ],
+   "example_text": "Reading only what is new since the last call.",
+   "example": "local seen = 0\nlocal function Poll()\n    local got = FafChat_Lines('#aeolus', seen)\n    for _, line in got.lines do\n        AddLine(line.from, line.text)\n    end\n    seen = got.total\nend"
+  },
+  "user||FafChat_Private": {
+   "arguments": [
+    {"name": "nick", "type": "string", "text": "the player's nick"}
+   ]
+  },
+  "user||FafChat_Say": {
+   "arguments": [
+    {"name": "channel", "type": "string", "text": "the channel's name"},
+    {"name": "text", "type": "string", "text": "what to say"}
+   ],
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when it worked"},
+    {"name": "why", "type": "string", "text": "the reason when it did not"}
+   ]
+  },
+  "user||FafChat_Start": {
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when it worked"},
+    {"name": "why", "type": "string", "text": "the reason when it did not"}
+   ]
+  },
+  "user||FafGameFiles_Prepare": {
+   "arguments": [
+    {"name": "mod", "type": "string", "text": "the featured mod's name, such as `'faf'`"},
+    {"name": "version", "type": "number", "text": "the game version"},
+    {"name": "modVersion", "type": "number", "text": "the featured mod's own version"}
+   ],
+   "returns": [
+    {"type": "boolean", "text": "true when the work started; `FafGameFiles_State` follows it"}
+   ]
+  },
+  "user||FafGameFiles_ReplayVersion": {
+   "arguments": [
+    {"name": "path", "type": "string", "text": "a replay's file"}
+   ],
+   "returns": [
+    {"name": "info", "type": "table", "text": "`mod`, `loadedMod`, `engine`, `map` and `mapPath`; nil when the replay can't be read"},
+    {"name": "why", "type": "string", "text": "the reason when `info` is nil"}
+   ]
+  },
+  "user||FafLibrary_Api": {
+   "arguments": [
+    {"name": "path", "type": "string", "text": "the API's path: `/data/...` or `/me`"},
+    {"name": "query", "type": "table", "text": "the request's parameters, name to value", "optional": true}
+   ],
+   "returns": [
+    {"name": "id", "type": "number", "text": "the job's number for `FafLibrary_Job`"}
+   ],
+   "example": "local id = FafLibrary_Api('/data/clan', { ['page[size]'] = '10' })\n-- later, from the frame function:\nlocal job = FafLibrary_Job(id)\nif job and job.state == 'done' then\n    Show(job.data)\nend"
+  },
+  "user||FafLibrary_DownloadReplay": {
+   "arguments": [
+    {"name": "gameId", "type": "string", "text": "the game's id"},
+    {"name": "name", "type": "string", "text": "the file name to save it under"}
+   ],
+   "returns": [
+    {"name": "id", "type": "number", "text": "the job's number for `FafLibrary_Job`"}
+   ]
+  },
+  "user||FafLibrary_HasFetchedMod": {
+   "arguments": [
+    {"name": "uid", "type": "string", "text": "the mod's uid"}
+   ],
+   "returns": [
+    {"type": "boolean", "text": "true when the mod is in the app's cache"}
+   ]
+  },
+  "user||FafLibrary_Job": {
+   "arguments": [
+    {"name": "id", "type": "number", "text": "a job's number, as the function that started it returned"}
+   ],
+   "returns": [
+    {"type": "table", "text": "`kind`, `state` (`'working'`, `'done'` or `'failed'`), `step`, `message`, `path` and, once done, the answer; a finished job is forgotten after it was read"}
+   ]
+  },
+  "user||FafLibrary_StopJob": {
+   "arguments": [
+    {"name": "id", "type": "number", "text": "a job's number; it soon ends as `'failed'` with the message `stopped`, which `FafLibrary_Job` says as for any other. What came of a download is kept, and the next one of the same file goes on from it"}
+   ]
+  },
+  "user||FafLibrary_LocalTime": {
+   "arguments": [
+    {"name": "when", "type": "number | string", "text": "seconds since 1970, or an ISO time such as `'2026-10-28T19:30:00Z'`"}
+   ],
+   "returns": [
+    {"type": "string", "text": "the time on this computer's clock"}
+   ]
+  },
+  "user||FafLibrary_MapPreview": {
+   "arguments": [
+    {"name": "folder", "type": "string", "text": "the map's folder name"}
+   ],
+   "returns": [
+    {"name": "path", "type": "string", "text": "the picture's game path once it is there; nil until then"},
+    {"name": "id", "type": "number", "text": "the download's job while it is fetched"}
+   ]
+  },
+  "user||FafLibrary_PrepareReplay": {
+   "arguments": [
+    {"name": "path", "type": "string", "text": "a replay's file"}
+   ],
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when a file to play was made"},
+    {"name": "result", "type": "string", "text": "the file for `LaunchReplaySession`, or the reason when `ok` is false"}
+   ]
+  },
+  "user||FafLibrary_RemoveMap": {
+   "arguments": [
+    {"name": "folder", "type": "string", "text": "the map's folder name"}
+   ],
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when it worked"},
+    {"name": "why", "type": "string", "text": "the reason when it did not"}
+   ]
+  },
+  "user||FafLibrary_RemoveMod": {
+   "arguments": [
+    {"name": "folder", "type": "string", "text": "the mod's folder name"}
+   ],
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when it worked"},
+    {"name": "why", "type": "string", "text": "the reason when it did not"}
+   ]
+  },
+  "user||FafLibrary_ReplayInfo": {
+   "arguments": [
+    {"name": "path", "type": "string", "text": "a replay's file"}
+   ],
+   "returns": [
+    {"name": "info", "type": "table", "text": "what the replay's head says: `kind`, `name`, `host`, `map`, `players`, `mods` and more; nil when it can't be read"},
+    {"name": "why", "type": "string", "text": "the reason when `info` is nil"}
+   ]
+  },
+  "user||FafLibrary_ReplayLength": {
+   "arguments": [
+    {"name": "path", "type": "string", "text": "a replay's file"}
+   ],
+   "returns": [
+    {"name": "seconds", "type": "number", "text": "the game's length in game seconds; nil when the replay can't be read"},
+    {"name": "why", "type": "string", "text": "the reason when `seconds` is nil"}
+   ]
+  },
+  "user||FafLibrary_SearchMods": {
+   "arguments": [
+    {"name": "query", "type": "table", "text": "what to search for"}
+   ],
+   "returns": [
+    {"name": "id", "type": "number", "text": "the job's number for `FafLibrary_Job`"}
+   ]
+  },
+  "user||FafLibrary_SearchReplays": {
+   "arguments": [
+    {"name": "query", "type": "table", "text": "what to search for; `exact = false` also finds names that only hold the text"}
+   ],
+   "returns": [
+    {"name": "id", "type": "number", "text": "the job's number for `FafLibrary_Job`"}
+   ]
+  },
+  "user||FafLibrary_Thumbnail": {
+   "arguments": [
+    {"name": "url", "type": "string", "text": "the picture's address on FAF's content server"}
+   ],
+   "returns": [
+    {"name": "path", "type": "string", "text": "the picture's game path once it is there"},
+    {"name": "id", "type": "number", "text": "the download's job otherwise"}
+   ]
+  },
+  "user||FafLibrary_UseFetchedMods": {
+   "arguments": [
+    {"name": "uids", "type": "table", "text": "a list of mod uids"}
+   ]
+  },
+  "user||FafLibrary_UtcDate": {
+   "arguments": [
+    {"name": "daysAgo", "type": "number", "text": "how many days back"}
+   ],
+   "returns": [
+    {"type": "string", "text": "the date, as `2026-10-28T00:00:00Z`"}
+   ]
+  },
+  "user||FafOnline_Avatar": {
+   "arguments": [
+    {"name": "login", "type": "string", "text": "the player's FAF name"}
+   ],
+   "returns": [
+    {"name": "url", "type": "string", "text": "the picture's address; nothing when the player has none"},
+    {"name": "tip", "type": "string", "text": "the picture's description"}
+   ]
+  },
+  "user||FafOnline_DesktopNotice": {
+   "arguments": [
+    {"name": "title", "type": "string", "text": "the notice's title"},
+    {"name": "text", "type": "string", "text": "its text"}
+   ]
+  },
+  "user||FafOnline_FeaturedModFiles": {
+   "arguments": [
+    {"name": "mod", "type": "string", "text": "the featured mod's name"}
+   ],
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when it worked"},
+    {"name": "why", "type": "string", "text": "the reason when it did not"}
+   ]
+  },
+  "user||FafOnline_Join": {
+   "arguments": [
+    {"name": "uid", "type": "string", "text": "the game's id in FAF's list of games"},
+    {"name": "password", "type": "string", "text": "the game's password", "optional": true}
+   ],
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when it worked"},
+    {"name": "why", "type": "string", "text": "the reason when it did not"}
+   ],
+   "example": "local ok, why = FafOnline_Join(game.uid, passwordEdit:GetText())\nif not ok then\n    ShowNotice(why)\nend"
+  },
+  "user||FafOnline_JoinServer": {
+   "arguments": [
+    {"name": "key", "type": "string", "text": "the game's key in the list of server games"},
+    {"name": "code", "type": "string", "text": "the code of a private game", "optional": true}
+   ],
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when it worked"},
+    {"name": "why", "type": "string", "text": "the reason when it did not"}
+   ]
+  },
+  "user||FafOnline_LiveReplay": {
+   "arguments": [
+    {"name": "uid", "type": "string", "text": "the game's id", "optional": true},
+    {"name": "checkOnly", "type": "boolean", "text": "true to only ask whether the game can be watched", "optional": true}
+   ],
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when it worked"},
+    {"name": "why", "type": "string", "text": "the reason when it did not"}
+   ]
+  },
+  "user||FafOnline_MatchProblem": {
+   "arguments": [
+    {"name": "text", "type": "string", "text": "what went wrong, as a sentence for the player"}
+   ]
+  },
+  "user||FafOnline_PartyAccept": {
+   "arguments": [
+    {"name": "id", "type": "string", "text": "the FAF player's id"}
+   ],
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when it worked"},
+    {"name": "why", "type": "string", "text": "the reason when it did not"}
+   ]
+  },
+  "user||FafOnline_PartyDecline": {
+   "arguments": [
+    {"name": "id", "type": "string", "text": "the FAF player's id"}
+   ],
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when it worked"},
+    {"name": "why", "type": "string", "text": "the reason when it did not"}
+   ]
+  },
+  "user||FafOnline_PartyInvite": {
+   "arguments": [
+    {"name": "id", "type": "string", "text": "the FAF player's id"}
+   ],
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when it worked"},
+    {"name": "why", "type": "string", "text": "the reason when it did not"}
+   ]
+  },
+  "user||FafOnline_PartyKick": {
+   "arguments": [
+    {"name": "id", "type": "string", "text": "the FAF player's id"}
+   ],
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when it worked"},
+    {"name": "why", "type": "string", "text": "the reason when it did not"}
+   ]
+  },
+  "user||FafOnline_PlayReplayOn": {
+   "arguments": [
+    {"name": "init", "type": "string", "text": "the init file `FafGameFiles_Prepare` made"},
+    {"name": "replay", "type": "string", "text": "the replay's file"}
+   ],
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when it worked"},
+    {"name": "why", "type": "string", "text": "the reason when it did not"}
+   ]
+  },
+  "user||FafOnline_Player": {
+   "arguments": [
+    {"name": "login", "type": "string", "text": "the player's FAF name"}
+   ],
+   "returns": [
+    {"type": "table", "text": "`id`, `login`, `country`, `clan`, `avatar`, `avatarTip` and the ratings (`mean`, `deviation`); nil when FAF's lobby has not named the player"}
+   ]
+  },
+  "user||FafOnline_Players": {
+   "arguments": [
+    {"name": "text", "type": "string", "text": "a part of the login; empty for everyone"},
+    {"name": "limit", "type": "number", "text": "the most players to return; 100 without it", "optional": true}
+   ],
+   "returns": [
+    {"name": "list", "type": "table", "text": "the players found"},
+    {"name": "total", "type": "number", "text": "how many players are online when the text is empty, otherwise how many logins hold it"}
+   ],
+   "example": "local _, online = FafOnline_Players('', 1)\ncounter:SetText(online .. ' players online')"
+  },
+  "user||FafOnline_RestartGame": {
+   "arguments": [
+    {"name": "check", "type": "boolean", "text": "true to only ask whether it could", "optional": true}
+   ],
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when it worked"},
+    {"name": "why", "type": "string", "text": "the reason when it did not"}
+   ]
+  },
+  "user||FafOnline_RestartOn": {
+   "arguments": [
+    {"name": "mod", "type": "string", "text": "the featured mod's name"},
+    {"name": "action", "type": "table", "text": "what the new start does first"}
+   ],
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when it worked"},
+    {"name": "why", "type": "string", "text": "the reason when it did not"}
+   ]
+  },
+  "user||FafOnline_Search": {
+   "arguments": [
+    {"name": "queue", "type": "string", "text": "the matchmaker queue's name"},
+    {"name": "on", "type": "boolean", "text": "true to start searching, false to stop"}
+   ],
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when it worked"},
+    {"name": "why", "type": "string", "text": "the reason when it did not"}
+   ]
+  },
+  "user||FafOnline_SetFactions": {
+   "arguments": [
+    {"name": "list", "type": "table", "text": "a list of faction names"}
+   ],
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when it worked"},
+    {"name": "why", "type": "string", "text": "the reason when it did not"}
+   ]
+  },
+  "user||FafOnline_SetFoe": {
+   "arguments": [
+    {"name": "id", "type": "string", "text": "the FAF player's id"},
+    {"name": "on", "type": "boolean", "text": "true to add, false to remove"}
+   ],
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when it worked"},
+    {"name": "why", "type": "string", "text": "the reason when it did not"}
+   ]
+  },
+  "user||FafOnline_SetFriend": {
+   "arguments": [
+    {"name": "id", "type": "string", "text": "the FAF player's id"},
+    {"name": "on", "type": "boolean", "text": "true to add, false to remove"}
+   ],
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when it worked"},
+    {"name": "why", "type": "string", "text": "the reason when it did not"}
+   ]
+  },
+  "user||FafOnline_SetServer": {
+   "arguments": [
+    {"name": "name", "type": "string", "text": "the server's name"}
+   ],
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when it worked"},
+    {"name": "why", "type": "string", "text": "the reason when it did not"}
+   ]
+  },
+  "user||FafOnline_SignOut": {
+   "arguments": [
+    {"name": "forgetBrowser", "type": "boolean", "text": "true to also open FAF's sign-out page in the browser", "optional": true}
+   ],
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when it worked"},
+    {"name": "why", "type": "string", "text": "the reason when it did not"}
+   ]
+  },
+  "user||FafChat_Status": {
+   "returns": [
+    {"type": "table", "text": "`state`, `message`, `nick` and `channels` (a list of names)"}
+   ]
+  },
+  "user||FafGameFiles_ApplyNow": {
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when it worked"},
+    {"name": "why", "type": "string", "text": "the reason when it did not"}
+   ]
+  },
+  "user||FafGameFiles_State": {
+   "returns": [
+    {"type": "table", "text": "`state`, `step`, `message`, `key` and `result` (the init file to start on)"}
+   ]
+  },
+  "user||FafGameFiles_Update": {
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when it worked"},
+    {"name": "why", "type": "string", "text": "the reason when it did not"}
+   ]
+  },
+  "user||FafGameFiles_UpdateState": {
+   "returns": [
+    {"type": "table", "text": "`state`, `step`, `message`, `result` (`'current <version>'` or `'staged <version>'`), and what this start applied: `applied`, `applyRefused`"}
+   ]
+  },
+  "user||FafLibrary_DeleteReview": {
+   "arguments": [
+    {"name": "options", "type": "table", "text": "`kind` and `review` (the review's id)"}
+   ],
+   "returns": [
+    {"name": "id", "type": "number", "text": "the job's number for `FafLibrary_Job`; nil when the request can't be made"},
+    {"name": "why", "type": "string", "text": "the reason when `id` is nil"}
+   ]
+  },
+  "user||FafLibrary_Downloads": {
+   "returns": [
+    {"type": "table", "text": "a list of `{ kind, name, received, total, waiting, retryIn }`"}
+   ]
+  },
+  "user||FafLibrary_Events": {
+   "returns": [
+    {"name": "id", "type": "number", "text": "the job's number; `FafLibrary_Job(id).data` has the answer once it is done"}
+   ]
+  },
+  "user||FafLibrary_GenerateMap": {
+   "arguments": [
+    {"name": "options", "type": "table", "text": "`name`: a generated map's name, which holds its settings"}
+   ],
+   "returns": [
+    {"name": "id", "type": "number", "text": "the job's number for `FafLibrary_Job`; nil when the request can't be made"},
+    {"name": "why", "type": "string", "text": "the reason when `id` is nil"}
+   ]
+  },
+  "user||FafLibrary_InstallMap": {
+   "arguments": [
+    {"name": "options", "type": "table", "text": "`url` (on FAF's content server; without it, the map in the folder `name`), `name` and `forGame`"}
+   ],
+   "returns": [
+    {"name": "id", "type": "number", "text": "the job's number for `FafLibrary_Job`; nil with a reason when the address is not FAF's"}
+   ]
+  },
+  "user||FafLibrary_InstallMod": {
+   "arguments": [
+    {"name": "options", "type": "table", "text": "`url` (on FAF's content server), `uid`, `name` and `forGame`"}
+   ],
+   "returns": [
+    {"name": "id", "type": "number", "text": "the job's number for `FafLibrary_Job`; nil with a reason when the address is not FAF's"}
+   ]
+  },
+  "user||FafLibrary_LocalReplays": {
+   "returns": [
+    {"type": "table", "text": "a list of `{ path, file, source, size, time }`"}
+   ]
+  },
+  "user||FafLibrary_ModsFolder": {
+   "returns": [
+    {"type": "string", "text": "the folder's path on disk"}
+   ]
+  },
+  "user||FafLibrary_MountThumbnails": {
+   "returns": [
+    {"type": "boolean", "text": "true when there were new pictures to make readable"}
+   ]
+  },
+  "user||FafLibrary_News": {
+   "arguments": [
+    {"name": "options", "type": "table", "text": "`page`, `categories` and `list`"}
+   ],
+   "returns": [
+    {"name": "id", "type": "number", "text": "the job's number; `FafLibrary_Job(id).data` has the answer once it is done"}
+   ]
+  },
+  "user||FafLibrary_Releases": {
+   "returns": [
+    {"name": "id", "type": "number", "text": "the job's number; `FafLibrary_Job(id).data` has the answer once it is done"}
+   ]
+  },
+  "user||FafLibrary_Report": {
+   "arguments": [
+    {"name": "options", "type": "table", "text": "`reporter`, `player`, `text`, `game` and `time`"}
+   ],
+   "returns": [
+    {"name": "id", "type": "number", "text": "the job's number for `FafLibrary_Job`; nil when the request can't be made"},
+    {"name": "why", "type": "string", "text": "the reason when `id` is nil"}
+   ]
+  },
+  "user||FafLibrary_SaveReview": {
+   "arguments": [
+    {"name": "options", "type": "table", "text": "`kind`, `subject`, `review` (an existing review's id), `player`, `score` and `text`"}
+   ],
+   "returns": [
+    {"name": "id", "type": "number", "text": "the job's number for `FafLibrary_Job`; nil when the request can't be made"},
+    {"name": "why", "type": "string", "text": "the reason when `id` is nil"}
+   ]
+  },
+  "user||FafLibrary_TakeSharedMods": {
+   "returns": [
+    {"type": "table", "text": "the list of mods, given once; nil without any"}
+   ]
+  },
+  "user||FafLibrary_Upload": {
+   "arguments": [
+    {"name": "options", "type": "table", "text": "`kind` (`'map'` or `'mod'`), `folder` and `ranked`"}
+   ],
+   "returns": [
+    {"name": "id", "type": "number", "text": "the job's number for `FafLibrary_Job`; nil when the request can't be made"},
+    {"name": "why", "type": "string", "text": "the reason when `id` is nil"}
+   ]
+  },
+  "user||FafLibrary_UtcNow": {
+   "returns": [
+    {"type": "number", "text": "seconds since 1970, UTC"}
+   ]
+  },
+  "user||FafOnline_CancelServerRequest": {
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when it worked"},
+    {"name": "why", "type": "string", "text": "the reason when it did not"}
+   ]
+  },
+  "user||FafOnline_Contacts": {
+   "returns": [
+    {"type": "table", "text": "the friends and foes; online ones with `login`, `country`, `clan` and rating, the others by id"}
+   ]
+  },
+  "user||FafOnline_GameListReady": {
+   "returns": [
+    {"type": "boolean", "text": "true once the first list has come"}
+   ]
+  },
+  "user||FafOnline_Games": {
+   "returns": [
+    {"type": "table", "text": "the games, each with its `mods`, `teams` and `players`"}
+   ]
+  },
+  "user||FafOnline_Host": {
+   "arguments": [
+    {"name": "options", "type": "table", "text": "`title`, `map`, `mod`, `password`, `visibility`, `ratingMin`, `ratingMax` and `enforceRating`"}
+   ],
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when it worked"},
+    {"name": "why", "type": "string", "text": "the reason when it did not"}
+   ],
+   "example": "local ok, why = FafOnline_Host({ title = 'Seton 4v4', map = 'scmp_009', mod = 'faf', visibility = 'public' })\nif not ok then\n    ShowNotice(why)\nend"
+  },
+  "user||FafOnline_HostServerGame": {
+   "arguments": [
+    {"name": "options", "type": "table", "text": "`name`, `map`, `scenario`, `seats`, `code` and `port`"}
+   ],
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when it worked"},
+    {"name": "why", "type": "string", "text": "the reason when it did not"}
+   ]
+  },
+  "user||FafOnline_HostedGame": {
+   "returns": [
+    {"type": "table", "text": "`running`, `status`, `listed` and `joining`; nil when the player hosts none"}
+   ]
+  },
+  "user||FafOnline_Party": {
+   "returns": [
+    {"type": "table", "text": "`owner`, `members` and `invites`"}
+   ]
+  },
+  "user||FafOnline_PartyLeave": {
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when it worked"},
+    {"name": "why", "type": "string", "text": "the reason when it did not"}
+   ]
+  },
+  "user||FafOnline_Queues": {
+   "returns": [
+    {"type": "table", "text": "the queues, and which of them this player searches in"}
+   ]
+  },
+  "user||FafOnline_ReplayFilesDone": {
+   "returns": [
+    {"type": "boolean", "text": "true when the game should go back to its own files"}
+   ]
+  },
+  "user||FafOnline_RequestServerGame": {
+   "arguments": [
+    {"name": "options", "type": "table", "text": "what game to ask for"}
+   ],
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when it worked"},
+    {"name": "why", "type": "string", "text": "the reason when it did not"}
+   ]
+  },
+  "user||FafOnline_RetryLobby": {
+   "returns": [
+    {"type": "boolean", "text": "true when a new connection was started"}
+   ]
+  },
+  "user||FafOnline_ReturnFromReplayFiles": {
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when it worked"},
+    {"name": "why", "type": "string", "text": "the reason when it did not"}
+   ]
+  },
+  "user||FafOnline_ReturnInit": {
+   "returns": [
+    {"type": "string", "text": "the init file's path; nil on the game's own files"}
+   ]
+  },
+  "user||FafOnline_Server": {
+   "returns": [
+    {"type": "table", "text": "`name`, `title` and the list of servers, each with the account its kept sign-in is for"}
+   ]
+  },
+  "user||FafOnline_ServerGames": {
+   "returns": [
+    {"type": "table", "text": "a list of games"}
+   ]
+  },
+  "user||FafOnline_ServerRequest": {
+   "returns": [
+    {"type": "table", "text": "the request and its state; nil without one"}
+   ]
+  },
+  "user||FafOnline_Social": {
+   "returns": [
+    {"type": "table", "text": "`friends` and `foes`, each a table with the player ids as keys"}
+   ]
+  },
+  "user||FafOnline_Status": {
+   "returns": [
+    {"type": "table", "text": "`signIn`, `login`, `lobby`, `server`, `match`, `matchGame`, `matchMessage`, `notice`, `loadedMod` and more"}
+   ]
+  },
+  "user||FafOnline_TakeDiscordJoin": {
+   "returns": [
+    {"type": "string | nil", "text": "the game's uid, given once; nil without a click"}
+   ]
+  },
+  "user||FafOnline_TakeResume": {
+   "returns": [
+    {"type": "table", "text": "the action `FafOnline_RestartOn` was given, once; nil without one"}
+   ]
+  },
+  "user||ScfaNet_Graph": {
+   "returns": [
+    {"type": "table", "text": "`net_Graph`'s level and the numbers of the game's kind: beats and waits in a lockstep game, view buffer, lanes and prediction in a server game"}
+   ]
+  },
+  "user||ScfaNet_Links": {
+   "returns": [
+    {"type": "table", "text": "the session's mode, who runs the links, and each link with its numbers"}
+   ]
+  },
+  "user||ScfaPhoneShare_ApkState": {
+   "returns": [
+    {"type": "table", "text": "`state` (`'idle'`, `'checking'`, `'downloading'`, `'ready'`, `'cancelled'` or `'error'`), the file's `path` and `name`, its `source` (`'local'`, `'cache'` or `'github'`), the `error` text, and the bytes `received` of `total` while it downloads"}
+   ]
+  },
+  "user||ScfaPhoneShare_PrepareApk": {
+   "returns": [
+    {"type": "boolean", "text": "true: the search for the Android app file runs in the background (a file beside the game, a checked earlier download, or the newest release on GitHub); `ScfaPhoneShare_ApkState` tells how far it is"}
+   ]
+  },
+  "user||ScfaPhoneShare_State": {
+   "returns": [
+    {"type": "table", "text": "`running`, `stopped`, `port`, `pin`, `phone`, `sent`, `filesSent`, `total`, `files`, `announcing` and `addresses`"}
+   ]
+  },
+  "user||ScfaProfile_Platform": {
+   "returns": [
+    {"type": "string", "text": "`'windows'`, `'linux'`, `'macos'` or `'android'`"}
+   ]
+  },
+  "user||ScfaSimProbe_Start": {
+   "returns": [
+    {"type": "boolean", "text": "true when the measurement started"}
+   ]
+  },
+  "user||ScfaSimProbe_State": {
+   "returns": [
+    {"type": "table", "text": "`running`, `step`, `steps`, `elapsed`, `finished`, `outcome`, `curve` and `stale`"}
+   ]
+  },
+  "user||ScfaSimSpeed_Busy": {
+   "returns": [
+    {"type": "boolean", "text": "true while a prediction is being made"}
+   ]
+  },
+  "user||ScfaUi_GraphBars": {
+   "returns": [
+    {"type": "boolean", "text": "true when `ui_GraphBars` is on"}
+   ]
+  },
+  "user||ScfaUi_NativeLayout": {
+   "returns": [
+    {"type": "boolean", "text": "true when `ui_NativeLayout` is on"}
+   ]
+  },
+  "user||ScfaUi_ShapesActive": {
+   "returns": [
+    {"type": "boolean", "text": "true when shape layers are drawn"}
+   ]
+  },
+  "user||ScfaUpdate_LastResult": {
+   "returns": [
+    {"type": "table", "text": "`tag`, `ok` and `message`, given once; nil without an install"}
+   ]
+  },
+  "user||ScfaUpdate_State": {
+   "returns": [
+    {"type": "table", "text": "`state`, `step`, `message`, `key` (the release's tag), `received` and `total`"}
+   ]
+  },
+  "user||ScfaUpdate_System": {
+   "returns": [
+    {"type": "table", "text": "this build's package, its folder, `canInstall` and why not"}
+   ]
+  },
+  "user|CMauiControl|GetClip": {
+   "returns": [
+    {"type": "boolean", "text": "true when child controls are clipped to this control's bounds"}
+   ]
+  },
+  "user|CMauiControl|IsTransitioning": {
+   "returns": [
+    {"type": "boolean", "text": "true while a transition of this control runs"}
+   ]
+  },
+  "user|CMauiText|GetTextScale": {
+   "returns": [
+    {"type": "number", "text": "the text's scale"}
+   ]
+  },
+  "sim||ResetEnvironment": {
+   "text": "Takes back everything the sim's scripts asked with `SetEnvironment`: the map's environment file and the defaults show again.",
+   "warning": "Visual only, and not stored in a saved game: a script that needs it after loading asks again. In a game hosted on a dedicated server the sim's scripts run on the server and the call does not reach the players; the map's environment file does."
+  },
+  "sim||SetEnvironment": {
+   "arguments": [
+    {"name": "environment", "type": "table", "text": "an environment table; every section and field is optional: `time = { cycle, hour, dayMinutes, dayShare, nightLight, nightColor, duskColor }`, `weather = { kind, amount, ramp, programme, loopMinutes }`, `fog = { density, height, color, dawn, haze }`, `exposure = { bias, key }`. The fields are described in [Map environment](../../modding/MAP_ENVIRONMENT.md)"}
+   ],
+   "text": "Asks for a time of day, weather, fog and exposure for every player, laid over what the map's environment file says and over what the sim's scripts asked before, so a call can change one thing and leave the rest. The player's options decide what of it shows. A value the engine cannot use is named in the log and the rest of the table is used.",
+   "example": "-- Night falls when the mission's second part begins.\nSetEnvironment({ time = { cycle = false, hour = 23 }, weather = { kind = 'storm' } })",
+   "warning": "Visual only, and not stored in a saved game: a script that needs it after loading asks again. In a game hosted on a dedicated server the sim's scripts run on the server and the call does not reach the players; the map's environment file does."
+  },
+  "user||GetEnvironment": {
+   "returns": [
+    {"name": "environment", "type": "table", "text": "`hour` (the hour of the day, 12 while no day runs), `timeRuns`, `daylight` (1 in full day, 0 in full night), `night`, `weather` (`'clear'`, `'rain'`, `'snow'` or `'storm'`, after the player's option), `weatherAmount`, `fogDensity`, `haze`, `exposureGain`, `exposureKey`, `mapFile` (the map has an environment file) and `asked` (what the map and the scripts ask together, as an environment table)"}
+   ],
+   "text": "Describes what is drawn now: the hour, the light, the weather, and the factors on the player's fog, haze and exposure.",
+   "example": "local now = GetEnvironment()\nif now.night and now.weather == 'storm' then\n    LOG('a stormy night, hour ' .. now.hour)\nend"
+  },
+  "user||ResetEnvironment": {
+   "text": "Takes back everything the interface's scripts asked with `SetEnvironment`."
+  },
+  "user||SetEnvironment": {
+   "arguments": [
+    {"name": "environment", "type": "table", "text": "an environment table; every section and field is optional: `time = { cycle, hour, dayMinutes, dayShare, nightLight, nightColor, duskColor }`, `weather = { kind, amount, ramp, programme, loopMinutes }`, `fog = { density, height, color, dawn, haze }`, `exposure = { bias, key }`. The fields are described in [Map environment](../../modding/MAP_ENVIRONMENT.md)"}
+   ],
+   "text": "Asks for a time of day, weather, fog and exposure for this player only, laid over the map's environment file, the sim's calls and what the interface's scripts asked before.",
+   "example": "-- A photo mode: hold the light at sunset and clear the sky.\nSetEnvironment({ time = { cycle = false, hour = 19 }, weather = { kind = 'clear' } })"
+  }
+ }
+}

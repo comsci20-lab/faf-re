@@ -1,4 +1,4 @@
--- scfa-re coverage tour (tools/coverage/tour, tests/README.md): appended to FAF's /lua/ui/game/gamemain.lua through the
+-- scfa coverage tour (tools/coverage/tour, tests/README.md): appended to FAF's /lua/ui/game/gamemain.lua through the
 -- /covtour hook folder (init_tour.lua). While a replay plays in the coverage client it selects units and calls every
 -- getter of the user-side objects, moves the camera, builds one of each UI control and runs the console commands.
 -- For coverage only: nothing here is compared.

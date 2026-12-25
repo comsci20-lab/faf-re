@@ -15,7 +15,7 @@ the number of extra beats depends on thread timing (plan §12).
 usage:
   focus_gate.py --exe <headless.exe> --init <init.lua> --replay-dir <dir> [options] [replay id ...]
 
-  replay ids          default: the core set of docs/PR_REPLAY_CHECK.md; or --ids-file <file>
+  replay ids          default: the core set of docs/development/PR_REPLAY_CHECK.md; or --ids-file <file>
   --replay-dir        holds <id>.scfareplay or vault_<id>.scfareplay
   --armies all|ends|N[,M...]
                       all (default): every army; ends: the first and the last army;

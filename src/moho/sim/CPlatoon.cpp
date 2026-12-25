@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/sim/CPlatoonPrivate.h"
 #include <utility>
 
@@ -267,13 +267,9 @@ namespace moho
     // Added in our engine implementation (replay keyframes): see
     // MemberSerialize.
     if (gSimExactArchive.load()) {
-      bool hasLuaList = false;
-      archive->ReadBool(&hasLuaList);
-      if (hasLuaList) {
-        ownerRef = {};
-        archive->Read(scfa::LookupRType(typeid(LuaPlus::LuaObject)), &mLuaUnitList, ownerRef);
-      }
-      mHasLuaList = hasLuaList;
+      archive->ReadBool(&mHasLuaList);
+      ownerRef = {};
+      archive->Read(scfa::LookupRType(typeid(LuaPlus::LuaObject)), &mLuaUnitList, ownerRef);
     }
   }
 
@@ -310,15 +306,16 @@ namespace moho
 
     // Added in our engine implementation (replay keyframes): a script gets this same table until
     // the platoon changes, with any unit that has died since. A list built again leaves those out,
-    // and the script can decide otherwise. Retail saves leave it out.
+    // and the script can decide otherwise. Once the platoon has changed, the table still keeps its
+    // units' Lua objects from the collector. Without it a dead unit would leave the weak tables that
+    // name it earlier than in the saved game, and `next` would walk those in another order. Retail
+    // saves leave it out.
     if (gSimExactArchive.load()) {
       archive->WriteBool(mHasLuaList);
-      if (mHasLuaList) {
-        ownerRef = {};
-        archive->Write(
-          scfa::LookupRType(typeid(LuaPlus::LuaObject)), &const_cast<CPlatoon*>(this)->mLuaUnitList, ownerRef
-        );
-      }
+      ownerRef = {};
+      archive->Write(
+        scfa::LookupRType(typeid(LuaPlus::LuaObject)), &const_cast<CPlatoon*>(this)->mLuaUnitList, ownerRef
+      );
     }
   }
 

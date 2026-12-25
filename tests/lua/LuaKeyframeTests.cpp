@@ -1,0 +1,113 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+// The Lua side of an exact save (replay keyframes, a rejoin, multiplayer saves). The game that goes on from one has to
+// walk every table in the same order as the game that was saved, so both must drop the same objects at the same
+// collection: the restore keeps what the saved game would have kept until then.
+
+#include <memory>
+#include <sstream>
+#include <string>
+#include <gtest/gtest.h>
+
+#include "LuaTestSupport.h"
+#include "moho/sim/CPlatoon.h"
+#include "moho/sim/SimArchiveMode.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+
+namespace
+{
+  class LuaKeyframe : public scfa_lua_tests::LuaFixture
+  {
+  protected:
+    void SetUp() override
+    {
+      Run("collectgarbage(1048576)"); // no collection but the ones a test asks for
+    }
+  };
+
+  // `t[k] = nil` leaves the key in its slot until the next collection, and setting it again before that reuses the
+  // slot. The saved game did not run the collection that ends a restore.
+  TEST_F(
+    LuaKeyframe,
+    RestoreCollectionKeepsTheSlotsOfRemovedKeys
+  )
+  {
+    const char* const removeKeys = R"(
+      tables = {}
+      for i = 1, 40 do
+        tables[i] = {}
+        for k = 1, 7 do tables[i]['id' .. i .. '_' .. k] = k end
+        for k = 2, 6 do tables[i]['id' .. i .. '_' .. k] = nil end
+      end)";
+    const char* const orderAfterSettingThemAgain = R"(
+      local order = ''
+      for i = 1, 40 do
+        for k = 6, 2, -1 do tables[i]['id' .. i .. '_' .. k] = k end
+        for k = 8, 9 do tables[i]['id' .. i .. '_' .. k] = k end
+        for key in tables[i] do order = order .. key .. ' ' end
+      end
+      return order)";
+
+    Run(removeKeys);
+    const std::string expected = Str(orderAfterSettingThemAgain);
+    Run("tables = nil collectgarbage() collectgarbage(1048576)");
+
+    Run(removeKeys);
+    lua_collectkeepingweaktables(L());
+    Run("collectgarbage(1048576)");
+    EXPECT_EQ(Str(orderAfterSettingThemAgain), expected);
+  }
+
+  // The keys are kept for that one collection only: the next one frees them, as in the saved game.
+  TEST_F(
+    LuaKeyframe,
+    RemovedKeysGoAtTheNextCollection
+  )
+  {
+    Run("t = {} for i = 1, 20000 do t['a removed key ' .. i] = true end for k in t do t[k] = nil end");
+    lua_collectkeepingweaktables(L());
+    const int kept = lua_getgccount(L());
+    Run("collectgarbage()");
+    EXPECT_LT(lua_getgccount(L()), kept - 500);
+  }
+
+  // GetPlatoonUnits' table stays with the platoon after a change makes it out of date, and with it the Lua objects of
+  // units that have died: they leave the weak tables that name them only once the platoon lets go of the table.
+  TEST_F(
+    LuaKeyframe,
+    PlatoonKeepsItsOutdatedUnitTable
+  )
+  {
+    moho::CPlatoon saved;
+    saved.mLuaUnitList = Run("return {{name = 'dead unit'}}");
+    saved.mHasLuaList = false;
+    moho::CPlatoon withoutTable;
+
+    const auto text = std::make_shared<std::stringstream>();
+    moho::CPlatoon restored;
+    moho::CPlatoon restoredWithoutTable;
+    restoredWithoutTable.mHasLuaList = true;
+    moho::gSimExactArchive.store(true);
+    {
+      const std::unique_ptr<scfa::WriteArchive> archive(scfa::CreateTextWriteArchive(text));
+      archive->PreCreatedPtr(scfa::MakeRRef<LuaPlus::LuaState>(&state));
+      saved.MemberSerialize(archive.get());
+      withoutTable.MemberSerialize(archive.get());
+      archive->Close();
+    }
+    {
+      const std::unique_ptr<scfa::ReadArchive> archive(scfa::CreateTextReadArchive(text));
+      archive->TrackPointer(scfa::MakeRRef<LuaPlus::LuaState>(&state));
+      restored.MemberDeserialize(archive.get());
+      restoredWithoutTable.MemberDeserialize(archive.get());
+    }
+    moho::gSimExactArchive.store(false);
+
+    EXPECT_FALSE(restored.mHasLuaList);
+    ASSERT_TRUE(restored.mLuaUnitList.IsTable());
+    EXPECT_STREQ(restored.mLuaUnitList[1]["name"].GetString(), "dead unit");
+    EXPECT_FALSE(restoredWithoutTable.mHasLuaList);
+    EXPECT_EQ(restoredWithoutTable.mLuaUnitList.m_state, nullptr);
+  }
+} // namespace

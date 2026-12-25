@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 /**
@@ -18,6 +18,7 @@
 #include "moho/ai/CAiPathFinder.h"
 #include "moho/sim/Sim.h"
 #include "moho/sim/STIMap.h"
+#include "platform/NanSign.h"
 
 namespace moho
 {
@@ -143,9 +144,7 @@ namespace moho
     int dz = std::max(0, outer.z0 - static_cast<int>(cellPos.z));
     dz = std::max(dz, static_cast<int>(cellPos.z) - outer.z1 + 1);
 
-    const float adx = std::fabs(static_cast<float>(dx));
-    const float adz = std::fabs(static_cast<float>(dz));
-    return ComputeOctileDistanceCore(adx, adz) * 1.01f;
+    return ComputeOctileDistanceCore(static_cast<float>(dx), static_cast<float>(dz)) * 1.01f;
   }
 
   inline bool CAiPathFinder::SearchIsGoalCell(

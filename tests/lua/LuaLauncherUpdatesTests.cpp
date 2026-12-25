@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The launcher's update notice (data/scfa/modules/lua/ui/launcher/updates.lua) without the launcher: which
 // releases a build is offered, and whether it installs them by itself or only shows the download page (issue #525).
 
@@ -103,6 +103,29 @@ namespace
     );
   }
 
+  // A changelog entry's type is a badge picture on the release page (tools/docs/changelog.py).
+  TEST_F(
+    LuaLauncherUpdates,
+    ABadgeBeforeAnEntryShowsAsItsWord
+  )
+  {
+    Run(R"(
+      function Shown(body)
+        local out = ''
+        for _, block in Blocks(body) do
+          out = out .. block.style .. ':' .. block.text .. '|'
+        end
+        return out
+      end)");
+    EXPECT_EQ(
+      Str(
+        "return Shown('### Interface\\n\\n- ![New](https://img.shields.io/badge/New-1a7f37) **A sky.** See [the "
+        "page](https://x/y).')"
+      ),
+      "h3:Interface|bullet:[New] A sky. See the page.|"
+    );
+  }
+
   // 2026.11.016's players are told about 017 although their build can't install it.
   TEST_F(
     LuaLauncherUpdates,
@@ -112,6 +135,28 @@ namespace
     EXPECT_EQ(Str("return NewerTags('2026.11.016-51b37d2-dirty', {'2026.11.016', '2026.11.017'})"), "2026.11.017 ");
     EXPECT_EQ(Str("return NewerTags('51b37d2-dirty', {'2026.11.017'})"), "");
     EXPECT_EQ(Str("return NewerTags('', {'2026.11.017'})"), "");
+  }
+
+  // The notice that was clicked repaints itself after its click, on the launcher's screen.
+  TEST_F(
+    LuaLauncherUpdates,
+    RestartNowLeavesTheScreenUntilItsNoticeIsDone
+  )
+  {
+    Run(R"(
+      threads, quits = {}, 0
+      function ForkThread(run) table.insert(threads, run) end
+      function ExitApplication() quits = quits + 1 end
+      root = { Destroy = function(self) self.gone = true end }
+      updates = Create({ root = root })
+      updates.armed, updates.staging = 'exit', '2026.12.002'
+      updates:RestartNow()
+    )");
+    EXPECT_TRUE(Bool("return installs[1] == true and root.gone == nil"));
+    EXPECT_EQ(Num("return quits"), 0.0);
+    Run("for _, run in threads do run() end");
+    EXPECT_TRUE(Bool("return root.gone == true"));
+    EXPECT_EQ(Num("return quits"), 1.0);
   }
 
   TEST_F(
@@ -1146,6 +1191,73 @@ namespace
     );
   }
 
+  // Options > Gameplay > Queue Over Dying Structures: right after Queue Over Reclaim, only when the engine has
+  // ui_QueueOverDying (one with Queue Over Reclaim alone shows only that), off by default, and anything but 1 sets the
+  // switch off.
+  TEST_F(
+    LuaLauncherFiles,
+    QueueOverDyingFollowsQueueOverReclaimOnlyWhenTheEngineHasTheSwitch
+  )
+  {
+    std::ifstream in(std::string(SCFA_LAUNCHER_LUA_DIR) + "/../../../../lua/options/options.lua", std::ios::binary);
+    ASSERT_TRUE(in.good());
+    const std::string source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    Run(R"(
+      function GetDisplayScale() return 1 end
+      function WARN() end
+      function import() return { Steps = { 1, 2 } } end
+      function ConTextMatches(text) return switches[text] and { text } or {} end
+      commands = {}
+      function ConExecute(command) table.insert(commands, command) end
+      -- The file's other gameplay options come after `other`.
+      function Keys()
+        local keys = {}
+        for _, item in options.gameplay.items do
+          table.insert(keys, item.key)
+          if item.key == 'other' then return table.concat(keys, ' ') end
+        end
+      end
+    )");
+    struct SEngine
+    {
+      const char* mSwitches;
+      const char* mKeys;
+    };
+    for (const SEngine& engine : {
+           SEngine{"", "factory_preorders other"},
+           SEngine{"ui_QueueOverReclaim = true", "factory_preorders queue_over_reclaim other"},
+           SEngine{
+             "ui_QueueOverReclaim = true, ui_QueueOverDying = true",
+             "factory_preorders queue_over_reclaim queue_over_dying other"
+           },
+         }) {
+      Run(
+        "options = { ui = { items = { { key = 'ui_scale', custom = { states = { { key = 2 } } } } } },"
+        " gameplay = { items = { { key = 'factory_preorders' }, { key = 'other' } } } }"
+      );
+      Run(std::string("switches = { ") + engine.mSwitches + " }");
+      Run(source);
+      EXPECT_EQ(Str("return Keys()"), engine.mKeys);
+      // Loading the file again adds nothing.
+      Run(source);
+      EXPECT_EQ(Str("return Keys()"), engine.mKeys);
+    }
+    Run(R"(
+      item = options.gameplay.items[3]
+      item.set('queue_over_dying', 1)
+      item.set('queue_over_dying', 'broken')
+      item.set('queue_over_dying', nil)
+    )");
+    EXPECT_EQ(Str("return item.title"), "Queue Over Dying Structures");
+    EXPECT_EQ(
+      Str("return item.tip"),
+      "Allow placing a building over a destroyed structure while it is still collapsing. The engineer goes there and "
+      "builds as soon as the structure is gone. Only in games where every player runs this engine."
+    );
+    EXPECT_EQ(Num("return item.default"), 0.0);
+    EXPECT_EQ(Str("return table.concat(commands, ';')"), "ui_QueueOverDying 1;ui_QueueOverDying 0;ui_QueueOverDying 0");
+  }
+
   // Options > Interface > Show Lifebars Only When Damaged: after FAF's own life bar options, off until the player turns
   // it on, and anything but 1 sets the switch off.
   TEST_F(
@@ -1242,6 +1354,25 @@ namespace
     EXPECT_TRUE(Bool("return MigrateSavedDefaults(chosen) == true"));
     EXPECT_TRUE(Bool("return chosen.scfa_target_priority == false and chosen.scfa_ui_remaster == true"));
     EXPECT_TRUE(Bool("return MigrateSavedDefaults(nil) == false"));
+    // Grass joined the Ultra preset: on once for a profile on Ultra, untouched on any other, and off again stays off.
+    EXPECT_TRUE(Bool("return chosen.grass_tufts == nil"));
+    Run("ultra = { scfa_visual_preset = 'high', grass_tufts = 0, scfa_defaults_712 = true }");
+    EXPECT_TRUE(Bool("return MigrateSavedDefaults(ultra) == true and ultra.grass_tufts == 1"));
+    Run("ultra.grass_tufts = 0");
+    EXPECT_TRUE(Bool("return MigrateSavedDefaults(ultra) == false and ultra.grass_tufts == 0"));
+    // The rows that joined later do the same, also when grass was migrated before them.
+    Run("later = { scfa_visual_preset = 'high', grass_tufts = 0, scfa_grass_in_ultra = true, wreck_glow = 0 }");
+    EXPECT_TRUE(
+      Bool("return MigrateSavedDefaults(later) == true and later.wreck_glow == 1 and later.ground_relief == 1")
+    );
+    EXPECT_TRUE(Bool("return later.grass_tufts == 0 and later.hit_marks == 1 and later.shield_ripples == 1"));
+    Run("low = { scfa_visual_preset = 'original', wreck_glow = 0 }");
+    EXPECT_TRUE(Bool("return MigrateSavedDefaults(low) == true and low.wreck_glow == 0 and low.ground_relief == nil"));
+    // Units Behind Terrain is on by default and off in Original: a profile on Original gets it off once, a profile on
+    // any other preset keeps the default, and a later choice stays.
+    EXPECT_TRUE(Bool("return low.hidden_units == 'off' and later.hidden_units == nil and ultra.hidden_units == nil"));
+    Run("low.hidden_units = 'silhouette'");
+    EXPECT_TRUE(Bool("return MigrateSavedDefaults(low) == false and low.hidden_units == 'silhouette'"));
 
     // The Android app turns a saved Remastered UI look Off (the old default) On, once; a later Off is the player's.
     Run(R"(
@@ -1378,6 +1509,104 @@ namespace
     // The host goes back to a new game: nothing to show again.
     Run("handlers.ScfaRestore.Handle({ Type = 'ScfaRestore', SenderID = 1, Id = false })");
     EXPECT_TRUE(Bool("return View(L) == nil"));
+  }
+
+  // The host's copy of a save this player hasn't got is only fetched after the player's own yes.
+  class LuaRestoreConsent : public LuaRestoreView
+  {
+  protected:
+    void SetUp() override
+    {
+      LuaRestoreView::SetUp();
+      Run(R"(
+        fetched = {}
+        armed = {}
+        function ScfaSave_Fetch(host, id) table.insert(fetched, id) return true end
+        function ScfaSave_FetchState() return { phase = 'fetching', id = message.Id, total = 0, received = 0 } end
+        function ScfaSave_Arm(path) table.insert(armed, path) return true end
+        questions = {}
+        L.Ask = function(text, onYes, onNo)
+          local dialog = { text = text, yes = onYes, no = onNo, Destroy = function(self) self.gone = true end }
+          table.insert(questions, dialog)
+          return dialog
+        end
+        message.SenderName = 'Stranger')");
+    }
+  };
+
+  TEST_F(
+    LuaRestoreConsent,
+    NothingIsFetchedBeforeTheYes
+  )
+  {
+    Run("handlers.ScfaRestore.Handle(message) handlers.ScfaRestore.Handle(message) view = View(L)");
+    EXPECT_EQ(Num("return table.getn(fetched)"), 0.0);
+    EXPECT_EQ(Num("return table.getn(armed)"), 0.0);
+    EXPECT_EQ(Num("return table.getn(questions)"), 1.0); // the host repeats itself, the question doesn't
+    EXPECT_TRUE(Bool("return string.find(questions[1].text, 'Stranger', 1, true) ~= nil"));
+    EXPECT_FALSE(Bool("return view.good"));
+    EXPECT_FALSE(Bool("return sent[1].Have"));
+    Run("questions[1].yes()");
+    EXPECT_EQ(Num("return table.getn(fetched)"), 1.0);
+  }
+
+  TEST_F(
+    LuaRestoreConsent,
+    ANoStaysANo
+  )
+  {
+    Run("handlers.ScfaRestore.Handle(message) questions[1].no() handlers.ScfaRestore.Handle(message) view = View(L)");
+    EXPECT_EQ(Num("return table.getn(fetched)"), 0.0);
+    EXPECT_EQ(Num("return table.getn(questions)"), 1.0);
+    EXPECT_FALSE(Bool("return view.good"));
+    Run("questions[1].yes()"); // too late
+    EXPECT_EQ(Num("return table.getn(fetched)"), 0.0);
+  }
+
+  TEST_F(
+    LuaRestoreConsent,
+    AYesToOneSaveIsNotAYesToAnother
+  )
+  {
+    Run(R"(
+      handlers.ScfaRestore.Handle(message)
+      message.Id = 'd628c21a'
+      handlers.ScfaRestore.Handle(message)
+      questions[1].yes())");
+    EXPECT_TRUE(Bool("return questions[1].gone"));
+    EXPECT_EQ(Num("return table.getn(fetched)"), 0.0);
+    // The host stops restoring while the question is open: the yes does nothing.
+    Run("handlers.ScfaRestore.Handle({ SenderID = 1, Id = false }) questions[2].yes()");
+    EXPECT_EQ(Num("return table.getn(fetched)"), 0.0);
+  }
+
+  TEST_F(
+    LuaRestoreConsent,
+    AHostThatKeepsChangingTheSaveStopsBeingAsked
+  )
+  {
+    Run(R"(
+      message.Map = string.rep('m', 5000)
+      for i = 1, 40 do
+        message.Id = 'save' .. i
+        handlers.ScfaRestore.Handle(message)
+      end)");
+    EXPECT_EQ(Num("return table.getn(questions)"), 5.0);
+    EXPECT_LT(Num("return string.len(questions[1].text)"), 400.0);
+    EXPECT_EQ(Num("return table.getn(fetched)"), 0.0);
+    // The next lobby's host starts anew.
+    Run("Install(L, handlers) handlers.ScfaRestore.Handle(message)");
+    EXPECT_EQ(Num("return table.getn(questions)"), 6.0);
+  }
+
+  TEST_F(
+    LuaRestoreConsent,
+    ThePlayersOwnCopyNeedsNoQuestion
+  )
+  {
+    Run("have = true handlers.ScfaRestore.Handle(message)");
+    EXPECT_EQ(Num("return table.getn(questions)"), 0.0);
+    EXPECT_EQ(Num("return table.getn(armed)"), 1.0);
   }
 
 } // namespace

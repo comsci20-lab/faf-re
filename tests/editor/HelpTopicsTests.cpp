@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The map editor's help (src/editor/ui/EdHelpTopics.cpp): every panel and tool has a topic, F1 finds the topic from
 // the window under the mouse in any workspace, the search, and the tour's steps.
 

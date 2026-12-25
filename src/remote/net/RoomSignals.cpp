@@ -1,9 +1,12 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "remote/net/RoomSignals.h"
 
-#include "remote/net/Datagram.h"
+#include <algorithm>
+#include <cctype>
 #include <utility>
+
+#include "remote/net/Datagram.h"
 
 // Added in our engine implementation, server mode: see RoomSignals.h.
 
@@ -67,8 +70,8 @@ namespace scfa::remote::net
     out.flags = reader.Byte();
     const std::uint64_t uid = reader.Varint();
     if (
-      !reader.Ok() || kind < std::to_underlying(ERoomSignal::Host) ||
-      kind > std::to_underlying(ERoomSignal::Launching) || uid > 0x7FFFFFFFu
+      !reader.Ok() || kind < std::to_underlying(ERoomSignal::Host) || kind > std::to_underlying(ERoomSignal::Notice) ||
+      uid > 0x7FFFFFFFu
     ) {
       return false;
     }
@@ -99,5 +102,59 @@ namespace scfa::remote::net
     }
     configuration = message.subspan(1);
     return true;
+  }
+
+  std::vector<std::uint8_t> EncodeMapPick(
+    const std::string_view scenario
+  )
+  {
+    std::vector<std::uint8_t> message;
+    message.reserve(1u + scenario.size());
+    message.push_back(kLobbyMapPick);
+    message.insert(message.end(), scenario.begin(), scenario.end());
+    return message;
+  }
+
+  bool IsMapPick(
+    const std::span<const std::uint8_t> message,
+    std::string& scenario
+  )
+  {
+    if (message.size() < 2u || message[0] != kLobbyMapPick || message.size() - 1u > kLobbySignalMaxText) {
+      return false;
+    }
+    scenario.assign(message.begin() + 1, message.end());
+    return true;
+  }
+
+  std::string MapFolderOf(
+    const std::string_view scenario
+  )
+  {
+    constexpr std::string_view kMaps = "/maps/";
+    constexpr std::string_view kScenario = "_scenario.lua";
+    const auto same = [](const std::string_view text, const std::string_view lower) {
+      return std::ranges::equal(text, lower, [](const char a, const char b) {
+        return std::tolower(static_cast<unsigned char>(a)) == b;
+      });
+    };
+    if (scenario.size() <= kMaps.size() + kScenario.size() || !same(scenario.substr(0, kMaps.size()), kMaps)) {
+      return {};
+    }
+    const std::string_view path = scenario.substr(kMaps.size());
+    const std::size_t slash = path.find('/');
+    if (slash == std::string_view::npos) {
+      return {};
+    }
+    const std::string_view folder = path.substr(0, slash);
+    const std::string_view file = path.substr(slash + 1);
+    if (
+      folder.empty() || folder == "." || folder == ".." || file.size() <= kScenario.size() ||
+      path.find_first_of(std::string_view("\\:\0", 3)) != std::string_view::npos ||
+      file.find('/') != std::string_view::npos || !same(file.substr(file.size() - kScenario.size()), kScenario)
+    ) {
+      return {};
+    }
+    return std::string(folder);
   }
 } // namespace scfa::remote::net

@@ -1,12 +1,12 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <string>
 
 // Source-level patch of FAF's particle.fx for the low-resolution large-particle path and the soft particles
-// (docs/RENDERER_BACKENDS.md, "Large particles in a lower-resolution target" and "Soft particles"; the runtime is
-// ParticleLowRes.cpp).
+// (docs/graphics/RENDERER_BACKENDS.md, "Large particles in a lower-resolution target" and "Soft particles"; the runtime
+// is ParticleLowRes.cpp).
 //
 // The game's effect files are user data and are never copied into this repository: the patch runs on the text that is
 // about to be compiled (CD3DEffect::InitEffectFromFile), on the backends that compile the Direct3D 10 effect dialect
@@ -48,6 +48,17 @@ namespace moho
   };
 
   ParticleEffectPatchResult PatchParticleEffect(std::string& source);
+
+  // Particles as plain vertices (`ren_ParticleVertices`): for every technique with WorldVS or WorldVSAlign, a
+  // `<name>_XV` twin whose vertex shader finds its particle and its corner by the vertex's number (vertex format 25).
+  // The low-resolution twins get none: their passes draw buffer by buffer. Goes on top of the patch above or on the
+  // original text; returns the number of twins, 0 with the text untouched when it lacks either shader or they take
+  // other parameters than FAF's. A technique with several passes or another vertex shader gets none.
+  int AddParticleVertices(std::string& source);
+
+  // Whether the effect that is loaded now has those twins (as ParticleEffectPatched below).
+  void SetParticleVerticesReady(bool ready) noexcept;
+  [[nodiscard]] bool ParticleVerticesReady() noexcept;
 
   // True when the environment variable SCFA_NO_RENDER_ADDITIONS is 1: the same kill switch as RenderAdditionsDisabled()
   // in WRenViewport.cpp (which is private to that file).

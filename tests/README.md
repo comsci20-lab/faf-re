@@ -45,26 +45,24 @@ Existing test suites that were converted from legacy custom runners are grouped 
 
 ## Running Tests
 
-Build every test (`scfa_tests` collects each executable that links gtest, see `cmake/ScfaTests.cmake`) and run them all:
-```powershell
-cmake --build build/clang-x64-release --target scfa_tests
-ctest --test-dir build/clang-x64-release --output-on-failure
-```
+`scfa test release` builds every test and runs them all. On macOS and Linux it runs them again after a change to the code, to find data races and memory errors. `scfa test release -R <regex>` runs only the tests whose name matches ([all commands](../README.md#one-command-for-each-task)).
 
-Only the existing group:
-```powershell
-cmake --build build/clang-x64-release --target existing_tests
-ctest --test-dir build/clang-x64-release -L Existing --output-on-failure
+The command builds the target `scfa_tests`, which collects each executable that links gtest (see `cmake/ScfaTests.cmake`). What follows `test` goes to ctest, so a label chooses a group:
+
+```sh
+scfa test release -L Existing
 ```
 
 `tests/particles/upload_host` is a CMake project of its own (GoogleTest, configured without the engine; its README says how), so `scfa_tests` and the engine's ctest don't include them. Programs that need data or a server are not run by ctest: `scfa_terrain_check --maps <list> /init <init.lua>` (its test is skipped without `--maps`), and the tools `scfa_registration_dump`, `scfa_juice_gather` and `scfa_datachannel_test`, which print rather than pass or fail.
 
 ### Recorded games
 
+`scfa test release replays` gets a few recorded games and the data they need, plays them all at once, and compares every beat's checksum with the players'.
+
 `replay_playback` (`tests/replay/ReplayPlaybackTests.cpp`) plays recorded games through headless and fails on any checksum mismatch, crash, or a playback that stops before the game-over beat. It needs the game data and is skipped without it:
 
 ```bash
-SCFA_REPLAY_DATA=<folder with replays/ and faf/bin/> SCFA_REPLAY_INIT=init_replay.lua SCFA_REPLAY_IDS=26930624,26902315 ctest -R replay_playback
+SCFA_REPLAY_DATA=<folder with replays/ and faf/bin/> SCFA_REPLAY_INIT=init_replay.lua SCFA_REPLAY_IDS=26930624,26902315 scfa test release -R replay_playback
 ```
 
 A replay that needs its own init file (the M28AI ones) is written `id:init`, for example `26943656:init_replay_noaff_m28_v0294.lua`.
@@ -73,17 +71,15 @@ A replay that needs its own init file (the M28AI ones) is written `id:init`, for
 
 ## Coverage
 
-Line coverage of `src/` by these tests, from an instrumented build (`cmake/ScfaCoverage.cmake`):
-```bash
-cmake --preset clang-x64-release-coverage
-cmake --build --preset clang-x64-release-coverage --target scfa_tests
-tools/coverage/report.sh build/clang-x64-release-coverage tmp/coverage
+Line coverage of `src/` by these tests, from an instrumented build (`cmake/settings/diagnose.cmake`):
+```sh
+scfa test coverage
 ```
-`tmp/coverage/folders.txt` lists covered lines per `src/` folder, `summary.txt` per file, and `html/` line by line. Set `LLVM_ROOT` when `llvm-cov` is not on `PATH`.
+`tmp/coverage/folders.txt` lists covered lines per `src/` folder, `summary.txt` per file, and `html/` line by line. `llvm-cov` comes from the folder of the build's compiler, else from `PATH`; `LLVM_ROOT` names another LLVM.
 
-The renderers, UI and sound run only in the game client, so they count only when the instrumented client (`--target scfa_main`) plays a game: run it with `LLVM_PROFILE_FILE=<folder>/%p-%m.profraw` and `/replay <file> /exitattick <tick>` (it quits cleanly there, which writes the counters), then add its counters to the report without running ctest again:
+The renderers, UI and sound run only in the game client, so they count only when the instrumented client plays a game. No command builds that one: `cmake --build --preset windows-x64-coverage --target scfa_main`, after `scfa test coverage`. Run it with `LLVM_PROFILE_FILE=<folder>/%p-%m.profraw` and `/replay <file> /exitattick <tick>` (it quits cleanly there, which writes the counters), then add its counters to the report without running ctest again:
 ```bash
-FAF_COVERAGE_EXTRA_RAW=<folder> FAF_COVERAGE_SKIP_CTEST=1 tools/coverage/report.sh build/clang-x64-release-coverage tmp/coverage
+SCFA_COVERAGE_EXTRA_RAW=<folder> SCFA_COVERAGE_SKIP_CTEST=1 tools/coverage/report.sh build/windows-x64-coverage tmp/coverage
 ```
 
 The client tour, `tools/coverage/tour`, drives the parts of the client a replay leaves alone. It is a hook folder that the engine appends to FAF's `/lua/ui/game/gamemain.lua`. An init file next to the client turns it on:

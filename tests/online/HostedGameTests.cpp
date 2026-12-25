@@ -1,23 +1,29 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 
 // A server game the player's own game hosts (src/online/HostedGame.h): its seats, match file, join lines and the
 // server's arguments, and the child program it runs (platform::process::Child).
 
 #include <gtest/gtest.h>
 
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <expected>
 #include <filesystem>
 #include <fstream>
+#include <mutex>
 #include <set>
 #include <string>
 #include <thread>
 #include <vector>
 
+#include "online/ControlService.h"
 #include "online/HostedGame.h"
+#include "online/Json.h"
+#include "online/link/LinkSocket.h"
 #include "platform/PlatformDefines.h"
 #include "platform/Process.h"
 #include "update/Utf8Path.h"
@@ -140,6 +146,14 @@ TEST(
   EXPECT_EQ(saveArgs[8], "--restore-folder");
   EXPECT_EQ(saveArgs[9], "C:/saves");
   EXPECT_EQ(saveArgs[10], "/init");
+  // The host's maps, for a lobby whose host changes the map.
+  HostedGameSpec withMaps = spec;
+  withMaps.mapsFolder = "C:/maps";
+  const auto mapArgs = scfa::online::HostedServerArgs(withMaps, "m.lua");
+  ASSERT_GE(mapArgs.size(), 12u);
+  EXPECT_EQ(mapArgs[8], "--host-maps");
+  EXPECT_EQ(mapArgs[9], "C:/maps");
+  EXPECT_EQ(mapArgs[10], "/init");
 }
 
 TEST(
@@ -198,6 +212,148 @@ TEST(
   EXPECT_EQ(moho::PathFromUtf8(game.LogFile()), root / "data" / "hosted" / "server.out");
   game.Stop();
   std::filesystem::remove_all(root, error);
+}
+
+namespace
+{
+  namespace net = scfa::online::link;
+
+  /** A stand-in for the master server on 127.0.0.1: takes every listing and keeps the map the last one names. */
+  class StandInMaster
+  {
+  public:
+    StandInMaster()
+    {
+      (void)net::SocketsInit();
+      mListener = net::ListenTcp("127.0.0.1", 0);
+      mPort = net::LocalPort(mListener);
+      net::SetNonBlocking(mListener);
+      mThread = std::thread([this] {
+        while (!mStop.load()) {
+          if (net::SocketHandle client = ::accept(mListener, nullptr, nullptr); client != net::kInvalidSocket) {
+            net::NoSigPipe(client);
+            Answer(client);
+            net::CloseSocket(client);
+          } else {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+          }
+        }
+      });
+    }
+
+    ~StandInMaster()
+    {
+      mStop.store(true);
+      mThread.join();
+      net::CloseSocket(mListener);
+    }
+
+    [[nodiscard]] std::string Url() const
+    {
+      return "http://127.0.0.1:" + std::to_string(mPort);
+    }
+
+    /** Waits up to 20 s for a listing on `map`. */
+    [[nodiscard]] bool Listed(
+      const std::string& map
+    )
+    {
+      const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+      while (std::chrono::steady_clock::now() < until) {
+        {
+          std::lock_guard<std::mutex> guard(mLock);
+          if (mMap == map) {
+            return true;
+          }
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+      }
+      return false;
+    }
+
+  private:
+    void Answer(
+      const net::SocketHandle client
+    )
+    {
+      std::string request;
+      std::size_t whole = std::string::npos;
+      const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+      while (request.size() < whole && std::chrono::steady_clock::now() < until) {
+        char buffer[2048];
+        const auto got = ::recv(client, buffer, sizeof(buffer), 0);
+        if (got > 0) {
+          request.append(buffer, static_cast<std::size_t>(got));
+        } else if (got == 0 || !net::WouldBlock(net::LastSocketError())) {
+          return;
+        } else {
+          std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        if (
+          const std::size_t head = request.find("\r\n\r\n"); whole == std::string::npos && head != std::string::npos
+        ) {
+          const std::size_t length = request.find("Content-Length: ");
+          whole = head + 4u + (length < head ? std::strtoul(request.c_str() + length + 16u, nullptr, 10) : 0u);
+        }
+      }
+      if (const auto listing = scfa::online::ParseJson(request.substr(request.find("\r\n\r\n") + 4u)); listing) {
+        std::lock_guard<std::mutex> guard(mLock);
+        mMap = listing->String("map");
+      }
+      const std::string body = R"({"ok":true,"game":{"id":"ga1"},"heartbeat_seconds":2,"claims":{}})";
+      const std::string answer = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n"
+                                 "Content-Length: " +
+        std::to_string(body.size()) + "\r\n\r\n" + body;
+      (void)net::SendAll(client, answer.data(), answer.size());
+    }
+
+    net::SocketHandle mListener = net::kInvalidSocket;
+    std::uint16_t mPort = 0;
+    std::atomic<bool> mStop{false};
+    std::mutex mLock;
+    std::string mMap;
+    std::thread mThread;
+  };
+} // namespace
+
+// The host changed the map in the lobby: the listing goes on under its id with the new map.
+TEST(
+  HostedGame,
+  TheListingFollowsTheMap
+)
+{
+  const std::filesystem::path root = std::filesystem::temp_directory_path() / "scfa-hosted-map";
+  std::filesystem::create_directories(root);
+#if SCFA_PLATFORM_WINDOWS
+  const std::filesystem::path program = root / "server.cmd";
+  {
+    std::ofstream script(program, std::ios::binary | std::ios::trunc);
+    script << "@ping -n 40 127.0.0.1 > nul\r\n";
+  }
+#else
+  const std::filesystem::path program = root / "server";
+  {
+    std::ofstream script(program, std::ios::binary | std::ios::trunc);
+    script << "#!/bin/sh\nexec sleep 40\n";
+  }
+  std::filesystem::permissions(program, std::filesystem::perms::owner_all, std::filesystem::perm_options::add);
+#endif
+  StandInMaster master;
+  scfa::online::ControlServiceClient control(master.Url(), "scfa-test");
+  control.SetTokens([] {
+    return std::expected<std::string, std::string>("token");
+  });
+  HostedGameSpec spec = Spec();
+  spec.serverProgram = moho::PathToUtf8(program);
+  spec.folder = moho::PathToUtf8(root / "hosted");
+  auto started = scfa::online::HostedGame::Start(spec, &control);
+  ASSERT_TRUE(started.has_value()) << started.error();
+  auto& game = **started;
+  ASSERT_TRUE(master.Listed("scmp_009")) << game.Status();
+  game.SetMap("open_palms.v0002");
+  EXPECT_TRUE(master.Listed("open_palms.v0002")) << game.Status();
+  EXPECT_EQ(game.ListingId(), "ga1");
+  game.Stop();
 }
 
 TEST(

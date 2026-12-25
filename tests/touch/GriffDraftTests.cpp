@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (issue #480): the touch scheme Griff's draft (src/moho/ui/GriffDraft.h): where a
 // plan lands and is ordered, the ground plans take, the line from the newest plan, the move of the whole draft and its
 // limit. Buildings as FAF's UEF ones: the power generator (a cell, its skirt 2 by 2 about it), the mass extractor (the

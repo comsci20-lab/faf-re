@@ -72,6 +72,7 @@ function Build(launcher, page)
     local wide = low and half or 372
     view.who = Widgets.PlayerTag(detail, 20, function(login) launcher:ShowProfile(login) end)
     LayoutHelpers.AtLeftTopIn(view.who, detail, x, low and 14 or 26)
+    view.who.roomRight = function() return detail.Right() - Scale(x) end
     view.facts = Theme.Text(detail, '', 13, C.muted)
     view.facts.Left:Set(view.who.Left)
     view.facts.Top:Set(function() return view.who.Bottom() + Scale(8) end)

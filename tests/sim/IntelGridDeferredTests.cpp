@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation: intel grid writes held back on worker threads (`sim_ParallelIntel`) and made
 // later, grouped by grid, leave the same cells, bits and change flags as the same writes made at once.
 #include "moho/sim/CIntelGrid.h"

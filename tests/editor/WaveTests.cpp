@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The map editor's wave generators (src/editor/tools/EdWaves.cpp): the `.scmap`'s wave section and FAForeverMapEditor's
 // `.scmwaves`, read and written; wave pattern files; shore points and the waves made on them. With SCFA_RETAIL_MAPS set
 // to the game's maps folder, every retail map's wave section reads and writes back byte for byte.

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <algorithm>
@@ -11,7 +11,7 @@
 
 // What a hull under way does to the water: the sources of the wave simulation it is made of. Pure functions on plain
 // numbers (no engine types), so that the headless lab (tools/watersimlab --wake) builds exactly what the game builds
-// and measures the wake (docs/WATER_SIMULATION.md).
+// and measures the wake (docs/graphics/WATER_SIMULATION.md).
 //
 // Two things are kept apart, as on a real ship:
 //  - the WAVES: the bow wave, the trough behind it and the two arms of the V (the Kelvin wake). They are heights; they
@@ -129,7 +129,6 @@ namespace moho::water
         const float originAlong = halfLength * (1.0f - 2.0f * widestAt);
         const float originX = cx + hx * originAlong;
         const float originZ = cz + hz * originAlong;
-        // sqrt, not std::hypot: glibc 2.35 versioned hypot anew, and the Linux package must run on glibc 2.34 (#394).
         const float movedX = originX - lastX_;
         const float movedZ = originZ - lastZ_;
         const float moved = points_.empty() ? 1.0e9f : std::sqrt(movedX * movedX + movedZ * movedZ);

@@ -1,7 +1,8 @@
--- The Options page's Share to phone tab: this computer gives Forged Alliance's files and FAF's game files to the scfa-re
--- app on an Android phone on the same network, so setting the app up needs neither a cable nor FAF's download
--- (src/moho/app/LauncherPhoneShare.cpp, docs/PHONE_SHARE.md). While it shares, a QR code opens the app from the phone's
--- camera; the app also lists the computer under From computer, or takes its address and PIN by hand.
+-- The Options page's Share to phone tab: this computer gives Forged Alliance's files, FAF's game files and the UI mods
+-- that are on to the scfa-re app on an Android phone on the same network, so setting the app up needs neither a cable
+-- nor FAF's download (src/moho/app/LauncherPhoneShare.cpp, docs/playing/PHONE_SHARE.md). While it shares, a QR code opens the
+-- app from the phone's camera; the app also lists the computer under From computer, or takes its address and PIN by
+-- hand.
 
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local Group = import('/lua/maui/group.lua').Group
@@ -9,6 +10,7 @@ local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
 local T, N = Lang.T, Lang.N
 local Bytes = import('/scfa/modules/lua/ui/launcher/downloads.lua').Bytes
+local ProfileFile = import('/scfa/modules/lua/ui/launcher/profilefile.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
 
@@ -42,7 +44,7 @@ local function StopReason(text)
 end
 
 function Build(launcher, parent, options)
-    local view = { address = 1 }
+    local view = { address = 1, step = 'platform', wasHidden = true, leftOut = {} }
     options.phoneView = view
     local low = Theme.Low()
     local at = low and kLow or kRoomy
@@ -55,7 +57,58 @@ function Build(launcher, parent, options)
     Theme.SizeFromEdges(root)
     view.root = root
 
-    -- The QR code on the right: white with its border, the dark modules drawn as one rectangle per run in a row.
+    -- Simple prompt panels for platform selection, iOS notice, and the "APK installed?" question.
+    local function MakePrompt(titleText, bodyText, buttons)
+        local panel = Group(root)
+        panel.Left:Set(root.Left)
+        panel.Right:Set(root.Right)
+        panel.Top:Set(root.Top)
+        panel.Bottom:Set(root.Bottom)
+        Theme.SizeFromEdges(panel)
+        local title = Theme.Text(panel, titleText, low and 18 or 22, C.text, true)
+        LayoutHelpers.AtLeftTopIn(title, panel, 0, 12)
+        local body = Theme.Paragraph(panel, at.text, C.muted)
+        body.Left:Set(panel.Left)
+        body.Right:Set(function() return panel.Left() + Scale(520) end)
+        body.Top:Set(function() return title.Bottom() + Scale(12) end)
+        local prev
+        for _, spec in buttons do
+            local btn = Theme.Button(panel, spec[1], spec[2], spec[3] or 'secondary', { width = spec[4] or 190 })
+            if prev then
+                local anchor = prev
+                btn.Left:Set(function() return anchor.Right() + Scale(12) end)
+            else
+                btn.Left:Set(panel.Left)
+            end
+            btn.Top:Set(function() return body.Bottom() + Scale(20) end)
+            prev = btn
+        end
+        return { panel = panel, body = body, bodyText = bodyText }
+    end
+
+    local platformPrompt = MakePrompt(
+        T('Which phone are you setting up?'),
+        T('Choose your phone platform to continue.'),
+        {
+            { 'Android', function() view:SetStep('installed') end, 'primary', 180 },
+        }
+    )
+    local installedPrompt = MakePrompt(
+        T('Is the APK already installed on your phone?'),
+        T('If you already have the scfa-re app installed, go straight to transferring game files. Otherwise, ' ..
+            'download the APK via QR code first.'),
+        {
+            { T('Yes, installed'), function() view:SetStep('files') end, 'primary', 200 },
+            { T('No, download APK'), function() view:SetStep('apk') end, 'secondary', 210 },
+            { T('Back'), function() view:SetStep('platform') end, 'secondary', 120 },
+        }
+    )
+    view.prompts = {
+        platform = platformPrompt,
+        installed = installedPrompt,
+    }
+
+    -- Shared right-hand QR area (used by both 'apk' and 'files' steps).
     local qr = Theme.Rect(root, kLight)
     qr.Right:Set(root.Right)
     qr.Top:Set(function() return root.Top() + Scale(4) end)
@@ -100,14 +153,65 @@ function Build(launcher, parent, options)
     view.otherButton.Top:Set(function() return view.pinText.Bottom() + Scale(at.other) end)
     view.details = { addressCaption, view.addressText, pinCaption, view.pinText }
 
-    -- On the left: what it does, the button, and how it goes.
+    -- Left column for 'apk' step.
+    local apkColumn = Group(root)
+    apkColumn.Left:Set(root.Left)
+    apkColumn.Right:Set(function() return qrFrame.Left() - Scale(40) end)
+    apkColumn.Top:Set(root.Top)
+    apkColumn.Bottom:Set(root.Bottom)
+    Theme.SizeFromEdges(apkColumn)
+    view.apkColumn = apkColumn
+    local apkOver = apkColumn.Top
+    if not low then
+        local apkTitle = Theme.Text(apkColumn, T('Install the Android app'), 20, C.text, true)
+        LayoutHelpers.AtLeftTopIn(apkTitle, apkColumn, 0, 6)
+        apkOver = apkTitle.Bottom
+    end
+    view.apkAbout = Theme.Paragraph(apkColumn, at.text, C.muted)
+    view.apkAbout.Left:Set(apkColumn.Left)
+    view.apkAbout.Right:Set(apkColumn.Right)
+    view.apkAbout.Top:Set(function() return apkOver() + Scale(at.about) end)
+
+    view.apkStatus = Theme.Paragraph(apkColumn, at.text, C.muted)
+    view.apkStatus.Left:Set(apkColumn.Left)
+    view.apkStatus.Right:Set(apkColumn.Right)
+    view.apkStatus.Top:Set(function() return view.apkAbout.Bottom() + Scale(at.status) end)
+
+    view.apkRetryButton = Theme.Button(apkColumn, T('Retry'), function()
+        view.apkStarted = false
+        if rawget(_G, 'ScfaPhoneShare_PrepareApk') then
+            ScfaPhoneShare_PrepareApk()
+        end
+        view:Update()
+    end, 'primary', { icon = 'refresh', width = 160 })
+    view.apkRetryButton.Left:Set(apkColumn.Left)
+    view.apkRetryButton.Top:Set(function() return view.apkStatus.Bottom() + Scale(at.button) end)
+
+    view.apkFilesButton = Theme.Button(apkColumn, T('Transfer game files'), function()
+        view:LeaveApk('files')
+    end, 'primary', { icon = 'upload', width = 230 })
+    view.apkFilesButton.Left:Set(apkColumn.Left)
+    view.apkFilesButton.Top:Set(function()
+        if view.apkRetryButton:IsHidden() then
+            return view.apkStatus.Bottom() + Scale(at.button)
+        end
+        return view.apkRetryButton.Bottom() + Scale(12)
+    end)
+
+    view.apkBackButton = Theme.Button(apkColumn, T('Back'), function()
+        view:LeaveApk('installed')
+    end, 'ghost', { width = 140 })
+    view.apkBackButton.Left:Set(function() return view.apkFilesButton.Right() + Scale(12) end)
+    view.apkBackButton.Top:Set(view.apkFilesButton.Top)
+
+    -- On the left for 'files' step: what it does, the button, and how it goes.
     local column = Group(root)
     column.Left:Set(root.Left)
     column.Right:Set(function() return qrFrame.Left() - Scale(40) end)
     column.Top:Set(root.Top)
     column.Bottom:Set(root.Bottom)
     Theme.SizeFromEdges(column)
-    column:DisableHitTest()
+    view.filesColumn = column
     local over = column.Top
     if not low then
         local title = Theme.Text(column, T('Set up the Android app from this computer'), 20, C.text, true)
@@ -123,6 +227,15 @@ function Build(launcher, parent, options)
         { icon = 'upload', width = 220 })
     view.button.Left:Set(column.Left)
     view.button.Top:Set(function() return about.Bottom() + Scale(at.button) end)
+
+    view.needApkButton = Theme.Button(column, T('Need the APK?'), function()
+        if view.running then
+            ScfaPhoneShare_Stop()
+        end
+        view:SetStep('apk')
+    end, 'ghost', { width = 170 })
+    view.needApkButton.Left:Set(function() return view.button.Right() + Scale(12) end)
+    view.needApkButton.Top:Set(view.button.Top)
 
     view.status = Theme.Paragraph(column, at.text, C.muted)
     view.status.Left:Set(column.Left)
@@ -153,21 +266,44 @@ function Build(launcher, parent, options)
     view.texts = {
         { about, T("The scfa-re app takes Forged Alliance's files and FAF's game files from this computer over " ..
             "the network, so it needs no cable and no download from FAF. FAF's files go only when they are FAF's " ..
-            'newest; the app downloads the rest. The phone has to be on the same network as this computer.') },
+            'newest; the app downloads the rest. The UI mods that are on here come along. The phone has to be on ' ..
+            'the same network as this computer.') },
         { steps[1], T("1. Scan the code with the phone's camera and open the link, or open the app, choose From " ..
             'computer and pick this computer.') },
         { steps[2], T("2. If the app doesn't list it, enter the address and the PIN shown here.") },
         { steps[3], T('3. Keep the game open until the app says Ready.') },
         { note, T('If Windows asks whether the game may use the network, allow it on private networks, or the ' ..
-            "phone can't reach this computer. Sharing stops after five wrong PINs, and after 15 minutes in which " ..
+            "phone can't reach this computer. Sharing stops after too many wrong PINs, and after 15 minutes in which " ..
             'no phone asks for anything.') },
+        { view.apkAbout, T('Scan the QR code with your phone camera to download the Android APK directly from this ' ..
+            'computer over Wi-Fi. Once downloaded, install it and press Transfer game files.') },
+        { platformPrompt.body, platformPrompt.bodyText },
+        { installedPrompt.body, installedPrompt.bodyText },
     }
 
     root.elapsed = kPollSeconds
     root:SetNeedsFrameUpdate(true)
     root.OnFrame = function(self, delta)
+        local hidden = self:IsHidden()
+        if hidden then
+            view.wasHidden = true
+            return
+        end
+        if view.wasHidden then
+            view.wasHidden = false
+            local state = ScfaPhoneShare_State() or {}
+            local apk = rawget(_G, 'ScfaPhoneShare_ApkState') and ScfaPhoneShare_ApkState() or {}
+            if state.running and not state.apkOnly then
+                view.step = 'files'
+            elseif (state.running and state.apkOnly) or apk.state == 'checking' or apk.state == 'downloading' then
+                view.step = 'apk'
+            else
+                view.step = 'platform'
+            end
+            self.elapsed = kPollSeconds
+        end
         self.elapsed = self.elapsed + delta
-        if self.elapsed >= kPollSeconds and not self:IsHidden() then
+        if self.elapsed >= kPollSeconds then
             self.elapsed = 0
             view:Update()
         end
@@ -175,8 +311,33 @@ function Build(launcher, parent, options)
 
     ----------------------------------------------------------------------------------------------------------------
 
+    function view:LeaveApk(nextStep)
+        if rawget(_G, 'ScfaPhoneShare_CancelApk') then
+            ScfaPhoneShare_CancelApk()
+        end
+        if self.running and self.apkOnly then
+            ScfaPhoneShare_Stop()
+        end
+        self:SetStep(nextStep)
+    end
+
+    function view:SetStep(step)
+        self.step = step
+        self.problem = nil
+        if step == 'apk' then
+            self.apkStarted = false
+            if rawget(_G, 'ScfaPhoneShare_PrepareApk') then
+                ScfaPhoneShare_PrepareApk()
+            end
+        end
+        self:Update()
+    end
+
     --- The code of `text`, or none: drawn again only when the text changes.
     function view:DrawQr(text)
+        if not text then
+            Theme.SetVisible(self.qr, false)
+        end
         if text == self.qrText then
             return
         end
@@ -223,8 +384,9 @@ function Build(launcher, parent, options)
             ScfaPhoneShare_Stop()
             self.problem = nil
         else
-            local ok, why = ScfaPhoneShare_Start()
+            local ok, why = ScfaPhoneShare_Start(ProfileFile.ForShare())
             self.problem = (not ok) and why or nil
+            self.leftOut = ok and why or {}
             self.address = 1
         end
         self:Update()
@@ -237,8 +399,25 @@ function Build(launcher, parent, options)
     function view:Update()
         local state = ScfaPhoneShare_State() or {}
         self.running = state.running and true or false
-        self.button:SetLabel(self.running and T('Stop sharing') or T('Start sharing'))
-        self.button:SetIconName(self.running and 'power' or 'upload')
+        self.apkOnly = state.apkOnly and true or false
+
+        for name, prompt in self.prompts do
+            Theme.SetVisible(prompt.panel, self.step == name)
+        end
+        local showQrSide = self.step == 'apk' or self.step == 'files'
+        Theme.SetVisible(self.qrFrame, showQrSide)
+        Theme.SetVisible(self.qrHint, showQrSide)
+        Theme.SetVisible(self.apkColumn, self.step == 'apk')
+        Theme.SetVisible(self.filesColumn, self.step == 'files')
+        if not showQrSide then
+            self:DrawQr(nil)
+            Theme.SetVisible(self.qr, false)
+            for _, control in self.details do
+                Theme.SetVisible(control, false)
+            end
+            Theme.SetVisible(self.otherButton, false)
+            return
+        end
         local addresses = state.addresses or {}
         local count = table.getn(addresses)
         if self.address > count then
@@ -246,9 +425,72 @@ function Build(launcher, parent, options)
         end
         local address = self.running and addresses[self.address]
         for _, control in self.details do
-            Theme.SetVisible(control, address and true or false)
+            Theme.SetVisible(control, (address and self.step ~= 'apk') and true or false)
         end
         Theme.SetVisible(self.otherButton, self.running and count > 1)
+
+        if self.step == 'apk' then
+            local apk = rawget(_G, 'ScfaPhoneShare_ApkState') and ScfaPhoneShare_ApkState() or { state = 'error', error = 'APK sharing is not available in this build.' }
+            local apkReady = apk.state == 'ready'
+            if apkReady and not self.apkStarted then
+                self.apkStarted = true
+                if not self.running or not self.apkOnly then
+                    local ok, why = ScfaPhoneShare_Start('apk')
+                    self.problem = (not ok) and why or nil
+                    self.address = 1
+                    return self:Update()
+                end
+            end
+
+            local stopped = (not self.running) and state.stopped and state.stopped ~= ''
+            Theme.SetVisible(self.apkRetryButton, apk.state == 'error' or apk.state == 'cancelled' or
+                (apkReady and (self.problem ~= nil or stopped)))
+            if address and self.apkOnly then
+                local where = address .. ':' .. tostring(state.port)
+                Theme.SetText(self.addressText, where)
+                Theme.SetText(self.pinText, state.pin or '')
+                self:DrawQr('http://' .. where .. '/apk?pin=' .. (state.pin or ''))
+                self.qrHint:SetText('')
+            else
+                self:DrawQr(nil)
+                self.qrHint:SetText(stopped and T('APK sharing stopped') or
+                    (apkReady and T('Starting APK server...') or T('Preparing APK...')))
+            end
+
+            if apk.state == 'checking' then
+                self.apkStatus:SetText(T('Checking for the latest APK on GitHub...'), C.muted)
+            elseif apk.state == 'downloading' then
+                local progress = Bytes(apk.received)
+                if (apk.total or 0) > 0 then
+                    progress = progress .. ' / ' .. Bytes(apk.total)
+                end
+                self.apkStatus:SetText(T('Downloading %s: %s', apk.name or 'APK', progress), C.muted)
+            elseif apk.state == 'error' then
+                local msg = (apk.error and apk.error ~= '') and T(apk.error) or
+                    T('Could not download the APK. Please try again later.')
+                self.apkStatus:SetText(msg, C.bad)
+            elseif apk.state == 'cancelled' then
+                self.apkStatus:SetText(T('APK download cancelled. Press Retry to continue.'), C.warn)
+            elseif self.problem then
+                self.apkStatus:SetText(T(self.problem), C.bad)
+            elseif stopped then
+                self.apkStatus:SetText(StopReason(state.stopped) .. '. ' .. T('Press Retry to share the APK again.'), C.warn)
+            elseif state.apkDownloaded then
+                self.apkStatus:SetText(T('APK downloaded! Install it on your phone, then press Transfer game files.'), C.good)
+            elseif apkReady and (state.apkSent or 0) > 0 then
+                local sentShown = (state.apkSize or 0) > 0 and math.min(state.apkSent, state.apkSize) or state.apkSent
+                self.apkStatus:SetText(T('Sending APK: %s / %s', Bytes(sentShown), Bytes(state.apkSize)), C.good)
+            elseif apkReady then
+                self.apkStatus:SetText(T('Ready (%s, %s). Scan the QR code with your phone.', apk.name or 'APK',
+                    apk.source or 'local'), C.good)
+            else
+                self.apkStatus:SetText(T('Preparing APK...'), C.muted)
+            end
+            return
+        end
+
+        self.button:SetLabel(self.running and T('Stop sharing') or T('Start sharing'))
+        self.button:SetIconName(self.running and 'power' or 'upload')
         if address then
             local where = address .. ':' .. tostring(state.port)
             Theme.SetText(self.addressText, where)
@@ -283,7 +525,11 @@ function Build(launcher, parent, options)
         if not state.announcing then
             text = text .. ' ' .. T('The app may not list this computer: enter the address and the PIN by hand.')
         end
-        self:Say(text, C.good)
+        local leftOut = table.getn(self.leftOut) > 0
+        if leftOut then
+            text = text .. ' ' .. T('UI mods left out: %s.', table.concat(self.leftOut, ', '))
+        end
+        self:Say(text, leftOut and C.warn or C.good)
     end
 
     function view:Refresh()

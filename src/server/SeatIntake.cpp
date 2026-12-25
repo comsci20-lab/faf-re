@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "server/SeatIntake.h"
 
 #include <cstring>
@@ -63,7 +63,7 @@ namespace scfa::server
     remote::CViewIdMap noMap{-1};
     remote::CInboundIdTranslator translator;
     std::unique_ptr<moho::CDecoder> decoder;
-    remote::CServerClient* seat = nullptr;
+    remote::ISeat* seat = nullptr;
     std::int32_t army = -1;
     const ViewHolds* holds = nullptr;
     remote::net::ECommandAnswer answer = remote::net::ECommandAnswer::Dropped;
@@ -75,7 +75,7 @@ namespace scfa::server
 
   void CSeatIntake::AddSeat(
     const std::int32_t uid,
-    remote::CServerClient& seat
+    remote::ISeat& seat
   )
   {
     const std::scoped_lock lock(mLock);

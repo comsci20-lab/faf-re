@@ -298,7 +298,7 @@ function CreateUI(isReplay)
 end
 
 -- ============================================================================
--- Touch screens (issue #480, docs/TOUCH_CONTROLS.md): each game says whose its fingers are, the menus' for the
+-- Touch screens (issue #480, docs/playing/TOUCH_CONTROLS.md): each game says whose its fingers are, the menus' for the
 -- launcher's background battle, the game's otherwise. The touch scheme Griff follows the game's UI at the HUD's factor:
 -- its module reports the selection for Griff's handle each frame and shows Griff's pieces in FAF's UI while a touch
 -- screen plays with Griff (Griff_Wanted). A desktop has no touch layer (Touch_Screen), so Griff's module doesn't start

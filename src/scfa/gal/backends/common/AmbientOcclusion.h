@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <algorithm>
@@ -11,7 +11,7 @@
 // geometry closes in (creases, the feet of cliffs and buildings, the gaps between units). Ground-truth ambient
 // occlusion (GTAO) from the scene depth alone: the view-space normal comes from depth differences, the horizons from a
 // few depth taps along some screen directions, the result is cleaned with two depth-aware blur passes. The HLSL is
-// shared by Direct3D 11, 12 and Vulkan (the GPU programs of GpuDriven.h; docs/RENDERER_BACKENDS.md, "Ambient
+// shared by Direct3D 11, 12 and Vulkan (the GPU programs of GpuDriven.h; docs/graphics/RENDERER_BACKENDS.md, "Ambient
 // occlusion"); this header holds that source and the pure arithmetic around it so a host test can run it.
 namespace scfa::gal
 {
@@ -176,8 +176,9 @@ namespace scfa::gal
 namespace scfa::gal::backend
 {
   /**
-   * The HLSL: one full-screen triangle vertex shader `AoVS` and three pixel shaders (shader model 4 only, explicit
-   * registers: depth `t6`, the occlusion target `t4`, constants `b0`; `Load` only, so the sampler is never used).
+   * The HLSL: one full-screen triangle vertex shader `AoVS` and three pixel shaders (shader model 5, explicit
+   * registers: depth `t6`, the occlusion target `t4`, constants `b0`; the sampler `s0` only names
+   * which texels a gather reads).
    *   AoComputePS   depth -> (occlusion, view depth / far) per occlusion pixel: GTAO horizon search
    *   AoBlurPS      (occlusion, depth) -> the same, blurred along `blur.xy` with weights that drop at depth edges
    *   AoWidePS      the wide taps alone over smooth ground (drawn only with `smoothReach` above 0, after the two core
@@ -201,6 +202,7 @@ cbuffer AoConstants : register(b0)
 [[vk::binding(10, 0)]]
 #endif
 Texture2D<float> scfa_depth : register(t6);
+SamplerState scfa_point : register(s0);
 Texture2D<float2> scfa_ao : register(t4);
 
 struct AoVertex { float4 position : SV_Position; float2 uv : TEXCOORD0; };
@@ -230,8 +232,6 @@ float AoViewZ(float depth) { return uProj.w / (depth - uProj.z); }
 
 int2 AoClampToRect(int2 p) { return clamp(p, int2(uRect.xy), int2(uRect.xy + uRect.zw) - 1); }
 
-float AoDepthAt(int2 p) { return scfa_depth.Load(int3(AoClampToRect(p), 0)); }
-
 // Depth buffer value at a back buffer pixel; the sky (depth 1) and anything outside the rectangle read as the nearest valid pixel / far.
 float AoViewZAt(int2 p)
 {
@@ -252,15 +252,17 @@ float3 AoViewPosAt(int2 p, float z) { return AoViewPos(float2(p) + 0.5, z); }
 // plane it is affine in screen position, and interpolating it between the four texels is exact there; a tap on a slanted plane then lies
 // in its slice plane (a tap rounded to a texel does not, and reads as geometry that rises above the plane). Across an edge (the texels
 // disagree by more than 5 % of the inverse depth, or one is the sky) the nearest texel is taken, so no depth is invented between surfaces.
-float AoSampleZ(float2 position)
+// The four texels come in one read, from the corner they share: held inside the view, that is what clamping each gives.
+float AoSampleZ(float2 position, float2 texelSize)
 {
-    float2 f = position - 0.5;
-    int2 i0 = int2(floor(f));
-    float2 w = f - float2(i0);
-    float d00 = AoDepthAt(i0);
-    float d10 = AoDepthAt(i0 + int2(1, 0));
-    float d01 = AoDepthAt(i0 + int2(0, 1));
-    float d11 = AoDepthAt(i0 + int2(1, 1));
+    float2 f = clamp(position - 0.5, uRect.xy, uRect.xy + uRect.zw - 1.0);
+    float2 i0 = min(floor(f), uRect.xy + max(uRect.zw - 2.0, 0.0));
+    float2 w = f - i0;
+    float4 texels = scfa_depth.GatherRed(scfa_point, (i0 + 1.0) * texelSize);
+    float d00 = texels.w;
+    float d10 = texels.z;
+    float d01 = texels.x;
+    float d11 = texels.y;
     float low = min(min(d00, d10), min(d01, d11));
     float high = max(max(d00, d10), max(d01, d11));
     if (high >= 0.99999 || high - low > 0.05 * abs(low - uProj.z))
@@ -309,6 +311,9 @@ float2 AoComputePS(AoVertex v) : SV_Target0
     float falloffMul = -1.0 / falloffRange;
     float falloffAdd = (radius - falloffRange) / falloffRange + 1.0;
 
+    float2 depthSize;
+    scfa_depth.GetDimensions(depthSize.x, depthSize.y);
+    float2 texelSize = 1.0 / depthSize;
     float visibility = 0.0;
     [loop] for (int slice = 0; slice < slices; slice++)
     {
@@ -340,8 +345,8 @@ float2 AoComputePS(AoVertex v) : SV_Target0
             if (uShape.y > 0.5)
             {
                 // The depth at the tap's own position, so the tap lies in the slice plane.
-                delta0 = AoViewPos(s0, AoSampleZ(s0)) - P;
-                delta1 = AoViewPos(s1, AoSampleZ(s1)) - P;
+                delta0 = AoViewPos(s0, AoSampleZ(s0, texelSize)) - P;
+                delta1 = AoViewPos(s1, AoSampleZ(s1, texelSize)) - P;
             }
             else
             {

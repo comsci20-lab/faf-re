@@ -1,0 +1,24 @@
+name: Python with packages
+description: >-
+  The Python of cmake/settings/tools.cmake, and packages in the versions of that file. Its programs, such as ninja, are
+  on PATH afterwards.
+inputs:
+  packages:
+    description: Names of rows of cmake/settings/tools.cmake that are packages on PyPI, with spaces between them
+    default: ""
+runs:
+  using: composite
+  steps:
+    - id: tools
+      uses: $/.github/actions/tools
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: ${{ steps.tools.outputs.python }}
+    - if: inputs.packages != ''
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+      run: |-
+        wanted="$RUNNER_TEMP/packages.txt"
+        cmake "-DPACKAGES=$PACKAGES" "-DREQUIREMENTS=$wanted" -P "$GITHUB_ACTION_PATH/../../../cmake/ScfaTools.cmake"
+        python -m pip install --disable-pip-version-check --require-hashes --only-binary :all: --requirement "$wanted"

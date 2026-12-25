@@ -1,6 +1,6 @@
 name: 2p-waterrivers-x86-vs-x64
 description: >
-  Rivers (docs/projects/RIVERS.md) in a two-client game, x86 against x64: both clients play the water-rivers test map with
+  Rivers (docs/modding/RIVERS.md) in a two-client game, x86 against x64: both clients play the water-rivers test map with
   sim_FixWaterBodies and sim_FixRivers on and run the map script (25 checks). Client 1 is the x86 build (a copy of the
   game's bin folder with the engine as riversim_x86.exe, staged as bin_x86_riversim), client 2 the x64 build
   (bin_x64_riversim\riversim.exe): the level field, the falls and every unit's path must come out the same, or the

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The map editor's symmetry check (src/editor/tools/EdSymmetryCheck.cpp), as the plan's stage 3 asks: it
 // finds a planted one-vertex difference, and copying the source part to the copies clears it.
 

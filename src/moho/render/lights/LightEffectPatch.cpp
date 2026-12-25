@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/render/lights/LightEffectPatch.h"
 
 #include <algorithm>
@@ -27,7 +27,7 @@ namespace moho::lights
     // Declarations and the grid walk both effects share. Positions are absolute world units. The data layout is
     // LightGrid.h's.
     constexpr const char* kCommonDecl = R"HLSL(
-// ---- FAF dynamic lights (LightEffectPatch): light data and light grid textures, see docs/DYNAMIC_LIGHTS.md ----
+// ---- FAF dynamic lights (LightEffectPatch): light data and light grid textures, see docs/graphics/DYNAMIC_LIGHTS.md ----
 texture dynLightData;
 texture dynLightGrid;
 sampler2D dynLightDataSampler = sampler_state
@@ -185,7 +185,7 @@ float DynLightAt(float entry, float3 worldPos, float2 occ, out float3 toLight, o
 )HLSL";
 
     constexpr const char* kFieldDecl = R"HLSL(
-// ---- FAF light field (LightField.cpp, docs/LIGHTING_V2.md): the lights summed once per cell of a world-fixed field, sampled here ----
+// ---- FAF light field (LightField.cpp, docs/graphics/LIGHTING_V2.md): the lights summed once per cell of a world-fixed field, sampled here ----
 texture dynField;
 sampler2D dynFieldSampler = sampler_state
 {
@@ -669,16 +669,18 @@ float3 DynLightTerrainFew(float3 worldPos, float3 normal)
     return total;
 }
 
-float4 dynGround = float4(2.0, 0.7, 1.0, 0.0);   // x: a light's brightness on the ground's colour; y: the share of the room up to white it may fill; z: white (above 1 when the HDR pass maps the frame)
+float4 dynGround = float4(2.0, 0.7, 1.0, 0.8);   // x: a light's brightness on the ground's colour; y: the share of the room up to white it may fill; z: white (above 1 when the HDR pass maps the frame); w: how much brighter than its lit colour a light may make the ground
 
 // The lit ground with the lights over it: the light shines on the ground's own colour whatever the map's sun, and fills
 // the room between the lit colour and white smoothly, never more than dynGround.y of it, so bright ground does not turn
-// white under a flash and the effect's own particle stays visible over it.
+// white under a flash and the effect's own particle stays visible over it. The room is also held to dynGround.w of the
+// lit colour (a floor in deep shadow): a light reads against the scene's own brightness, whatever the exposure.
 float3 DynLightsOver(float3 lit, float3 albedo, float3 light)
 {
     float3 added = albedo * light * dynGround.x;
     float top = max(added.x, max(added.y, added.z));
-    float room = dynGround.y * max(dynGround.z - max(lit.x, max(lit.y, lit.z)), 0.0);
+    float litTop = max(lit.x, max(lit.y, lit.z));
+    float room = min(dynGround.y * max(dynGround.z - litTop, 0.0), dynGround.w * max(litTop, 0.2));
     float fill = room * (1.0 - exp(-top / max(room, 0.001)));
     return lit + added * (fill / max(top, 0.0001));
 }

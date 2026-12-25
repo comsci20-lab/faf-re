@@ -1,8 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/sim/SimPrivate.h"
 
 #include "moho/console/CConCommand.h"
+#include "moho/sim/SimStateVote.h"
 
 namespace
 {
@@ -118,6 +119,11 @@ void Sim::OnCommandSourceTerminated()
     }
 
     army->OnCommandSourceTerminated(static_cast<uint32_t>(mCurCommandSource));
+  }
+
+  // Added in our engine implementation (issue #723): a simulating player that left no longer votes on the state.
+  if (SIM_StateVoteOn()) {
+    SIM_StateVoteSourceLeft(*this, mCurCommandSource);
   }
 }
 

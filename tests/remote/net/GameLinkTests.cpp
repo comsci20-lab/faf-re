@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation: tests for how a player gets a channel on a game server
 // (src/remote/net/Handshake.h, GameLinks.h, UdpSocket.h; plan WP10.1, WP10.5). The handshake in
 // memory, then both ends over real sockets on the loopback address. Exit code = failures.
@@ -1414,6 +1414,73 @@ namespace
     Check(one.State() == CClientLink::EState::Lost && one.Reconnects() == 1u, "no new try after it");
   }
 
+  void MovesToAnotherServerAndGivesUpWhenBothAreGone()
+  {
+    ChannelConfig quick;
+    quick.timeoutUs = 200'000u;
+    CServerLinks first(quick);
+    CServerLinks second(quick);
+    Check(first.Open(kLoopbackAnyPort).has_value(), "the first server binds");
+    Check(second.Open(kLoopbackAnyPort).has_value(), "the second server binds");
+    first.AddPlayer(1, MakeToken("one"));
+    second.AddPlayer(1, MakeToken("one"));
+    CEvents events;
+    std::uint64_t nowUs = 1000u;
+
+    CClientLink one(1, MakeToken("one"), first.Local(), quick);
+    one.SetReconnectWindow(600'000u);
+    Check(one.Open().has_value(), "a client opens");
+    Check(
+      RunUntil(
+        first,
+        events,
+        {&one},
+        nowUs,
+        2'000'000u,
+        [&] {
+      return one.State() == CClientLink::EState::Connected;
+    }
+      ),
+      "joins the first"
+    );
+    // The first server falls silent and the client is moved: it has a session with the second.
+    one.MoveTo(second.Local(), nowUs);
+    Check(
+      RunUntil(
+        second,
+        events,
+        {&one},
+        nowUs,
+        2'000'000u,
+        [&] {
+      return one.State() == CClientLink::EState::Connected;
+    }
+      ),
+      "joins the second"
+    );
+    // Now neither answers: moved from one to the other again and again, the link is lost once the window from the
+    // first loss has passed, and a later move doesn't bring it back.
+    const std::uint32_t before = one.Reconnects();
+    bool toFirst = true;
+    for (int step = 0; step < 1000 && one.State() != CClientLink::EState::Lost; ++step) {
+      if (step % 50 == 0) {
+        one.MoveTo(toFirst ? first.Local() : second.Local(), nowUs);
+        toFirst = !toFirst;
+      }
+      one.Pump(nowUs);
+      nowUs += 2000u;
+    }
+    Check(one.State() == CClientLink::EState::Lost, "lost once the window passed, whichever server it was on");
+    Check(one.Reconnects() > before + 1u, "it was moved more than once before that");
+    const std::uint32_t atLoss = one.Reconnects();
+    one.MoveTo(first.Local(), nowUs);
+    for (int step = 0; step < 100; ++step) {
+      one.Pump(nowUs);
+      nowUs += 2000u;
+    }
+    Check(one.State() == CClientLink::EState::Lost && one.Reconnects() == atLoss, "no move after it");
+  }
+
   void ReconnectsAfterAnAddressChange()
   {
     CServerLinks server; // the usual 10 s timeout on both ends: the change is found well before it
@@ -1529,6 +1596,13 @@ TEST(
 )
 {
   GivesUpAfterTheWindow();
+}
+TEST(
+  GameLinkReconnect,
+  MovesToAnotherServerAndGivesUpWhenBothAreGone
+)
+{
+  MovesToAnotherServerAndGivesUpWhenBothAreGone();
 }
 TEST(
   GameLinkReconnect,

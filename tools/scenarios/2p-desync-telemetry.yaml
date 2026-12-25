@@ -3,7 +3,7 @@ description: >
   Issue #218 acceptance check. Two clients of our x64 build (staged as
   bin_x64\desync_test.exe) play faf_re_lockstep with telemetry on, sending to
   an OpenTelemetry collector on 127.0.0.1:4318 (start it first; see
-  docs/SWITCHES.md, "Desync telemetry"). Client 1 also runs the desync
+  docs/reference/SWITCHES.md, "Desync telemetry"). Client 1 also runs the desync
   recorder; client 2 turns the recorder off (/nodesyncdump) and runs telemetry alone and raises one unit's health by one
   float step at beat 300 (/desynctestbeat), a real desync. Each client must
   send one faf.desync record (game id 424242 from its gpgnet:// /savereplay)

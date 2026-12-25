@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <atomic>
@@ -17,11 +17,11 @@
 #include "online/PortMapping.h"
 #include "platform/Process.h"
 
-// Added in our engine implementation (docs/CLIENT_SERVER.md "The master server"): a server game the player's own game
-// hosts. The game starts the `server` program beside itself with a match of its own making (the host in seat 1 with a
-// host's powers in the lobby, the other seats open), joins it over the loopback address like any player, and lists it
-// on the master server with the open seats' join lines, which the master hands out one per player who claims a seat.
-// The listing is renewed every heartbeat and taken off when the server ends or the player stops hosting.
+// Added in our engine implementation (docs/servers/CLIENT_SERVER.md "The master server"): a server game the player's
+// own game hosts. The game starts the `server` program beside itself with a match of its own making (the host in seat 1
+// with a host's powers in the lobby, the other seats open), joins it over the loopback address like any player, and
+// lists it on the master server with the open seats' join lines, which the master hands out one per player who claims a
+// seat. The listing is renewed every heartbeat and taken off when the server ends or the player stops hosting.
 
 namespace scfa::online
 {
@@ -49,6 +49,9 @@ namespace scfa::online
     int lobbyMinutes = 30; ///< how long the server's lobby waits for the game to start
     /// Issue #577: where the host's multiplayer saves are; the host's lobby may restore one (`--restore-folder`).
     std::string saveFolder;
+    /// Where the host's maps are; the host may change the map in the lobby (`--host-maps`), also to one that comes
+    /// there while the server runs. Empty: the game stays on `scenarioFile`.
+    std::string mapsFolder;
     /// Issue #802: ask the router to forward `port` (UPnP-IGD, NAT-PMP, PCP) while the game is hosted. Off unless the
     /// launcher asks: tests and tools leave the router alone.
     bool portMapping = false;
@@ -118,6 +121,8 @@ namespace scfa::online
     {
       mPlaying.store(playing);
     }
+    /** The game is on another map now (its folder's name): the listing shows it from the next renewal on. */
+    void SetMap(std::string mapId);
     /** Takes the listing off and ends the server. */
     void Stop();
 
@@ -140,6 +145,7 @@ namespace scfa::online
     mutable std::mutex mLock;
     std::vector<std::string> mOpenLines; // the open seats' join lines at the public address
     std::string mListedAddress;          // host:port, or :port for the master to fill in
+    std::string mListedMap;
     SHostReach mReach;
     std::optional<std::chrono::steady_clock::time_point> mReachDecidedAt;
     std::string mListingId;

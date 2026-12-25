@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (issue #553): see VisualPreset.h.
 
 #include "moho/render/VisualPreset.h"
@@ -54,6 +54,14 @@ namespace moho::render
       {"ray_water_optin", "0", "0", "1"},
       {"ray_bounce_optin", "0", "0", "1"},
       {"splat_stack", "0", "0", "3"},
+      {"grass_tufts", "0", "0", "1"},
+      {"wreck_glow", "0", "0", "1"},
+      {"hit_marks", "0", "0", "1"},
+      {"shield_ripples", "0", "0", "1"},
+      {"ground_relief", "0", "0", "1"},
+      // On wherever the player has not asked for the shipped picture: it shows what the ground hides and changes
+      // nothing that was visible before.
+      {"hidden_units", "off", "silhouette", "silhouette"},
     };
 
     const PresetChoice* FindChoice(

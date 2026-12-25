@@ -1,0 +1,33 @@
+name: Guards
+
+# Stops a pull request that changes what guards the project, until a maintainer has read that and set the label
+# `guards: accepted` (.github/scripts/pr-guards.js). pull_request_target runs the base branch's script, so a pull request
+# cannot change what judges it; none of its code is checked out or run.
+on:
+  pull_request_target: # zizmor: ignore[dangerous-triggers] # runs only what master has, see above
+    types: [opened, reopened, synchronize, labeled, unlabeled]
+
+permissions: {}
+
+concurrency:
+  group: pr-guards-${{ github.event.pull_request.number }}
+
+cache-mode: none
+jobs:
+  guards:
+    if: github.repository == 'Draiget/scfa-re'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # the script
+      issues: write # takes the label off again after a push
+      pull-requests: write # the same, for a pull request's label
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |-
+            const run = require('./.github/scripts/pr-guards.js');
+            await run({ github, context, core });

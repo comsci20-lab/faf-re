@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include "platform/PlatformDefines.h"
@@ -176,17 +176,6 @@ namespace moho
    */
   using AppExitMainLoopHook = void (*)();
   extern AppExitMainLoopHook sAppExitMainLoop;
-
-  /**
-   * Added in our engine implementation (dedicated-server plan WPL.4):
-   * dispatches the client's pending window events, then runs idle processing
-   * until it asks for no more (TheApp's Pending/Dispatch/ProcessIdle), for
-   * CSimDriver::PerformNextEvent. WinApp.cpp sets it during static
-   * initialisation; defined in moho/misc/WinPlatform.cpp. Without a client it
-   * is null and there is nothing to pump.
-   */
-  using AppPumpEventsHook = void (*)();
-  extern AppPumpEventsHook sAppPumpEvents;
 
   /**
    * Added in our engine implementation (dedicated-server plan WPL.4): one step of

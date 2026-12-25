@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The map editor's layer files (src/editor/doc/EdLayerPreset.cpp): FAForeverMapEditor's `.scmsl` (one layer) and
 // `.scmst` (the shader and all ten), read and written.
 

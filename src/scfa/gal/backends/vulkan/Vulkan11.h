@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation.
@@ -9,8 +9,8 @@
 // alone. On an older device Functions::LoadDevice puts these functions in its table: a render pass and a framebuffer
 // stand in for dynamic rendering, Vulkan 1.0's barriers, submissions and timestamps for synchronization2's.
 //
-// They do what the backend asks for, not all of Vulkan 1.3: one colour attachment, loaded and stored as the depth
-// attachment is, both in their attachment layouts (DeviceVulkan::BeginRendering), and timestamps after all commands.
+// They do what the backend asks for, not all of Vulkan 1.3: one colour attachment and a depth attachment, each loaded
+// or cleared, stored and in its attachment layout (DeviceVulkan::BeginRendering), and timestamps after all commands.
 //
 // Two more things the backend needs have no stand-in. Both are extensions older than Vulkan 1.3, which a driver has or
 // hasn't: timeline semaphores and scalar block layout.

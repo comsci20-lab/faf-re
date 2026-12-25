@@ -1,0 +1,27 @@
+# What `scfa test dev <options>` does up to the build, which only prints "builds" here: cmake -P asked.cmake -- <options>.
+# A dry run does not ask ctest, as that makes a folder. For the test
+# Programs.AnOptionThatCtestDoesNotTakeStopsBeforeTheBuild.
+cmake_minimum_required(VERSION 3.25)
+cmake_path(SET SCFA_ROOT NORMALIZE "${CMAKE_CURRENT_LIST_DIR}/../..")
+set(SCFA_COMMAND scfa)
+set(SCFA_HOST linux-x64)
+include("${SCFA_ROOT}/cmake/launch/steps.cmake")
+include("${SCFA_ROOT}/cmake/launch/line.cmake")
+function(scfa_try_build)
+  message("builds")
+endfunction()
+
+set(line "")
+set(theirs OFF)
+math(EXPR last "${CMAKE_ARGC} - 1")
+foreach(index RANGE ${last})
+  if(theirs)
+    scfa_pack(word "${CMAKE_ARGV${index}}")
+    list(APPEND line "${word}")
+  elseif("${CMAKE_ARGV${index}}" STREQUAL "--")
+    set(theirs ON)
+  endif()
+endforeach()
+scfa_read_line(command arguments handed output test dev ${line})
+list(POP_FRONT arguments)
+scfa_build_tests("test dev" dev-tests failure ${arguments} ${handed})

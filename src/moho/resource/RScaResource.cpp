@@ -1,7 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // RScaResource implementation.
 
+#include <algorithm>
 #include <cstdlib>
 #include "moho/resource/RScaResource.h"
 #include "scfa/core/containers/ReadArchive.h"
@@ -16,6 +17,7 @@
 #include <new>
 #include <typeinfo>
 #include "scfa/core/reflection/StaticInitPhase.h"
+#include "platform/NanSign.h"
 
 namespace moho
 {
@@ -51,6 +53,47 @@ namespace moho
     static RScaResourceTypeInfo typeInfo;
     scfa::PreRegisterRType(typeid(RScaResource), &typeInfo);
     return &typeInfo;
+  }
+
+  void TurnNansOfScaFile(
+    char* const begin,
+    char* const end
+  )
+  {
+    if (end - begin < static_cast<std::ptrdiff_t>(sizeof(SScaHeader))) {
+      return;
+    }
+    const std::size_t size = static_cast<std::size_t>(end - begin);
+    // Turns the floats at `at` that the file holds, and says whether it holds all `count`.
+    const auto turn = [begin, size](const std::size_t at, const std::size_t count) {
+      const std::size_t held = at > size ? 0u : std::min(count, (size - at) / sizeof(float));
+      for (std::size_t i = 0; i < held; ++i) {
+        float value;
+        std::memcpy(&value, begin + at + i * sizeof(float), sizeof(value));
+        value = platform::NanFromPc(value);
+        std::memcpy(begin + at + i * sizeof(float), &value, sizeof(value));
+      }
+      return held == count;
+    };
+    const auto* const header = reinterpret_cast<const SScaHeader*>(begin);
+    // The words of the header are no floats but the duration, so nothing that lies over them is turned.
+    if (header->animDataOffset < sizeof(SScaHeader) || header->animDataOffset > size) {
+      return;
+    }
+    turn(offsetof(SScaHeader, field_0C), 1u);
+    if (!turn(header->animDataOffset, sizeof(SScaAnimDataHeader) / sizeof(float))) {
+      return;
+    }
+    // The header's first count is that of the frames, its second that of the bones in one (CAnimationManipulator.cpp).
+    std::size_t frame = header->animDataOffset + sizeof(SScaAnimDataHeader);
+    for (std::uint32_t index = 0; index < header->boneCount; ++index) {
+      // The time, a word of flags, the keys. More keys than the file has room for end it below.
+      const std::size_t keys = std::min<std::size_t>(header->keysPerBone, size / sizeof(SScaAnimKey) + 1u);
+      if (!turn(frame, 1u) || !turn(frame + 8u, keys * (sizeof(SScaAnimKey) / sizeof(float)))) {
+        return;
+      }
+      frame += 8u + keys * sizeof(SScaAnimKey);
+    }
   }
 
   /**
@@ -114,6 +157,9 @@ namespace moho
       }
     }
 
+    if constexpr (platform::kNanSignDiffers) {
+      TurnNansOfScaFile(fileData.mBegin, fileData.mEnd);
+    }
     return true;
   }
 

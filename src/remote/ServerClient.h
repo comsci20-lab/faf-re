@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <array>
@@ -12,6 +12,7 @@
 
 #include "moho/net/CClientBase.h"
 #include "moho/net/ECmdStreamOp.h"
+#include "remote/Seat.h"
 
 // Added in our engine implementation, server mode (plan WP3.1, WP3.3): one player's seat on the game
 // server.
@@ -35,7 +36,7 @@ namespace scfa::remote
    * allowed. */
   [[nodiscard]] bool SeatMaySend(moho::ECmdStreamOp op) noexcept;
 
-  class CServerClient final : public moho::CClientBase
+  class CServerClient final : public moho::CClientBase, public ISeat
   {
   public:
     inline static constexpr std::size_t kOpCount = static_cast<std::size_t>(moho::ECmdStreamOp::CMDST_EndGame) + 1u;
@@ -84,13 +85,18 @@ namespace scfa::remote
      * A command from this seat's player. False: refused, as the op isn't allowed or the seat has ended.
      * `beat`, if given: the beat it went in.
      */
-    [[nodiscard]] bool ReceiveCommand(moho::CMessage& message, std::int32_t* beat = nullptr);
+    [[nodiscard]] bool ReceiveCommand(moho::CMessage& message, std::int32_t* beat = nullptr) override;
 
     /** A message the server itself puts in this seat's stream, never one a player sent. */
     void AppendFromServer(moho::CMessage& message);
 
     /** The player has loaded the game (`CLIMSG_Ready`). */
-    void MarkLoaded();
+    void MarkLoaded() override;
+
+    /** As a lockstep ejection ends a client. */
+    void LeaveGame() override;
+    [[nodiscard]] std::int32_t SeatIndex() const override;
+    [[nodiscard]] std::vector<std::uint8_t> SeatSources() const override;
 
     void SetBeatHook(BeatHook hook);
 

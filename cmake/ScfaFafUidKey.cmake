@@ -15,6 +15,8 @@
 # without 2) and kFafUidKeyBuiltIn. With neither, the game runs a faf-uid program SCFA_UID names; a release
 # (SCFA_EXPECT_VERSION set) stops instead.
 
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaDownloads.cmake")
+
 set(_scfa_faf_uid_url "https://github.com/FAForever/uid/releases/download/v4.0.7/faf-uid.exe")
 set(_scfa_faf_uid_sha256 "b9ceaa71dad26c0eb8472c63d4dd27ab7328ffd941407c78d7bfddd90933c337")
 set(_scfa_faf_uid_key_offset 1754656) # 0x1ac620
@@ -62,30 +64,21 @@ function(scfa_faf_uid_key out_header)
   endif()
 endfunction()
 
-# The modulus as lowercase hex, read from FAF's faf-uid.exe v4.0.7 (downloaded once into dependencies/.downloads when
-# SCFA_FETCH_DEPENDENCIES allows); "" when the file can't be had.
+# The modulus as lowercase hex, read from FAF's faf-uid.exe v4.0.7 (kept by cmake/ScfaDownloads.cmake, from the network
+# only when SCFA_FETCH_DEPENDENCIES allows); "" when the file can't be had.
 function(_scfa_faf_uid_key_from_release out_hex)
-  set(_file "${SCFA_DEPENDENCIES_DIR}/.downloads/faf-uid-v4.0.7.exe")
   set(_hex "")
-  if(EXISTS "${_file}")
-    file(SHA256 "${_file}" _have)
-    if(NOT _have STREQUAL _scfa_faf_uid_sha256)
-      file(REMOVE "${_file}")
-    endif()
+  set(_urls "")
+  if(SCFA_FETCH_DEPENDENCIES)
+    set(_urls "${_scfa_faf_uid_url}")
   endif()
-  if(NOT EXISTS "${_file}" AND SCFA_FETCH_DEPENDENCIES)
-    file(DOWNLOAD "${_scfa_faf_uid_url}" "${_file}.part" TLS_VERIFY ON STATUS _status
-         EXPECTED_HASH "SHA256=${_scfa_faf_uid_sha256}")
-    list(GET _status 0 _code)
-    if(_code EQUAL 0)
-      file(RENAME "${_file}.part" "${_file}")
-    else()
-      file(REMOVE "${_file}.part")
-      message(WARNING "FAF's faf-uid v4.0.7 could not be downloaded (${_status}): the game is built without FAF's "
-                      "key and needs a faf-uid program (SCFA_UID) for the lobby's sign-in")
-    endif()
+  scfa_use_download(faf-uid faf-uid-v4.0.7.exe "${_scfa_faf_uid_sha256}")
+  scfa_download(_file faf-uid-v4.0.7.exe "${_scfa_faf_uid_sha256}" ${_urls})
+  if(NOT _file AND _urls)
+    message(NOTICE "NOTE: The game is built without FAF's key and needs a faf-uid program (SCFA_UID) for the lobby's "
+                   "sign-in: faf-uid v4.0.7 could not be downloaded:${_file_failure}")
   endif()
-  if(EXISTS "${_file}")
+  if(_file)
     file(READ "${_file}" _hex OFFSET ${_scfa_faf_uid_key_offset} LIMIT 256 HEX)
     string(TOLOWER "${_hex}" _hex)
     string(SHA256 _key_sha "${_hex}")

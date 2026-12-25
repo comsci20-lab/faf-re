@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/ui/UiRuntimeTypes.h"
 
 #include <cstddef>
@@ -68,7 +68,7 @@ namespace moho
     , mOrientation(moho::math::Quaternionf::Identity())
     , mThumbnailColor(0xFFFFFFFFu)
   {
-    mNeedsFrameUpdate = true;
+    SetNeedsFrameUpdate(true);
   }
 
   /**

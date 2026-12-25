@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (see GpuDrivenD3D12.h): DeviceD3D12's
 // GPU-driven members - buffers shaders read and compute shaders write,
 // engine-owned programs that pull their vertices from them, compute dispatches,
@@ -10,10 +10,15 @@
 #include "scfa/core/utils/Unreachable.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
 
 #include "DeviceD3D12.h"
+#include "platform/EnvNames.h"
 #include "ResourcesD3D12.h"
 
 #include "scfa/core/utils/Logging.h"
@@ -95,6 +100,24 @@ namespace scfa::gal
       };
     }
 
+    // Added in our engine implementation. Diagnostics: with SCFA_GAL_SHADER_DIR set, `<program name>.hlsl` in that
+    // folder replaces the program's built-in source, so a shader is tuned without a rebuild.
+    [[nodiscard]] std::string ReplacementSource(
+      const GpuProgramDesc& desc
+    )
+    {
+      static const char* const directory = std::getenv(SCFA_ENV("GAL_SHADER_DIR"));
+      if (directory == nullptr || directory[0] == 0 || desc.name == nullptr) {
+        return {};
+      }
+      std::ifstream file(std::filesystem::path(directory) / (std::string(desc.name) + ".hlsl"), std::ios::binary);
+      if (!file) {
+        return {};
+      }
+      scfa::Logf("D3D12: GPU program %s takes its source from %s", desc.name, directory);
+      return std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+    }
+
     [[nodiscard]] std::vector<std::uint8_t> CompileStage(
       const GpuProgramDesc& desc,
       const char* const entry,
@@ -103,7 +126,9 @@ namespace scfa::gal
     {
       // HLSL 2018 and no row-major default: the sources are written for FXC (the D3D11 backend compiles them with
       // d3dcompiler).
-      const std::string_view source(desc.source, desc.sourceBytes);
+      const std::string replaced = ReplacementSource(desc);
+      const std::string_view source =
+        replaced.empty() ? std::string_view(desc.source, desc.sourceBytes) : std::string_view(replaced);
       std::wstring rayProfile = profile;
       if (source.contains("RayQuery<")) {
         rayProfile.back() = L'5';
@@ -340,6 +365,10 @@ namespace scfa::gal
     mGpuFeatures = kGpuFeatureVertexPulling | kGpuFeatureCompute | kGpuFeatureIndirectDraw | kGpuFeatureBufferCopy;
     // Hull and domain shaders are part of every feature level this device is created at (11_0 and up).
     mGpuFeatures |= kGpuFeatureTessellation;
+    D3D12_FEATURE_DATA_ARCHITECTURE architecture{};
+    mIntegratedGpu =
+      SUCCEEDED(mDevice->CheckFeatureSupport(D3D12_FEATURE_ARCHITECTURE, &architecture, sizeof(architecture))) &&
+      architecture.UMA != FALSE;
 
     // Timestamps: two per region (and two for the frame) in each of kProfileFrames frames.
     UINT64 frequency = 0U;
@@ -399,17 +428,20 @@ namespace scfa::gal
 
   std::uint32_t DeviceD3D12::GetGpuDrivenVerified() const
   {
-    // Each passed its parity checks on Direct3D 12 (docs/RENDERER_BACKENDS.md, GPU-driven paths):
+    // Each passed its parity checks on Direct3D 12 (docs/graphics/RENDERER_BACKENDS.md, GPU-driven paths):
     // SCFA_ICON_GPU_CHECK readback with selection changes (30k overview and view, 0 differ), a paused
     // same-process A/B against the path off (world, brackets, icons and minimap pixel-identical) and
     // the hovered-unit states against Direct3D 11; projectile icons by a paused A/B of the 2k air
-    // fight at zooms 160 and 400 (only the pause button and chat line differ). Not
-    // kGpuPathParticleBatch: the paused A/B still shows extra particle specks with it on, as on
-    // Direct3D 11.
+    // fight at zooms 160 and 400 (only the pause button and chat line differ).
+    // Gathered particle buckets (ren_ParticleBatch): a paused same-process A/B of a 160 against 160 battle at two
+    // heights (tests/featab/steps_pbpause.lua), no pixel differing outside two lines of interface text. On discrete
+    // cards only: where the card limits the frame they cost about 1 % of its time (GTX 1060), and an integrated
+    // GPU's frames are of that kind.
     // World shapes (ren_GpuShapes): a paused same-process A/B of FAF's shapes plus a 2,000-segment
     // UI_DrawLine stroke against the path off, pixel-identical outside two animated unit glows.
+    const std::uint32_t particleBatch = mIntegratedGpu ? 0U : kGpuPathParticleBatch;
     return kGpuPathStrategicIcons | kGpuPathIconClassify | kGpuPathFogOfWar | kGpuPathSelectBrackets |
-      kGpuPathProjectileIcons |
+      kGpuPathProjectileIcons | particleBatch |
       // MSDF text and the interface's quads: 0 pixels differ in a same-process A/B of a panel of text.
       kGpuPathWorldShapes | kGpuPathMsdfText | MsdfCookVerified();
   }
@@ -584,15 +616,15 @@ namespace scfa::gal
     D3D12_RENDER_TARGET_BLEND_DESC& target = desc.BlendState.RenderTarget[0];
     target.BlendEnable = (state.blend != GpuBlend::Opaque) ? TRUE : FALSE;
     const bool premultiplied = state.blend == GpuBlend::PremultipliedOver;
-    target.SrcBlend = (state.blend == GpuBlend::Opaque || premultiplied) ? D3D12_BLEND_ONE
-      : (state.blend == GpuBlend::Multiply)                              ? D3D12_BLEND_ZERO
-      : (state.blend == GpuBlend::Brighten)                              ? D3D12_BLEND_DEST_COLOR
-                                                                         : D3D12_BLEND_SRC_ALPHA;
-    target.DestBlend = (state.blend == GpuBlend::AlphaBlend || premultiplied)    ? D3D12_BLEND_INV_SRC_ALPHA
-      : (state.blend == GpuBlend::Additive || state.blend == GpuBlend::Brighten) ? D3D12_BLEND_ONE
-      : (state.blend == GpuBlend::Multiply)                                      ? D3D12_BLEND_SRC_COLOR
-                                                                                 : D3D12_BLEND_ZERO;
-    target.BlendOp = D3D12_BLEND_OP_ADD;
+    target.SrcBlend = (state.blend == GpuBlend::Opaque || premultiplied)               ? D3D12_BLEND_ONE
+      : (state.blend == GpuBlend::Multiply)                                            ? D3D12_BLEND_ZERO
+      : (state.blend == GpuBlend::Brighten || state.blend == GpuBlend::MultiplyDouble) ? D3D12_BLEND_DEST_COLOR
+                                                                                       : D3D12_BLEND_SRC_ALPHA;
+    target.DestBlend = (state.blend == GpuBlend::AlphaBlend || premultiplied)          ? D3D12_BLEND_INV_SRC_ALPHA
+      : (state.blend == GpuBlend::Additive || state.blend == GpuBlend::Brighten)       ? D3D12_BLEND_ONE
+      : (state.blend == GpuBlend::Multiply || state.blend == GpuBlend::MultiplyDouble) ? D3D12_BLEND_SRC_COLOR
+                                                                                       : D3D12_BLEND_ZERO;
+    target.BlendOp = state.blend == GpuBlend::Darken ? D3D12_BLEND_OP_MIN : D3D12_BLEND_OP_ADD;
     target.SrcBlendAlpha = D3D12_BLEND_ONE;
     target.DestBlendAlpha = premultiplied ? D3D12_BLEND_INV_SRC_ALPHA : D3D12_BLEND_ZERO;
     target.BlendOpAlpha = D3D12_BLEND_OP_ADD;

@@ -1,7 +1,10 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/sim/CWldSessionPrivate.h"
+#include "platform/NanSign.h"
 #include <utility>
+#include "moho/console/CConCommand.h"
+#include "moho/render/HdrRenderer.h"
 #include "moho/unit/core/UserUnit.h"
 #include <unordered_map>
 #include <unordered_set>
@@ -44,6 +47,24 @@ namespace moho
   float ui_MinWaypointSize = 7.0f;
   float ui_MaxWaypointSize = 100.0f;
   float ui_WaypointLineScale = 1.0f;
+
+  // Added in our engine implementation: the lines are see-through for flat, dark ground; the modern lighting's bright
+  // and detailed ground washed them out.
+  static int ui_OrderLineStrong = 1;
+
+  namespace
+  {
+    TConVar<int> gTConVar_ui_OrderLineStrong(
+      "ui_OrderLineStrong",
+      "Order lines (move, attack, assist) drawn less see-through: 1 while ren_Hdr is on (default), 2 always, 0 never.",
+      &ui_OrderLineStrong
+    );
+
+    [[nodiscard]] bool OrderLinesStrengthened() noexcept
+    {
+      return ui_OrderLineStrong > 1 || (ui_OrderLineStrong == 1 && HdrRenderer::Get().Runs());
+    }
+  } // namespace
 
   /**
    * Seeds one command-graph style node with default animation/scaling lanes
@@ -1361,7 +1382,7 @@ namespace moho
     const moho::math::Vector2f& cursorScreenPos
   ) const
   {
-    if (mMapAB0.empty() && (!ui_TransportPreOrders || !UserUnit::HasAnyTransportPreOrders())) {
+    if (mMapAB0.empty() && !UserUnit::HasAnyTransportPreOrders()) {
       return -1;
     }
 
@@ -1602,7 +1623,7 @@ namespace moho
     // Color/scale use this file's other text-draw defaults (opaque white,
     // unscaled) pending a dedicated re-verification.
     mDebugFont.tex->Render2D(
-      scfa::StrArg(label.c_str()), &batcher, screenPos, 0xFFFFFFFFu, 1.0f, std::numeric_limits<float>::quiet_NaN()
+      scfa::StrArg(label.c_str()), &batcher, screenPos, 0xFFFFFFFFu, 1.0f, platform::kPositiveNaN
     );
   }
 
@@ -1697,6 +1718,10 @@ namespace moho
     }
     if (isGlow) {
       color &= static_cast<std::uint32_t>(static_cast<std::uint8_t>(glow * 255.0f)) << 24;
+    } else if (OrderLinesStrengthened()) {
+      // the same line laid twice: 20 % (units not under the cursor) becomes 36 %, full stays full
+      const std::uint32_t clear = 255u - (color >> 24);
+      color = (color & 0x00FFFFFFu) | ((255u - clear * clear / 255u) << 24);
     }
 
     const float uStart = 1.0f - fa::fmod((static_cast<double>(tick) + tickFraction) * node.mOrderlineAnimRate, 1.0);
@@ -1736,20 +1761,22 @@ namespace moho
   {
     batcher.Flush();
 
-    // Pass A: opaque orderlines, bucketed by texture.
-    (void)batcher.Setup("TCommand");
-    batcher.SetViewProjMatrix(camera);
-    for (CommandGraphTreeNode* node = mCommandGraphTree.mHead->mLeft;
-         node != nullptr && node != mCommandGraphTree.mHead;
-         node = NextTreeNode(node)) {
-      CommandGraphTreeBucket& bucket = node->mBucket;
-      batcher.SetTexture(bucket.mTexture);
-      for (CommandGraphEdge* const edge : bucket.mEdges) {
-        DrawCommandOrderline(camera, batcher, tick, tickFraction, *edge, /*isGlow=*/false);
+    // Pass A: opaque orderlines, bucketed by texture; twice when strengthened, for the texture's own see-through body.
+    for (int lay = OrderLinesStrengthened() ? 2 : 1; lay > 0; --lay) {
+      (void)batcher.Setup("TCommand");
+      batcher.SetViewProjMatrix(camera);
+      for (CommandGraphTreeNode* node = mCommandGraphTree.mHead->mLeft;
+           node != nullptr && node != mCommandGraphTree.mHead;
+           node = NextTreeNode(node)) {
+        CommandGraphTreeBucket& bucket = node->mBucket;
+        batcher.SetTexture(bucket.mTexture);
+        for (CommandGraphEdge* const edge : bucket.mEdges) {
+          DrawCommandOrderline(camera, batcher, tick, tickFraction, *edge, /*isGlow=*/false);
+        }
       }
+      DrawPreOrderLines(camera, batcher, tick, tickFraction, /*isGlow=*/false);
+      batcher.Flush();
     }
-    DrawPreOrderLines(camera, batcher, tick, tickFraction, /*isGlow=*/false);
-    batcher.Flush();
 
     // Pass B: glow overlay for the same orderlines.
     (void)batcher.Setup("TCommandGlow");
@@ -2652,6 +2679,12 @@ namespace moho
           }
         }
       }
+      // Added in our engine implementation (`ui_QueueOverDying`): a held order comes after those the simulation has.
+      if (unit.HoldsOrders()) {
+        if (const UserCommandIssueHelper* const last = GetLastQueuedUserCommandAnchor(&unit); last != nullptr) {
+          return ResolveCommandGraphAnchorWorldPosition(const_cast<UserCommandIssueHelper&>(*last));
+        }
+      }
       return entity.mVariableData.mCurTransform.pos_;
     }
 
@@ -2694,7 +2727,7 @@ namespace moho
     const bool isGlow
   )
   {
-    if (!ui_TransportPreOrders || !UserUnit::HasAnyTransportPreOrders()) {
+    if (!UserUnit::HasAnyTransportPreOrders()) {
       return;
     }
 
@@ -2831,7 +2864,7 @@ namespace moho
     CD3DPrimBatcher& batcher
   ) const
   {
-    if (!ui_TransportPreOrders || !UserUnit::HasAnyTransportPreOrders()) {
+    if (!UserUnit::HasAnyTransportPreOrders()) {
       return;
     }
 
@@ -2931,7 +2964,7 @@ namespace moho
 
   void UICommandGraph::UpdatePreOrderBuildMeshes()
   {
-    if (!ui_TransportPreOrders || !UserUnit::HasAnyTransportPreOrders()) {
+    if (!UserUnit::HasAnyTransportPreOrders()) {
       sPreOrderGhostMeshes.clear();
       return;
     }
@@ -3060,7 +3093,7 @@ namespace moho
   {
     UpdatePreOrderBuildMeshes();
 
-    if (!ui_TransportPreOrders || !UserUnit::HasAnyTransportPreOrders()) {
+    if (!UserUnit::HasAnyTransportPreOrders()) {
       return;
     }
 

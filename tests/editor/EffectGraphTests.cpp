@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The particle editor's node graph (src/editor/graph/EdEffectGraph.cpp): emitters into graphs and back, the curve
 // nodes, the pins' kinds, FAF's effect templates.
 

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // scfa/gal/PipelineList.h (ren_PipelineList): a pipeline's line reads back as it was written, a line that isn't whole
 // describes none, and the player's file takes what a draw needed and no list had, once, and doesn't grow without end.
 

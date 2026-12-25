@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation: the bookkeeping of the interface's raster cache. A vector piece (a shape
 // layer or a picture) that looks the same two frames running is drawn once by the GPU into one texture, at its
 // exact pixel size and offset, and read from there after; one that changes every frame (an animation) is drawn
@@ -17,7 +17,10 @@ namespace moho
   class UiRasterCache
   {
   public:
-    /** Moves on whenever a piece already in the texture may show something else (forgotten, placed again, cleared). */
+    /**
+     * Moves on whenever a piece already in the texture may show something else (placed again, cleared; and with
+     * SetForgetMovesEpoch, forgotten).
+     */
     [[nodiscard]] std::uint32_t Epoch() const
     {
       return mEpoch;
@@ -47,7 +50,8 @@ namespace moho
     /** A piece Find returned as in the texture, held by its caller; Touch tells whether it still is. */
     struct Ticket
     {
-      const void* entry = nullptr;
+      std::uint32_t handle = 0u; // where the cache keeps its piece
+      std::uint32_t serial = 0u; // which piece was there when it was given out; 0: no ticket
       std::uint32_t epoch = 0u;
     };
 
@@ -91,6 +95,18 @@ namespace moho
     )
     {
       mGrow = grow;
+    }
+
+    /**
+     * A forgotten piece keeps its texels until the texture starts over, so forgetting one changes nothing another
+     * piece's holder reads: false (the default) ends only the forgotten piece's own tickets. True moves the epoch on
+     * as well, which ends every ticket and everything else that reads the epoch.
+     */
+    void SetForgetMovesEpoch(
+      const bool moves
+    )
+    {
+      mForgetMovesEpoch = moves;
     }
 
     /** A piece of this many pixels may be kept in a texture of `side`: up to a sixteenth of it, and narrower. */
@@ -155,6 +171,7 @@ namespace moho
       Slot slot;
       std::uint32_t lastSeen = 0u;
       std::uint32_t seenBefore = 0u; // the frame it was seen in before `lastSeen`, 0 for none
+      std::uint32_t handle = 0u;     // its place in mHandles
       bool placed = false;           // it has a slot (drawn or about to be)
       bool ready = false;            // drawn into the texture
       bool queued = false;
@@ -182,11 +199,24 @@ namespace moho
     };
 
     std::unordered_map<std::string, Entry, KeyHash, KeyEqual> mEntries;
+    // A ticket names its piece by a place here and the serial given when the piece took it; a forgotten piece's place
+    // is handed on with a new serial, so its tickets end without a look at memory that was freed.
+    struct Handle
+    {
+      Entry* entry = nullptr; // stays at its address in the map until erased
+      std::uint32_t serial = 0u;
+    };
+    std::vector<Handle> mHandles;
+    std::vector<std::uint32_t> mFreeHandles;
+    std::uint32_t mNextSerial = 1u;
+    bool mForgetMovesEpoch = false;
+    void GiveHandle(Entry& entry);
+    void TakeHandle(const Entry& entry);
     std::vector<std::string> mQueuedKeys;
     std::vector<Queued> mQueued;
     std::uint32_t mFrame = 1u;
-    // changes whenever a held entry may be gone or moved (forgotten, start over, cleared); process-wide, so a cache
-    // made anew (a new device) never repeats an older one's
+    // changes whenever a held entry may have moved (start over, cleared); process-wide, so a cache made anew (a new
+    // device) never repeats an older one's
     std::uint32_t mEpoch = NextEpoch();
     [[nodiscard]] static std::uint32_t NextEpoch();
     // shelves: rows of pieces of about one height, filled left to right

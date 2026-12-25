@@ -88,7 +88,7 @@ type observerIn struct {
 	Referee bool   `json:"referee"`
 }
 
-// createBody is POST /api/v1/lobbies: an organised lobby. The lobby fields are the host's (docs/SERVER_DASHBOARD.md);
+// createBody is POST /api/v1/lobbies: an organised lobby. The lobby fields are the host's (docs/servers/SERVER_DASHBOARD.md);
 // host, region and tournament are the service's.
 type createBody struct {
 	Host           string          `json:"host"`      // a host by name; empty: the least loaded host that fits
@@ -442,7 +442,7 @@ func orNone(s string) string {
 	return s
 }
 
-// operatorOps are the lobby server's control operations an organiser may send (docs/SERVER_DASHBOARD.md).
+// operatorOps are the lobby server's control operations an organiser may send (docs/servers/SERVER_DASHBOARD.md).
 var operatorOps = []string{"force_start", "pause", "resume", "eject", "set_options", "set_player", "allow", "disallow",
 	"substitute", "extend_timeouts", "end", "approve_observer", "refuse_observer"}
 

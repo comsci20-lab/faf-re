@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The decals and sounds lanes (src/remote/wire/DecalSoundLanes.h): their framing, the server's per-army decal routes
 // (a decal goes to an army once it may see it and leaves when it may not or is gone, an object id used again is removed
 // one beat and added the next, a whole lane after a reconnect) and the client's receiver.

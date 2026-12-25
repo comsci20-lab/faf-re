@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Engine addition (dedicated-server plan WPL.24): lists the calls and constructions whose
 // result could depend on the order their arguments are evaluated in.
 //
@@ -14,7 +14,7 @@
 //
 // Usage: scfa-argorder-scan <source> -- <compiler arguments...>
 //
-// Built against the system's libclang-18 (only the shared library is installed, no headers,
+// Built against the system's libclang (only the shared library is installed, no headers,
 // so the stable C API's few declarations are spelled out below).
 
 #include <cstdio>

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The command line as crash reports and the desync dump show it (src/scfa/core/diagnostics/CommandLineRedact.cpp):
 // the values of /telemetrytoken, /servertoken and the nonce of /scfahandoff become [redact], the rest stays as given.
 
@@ -19,6 +19,8 @@
 
 #if SCFA_PLATFORM_WINDOWS
 #include <Windows.h>
+#else
+#include "platform/posix/SystemPosix.h"
 #endif
 
 using scfa::diag::RedactedCommandLine;
@@ -32,10 +34,8 @@ namespace
     const char* const line = ::GetCommandLineA();
     return line != nullptr ? line : "";
 #else
-    std::ifstream in("/proc/self/cmdline", std::ios::binary);
-    std::stringstream raw;
-    raw << in.rdbuf();
-    const std::string args = raw.str();
+    char raw[4096];
+    const std::string_view args(raw, platform::posix::ReadArguments(raw, sizeof(raw)));
     // Each argument quoted as the report quotes it (platform/CommandLineQuote.h).
     std::string line;
     for (std::size_t at = 0; at < args.size();) {
@@ -43,7 +43,7 @@ namespace
       if (at != 0) {
         line += ' ';
       }
-      platform::AppendQuotedArgument(std::string_view(args).substr(at, end - at), [&line](const char c) {
+      platform::AppendQuotedArgument(args.substr(at, end - at), [&line](const char c) {
         line += c;
       });
       at = end + 1;
@@ -113,6 +113,12 @@ TEST(
   // A secret may start with '/', so the word after the option is hidden whatever it is.
   EXPECT_EQ(RedactedCommandLine("g /servertoken /abc+def= /x"), "g /servertoken [redact] /x");
   EXPECT_EQ(RedactedCommandLine("g /scfahandoff 127.0.0.1:1 /n0nce"), "g /scfahandoff 127.0.0.1:1 [redact]");
+  // A value that a line break would split is quoted by whoever writes the line (platform/CommandLineQuote.h).
+  EXPECT_TRUE(platform::ArgumentNeedsQuotes(std::string_view("a\rb")));
+  EXPECT_EQ(RedactedCommandLine("g /servertoken \"a\rb\" /x"), "g /servertoken [redact] /x");
+  // An option in place of another's value has its own value after it.
+  EXPECT_EQ(RedactedCommandLine("g /telemetrytoken /servertoken T /x"), "g /telemetrytoken [redact] [redact] /x");
+  EXPECT_EQ(RedactedCommandLine("g /scfahandoff /servertoken T /x"), "g /scfahandoff /servertoken [redact] /x");
   // An option at the end with no value leaves nothing to hide.
   EXPECT_EQ(RedactedCommandLine("g /servertoken"), "g /servertoken");
   EXPECT_EQ(RedactedCommandLine("g /scfahandoff 127.0.0.1:1"), "g /scfahandoff 127.0.0.1:1");

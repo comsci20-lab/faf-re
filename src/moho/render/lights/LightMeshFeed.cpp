@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include <algorithm>
 #include <cctype>
 #include <chrono>
@@ -23,10 +23,10 @@
 #include "moho/resource/RScmResource.h"
 #include "moho/resource/SScmFile.h"
 
-// The unit and projectile meshes that glow (docs/DYNAMIC_LIGHTS.md, "Sources of light"): the glow of a mesh is read
-// from its albedo and specular maps the way its pixel shader reads them (LightMeshEmission.h), once per mesh LOD; every
-// visible instance of a glowing LOD is one light at the centre of the instance's bounding sphere, in the colour of the
-// glow (the army colour where the army colour glows).
+// The unit and projectile meshes that glow (docs/graphics/DYNAMIC_LIGHTS.md, "Sources of light"): the glow of a mesh is
+// read from its albedo and specular maps the way its pixel shader reads them (LightMeshEmission.h), once per mesh LOD;
+// every visible instance of a glowing LOD is one light at the centre of the instance's bounding sphere, in the colour
+// of the glow (the army colour where the army colour glows).
 namespace moho::lights
 {
   namespace

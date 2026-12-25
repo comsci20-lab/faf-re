@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The Particle Editor's node graph (user ask 2026-11-11: the particle editor as the shader editor, with nodes): an
 // effect's emitters as Emitter nodes fed by curve and texture nodes (graph/EdEffectGraph), on the material editor's
 // canvas, with Details for the selected node and a palette; every emitter plays in the particle view.

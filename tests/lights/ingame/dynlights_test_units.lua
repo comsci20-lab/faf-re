@@ -1,4 +1,4 @@
--- In-game test of the lights that belong to entities (docs/DYNAMIC_LIGHTS.md, "In-game tests"): unit emission read from the unit textures, a
+-- In-game test of the lights that belong to entities (docs/graphics/DYNAMIC_LIGHTS.md, "In-game tests"): unit emission read from the unit textures, a
 -- Lua light on a bone of the commander, and a headlight on a vehicle. Copy this file as
 -- <exe folder>/scfa/lua/test/dynlights_test.lua (the name the sim hook looks for) instead of dynlights_test.lua to run it.
 --

@@ -1,4 +1,4 @@
-//! The model of docs/NETWORK_MEASUREMENTS.md ("The model"): a link, the copies each way of connecting sends of a
+//! The model of docs/measurements/NETWORK_MEASUREMENTS.md ("The model"): a link, the copies each way of connecting sends of a
 //! message, and what a player sees. Every function here is one formula of that section; the comments name it.
 
 use crate::dist::{sample, Dist, Rng};

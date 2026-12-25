@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Sim targets on engine objects: retail builds the object with its own
 // constructor (its allocator redirected to the harness heap, main.cpp
 // kRetailHeapEntries), runs the function and frees the object; ours does the
@@ -94,6 +94,7 @@ computesizes(int ntotal, int* narray, int* nhash, const int* nums); // src/lua/L
 #include "moho/sim/COGrid.h"
 #include "moho/sim/Sim.h"
 #include "moho/sim/STIMap.h"
+#include "platform/NanSign.h"
 #define ENGINE_ONLY(fn) fn
 #else
 #define ENGINE_ONLY(fn) nullptr
@@ -4052,7 +4053,7 @@ namespace difffuzz
     )
     {
       OursLuaStack s(in);
-      out[0] = Bits(lua_tonumber(s.state, static_cast<int>(in[9])));
+      out[0] = Bits(platform::NanToPc(lua_tonumber(s.state, static_cast<int>(in[9]))));
     }
     void LuaRawGetIOurs(
       const u32* in,
@@ -4070,7 +4071,8 @@ namespace difffuzz
     )
     {
       OursLuaStack s(in);
-      lua_pushnumber(s.state, F(in, 9));
+      // The inputs and the results are a PC's bits, the engine's side of these two is not (src/platform/NanSign.h).
+      lua_pushnumber(s.state, platform::NanFromPc(F(in, 9)));
       out[0] = s.Classify(s.state->top);
       s.Value(in[6] + in[7], out + 1);
     }

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (issue #480): Griff's covers and what the player opened of FAF's
 // (src/platform/touch/Covers.h, Opened.h): the layer's pieces that show, which the game hears when they changed,
 // and what lies under a piece.

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include "scfa/gal/DeviceContext.hpp"
@@ -15,11 +15,11 @@ namespace moho
   class Shadow;
 } // namespace moho
 
-// What the water shows of the scene around it (docs/WATER_REFLECTIONS.md): screen-space reflections, the water's
-// thickness from the real scene depth, caustics on the sea bed, a physical sheen and the sun shadow of units, buildings
-// and trees. The shader side is the source patch of water2.fx (WaterReflectionPatch.cpp); this file owns the console
-// variables, the copy of the scene depth the shader reads and the per-frame binding of the parameters. Render only;
-// Direct3D 11, 12 and Vulkan (the other backends keep the shipped water).
+// What the water shows of the scene around it (docs/graphics/WATER_REFLECTIONS.md): screen-space reflections, the
+// water's thickness from the real scene depth, caustics on the sea bed, a physical sheen and the sun shadow of units,
+// buildings and trees. The shader side is the source patch of water2.fx (WaterReflectionPatch.cpp); this file owns the
+// console variables, the copy of the scene depth the shader reads and the per-frame binding of the parameters. Render
+// only; Direct3D 11, 12 and Vulkan (the other backends keep the shipped water).
 namespace moho::water
 {
   // Whether the water effect gets the patch on this API: the Direct3D 10 effect dialect backends. The switches below

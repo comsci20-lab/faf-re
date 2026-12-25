@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (dedicated-server plan WPL.5, WPL.6): the type_info
 // objects of client classes the simulation names but never instantiates, for the Linux build.
 //
@@ -13,7 +13,8 @@
 #if !SCFA_PLATFORM_WINDOWS
 
 // SCFA_CLIENT_TYPEINFO: typeinfo `_ZTI<name>` and its name string `_ZTS<name>`,
-// weak so a client build that has the real ones keeps those.
+// weak so a client build that has the real ones keeps those. Not in a COMDAT group: AddressSanitizer puts the real one
+// into a group of its name, of which the linker keeps the first it meets, and that would be this one.
 #if SCFA_PLATFORM_MACOS // Mach-O: C symbols carry a leading '_'
 #define SCFA_CLIENT_TYPEINFO(NAME)                                                                                     \
   asm(".section __TEXT,__const\n"                                                                                      \
@@ -31,11 +32,11 @@
       ".text\n");
 #else
 #define SCFA_CLIENT_TYPEINFO(NAME)                                                                                     \
-  asm(".section .rodata._ZTS" NAME ",\"aG\",@progbits,_ZTS" NAME ",comdat\n"                                           \
+  asm(".section .rodata._ZTS" NAME ",\"a\",@progbits\n"                                                                \
       ".weak _ZTS" NAME "\n"                                                                                           \
       "_ZTS" NAME ":\n"                                                                                                \
       ".asciz \"" NAME "\"\n"                                                                                          \
-      ".section .data.rel.ro._ZTI" NAME ",\"awG\",@progbits,_ZTI" NAME ",comdat\n"                                     \
+      ".section .data.rel.ro._ZTI" NAME ",\"aw\",@progbits\n"                                                          \
       ".weak _ZTI" NAME "\n"                                                                                           \
       ".p2align 3\n"                                                                                                   \
       "_ZTI" NAME ":\n"                                                                                                \

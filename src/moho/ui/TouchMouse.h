@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation (issue #480): a finger's input for the engine (TouchMouse.cpp), what the touch
@@ -7,6 +7,8 @@
 // given (src/platform/sdl/TouchSdl.h). Any thread.
 
 #include "platform/touch/Numbers.h"
+
+struct lua_State;
 
 namespace moho::touch::mouse
 {
@@ -50,4 +52,9 @@ namespace moho::touch::mouse
   /// Whether a finger that rested on a control only read its tip, and clicks nothing (HeldTip::ReadsTip). On the main
   /// thread.
   [[nodiscard]] bool RestReadsTip();
+  /// Whether the script function at `index`, a control's handler of a click, reads the right button
+  /// (Touch_ReadsRightButton): its own code names a field Right, as event.Modifiers.Right does. A handler that names a
+  /// control's edge counts too. One that leaves the click to another function doesn't, nor does what is no script
+  /// function.
+  [[nodiscard]] bool ReadsRightButton(lua_State* lua, int index);
 } // namespace moho::touch::mouse

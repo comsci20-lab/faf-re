@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/render/textures/UiTexturePrefetch.h"
 
 #include <algorithm>
@@ -50,10 +50,10 @@ namespace moho
     {
       const char* file;
       const char* name;
-      std::vector<PrefetchHandleBase> handles; // what the prefetch worker was given
-      std::unordered_set<std::string> queued;  // their paths
-      std::vector<std::string> recorded;       // what was loaded, in the order it was first asked for
-      std::unordered_set<std::string> recordedSet;
+      std::vector<PrefetchHandleBase> handles{}; // what the prefetch worker was given
+      std::unordered_set<std::string> queued{};  // their paths
+      std::vector<std::string> recorded{};       // what was loaded, in the order it was first asked for
+      std::unordered_set<std::string> recordedSet{};
       std::size_t prefetchedHits = 0U; // recorded images that had been queued
       bool recording = false;
     };

@@ -10,19 +10,21 @@ on:
         description: The run whose failed jobs to re-run
         required: true
 
-permissions:
-  actions: write  # the re-run
+permissions: {}
 
+cache-mode: none
 jobs:
   retry:
     if: github.repository == 'Draiget/scfa-re'
     runs-on: ubuntu-24.04
+    permissions:
+      actions: write # the re-run
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
           RUN: ${{ inputs.run_id }}
-        run: |
-          for i in $(seq 1 60); do
+        run: |-
+          for _ in $(seq 1 60); do
             [ "$(gh run view "$RUN" -R "$GITHUB_REPOSITORY" --json status --jq .status)" = completed ] && break
             sleep 30
           done

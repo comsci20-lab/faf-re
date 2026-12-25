@@ -75,7 +75,7 @@ function Close()
         KillThread(window.thread)
     end
     RemoveInputCapture(window.root)
-    window.root:Destroy()
+    import('/scfa/modules/lua/ui/launcher/anim.lua').Leave(window.root)
     if window.onClose then
         window.onClose()
     end
@@ -101,9 +101,13 @@ function Open(clients, onClose)
 
     local list = clients()
     local count = table.getn(list)
-    local W, H = kWidth, kTop + count * kRow + 74
-    local panel = Group(root)
     local px = Glass.Px()
+    local maxH = math.max(280, frame.Height() / px - 40)
+    local rowsTotalH = count * kRow
+    local bodyH = math.min(rowsTotalH, math.max(kRow * 3, maxH - kTop - 74))
+    local scrollRows = rowsTotalH > bodyH
+    local W, H = kWidth, kTop + bodyH + 74
+    local panel = Group(root)
     panel.Left:Set(function() return frame.Left() + math.floor(frame.Width() / 2 - W / 2 * px) end)
     panel.Top:Set(function() return frame.Top() + math.floor(frame.Height() / 2 - H / 2 * px) end)
     panel.Width:Set(math.floor(W * px))
@@ -114,7 +118,7 @@ function Open(clients, onClose)
     local canvas = Glass.Canvas(panel, skin)
     local T = canvas.T
     local parts = {}
-    local L, Rr = 24, W - 24
+    local L, Rr = 24, scrollRows and (W - 26) or (W - 24)
 
     canvas.Glass(W, H, 12)
     canvas.Picture(parts, -12, -12, W + 24, H + 24, 1, 'cframe', function()
@@ -125,8 +129,10 @@ function Open(clients, onClose)
             s = s .. '<path d="' .. P.Box(24 + i * 250, 56, 236, 28, 5) .. '" fill="#04080a" fill-opacity=".55" stroke="#' ..
                 T.dim .. '" stroke-opacity=".6"/>'
         end
-        for i = 1, count do
-            s = s .. P.Hair(T, 12, kTop + i * kRow, W - 12, kTop + i * kRow, 0.2)
+        if not scrollRows then
+            for i = 1, count do
+                s = s .. P.Hair(T, 12, kTop + i * kRow, W - 12, kTop + i * kRow, 0.2)
+            end
         end
         return s
     end)
@@ -147,29 +153,47 @@ function Open(clients, onClose)
         canvas.Text(parts, col[1], 118, LOC(col[2]), 12.5, soft, true, col[3])
     end
 
+    local rowCanvas = canvas
+    local rowScroll = nil
+    if scrollRows then
+        rowScroll = canvas.ScrollArea(parts, 0, kTop, W, bodyH, 4, {
+            wheelStep = kRow * 2.0,
+            consumeWheel = true,
+            bar = { bx = W - 10, b0 = kTop + 6, bh = bodyH - 12, minThumb = 32 },
+        })
+        rowCanvas = rowScroll.canvas
+    end
+
     local armies = GetArmiesTable().armiesTable
     local rows = {}
     for i = 1, count do
         local cy = kTop + (i - 1) * kRow + kRow / 2
+        if scrollRows then
+            rowCanvas.Solid(parts, 12, kTop + i * kRow - 1, W - 36, 1, 3, Argb(T.dim, 0.2))
+        end
         local army = armies[i]
         local row = {}
         if army then
-            canvas.Sign(parts, army.faction, army.color, L, cy - 9, 18, 8)
+            rowCanvas.Sign(parts, army.faction, army.color, L, cy - 9, 18, 8)
         end
-        row.name = canvas.Text(parts, L + 28, cy + 5, '', 15, 'fff1f6f7', true)
-        row.ping = canvas.Text(parts, C.ping, cy + 5, '', 14, 'fff1f6f7', true, 'end')
-        row.quiet = canvas.Text(parts, C.quiet, cy + 5, '', 14, 'ffffcf3a', false, 'end')
-        row.loss = canvas.Text(parts, C.loss, cy + 5, '', 13.5, 'ffeef4f5', false, 'end')
-        row.res = canvas.Text(parts, C.res, cy + 5, '', 13.5, 'ffeef4f5', false, 'end')
-        row.data = canvas.Text(parts, C.data, cy + 5, '', 13.5, 'ffeef4f5', false, 'end')
-        row.path = canvas.Text(parts, C.path, cy + 5, '', 13.5, 'ffeef4f5', false)
-        row.ice = canvas.Text(parts, C.ice, cy + 5, '', 13.5, Argb(T.glow), true)
-        row.enc = canvas.Text(parts, C.enc, cy + 5, '', 13.5, 'ffeef4f5', false)
-        row.state = canvas.Text(parts, Rr, cy + 5, '', 13, Argb(T.glow), true, 'end')
+        row.name = rowCanvas.Text(parts, L + 28, cy + 5, '', 15, 'fff1f6f7', true)
+        row.ping = rowCanvas.Text(parts, C.ping, cy + 5, '', 14, 'fff1f6f7', true, 'end')
+        row.quiet = rowCanvas.Text(parts, C.quiet, cy + 5, '', 14, 'ffffcf3a', false, 'end')
+        row.loss = rowCanvas.Text(parts, C.loss, cy + 5, '', 13.5, 'ffeef4f5', false, 'end')
+        row.res = rowCanvas.Text(parts, C.res, cy + 5, '', 13.5, 'ffeef4f5', false, 'end')
+        row.data = rowCanvas.Text(parts, C.data, cy + 5, '', 13.5, 'ffeef4f5', false, 'end')
+        row.path = rowCanvas.Text(parts, C.path, cy + 5, '', 13.5, 'ffeef4f5', false)
+        row.ice = rowCanvas.Text(parts, C.ice, cy + 5, '', 13.5, Argb(T.glow), true)
+        row.enc = rowCanvas.Text(parts, C.enc, cy + 5, '', 13.5, 'ffeef4f5', false)
+        row.state = rowCanvas.Text(parts, Rr, cy + 5, '', 13, Argb(T.glow), true, 'end')
         rows[i] = row
     end
+    if rowScroll then
+        rowScroll:SetContentHeight(rowsTotalH, true)
+    end
 
-    local window = { root = root, panel = panel, onClose = onClose, rows = rows }
+    import('/scfa/modules/lua/ui/launcher/anim.lua').DialogIn(dim, panel, root, function() end) -- it has its place already
+    local window = { root = root, panel = panel, onClose = onClose, rows = rows, scroll = rowScroll }
     current = window
     canvas.Button(parts, W / 2 - 80, H - 62, 160, 44, LOC('<LOC _Close>Close'), 18, function() Close() end,
         { c = 8, inset = 6, color = 'ffeef8fa' })
@@ -180,6 +204,9 @@ function Open(clients, onClose)
             event.KeyCode == 352) then
             Close()
             return true
+        end
+        if event.Type == 'WheelRotation' and window.scroll then
+            return window.scroll:OnWheel(event)
         end
         return event.Type == 'ButtonPress' or event.Type == 'WheelRotation'
     end

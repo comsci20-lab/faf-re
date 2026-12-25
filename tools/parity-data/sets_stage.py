@@ -37,7 +37,8 @@ def main():
 
     shard_args = types.SimpleNamespace(
         pack=args.pack, replays=args.replays, maps=args.maps, m28=args.m28, work=args.work,
-        out=os.path.join(args.work, "out"), minutes=1, game_version=args.game_version, delay=args.delay)
+        out=os.path.join(args.work, "out"), minutes=1, game_version=args.game_version, delay=args.delay,
+        stretch=None, load_trace=None)
     shard = Shard(shard_args, [])
     os.makedirs(args.pool, exist_ok=True)
 

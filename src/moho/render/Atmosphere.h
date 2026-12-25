@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation.
@@ -55,6 +55,8 @@ namespace moho
     std::shared_ptr<scfa::gal::GpuProgram> mCompute;
     std::shared_ptr<scfa::gal::GpuProgram> mBake;
     std::shared_ptr<scfa::gal::GpuProgram> mComposite;
+    std::shared_ptr<scfa::gal::GpuProgram> mPackedCompute; // ren_AtmospherePack: the two for packed terms
+    std::shared_ptr<scfa::gal::GpuProgram> mPackedComposite;
     // ren_AtmosphereVolume: the volume's programs and its two buffers (cells, then the summed cells).
     std::shared_ptr<scfa::gal::GpuProgram> mFroxels;
     std::shared_ptr<scfa::gal::GpuProgram> mFroxelSum;
@@ -64,6 +66,7 @@ namespace moho
     std::shared_ptr<scfa::gal::GpuBuffer> mVolumeSum;
     std::shared_ptr<scfa::gal::GpuBuffer> mTerms;
     std::uint32_t mTermCapacity = 0U;
+    bool mTermsPacked = false; // what mTerms was made for
 
     // The bake: the heightfield it was made from, the sun, the buffers.
     const void* mBakedField = nullptr;

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (in-game launcher, WP5): the UI Lua's way to the pictures moho/ui/UiArt.h
 // draws. Each call draws once per distinct request, keeps the PNG in memory under /scfa-mem/ and returns that path
 // for Bitmap:SetTexture.
@@ -42,6 +42,7 @@
 #include "scfa/core/utils/Logging.h"
 #include "scfa/gal/RenderProfiler.h"
 #include "scfa/gal/backends/common/ImageCodec.h"
+#include "platform/NanSign.h"
 
 extern "C" const LuaPlus::TObject* luaH_getnum(Table* t, int key);
 
@@ -644,7 +645,7 @@ namespace
     if (object.m_object.tt == LUA_TTABLE) {
       const LuaPlus::TObject* const slot = luaH_getnum(static_cast<Table*>(object.m_object.value.p), 1);
       if (slot->tt == LUA_TNUMBER) {
-        out = slot->value.n;
+        out = platform::NanFromPc(slot->value.n);
         return true;
       }
     }
@@ -743,6 +744,7 @@ namespace
     int shown = 0;
     int gone = 0;
     bool changed = false;
+    bool unwatched = false; // a layout whose changes aren't reported: quiet frames would miss them
     // writes out[at] and notes whether it held something else
     const auto Put = [&](const int at, const auto push) {
       lua_rawgeti(L, 2, at);
@@ -829,6 +831,13 @@ namespace
         if (at->IsHidden()) {
           hidden = true;
           break;
+        }
+      }
+      if (moho::ui_QuietFrames) {
+        control->mWatched = true;
+        if (!hidden) {
+          (void)control->Layout(moho::CMauiControl::kLayoutLeft); // its layout is watched from here on
+          unwatched = unwatched || !control->mLayoutValid || control->mLayoutObserverFailed;
         }
       }
       lua_Number edges[5] = {};
@@ -918,6 +927,13 @@ namespace
       kept->keptItems.resize(static_cast<std::size_t>(shown));
       kept->keptValues.resize(static_cast<std::size_t>(shown) * 6u);
     }
+    if (unwatched || !moho::ui_LayoutCache) {
+      moho::UI_WatchedChanged();
+    }
+    if (moho::UI_QuietFrameChecked() && (changed || gone > 0)) {
+      SCFA_PROFILE_COUNT("ui.quiet.missed", 1);
+      scfa::Warnf("ui_QuietFramesVerify: a panel changed that nothing reported (%d shown, %d gone)", shown, gone);
+    }
     lua_pushboolean(L, changed ? 1 : 0);
     lua_pushnumber(L, static_cast<lua_Number>(shown));
     lua_pushnumber(L, static_cast<lua_Number>(gone));
@@ -941,6 +957,39 @@ namespace
   )
   {
     lua_pushboolean(L, ui_GraphBars ? 1 : 0);
+    return 1;
+  }
+
+  /**
+   * ScfaUi_FrameOnChange(control, most): `control`'s OnFrame is called when a control ScfaUi_Edges read changed or was
+   * shown or hidden, at least once in `most` + 1 frames, and in the next frame; 0 calls it every frame again.
+   */
+  int FrameOnChangeBody(
+    lua_State* const L
+  )
+  {
+    if (!lua_istable(L, 1) || !lua_isnumber(L, 2)) {
+      luaL_error(L, "ScfaUi_FrameOnChange(control, most) takes a control and a number");
+    }
+    LuaPlus::LuaState* const state = moho::SCR_ResolveBindingState(L);
+    LuaPlus::LuaObject object(LuaPlus::LuaStackObject(state, 1));
+    moho::CMauiControl* const control = moho::SCR_FromLua_CMauiControl(object, state);
+    moho::UI_FrameOnChange(*control, std::clamp(static_cast<int>(lua_tonumber(L, 2)), 0, 1000));
+    return 0;
+  }
+
+  /**
+   * bool ScfaUi_QuietFrames([wake]): whether ui_QuietFrames leaves calls out now. With `wake` true, something only Lua
+   * knows of changed (the skin, the look, the scale): every control that asked is called in the next frame.
+   */
+  int QuietFramesBody(
+    lua_State* const L
+  )
+  {
+    if (lua_toboolean(L, 1) != 0) {
+      moho::UI_WatchedChanged();
+    }
+    lua_pushboolean(L, moho::ui_QuietFrames ? 1 : 0);
     return 1;
   }
 
@@ -1021,6 +1070,24 @@ namespace
       "changed, shown, gone = ScfaUi_Edges(controls, out[, ownerKey, owner]) - for each shown control whose layout "
       "reads, seven entries in out (control, left, top, right, bottom, depth, alpha); changed when out held other "
       "values; gone counts destroyed controls and, with ownerKey, those whose field ownerKey is no longer owner."
+    );
+    static CScrLuaBinder frameOnChange(
+      moho::SCR_UserLuaInitSet(),
+      "ScfaUi_FrameOnChange",
+      &Binding<&FrameOnChangeBody>,
+      nullptr,
+      "<global>",
+      "ScfaUi_FrameOnChange(control, most) - calls control's OnFrame only when a control ScfaUi_Edges read changed or "
+      "was shown or hidden, at least once in most + 1 frames, and in the next frame; 0 calls it every frame again."
+    );
+    static CScrLuaBinder quietFrames(
+      moho::SCR_UserLuaInitSet(),
+      "ScfaUi_QuietFrames",
+      &Binding<&QuietFramesBody>,
+      nullptr,
+      "<global>",
+      "bool ScfaUi_QuietFrames([wake]) - whether ui_QuietFrames leaves out calls now; wake = true counts a change only "
+      "Lua knows of, so every control that asked (ScfaUi_FrameOnChange) is called in the next frame."
     );
     static CScrLuaBinder shapesActive(
       moho::SCR_UserLuaInitSet(),

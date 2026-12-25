@@ -538,6 +538,7 @@ function DetailsPanel(parent, launcher, opts)
             -- A player's line: the kit's player tag (flag, [clan], name) in place of the plain text.
             row.player = Widgets.PlayerTag(row, 13, function(login) launcher:ShowProfile(login) end)
             row.player.Left:Set(row.Left)
+            row.player.roomRight = function() return row.Right() - Scale(70) end -- the rating's place
             LayoutHelpers.AtVerticalCenterIn(row.player, row)
             rosterRows[i] = row
         end

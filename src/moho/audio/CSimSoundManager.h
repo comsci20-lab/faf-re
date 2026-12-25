@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstddef>
@@ -37,6 +37,12 @@ namespace moho
    * server program.
    */
   extern bool sSimSoundsForClients;
+
+  /** Whether a sim of this program has a sound manager: only then does what it plays reach a view. */
+  [[nodiscard]] inline bool SimHasSounds()
+  {
+    return sSimSoundsForClients || (sSoundEnabled != nullptr && sSoundEnabled());
+  }
 
   class CSimSoundManager : public ISoundManager
   {

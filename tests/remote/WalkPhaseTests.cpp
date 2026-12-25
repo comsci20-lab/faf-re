@@ -1,8 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Added in our engine implementation, server mode (docs/CLIENT_SERVER.md "Own units on the client"): the walk clip
-// of an own unit shown ahead of the data (src/remote/client/WalkPhase.h). Its legs start with it on the screen, ease
-// into the data's step without a jump, stop when it stops, and give the bones back to the data once both agree.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+// Added in our engine implementation, server mode (docs/servers/CLIENT_SERVER.md "Own units on the client"): the walk
+// clip of an own unit shown ahead of the data (src/remote/client/WalkPhase.h). Its legs start with it on the screen,
+// ease into the data's step without a jump, stop when it stops, and give the bones back to the data once both agree.
 
 #include <cmath>
 #include <vector>
@@ -124,5 +124,50 @@ namespace
     }
     EXPECT_LT(ticks, 40);
     EXPECT_FALSE(phase.Active());
+  }
+
+  TEST(
+    WalkPhase,
+    APauseHoldsTheLegsAndTheyWalkOnFromThere
+  )
+  {
+    // In step with the data, then the game stands for ten ticks: the unit is held on the screen and the data's clip
+    // stands mid-stride (its time kept, as the driver keeps it through beats without game time). The legs stay where
+    // they are. The game goes on: the led unit moves two ticks before the data's bones do, and the legs walk on from
+    // where they stood, never back and never by more than a tick's pace.
+    CWalkPhase phase;
+    CWalkPhase::SShift shift;
+    const float pace = kStep * kTimePerDistance;
+    float data = 0.0f;
+    for (int tick = 0; tick < 5; ++tick) {
+      data += pace;
+      EXPECT_FALSE(phase.Step({kStep, true, data, kTimePerDistance}, shift));
+    }
+    for (int tick = 0; tick < 10; ++tick) {
+      if (phase.Step({0.0f, true, data, kTimePerDistance}, shift)) {
+        EXPECT_FLOAT_EQ(shift.fromTime, data);
+        EXPECT_FLOAT_EQ(shift.toTime, data); // the bones as the data has them
+      }
+    }
+    float last = data;
+    for (int tick = 0; tick < 2; ++tick) {
+      ASSERT_TRUE(phase.Step({kStep, true, data, kTimePerDistance}, shift));
+      EXPECT_FLOAT_EQ(shift.fromTime, data);
+      EXPECT_GT(shift.toTime, last);
+      EXPECT_LE(shift.toTime, last + pace + 1e-6f);
+      last = shift.toTime;
+    }
+    int ticks = 0;
+    for (;;) {
+      data += pace;
+      if (!phase.Step({kStep, true, data, kTimePerDistance}, shift) || ++ticks >= 40) {
+        break;
+      }
+      EXPECT_GE(shift.toTime, last);
+      EXPECT_LE(shift.toTime, last + pace * CWalkPhase::kEaseFastest + 1e-6f);
+      last = shift.toTime;
+    }
+    EXPECT_LT(ticks, 40);
+    EXPECT_FALSE(phase.Active()); // in step again: the data's bones show as they are
   }
 } // namespace

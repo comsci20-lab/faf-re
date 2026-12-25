@@ -1,4 +1,4 @@
--- Test hook (not part of the engine data; append it to the engine folder's copy of this file, see docs/DYNAMIC_LIGHTS.md, "Tests"): appended to /lua/simInit.lua.
+-- Test hook (not part of the engine data; append it to the engine folder's copy of this file, see docs/graphics/DYNAMIC_LIGHTS.md, "Tests"): appended to /lua/simInit.lua.
 --
 -- Runs an optional test script after the session has begun: if the file /scfa/lua/test/dynlights_test.lua exists it is executed in
 -- the sim (it forks its own threads). The file is not part of the engine (tests/lights/ingame/ in the repository holds it, copy it to

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation (in-game launcher plan, .plans/ingame-launcher, WP4-WP5): the in-game launcher's
@@ -34,6 +34,12 @@ namespace moho
 
   /** Ends the service (its threads, the lobby connection), before launcher link goes at the program's end. */
   void ONLINE_Shutdown();
+
+  /**
+   * The lobby of a game on a game server is on another map now (its scenario file): when this player hosts that server,
+   * the master server's list shows the new map from its next renewal on.
+   */
+  void ONLINE_HostedMapChanged(const std::string& scenario);
 
   // For the launcher's replays and mods (LauncherLibrary.cpp).
 
@@ -75,6 +81,8 @@ namespace moho
     std::string step;        ///< a generated map's job: "java", "generator" or "making"
   };
 
+  /** The folder the player's maps are in, the downloaded and generated ones among them. */
+  [[nodiscard]] std::filesystem::path LIBRARY_MapsFolder();
   /** Whether the game's file system has a map in the folder `folder`: a <name>_scenario.lua in /maps/<folder>. */
   [[nodiscard]] bool LIBRARY_HasMap(const std::string& folder);
   /**

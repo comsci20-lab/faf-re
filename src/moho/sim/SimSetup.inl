@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Part of Sim.cpp, included there: Sim setup, creation and post-initialization.
 
 /**
@@ -146,9 +146,9 @@ void Sim::Setup(
 
   // Optional sound manager: only when a non-empty engine list is configured and
   // sound is not disabled. Added in our engine implementation (plan WPL.4): the
-  // configuration is the client's, tested through sSoundEnabled
+  // configuration is the client's, tested through SimHasSounds
   // (CSimSoundManager.h).
-  if (sSimSoundsForClients || (sSoundEnabled != nullptr && sSoundEnabled())) {
+  if (SimHasSounds()) {
     auto* const newSoundManager = new CSimSoundManager(this);
     CSimSoundManager* const previousSoundManager = mSoundManager;
     mSoundManager = newSoundManager;
@@ -225,7 +225,8 @@ Sim::~Sim()
   // it describes exists.
   CDesyncRecorder::Detach(*this);
 
-  lights::SimLightsOnSimDestroyed(this); // Lua dynamic lights (visual only, docs/DYNAMIC_LIGHTS.md)
+  lights::SimLightsOnSimDestroyed(this); // Lua dynamic lights (visual only, docs/graphics/DYNAMIC_LIGHTS.md)
+  environment::SimOnDestroyed(this);     // what its scripts asked of the map environment (visual only)
 
   // Stop the three task stages (disk-watcher + two sim task stages).
   mDiskWatcherTaskStage.Teardown();

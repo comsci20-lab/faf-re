@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The window's mouse capture and the Maui event mapper (moho/ui/CMauiEventMapper.cpp): a capture a press took (every
 // Maui Button posts a dragger on its press) goes with the mapper. The in-game launcher's switch to a game's lobby
 // destroys the frames while the mouse may still be captured, so the window kept every mouse event, its title bar and

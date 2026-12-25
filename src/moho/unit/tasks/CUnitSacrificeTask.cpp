@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/unit/tasks/CUnitSacrificeTask.h"
 
 #include <algorithm>
@@ -355,7 +355,12 @@ namespace moho
         const float massFraction = CostFraction(massValue, targetEconomy.BuildCostMass);
         const float energyFraction = CostFraction(energyValue, targetEconomy.BuildCostEnergy);
 
+        const bool* const destroyed = mDestroyFlag;
         (void)target->Materialize(std::min(massFraction, energyFraction));
+        // Added in our engine implementation: the finished unit killed this one, and this task is deleted.
+        if (destroyed != nullptr && *destroyed) {
+          return -1;
+        }
       }
 
       owner.RunScriptWeakUnit(kOnStopSacrificeScript, mTargetUnit);

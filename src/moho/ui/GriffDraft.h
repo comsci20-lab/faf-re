@@ -1,9 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-// Added in our engine implementation (issue #480): the draft of the touch scheme Griff (docs/TOUCH_CONTROLS.md, "The
-// draft"): buildings planned on the map before anything is ordered, each a plan at a world place, ordered as FAF's
+// Added in our engine implementation (issue #480): the draft of the touch scheme Griff (docs/playing/TOUCH_CONTROLS.md,
+// "The draft"): buildings planned on the map before anything is ordered, each a plan at a world place, ordered as FAF's
 // build mode orders a click there when the player ticks them (src/moho/ui/Griff.cpp). Here the rules alone, for their
 // tests (tests/touch/GriffDraftTests.cpp): where a plan lands and is ordered, which ground a plan takes, the line from
 // the newest plan, the move of the whole draft and the limit. What FAF itself says of a place (its own build check:

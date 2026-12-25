@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <memory>
@@ -11,7 +11,7 @@ namespace moho
 } // namespace moho
 
 // Rivers, render side: the flow texture of a map's rivers and the variables of the patched water effect that carry it
-// (the arithmetic and the source patch are RiverFlow.h's; docs/projects/RIVERS.md). Render only.
+// (the arithmetic and the source patch are RiverFlow.h's; docs/modding/RIVERS.md). Render only.
 namespace moho::water
 {
   /// Whether the water effect should get the river patch.

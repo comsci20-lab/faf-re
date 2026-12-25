@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <chrono>
@@ -7,6 +7,8 @@
 #include <string>
 
 #include <memory>
+
+#include "moho/render/RayPoints.h"
 
 namespace scfa::gal
 {
@@ -53,6 +55,12 @@ namespace moho
     /** Re-bakes terrain shadows when the map's heightfield or the sun changed; false when there are none. */
     [[nodiscard]] bool PrepareTerrainShadows(const float sun[3]);
 
+    /** The programs that trace on a coarser grid (ren_RayPoints), made when a view first needs them. */
+    [[nodiscard]] bool PreparePointPrograms();
+
+    /** The program that traces into the light layer (ren_LightLayer), made when a view first needs it. */
+    [[nodiscard]] bool PrepareLayerProgram();
+
     scfa::gal::Device* mDevice = nullptr;
     bool mSupported = false;
     bool mGtaoPossible = false; // the GPU programs GTAO draws with exist (Direct3D 11, 12, Vulkan)
@@ -71,7 +79,14 @@ namespace moho
     std::uint32_t mShadowAcross = 0U;
     std::uint32_t mShadowDown = 0U;
     std::shared_ptr<scfa::gal::GpuProgram> mComposite;
-    std::shared_ptr<scfa::gal::GpuBuffer> mTerms;
-    std::uint32_t mTermCapacity = 0U;
+    RayPointBuffer mTerms;
+    std::shared_ptr<scfa::gal::GpuProgram> mPointCompute;
+    std::shared_ptr<scfa::gal::GpuProgram> mPointComposite;
+    bool mPointProgramsTried = false;
+    std::shared_ptr<scfa::gal::GpuProgram> mLayerCompute;
+    bool mLayerProgramTried = false;
+    RayPointBuffer mPointTerms;
+    RayPointLog mPointLog;
+    std::uint32_t mPointFrame = 0U;
   };
 } // namespace moho

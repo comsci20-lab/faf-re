@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation.
@@ -18,7 +18,9 @@
 //  - `AtmosphereCompositeVS`/`PS` blur those over 4x4 samples, weighted by how close their distance is, and blend
 //    them over the colour (alpha blending: colour * (1 - opacity) + scattered light; alpha untouched).
 // The opacity is capped (Ambient.w), so the fog never hides units.
-// Both write their terms through `WriteTerms`, which adds the distance haze: land well beyond the camera's focus
+// `ren_AtmospherePack`: `AtmospherePackedCS` keeps the same terms as four 16-bit floats and the distance, 12 bytes a
+// sample instead of 32, and `AtmosphereCompositePackedPS` blurs them with one read a sample instead of two.
+// Both write their terms through `AddHaze`, which adds the distance haze: land well beyond the camera's focus
 // fades towards the computed sky's colour just over the horizon in its direction (`HorizonLight`, SkySim.h), behind
 // the fog, up to Haze.w; the sky itself is left alone.
 //
@@ -81,9 +83,19 @@ float3 HorizonAt(float3 dir)
     return lerp(HorizonLight[a].rgb, HorizonLight[b].rgb, turn - first);
 }
 
-// Writes a sample's terms with the distance haze added: land farther than the camera's focus fades towards the
+// ren_AtmospherePack: a sample's terms, the first four as 16-bit floats.
+struct PackedTerm
+{
+    uint redGreen;
+    uint blueOpacity;
+    float distance;
+};
+RWStructuredBuffer<PackedTerm> PackedTermsOut : register(u0);
+StructuredBuffer<PackedTerm> PackedTermsIn : register(t0);
+
+// Adds the distance haze to a sample's terms: land farther than the camera's focus fades towards the
 // sky's colour at the horizon in its direction (aerial perspective), behind the low fog. The sky itself is left.
-void WriteTerms(uint index, float3 light, float opacity, float3 dir, float distance, bool sky, float3 glow)
+void AddHaze(inout float3 light, inout float opacity, float3 dir, float distance, bool sky)
 {
     if (Haze.x > 0.0 && !sky) {
         const float haze = (1.0 - exp(-max(distance - Haze.z, 0.0) * Haze.x)) * Haze.w;
@@ -95,6 +107,11 @@ void WriteTerms(uint index, float3 light, float opacity, float3 dir, float dista
         light += (1.0 - opacity) * haze * colour;
         opacity = 1.0 - (1.0 - opacity) * (1.0 - haze);
     }
+}
+
+void WriteTerms(uint index, float3 light, float opacity, float3 dir, float distance, bool sky, float3 glow)
+{
+    AddHaze(light, opacity, dir, distance, sky);
     AtmosphereTerms[index * 2] = float4(light, opacity);
     AtmosphereTerms[index * 2 + 1] = float4(distance, glow);
 }
@@ -163,13 +180,11 @@ float SunHeightAt(float2 xz)
                 lerp(SunHeight[c1.y * size.x + c0.x], SunHeight[c1.y * size.x + c1.x], f.x), f.y);
 }
 
-[numthreads(8, 8, 1)]
-void AtmosphereCS(uint3 id : SV_DispatchThreadID)
+// The fog and the haze one sample sees: its light, its opacity and how far away it is.
+void SampleTerms(uint2 id, out float3 light, out float opacity, out float distance)
 {
-    if (id.x >= (uint)BufferSize.x || id.y >= (uint)BufferSize.y) {
-        return;
-    }
-    const uint index = id.y * (uint)BufferSize.x + id.x;
+    light = 0.0;
+    opacity = 0.0;
     const int2 pixel = int2(ViewRect.xy) + int2(id.xy) * 2;
     const float depth = SceneDepth.Load(int3(pixel, 0));
 
@@ -190,9 +205,9 @@ void AtmosphereCS(uint3 id : SV_DispatchThreadID)
         tEnd = min(tEnd, (Fog.w - Eye.y) / dir.y);
     }
     tStart = max(tStart, Range.x);
-    const float distance = sky ? 1.0e9 : length(toTarget);
+    distance = sky ? 1.0e9 : length(toTarget);
     if (tStart >= tEnd) {
-        WriteTerms(index, 0.0, 0.0, dir, distance, sky, 0.0);
+        AddHaze(light, opacity, dir, distance, sky);
         return;
     }
 
@@ -206,7 +221,6 @@ void AtmosphereCS(uint3 id : SV_DispatchThreadID)
     const int steps = (int)GridSize.w;
     const float dt = (tEnd - tStart) / steps;
     float transmittance = 1.0;
-    float3 light = 0.0;
     [loop]
     for (int i = 0; i < steps; ++i) {
         const float3 p = Eye.xyz + dir * (tStart + (i + jitter) * dt);
@@ -219,10 +233,40 @@ void AtmosphereCS(uint3 id : SV_DispatchThreadID)
         light += transmittance * absorbed * (Ambient.rgb + SunColor.rgb * (phase * lit * Sun.w));
         transmittance *= 1.0 - absorbed;
     }
-    const float opacity = 1.0 - transmittance;
-    const float capped = min(opacity, Ambient.w);
-    light *= (opacity > 1.0e-5) ? capped / opacity : 0.0;
-    WriteTerms(index, light, capped, dir, distance, sky, 0.0);
+    const float whole = 1.0 - transmittance;
+    opacity = min(whole, Ambient.w);
+    light *= (whole > 1.0e-5) ? opacity / whole : 0.0;
+    AddHaze(light, opacity, dir, distance, sky);
+}
+
+[numthreads(8, 8, 1)]
+void AtmosphereCS(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= (uint)BufferSize.x || id.y >= (uint)BufferSize.y) {
+        return;
+    }
+    const uint index = id.y * (uint)BufferSize.x + id.x;
+    float3 light;
+    float opacity;
+    float distance;
+    SampleTerms(id.xy, light, opacity, distance);
+    AtmosphereTerms[index * 2] = float4(light, opacity);
+    AtmosphereTerms[index * 2 + 1] = float4(distance, 0.0, 0.0, 0.0);
+}
+
+[numthreads(8, 8, 1)]
+void AtmospherePackedCS(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= (uint)BufferSize.x || id.y >= (uint)BufferSize.y) {
+        return;
+    }
+    float3 light;
+    float opacity;
+    PackedTerm term;
+    SampleTerms(id.xy, light, opacity, term.distance);
+    term.redGreen = f32tof16(light.r) | (f32tof16(light.g) << 16);
+    term.blueOpacity = f32tof16(light.b) | (f32tof16(opacity) << 16);
+    PackedTermsOut[id.y * (uint)BufferSize.x + id.x] = term;
 }
 
 float VolumeHash(int3 c)
@@ -470,6 +514,44 @@ float4 AtmosphereCompositePS(float4 position : SV_Position) : SV_Target
         discard;
     }
     // Alpha blending gives colour * (1 - a) + rgb * a: the scattered light is rgb * a.
+    return float4(clamp(sum.rgb / sum.a, 0.0, HazeColor.w), sum.a);
+}
+
+// AtmosphereCompositePS over packed terms: the same sixteen samples and weights, each sample read once, the Gaussian as
+// the product of its two axes.
+float4 AtmosphereCompositePackedPS(float4 position : SV_Position) : SV_Target
+{
+    const int2 size = int2(BufferSize.xy);
+    const float2 at = (floor(position.xy) - ViewRect.xy) * 0.5;
+    const int2 base = int2(floor(at));
+    int2 cells[4];
+    float2 gauss[4];
+    [unroll]
+    for (int i = 0; i < 4; ++i) {
+        cells[i] = clamp(base + i - 1, int2(0, 0), size - 1);
+        const float2 d = at - float2(cells[i]);
+        gauss[i] = exp(-0.5 * d * d);
+    }
+    // the sample the pixel lies in decides how far away it is
+    const float reference = PackedTermsIn[cells[1].y * size.x + cells[1].x].distance;
+    const float perUnit = 1.0 / (min(reference, 1.0e6) * 0.03 + 0.05);
+    float4 total = 0.0;
+    float weight = 0.0;
+    [unroll]
+    for (int y = 0; y < 4; ++y) {
+        [unroll]
+        for (int x = 0; x < 4; ++x) {
+            const PackedTerm term = PackedTermsIn[cells[y].y * size.x + cells[x].x];
+            const float near = saturate(1.0 - abs(term.distance - reference) * perUnit);
+            const float w = gauss[x].x * gauss[y].y * near + 1.0e-4;
+            total += f16tof32(uint4(term.redGreen, term.redGreen >> 16, term.blueOpacity, term.blueOpacity >> 16)) * w;
+            weight += w;
+        }
+    }
+    const float4 sum = total / weight;
+    if (sum.a <= 1.0e-4) {
+        discard;
+    }
     return float4(clamp(sum.rgb / sum.a, 0.0, HazeColor.w), sum.a);
 }
 )hlsl";

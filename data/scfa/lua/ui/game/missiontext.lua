@@ -2,7 +2,7 @@
 -- speaker's window of a campaign on a touch screen or in a low window. FAF puts the picture under the multifunction
 -- panel and the words under the picture, 395 of its pixels down: in a window lower than 600 the words were below the
 -- screen but for their first line, and on a touch screen the picture lay over the touch scheme's buttons
--- (docs/TOUCH_CONTROLS.md "The rail"), whatever the window's height. There the picture is half as large, beside those
+-- (docs/playing/TOUCH_CONTROLS.md "The rail"), whatever the window's height. There the picture is half as large, beside those
 -- panels and under the tabs at the top, with the words at its right; in a cinematic, where the panels are gone, both
 -- stand at the bottom.
 do

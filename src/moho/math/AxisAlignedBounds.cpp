@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/math/AxisAlignedBounds.h"
 
 #include <cmath>
@@ -6,6 +8,7 @@
 #include "moho/math/GeomQueries.h"
 
 #include "scfa/core/utils/Global.h"
+#include "platform/NanSign.h"
 
 // Engine helpers around moho::math::AxisAlignedBox3f.
 namespace moho
@@ -56,7 +59,7 @@ namespace moho
     ) noexcept
     {
       // unordered (NaN) direction skips the axis as well.
-      if (!(std::fabs(direction) >= kRaySlabMinDirMagnitude)) {
+      if (!(platform::Abs(direction) >= kRaySlabMinDirMagnitude)) {
         return;
       }
 

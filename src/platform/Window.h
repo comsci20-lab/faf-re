@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation (issues #256, #407): the native windows and their input, on
@@ -155,6 +155,11 @@ namespace platform::window
 
   // Events, without waiting: HasEvents reads what the window system has queued.
   [[nodiscard]] bool HasEvents();
+  // Added in our engine implementation: moves each time this process takes events from the window system (a poll, or
+  // on Windows a message reaching one of our windows), after which the keyboard state GetKeyState reads can differ.
+  [[nodiscard]] std::uint64_t EventsTakenCount() noexcept;
+  // Moves that count: for code that lets the system take messages in a loop of its own (a message box).
+  void NoteEventsTaken() noexcept;
   [[nodiscard]] bool PollEvent(Event& event);
 
   // Sees every event before PollEvent returns it; true keeps it from the engine. One filter.
@@ -201,6 +206,9 @@ namespace platform::window
   // A message box over `window` (null: no owner) (issue #411): an OK button, or Yes and No when `yesNo`, true when Yes
   // was chosen. Usable before the window system starts.
   bool ShowMessageBox(Handle window, const char* utf8Caption, const char* utf8Text, bool yesNo);
+
+  // The size in pixels of the smallest rectangle around all displays. False when no display is known.
+  bool GetDesktopSize(int* width, int* height);
 
   // The bounds, in screen pixels, of the first display that is not the primary one: where the game's second
   // head goes (its full-screen swap chain takes the display its window is on). False with one display.

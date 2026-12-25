@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstddef>
@@ -8,6 +8,7 @@
 #include "legacy/containers/Vector.h"
 #include "moho/particles/BeamRenderHelpers.h"
 #include "moho/particles/SWorldBeam.h"
+#include "moho/particles/SWorldEnvironment.h"
 #include "moho/particles/SWorldLight.h"
 #include "moho/particles/SWorldParticle.h"
 #include "moho/particles/SWorldTrail.h"
@@ -29,5 +30,7 @@ namespace moho
     fa::vector<SWorldTrail> mTrails;
     fa::vector<SWorldBeam> mBeams;
     fa::vector<SWorldLight> mLights; // added in our engine implementation: Lua lights of this tick (visual only)
+    // Added in our engine implementation: what the sim's scripts ask of the map environment (visual only).
+    fa::vector<SWorldEnvironment> mEnvironment;
   };
 } // namespace moho

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "RUnitBlueprintNestedTypeInfo.h"
 
 #include <cstdint>
@@ -145,7 +145,7 @@ namespace
 
       auto* const storage = static_cast<VectorFloatType*>(objectPtr);
       unsigned int count = 0u;
-      archive->ReadUInt(&count);
+      archive->ReadCount(&count);
 
       storage->clear();
       EnsureVectorFloatLoadCapacity(*storage, static_cast<std::size_t>(count));

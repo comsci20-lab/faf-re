@@ -4,7 +4,7 @@ Plays FAF vault replays on a rebuilt engine in the background and records, per b
 
 Two modes, both on Windows:
 
-- **headless** (the default) plays each replay in `headless_x64.exe`, the console replay player that links the simulation alone (no window, rendering or audio; [docs/SWITCHES.md](../../docs/SWITCHES.md#headless)). The sim runs flat out, so it is the fast way to screen a build: replay 26942923 (5:40 of game time) plays in about 10 s.
+- **headless** (the default) plays each replay in `headless_x64.exe`, the console replay player that links the simulation alone (no window, rendering or audio; [docs/reference/SWITCHES.md](../../docs/reference/SWITCHES.md#headless)). The sim runs flat out, so it is the fast way to screen a build: replay 26942923 (5:40 of game time) plays in about 10 s.
 - **gui** plays each replay in the game (`main_x64.exe`, hidden) with `wld_RunWithTheWind 1` at `WLD_GameSpeed 50`. Slower, but it tests the client as players run it: use it for changes to the session, UI-side Lua or anything headless does not link.
 
 Needs Python 3.14 or newer (stdlib `compression.zstd`). `parity.cmd` uses the Azure CLI Python by default; set `SCFA_PY` to use another one.
@@ -92,7 +92,7 @@ The runner tests the exe of the mode: `headless_exe` in headless mode (default `
 
 A replay is ready when its featured mod is `faf`, its engine version equals the local game version (`GameVersion` in `C:/ProgramData/FAForever/fa_path.lua`, 3835 now), it is at least `min_minutes` long, it needs no sim mod other than M28AI, and its map is available or downloadable. Generated maps (`neroxis_map_generator_*`) are not on the content server and stay unsupported.
 
-Order: the core set of `docs/PR_REPLAY_CHECK.md`, then its extended set, then everything else; within each, games with 2+ players before 1-player ones, then by id.
+Order: the core set of `docs/development/PR_REPLAY_CHECK.md`, then its extended set, then everything else; within each, games with 2+ players before 1-player ones, then by id.
 
 FAF moved past 3835 in May 2026 (3835 seen up to id 27,051,951, 3836 from 27,070,013), so `fetch` reads headers in `scan_range` (26,860,000 to 27,065,000). Newer replays would need the matching game data. A vault header read takes about 3 s, so 10 new replays take a few minutes; only the 4 KB header is requested until a replay qualifies.
 
@@ -107,7 +107,7 @@ The console sets the window's QuickEdit mode off while it runs: with it on, a mo
 | `headless_exe` | `C:/ProgramData/FAForever/bin_x64/headless_x64.exe` | Build under test in headless mode |
 | `follow_exe` | `true` | Switch to a rebuilt exe automatically |
 | `args` | `["/simworkers", "8"]` | Extra game arguments (gui) |
-| `headless_args` | `["/simworkers", "8"]` | Extra headless arguments ([its switches](../../docs/SWITCHES.md#headless)) |
+| `headless_args` | `["/simworkers", "8"]` | Extra headless arguments ([its switches](../../docs/reference/SWITCHES.md#headless)) |
 | `window`, `window_mode` | `[1024, 576]`, `hidden` | gui: `hidden`, `minimized` or `normal` |
 | `stall_seconds` | 45 | No new beat for this long: the replay is over |
 | `startup_seconds`, `max_wall_minutes` | 240, 120 | |

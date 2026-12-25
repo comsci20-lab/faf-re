@@ -472,6 +472,10 @@ local function SetFactors(gameScale)
     if rawget(_G, 'ScfaUi_ShapeScale') then
         ScfaUi_ShapeScale(scale)
     end
+    -- the panel frames and their glass are sized by the scale: they are looked at in the next frame
+    if rawget(_G, 'ScfaUi_QuietFrames') then
+        ScfaUi_QuietFrames(true)
+    end
     -- A display scale can arrive while the game starts, before the UI layer exists (a Retina display reports 2.0
     -- then): GetNumRootFrames raises until it does. The interface built later reads the layout factor set above,
     -- and effecthelpers.lua, which needs a root frame to load, reads the profile's ui_scale when it first does.

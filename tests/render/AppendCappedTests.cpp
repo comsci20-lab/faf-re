@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // AppendCapped (src/moho/render/font/AppendCapped.h): the interface's bulk copy of a retained string's quads
 // (ui_BulkReplay) flushes the frame's list at the same quad as adding them one at a time.
 

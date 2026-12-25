@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Part of Sim.cpp, included there: Sim accessors, checksums and resume.
 
 /**
@@ -197,23 +197,49 @@ void Sim::VerifyChecksum(
 
   scfa::MD5Digest* expected = &mSimHashes[beat & 0x7F];
 
+  const bool same = std::memcmp(expected, &checksum, sizeof(scfa::MD5Digest)) == 0;
+  const bool voting = SIM_StateVoteOn();
+
   // Added in our engine implementation (issue #216): every compared report, matching or not,
-  // so a dump shows who agrees with whom.
-  if (CDesyncRecorder* const recorder = CDesyncRecorder::For(this)) {
-    recorder->NoteChecksum(*this, beat, mCurCommandSource, checksum, *expected);
+  // so a dump shows who agrees with whom. While the simulating players vote (issue #723) a differing report waits for
+  // the vote: the recorder hears of it only if the vote makes it a desync.
+  if (!voting || same) {
+    if (CDesyncRecorder* const recorder = CDesyncRecorder::For(this)) {
+      recorder->NoteChecksum(*this, beat, mCurCommandSource, checksum, *expected);
+    }
   }
 
-  if (std::memcmp(expected, &checksum, sizeof(scfa::MD5Digest)) == 0) {
+  // Added in our engine implementation (issue #723): with three or more simulating players the report goes to their
+  // vote, which raises a desync only when most of them don't hold this player's state.
+  if (voting) {
+    SIM_StateVoteReport(*this, beat, mCurCommandSource, checksum, *expected);
     return;
   }
 
-  const SDesyncInfo desync(beat, mCurCommandSource, *expected, checksum);
+  if (same) {
+    return;
+  }
+
+  RaiseDesync(beat, mCurCommandSource, *expected, checksum);
+}
+
+void Sim::RaiseDesync(
+  const int beat,
+  const int source,
+  const scfa::MD5Digest& ours,
+  const scfa::MD5Digest& reported
+)
+{
+  const SDesyncInfo desync(beat, source, ours, reported);
   mDesyncs.push_back(desync);
 
-  const fa::string incomingHash = checksum.ToString();
-  const fa::string simHash = expected->ToString();
+  const fa::string incomingHash = reported.ToString();
+  const fa::string simHash = ours.ToString();
+  const char* const sourceName = source >= 0 && static_cast<std::size_t>(source) < mCommandSources.size()
+    ? mCommandSources[static_cast<std::size_t>(source)].mName.c_str()
+    : "???";
 
-  scfa::Warnf(kChecksumMismatchFormat, beat, simHash.c_str(), incomingHash.c_str(), GetCurrentCommandSourceName());
+  scfa::Warnf(kChecksumMismatchFormat, beat, simHash.c_str(), incomingHash.c_str(), sourceName);
 
   mIsDesyncFree = false;
   mDesyncLogLines.clear();

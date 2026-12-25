@@ -1,6 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/ai/CAiPathNavigator.h"
+#include "moho/ai/NavRangeStop.h"
+#include "moho/path/FlowField.h"
+#include "scfa/core/reflection/SerializationError.h"
 #include "moho/sim/SimPrivate.h"
 
 #include <string_view>
@@ -156,7 +159,7 @@ void Sim::SerMapData(
   (void)mMapData->SetPlayableMapRect(playableRect);
 
   std::uint32_t rectCount = 0;
-  archive->ReadUInt(&rectCount);
+  archive->ReadCount(&rectCount);
 
   mLoadedMapRects.resize(rectCount, scfa::Rect2i{});
   for (scfa::Rect2i& loadedRect : mLoadedMapRects) {
@@ -202,7 +205,7 @@ void Sim::SerArmies(
   }
 
   unsigned int armyCount = 0u;
-  archive->ReadUInt(&armyCount);
+  archive->ReadCount(&armyCount);
 
   mArmiesList.resize(static_cast<std::size_t>(armyCount));
 
@@ -210,6 +213,9 @@ void Sim::SerArmies(
   for (std::size_t i = 0; i < static_cast<std::size_t>(armyCount); ++i) {
     SimArmy* loadedArmy = nullptr;
     archive->ReadPointerOwned(&loadedArmy, &nullOwner);
+    if (loadedArmy == nullptr) {
+      throw scfa::SerializationError("State check did not pass: every saved army is there");
+    }
     mArmiesList[i] = static_cast<CArmyImpl*>(loadedArmy);
   }
 }
@@ -367,6 +373,11 @@ void Sim::SerializeLoadBody(
   ISoundManager* sound = nullptr;
   archive->ReadPointerOwned(&sound, &ownerRef);
   delete std::exchange(mSoundManager, static_cast<CSimSoundManager*>(sound));
+  // Fixed in our engine implementation: the program that saved may have been without sound, as the replay viewer's
+  // hidden copy is (`/nosound`). This game's view gets its sounds all the same.
+  if (mSoundManager == nullptr && SimHasSounds()) {
+    mSoundManager = new CSimSoundManager(this);
+  }
 
   archive->Read(scfa::RTypeOf<CTaskStage>(), &mTaskStageA, ownerRef);
   archive->Read(scfa::RTypeOf<CTaskStage>(), &mDiskWatcherTaskStage, ownerRef);
@@ -400,6 +411,12 @@ void Sim::SerializeLoadBody(
     // FAF's sim scripts set this at the start and after a load (SetupPathfinding, simInit.lua), and an exact load
     // runs no post-load Lua: without it a restored game's units take path nodes no farther than 50 cells ahead.
     archive->ReadFloat(&gNavigatorPersonalPosMaxDistance);
+    if (SCFA_IsSimFixActive(EScfaSimFix::FlowFieldPathing)) {
+      for (CArmyImpl* const army : mArmiesList) {
+        FLOW_CacheFor(army->PathFinder).LoadExact(archive, *mPathTables);
+      }
+      NAV_LoadExact(archive);
+    }
   }
 }
 
@@ -450,9 +467,8 @@ void Sim::SerVars(
     fa::string varValue;
     archive->ReadString(&varValue);
 
-    // `simcons` map value is a CSimConVarBase (only convar entries are saved by
-    // SerVars(WriteArchive*)), so a static_cast is 1:1.
-    CSimConVarBase* const conVar = static_cast<CSimConVarBase*>(FindRegisteredSimConCommand(varName.c_str()));
+    // Only convars are saved, but the name comes from the file, which may name a command.
+    CSimConVarBase* const conVar = dynamic_cast<CSimConVarBase*>(FindRegisteredSimConCommand(varName.c_str()));
     if (!conVar) {
       Logf("Mentioned an unknown console variable: %s", varName.c_str());
     } else {
@@ -534,6 +550,12 @@ void Sim::SerializeSaveBody(
       archive->WriteBytes(bits->ptr, static_cast<std::size_t>(bits->size) * sizeof(std::int32_t));
     }
     archive->WriteFloat(gNavigatorPersonalPosMaxDistance);
+    if (SCFA_IsSimFixActive(EScfaSimFix::FlowFieldPathing)) {
+      for (CArmyImpl* const army : mArmiesList) {
+        FLOW_CacheFor(army->PathFinder).SaveExact(archive);
+      }
+      NAV_SaveExact(archive);
+    }
   }
 }
 

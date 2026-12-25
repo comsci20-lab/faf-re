@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/terrain/water/TerrainWaterLevelPatch.h"
 
 #include <regex>
@@ -9,7 +9,7 @@ namespace moho::water
   namespace
   {
     constexpr const char* kDeclarations =
-      R"HLSL(// ---- FAF water level map (TerrainWaterLevelPatch.cpp, docs/WATER_SIMULATION.md): the depth of the water at the pixel ----
+      R"HLSL(// ---- FAF water level map (TerrainWaterLevelPatch.cpp, docs/graphics/WATER_SIMULATION.md): the depth of the water at the pixel ----
 float4 scfaWaterLevelParams;   // x: 1 = UtilityTextureC holds the level and the abyss of each block (a map with water bodies), y, z: its size in texels
 
 // The depth the water tints a terrain pixel with. A map without water bodies: the G channel of the water map, as shipped (`stock` is

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "CScApp.h"
 #include "moho/sim/ReplayTimeline.h"
 #include "scfa/core/profiling/Profiler.h"
@@ -7,6 +7,9 @@
 #include <Windows.h>
 
 #include <algorithm>
+#include <cctype>
+#include <ranges>
+#include <string_view>
 #include <array>
 #include <cmath>
 #include <cstdlib>
@@ -38,7 +41,6 @@
 #include "moho/console/CConCommand.h"
 #include "moho/audio/IUserSoundManager.h"
 #include "moho/audio/SofdecRuntime.h"
-#include "lua/LuaIncrementalGc.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
 #include "moho/misc/ScrDebugHooks.h"
 #include "platform/FpControl.h"
@@ -58,6 +60,7 @@
 #include "moho/app/OnlineLauncher.h"
 #include "moho/app/SteamStatus.h"
 #include "moho/app/WinApp.h"
+#include "moho/app/WindowSize.h"
 #include "moho/core/PaceLog.h"
 #include "moho/core/ThreadPlacement.h"
 #include "moho/math/MathReflection.h"
@@ -68,8 +71,11 @@
 #include "moho/sim/CWldSessionLoaderImpl.h"
 #include "moho/sim/SimDriver.h"
 #include "moho/render/Backdrop.h"
+#include "moho/render/DynamicResolution.h"
 #include "moho/render/FrameLimiter.h"
 #include "moho/render/RenderFeatures.h"
+#include "moho/render/lighting/ModernLighting.h"
+#include "moho/render/lights/WreckGlowPatch.h"
 #include "moho/task/CTaskThread.h"
 #include "moho/terrain/water/WaterSimulation.h"
 #include "moho/ui/IUIManager.h"
@@ -82,6 +88,7 @@
 #include "remote/client/ServerConnect.h"
 #include "moho/app/ServerRoomUi.h"
 #endif
+#include "moho/app/SimulateStart.h"
 
 namespace scfa
 {
@@ -331,33 +338,6 @@ namespace
     return 1.0f / rate;
   }
 
-  /// Case-insensitive console command name comparison, matching the console's
-  /// own command lookup.
-  [[nodiscard]] bool IsCommandName(
-    const std::string& token,
-    const char* name
-  )
-  {
-    if (name == nullptr) {
-      return false;
-    }
-
-    const std::size_t nameLength = std::strlen(name);
-    if (token.size() != nameLength) {
-      return false;
-    }
-
-    for (std::size_t index = 0; index < nameLength; ++index) {
-      const unsigned char left = static_cast<unsigned char>(token[index]);
-      const unsigned char right = static_cast<unsigned char>(name[index]);
-      if (std::tolower(left) != std::tolower(right)) {
-        return false;
-      }
-    }
-
-    return true;
-  }
-
   [[nodiscard]] fa::string ResolveLoadPath(
     scfa::StrArg requestedPath
   )
@@ -375,27 +355,36 @@ namespace
     return moho::USER_GetSaveGameDir() + loadPath + "." + moho::USER_GetSaveGameExt();
   }
 
-  /**
-   * Added in our engine implementation: what the command-line bootstrap does before it picks a session - the telemetry
-   * flags and switch defaults (issue #218).
-   */
-  // Added in our engine implementation: the water effect takes the wave simulation's patch as CreateDevice builds it,
-  // before the options are applied. The profile's choice is read first, so Off builds the shipped water once.
-  void ApplyProfileWaterSim()
+  // Added in our engine implementation: the device builds its shaders before the options are applied. The profile's
+  // choices that patch them are read first, so each is built once (mesh.fx takes half a minute on Direct3D 11).
+  void ApplyProfileShaderOptions(
+    const scfa::gal::DeviceApi api
+  )
   {
     moho::IUserPrefs* const prefs = moho::USER_GetPreferences();
     if (prefs == nullptr) {
       return;
     }
     const std::lock_guard<std::recursive_mutex> lock(moho::USER_PreferencesLock()); // #247
-    const LuaPlus::LuaObject value = prefs->LookupCurrentOption("water_sim");
-    if (value.IsNumber()) {
-      moho::water::ren_WaterSim = value.GetNumber() != 0.0 ? 1 : 0;
-    } else if (value.IsString()) {
-      moho::water::ren_WaterSim = std::strcmp(value.GetString(), "0") != 0 ? 1 : 0;
+    const auto apply = [prefs](const char* const option, int& setting) {
+      const LuaPlus::LuaObject value = prefs->LookupCurrentOption(option);
+      if (value.IsNumber()) {
+        setting = value.GetNumber() != 0.0 ? 1 : 0;
+      } else if (value.IsString()) {
+        setting = std::strcmp(value.GetString(), "0") != 0 ? 1 : 0;
+      }
+    };
+    apply("water_sim", moho::water::ren_WaterSim);
+    if (scfa::gal::UsesD3D10EffectDialect(api)) {
+      apply("modern_lighting", moho::lighting::ren_ModernLighting);
+      apply("wreck_glow", moho::lights::ren_WreckGlow);
     }
   }
 
+  /**
+   * Added in our engine implementation: what the command-line bootstrap does before it picks a session - the telemetry
+   * flags and switch defaults (issue #218).
+   */
   void RunCommandLinePrologue()
   {
     static bool sDone = false;
@@ -424,50 +413,56 @@ namespace
   }
 
   /**
-   * Added in our engine implementation: applies the startup-only `lua_IncrementalGC` convar from `/con` before the UI
-   * VMs are created.
+   * Added in our engine implementation: runs the `/con` commands for the convars that are read before the
+   * console's usual pass, at device creation or when the terrain effect loads.
    */
-  void ApplyEarlyLuaIncrementalGcCommand()
+  void ApplyEarlyStartupConvars()
   {
+    // ren_VulkanScaledPresent is read when the device makes its head targets, ren_RayTracing -1 when the
+    // device is made, ren_TerrainTessellation when the terrain effect loads: all before the usual pass.
+    // lua_IncrementalGC is read when the front end's Lua state is made, which userInit.lua below needs.
+    static constexpr std::array<std::string_view, 4> kEarlyNames{
+      "ren_VulkanScaledPresent", "ren_TerrainTessellation", "ren_RayTracing", "lua_IncrementalGC"
+    };
+    const auto sameName = [](const std::string_view a, const std::string_view b) {
+      return std::ranges::equal(a, b, [](const unsigned char x, const unsigned char y) {
+        return std::tolower(x) == std::tolower(y);
+      });
+    };
+
     fa::vector<fa::string> args;
-
-    if (moho::CFG_GetArgOption("/con", 1, &args) && !args.empty()) {
-      std::string commands = args[0].c_str();
-      std::replace(commands.begin(), commands.end(), '=', ' ');
-      std::size_t begin = 0;
-      while (begin <= commands.size()) {
-        const std::size_t end = std::min(commands.find(';', begin), commands.size());
-        if (end > begin) {
-          const std::string segment = commands.substr(begin, end - begin);
-
-          std::size_t tokenBegin = 0;
-          while (tokenBegin < segment.size() && (segment[tokenBegin] == ' ' || segment[tokenBegin] == '\t')) {
-            ++tokenBegin;
-          }
-          std::size_t tokenEnd = segment.find_first_of(" \t", tokenBegin);
-          const std::string token = segment.substr(tokenBegin, tokenEnd - tokenBegin);
-
-          // ren_VulkanScaledPresent is read when the device makes its head targets (CreateDevice, after this):
-          // the prologue's pass would be too late for it too. ren_TerrainTessellation is read when the terrain
-          // effect loads, ren_RayTracing -1 when the device is made.
-          if (
-            IsCommandName(token, "lua_IncrementalGC") || IsCommandName(token, "ren_VulkanScaledPresent") ||
-            IsCommandName(token, "ren_TerrainTessellation") || IsCommandName(token, "ren_RayTracing")
-          ) {
-            moho::CON_Execute(segment.c_str());
-          }
-        }
-        begin = end + 1;
-      }
-      args.clear();
+    if (!moho::CFG_GetArgOption("/con", 1, &args) || args.empty()) {
+      return;
     }
-
-    // The convar is bound to the configured value; copy it into the live
-    // runtime flag, which the UI VMs read when they are created.
-    moho::CaptureIncrementalGcStartupSetting();
+    std::string line = args[0].c_str();
+    std::ranges::replace(line, '=', ' ');
+    for (const auto part : std::views::split(line, ';')) {
+      const std::string command(part.begin(), part.end());
+      const std::size_t first = command.find_first_not_of(" \t");
+      if (first == std::string::npos) {
+        continue;
+      }
+      const std::size_t last = command.find_first_of(" \t", first);
+      const std::string_view name = std::string_view(command).substr(first, last - first);
+      if (std::ranges::any_of(kEarlyNames, [&](const std::string_view early) {
+        return sameName(name, early);
+      })) {
+        moho::CON_Execute(command.c_str());
+      }
+    }
   }
 
   bool wld_EarlyCommandLineSession = true;
+
+  // A game on one of our servers was started in this process; never in a build without server mode.
+  [[nodiscard]] bool ServerSessionStarted()
+  {
+#if SCFA_SERVER_MODE
+    return scfa::remote::ServerSessionStarted();
+#else
+    return false;
+#endif
+  }
   moho::TConVar<bool> gTConVar_wld_EarlyCommandLineSession(
     "wld_EarlyCommandLineSession",
     "Begin a /map (or /scenario) or /replay session, and its load, right after userInit.lua while the window, the "
@@ -625,7 +620,7 @@ namespace
   }
 
   /**
-   * Part of InitializeSessionFromCommandLine, `/gpgnet <host:port>`: the legacy launch (docs/LEGACY_GPGNET.md).
+   * Part of InitializeSessionFromCommandLine, `/gpgnet <host:port>`: the legacy launch (docs/network/LEGACY_GPGNET.md).
    * Attaches the launcher link to the FAF client's ICE adapter and starts FAF's lobby screen for it. Every path ends
    * startup handling; the caller returns after it.
    */
@@ -713,6 +708,20 @@ namespace
     // Added in our engine implementation, server mode: `/oraclegolden <file>`, the visibility
     // oracle's golden test (remote/client/OracleGolden.h), for whatever session starts below.
     (void)scfa::remote::client::InstallOracleGoldenFromCommandLine();
+
+    // Added in our engine implementation (issue #720): `/simulate` makes this PC a simulating one of a game with
+    // carried players: its program starts here, and the game joins it from the frames that follow.
+    switch (moho::SIMULATE_StartFromCommandLine()) {
+    case moho::ESimulateStart::NotRequested:
+      break;
+    case moho::ESimulateStart::Started:
+      return;
+    case moho::ESimulateStart::Failed:
+      if (gShellApp != nullptr) {
+        gShellApp->ExitMainLoop();
+      }
+      return;
+    }
 
     // Added in our engine implementation, server mode: `/connectserver` takes over startup. Without it,
     // every path below runs as before. The server's lobby signals make the lobby, as launcher link's
@@ -1271,7 +1280,7 @@ namespace
    * Added in our engine implementation: lets `wld_FrameClock` apply in network sessions too, where
    * the clock also sets when this client issues beats to the other clients. Off by default: with a
    * retail client in the session the mean gave no reliable gain and more frames with no beat ready
-   * (docs/SWITCHES.md).
+   * (docs/reference/SWITCHES.md).
    */
   int wld_FrameClockNetwork = 0;
 
@@ -1350,9 +1359,6 @@ bool CScApp::Init()
   initialized = 0;
   isMinimized = 0;
 
-  // Note the sense: the argument is the *presence* of "/sse2", so a default
-  // launch passes false and the SSE2 lane starts disabled.
-  (void)SetSse2Mode(moho::CFG_GetArgOption("/sse2", 0, nullptr) ? 1 : 0);
   // Added in our engine implementation: the same C runtime math results on every processor
   // (platform/FpControl.h).
   platform::UseBaselineCrtMath();
@@ -1367,12 +1373,7 @@ bool CScApp::Init()
   }
   moho::LIBRARY_MountFetchedMaps(); // Added in our engine implementation
 
-  // Added in our engine implementation: `lua_IncrementalGC` is a startup-only
-  // switch - the collector role of a Lua VM is fixed when the VM is created.
-  // Apply the `/con lua_IncrementalGC=...` value here, before
-  // USER_GetLuaState() builds the front-end UI root, and copy it into the live
-  // runtime flag.
-  ApplyEarlyLuaIncrementalGcCommand();
+  ApplyEarlyStartupConvars(); // Added in our engine implementation
 
   fa::vector<fa::string> preferenceArgs;
   if (moho::CFG_GetArgOption("/prefs", 1, &preferenceArgs) && !preferenceArgs.empty()) {
@@ -1422,7 +1423,6 @@ bool CScApp::Init()
   moho::REN_Init();
 
   moho::UI_Init();
-  ApplyProfileWaterSim();
   const bool deviceCreated = CreateDevice();
   // Added in our engine implementation (wld_EarlyCommandLineSession): an early load's unit icons may
   // use the device now, or find there is none, as a load that starts after this does.
@@ -1564,7 +1564,8 @@ void CScApp::Main()
   }
 
   // Added in our engine implementation: a minute's frame and sim times in the log, for stutter reports.
-  if (const std::string pace = moho::PACE_Frame(moho::WLD_GetActiveSession() != nullptr, frameSeconds); !pace.empty()) {
+  if (std::string pace = moho::PACE_Frame(moho::WLD_GetActiveSession() != nullptr, frameSeconds); !pace.empty()) {
+    pace += moho::REN_DynamicRenderScaleReport();
 #if SCFA_PLATFORM_ANDROID // Android reports thermal throttling
     const int status = platform::power::ThermalStatus();
     if (status >= 0) {
@@ -1592,7 +1593,7 @@ void CScApp::Main()
   // median, a late game whose beat frames are long ran its display slower than the server sends, and fell behind.
   const bool realTimeClock = fixedFrameSeconds <= 0.0f && wld_FrameClock != 0 &&
     (moho::SIM_GetSessionPacing() != moho::ESimSessionPacing::Network || wld_FrameClockNetwork != 0 ||
-     scfa::remote::ServerSessionStarted());
+     ServerSessionStarted());
   if (moho::WLD_TakeFrameClockReset() && realTimeClock && wld_FrameClockOpening != 0) {
     framerates.Reset();
   }
@@ -1611,7 +1612,11 @@ void CScApp::Main()
   }
   moho::DISK_UpdateWatcher();
   moho::ONLINE_Frame(); // Added in our engine implementation (in-game launcher): nothing until its Lua is used
-  moho::STEAM_Frame();  // Added in our engine implementation (issue #560)
+  // Added in our engine implementation (issue #720): a game with carried players joins its simulating PC.
+  if (moho::SIMULATE_Frame() == moho::ESimulateStart::Failed && gShellApp != nullptr) {
+    gShellApp->ExitMainLoop();
+  }
+  moho::STEAM_Frame(); // Added in our engine implementation (issue #560)
 
   float smoothedFrameSeconds = fixedFrameSeconds > 0.0f ? fixedFrameSeconds : framerates.Median();
   if (realTimeClock) {
@@ -1684,7 +1689,12 @@ void CScApp::Main()
   }
 
   if (minimizedNow) {
-    if (activeSession != nullptr) {
+    if (ServerSessionStarted()) {
+      // Added in our engine implementation: a game that draws from a server's views takes them in this loop, so a
+      // minimised one that waited for a window message took none: its server counted the player as gone after half
+      // a minute, and a simulating program left the game. It keeps running, with nothing drawn.
+      moho::WIN_SetWakeupTimer(10.0f);
+    } else if (activeSession != nullptr) {
       const float delayToNextBeatSeconds = activeSession->GetDelayToNextBeat();
       if (delayToNextBeatSeconds > 0.0f) {
         moho::WIN_SetWakeupTimer(delayToNextBeatSeconds * 1000.0f);
@@ -1753,6 +1763,7 @@ void CScApp::Destroy()
   moho::SCR_FlushUiScriptChunkCache(true); // Added in our engine implementation (res_UiScriptChunkCache)
   moho::WLD_Teardown();
   moho::ONLINE_Shutdown(); // Added in our engine implementation (in-game launcher), before launcher link goes
+  moho::SIMULATE_Stop();   // Added in our engine implementation (issue #720): this PC's simulating program ends too
   moho::LAUNCHLINK_Shutdown();
   moho::STEAM_Stop();                  // Added in our engine implementation (issue #560)
   moho::ui_texture_prefetch::OnExit(); // Added in our engine implementation (ui_TexturePrefetch)
@@ -2066,16 +2077,42 @@ namespace
         int firstWidth = 0;
         int firstHeight = 0;
         FirstWindowSize(&firstWidth, &firstHeight);
-        primaryHead->mWidth = static_cast<std::uint32_t>(
-          preferences != nullptr ? preferences->GetInteger(widthKey, firstWidth) : firstWidth
-        );
-        primaryHead->mHeight = static_cast<std::uint32_t>(
-          preferences != nullptr ? preferences->GetInteger(heightKey, firstHeight) : firstHeight
-        );
+        int width = preferences != nullptr ? preferences->GetInteger(widthKey, firstWidth) : firstWidth;
+        int height = preferences != nullptr ? preferences->GetInteger(heightKey, firstHeight) : firstHeight;
+        moho::APP_CheckProfileWindowSize(&width, &height);
+        primaryHead->mWidth = static_cast<std::uint32_t>(width);
+        primaryHead->mHeight = static_cast<std::uint32_t>(height);
       }
     }
   }
 } // namespace
+
+void moho::APP_CheckProfileWindowSize(
+  int* const width,
+  int* const height
+)
+{
+  int desktopWidth = 0;
+  int desktopHeight = 0;
+  if (
+    !platform::window::GetDesktopSize(&desktopWidth, &desktopHeight) ||
+    moho::IsWindowSizeOnDesktop(*width, *height, desktopWidth, desktopHeight)
+  ) {
+    return;
+  }
+  const int profileWidth = *width;
+  const int profileHeight = *height;
+  FirstWindowSize(width, height);
+  scfa::Warnf(
+    "display: the profile's window of %dx%d is no size for a desktop of %dx%d; the window starts at %dx%d",
+    profileWidth,
+    profileHeight,
+    desktopWidth,
+    desktopHeight,
+    *width,
+    *height
+  );
+}
 
 /**
  * Builds gal::DeviceContext heads from command-line/preferences and
@@ -2262,8 +2299,8 @@ bool CScApp::CreateDevice()
   scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
   if (const scfa::gal::DeviceContext* const createdContext = device->GetDeviceContext()) {
     ApplyWindowTitleDetails(title, *createdContext);
-    // The renderer features (docs/RENDERER_BACKENDS.md, "Render features"): the registry learns which API runs and
-    // hands every supported feature the level the player chose.
+    // The renderer features (docs/graphics/RENDERER_BACKENDS.md, "Render features"): the registry learns which API runs
+    // and hands every supported feature the level the player chose.
     moho::render::SetActiveApi(createdContext->mDeviceType);
     moho::render::ApplyStartupSettings();
   }
@@ -2390,6 +2427,7 @@ bool CScApp::CreateAppFrame(
       moho::gAppBeforeDeviceCreate(context, primaryHead.mHandle);
     }
     moho::render::DecideRayTracing();
+    ApplyProfileShaderOptions(context.mDeviceType);
     scfa::gal::Device::Create(&context);
 
     device->SetRenViewport(static_cast<moho::WRenViewport*>(viewport));

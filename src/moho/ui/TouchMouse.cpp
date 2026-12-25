@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (issue #480): a finger's input for the engine (TouchMouse.h), what the touch
 // layer gives as a mouse's. All of it comes to the main thread as tasks (src/platform/sdl/TouchSdl.h), as a tap has to
 // (it looks at the controls there): so all of it stays in the order it was given, and the cursor moves on that thread

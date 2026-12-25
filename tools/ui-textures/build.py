@@ -1,7 +1,11 @@
 """Builds the engine's interface textures: the remastered interface's from the design, and the launcher's logo.
 
-python build.py [--out DIR] [--archive FILE] [screen ...]   (default: tmp/ui-textures in the repository, every map)
-python build.py --check                                     (exit 0 when Pillow, NumPy and Chrome are there)
+python build.py [--out DIR] [--archive FILE] [--jobs N] [screen ...]
+python build.py --check       (exit 0 when Pillow, NumPy and Chrome are there)
+python build.py --versions    (what decides the pictures besides the files)
+
+Without DIR the files go to tmp/ui-textures in the repository, without a screen every map is made, and without N as many
+programs run at once as this computer has threads.
 
 DIR gets textures/ui/remaster/<faction>/..., textures/ui/launcher/logo_<size>.dds and vec/scfa-vec.bin (the vector
 pictures the GPU draws, tools/ui-vec/vecpack.py, from the launcher's icon table). With --archive, they are also
@@ -15,29 +19,51 @@ them all, shows each pixel once. A texture's picture is its rectangle cut from i
 of the game's own file, and written as a 32-bit DDS (dds.py): exact, as the thin light tubes need.
 """
 import glob
-import shutil
+import io
 import json
 import os
+import re
+import shutil
 import sys
 import zipfile
 
-if sys.argv[1:2] == ['--check']:
-    # what the build needs, as one line for CMake's message, before anything else is imported
-    for module, package in (('numpy', 'NumPy'), ('PIL', 'Pillow')):
-        try:
-            __import__(module)
-        except ImportError:
-            sys.exit('%s is missing' % package)
-
-import numpy as np
-from PIL import Image
-
 HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.abspath(os.path.join(HERE, '..', '..'))
+
+
+def check():
+    """Ends with one line for CMake's message when something is missing or older than its FLOOR.
+
+    An older Python has to get through this function, and nothing else is imported before it.
+    """
+    with open(os.path.join(REPO, 'cmake', 'settings', 'tools.cmake'), encoding='utf-8') as file:
+        oldest = dict(re.findall(r'^scfa_tool\(ALL (\w+) RELEASE [^)]*?^  FLOOR ([0-9.]+)', file.read(), re.MULTILINE))
+
+    def look(name, tool, version):
+        numbers = [tuple(map(int, re.findall(r'\d+', text)[:3])) for text in (version, oldest[tool])]
+        if numbers[0] < numbers[1]:
+            sys.exit('%s %s or newer is missing, this is %s' % (name, oldest[tool], version))
+
+    look('Python', 'python', '%d.%d' % sys.version_info[:2])
+    for name, module, tool in (('NumPy', 'numpy', 'numpy'), ('Pillow', 'PIL', 'pillow')):
+        try:
+            version = __import__(module).__version__
+        except ImportError:
+            sys.exit('%s is missing' % name)
+        look(name, tool, version)
+
+
+if sys.argv[1:2] == ['--check']:
+    check()
+
+import numpy as np  # noqa: E402 # not before the check above
+import PIL  # noqa: E402
+from PIL import Image  # noqa: E402
+
 sys.path.insert(0, HERE)
 import dds  # noqa: E402
 import render  # noqa: E402
 
-REPO = os.path.abspath(os.path.join(HERE, '..', '..'))
 LOGO_SIZES = (32, 64, 128)  # the launcher draws the logo 28 to 52 units wide at UI scales up to 2 (Theme.Emblem)
 FACTIONS = ['uef', 'cybran', 'aeon', 'seraphim']
 SCALE = 2  # device pixels per design pixel
@@ -81,9 +107,14 @@ def layers_for(entries):
     return sorted(keys)
 
 
-def render_layers(faction, screen, keys):
-    """Every layer of `keys`, as RGBA arrays of 2160 x 3840, drawn a few to a page."""
-    out = {}
+def pixels_of(png):
+    """The rows of RGBA of a picture that was asked for, when it is drawn."""
+    return np.asarray(Image.open(io.BytesIO(png.result())).convert('RGBA'))
+
+
+def ask_layers(painter, faction, screen, keys):
+    """Asks for every layer of `keys`, drawn a few to a page: [(the page's keys, its picture)]."""
+    out = []
     per_page = 3
     for i in range(0, len(keys), per_page):
         group = keys[i:i + per_page]
@@ -91,8 +122,15 @@ def render_layers(faction, screen, keys):
         for j, (state, sel, part, bars) in enumerate(group):
             cells.append({'x': 0, 'y': j * 1080, 'scale': 1, 'state': state, 'sel': sel, 'part': part,
                           'bars': bars})
-        page = render.render(faction, screen, cells, (1920, 1080 * len(group)), scale=SCALE)
-        arr = np.asarray(page)
+        out.append((group, painter.picture(faction, screen, cells, (1920, 1080 * len(group)))))
+    return out
+
+
+def layers_of(asked):
+    """The layers that ask_layers() asked for, as RGBA arrays of 2160 x 3840."""
+    out = {}
+    for group, png in asked:
+        arr = pixels_of(png)
         for j, key in enumerate(group):
             out[key] = arr[j * 1080 * SCALE:(j + 1) * 1080 * SCALE]
     return out
@@ -148,9 +186,17 @@ def cut(layer, rect, mask=None):
     return pixels
 
 
-def build(screen, out):
+def build(screen, out, painter):
+    """In two steps, as build_frames(): up to `yield` it asks for its pictures, after it cuts them."""
+    import extract
+
     m = json.load(open(os.path.join(HERE, 'maps', screen + '.json'), encoding='utf-8'))
     entries = m['entries']
+    keys = layers_for(entries)
+    asked = {faction: ask_layers(painter, faction, screen, keys) for faction in FACTIONS}
+    # each control also as the design's own drawing, which the engine draws at the control's size on the screen
+    drawings = extract.ask(painter, screen, entries, is_control)
+    yield
     owner = ownership(entries)
 
     def back_rect(fill):
@@ -158,10 +204,9 @@ def build(screen, out):
         backs = [e['rect'] for e in entries if e['file'] == FILL[fill['file']]]
         cy = fill['rect'][1] + fill['rect'][3] / 2
         return min(backs, key=lambda r: abs(r[1] + r[3] / 2 - cy)) if backs else fill['rect']
-    keys = layers_for(entries)
     written = 0
     for faction in FACTIONS:
-        layers = render_layers(faction, screen, keys)
+        layers = layers_of(asked.pop(faction))
         up = layers[layer_key('up', 'all')]
         # the placement each texture is cut from: the one that shows most of it
         best = {}
@@ -201,10 +246,9 @@ def build(screen, out):
                 os.makedirs(os.path.dirname(path), exist_ok=True)
                 dds.write(img, path)
                 written += 1
+        del layers, up  # half a gigabyte, before the next faction's
     print(screen, written, 'textures')
-    # each control also as the design's own drawing, which the engine draws at the control's size on the screen
-    import extract
-    extract.write(out, screen, entries, is_control)
+    extract.write(out, screen, drawings)
 
 
 STRIP = 4  # design pixels across a stretched part's strip: the game drew a 2 x 2 texture stretched far too faint
@@ -235,7 +279,7 @@ def segments(spec, total):
     return out
 
 
-def build_frames(out):
+def build_frames(out, painter):
     """Panels drawn at any size (maps/frames.json): each frame is drawn once at a sample size per faction and cut into
     textures/ui/remaster/<faction>/frames/<name>_<row><column>.dds. A fixed part keeps its pixels; a stretched part is a
     strip STRIP design pixels across, taken from its middle, which the game stretches. The cuts go to the Lua side as
@@ -256,13 +300,18 @@ def build_frames(out):
         pages[-1].append(name)
         x += cw + 4
         row = max(row, ch + 4)
-    written, sizes = 0, {}
+    cells = [{'x': 0, 'y': 0, 'scale': 1, 'state': 'up', 'part': 'all'}]
+    asked = {}
     for faction in FACTIONS:
-        for page in pages:
+        for i, page in enumerate(pages):
             frames = [{'js': spec[n]['js'], 'x': place[n][0] + spec[n]['pad'], 'y': place[n][1] + spec[n]['pad'],
                        'w': spec[n]['w'], 'h': spec[n]['h']} for n in page]
-            cells = [{'x': 0, 'y': 0, 'scale': 1, 'state': 'up', 'part': 'all'}]
-            arr = np.asarray(render.render(faction, 'frames', cells, (1920, 1080), scale=SCALE, frames=frames))
+            asked[faction, i] = painter.picture(faction, 'frames', cells, (1920, 1080), frames)
+    yield
+    written, sizes = 0, {}
+    for faction in FACTIONS:
+        for i, page in enumerate(pages):
+            arr = pixels_of(asked.pop((faction, i)))
             for name in page:
                 f = spec[name]
                 px, py = place[name]
@@ -315,16 +364,17 @@ def build_logo(out):
 
 def pack(out, archive):
     """Every file under `out` into a zip the engine reads: sizes in each entry's header (no data descriptors), sorted
-    names and one fixed time, so the same textures give the same archive."""
+    names and one fixed time, so the same textures give the same archive. It gets its name when it is whole."""
     names = sorted(os.path.relpath(p, out).replace(os.sep, '/')
                    for p in glob.glob(os.path.join(out, '**', '*'), recursive=True) if os.path.isfile(p))
     os.makedirs(os.path.dirname(os.path.abspath(archive)), exist_ok=True)
-    with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED) as z:
+    with zipfile.ZipFile(archive + '.new', 'w', zipfile.ZIP_DEFLATED) as z:
         for name in names:
             info = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
             info.compress_type = zipfile.ZIP_DEFLATED
             with open(os.path.join(out, name), 'rb') as f:
                 z.writestr(info, f.read())
+    os.replace(archive + '.new', archive)
     print(archive, len(names), 'files')
 
 
@@ -342,19 +392,40 @@ def build_vec(out):
         sys.exit('the vector pictures could not be compiled')
 
 
+def versions():
+    """What decides the pictures besides the files, one to a line."""
+    import platform
+    import zlib
+
+    program = render.chrome()
+    yield render.version(program)
+    # A script that starts a Chrome with options of its own tells the version of that Chrome.
+    yield ascii(os.path.realpath(program))
+    yield 'Python %s for %s' % (sys.version, platform.machine())
+    yield 'NumPy ' + np.__version__
+    yield 'Pillow ' + PIL.__version__
+    yield 'zlib ' + zlib.ZLIB_RUNTIME_VERSION
+
+
 if __name__ == '__main__':
     args = sys.argv[1:]
     if args[:1] == ['--check']:
         render.chrome()
         sys.exit(0)
+    if args[:1] == ['--versions']:
+        print('\n'.join(versions()))
+        sys.exit(0)
     out = os.path.join(REPO, 'tmp', 'ui-textures')
     archive = None
     fonts = []
-    while args[:1] in (['--out'], ['--archive'], ['--font']):
+    jobs = None
+    while args[:1] in (['--out'], ['--archive'], ['--font'], ['--jobs']):
         if args[0] == '--out':
             out = os.path.abspath(args[1])
         elif args[0] == '--font':
             fonts.append(os.path.abspath(args[1]))
+        elif args[0] == '--jobs':
+            jobs = int(args[1])
         else:
             archive = os.path.abspath(args[1])
         args = args[2:]
@@ -366,11 +437,13 @@ if __name__ == '__main__':
                              for p in glob.glob(os.path.join(HERE, 'maps', '*.json')))
     if not args:
         build_logo(out)
-    for s in screens:
-        if s == 'frames':
-            build_frames(out)
-        else:
-            build(s, out)
+    with render.Painter(SCALE, jobs) as painter:
+        steps = [build_frames(out, painter) if s == 'frames' else build(s, out, painter) for s in screens]
+        for step in steps:
+            next(step)
+        painter.finish()
+        for step in steps:
+            next(step, None)
     if not args:
         build_vec(out)  # after the screens: it packs the drawings they wrote under svg/
     if archive:

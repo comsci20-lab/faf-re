@@ -1,20 +1,23 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/render/HdrRenderer.h"
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <utility>
 
 #include "scfa/core/utils/Logging.h"
 #include "scfa/gal/Device.hpp"
 #include "scfa/gal/DeviceContext.hpp"
+#include "scfa/gal/DrawStatistics.h"
 #include "scfa/gal/GpuDriven.h"
 #include "scfa/gal/PipelineDefer.h"
 #include "scfa/gal/RenderProfiler.h"
 #include "moho/console/CConCommand.h"
 #include "moho/render/HdrShader.h"
 #include "moho/render/WideBloomRenderer.h"
+#include "moho/render/environment/Environment.h"
 #include "moho/render/WideBloomShader.h"
 #include "moho/render/ID3DRenderTarget.h"
 #include "moho/render/d3d/CD3DDevice.h"
@@ -67,6 +70,17 @@ namespace moho
     &ren_HdrUiExact
   );
 
+  int ren_HdrUiCut = 1;
+
+  TConVar<int> gTConVar_ren_HdrUiCut(
+    "ren_HdrUiCut",
+    "ren_HdrUiExact: 1 (the default) cuts the marked pixels to white in place, with no copy of the frame and no write "
+    "to any other pixel, and does nothing after a pass that drew nothing; 0 copies the frame and multiplies every "
+    "pixel "
+    "of it.",
+    &ren_HdrUiCut
+  );
+
   int ren_HdrAutoExposure = 0;
 
   TConVar<int> gTConVar_ren_HdrAutoExposure(
@@ -100,6 +114,42 @@ namespace moho
     "ren_HdrAutoMax",
     "ren_HdrAutoExposure: the highest exposure it sets (4 the default), 1 to 8.",
     &ren_HdrAutoMax
+  );
+
+  float ren_HdrAutoSkipDark = 0.1f;
+
+  TConVar<float> gTConVar_ren_HdrAutoSkipDark(
+    "ren_HdrAutoSkipDark",
+    "ren_HdrAutoExposure: the darkest share of the metered frame it leaves out (0.1 the default: a tenth), so a "
+    "strip of deep shade or unseen ground does not brighten the rest; 0 meters everything, up to 0.45.",
+    &ren_HdrAutoSkipDark
+  );
+
+  float ren_HdrAutoSkipBright = 0.05f;
+
+  TConVar<float> gTConVar_ren_HdrAutoSkipBright(
+    "ren_HdrAutoSkipBright",
+    "ren_HdrAutoExposure: the brightest share of the metered frame it leaves out (0.05 the default), so a blast or "
+    "a beam does not darken the rest; 0 meters everything, up to 0.45.",
+    &ren_HdrAutoSkipBright
+  );
+
+  float ren_HdrContrast = 1.0f;
+
+  TConVar<float> gTConVar_ren_HdrContrast(
+    "ren_HdrContrast",
+    "With ren_Hdr: the contrast of the world's picture about middle grey, after the tone curve; 1 (the default) "
+    "leaves it as it is, 0.6 to 1.6. The interface is not changed.",
+    &ren_HdrContrast
+  );
+
+  float ren_HdrSaturation = 1.0f;
+
+  TConVar<float> gTConVar_ren_HdrSaturation(
+    "ren_HdrSaturation",
+    "With ren_Hdr: how strong the colours of the world's picture are, after the tone curve; 1 (the default) "
+    "leaves them as they are, 0 is grey, up to 1.6. The interface is not changed.",
+    &ren_HdrSaturation
   );
 
   float ren_HdrBloom = 0.0f;
@@ -147,6 +197,11 @@ namespace moho
   {
     static HdrRenderer sRenderer;
     return sRenderer;
+  }
+
+  bool HdrRenderer::Runs() const noexcept
+  {
+    return ren_Hdr != 0 && mSupported;
   }
 
   bool HdrRenderer::IsSupported()
@@ -197,6 +252,13 @@ namespace moho
         desc.name = "HdrInterfaceRecut";
         desc.pixelEntry = "HdrRecutPS";
         mRecutProgram = device->CreateGpuProgram(desc);
+        desc.blend = scfa::gal::GpuBlend::Darken;
+        desc.name = "HdrInterfaceClampDarken";
+        desc.pixelEntry = "HdrClampDarkenPS";
+        mClampDarkenProgram = device->CreateGpuProgram(desc);
+        desc.name = "HdrInterfaceRecutDarken";
+        desc.pixelEntry = "HdrRecutDarkenPS";
+        mRecutDarkenProgram = device->CreateGpuProgram(desc);
         {
           scfa::gal::GpuProgramDesc bloom{};
           bloom.source = kWideBloomShaderSource;
@@ -343,6 +405,7 @@ namespace moho
     device->SetViewRect(device->mRenderTargetLocks[mHead].get(), mScene.get(), nullptr, nullptr);
     device->SetRenderTarget2(mHead, false, 0, 1.0f, 0);
     device->SetViewport(&viewPos, &viewSize, viewMinZ, viewMaxZ);
+    mInterfaceDraws = scfa::gal::PendingDrawStatistics().drawCalls;
     mInterfaceBegun = true;
   }
 
@@ -353,6 +416,9 @@ namespace moho
       return;
     }
     mInterfaceBegun = false;
+    if (ren_HdrUiCut != 0 && scfa::gal::PendingDrawStatistics().drawCalls == mInterfaceDraws) {
+      return; // the pass drew nothing (nothing selected, no boundary), so there is nothing to mark
+    }
     const scfa::gal::RenderProfileScope profile("HdrInterfaceMask"); // FAF instrumentation
     CD3DDevice* const device = D3D_GetDevice();
     std::shared_ptr<ID3DRenderTarget>& lock = device->mRenderTargetLocks[mHead];
@@ -399,7 +465,7 @@ namespace moho
     (void)mMask->GetSurface(mask);
     if (mask) {
       scfa::gal::GpuDrawCall clamp{};
-      clamp.program = mClampProgram.get();
+      clamp.program = (ren_HdrUiCut != 0 && mClampDarkenProgram != nullptr ? mClampDarkenProgram : mClampProgram).get();
       clamp.bindings.constants = constants;
       clamp.bindings.constantBytes = sizeof(constants);
       clamp.bindings.targets[0] = mask.get();
@@ -422,7 +488,10 @@ namespace moho
     float viewMinZ = 0.0f;
     float viewMaxZ = 1.0f;
     device->GetView(&viewPos, &viewSize, &viewMinZ, &viewMaxZ);
-    device->SetViewRect(device->mRenderTargetLocks[mHead].get(), mCopySlot->get(), nullptr, nullptr);
+    const bool inPlace = ren_HdrUiCut != 0 && mRecutDarkenProgram != nullptr;
+    if (!inPlace) {
+      device->SetViewRect(device->mRenderTargetLocks[mHead].get(), mCopySlot->get(), nullptr, nullptr);
+    }
     device->SetRenderTarget2(mHead, false, 0, 1.0f, 0);
     device->SetViewport(&viewPos, &viewSize, viewMinZ, viewMaxZ);
     ID3DRenderTarget::SurfaceHandle now{};
@@ -434,11 +503,11 @@ namespace moho
     }
     const float constants[8] = {};
     scfa::gal::GpuDrawCall draw{};
-    draw.program = mRecutProgram.get();
+    draw.program = (inPlace ? mRecutDarkenProgram : mRecutProgram).get();
     draw.bindings.constants = constants;
     draw.bindings.constantBytes = sizeof(constants);
-    draw.bindings.targets[0] = now.get();
-    draw.bindings.targets[1] = mask.get();
+    draw.bindings.targets[0] = inPlace ? mask.get() : now.get();
+    draw.bindings.targets[1] = inPlace ? nullptr : mask.get();
     draw.vertexCountPerInstance = 3U;
     draw.instanceCount = 1U;
     mDevice->DrawGpuProgram(draw);
@@ -447,7 +516,8 @@ namespace moho
   bool HdrRenderer::MeterExposure(
     scfa::gal::RenderTarget* const scene,
     scfa::gal::RenderTarget* const mask,
-    const float view[4]
+    const float view[4],
+    const bool area
   )
   {
     const auto now = std::chrono::steady_clock::now();
@@ -463,11 +533,14 @@ namespace moho
     mExposureRestart[head] = false;
     const float step = restart ? 0.0f : seconds;
     const float lowest = std::clamp(ren_HdrAutoMin, 0.1f, 1.0f);
-    const float constants[16] = {
-      0.0f,
-      0.0f,
-      0.0f,
-      0.0f,
+    // Params.x: meter only inside the map's outline (Area, head pixels), so the dark beyond a map's edge seen from
+    // far out does not count as a murky frame. Params.y: how far the exposure settles at 1. Params.z and w: the
+    // darkest and the brightest share of what is metered that the average leaves out
+    float constants[32] = {
+      area ? 1.0f : 0.0f,
+      mMeterSettle,
+      std::clamp(ren_HdrAutoSkipDark, 0.0f, 0.45f),
+      std::clamp(ren_HdrAutoSkipBright, 0.0f, 0.45f),
       mask != nullptr ? 1.0f : 0.0f,
       1.0f,
       restart ? 1.0f : 0.0f,
@@ -476,11 +549,29 @@ namespace moho
       view[1],
       view[2],
       view[3],
-      std::clamp(ren_HdrAutoKey, 0.01f, 0.5f),
+      // the map environment lowers the aim at night, so automatic exposure does not turn the night into day
+      std::clamp(std::clamp(ren_HdrAutoKey, 0.01f, 0.5f) * Environment::Get().ExposureKey(), 0.002f, 0.5f),
       lowest,
       std::max(std::clamp(ren_HdrAutoMax, 1.0f, 8.0f), lowest),
       1.0f - std::exp(-kExposureBrighten * step),
     };
+    if (area) {
+      // head pixels, still times w; ordered so that a point inside, in front of the camera, is on every edge's
+      // positive side
+      float at[4][3];
+      for (int k = 0; k < 4; ++k) {
+        const float w = mMeterArea[k * 3 + 2];
+        at[k][0] = (view[0] + 0.5f * view[2]) * w + 0.5f * view[2] * mMeterArea[k * 3];
+        at[k][1] = (view[1] + 0.5f * view[3]) * w - 0.5f * view[3] * mMeterArea[k * 3 + 1];
+        at[k][2] = w;
+      }
+      const float turn = at[0][0] * (at[1][1] * at[2][2] - at[1][2] * at[2][1]) +
+        at[0][1] * (at[1][2] * at[2][0] - at[1][0] * at[2][2]) + at[0][2] * (at[1][0] * at[2][1] - at[1][1] * at[2][0]);
+      for (int k = 0; k < 4; ++k) {
+        const float* const corner = at[turn >= 0.0f ? k : 3 - k];
+        std::copy(corner, corner + 3, constants + 16 + k * 4);
+      }
+    }
     const scfa::gal::RenderProfileScope profile("HdrExposure"); // FAF instrumentation (scfa/gal/RenderProfiler.h)
     scfa::gal::GpuDispatch dispatch{};
     dispatch.program = mExposureProgram.get();
@@ -615,10 +706,26 @@ namespace moho
     return largest.get();
   }
 
-  void HdrRenderer::EndView()
+  void HdrRenderer::SetMeterArea(
+    const float* const corners,
+    const float settle
+  ) noexcept
+  {
+    mMeterSettle = settle;
+    mMeterAreaSet = corners != nullptr;
+    if (corners != nullptr) {
+      for (int k = 0; k < 12; ++k) {
+        mMeterArea[k] = corners[k];
+      }
+    }
+  }
+
+  bool HdrRenderer::EndView(
+    const bool intoFrameCopy
+  )
   {
     if (!mInView) {
-      return;
+      return false;
     }
     mInView = false;
     mInterfaceBegun = false;
@@ -628,6 +735,7 @@ namespace moho
     CD3DDevice* const device = D3D_GetDevice();
     std::swap(device->mRenderTargetLocks[mHead], mScene);
     std::swap(*mCopySlot, mCopy);
+    const std::shared_ptr<CD3DRenderTarget> frameCopy = *mCopySlot;
     mCopySlot = nullptr;
 
     moho::math::Vector2i viewPos{};
@@ -635,13 +743,28 @@ namespace moho
     float viewMinZ = 0.0f;
     float viewMaxZ = 1.0f;
     device->GetView(&viewPos, &viewSize, &viewMinZ, &viewMaxZ);
+    // ren_OutputDirect: the frame copy stands in for the head while the picture is drawn; the head's own target comes
+    // back also when a draw throws.
+    const bool direct = intoFrameCopy && frameCopy != nullptr;
+    std::optional<HeadTargetSwap> copyInHead;
+    if (direct) {
+      copyInHead.emplace(device->mRenderTargetLocks[mHead], frameCopy);
+    }
+    const auto headBack = [&] {
+      if (direct) {
+        copyInHead.reset();
+        device->SetRenderTarget2(mHead, false, 0, 1.0f, 0);
+        device->SetViewport(&viewPos, &viewSize, viewMinZ, viewMaxZ);
+      }
+    };
     device->SetRenderTarget2(mHead, false, 0, 1.0f, 0);
     device->SetViewport(&viewPos, &viewSize, viewMinZ, viewMaxZ);
 
     ID3DRenderTarget::SurfaceHandle scene{};
     (void)mScene->GetSurface(scene);
     if (!scene) {
-      return;
+      headBack();
+      return false;
     }
     ID3DRenderTarget::SurfaceHandle mask{};
     if (maskReady && mMask) {
@@ -653,7 +776,9 @@ namespace moho
       static_cast<float>(viewSize.x),
       static_cast<float>(viewSize.y),
     };
-    const bool exposure = MeterExposure(scene.get(), mask.get(), view);
+    const bool exposure = MeterExposure(scene.get(), mask.get(), view, mMeterAreaSet);
+    mMeterAreaSet = false;
+    mMeterSettle = 0.0f;
     scfa::gal::RenderTarget* const bloom = Bloom(scene.get());
     if (bloom != nullptr) {
       // the bloom drew into its own levels: the head again, over the view
@@ -661,14 +786,14 @@ namespace moho
       device->SetViewport(&viewPos, &viewSize, viewMinZ, viewMaxZ);
     }
     const float constants[16] = {
-      std::clamp(ren_HdrExposure, 0.05f, 8.0f),
+      std::clamp(ren_HdrExposure * Environment::Get().ExposureGain(), 0.05f, 8.0f),
       static_cast<float>(std::clamp(ren_HdrCurve, 0, 2)),
       ren_HdrDebug != 0 ? 1.0f : 0.0f,
       std::clamp(ren_HdrKnee, 0.1f, 0.95f),
       mask ? 1.0f : 0.0f,
       exposure ? 1.0f : 0.0f,
-      0.0f,
-      0.0f,
+      std::clamp(ren_HdrContrast, 0.6f, 1.6f) - 1.0f,
+      std::clamp(ren_HdrSaturation, 0.0f, 1.6f) - 1.0f,
       view[0],
       view[1],
       view[2],
@@ -689,5 +814,7 @@ namespace moho
     draw.vertexCountPerInstance = 3U;
     draw.instanceCount = 1U;
     mDevice->DrawGpuProgram(draw);
+    headBack();
+    return direct;
   }
 } // namespace moho

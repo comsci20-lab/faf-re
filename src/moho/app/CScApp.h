@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstddef>
@@ -33,6 +33,12 @@ namespace moho
    * device's head 0 and the viewport the frame's client size (the display's).
    */
   void APP_FitFullscreenHeadToFrame();
+
+  /**
+   * Added in our engine implementation: a window size the profile holds that no player can have made
+   * (IsWindowSizeOnDesktop) becomes the size of a first start.
+   */
+  void APP_CheckProfileWindowSize(int* width, int* height);
 
   /**
    * Added in our engine implementation (issue #566): Alt+Enter, between a window and full screen

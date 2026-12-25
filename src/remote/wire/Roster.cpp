@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "remote/wire/Roster.h"
+#include "remote/wire/WireFloat.h"
 
 #include <bit>
 
@@ -59,9 +60,8 @@ namespace scfa::remote::wire
   ) const noexcept
   {
     return index == other.index && name == other.name && ownerId == other.ownerId && sources == other.sources &&
-      simRate == other.simRate && std::bit_cast<std::uint32_t>(ping) == std::bit_cast<std::uint32_t>(other.ping) &&
-      std::bit_cast<std::uint32_t>(quiet) == std::bit_cast<std::uint32_t>(other.quiet) &&
-      std::bit_cast<std::uint32_t>(behind) == std::bit_cast<std::uint32_t>(other.behind) &&
+      simRate == other.simRate && FloatToWire(ping) == FloatToWire(other.ping) &&
+      FloatToWire(quiet) == FloatToWire(other.quiet) && FloatToWire(behind) == FloatToWire(other.behind) &&
       connected == other.connected && ejectedBy == other.ejectedBy;
   }
 

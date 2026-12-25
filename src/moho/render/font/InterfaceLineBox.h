@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation: the line box of the interface's own faces (scfa-ui.nx2). FAF's layouts place
 // text for Arial, so these faces take Arial's box at the same size, their capitals on the rows Arial's take.
 #pragma once

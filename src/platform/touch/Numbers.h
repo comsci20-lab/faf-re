@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation (issue #480): how the touch layer (src/platform/touch) measures and rounds, the
@@ -14,7 +14,6 @@
 namespace platform::touch
 {
   /// The length of (x, y), in double: float differences are widened first, as the comparisons with the slops want.
-  /// sqrt, not std::hypot: glibc 2.35 versioned hypot anew, and the Linux package must run on glibc 2.34 (#394).
   [[nodiscard]] inline double Hypot(
     const double x,
     const double y

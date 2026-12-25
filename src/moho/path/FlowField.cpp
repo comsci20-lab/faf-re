@@ -1,15 +1,20 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/path/FlowField.h"
 
 #include <algorithm>
 #include <cstring>
 #include <limits>
+#include <type_traits>
 
 #include "scfa/core/algorithms/Cluster.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/reflection/SerializationError.h"
 #include "scfa/core/utils/Logging.h"
 #include "moho/console/CConCommand.h"
 #include "moho/path/IPathTraveler.h"
+#include "moho/path/PathTables.h"
 #include "moho/sim/FafGameVersion.h"
 
 namespace moho
@@ -178,15 +183,9 @@ namespace moho
     ++mPending;
   }
 
-  /**
-   * The window: the goal rect and `kWindowMargin` cells around it, inside the map. The goal cells are the cells the
-   * A* would accept as its goal (`IsGoalCandidateCell`) that are open; they start the wave at distance 0, row by row.
-   */
-  void CFlowField::Seed(
-    IPathTraveler& traveler
-  )
+  /// The window: the goal rect and `kWindowMargin` cells around it, inside the map.
+  void CFlowField::SetWindow()
   {
-    mSeeded = true;
     const scfa::Rect2i& goal = mKey.goalOuter;
     const int mapWidth = mKey.mapWidth;
     const int mapHeight = mKey.mapHeight;
@@ -196,6 +195,19 @@ namespace moho
     mWindow.z1 = std::min(mapHeight, goal.z1 + mMargin);
     mWidth = std::max(0, mWindow.x1 - mWindow.x0);
     mHeight = std::max(0, mWindow.z1 - mWindow.z0);
+  }
+
+  /**
+   * The goal cells are the cells the A* would accept as its goal (`IsGoalCandidateCell`) that are open; they start the
+   * wave at distance 0, row by row.
+   */
+  void CFlowField::Seed(
+    IPathTraveler& traveler
+  )
+  {
+    mSeeded = true;
+    SetWindow();
+    const scfa::Rect2i& goal = mKey.goalOuter;
     const std::size_t cells = static_cast<std::size_t>(mWidth) * static_cast<std::size_t>(mHeight);
     mDist.assign(cells, kUnreached);
     mCell.assign(cells, kCellUnknown);
@@ -336,6 +348,97 @@ namespace moho
     }
   }
 
+  namespace
+  {
+    template <class T>
+    void WriteList(
+      scfa::WriteArchive* const archive,
+      const std::vector<T>& list
+    )
+    {
+      archive->WriteUInt(static_cast<std::uint32_t>(list.size()));
+      if (!list.empty()) { // the plain archive takes a write of no bytes for a failed one
+        archive->WriteBytes(list.data(), list.size() * sizeof(T));
+      }
+    }
+
+    template <class T>
+    void ReadList(
+      scfa::ReadArchive* const archive,
+      std::vector<T>& list
+    )
+    {
+      std::uint32_t size = 0;
+      archive->ReadCount(&size);
+      list.resize(size);
+      if (!list.empty()) {
+        archive->ReadBytes(list.data(), list.size() * sizeof(T));
+      }
+    }
+  } // namespace
+
+  void CFlowField::SaveExact(
+    scfa::WriteArchive* const archive
+  ) const
+  {
+    static_assert(std::is_trivially_copyable_v<SFlowFieldKey>);
+    SFlowFieldKey key = mKey;
+    key.map = nullptr;
+    archive->WriteBytes(&key, sizeof(key));
+    archive->WriteUInt(mLastUsedTick);
+    archive->WriteInt(mMargin);
+    archive->WriteBool(mSeeded);
+    archive->WriteBool(mComplete);
+    WriteList(archive, mDist);
+    WriteList(archive, mCell);
+    for (std::size_t i = 0; i < kBucketCount; ++i) {
+      WriteList(archive, mBuckets[i]);
+      archive->WriteUInt(static_cast<std::uint32_t>(mBucketRead[i]));
+    }
+    archive->WriteUInt(mCurrentDist);
+  }
+
+  void CFlowField::LoadExact(
+    scfa::ReadArchive* const archive,
+    const scfa::HaStar::ClusterMap* const map
+  )
+  {
+    archive->ReadBytes(&mKey, sizeof(mKey));
+    mKey.map = map;
+    if (map != nullptr) {
+      mKey.mapWidth = map->mWidth;
+      mKey.mapHeight = map->mHeight;
+    }
+    archive->ReadUInt(&mLastUsedTick);
+    archive->ReadInt(&mMargin);
+    mMargin = std::clamp(mMargin, kMinWindowMargin, kWindowMargin);
+    archive->ReadBool(&mSeeded);
+    archive->ReadBool(&mComplete);
+    if (mSeeded) {
+      SetWindow();
+    }
+    const std::size_t cells = static_cast<std::size_t>(mWidth) * static_cast<std::size_t>(mHeight);
+    ReadList(archive, mDist);
+    ReadList(archive, mCell);
+    const auto inWindow = [cells](const std::uint32_t cell) {
+      return cell < cells;
+    };
+    bool sound = mDist.size() == cells && mCell.size() == cells;
+    mPending = 0;
+    for (std::size_t i = 0; i < kBucketCount; ++i) {
+      ReadList(archive, mBuckets[i]);
+      std::uint32_t read = 0;
+      archive->ReadUInt(&read);
+      sound = sound && read <= mBuckets[i].size() && std::ranges::all_of(mBuckets[i], inWindow);
+      mBucketRead[i] = read;
+      mPending += mBuckets[i].size() - read;
+    }
+    archive->ReadUInt(&mCurrentDist);
+    if (!sound) {
+      throw scfa::SerializationError("Keyframe: a flow field's cells don't fit its window");
+    }
+  }
+
   CFlowField* CFlowFieldCache::Acquire(
     const SFlowFieldKey& key,
     const bool create,
@@ -407,6 +510,54 @@ namespace moho
     mFields.clear();
     mActive = nullptr;
     mJoined = false;
+  }
+
+  void CFlowFieldCache::SaveExact(
+    scfa::WriteArchive* const archive
+  ) const
+  {
+    archive->WriteUInt(mTick);
+    archive->WriteInt(mFieldAllowance);
+    archive->WriteBool(mJoined);
+    std::int32_t active = -1;
+    archive->WriteUInt(static_cast<std::uint32_t>(mFields.size()));
+    for (std::size_t index = 0; index < mFields.size(); ++index) {
+      const CFlowField& field = *mFields[index];
+      archive->WriteInt(field.Key().footprintIndex);
+      field.SaveExact(archive);
+      if (&field == mActive) {
+        active = static_cast<std::int32_t>(index);
+      }
+    }
+    archive->WriteInt(active);
+  }
+
+  void CFlowFieldCache::LoadExact(
+    scfa::ReadArchive* const archive,
+    const PathTables& tables
+  )
+  {
+    Clear();
+    archive->ReadUInt(&mTick);
+    archive->ReadInt(&mFieldAllowance);
+    archive->ReadBool(&mJoined);
+    std::uint32_t count = 0;
+    archive->ReadCount(&count);
+    for (std::uint32_t index = 0; index < count; ++index) {
+      std::int32_t footprint = -1;
+      archive->ReadInt(&footprint);
+      if (footprint < 0 || footprint >= tables.FootprintCount()) {
+        throw scfa::SerializationError("Keyframe: a flow field names a footprint that isn't there");
+      }
+      mFields.push_back(std::make_unique<CFlowField>(SFlowFieldKey{}, 0));
+      mFields.back()->LoadExact(archive, tables.ClusterMapForFootprint(footprint));
+    }
+    std::int32_t active = -1;
+    archive->ReadInt(&active);
+    if (active >= static_cast<std::int32_t>(mFields.size())) {
+      throw scfa::SerializationError("Keyframe: the path search's flow field isn't there");
+    }
+    mActive = active >= 0 ? mFields[static_cast<std::size_t>(active)].get() : nullptr;
   }
 
   CFlowFieldCache& FLOW_CacheFor(

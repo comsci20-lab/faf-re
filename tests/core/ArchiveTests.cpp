@@ -1,11 +1,12 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // WriteArchive / ReadArchive (binary and text), the object and pointer framing in ArchiveSerialization.cpp,
 // and the ArchiveToken enum type. The expected bytes are built here from the format the bodies document: each
 // scalar at its width, little-endian; a string as a 32-bit length and its bytes without a terminator; a token
 // as one of `} N 0 * {`; an object as `{`, its type handle (-1, name, version the first time, the handle's
 // index after), its payload and `}`; a pointer as `0`, `* index` or `N handle payload }`.
 
+#include <bit>
 #include <utility>
 #include <cstdint>
 #include <cstdio>
@@ -17,6 +18,7 @@
 #include <string>
 #include <string_view>
 #include <typeinfo>
+#include <vector>
 #include <gtest/gtest.h>
 #include <gtest/gtest-spi.h>
 
@@ -27,6 +29,7 @@
 #include "scfa/core/containers/WriteArchive.h"
 #include "scfa/core/reflection/Reflection.h"
 #include "scfa/core/reflection/SerializationError.h"
+#include "platform/NanSign.h"
 
 namespace scfa_core_tests
 {
@@ -288,6 +291,27 @@ namespace
     std::string mBytes;
   };
 
+  /** A type that is only a name, for the number an archive gives it. */
+  class NamedTypeInfo final : public scfa::RType
+  {
+  public:
+    explicit NamedTypeInfo(
+      std::string name
+    )
+      : mName(std::move(name))
+    {}
+
+    [[nodiscard]] const char* GetName() const override
+    {
+      return mName.c_str();
+    }
+
+    void Init() override {}
+
+  private:
+    std::string mName;
+  };
+
   enum class WriterKind
   {
     Binary,
@@ -411,6 +435,37 @@ namespace
   {
     EXPECT_EQ(Write(&WritePrimitives, WriterKind::FastFile), ExpectedPrimitives());
     EXPECT_EQ(Write(&WritePrimitives, WriterKind::FastSink), ExpectedPrimitives());
+  }
+
+  // A list's length is the file's word: more items than it has bytes left are refused before memory is taken for them.
+  TEST_F(
+    ScfaBinaryArchive,
+    AListLongerThanTheFileIsRefused
+  )
+  {
+    Bytes lying;
+    lying.I32(1'000'000).Str("hey");
+    Read(lying.str(), [](scfa::ReadArchive& archive) {
+      unsigned int count = 0;
+      EXPECT_THROW(archive.ReadCount(&count), scfa::SerializationError);
+      EXPECT_EQ(archive.BytesLeft(), 7u); // "hey" with its length
+      EXPECT_THROW(archive.CheckCount(-1), scfa::SerializationError);
+      EXPECT_NO_THROW(archive.CheckCount(7));
+    });
+    Bytes longText;
+    longText.I32(0x7FFFFFFF);
+    Read(longText.str(), [](scfa::ReadArchive& archive) {
+      fa::string text;
+      EXPECT_THROW(archive.ReadString(&text), scfa::SerializationError);
+    });
+    Bytes honest;
+    honest.I32(5000);
+    Read(honest.str() + std::string(5000, 'x'), [](scfa::ReadArchive& archive) {
+      unsigned int count = 0;
+      EXPECT_NO_THROW(archive.ReadCount(&count));
+      EXPECT_EQ(count, 5000u);
+      EXPECT_EQ(archive.BytesLeft(), 5000u);
+    });
   }
 
   TEST_F(
@@ -580,6 +635,31 @@ namespace
     const std::string once =
       Bytes().Token('{').I32(-1).Str(kPointTypeName).I32(kPointVersion).Point(1, 2.0f, "p").Token('}').str();
     EXPECT_EQ(bytes, once + once);
+  }
+
+  // The archive keeps the numbers of the types it met last in fewer places than there are types here: each keeps its
+  // own number, whichever came before it.
+  TEST_F(
+    ScfaBinaryArchive,
+    EveryTypeKeepsItsNumber
+  )
+  {
+    std::vector<std::unique_ptr<NamedTypeInfo>> types;
+    Bytes expected;
+    for (int number = 0; number < 300; ++number) {
+      types.push_back(std::make_unique<NamedTypeInfo>("type" + std::to_string(number)));
+      expected.I32(-1).Str(types.back()->GetName()).I32(0);
+      expected.I32(number).I32(number / 2);
+    }
+    const auto body = [&](scfa::WriteArchive& archive) {
+      for (std::size_t number = 0; number < types.size(); ++number) {
+        archive.WriteRefCounts(types[number].get());
+        archive.WriteRefCounts(types[number].get());
+        archive.WriteRefCounts(types[number / 2].get());
+      }
+    };
+    EXPECT_EQ(Write(body), expected.str());
+    EXPECT_EQ(Write(body, WriterKind::FastSink), expected.str());
   }
 
   TEST_F(
@@ -1147,4 +1227,17 @@ namespace
     EXPECT_EQ(less(scfa::RRef{high, intType}, scfa::RRef{low, floatType}), intFirst);
     EXPECT_EQ(less(scfa::RRef{low, floatType}, scfa::RRef{high, intType}), !intFirst);
   }
+  // At the end of the text nothing is read, and the old value stays as it is, a NaN with its sign too.
+  TEST(
+    ScfaTextArchive,
+    AFloatThatIsNotThereLeavesTheOldOne
+  )
+  {
+    ReadText("", [](scfa::ReadArchive& archive) {
+      float value = platform::kPositiveNaN;
+      archive.ReadFloat(&value);
+      EXPECT_EQ(std::bit_cast<std::uint32_t>(value), std::bit_cast<std::uint32_t>(platform::kPositiveNaN));
+    });
+  }
+
 } // namespace

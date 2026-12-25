@@ -1,4 +1,4 @@
-"""The README's and docs/RETAIL_REPLAY_PARITY.md's parity charts, as SVG, from a full run's report.
+"""The README's and docs/development/RETAIL_REPLAY_PARITY.md's parity charts, as SVG, from a full run's report.
 
     python tools/parity-data/chart.py --report <report dir>/report.json
 

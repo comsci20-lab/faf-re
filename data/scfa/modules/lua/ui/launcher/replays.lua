@@ -661,6 +661,8 @@ function Build(launcher, page)
         row.value = Theme.Text(teamArea, '', size, C.gold)
         row.value.Right:Set(function() return place.Right() - Scale(low and 30 or 48) end)
         row.value.Top:Set(top)
+        -- the player's picture shows only while the name stays clear of the number after it
+        row.player.roomRight = function() return row.value.Left() - Scale(8) end
         row.change = Theme.Text(teamArea, '', 12, C.good)
         row.change.Right:Set(place.Right)
         row.change.Top:Set(function() return top() + Scale(1) end)
@@ -730,8 +732,9 @@ function Build(launcher, page)
             Theme.SetColor(row.name, nameColor)
             Theme.SetVisible(row.player, player ~= nil)
             if player then
-                -- A low window's columns have no room for the flag and the clan.
-                row.player:Set({ login = player.name, color = nameColor, country = low and '' or nil, clan = low and '' or nil })
+                -- A low window's columns have no room for the flag, the picture and the clan.
+                row.player:Set({ login = player.name, color = nameColor, country = low and '' or nil,
+                    clan = low and '' or nil, avatar = low and false or nil })
             end
             Theme.SetText(row.tag, tag or '')
             local advance = name ~= '' and row.name:GetStringAdvance(name) or 0

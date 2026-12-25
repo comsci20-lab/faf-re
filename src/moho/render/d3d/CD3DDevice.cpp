@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "CD3DDevice.h"
 #include "platform/EnvNames.h"
 #include "scfa/core/profiling/Profiler.h"
@@ -43,6 +43,7 @@
 #include "moho/misc/FileWaitHandleSet.h"
 #include "moho/misc/ID3DDeviceResources.h"
 #include "moho/misc/StartupHelpers.h"
+#include "moho/ui/UiMapPreviewCache.h"
 #include "moho/render/font/MsdfFontGpuCook.h"
 #include "moho/render/font/MsdfFontRegistry.h"
 #include "moho/render/font/MsdfTextGpuRenderer.h"
@@ -160,6 +161,7 @@ namespace
     const bool destroyEffects
   )
   {
+    moho::UI_ClearMapPreviewCache();
     for (moho::CD3DEffect* const effect : resources.mEffects) {
       if (effect != nullptr && effect->mEffect) {
         effect->mEffect->OnLost();
@@ -1452,8 +1454,8 @@ namespace moho
    * Copies one source texture sheet surface region into destination texture sheet.
    */
   void CD3DDevice::UpdateSurface(
-    CD3DDynamicTextureSheet* const sourceSheet,
-    CD3DDynamicTextureSheet* const destinationSheet,
+    ID3DTextureSheet* const sourceSheet,
+    ID3DTextureSheet* const destinationSheet,
     const RECT* const sourceRect,
     const RECT* const destinationRect
   )
@@ -1697,6 +1699,7 @@ namespace moho
    */
   void D3D_Exit()
   {
+    UI_ClearMapPreviewCache();
     RES_DropKept(); // Added in our engine implementation (res_KeepSeconds): kept textures go before the device
     sIndexSheet.reset();
     DestroyWorldParticlesSingleton();

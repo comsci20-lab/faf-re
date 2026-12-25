@@ -68,7 +68,7 @@ function Low()
     return GetFrame(0).Height() < Scale(kLowWindow)
 end
 
---- Whether fingers use the launcher (docs/TOUCH_CONTROLS.md): a list's rows, a dropdown's and a checkbox's mark are
+--- Whether fingers use the launcher (docs/playing/TOUCH_CONTROLS.md): a list's rows, a dropdown's and a checkbox's mark are
 --- larger then, as a finger needs about 6 mm, and the texts say tap.
 function Touch()
     local touch = rawget(_G, 'Touch_Screen')
@@ -97,6 +97,11 @@ local paintables = setmetatable({}, { __mode = 'k' })
 --- on an ancestor showed them.
 function Paintable(control)
     paintables[control] = true
+end
+
+--- Takes `control` off that list again (a button is on it only while the mouse is over it).
+function Unpaintable(control)
+    paintables[control] = nil
 end
 
 --- Paints every live control that hides some of its pieces again (after a Show on an ancestor). Hidden ones are
@@ -187,22 +192,25 @@ end
 
 --- The line under a chosen tab: a light tube along its width (Metal), a rounded bar of the accent (Modern), a plain
 --- accent line where the renderer draws no shapes. The caller places its edges and bottom; its height is its own.
-function Underline(parent)
+--- `dim`: the quiet one a tab has under the mouse, before it is chosen.
+function Underline(parent, dim)
     local line = Bitmap(parent)
     line:DisableHitTest()
+    local flat = dim and WithAlpha(Colors.accent, 0.45) or Colors.accent
     if Look.Shaped() then
         line.Height:Set(Scale(Look.Metal() and 8 or 3))
         if Look.Metal() then
-            line:SetShapes({ { kind = 'line', points = { { 0, 4, 0, 0 }, { 0, 4, 1, 0 } }, line = 1.4,
-                core = 'ff' .. Look.Light.core, glow = 'ff' .. Look.Light.glow, intensity = 1 } }, 1)
+            line:SetShapes({ { kind = 'line', points = { { 0, 4, 0, 0 }, { 0, 4, 1, 0 } }, line = dim and 1 or 1.4,
+                core = (dim and 'b3' or 'ff') .. Look.Light.core, glow = 'ff' .. Look.Light.glow,
+                intensity = dim and 0.35 or 1 } }, 1)
         else
-            line:SetShapes({ { l = 0, t = 0, r = 0, b = 0, round = 1.5, fill = Colors.accent } }, 1)
+            line:SetShapes({ { l = 0, t = 0, r = 0, b = 0, round = 1.5, fill = flat } }, 1)
         end
         line.OnShapesUnavailable = function(self)
-            self:SetSolidColor(Colors.accent)
+            self:SetSolidColor(flat)
         end
     else
-        line:SetSolidColor(Colors.accent)
+        line:SetSolidColor(flat)
         line.Height:Set(Scale(2))
     end
     return line
@@ -624,6 +632,151 @@ function HitArea(under, handler)
     return area
 end
 
+-- How the launcher's tabs, buttons and chips answer the mouse: what is under it lights up (never a block that pops
+-- in), quickly, and lets go softly; a press dips and springs back. The engine fades and scales the pieces as drawn
+-- (Control:Transition), so no script runs per frame and nothing is laid out or painted again. With "Reduce motion",
+-- or on an engine without transitions, the same states come at once. Rows and tiles of lists take the same tint at
+-- once: a list scrolls under a resting mouse, and a fade trailing every row passed would smear.
+local kLightIn, kLightOut, kPress = 0.09, 0.22, 0.16
+
+local function Moves(control)
+    return control.Transition ~= nil and not import('/scfa/modules/lua/ui/launcher/anim.lua').ReduceMotion()
+end
+
+--- Makes `piece` a light of its owner: hidden at rest, :Light(on[, now]) fades it in and out (`now`: at once). A page
+--- that hides takes it along at once, and it is off when the page returns: the mouse is elsewhere by then.
+function Lightable(piece)
+    piece:DisableHitTest()
+    SetVisible(piece, false)
+    piece.lightOn = false
+    -- Back to full strength at once: a piece hidden half faded would come back half faded.
+    local function Rest(self)
+        if self.lightFaded then
+            self.lightFaded = false
+            self.lightLeaving = false
+            self:Transition({ alpha = 1, seconds = 0 })
+        end
+    end
+    local onHide = piece.OnHide
+    piece.OnHide = function(self, hidden)
+        if hidden and not self.ownCall then
+            self.lightOn = false
+            self.wantShown = false
+            Rest(self)
+        end
+        return onHide(self, hidden)
+    end
+    -- The fade-out ended: now it leaves the screen. It fades as a shown control and is hidden at the end, where
+    -- a hide transition would make every draw pass visit every control of the interface while it runs.
+    piece.OnTransitionDone = function(self)
+        if self.lightLeaving and not self.lightOn then
+            SetVisible(self, false)
+            Rest(self)
+        end
+    end
+    piece.Light = function(self, on, now)
+        on = on and true or false
+        if self.lightOn == on then
+            return
+        end
+        self.lightOn = on
+        if now or not Moves(self) then
+            Rest(self)
+            SetVisible(self, on)
+        elseif on then
+            -- from where a fade-out got to, or from nothing
+            local from = self.lightLeaving and { alpha = 1, seconds = kLightIn } or
+                { alpha = { 0, 1 }, seconds = kLightIn }
+            self.lightLeaving = false
+            self.lightFaded = true
+            SetVisible(self, true)
+            self:Transition(from)
+        else
+            self.lightLeaving = true
+            self.lightFaded = true
+            self:Transition({ alpha = 0, seconds = kLightOut, notify = true })
+        end
+    end
+    return piece
+end
+
+--- A press on `control`: it dips a little and springs back, as drawn.
+function Press(control)
+    if control.Transition and Moves(control) then
+        control:Transition({ scale = { 0.965, 1 }, seconds = kPress })
+    end
+end
+
+--- The light a panel has under the mouse: a second panel of its kind over its fill, `fill` and `line` its colours
+--- (the look's hover wash and no line by default); `kind` for an owner that is no panel. A Lightable.
+function Wash(panel, fill, line, kind)
+    local wash = Panel(panel, fill or HoverFill(), line or Colors.clear, kind or panel.kind)
+    LayoutHelpers.FillParent(wash, panel)
+    SizeFromEdges(wash)
+    wash.Depth:Set(function() return panel.Depth() end)
+    return Lightable(wash)
+end
+
+--- The look's wash under the mouse: Metal's light on its dark glass, Modern's white veil. Weaker than a chosen
+--- row's fill (Colors.selected), so the two read apart.
+function HoverFill(strong)
+    if Look.Metal() then
+        return WithAlpha(Colors.accent, strong and 0.2 or 0.12)
+    end
+    return strong and '1fffffff' or '12ffffff'
+end
+
+local hoverOn = {}
+
+--- The palette's hover tint laid over `base` (a control's own fill, 'aarrggbb'), as one colour: under the mouse a
+--- control with a fill keeps its glass and gains the light, where the bare tint would let the page show through.
+function HoverOn(base)
+    local key = Colors.hover .. base
+    local made = hoverOn[key]
+    if not made then
+        local ta, tr, tg, tb = Channels(Colors.hover)
+        local ba, br, bg, bb = Channels(base)
+        ta, ba = ta / 255, ba / 255
+        local under = ba * (1 - ta)
+        local alpha = ta + under
+        if alpha <= 0 then
+            made = base
+        else
+            made = string.format('%02x%02x%02x%02x', math.floor(alpha * 255 + 0.5),
+                math.floor((tr * ta + br * under) / alpha + 0.5), math.floor((tg * ta + bg * under) / alpha + 0.5),
+                math.floor((tb * ta + bb * under) / alpha + 0.5))
+        end
+        hoverOn[key] = made
+    end
+    return made
+end
+
+--- The light of a tab in a bar: Metal's rises from the bar's lower edge and fades out upward, Modern's is a rounded
+--- veil behind the icon and name. `chosen`: the stronger one the chosen tab keeps. Fills `tab`; a Lightable.
+function TabLight(tab, chosen)
+    local light = Bitmap(tab)
+    LayoutHelpers.FillParent(light, tab)
+    SizeFromEdges(light)
+    light.Depth:Set(function() return tab.Depth() end)
+    local flat = Look.Metal() and WithAlpha(Colors.accent, chosen and 0.1 or 0.06) or
+        (chosen and WithAlpha(Colors.accent, 0.12) or '12ffffff')
+    if Look.Shaped() then
+        if Look.Metal() then
+            light:SetShapes({ { l = 0, t = 0, r = 0, b = 0, fill = { WithAlpha(Colors.accent, 0),
+                WithAlpha(Colors.accent, chosen and 0.03 or 0.02), WithAlpha(Colors.accent, chosen and 0.24 or 0.15) },
+                fillMidAt = 0.45 } }, 1)
+        else
+            light:SetShapes({ { l = 2, t = 9, r = 2, b = 9, round = 9, fill = flat } }, 1)
+        end
+        light.OnShapesUnavailable = function(self)
+            self:SetSolidColor(flat)
+        end
+    else
+        light:SetSolidColor(flat)
+    end
+    return Lightable(light)
+end
+
 --- Wheel notches as a positive (down) / negative (up) float; 0 when no rotation.
 function WheelNotches(event)
     local rot = event and event.WheelRotation or 0
@@ -681,26 +834,28 @@ end
 --- The label of a danger button on the redesign's red glass, as the game menu writes it.
 local kRedGlassText = 'ffffb0a6'
 
+-- wash, washLine: the light the mouse adds over the fill (Wash), which fades in and out; the fill itself stays.
 local function ButtonStyles()
     if Look.Modern() then
         return {
-            primary = { fill = Colors.accentDeep, hover = Colors.accentHover, line = Colors.clear, text = Look.OnAccent },
-            secondary = { fill = Colors.raised, hover = Colors.hover, line = Colors.line, hoverLine = Colors.lineStrong,
+            primary = { fill = Colors.accentDeep, wash = Colors.accentHover, line = Colors.clear, text = Look.OnAccent },
+            secondary = { fill = Colors.raised, wash = '0effffff', line = Colors.line, washLine = Colors.lineStrong,
                 text = Colors.text },
-            ghost = { fill = Colors.clear, hover = Colors.raised, line = Colors.clear, text = Colors.muted,
+            ghost = { fill = Colors.clear, wash = Colors.raised, line = Colors.clear, text = Colors.muted,
                 hoverText = Colors.text },
-            danger = { fill = WithAlpha(Colors.bad, 0.12), hover = WithAlpha(Colors.bad, 0.22), line = Colors.clear,
+            danger = { fill = WithAlpha(Colors.bad, 0.12), wash = WithAlpha(Colors.bad, 0.12), line = Colors.clear,
                 text = Colors.bad },
         }
     end
     return {
-        primary = { fill = Colors.accentDeep, hover = Colors.accentHover, line = Colors.accent, text = 'fff6f07c' },
-        secondary = { fill = Colors.raised, hover = Colors.hover, line = Colors.line, hoverLine = 'd9ffffff',
-            text = Colors.text },
-        ghost = { fill = Colors.clear, hover = Colors.raised, line = Colors.clear, text = Colors.muted,
+        primary = { fill = Colors.accentDeep, wash = WithAlpha(Colors.accent, 0.2), line = Colors.accent,
+            washLine = 'ff' .. Look.Light.core, text = 'fff6f07c' },
+        secondary = { fill = Colors.raised, wash = WithAlpha(Colors.accent, 0.13), line = Colors.line,
+            washLine = WithAlpha(Colors.accent, 0.85), text = Colors.text },
+        ghost = { fill = Colors.clear, wash = WithAlpha(Colors.accent, 0.11), line = Colors.clear, text = Colors.muted,
             hoverText = Colors.text },
-        danger = { fill = Colors.raised, hover = WithAlpha(Colors.bad, 0.16), line = WithAlpha(Colors.bad, 0.6),
-            text = kRedGlassText },
+        danger = { fill = Colors.raised, wash = WithAlpha(Colors.bad, 0.16), line = WithAlpha(Colors.bad, 0.6),
+            washLine = WithAlpha(Colors.bad, 0.9), text = kRedGlassText },
     }
 end
 
@@ -729,10 +884,24 @@ function Button(parent, label, onClick, kind, opts)
     end
     local button = Panel(parent, style.fill, style.line, 'button')
     local frame = MetalFrame(button, kind)
+    -- What the mouse lights, over the fill and under the label: the glass frame's lit state, or a wash of the look.
+    local light = nil
     if frame then
         -- the frame draws the button; the panel stays clear
-        style = { fill = Colors.clear, hover = Colors.clear, line = Colors.clear, text = style.text }
+        style = { fill = Colors.clear, line = Colors.clear, text = style.text }
         button:SetColors(Colors.clear, Colors.clear)
+        local Frame = import('/scfa/modules/lua/ui/remaster/frame.lua')
+        local over = Group(button)
+        LayoutHelpers.FillParent(over, button)
+        SizeFromEdges(over)
+        over.Depth:Set(function() return button.Depth() end)
+        if Frame.Attach(over, frame.base .. '_over', Look.Skin(), 0) then
+            light = Lightable(over)
+        else
+            over:Destroy()
+        end
+    else
+        light = Wash(button, style.wash, style.washLine)
     end
     local text = nil
     if label ~= '' then
@@ -775,11 +944,25 @@ function Button(parent, label, onClick, kind, opts)
     button.text = text
     button.icon = icon
     button.frame = frame
+    -- `ease`: the mouse came or went, so the light fades; any other paint puts it where it belongs at once.
     local function Paint(over, ease)
         local textColor = style.text
+        over = over and button.enabled and true or false
+        button.over = over
         if frame then
-            frame:Set(frame.base .. ((over and button.enabled) and '_over' or ''))
+            if not light then
+                frame:Set(frame.base .. (over and '_over' or ''))
+            end
             button:SetAlpha(button.enabled and 1 or 0.45, true)
+        end
+        if light then
+            light:Light(over, not ease)
+        end
+        -- on RepaintAll's list only while lit: a page that left with the mouse on the button returns unlit
+        if over then
+            Paintable(button)
+        elseif not button.brackets then
+            Unpaintable(button)
         end
         if not button.enabled then
             if not frame then
@@ -788,18 +971,7 @@ function Button(parent, label, onClick, kind, opts)
             end
             textColor = frame and style.text or Colors.subtle
         else
-            local fill, line = over and style.hover or style.fill, (over and style.hoverLine) or style.line
-            if ease and button.fill and button.line then
-                -- Hover eases in and out (anim.lua): the colours mix over a short tween.
-                local fromFill, fromLine = button.fill, button.line
-                import('/scfa/modules/lua/ui/launcher/anim.lua').Run(button, 0.12, function(t)
-                    button:SetColors(Mix(fromFill, fill, t), Mix(fromLine, line, t))
-                end, function()
-                    button:SetColors(fill, line)
-                end)
-            else
-                button:SetColors(fill, line)
-            end
+            button:SetColors(style.fill, style.line)
             if over and style.hoverText then
                 textColor = style.hoverText
             end
@@ -828,6 +1000,15 @@ function Button(parent, label, onClick, kind, opts)
     end
     button.Paint = function(self, over)
         Paint(over)
+    end
+    --- Another light under the mouse in place of the button's own (a Lightable, or nil for none): whoever draws the
+    --- button differently brings the light that fits (the lobby's glass buttons: their lit frame).
+    button.SetLight = function(self, other)
+        if light and light ~= other then
+            light:Destroy()
+        end
+        light = other
+        Paint(false)
     end
     --- Something else draws the button as dark glass now, in place of its own fill (the lobby's buttons, roomview.lua
     --- GlassButton): a label made for a fill of the accent, Modern's primary, is light there, and Modern's red one of a
@@ -902,18 +1083,8 @@ function Button(parent, label, onClick, kind, opts)
             return true -- its work runs on; a second press would start it again
         elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
             ClickSound()
-            -- A press flashes the edge and settles back (feedback before whatever the click opens); a glass
-            -- button's frame is lit by the hover already.
-            local fill = button.fill
-            import('/scfa/modules/lua/ui/launcher/anim.lua').Run(button, frame and 0 or 0.18, function(t)
-                if frame then
-                    return
-                end
-                button:SetColors(Mix(style.line ~= Colors.clear and style.line or Colors.accent, fill, t),
-                    Mix(Colors.accent, style.hoverLine or style.line, t))
-            end, function()
-                Paint(true)
-            end)
+            -- The press is felt before whatever the click opens: the button dips and springs back.
+            Press(button)
             onClick(button)
             return true
         end
@@ -987,11 +1158,12 @@ end
 
 --- A hint over everything else under `parent` (a dialog's panel): :Say(text, color, anchor) shows it wrapped to
 --- `width` units under the anchor (above it when there is no room below), :Quiet() hides it. `byTap`: taps show and
---- hide it, not the pointer's hover.
+--- hide it, not the pointer's hover. Without a width it is a name's: as wide as that, and above the anchor (under it
+--- when there is no room above), as under a small one the mouse's arrow would lie over so short a text.
 function Tip(parent, width, byTap)
     local tip = Panel(parent, Look.Modern() and 'fa0c1318' or 'f604080a', Colors.lineStrong, 'pop')
     tip.Depth:Set(function() return parent.Depth() + 400 end)
-    LayoutHelpers.SetWidth(tip, width)
+    LayoutHelpers.SetWidth(tip, width or 0)
     local text = Paragraph(tip, 12, Colors.text)
     text.Left:Set(function() return tip.Left() + Scale(10) end)
     text.Right:Set(function() return tip.Right() - Scale(10) end)
@@ -1000,16 +1172,21 @@ function Tip(parent, width, byTap)
     LayoutHelpers.AtLeftTopIn(tip, parent, 0, 0)
     tip:DisableHitTest(true)
     tip.Say = function(self, words, color, anchor)
-        local frame = GetFrame(0)
-        local left = math.max(frame.Left(), math.min(anchor.Left(), frame.Right() - self.Width()))
-        self.Left:Set(left)
         SetVisible(self, true)
         text:SetText(words, color or Colors.text)
-        local top = anchor.Bottom() + Scale(6)
-        if top + self.Height() > frame.Bottom() then
-            top = anchor.Top() - Scale(6) - self.Height()
+        if not width then
+            -- Its first line measures the text; a pixel more, as WrapText wraps a word that ends right at the edge.
+            self.Width:Set(math.ceil(text.lines[1]:GetStringAdvance(words)) + 1 + 2 * Scale(10))
+            text:SetText(words)
         end
-        self.Top:Set(top)
+        local frame = GetFrame(0)
+        self.Left:Set(math.max(frame.Left(), math.min(anchor.Left(), frame.Right() - self.Width())))
+        local above, below = anchor.Top() - Scale(6) - self.Height(), anchor.Bottom() + Scale(6)
+        if width then
+            self.Top:Set(below + self.Height() <= frame.Bottom() and below or above)
+        else
+            self.Top:Set(above >= frame.Top() and above or below)
+        end
         self:DisableHitTest(true)
     end
     -- Hidden until said, also after a Show on an ancestor.
@@ -1119,7 +1296,9 @@ end
 function TextField(parent, width, hint, iconName, maxChars)
     local field = Panel(parent, Colors.field, Colors.line, 'field')
     LayoutHelpers.SetDimensions(field, width, 34)
-    LayoutHelpers.AtLeftTopIn(field, parent, 0, 0) -- the caller places it; the edit needs some place until then
+    -- a place of its own while the edit is set up, which reads the edit's width: the parent may have no place yet
+    field.Left:Set(0)
+    field.Top:Set(0)
     local start = 10
     if iconName then
         local icon = Icon(field, iconName, 16, Colors.subtle)
@@ -1166,6 +1345,7 @@ function TextField(parent, width, hint, iconName, maxChars)
     end)
     area.Depth:Set(function() return field.Depth() + 1 end)
     edit.Depth:Set(function() return field.Depth() + 5 end)
+    LayoutHelpers.AtLeftTopIn(field, parent, 0, 0) -- until the caller places it
     return field
 end
 
@@ -1239,7 +1419,7 @@ function Choice(parent, label, width, onPick)
             self:SetColors(Colors.field, Colors.line)
             SetColor(text, Colors.subtle)
         else
-            self:SetColors(over and Colors.raised or Colors.field, over and Colors.lineStrong or Colors.line)
+            self:SetColors(over and HoverOn(Colors.field) or Colors.field, over and Colors.lineStrong or Colors.line)
             SetColor(text, over and Colors.text or Colors.muted)
         end
     end

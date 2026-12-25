@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstdint>
@@ -37,7 +37,7 @@ namespace moho
 
     /**
      * Added in our engine implementation (issue #285): what this client's
-     * engine supports, and any feature's own traffic. docs/PEER_FEATURES.md.
+     * engine supports, and any feature's own traffic. docs/modding/PEER_FEATURES.md.
      * Type 59 stays free.
      */
     CLIMSG_PeerFeatures = 58,

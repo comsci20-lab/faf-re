@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (issue #480): the touch controls' host in the window system (TouchSdl.h).
 // Its tasks wait in a host_queue::Queue, one wake each in SDL's queue; the input they give goes into the window
 // system's own queue (QueueEvent), which PollEvent empties before SDL's next event.

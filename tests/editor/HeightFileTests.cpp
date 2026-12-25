@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The map editor's height images (src/editor/tools/EdHeightFile.cpp): .raw, .r16 and 16-bit PNG read back
 // exactly as written, a map-sized raw that isn't square is read at the map's size, and resampling keeps the
 // corners and scales the heights.

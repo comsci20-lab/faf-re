@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <atomic>
@@ -59,7 +59,7 @@ namespace moho
     std::mutex mRefreshMutex;
   };
 
-  /// The process's budget, read through `GetProcessAffinityMask`.
+  /// The process's budget, read through `GetProcessAffinityMask`, on POSIX through `platform::posix::ProcessCpuCount`.
   [[nodiscard]] CCpuBudget& ProcessCpuBudget() noexcept;
 
   /** Added in our engine implementation (issue #633): the CPUs the worker pools may use now, at least 1. */

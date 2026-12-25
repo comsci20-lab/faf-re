@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "legacy/algorithms/Sort.h"
 #include "CInfluenceMap.h"
 
@@ -267,7 +267,7 @@ namespace
     }
 
     unsigned int count = 0;
-    archive->ReadUInt(&count);
+    archive->ReadCount(&count);
 
     mapObject->clear();
     for (unsigned int i = 0; i < count; ++i) {
@@ -321,7 +321,7 @@ namespace
     }
 
     unsigned int count = 0;
-    archive->ReadUInt(&count);
+    archive->ReadCount(&count);
 
     mapObject->clear();
     scfa::RType* const valueType = scfa::CachedLookup<moho::InfluenceMapEntry>(moho::InfluenceMapEntry::sType);
@@ -398,7 +398,7 @@ namespace
     }
 
     unsigned int count = 0;
-    archive->ReadUInt(&count);
+    archive->ReadCount(&count);
 
     // Instantiates `fa::vector<InfluenceGrid>::reserve`.
     InfluenceGridVector loaded;
@@ -477,7 +477,7 @@ namespace
     }
 
     unsigned int count = 0u;
-    archive->ReadUInt(&count);
+    archive->ReadCount(&count);
 
     SThreatVector loaded{};
     loaded.reserve(static_cast<std::size_t>(count));
@@ -1482,8 +1482,8 @@ namespace moho
         if (sim) {
           // Reuses the just-pushed record: Update(&threat, 4) then
           // Update(&{x,y,z}, 12).
-          sim->mContext.Update(&sample.threat, sizeof(float));
-          sim->mContext.Update(&sample.x, 3 * sizeof(float));
+          sim->mContext.UpdateFloats(sample.threat);
+          sim->mContext.UpdateFloats(std::array{sample.x, sample.y, sample.z});
         }
       }
     }
@@ -1549,7 +1549,7 @@ namespace moho
           RemoveBlipCell(entry.entityId);
           it = cell->entries.erase(it);
           if (sim) {
-            sim->mContext.Update(&threatStrengthChecksum, sizeof(threatStrengthChecksum));
+            sim->mContext.UpdateFloats(threatStrengthChecksum);
           }
           continue;
         }
@@ -1558,7 +1558,7 @@ namespace moho
         // contribution; only the checksum below runs.
         if (IsAlliedOrSameArmy(mArmy, entry.sourceArmy)) {
           if (sim) {
-            sim->mContext.Update(&entry.threatStrength, sizeof(entry.threatStrength));
+            sim->mContext.UpdateFloats(entry.threatStrength);
           }
           ++it;
           continue;
@@ -1652,7 +1652,7 @@ namespace moho
         }
 
         if (sim) {
-          sim->mContext.Update(&entry.threatStrength, sizeof(entry.threatStrength));
+          sim->mContext.UpdateFloats(entry.threatStrength);
         }
         ++it;
       }

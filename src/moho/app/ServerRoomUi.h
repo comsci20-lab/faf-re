@@ -1,12 +1,12 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include "legacy/containers/String.h"
 #include "legacy/containers/Vector.h"
 
-// Added in our engine implementation, server mode (plan WP2.12, WP12.1; docs/SWITCHES.md, "Server mode"): the client's
-// lobby in a server session. The server signals the lobby as FAF's lobby server does over launcher link
+// Added in our engine implementation, server mode (plan WP2.12, WP12.1; docs/reference/SWITCHES.md, "Server mode"): the
+// client's lobby in a server session. The server signals the lobby as FAF's lobby server does over launcher link
 // (remote/net/RoomSignals.h); this side turns each signal into the call `CLauncherLink` makes for the launcher link
 // command of the same name (`CreateLobby` + `HostGame` / `JoinGame`, `ConnectToPeer`, `DisconnectFromPeer`), so FAF's
 // lobby Lua runs unchanged and the logical host's `CMatchLobby` hosts. Built only with SCFA_SERVER_MODE, in the game

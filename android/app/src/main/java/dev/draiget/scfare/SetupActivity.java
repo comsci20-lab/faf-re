@@ -32,7 +32,8 @@ import java.util.concurrent.atomic.AtomicReference;
 /**
  * The app's first page. On the first start it asks for the game files: Forged Alliance's, copied onto the phone from
  * its folder or unpacked from a zip, rar or 7z of it, and FAF's game files, downloaded from FAF (GameFiles, FafFiles);
- * or both from a computer on the same network that shares them (PcShare), chosen here or by the link its QR code opens.
+ * or both from a computer on the same network that shares them (PcShare), chosen here or by the link its QR code opens,
+ * with the UI mods that are on there.
  * Every start after that goes on into the game at once. The app icon's menu brings the page back (GameFilesActivity) to
  * import files again, as what a copy lacks only shows in the game.
  */
@@ -207,15 +208,18 @@ public class SetupActivity extends Activity {
         problem.setVisibility(View.GONE);
         box.addView(problem);
 
-        AlertDialog dialog = new AlertDialog.Builder(this)
+        AlertDialog.Builder builder = new AlertDialog.Builder(this)
             .setTitle(R.string.share_title)
             .setView(box)
             .setPositiveButton(R.string.share_take, null)
-            .setNegativeButton(android.R.string.cancel, (shown, button) -> PcShare.Unfinished.forget(this))
-            .create();
+            .setNegativeButton(android.R.string.cancel, (shown, button) -> PcShare.Unfinished.forget(this));
+        if (ready()) {
+            builder.setNeutralButton(R.string.share_take_mods, null);
+        }
+        AlertDialog dialog = builder.create();
         PcShare.Finder finder = new PcShare.Finder(this, pcs -> runOnUiThread(() -> list(found, pcs, address, pin)));
         dialog.setOnDismissListener(shown -> finder.close());
-        dialog.setOnShowListener(shown -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+        View.OnClickListener take = view -> {
             String where = address.getText().toString().trim();
             int colon = where.lastIndexOf(':');
             String host = colon >= 0 ? where.substring(0, colon) : where;
@@ -229,9 +233,18 @@ public class SetupActivity extends Activity {
                 problem.setVisibility(View.VISIBLE);
             } else {
                 dialog.dismiss();
-                receive(host, port, code);
+                if (view == dialog.getButton(AlertDialog.BUTTON_NEUTRAL)) {
+                    receiveMods(host, port, code);
+                } else {
+                    // A stopped transfer goes on as it began: a link's without the mods it left there.
+                    receive(host, port, code, PcShare.Unfinished.withMods(unfinished, host, code, true));
+                }
             }
-        }));
+        };
+        dialog.setOnShowListener(shown -> {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(take);
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(take);
+        });
         dialog.show();
     }
 
@@ -253,7 +266,9 @@ public class SetupActivity extends Activity {
     /**
      * A link from a computer's share (scfare://share: its QR code's address leads here): takes the game files that
      * aren't on the phone yet at once, and only from an address on a local network. With all of them there it does
-     * nothing, so a link can't replace files the phone has: that takes From computer on this page (receive).
+     * nothing, and with mods there it leaves the computer's out, so a link can't replace what the phone has: that takes
+     * From computer on this page (receive). Opened again after its transfer stopped, it goes on as that began: the mods
+     * there may be the ones it brought.
      */
     private void offerLink(Intent intent) {
         Uri link = intent != null && Intent.ACTION_VIEW.equals(intent.getAction()) ? intent.getData() : null;
@@ -274,15 +289,19 @@ public class SetupActivity extends Activity {
             Toast.makeText(this, R.string.share_have_all, Toast.LENGTH_LONG).show();
             return;
         }
-        String pin = link.getQueryParameter("pin");
-        receive(pc.host, pc.port, pin != null ? pin : "");
+        String given = link.getQueryParameter("pin");
+        String pin = given != null ? given : "";
+        receive(pc.host, pc.port, pin, PcShare.Unfinished.withMods(PcShare.Unfinished.get(this), pc.host, pin,
+            !PhoneMods.any(GameFiles.home(this))));
     }
 
     /**
      * Both kinds of game files from a computer's share, Forged Alliance's, then FAF's (FafFiles takes each package from
-     * the computer that has FAF's newest): the kind that isn't on the phone yet, or both again when both are.
+     * the computer that has FAF's newest): the kind that isn't on the phone yet, or both again when both are. The UI
+     * mods come first: they are small, so they are in even when the transfer breaks off later. What can't be had of them
+     * is said and holds up nothing else, unless the computer is gone. Without `withMods` they stay there, which is said.
      */
-    private void receive(String host, int port, String pin) {
+    private void receive(String host, int port, String pin, boolean withMods) {
         if (busy) {
             return;
         }
@@ -292,16 +311,21 @@ public class SetupActivity extends Activity {
         AtomicReference<PcShare.Offer> offer = new AtomicReference<>();
         Job fafJob = progress -> fromFaf(offer.get(), progress);
         Job first = progress -> {
-            try {
-                offer.set(PcShare.prepare(host, port, pin));
-                PcShare.Unfinished.keep(this, host, port, pin);
-            } catch (PcShare.WrongPin e) {
-                PcShare.Unfinished.forget(this);
-                return GameFiles.Result.failed(getString(R.string.wrong_pin));
-            } catch (ConnectException | NoRouteToHostException | SocketTimeoutException e) {
-                return GameFiles.Result.failed(getString(R.string.no_answer, host + ":" + port));
-            } catch (IOException e) {
-                return GameFiles.Result.failed(String.valueOf(e.getMessage()));
+            GameFiles.Result asked = ask(host, port, pin, offer);
+            if (asked != null) {
+                return asked;
+            }
+            PcShare.Unfinished.keep(this, host, port, pin, withMods);
+            if (!withMods) {
+                if (offer.get().hasMods()) {
+                    runOnUiThread(() -> tell(getString(R.string.share_mods_stay)));
+                }
+            } else if (!offer.get().mods().isEmpty()) {
+                GameFiles.Result mods = GameFiles.receiveMods(this, offer.get(), (bytes, total) -> {}, cancelled);
+                if (mods.status == GameFiles.Result.Status.CANCELLED || mods.status == GameFiles.Result.Status.GONE) {
+                    return mods;
+                }
+                runOnUiThread(() -> sayLeftOut(mods));
             }
             return fa ? GameFiles.receive(this, offer.get(), progress, cancelled) : fafJob.run(progress);
         };
@@ -311,6 +335,68 @@ public class SetupActivity extends Activity {
                     : null);
         } else {
             run(GameFiles.Kind.FAF, R.string.downloading, R.string.download_failed, first, null);
+        }
+    }
+
+    /** The UI mods alone from a computer's share, for a phone that has the game files. */
+    private void receiveMods(String host, int port, String pin) {
+        if (busy) {
+            return;
+        }
+        AtomicReference<GameFiles.Result> mods = new AtomicReference<>();
+        run(GameFiles.Kind.FA, R.string.receiving, R.string.receive_failed, progress -> {
+            AtomicReference<PcShare.Offer> offer = new AtomicReference<>();
+            GameFiles.Result asked = ask(host, port, pin, offer);
+            if (asked != null) {
+                return asked;
+            }
+            if (offer.get().mods().isEmpty()) {
+                return GameFiles.Result.failed(getString(R.string.share_no_mods));
+            }
+            if (!offer.get().hasMods()) {
+                return GameFiles.Result.failed(getString(R.string.share_no_mod_on));
+            }
+            mods.set(GameFiles.receiveMods(this, offer.get(), progress, cancelled));
+            return mods.get();
+        }, () -> {
+            if (mods.get().reason.isEmpty()) {
+                Toast.makeText(this, R.string.share_mods_in, Toast.LENGTH_LONG).show();
+            } else {
+                sayLeftOut(mods.get());
+            }
+        });
+    }
+
+    /** Names the UI mods that `mods` (receiveMods) left out, if any, or says why none came. */
+    private void sayLeftOut(GameFiles.Result mods) {
+        if (!mods.reason.isEmpty()) {
+            boolean some = mods.status == GameFiles.Result.Status.OK;
+            tell(getString(some ? R.string.share_mods_left_out : R.string.share_mods_failed, mods.reason));
+        }
+    }
+
+    /** Says `message` until the player has read it, while the page shows. */
+    private void tell(String message) {
+        if (!isFinishing() && !isDestroyed()) {
+            new AlertDialog.Builder(this).setMessage(message).setPositiveButton(android.R.string.ok, null).show();
+        }
+    }
+
+    /** What the computer gives for `pin` into `offer`; how it failed, or null when it didn't. */
+    private GameFiles.Result ask(String host, int port, String pin, AtomicReference<PcShare.Offer> offer) {
+        try {
+            offer.set(PcShare.prepare(host, port, pin));
+            return null;
+        } catch (PcShare.WrongPin e) {
+            PcShare.Unfinished.forget(this);
+            return GameFiles.Result.failed(getString(R.string.wrong_pin));
+        } catch (PcShare.TooManyPins e) {
+            PcShare.Unfinished.forget(this);
+            return GameFiles.Result.failed(getString(R.string.too_many_pins));
+        } catch (ConnectException | NoRouteToHostException | SocketTimeoutException e) {
+            return GameFiles.Result.failed(getString(R.string.no_answer, host + ":" + port));
+        } catch (IOException e) {
+            return GameFiles.Result.failed(String.valueOf(e.getMessage()));
         }
     }
 
@@ -374,7 +460,7 @@ public class SetupActivity extends Activity {
             case ENCRYPTED -> say(kind, getText(R.string.encrypted), R.color.bad);
             case NO_ROOM -> say(kind, getString(R.string.no_room, Formatter.formatShortFileSize(this, result.bytes)),
                 R.color.bad);
-            case FAILED -> say(kind, getString(failed, result.reason), R.color.bad);
+            case FAILED, GONE -> say(kind, getString(failed, result.reason), R.color.bad);
             case CANCELLED -> say(kind, getText(hint(kind)), R.color.muted);
         }
         update();

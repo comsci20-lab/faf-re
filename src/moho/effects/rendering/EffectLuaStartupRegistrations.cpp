@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/console/CConAlias.h"
 #include "moho/effects/rendering/EffectOps.h"
 #include "moho/console/CConCommand.h"
@@ -12,6 +12,7 @@
 #include "moho/lua/CScrLuaInitForm.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
 #include "moho/lua/SCR_FromLua.h"
+#include "legacy/math/X87Math.h"
 #include "moho/math/MathReflection.h"
 #include "moho/math/QuaternionMath.h"
 #include "moho/render/CDecalBuffer.h"
@@ -182,8 +183,9 @@ namespace
   ) noexcept
   {
     const float halfHeading = heading * 0.5f;
-    const float sinHalf = std::sin(halfHeading);
-    const float cosHalf = std::cos(halfHeading);
+    // Which armies see a splat follows from its direction, so no bit of it comes from the C library of a system.
+    const float sinHalf = fa::sinf(halfHeading);
+    const float cosHalf = fa::cosf(halfHeading);
 
     moho::VTransform transform{};
     transform.orient_.w = cosHalf;
@@ -234,7 +236,7 @@ namespace
     // Entity:GetHeading reads; z*z + y*y is the X axis' x.
     const float headingDenominator =
       1.0f - (2.0f * ((transform.orient_.y * transform.orient_.y) + (transform.orient_.x * transform.orient_.x)));
-    rotation.y = -std::atan2(headingNumerator, headingDenominator);
+    rotation.y = -fa::atan2f(headingNumerator, headingDenominator);
 
     const moho::SDecalInfo info(
       size,
@@ -2694,9 +2696,10 @@ namespace moho
   }
 
   // ---------------------------------------------------------------------------------------------------------------------------------
-  // Added in our engine implementation: Lua dynamic lights (docs/DYNAMIC_LIGHTS.md, "Lua lights"). Visual only; the
-  // registry is in moho/render/lights/SimLights.cpp. Every function behaves the same on every client (a handle is
-  // always returned), so scripts that use them take the same branches whatever the quality level or the camera.
+  // Added in our engine implementation: Lua dynamic lights (docs/graphics/DYNAMIC_LIGHTS.md, "Lua lights"). Visual
+  // only; the registry is in moho/render/lights/SimLights.cpp. Every function behaves the same on every client (a
+  // handle is always returned), so scripts that use them take the same branches whatever the quality level or the
+  // camera.
   //
   //   id = CreateLight(entity | nil, bone | nil, r, g, b, radius, intensity)   a point light on a bone (nil entity: at
   //   the origin, see SetLightPosition) SetLight(id, r, g, b, radius, intensity)                                 colour

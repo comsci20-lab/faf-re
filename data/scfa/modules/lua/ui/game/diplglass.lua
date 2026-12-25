@@ -13,6 +13,7 @@ local UIUtil = import('/lua/ui/uiutil.lua')
 local Tooltip = import('/lua/ui/game/tooltip.lua')
 local Frame = import('/scfa/modules/lua/ui/remaster/frame.lua')
 local Vector = import('/scfa/modules/lua/ui/remaster/vector.lua')
+local Anim = import('/scfa/modules/lua/ui/launcher/anim.lua')
 local Glass = import('/scfa/modules/lua/ui/remaster/glass.lua')
 
 local P = Vector.Parts
@@ -120,14 +121,14 @@ local function SquareButton(canvas, list, x, y, icon, tooltip, onClick, o)
             return s .. Icons[icon](x + 8, y + 6, o.red and 'ff8a7c' or ((o.on or over) and T.core or T.arrow))
         end)
     end
-    looks[2]:Hide()
+    local Light = Glass.Lights(looks[1], looks[2], canvas.panel)
     local area = canvas.Area(list, x, y, 32, 28, 20, function(event)
-        if event.Type == 'MouseEnter' and not canvas.panel:IsHidden() then
-            looks[1]:Hide() looks[2]:Show()
+        if event.Type == 'MouseEnter' then
+            Light(true)
         elseif event.Type == 'MouseExit' then
-            looks[2]:Hide()
-            if not canvas.panel:IsHidden() then looks[1]:Show() end
+            Light(false)
         elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
+            Glass.Press(looks[1], looks[2])
             onClick()
             return true
         end
@@ -210,7 +211,7 @@ function Close(quiet)
     current = false
     CloseShare(panel)
     panel.closed = true
-    panel:Destroy()
+    Anim.Leave(panel)
     if panel.onClose and not quiet then
         panel.onClose()
     end
@@ -239,6 +240,7 @@ function Open(onClose)
     panel.parts = {}
     current = panel
     Build(panel)
+    Anim.PanelIn(panel)
     return panel
 end
 
@@ -290,13 +292,20 @@ Build = function(panel)
     end
     local recall = not campaign and reason ~= 'observer'
 
-    local W, L, Rr = kWidth, 16, kWidth - 16
-    local H = 66 + 8 + table.getn(checks) * 28
-    if table.getn(allies) > 0 then H = H + 30 + table.getn(allies) * kRow + 4 end
-    if table.getn(enemies) > 0 then H = H + 30 + table.getn(enemies) * kRow + 4 end
-    if table.getn(checks) > 0 then H = H + 10 end
-    if recall then H = H + 20 + 42 end
-    H = H + 24
+    local W, L = kWidth, 16
+    local headerH = 66
+    local rowsH = 0
+    if table.getn(allies) > 0 then rowsH = rowsH + 30 + table.getn(allies) * kRow + 4 end
+    if table.getn(enemies) > 0 then rowsH = rowsH + 30 + table.getn(enemies) * kRow + 4 end
+    local footerH = 8 + table.getn(checks) * 28
+    if table.getn(checks) > 0 then footerH = footerH + 10 end
+    if recall then footerH = footerH + 20 + 42 end
+    footerH = footerH + 24
+    local maxH = math.max(320, GetFrame(0).Height() / Glass.Px() - kTop - 24)
+    local availRowsH = math.min(rowsH, math.max(120, maxH - headerH - footerH))
+    local scrollRows = rowsH > availRowsH
+    local Rr = scrollRows and (W - 24) or (W - 16)
+    local H = headerH + availRowsH + footerH
     panel.size = { W, H }
     Place(panel, 960 - W / 2, kTop, W, H)
 
@@ -311,12 +320,29 @@ Build = function(panel)
         return event.Type == 'ButtonPress' or event.Type == 'WheelRotation'
     end)
 
-    local yy = 66
+    local rowCanvas = canvas
+    local rowScroll = nil
+    if scrollRows then
+        rowScroll = canvas.ScrollArea(list, 0, headerH, W, availRowsH, 4, {
+            wheelStep = kRow * 2.0,
+            consumeWheel = true,
+            bar = { bx = W - 10, b0 = headerH + 6, bh = availRowsH - 12, minThumb = 32 },
+            onScroll = function(pos)
+                panel.scrollPos = pos
+            end,
+        })
+        rowCanvas = rowScroll.canvas
+    else
+        panel.scrollPos = 0
+    end
+
+    local yy = headerH
     local function Row(army, ally)
         local cy = yy + kRow / 2
-        local hover = canvas.Solid(list, 8, yy, W - 16, kRow, 3, Argb(T.glow, 0.1))
+        local hoverW = scrollRows and (W - 28) or (W - 16)
+        local hover = rowCanvas.Solid(list, 8, yy, hoverW, kRow, 3, Argb(T.glow, 0.1))
         hover:Hide()
-        canvas.Area(list, 8, yy, W - 16, kRow, 4, function(event)
+        rowCanvas.Area(list, 8, yy, hoverW, kRow, 4, function(event)
             if event.Type == 'MouseEnter' and not panel:IsHidden() then
                 hover:Show()
             elseif event.Type == 'MouseExit' then
@@ -324,19 +350,19 @@ Build = function(panel)
             end
             return event.Type == 'ButtonPress'
         end)
-        Sign(canvas, list, army, L, cy - 9, 18, 8)
-        canvas.Text(list, L + 28, cy + 5, army.nickname or '', 15, army.outOfGame and 'ff7d8a8e' or 'fff1f6f7', true)
+        Sign(rowCanvas, list, army, L, cy - 9, 18, 8)
+        rowCanvas.Text(list, L + 28, cy + 5, army.nickname or '', 15, army.outOfGame and 'ff7d8a8e' or 'fff1f6f7', true)
         local index = army.armyIndex
         if army.outOfGame then
-            canvas.Text(list, Rr, cy + 5, LOC('<LOC scfa_dipl_0001>Defeated'), 13, 'ff8a9599', false, 'end')
+            rowCanvas.Text(list, Rr, cy + 5, LOC('<LOC scfa_dipl_0001>Defeated'), 13, 'ff8a9599', false, 'end')
         elseif ally then
             if army.human then
                 local share = options.ManualUnitShare
-                SquareButton(canvas, list, Rr - 108, cy - 14, 'mass', 'dip_give_resources', function()
+                SquareButton(rowCanvas, list, Rr - 108, cy - 14, 'mass', 'dip_give_resources', function()
                     OpenShare(panel, army)
                 end, { on = panel.share and panel.share.army == index })
                 if share ~= 'none' then
-                    SquareButton(canvas, list, Rr - 72, cy - 14, 'units', 'dip_give_units', function()
+                    SquareButton(rowCanvas, list, Rr - 72, cy - 14, 'units', 'dip_give_units', function()
                         UIUtil.QuickDialog(GetFrame(0),
                             LOC('<LOC unitxfer_0000>Give Selected Units to %s?'):format(army.nickname),
                             '<LOC _Yes>', function()
@@ -353,7 +379,7 @@ Build = function(panel)
             end
             -- as FAF: an alliance breaks only while teams aren't locked, with an ally still in the game
             if free and not army.outOfGame then
-                SquareButton(canvas, list, Rr - 36, cy - 14, 'cut', 'dip_break_alliance', function()
+                SquareButton(rowCanvas, list, Rr - 36, cy - 14, 'cut', 'dip_break_alliance', function()
                     SimCallback({ Func = 'DiplomacyHandler', Args = { Action = 'break', From = GetFocusArmy(), To = index } })
                     ForkThread(function()
                         WaitSeconds(1)
@@ -364,9 +390,9 @@ Build = function(panel)
         elseif army.human and free and not army.outOfGame then
             -- as FAF: offered only to a player still in the game, and never while teams are locked
             if sent[index] then
-                canvas.Text(list, Rr, cy + 5, LOC('<LOC scfa_dipl_0002>Offer sent'), 13, Argb(T.glow), true, 'end')
+                rowCanvas.Text(list, Rr, cy + 5, LOC('<LOC scfa_dipl_0002>Offer sent'), 13, Argb(T.glow), true, 'end')
             else
-                SquareButton(canvas, list, Rr - 36, cy - 14, 'link', 'dip_offer_alliance', function()
+                SquareButton(rowCanvas, list, Rr - 36, cy - 14, 'link', 'dip_offer_alliance', function()
                     sent[index] = true
                     SimCallback({ Func = 'DiplomacyHandler', Args = { Action = 'offer', From = GetFocusArmy(), To = index } })
                     Refresh()
@@ -376,17 +402,23 @@ Build = function(panel)
         yy = yy + kRow
     end
     if table.getn(allies) > 0 then
-        Head(canvas, list, L, Rr, yy + 22, LOC('<LOC diplomacy_0002>Allies'))
+        Head(rowCanvas, list, L, Rr, yy + 22, LOC('<LOC diplomacy_0002>Allies'))
         yy = yy + 30
         for _, army in allies do Row(army, true) end
         yy = yy + 4
     end
     if table.getn(enemies) > 0 then
-        Head(canvas, list, L, Rr, yy + 22, LOC('<LOC diplomacy_0003>Enemies'))
+        Head(rowCanvas, list, L, Rr, yy + 22, LOC('<LOC diplomacy_0003>Enemies'))
         yy = yy + 30
         for _, army in enemies do Row(army, false) end
         yy = yy + 4
     end
+    if rowScroll then
+        local saved = panel.scrollPos or 0
+        rowScroll:SetContentHeight(rowsH, false)
+        rowScroll:Jump(saved)
+    end
+    yy = headerH + availRowsH
     if table.getn(checks) > 0 then
         local y0 = yy
         canvas.Picture(list, 9, y0 + 9, W - 18, 3, 5, 'dhair', function()
@@ -582,10 +614,11 @@ function Offer(action, answer)
         Place(bar, 960 - ow / 2, y, ow, oh)
     end
     entry.Destroy = function()
-        if toast == entry then
-            toast = false
+        if toast ~= entry then
+            return
         end
-        bar:Destroy()
+        toast = false
+        Anim.Leave(bar)
     end
     entry.Place()
     Backdrop(canvas, list, ow, oh, 0.94, 0.5, 0.9)
@@ -606,6 +639,7 @@ function Offer(action, answer)
         answer('never')
     end, { c = 7, rim = '8a9599', color = 'ffd9e3e6' })
     toast = entry
+    Anim.PanelIn(bar)
     return entry
 end
 

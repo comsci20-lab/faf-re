@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include "scfa/core/containers/String.h"
@@ -180,5 +180,8 @@ namespace moho
     bool mEjected{false};
     fa::vector<SEjectRequest> mEjectRequests;
     int32_t mSimRate{0};
+    // Added in our engine implementation: this client's end of the game passes with no command source. A replay's
+    // client sets it when its recording has run out.
+    bool mEndsGameWithoutSource{false};
   };
 } // namespace moho

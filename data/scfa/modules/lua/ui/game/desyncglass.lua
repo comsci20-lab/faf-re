@@ -202,10 +202,14 @@ function Open(beat, lines, onClosed, replay)
     end)
 
     function dialog:Close()
+        if self.closed then
+            return
+        end
+        self.closed = true
         if current == dialog then
             current = false
         end
-        root:Destroy()
+        import('/scfa/modules/lua/ui/launcher/anim.lua').Leave(root)
         if onClosed then
             pcall(onClosed, self.quiet)
         end
@@ -214,25 +218,7 @@ function Open(beat, lines, onClosed, replay)
 
     -- The buttons: Keep Playing in a game; Go Back and Keep Watching in a replay.
     local function Button(x, w, label, size, act)
-        local looks = {}
-        for _, over in { false, true } do
-            local lit = over
-            looks[over and 2 or 1] = Picture(list, x - 14, H - 96, w + 28, 78, 6, 'dbtn' .. w, function()
-                return P.HButton(T, x, H - 82, w, 50, nil, lit, { c = 9, inset = 7, flat = true })
-            end)
-        end
-        looks[2]:Hide()
-        local text = Text(list, x + w / 2, H - 57 + size * 0.35, label, size, 'ffeef8fa', 'title', 'middle')
-        Area(list, x, H - 82, w, 50, 20, function(event)
-            if event.Type == 'MouseEnter' then
-                looks[1]:Hide() looks[2]:Show() text:SetColor('ffffffff')
-            elseif event.Type == 'MouseExit' then
-                looks[2]:Hide() looks[1]:Show() text:SetColor('ffeef8fa')
-            elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
-                act()
-                return true
-            end
-        end)
+        canvas.Button(list, x, H - 82, w, 50, label, size, act)
     end
     if replay then
         local back = math.max(0, seconds - 30)

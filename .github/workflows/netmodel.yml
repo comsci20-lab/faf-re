@@ -1,6 +1,6 @@
 name: Network model
 
-# The network model's own tests (tools/netmodel, the formulas of docs/NETWORK_MEASUREMENTS.md). They need no bench data and
+# The network model's own tests (tools/netmodel, the formulas of docs/measurements/NETWORK_MEASUREMENTS.md). They need no bench data and
 # no engine build, so a hosted runner's Rust toolchain is enough. Cargo.lock is committed and `--locked` holds the run to it.
 on:
   push:
@@ -19,13 +19,16 @@ concurrency:
   group: netmodel-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+cache-mode: none
 jobs:
   test:
     if: github.repository == 'Draiget/scfa-re'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Toolchain
         run: |
           rustup toolchain install stable --profile minimal

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation: see PipelineBuildWatch.h.
 
 #include "PipelineBuildWatch.h"
@@ -119,14 +119,14 @@ namespace scfa::gal
   {
     const std::lock_guard<std::mutex> lock(mMutex);
     const auto building = mBuilding.find(line);
+    if (building != mBuilding.end() && building->second.blamed) {
+      building->second.forMemory = false; // counted for that already
+      return;
+    }
+    ++mFailed[std::string(ShadersOf(line))]; // before the marks that say so, as it may throw
     if (building != mBuilding.end()) {
-      if (building->second.blamed) {
-        building->second.forMemory = false; // counted for that already
-        return;
-      }
       building->second.blamed = true;
     }
-    ++mFailed[std::string(ShadersOf(line))];
     Write();
   }
 
@@ -142,27 +142,31 @@ namespace scfa::gal
     if (build.blamed || memory < build.memory + kTooMuchMemory) {
       return {};
     }
+    ++mFailed[std::string(ShadersOf(line))]; // before the marks: End takes back what they say was counted
     build.blamed = true;
     build.forMemory = true;
-    ++mFailed[std::string(ShadersOf(line))];
     Write();
     return line;
   }
 
-  void PipelineBuildWatch::Write() const
+  void PipelineBuildWatch::Write() const noexcept
   {
     if (mPath.empty()) {
       return;
     }
-    std::ofstream file(mPath, std::ios::binary | std::ios::trunc);
-    file << kDriver << mDriver << '\n';
-    for (const auto& [line, build] : mBuilding) {
-      if (!build.blamed) { // else it is among the failed, and a run that ends in it counts once
-        file << kBuilding << line << '\n';
+    try {
+      std::ofstream file(mPath, std::ios::binary | std::ios::trunc);
+      file << kDriver << mDriver << '\n';
+      for (const auto& [line, build] : mBuilding) {
+        if (!build.blamed) { // else it is among the failed, and a run that ends in it counts once
+          file << kBuilding << line << '\n';
+        }
       }
-    }
-    for (const auto& [line, times] : mFailed) {
-      file << kFailed << times << ' ' << line << '\n';
+      for (const auto& [line, times] : mFailed) {
+        file << kFailed << times << ' ' << line << '\n';
+      }
+    } catch (...) {
+      // Out of memory: the build goes on, and the next change writes the record.
     }
   }
 } // namespace scfa::gal

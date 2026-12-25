@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstddef>
@@ -171,6 +171,13 @@ namespace moho
     [[nodiscard]] bool ShadowGroundChanged() const;
 
     /**
+     * Added in our engine implementation (ren_TerrainNearDetail, ren_TerrainFarDetail): either changed since the last
+     * Rebuild, so the mesh is finer or coarser than asked for, though the camera stands still. Also when the geometry
+     * debug view went on or off, which needs the mesh's cells or holds them for nothing.
+     */
+    [[nodiscard]] bool DetailChanged() const;
+
+    /**
      * Added in our engine implementation (shore tessellation vertex budget): number of tile passes the last `Rebuild`
      * ran on this thread.
      */
@@ -308,6 +315,14 @@ namespace moho
     ShadowCasterRegion mShadowGround;
     /** Added in our engine implementation: ShadowGroundCasts() at the last Rebuild. */
     bool mShadowGroundCasts = false;
+    /** Added in our engine implementation: the two detail switches at the last Rebuild, and as its passes use them. */
+    float mBuiltNearDetail = 1.0f;
+    float mBuiltFarDetail = 1.0f;
+    float mActiveNearDetail = 1.0f;
+    float mActiveFarDetail = 1.0f;
+    /** Added in our engine implementation (ren_GeometryDebug): the view was on at the last Rebuild, which then kept
+     * the mesh's cells for its ground tint. */
+    bool mBuiltForDebugView = false;
     std::uint32_t mCornerSelectionMask;
     float mWaterElevation;
     float mMinY;

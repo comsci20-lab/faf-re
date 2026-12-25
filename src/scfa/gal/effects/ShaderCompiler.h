@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation.
@@ -8,7 +8,7 @@
 // ModernHlsl generates to DXIL (Direct3D 12) or SPIR-V (Vulkan).
 // dxcompiler.dll and dxil.dll (the DXIL signer) are loaded at run time from
 // the executable's directory, or from the directory in SCFA_DXC_DIR; see
-// docs/RENDERER_BACKENDS.md.
+// docs/graphics/RENDERER_BACKENDS.md.
 
 #include <cstdint>
 #include <string>

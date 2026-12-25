@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // A copy of the game without a language's /sounds/voice folder plays no voices. The log names the
 // language the first time a script asks for it, once per process, so each test has languages of its own.
 #include <gtest/gtest.h>

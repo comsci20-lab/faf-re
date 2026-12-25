@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The end of a UDP connector (moho/net/CNetUDPConnector.cpp). Destroy hands it to its own thread, which says goodbye
 // on every connection; the thread then lets go of the connector's last owner, which deletes it, and the destructor
 // closes its socket and its event. Real connectors in this process, on 127.0.0.1; a port that can be bound again

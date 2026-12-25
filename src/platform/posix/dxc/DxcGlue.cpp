@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (issue #255): see DxcGlue.h. Compiled without the POSIX
 // <Windows.h>: the Win32 names here are DXC's own (dxc/WinAdapter.h, through dxc/dxcapi.h).
 

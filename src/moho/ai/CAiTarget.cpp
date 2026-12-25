@@ -1,7 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/ai/CAiTarget.h"
-#include "moho/lua/LuaVector3.h"
 
 #include <utility>
 #include <cstdlib>
@@ -602,7 +601,7 @@ void moho::SCR_FromLuaCopy_CAiTarget(
     const LuaPlus::LuaObject positionObject = object.GetByName("Position");
     outTarget.targetType = EAiTargetType::AITARGET_Ground;
     outTarget.targetEntity.ClearLinkState();
-    outTarget.position = ReadVector3FromLuaObject(positionObject);
+    outTarget.position = SCR_FromLuaCopy<moho::math::Vector3<float>>(positionObject);
     outTarget.targetPoint = -1;
     outTarget.targetIsMobile = false;
     return;

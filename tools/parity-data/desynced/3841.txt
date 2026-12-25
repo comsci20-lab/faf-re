@@ -1,1 +1,6 @@
 # Replays of game version 3841 that desynced in a parity run, fixed or not, for the nightly set.
+# From run 51650525746, the first full one on 3841: a crash two beats before the end, when a unit finished by several
+# others exploded and killed the one building it, and a mismatch at beat 6100 that depends on the length of
+# the folders' paths, in the original game as well (expected/3841.json).
+28139736
+28221238

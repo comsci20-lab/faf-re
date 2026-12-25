@@ -1,11 +1,12 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (issue #412): see ToolWindow.h.
 
 #include "platform/sdl/ToolWindow.h"
 
 #include <algorithm>
 #include <cstdio>
+#include <string_view>
 #include <vector>
 
 #include <SDL3/SDL.h>
@@ -61,6 +62,22 @@ namespace platform::tools
     constexpr Uint64 kInputSettleMs = 1000u;
     // ImGui applies a scroll request or a new layout one frame after the one that asked.
     constexpr int kContentFrames = 2;
+
+    // Whether SDL minimizes this window as soon as another one takes the keyboard: full screen in a display mode of its
+    // own. Not on Wayland, and on X11 not under a Wayland desktop, where a mode is only made to look like one.
+    [[nodiscard]] bool MinimizesOnFocusLoss(
+      SDL_Window* const window
+    )
+    {
+      if (
+        window == nullptr || (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) == 0 ||
+        SDL_GetWindowFullscreenMode(window) == nullptr
+      ) {
+        return false;
+      }
+      const std::string_view driver = SDL_GetCurrentVideoDriver();
+      return driver != "wayland" && (driver != "x11" || SDL_getenv("WAYLAND_DISPLAY") == nullptr);
+    }
   } // namespace
 
   // The window system's hook (WindowSdlPlatform.h): an event for a tool window goes to its ImGui.
@@ -83,8 +100,14 @@ namespace platform::tools
       }
       ImGuiContext* const previous = ImGui::GetCurrentContext();
       ImGui::SetCurrentContext(tool->mContext);
+      // The release of the key that closes the window too: until ImGui hears of it, the key is held for it.
       (void)ImGui_ImplSDL3_ProcessEvent(&event);
+      const bool isKey = event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP;
+      const bool closed = isKey && tool->FollowClosingKey(event.key);
       ImGui::SetCurrentContext(previous);
+      if (closed) {
+        return true;
+      }
       // Input, a resize or an expose: draw at the input rate for a while.
       tool->mInputUntilTicks = SDL_GetTicks() + kInputSettleMs;
       return true;
@@ -196,6 +219,41 @@ namespace platform::tools
     }
   }
 
+  // The window closes as the key comes up, not as it goes down. The keyboard then goes to the game, and SDL forgets the
+  // keys that are held when it does: a key still down would repeat there as one just pressed, open the window again,
+  // and so on for as long as it is held. For the same reason a key that repeats here, held since it opened the window,
+  // does not close it. Only Windows tells SDL's first event of such a key from a press (WindowSdlWindows.cpp);
+  // elsewhere one held for just one repeat does close it.
+  bool ToolWindow::FollowClosingKey(
+    const SDL_KeyboardEvent& key
+  )
+  {
+    if (key.down) {
+      std::uint32_t modifiers = 0;
+      const int virtualKey = platform::window::sdl::EngineKeyOf(key, modifiers);
+      mClosingKey = !key.repeat && virtualKey != 0 && ClosesWithKey(virtualKey, modifiers) ? key.scancode : 0;
+      mKeyboardAtClosingKey = SDL_GetKeyboardFocus();
+      return false;
+    }
+    if (mClosingKey == 0 || key.scancode != mClosingKey) {
+      return false;
+    }
+    mClosingKey = 0;
+    if (SDL_GetKeyboardFocus() != mKeyboardAtClosingKey) {
+      return false; // SDL let go of the key as this window lost the keyboard: the player is in another one by now
+    }
+    // The owner first: a program gives its own windows the keyboard only while one of them has it. It is minimized
+    // where it went for this window (MinimizesOnFocusLoss).
+    if (SDL_Window* const owner = SDL_GetWindowFromID(mOwnerId); owner != nullptr) {
+      if ((SDL_GetWindowFlags(owner) & SDL_WINDOW_MINIMIZED) != 0) {
+        (void)SDL_RestoreWindow(owner);
+      }
+      (void)SDL_RaiseWindow(owner);
+    }
+    OnCloseRequested();
+    return true;
+  }
+
   void ToolWindow::SetOwner(
     void* const owner
   )
@@ -217,7 +275,8 @@ namespace platform::tools
     // By id: the owner can be destroyed while this window is hidden.
     SDL_Window* const given = mOwnerId != 0 ? SDL_GetWindowFromID(mOwnerId) : nullptr;
     SDL_Window* const current = SDL_GetWindowParent(mWindow);
-    SDL_Window* const owner = OwnerNow(shown, given, current);
+    mStandsAlone = MinimizesOnFocusLoss(given);
+    SDL_Window* const owner = OwnerNow(shown, given, current, mStandsAlone);
     if (owner != current && !SDL_SetWindowParent(mWindow, owner)) {
       scfa::Warnf("Tool window \"%s\": no owner: %s", SDL_GetWindowTitle(mWindow), SDL_GetError());
     }
@@ -373,6 +432,13 @@ namespace platform::tools
     }
     for (ToolWindow* const tool : windows) {
       if (stillOpen(tool)) {
+        // The owner may have gone into a display mode of its own, or left it (Alt+Enter).
+        if (
+          tool->mShown && tool->mOwnerId != 0 &&
+          MinimizesOnFocusLoss(SDL_GetWindowFromID(tool->mOwnerId)) != tool->mStandsAlone
+        ) {
+          tool->SyncOwner(true);
+        }
         tool->Render();
       }
     }

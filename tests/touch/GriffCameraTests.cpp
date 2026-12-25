@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (issue #480): which camera the touch scheme Griff's gestures move
 // (src/moho/ui/GriffCamera.h): the view whose camera a finger moves, by the camera's name, and the view of a pan and
 // of a pinch, which their glides keep, in FAF's split screen as in its one view.

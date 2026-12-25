@@ -1,0 +1,58 @@
+name: Check files
+
+# `scfa check` runs before a push what the workflows run. A workflow that it does not know would let it say
+# "passed" for a change that GitHub refuses. This looks in seconds, without a build, that each one is connected. How to
+# connect one, and how to change this rule on purpose: CONTRIBUTING.md, "How to connect a check".
+# It also finds a guide that does by hand what a command does, in the pull request that writes it.
+# The rules of tests/launch read workflows, guides, scripts, settings and build files, and what Git says of them. So this
+# runs for each pull request, without a list of paths: a list would have to name every file that a rule reads, and a rule
+# whose file is missing there never says anything (https://github.com/Draiget/scfa-re/issues/825). The two jobs guard each
+# other: each fails when the other no longer runs for each pull request.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-files-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+cache-mode: read
+jobs:
+  files:
+    if: github.repository == 'Draiget/scfa-re'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cmake -P cmake/launch/check-files.cmake
+      # The real files with a mistake for each file, command and need, in memory: every one has to be found.
+      - run: cmake -DPROVE=ON -P cmake/launch/check-files.cmake
+      # Changes that weaken a check, and ordinary ones: pr-guards.yml has to decide each rightly.
+      - run: node .github/scripts/pr-guards.js
+
+  # Their program alone, in the container of the Linux client: some of them ask the compiler and the shell of a build.
+  rules:
+    if: github.repository == 'Draiget/scfa-re'
+    runs-on: ubuntu-24.04
+    container: ubuntu:22.04@sha256:076e7bf82319619f28dd0aa9c02ab34b055ad37100395b4f49a2ffba04fb5e11
+    steps:
+      # git for the checkout, zstd for the caches the runner's own jobs compress with it.
+      - run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates zstd
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |-
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          bash tools/linux/toolchain.sh
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: dependencies/.downloads
+          key: deps-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
+          restore-keys: deps-
+      - run: cmake --preset linux-clang-x64-release-plain
+      - run: cmake --build --preset linux-clang-x64-release-plain --target scfa_launch_tests
+      - run: ctest --test-dir build/linux-clang-x64-release-plain --output-on-failure --no-tests=error -R "^launch$"

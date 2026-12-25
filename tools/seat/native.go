@@ -9,7 +9,7 @@ import (
 )
 
 // Native puts no adapter in front of the game (issue #274,
-// docs/LAUNCHER_NATIVE_NETWORK.md): the game runs every peer link itself.
+// docs/network/LAUNCHER_NATIVE_NETWORK.md): the game runs every peer link itself.
 //
 // A game of ours today has no GPGNet: with Config.Handoff the seat hands it
 // over (handoff.go), the game's own launcher asks the run's stand-in lobby for

@@ -1,6 +1,6 @@
 # netcompare: the server and lockstep in the same lab
 
-The tools behind [docs/NETWORK_COMPARISON.md](../../docs/NETWORK_COMPARISON.md): one game played as a dedicated-server game and as a lockstep game over the native links, on the same simulated networks, with the same orders, measured the same way.
+The tools behind [docs/measurements/NETWORK_COMPARISON.md](../../docs/measurements/NETWORK_COMPARISON.md): one game played as a dedicated-server game and as a lockstep game over the native links, on the same simulated networks, with the same orders, measured the same way.
 
 | File | What it does |
 |---|---|
@@ -37,7 +37,8 @@ A condition (`profiles.py`) is set on the home connection, both ways (netem for 
 ## Building and running
 
 ```bash
-# Linux build with the live lockstep player (headless links src/netlink only with this switch):
+# Linux build with the live lockstep player (headless links src/netlink only with this switch).
+# By hand: no command builds these programs without the game.
 cmake --preset linux-clang-x64-release -DSCFA_HEADLESS_LIVE=ON
 cmake --build --preset linux-clang-x64-release --target server headless scfa_server_probe
 docker build -t scfa-netlab:22.04 tools/netcompare          # FROM scfa-linux:22.04 (tools/linux/Dockerfile)
@@ -55,6 +56,20 @@ python3 tools/netcompare/charts.py runs docs/images/net-comparison
 ```
 
 `--data` is a folder with FAF's game data and `faf/bin/init_replay.lua`, as headless and the server take it. The adapter designs need `--adapter-jar <faf-ice-adapter-*.jar>` (3.3.x needs Java 25 and JavaFX on its class path, both in the image) and the image built from this folder's Dockerfile; `--relay` gives the adapters `--force-relay`. `--juice-log info` (or `debug`) writes libjuice's own log into each lockstep player's output (`SCFA_JUICE_LOG`), to see why ICE gave up on a link. Each process is pinned to its own CPUs inside `--cpus`; a lockstep player gets two, the server two, a test player one.
+
+## Players who don't simulate
+
+A lockstep run can have players whose game doesn't simulate (issue #719). Add a `MatchCarried` table to the match file, each such player's `OwnerID` with the `OwnerID` of the simulating player that carries it:
+
+```lua
+MatchCarried = { [1003] = 1001, [1004] = 1002 }
+```
+
+Without `--live-host-listen` no process plays a carried player. Start one `headless --live-match` per simulating player; it gives the orders of the players it carries from `--live-carried-orders <schedule>`, in its own lockstep stream under each carried player's army. Two more switches test a simulating player that leaves: `--live-quit-beat <n>` ends that process at once at a beat, as a crash does, and `--live-eject-seconds <s>` makes the others eject a player whose link has been down that long or who has held the game up that long, as a player's vote does in the game. The first simulating player still in the game then gives the orders of the players the one that left was carrying. `--live-carried-leave <uid> <beat>`, given to the player that carries `uid`, makes that carried player leave the game at a beat: its army is reported as abandoned and nobody can give its orders afterwards. Each player's last lines say how many orders it gave for each carried player and how far that player's units moved meanwhile.
+
+With `--live-host-listen <ip:port>` a simulating player serves the carried players there as a game server serves its players (issue #720): each carried player is a `scfa_server_probe --server <that address> --uid <its OwnerID> --token <its MatchTokens entry>`, which gets its army's view and sends its orders, and the simulating player puts those orders into its own lockstep stream under the carried player's army. Every simulating player started this way serves every carried player that connects to it, whichever host the match names, so a carried player whose host stops answering can go on with another: `scfa_server_probe --fallback-server <ip:port> [--fallback-after <s>]` moves to that address when its host has been silent that long (3 s by default), and gets a whole view there.
+
+`carried.sh <run folder> <p2pfast|p2p|carried> [stop beat]` plays one eight-player game of the comparison in [docs/measurements/CARRIED_PLAYERS_MEASUREMENTS.md](../../docs/measurements/CARRIED_PLAYERS_MEASUREMENTS.md) (issue #724): plain lockstep, lockstep with one slow PC (`--live-beat-work-ms`), or that PC carried; `carried_report.py <run folder>` prints its table.
 
 ## What each run folder holds
 

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (issues #255, #407, #415): the code behind the application
 // shell's headers (Shell.h): the event table search and the handler chain, and the delivery of the
 // window system's events (platform/Window.h) as the shell's events.

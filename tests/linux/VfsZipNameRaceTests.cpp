@@ -1,12 +1,12 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Two threads' first searches of one archive at the same moment, as the main thread's Lua hook lookup and the sound
 // thread's bank search do at startup. Each walks the archive's lowered names while the other stores its own; with
 // AddressSanitizer (CI's asan job) a search that read names the other had freed stops the test.
 
 #include <gtest/gtest.h>
 
-#include <atomic>
+#include <latch>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -107,11 +107,10 @@ namespace
       mounts.push_back(moho::SVFSMountPoint(zip.string().c_str(), "/units"));
       moho::CVFSImpl vfs(mounts, root);
 
-      std::atomic<int> ready{0};
+      std::latch start(2);
       fa::vector<fa::string> listed[2];
       const auto search = [&](const int which) {
-        ready.fetch_add(1);
-        while (ready.load() < 2) {}
+        start.arrive_and_wait();
         vfs.EnumerateFiles("/units/", "*.bp", true, &listed[which]);
       };
       std::thread other(search, 1);

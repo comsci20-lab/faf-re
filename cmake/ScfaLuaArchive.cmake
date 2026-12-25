@@ -5,6 +5,7 @@
 
 include_guard(GLOBAL)
 
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaGlob.cmake")
 # The release workflow packs files it refreshed that night, kept outside data/fa-lua: replacing the
 # tracked files would make the build "-dirty" (cmake/ScfaBuildInfo.cmake, issue #525).
 set(SCFA_FA_LUA_DIR "${PROJECT_SOURCE_DIR}/data/fa-lua" CACHE PATH "The manifest.txt and files/ that scfa-lua.nx2 is packed from")
@@ -16,7 +17,8 @@ endif()
 # A cache entry, not a plain variable: include_guard keeps a second include() (tests/) from
 # running this file again, and a plain variable would exist only in the first one's directory.
 set(SCFA_FA_LUA_ARCHIVE "${CMAKE_BINARY_DIR}/fa-lua/scfa-lua.nx2" CACHE INTERNAL "scfa-lua.nx2 as the build packs it")
-file(GLOB_RECURSE _scfa_fa_lua_files CONFIGURE_DEPENDS "${_scfa_fa_lua_dir}/files/*")
+scfa_glob_pattern(_scfa_pattern "${_scfa_fa_lua_dir}")
+file(GLOB_RECURSE _scfa_fa_lua_files CONFIGURE_DEPENDS "${_scfa_pattern}/files/*")
 
 # Sorted names and a fixed time stamp (scfa_pack_zip), so the same files give the same archive.
 list(SORT _scfa_fa_lua_files)
@@ -48,6 +50,7 @@ if(SCFA_PLATFORM_ANDROID)
     "${PROJECT_SOURCE_DIR}/tools/fa-lua/pack_zip.cpp" "${PROJECT_SOURCE_DIR}/tools/fa-lua/CMakeLists.txt")
 else()
   add_executable(scfa_pack_zip "${PROJECT_SOURCE_DIR}/tools/fa-lua/pack_zip.cpp")
+  scfa_ours(scfa_pack_zip)
   set_target_properties(scfa_pack_zip PROPERTIES FOLDER "Tools")
   set(_scfa_pack_zip "$<TARGET_FILE:scfa_pack_zip>")
 endif()

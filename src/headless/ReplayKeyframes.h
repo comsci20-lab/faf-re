@@ -1,11 +1,14 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <chrono>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <string>
+
+#include "headless/KeyframeFile.h"
 
 // Added in our engine implementation (headless `--keyframe-every`, replay rewind): the sim saved
 // between beats through the driver's save request (`ISTIDriver::RequestSaveGame`), the path a
@@ -70,17 +73,33 @@ namespace scfa::headless
         mNextBeat = beat;
       }
     }
+    /** Each keyframe is packed as it is saved, and is there only when it is whole and within `limits`. It is kept and
+     * not measured: `<name>.bin.zst` (KeyframeFile.h). */
+    void SetPacked(
+      const SKeyframeLimits& limits
+    ) noexcept
+    {
+      mPacked = limits;
+    }
+    /** Null unless keyframes are packed as they are saved. */
+    [[nodiscard]] const SKeyframeLimits* PackLimits() const noexcept
+    {
+      return mPacked ? &*mPacked : nullptr;
+    }
     [[nodiscard]] bool IsPreparing() const noexcept
     {
       return mPreparing;
     }
 
     // Called by the request.
+    void OnFailed(std::uint32_t beat, const std::string& error);
+    void OnPacked(std::uint32_t beat, std::uint64_t rawBytes, std::uint64_t packedBytes, double saveSeconds);
     void OnPrepared(std::uint32_t beat, double saveSeconds);
     void
     OnSaved(std::uint32_t beat, const std::string& path, double saveSeconds, bool succeeded, const std::string& error);
 
   private:
+    std::optional<SKeyframeLimits> mPacked;
     bool mPreparing = false;
     std::string mDirectory;
     std::string mLabel;

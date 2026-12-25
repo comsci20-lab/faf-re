@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The Lighting panel's conversions (src/editor/ui/EdColourText.h, src/editor/doc/EdLighting.h): a colour's hex and
 // brightness (colours brighter than white keep their scale through a hex edit) and the sun's direction as an azimuth
 // and an elevation.

@@ -160,6 +160,19 @@ def replay_checksums(data):
     return beats
 
 
+def cut_replay(data, beats):
+    """The .scfareplay of the game's first `beats` beats: whole messages up to the one that brings it there."""
+    _, start = replay_stream(data)
+    now, pos = 0, start
+    for kind, body in stream_messages(data, start):
+        pos += 3 + len(body)
+        if kind == 0:
+            now += struct.unpack_from("<i", body)[0]
+            if now >= beats:
+                return data[:pos]
+    raise ValueError("the recording has %d beats, not %d" % (now, beats))
+
+
 def replay_body_info(data):
     """Engine version string, map folder and sim mods of a decoded .scfareplay body."""
     version = data[:data.index(b"\0")].decode("latin1")

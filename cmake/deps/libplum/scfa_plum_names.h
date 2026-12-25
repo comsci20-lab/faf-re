@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 /* libplum 0.6.0's own functions under names of their own (issue #802): libjuice, by the same author and also
    linked into the game, has functions of the same names (addr_*, udp_*), which would clash or link to the wrong
    one. Forced into every libplum source by cmake/deps/libplum; the plum_* API keeps its names. */

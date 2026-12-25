@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (in-game launcher plan, WP1): the map editor's FAF sign-in
 // (src/editor/doc/EdFafApi.cpp before WP1), moved here: same requests, same order, same texts; the server
 // addresses and names come from FafEndpoints.

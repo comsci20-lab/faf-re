@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <cstdint>
@@ -9,6 +9,7 @@
 // src/platform/posix/WindowSdlPosix.cpp implement it; the shared file holds nothing that only one
 // system needs.
 
+struct SDL_KeyboardEvent;
 struct SDL_Window;
 
 namespace platform::window
@@ -61,6 +62,9 @@ namespace platform::window::sdl
   // The developer windows' Dear ImGui (src/platform/sdl/ToolWindow.cpp) sets it.
   using ToolEventHook = bool (*)(const void* sdlEvent);
   void SetToolEventHook(ToolEventHook hook);
+  // For those windows: the key of an event as the engine gets it, its Windows virtual-key code (0 for a key without
+  // one), and the modifiers held.
+  [[nodiscard]] int EngineKeyOf(const SDL_KeyboardEvent& key, std::uint32_t& modifiers);
 
   // From the system file: an event the system reported outside SDL's queue (a system-menu
   // command), returned by the next PollEvent.
@@ -76,6 +80,9 @@ namespace platform::window::sdl
   void Buzz();
   // For the touch host: the screen's short side in millimetres; 0 where the system can't say.
   [[nodiscard]] float ScreenMillimetres();
+  // The modifier keys the player holds now, an SDL_Keymod; asked on Windows alone (WindowSdl.cpp's gCarriedModifiers),
+  // 0 elsewhere.
+  [[nodiscard]] std::uint16_t HeldModifiers();
   // The handler platform::window::SetCursorRequestHandler set, or null.
   [[nodiscard]] bool CallCursorRequestHandler(SDL_Window* window);
   // A size the engine gives in pixels (as GetBounds reports it) in SDL's window units, which are points on a display

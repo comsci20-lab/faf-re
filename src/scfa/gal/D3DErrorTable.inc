@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The HRESULT codes the renderers can meet, with a short text for each: COM, Direct3D 9, D3DX 9, Direct3D 10/11/12
 // and DXGI. Included by D3DErrorToString.cpp and D3DErrorToWideString.cpp, each with its own SCFA_D3D_ERROR(code,
 // text). Codes are written as numbers so the Linux client builds the list without the SDK headers.

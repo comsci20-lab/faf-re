@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/render/RangeRendererStartupRegistrations.h"
 
 #include "moho/console/CConCommand.h"
@@ -29,6 +29,8 @@ namespace moho
   bool range_StencilFlush = true;
 
   bool range_ViewCull = true;
+
+  int range_RenderAlliedIntel = 1;
 } // namespace moho
 
 namespace
@@ -92,6 +94,13 @@ namespace
     "Skip range-ring volumes that cannot change the image: those out of view, and those that only reach parts of "
     "the view another ring's fill already covers (1, the default). 0 draws every volume.",
     &moho::range_ViewCull
+  );
+
+  moho::TConVar<int> gTConVar_range_RenderAlliedIntel(
+    "range_RenderAlliedIntel",
+    "Merge allied Radar, Sonar, Omni, and CounterIntel range rings into active range "
+    "overlays (0 = off, 1 = allied buildings only [default], 2 = all allied units).",
+    &moho::range_RenderAlliedIntel
   );
 
   moho::TConVar<bool> gTConVar_range_Fill("range_Fill", kRangeConVarNoDescription, &moho::range_Fill);

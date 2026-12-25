@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 // Added in our engine implementation (issue #666): the class of the device, and the options a new profile starts on
@@ -75,8 +75,9 @@ namespace moho::render
   [[nodiscard]] DeviceClass
   ClassOfOlderProfile(const DeviceFacts& device, const GpuFacts& gpu, const GpuVerdict& gpuVerdict);
 
-  // Whether a device of the class sets ray tracing up (docs/RAY_TRACING.md says why Low doesn't). Asked before the
-  // device exists, when only a phone, a tablet or /deviceclass is Low; integrated graphics make a computer Low later.
+  // Whether a device of the class sets ray tracing up (docs/graphics/RAY_TRACING.md says why Low doesn't). Asked before
+  // the device exists, when only a phone, a tablet or /deviceclass is Low; integrated graphics make a computer Low
+  // later.
   [[nodiscard]] bool SetsUpRayTracing(DeviceClass deviceClass) noexcept;
 
   // The Visual preset a new profile starts on.

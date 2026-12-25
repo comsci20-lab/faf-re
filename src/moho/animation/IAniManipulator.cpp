@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "IAniManipulator.h"
 
 #include <algorithm>
@@ -33,6 +33,7 @@
 #include "moho/unit/core/Unit.h"
 
 #include "scfa/core/reflection/StaticInitPhase.h"
+#include "platform/NanSign.h"
 
 namespace
 {
@@ -673,7 +674,7 @@ namespace moho
       if (footBone != nullptr && hipBone != nullptr) {
         const float footY = footBone->GetCompositeTransform().pos_.y;
         const float hipY = hipBone->GetCompositeTransform().pos_.y;
-        mHalfLegSpan = std::fabs(footY - hipY) * 0.5f;
+        mHalfLegSpan = platform::Abs(footY - hipY) * 0.5f;
       }
     }
   }
@@ -874,7 +875,7 @@ namespace moho
     const moho::math::Vector3f hipToKnee{kneePos.x - hipPos.x, kneePos.y - hipPos.y, kneePos.z - hipPos.z};
     const float hipToKneeLength =
       std::sqrt(((hipToKnee.z * hipToKnee.z) + (hipToKnee.y * hipToKnee.y)) + (hipToKnee.x * hipToKnee.x));
-    const float hipToKneeDrop = std::fabs(hipPos.y - kneePos.y);
+    const float hipToKneeDrop = platform::Abs(hipPos.y - kneePos.y);
     const float invHipToKneeLength = 1.0f / hipToKneeLength;
 
     const float currentThighPitch = ApproximateFootPlantAcos(invHipToKneeLength * hipToKneeDrop);
@@ -906,7 +907,7 @@ namespace moho
 
     const float kneeToFootLength =
       std::sqrt(((kneeToFoot.z * kneeToFoot.z) + (kneeToFoot.y * kneeToFoot.y)) + (kneeToFoot.x * kneeToFoot.x));
-    const float kneeToFootDrop = std::fabs(swungKneePos.y - swungFootPos.y);
+    const float kneeToFootDrop = platform::Abs(swungKneePos.y - swungFootPos.y);
     const float invKneeToFootLength = 1.0f / kneeToFootLength;
 
     const float currentShinInput = invKneeToFootLength * kneeToFootDrop;

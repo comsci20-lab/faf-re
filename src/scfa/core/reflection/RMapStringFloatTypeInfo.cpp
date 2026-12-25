@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "scfa/core/reflection/RMapStringFloatTypeInfo.h"
 
 #include <map>
@@ -77,7 +77,7 @@ namespace scfa
 
     auto* const destination = static_cast<fa::map<fa::string, float>*>(objectPtr);
     unsigned int count = 0u;
-    archive->ReadUInt(&count);
+    archive->ReadCount(&count);
 
     destination->clear();
     for (unsigned int index = 0u; index < count; ++index) {

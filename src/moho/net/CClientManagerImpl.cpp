@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "CClientManagerImpl.h"
 #include "CLocalClient.h"
 #include "CMessage.h"
@@ -45,6 +45,7 @@
 #include "moho/containers/BVIntSet.h"
 #include "moho/resource/blueprints/RUnitBlueprint.h"
 #include "moho/sim/SOCellPos.h"
+#include "platform/NanSign.h"
 
 using namespace moho;
 namespace
@@ -211,6 +212,18 @@ namespace
     }
   }
 
+  // Added in our engine implementation (https://github.com/Draiget/scfa-re/issues/978): the commands hold floats as a
+  // PC does, whatever the processor of the player who gives them. CDecoder reads them so.
+  template <typename Floats>
+  void WriteFloats(
+    CMessageStream& stream,
+    const Floats& value
+  )
+  {
+    const Floats onPc = platform::NansToPc(value);
+    stream.Write(&onPc, sizeof(onPc));
+  }
+
   float GetBottleneckUiTimestampMs(
     const CClientManagerImpl& manager
   )
@@ -337,6 +350,16 @@ CClientManagerImpl::CClientManagerImpl(
   , mPeerFeatures(std::make_unique<CPeerFeatures>(clientCount))
 {
   mClients.resize(clientCount, nullptr);
+  for (std::atomic<std::int32_t>& beat : mBecameCarriedAtBeat) {
+    beat.store(0, std::memory_order_relaxed);
+  }
+  for (std::atomic<std::int8_t>& speaker : mCarriedSpeaker) {
+    speaker.store(-1, std::memory_order_relaxed);
+  }
+  mSeatSource.assign(clientCount, std::int16_t{-1});
+  for (std::atomic<std::int32_t>& beat : mBecameSimulatingAtBeat) {
+    beat.store(0, std::memory_order_relaxed);
+  }
   // A manager with no clients (`CRemoteClientManager`) stands beside a session's real one.
   if (clientCount != 0) {
     NET_ResetReadyDeparture();
@@ -495,7 +518,7 @@ bool CClientManagerImpl::OrdersAlteredFrom(
     if (client == nullptr || !mStreamCheck->ProvenAltered(client->GetIndex())) {
       continue;
     }
-    // A client may only speak for its own sources (CClientBase::UpdateState).
+    // Checksums go out under a client's own sources (CClientBase::UpdateState); a carried player sends none.
     if (client->mCommandSourceId == source || client->mValidCommandSources.Contains(source)) {
       return true;
     }
@@ -524,7 +547,387 @@ void CMarshaller::SetCommandSource(
   CMessageStream stream{message};
   const auto sourceByte = static_cast<std::uint8_t>(sourceId);
   stream.Write(sourceByte);
+  std::scoped_lock lock(mClientManager->mLock);
+  mClientManager->mLocalStreamSource = sourceId;
   mClientManager->ProcessClients(message);
+}
+
+/**
+ * Added in our engine implementation: see the declaration.
+ */
+void CClientManagerImpl::SetCarriedSources(
+  const BVIntSet& sources
+)
+{
+  std::scoped_lock lock(mLock);
+  mCarriedSources = sources;
+  mCarriedEndedHere = BVIntSet();
+}
+
+bool CClientManagerImpl::AdmitSeat(
+  const std::int32_t seat,
+  const CommandSourceId source,
+  const std::int32_t beat
+)
+{
+  if (mAdmission.seat >= 0 || seat < 0 || static_cast<std::size_t>(seat) >= mClients.size()) {
+    return false;
+  }
+  CClientBase* const client = mClients[static_cast<std::size_t>(seat)];
+  // A kept seat is one that counts as left and never had a source; the beat has to be one nobody has run.
+  if (
+    client == nullptr || client == mLocalClient || !client->mEjected || client->mCommandSourceId != 0xFFu ||
+    !mCarriedSources.Contains(static_cast<unsigned int>(source)) ||
+    mSeatSource[static_cast<std::size_t>(seat)] != static_cast<std::int16_t>(source) || beat <= mDispatchedBeat
+  ) {
+    return false;
+  }
+  const std::int32_t before = beat - 1;
+  client->mEjected = false;
+  client->mEjectPending = false;
+  client->mEjectRequests.clear();
+  client->mPipe.VirtFlush();
+  for (CMessage left{}; client->mPipe.GetLength() != 0u && left.ReadMessage(&client->mPipe);) {
+    left.Clear();
+  }
+  client->mQueuedBeat = static_cast<std::uint32_t>(before);
+  client->mDispatchedBeat = static_cast<std::uint32_t>(before);
+  client->mAvailableBeatRemote = static_cast<std::uint32_t>(before);
+  client->mLatestBeatDispatchedRemote = before;
+  client->mSimRate = 50;
+  client->mReady = true;
+  // Who holds whose data: the seat has everyone's through the beat before, and everyone has the seat's.
+  for (std::int32_t& ack : client->mLatestAckReceived) {
+    ack = before;
+  }
+  for (CClientBase* const other : mClients) {
+    if (other != nullptr && static_cast<std::size_t>(seat) < other->mLatestAckReceived.size()) {
+      other->mLatestAckReceived[static_cast<std::size_t>(seat)] = before;
+    }
+  }
+  if (mStreamCheck != nullptr) {
+    mStreamCheck->ResetStream(seat);
+  }
+  mAdmission = SSeatAdmission{seat, source, beat};
+  scfa::Logf(
+    "TAKEOVER: client %d:%s is admitted: its seat plays from beat %d under command source %d",
+    seat,
+    client->GetNickname().c_str(),
+    beat,
+    static_cast<int>(source)
+  );
+  return true;
+}
+
+bool CClientManagerImpl::TakeoverSeatOpen(
+  const std::int32_t seat
+) const
+{
+  if (seat < 0 || static_cast<std::size_t>(seat) >= mClients.size()) {
+    return false;
+  }
+  const CClientBase* const client = mClients[static_cast<std::size_t>(seat)];
+  const std::int16_t source = mSeatSource[static_cast<std::size_t>(seat)];
+  if (
+    client == nullptr || client == mLocalClient || source < 0 ||
+    !mCarriedSources.Contains(static_cast<unsigned int>(source))
+  ) {
+    return false;
+  }
+  // Either nobody has it yet, or it is the one being admitted, whose player may still be linking to this client.
+  return mAdmission.seat >= 0 ? mAdmission.seat == seat : client->mEjected;
+}
+
+bool CClientManagerImpl::TakeoverPending(
+  const CommandSourceId source
+)
+{
+  std::scoped_lock lock(mLock);
+  return mAdmission.seat >= 0 && mAdmission.source == source;
+}
+
+namespace
+{
+  constexpr std::uint8_t kRosterEjected = 1u;
+  constexpr std::uint8_t kRosterEjectPending = 2u;
+
+  template <class T>
+  void PutRoster(
+    std::vector<char>& out,
+    const T value
+  )
+  {
+    const char* const bytes = reinterpret_cast<const char*>(&value);
+    out.insert(out.end(), bytes, bytes + sizeof(T));
+  }
+
+  template <class T>
+  [[nodiscard]] bool TakeRoster(
+    const char*& at,
+    const char* const end,
+    T& value
+  )
+  {
+    if (static_cast<std::size_t>(end - at) < sizeof(T)) {
+      return false;
+    }
+    std::memcpy(&value, at, sizeof(T));
+    at += sizeof(T);
+    return true;
+  }
+} // namespace
+
+std::vector<char> CClientManagerImpl::WriteTakeoverRoster() const
+{
+  std::vector<char> out;
+  PutRoster(out, mAdmission.beat);
+  PutRoster(out, static_cast<std::uint8_t>(mAdmission.seat));
+  PutRoster(out, static_cast<std::uint8_t>(mAdmission.source));
+  PutRoster(out, static_cast<std::uint8_t>(mLastEmittedCommandSource));
+  PutRoster(out, static_cast<std::int32_t>(mGameSpeed));
+  PutRoster(out, static_cast<std::int32_t>(mGameSpeedClock));
+  PutRoster(out, static_cast<std::int32_t>(mGameSpeedRequester));
+  PutRoster(out, static_cast<std::uint8_t>(mClients.size()));
+  for (const CClientBase* const client : mClients) {
+    const std::uint8_t flags = static_cast<std::uint8_t>(
+      (client->mEjected ? kRosterEjected : 0u) | (client->mEjectPending ? kRosterEjectPending : 0u)
+    );
+    PutRoster(out, flags);
+    PutRoster(out, static_cast<std::uint8_t>(client->mCommandSourceId));
+    PutRoster(out, static_cast<std::int32_t>(client->mSimRate));
+    // Who has asked to eject this player, and after which beat: the beat it ends at comes from all of them.
+    PutRoster(out, static_cast<std::uint8_t>(client->mEjectRequests.size()));
+    for (const SEjectRequest& request : client->mEjectRequests) {
+      PutRoster(out, static_cast<std::uint8_t>(request.mRequester->GetIndex()));
+      PutRoster(out, static_cast<std::int32_t>(request.mAfterBeat));
+    }
+  }
+  std::vector<std::uint8_t> carried;
+  for (unsigned int source = 0; source < 255u; ++source) {
+    if (mCarriedSources.Contains(source)) {
+      carried.push_back(static_cast<std::uint8_t>(source));
+    }
+  }
+  PutRoster(out, static_cast<std::uint8_t>(carried.size()));
+  for (const std::uint8_t source : carried) {
+    PutRoster(out, source);
+    PutRoster(out, mCarriedSpeaker[source].load(std::memory_order_relaxed));
+    PutRoster(out, mBecameCarriedAtBeat[source].load(std::memory_order_relaxed));
+  }
+  return out;
+}
+
+bool CClientManagerImpl::TakeoverFitsLeavingPlayers() const
+{
+  for (const CClientBase* const client : mClients) {
+    if (client == nullptr || client->mEjected || !client->mEjectPending) {
+      continue;
+    }
+    std::int32_t last = static_cast<std::int32_t>(client->mQueuedBeat);
+    for (const SEjectRequest& request : client->mEjectRequests) {
+      last = std::min(last, static_cast<std::int32_t>(request.mAfterBeat));
+    }
+    if (last >= mAdmission.beat) {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool CClientManagerImpl::ApplyTakeoverRoster(
+  const char* const data,
+  const std::size_t size
+)
+{
+  const char* at = data;
+  const char* const end = data + size;
+  std::int32_t beat = 0;
+  std::uint8_t seat = 0;
+  std::uint8_t source = 0;
+  std::uint8_t lastEmitted = 0;
+  std::int32_t speed = 0;
+  std::int32_t speedClock = 0;
+  std::int32_t speedRequester = 0;
+  std::uint8_t seats = 0;
+  if (
+    !TakeRoster(at, end, beat) || !TakeRoster(at, end, seat) || !TakeRoster(at, end, source) ||
+    !TakeRoster(at, end, lastEmitted) || !TakeRoster(at, end, speed) || !TakeRoster(at, end, speedClock) ||
+    !TakeRoster(at, end, speedRequester) || !TakeRoster(at, end, seats)
+  ) {
+    return false;
+  }
+  if (
+    seats != mClients.size() || mLocalClient == nullptr ||
+    seat != static_cast<std::uint8_t>(mLocalClient->GetIndex()) ||
+    source != static_cast<std::uint8_t>(mLocalClient->mCommandSourceId) || beat < 1
+  ) {
+    scfa::Warnf(
+      "TAKEOVER: the game's roster is for seat %d, source %d, of %d seats: not this player's", seat, source, seats
+    );
+    return false;
+  }
+  for (CClientBase* const client : mClients) {
+    std::uint8_t flags = 0;
+    std::uint8_t clientSource = 0xFFu;
+    std::int32_t simRate = 0;
+    std::uint8_t requests = 0;
+    if (
+      !TakeRoster(at, end, flags) || !TakeRoster(at, end, clientSource) || !TakeRoster(at, end, simRate) ||
+      !TakeRoster(at, end, requests)
+    ) {
+      return false;
+    }
+    for (std::uint8_t request = 0; request < requests; ++request) {
+      std::uint8_t requester = 0;
+      std::int32_t afterBeat = 0;
+      if (!TakeRoster(at, end, requester) || !TakeRoster(at, end, afterBeat) || requester >= mClients.size()) {
+        return false;
+      }
+      if (client != mLocalClient) {
+        client->AddOrUpdateEjectRequest(mClients[requester], afterBeat);
+      }
+    }
+    if (client == mLocalClient) {
+      continue;
+    }
+    const bool gone = (flags & (kRosterEjected | kRosterEjectPending)) != 0u;
+    // A seat with no link is one nobody sits on; any other kind of client stands for a player.
+    const auto* const net = dynamic_cast<const CNetClient*>(client);
+    const bool linked = net == nullptr || net->mConnection != nullptr;
+    if (gone == linked) {
+      scfa::Warnf(
+        "TAKEOVER: client %d:%s %s, and this player has %s to it",
+        client->GetIndex(),
+        client->GetNickname().c_str(),
+        gone ? "has left the game" : "plays the game",
+        linked ? "a link" : "no link"
+      );
+      return false;
+    }
+    client->mEjected = (flags & kRosterEjected) != 0u;
+    client->mEjectPending = gone;
+    client->mCommandSourceId = clientSource;
+    BVIntSet valid{};
+    if (clientSource != 0xFFu) {
+      (void)valid.Add(clientSource);
+    }
+    client->mValidCommandSources = valid;
+    client->mSimRate = simRate;
+  }
+  std::uint8_t carriedCount = 0;
+  if (!TakeRoster(at, end, carriedCount)) {
+    return false;
+  }
+  BVIntSet carried{};
+  for (std::uint8_t index = 0; index < carriedCount; ++index) {
+    std::uint8_t carriedSource = 0;
+    std::int8_t speaker = -1;
+    std::int32_t since = 0;
+    if (!TakeRoster(at, end, carriedSource) || !TakeRoster(at, end, speaker) || !TakeRoster(at, end, since)) {
+      return false;
+    }
+    // This player's own source is the one that stops being carried.
+    if (carriedSource == source) {
+      continue;
+    }
+    (void)carried.Add(carriedSource);
+    mCarriedSpeaker[carriedSource].store(speaker, std::memory_order_relaxed);
+    mBecameCarriedAtBeat[carriedSource].store(since, std::memory_order_relaxed);
+  }
+  mCarriedSources = carried;
+  mCarriedEndedHere = BVIntSet();
+  mLastEmittedCommandSource = lastEmitted;
+  mGameSpeed = speed;
+  mGameSpeedClock = speedClock;
+  mGameSpeedRequester = speedRequester;
+  mBecameSimulatingAtBeat[source].store(beat, std::memory_order_relaxed);
+  scfa::Logf(
+    "TAKEOVER: this player takes seat %d and simulates from beat %d under command source %d; %u player(s) stay carried",
+    seat,
+    beat,
+    source,
+    static_cast<unsigned int>(carried.Count())
+  );
+  return true;
+}
+
+void CClientManagerImpl::GiveSeatItsSource(
+  const std::int32_t seat,
+  const CommandSourceId source,
+  const std::int32_t beat
+)
+{
+  CClientBase* const client = mClients[static_cast<std::size_t>(seat)];
+  BVIntSet sources{};
+  (void)sources.Add(static_cast<unsigned int>(source));
+  client->mValidCommandSources = sources;
+  client->mCommandSourceId = static_cast<std::uint32_t>(source);
+  (void)mCarriedSources.Remove(static_cast<unsigned int>(source));
+  mCarriedSources.Finalize();
+  mCarriedSpeaker[static_cast<std::size_t>(source)].store(-1, std::memory_order_relaxed);
+  mBecameCarriedAtBeat[static_cast<std::size_t>(source)].store(0, std::memory_order_relaxed);
+  mBecameSimulatingAtBeat[static_cast<std::size_t>(source)].store(beat, std::memory_order_relaxed);
+  scfa::Logf(
+    "TAKEOVER: client %d:%s simulates from beat %d: command source %d is its own",
+    seat,
+    client->GetNickname().c_str(),
+    beat,
+    static_cast<int>(source)
+  );
+}
+
+namespace
+{
+  void SendSetCommandSource(
+    CClientManagerImpl& manager,
+    const CommandSourceId sourceId
+  )
+  {
+    CMessage message{ECmdStreamOp::CMDST_SetCommandSource};
+    CMessageStream stream{message};
+    stream.Write(static_cast<std::uint8_t>(sourceId));
+    manager.ProcessClients(message);
+  }
+} // namespace
+
+CClientManagerImpl::CarriedOrders::CarriedOrders(
+  CClientManagerImpl& manager,
+  const CommandSourceId source
+)
+  : mManager(manager)
+  , mSource(source)
+{
+  mManager.mLock.lock();
+  mActive = mManager.mCarriedSources.Contains(static_cast<unsigned int>(source)) &&
+    !mManager.mCarriedEndedHere.Contains(static_cast<unsigned int>(source));
+  // Issue #725: from the beat its own seat plays, the player's orders come in that seat's stream.
+  const SSeatAdmission& admission = mManager.mAdmission;
+  if (
+    mActive && admission.seat >= 0 && admission.source == source && mManager.mLocalClient != nullptr &&
+    static_cast<std::int32_t>(mManager.mLocalClient->mQueuedBeat) + 1 >= admission.beat
+  ) {
+    mActive = false;
+  }
+  if (mActive) {
+    SendSetCommandSource(mManager, source);
+  }
+}
+
+CClientManagerImpl::CarriedOrders::~CarriedOrders()
+{
+  if (mActive) {
+    SendSetCommandSource(mManager, mManager.mLocalStreamSource);
+  }
+  mManager.mLock.unlock();
+}
+
+void CClientManagerImpl::CarriedOrders::Terminate()
+{
+  if (mActive) {
+    CMessage message{ECmdStreamOp::CMDST_CommandSourceTerminated};
+    mManager.ProcessClients(message);
+    (void)mManager.mCarriedEndedHere.Add(static_cast<unsigned int>(mSource));
+  }
 }
 
 void CMarshaller::OnCommandSourceTerminated()
@@ -575,8 +978,8 @@ void CMarshaller::CreateUnit(
   const auto armyByte = static_cast<std::uint8_t>(armyIndex);
   stream.Write(armyByte);
   stream.Write(blueprintId.name);
-  stream.Write(&pos, sizeof(pos));
-  stream.Write(heading);
+  WriteFloats(stream, pos);
+  WriteFloats(stream, heading);
   mClientManager->ProcessClients(message);
 }
 
@@ -588,7 +991,7 @@ void CMarshaller::CreateProp(
   CMessage message{ECmdStreamOp::CMDST_CreateProp};
   CMessageStream stream{message};
   stream.Write(blueprintPath);
-  stream.Write(&pos, sizeof(pos));
+  WriteFloats(stream, pos);
   mClientManager->ProcessClients(message);
 }
 
@@ -616,7 +1019,7 @@ void CMarshaller::WarpEntity(
   CMessage message{ECmdStreamOp::CMDST_WarpEntity};
   CMessageStream stream{message};
   stream.Write(entityId);
-  stream.Write(&transform, sizeof(transform));
+  WriteFloats(stream, transform);
   mClientManager->ProcessClients(message);
 }
 
@@ -761,7 +1164,7 @@ void CMarshaller::SetCommandCells(
   CMessageStream stream{message};
   stream.Write(cmdId);
   WriteCells(stream, cells);
-  stream.Write(&pos, sizeof(pos));
+  WriteFloats(stream, pos);
   mClientManager->ProcessClients(message);
 }
 
@@ -794,7 +1197,7 @@ void CMarshaller::ExecuteDebugCommand(
   CMessage message{ECmdStreamOp::CMDST_DebugCommand};
   CMessageStream stream{message};
   stream.Write(commandText);
-  stream.Write(&worldPos, sizeof(worldPos));
+  WriteFloats(stream, worldPos);
   const auto armyByte = static_cast<std::uint8_t>(armyIndex);
   stream.Write(armyByte);
   WriteEntIdSet(stream, sent);
@@ -939,8 +1342,8 @@ void CMarshaller::WriteCommandData(
 
   stream.Write(commandData.unk38);
   if (commandData.unk38 != -1) {
-    stream.Write(&commandData.mOri, sizeof(commandData.mOri));
-    stream.Write(commandData.unk4C);
+    WriteFloats(stream, commandData.mOri);
+    WriteFloats(stream, commandData.unk4C);
   }
 
   if (commandData.mBlueprint != nullptr) {
@@ -967,7 +1370,7 @@ void CMarshaller::WriteTarget(
   if (targetTypeWord == std::to_underlying(EAiTargetType::AITARGET_Entity)) {
     stream.Write(target.mEntityId);
   } else if (targetTypeWord == std::to_underlying(EAiTargetType::AITARGET_Ground)) {
-    stream.Write(&target.mPos, sizeof(target.mPos));
+    WriteFloats(stream, target.mPos);
   }
 }
 
@@ -1050,6 +1453,23 @@ IClient* CClientManagerImpl::CreateNetClient(
   commandSources.Add(sourceId);
 
   const auto client = new CNetClient(index, this, name, ownerId, commandSources, sourceId, connection);
+  mClients[index] = client;
+  return client;
+}
+
+IClient* CClientManagerImpl::CreateAbsentClient(
+  const char* name,
+  const int32_t index,
+  const int32_t ownerId,
+  const int32_t keptForSource
+)
+{
+  mSeatSource[static_cast<std::size_t>(index)] = static_cast<std::int16_t>(keptForSource);
+  BVIntSet commandSources{};
+  const auto client = new CNetClient(index, this, name, ownerId, commandSources, 0xFFu, nullptr);
+  client->mEjectPending = true;
+  client->mEjected = true;
+  client->mReady = true;
   mClients[index] = client;
   return client;
 }
@@ -1669,7 +2089,23 @@ void CClientManagerImpl::UpdateStates(
 {
   {
     std::scoped_lock lock(mLock);
-
+    // Added in our engine implementation (issue #725): the admitted seat's own stream starts with this beat. A seat
+    // that ends before it plays that beat stays empty, and its player stays carried. Whether it plays the beat is
+    // what `CClientBase::UpdateState` goes by for a player that is leaving, so every simulating player decides alike.
+    if (mAdmission.seat >= 0 && beat >= mAdmission.beat) {
+      const SSeatAdmission admission = mAdmission;
+      mAdmission = SSeatAdmission{};
+      const CClientBase* const seat = mClients[static_cast<std::size_t>(admission.seat)];
+      std::int32_t lastBeat = static_cast<std::int32_t>(seat->mQueuedBeat);
+      for (const SEjectRequest& request : seat->mEjectRequests) {
+        lastBeat = std::min(lastBeat, static_cast<std::int32_t>(request.mAfterBeat));
+      }
+      if (seat->mEjected || (seat->mEjectPending && lastBeat < admission.beat)) {
+        scfa::Logf("TAKEOVER: client %d left before beat %d: its player stays carried", admission.seat, beat);
+      } else {
+        GiveSeatItsSource(admission.seat, admission.source, admission.beat);
+      }
+    }
     for (CClientBase* const client : mClients) {
       if (client != nullptr) {
         client->UpdateState(beat, &mLastEmittedCommandSource, &mStream);

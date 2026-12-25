@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include <cstdint>
 
@@ -144,6 +144,9 @@ namespace moho
      * table's maps, or -1.
      */
     [[nodiscard]] std::int32_t FootprintOfClusterMap(const scfa::HaStar::ClusterMap* map) const;
+
+    /** Added in our engine implementation: how many footprints `ClusterMapForFootprint` knows. */
+    [[nodiscard]] std::int32_t FootprintCount() const;
 
     /**
      * Added in our engine implementation (replay keyframes): every cluster map exactly, see

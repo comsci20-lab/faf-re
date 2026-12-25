@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <new>
@@ -274,7 +274,7 @@ namespace moho
 
 #if SCFA_ARCH_64BIT
   /// Added in our engine implementation (64-bit): see `sim_PoseDeltaRest` in
-  /// docs/SWITCHES.md.
+  /// docs/reference/SWITCHES.md.
   extern bool sim_PoseDeltaRest;
 #endif
 

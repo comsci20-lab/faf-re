@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include "moho/core/TypePool.h"
@@ -16,6 +16,7 @@
 #include "moho/path/IPathTraveler.h"
 #include "moho/sim/SFootprint.h"
 #include "moho/unit/Broadcaster.h"
+#include "platform/NanSign.h"
 
 namespace moho
 {
@@ -89,8 +90,8 @@ namespace moho
     const float b
   ) noexcept
   {
-    float major = std::fabs(a);
-    float minor = std::fabs(b);
+    float major = platform::Abs(a);
+    float minor = platform::Abs(b);
     if (minor > major) {
       std::swap(major, minor);
     }
@@ -304,6 +305,6 @@ namespace moho
     std::uint32_t mMaxFootprintSpan;
     const SFootprint* mAltFootprint;
     std::int32_t mPathLayerSelector; // RUnitBlueprintPhysics::MotionType
-    void* mPathQueueProxy; // army path queue/pathfinder object
+    void* mPathQueueProxy;           // army path queue/pathfinder object
   };
 } // namespace moho

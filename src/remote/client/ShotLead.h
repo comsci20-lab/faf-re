@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include <algorithm>
@@ -18,10 +18,10 @@ namespace scfa::remote::client
   };
 
   /**
-   * Added in our engine implementation (docs/CLIENT_SERVER.md "Own units on the client"): where an own shot is drawn
-   * while its unit is led. A shot is made where the server has the unit that fired it, beats behind where the screen
-   * shows that unit, so it would leave from behind the muzzle drawn. A new shot takes the lead of the led own unit
-   * nearest to where it appeared (the one that fired it), and the lead fades over a fade time: the shot leaves the
+   * Added in our engine implementation (docs/servers/CLIENT_SERVER.md "Own units on the client"): where an own shot is
+   * drawn while its unit is led. A shot is made where the server has the unit that fired it, beats behind where the
+   * screen shows that unit, so it would leave from behind the muzzle drawn. A new shot takes the lead of the led own
+   * unit nearest to where it appeared (the one that fired it), and the lead fades over a fade time: the shot leaves the
    * drawn muzzle and is on its real path, and at its real target, from then on.
    */
   class CShotLead

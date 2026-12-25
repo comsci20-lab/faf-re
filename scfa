@@ -1,0 +1,33 @@
+#!/bin/sh
+# scfa <command> [arguments], from any folder: a command of cmake/launch/scfa.cmake, which gets every
+# argument as it is. `scfa help` lists the commands, `scfa help <command>` explains one; the texts
+# are at the heads of cmake/launch/scfa.cmake and cmake/launch/commands/<command>.cmake. The exit status is the
+# command's.
+
+#
+# GUARDED(behaviour): it finds CMake and hands on, as scfa.cmd beside it does for Windows, and stands in the root.
+#   Why: what it knew about a command would hold on macOS and Linux only, and no test of the commands would see it.
+#   Guard: tests/launch/EntryRules.cpp, and .github/workflows/command.yml types it in the shells of each system.
+#   To change it: docs/rules/one-command-does-each-task.md
+
+# What the person typed, for the hints; a command that starts another one passes it on.
+export SCFA_COMMAND="${SCFA_COMMAND:-$0}"
+
+# On a Mac without Homebrew, tools/release/macos/build.sh installs a CMake and a Ninja of its own there.
+if [ -n "$HOME" ]; then
+  PATH=${PATH:+$PATH:}$HOME/Library/Caches/scfa-re/build-tools/bin
+fi
+if ! command -v cmake > /dev/null; then
+  case $(uname -s) in
+    Darwin) install="With Homebrew (https://brew.sh): brew install cmake ninja" ;;
+    *) install="On Ubuntu 22.04: bash tools/linux/toolchain.sh --client" ;;
+  esac
+  echo "CMake is not installed. $install" >&2
+  exit 1
+fi
+# A macOS before 12.3 has no readlink -f: there only a link fails.
+file=$(readlink -f "$0" 2> /dev/null) || file=$0
+# Without a terminal a script or an agent reads the output, which is short then (--quiet). CMake cannot tell: it reads
+# what its programs write itself.
+[ -t 1 ] || export SCFA_OUTPUT="${SCFA_OUTPUT:-quiet}"
+exec cmake -P "$(dirname "$file")/cmake/launch/scfa.cmake" -- "$@"

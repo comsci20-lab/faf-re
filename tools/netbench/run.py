@@ -63,7 +63,7 @@ CONFIGS: dict[str, dict] = {
     "server-late": {"carrier": "server", "view": 10000},
 }
 
-# The four setups of docs/NETWORK_MEASUREMENTS.md, by configuration.
+# The four setups of docs/measurements/NETWORK_MEASUREMENTS.md, by configuration.
 SETUPS = {
     "retail": "FAF retail",
     "tuned": "Our engine, FAF's ICE adapter",

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Cluster.h"
 #include "scfa/core/containers/ReadArchive.h"
 #include "scfa/core/containers/WriteArchive.h"
@@ -16,6 +16,8 @@
 #include <cstring>
 #include <functional>
 #include <new>
+#include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -27,9 +29,11 @@
 #include "scfa/core/containers/FastVector.h"
 #include "legacy/algorithms/Sort.h"
 #include "scfa/core/utils/SharedPtrUtils.h"
+#include "scfa/core/reflection/SerializationError.h"
 #include "scfa/core/utils/Global.h"
 #include "legacy/containers/HashMap.h"
 #include "legacy/containers/Vector.h"
+#include "platform/NanSign.h"
 
 namespace
 {
@@ -715,8 +719,8 @@ namespace scfa::HaStar
     const float cost
   )
   {
-    const float dx = std::fabs(static_cast<float>(static_cast<int>(from.x) - static_cast<int>(to.x)));
-    const float dz = std::fabs(static_cast<float>(static_cast<int>(from.z) - static_cast<int>(to.z)));
+    const float dx = platform::Abs(static_cast<float>(static_cast<int>(from.x) - static_cast<int>(to.x)));
+    const float dz = platform::Abs(static_cast<float>(static_cast<int>(from.z) - static_cast<int>(to.z)));
     const float distance = (dz <= dx) ? (dz * 0.41421354f + dx) : (dx * 0.41421354f + dz);
     return static_cast<std::int8_t>(static_cast<int>(QuantizeEdgeCost(cost, distance)));
   }
@@ -1734,6 +1738,28 @@ namespace scfa::HaStar
     }
   }
 
+  namespace
+  {
+    /** Whether a cluster read from a file has only nodes inside a cluster of its level and costs the table has. */
+    [[nodiscard]] bool IsSoundCluster(
+      const std::string_view payload,
+      const std::size_t nodeBytes,
+      const std::uint32_t level
+    )
+    {
+      const int side = 1 << sClusterSizeLog2[level];
+      return std::ranges::all_of(
+               payload.substr(0, nodeBytes),
+               [side](const char coordinate) {
+        return static_cast<std::uint8_t>(coordinate) <= side;
+      }
+             ) &&
+        std::ranges::all_of(payload.substr(nodeBytes), [](const char cost) {
+        return static_cast<std::int8_t>(cost) < 32;
+      });
+    }
+  } // namespace
+
   void ClusterMap::LoadExact(
     scfa::ReadArchive* const archive,
     std::unordered_map<std::string, Cluster>& shared
@@ -1749,6 +1775,12 @@ namespace scfa::HaStar
     for (std::uint32_t level = 1u; level <= mNumLevels; ++level) {
       scfa::BitArray2D& bits = mCheckLevels[level];
       archive->ReadBytes(bits.ptr, static_cast<std::size_t>(bits.size) * sizeof(std::int32_t));
+      if (const int spare = bits.height & 0x1F; spare != 0) {
+        // The last words have bits for rows past the map; one of those set would be a cluster that isn't there.
+        for (int word = bits.size - bits.width; word < bits.size; ++word) {
+          bits.ptr[word] &= (1 << spare) - 1;
+        }
+      }
 
       Subcluster& clusters = mLevels[level];
       const int count = clusters.mWidth * clusters.mHeight;
@@ -1756,8 +1788,17 @@ namespace scfa::HaStar
         unsigned short nodes = 0u;
         archive->ReadUShort(&nodes);
         if (nodes == 0xFFFFu) {
+          const int row = index / clusters.mWidth;
+          const int word = index % clusters.mWidth + (row >> 5) * bits.width;
+          if ((static_cast<std::uint32_t>(bits.ptr[word]) >> (row & 0x1F) & 1u) == 0u) {
+            throw scfa::SerializationError("Keyframe: a path cluster that is missing isn't marked to be built");
+          }
           clusters.mArray[index] = Cluster{};
           continue;
+        }
+
+        if (nodes > 0xFFu) {
+          throw scfa::SerializationError("Keyframe: a path cluster has at most 255 nodes");
         }
 
         const std::size_t nodeBytes = static_cast<std::size_t>(nodes) * sizeof(Cluster::Node);
@@ -1766,6 +1807,9 @@ namespace scfa::HaStar
         payload[0] = static_cast<char>(nodes);
         if (bytes != 0u) {
           archive->ReadBytes(payload.data() + 1, bytes);
+        }
+        if (!IsSoundCluster(std::string_view(payload).substr(1), nodeBytes, level)) {
+          throw scfa::SerializationError("Keyframe: a path cluster's nodes and costs are out of range");
         }
 
         auto found = shared.find(payload);

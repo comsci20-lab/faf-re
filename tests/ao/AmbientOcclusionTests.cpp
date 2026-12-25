@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Host test of the ambient occlusion pass (src/scfa/gal/backends/common/AmbientOcclusion.h): the arithmetic around the
 // shaders, and the shaders themselves, run on a software Direct3D 11 device (WARP) over synthetic depth buffers whose
 // answer is known: open ground stays unoccluded, the foot of a box and a groove are darkened, the box's roof is not,
@@ -331,7 +331,9 @@ namespace
     ComPtr<ID3D11RasterizerState> raster;
     ComPtr<ID3D11Buffer> constants;
 
-    bool Init()
+    bool Init(
+      const std::string& source = backend::AmbientOcclusionSource()
+    )
     {
       D3D_FEATURE_LEVEL level{};
       if (
@@ -342,7 +344,6 @@ namespace
         std::printf("no WARP device\n");
         return false;
       }
-      const std::string source = backend::AmbientOcclusionSource();
       const auto compile = [&](const char* const entry, const char* const profile, ComPtr<ID3DBlob>& code) {
         ComPtr<ID3DBlob> errors;
         const HRESULT result =
@@ -923,6 +924,47 @@ namespace
     gWidth = 192;
     gHeight = 128;
   }
+  /** The taps' depth comes from one gather; four separate reads of the same texels give the same picture. */
+  void TestDepthTaps(
+    Runner& runner
+  )
+  {
+    std::string source = backend::AmbientOcclusionSource();
+    const std::size_t begin = source.find("    float2 f = clamp(position - 0.5");
+    const std::string last = "float d11 = texels.y;";
+    const std::size_t end = source.find(last);
+    Check(begin != std::string::npos && end != std::string::npos, "the depth tap is found in the source");
+    if (begin == std::string::npos || end == std::string::npos) {
+      return;
+    }
+    source.replace(begin, end + last.size() - begin, R"hlsl(
+    float2 f = position - 0.5;
+    int2 i0 = int2(floor(f));
+    float2 w = f - float2(i0);
+    float d00 = scfa_depth.Load(int3(AoClampToRect(i0), 0));
+    float d10 = scfa_depth.Load(int3(AoClampToRect(i0 + int2(1, 0)), 0));
+    float d01 = scfa_depth.Load(int3(AoClampToRect(i0 + int2(0, 1)), 0));
+    float d11 = scfa_depth.Load(int3(AoClampToRect(i0 + int2(1, 1)), 0));
+)hlsl");
+    Runner reads;
+    if (!reads.Init(source)) {
+      Check(false, "the four reads compile");
+      return;
+    }
+    const AmbientOcclusionParams params = MakeGameParams(kAmbientOcclusionHigh);
+    for (const Frame& frame : {BuildFrame(params, true, true), BuildTerrainFrame(params, true)}) {
+      const std::vector<float> one = runner.Run(params, frame);
+      const std::vector<float> four = reads.Run(params, frame);
+      float apart = 0.0f;
+      float darkest = 1.0f;
+      for (std::size_t i = 0; i < one.size(); ++i) {
+        apart = std::max(apart, std::fabs(one[i] - four[i]));
+        darkest = std::min(darkest, one[i]);
+      }
+      std::printf("one gather against four reads: at most %.5f apart, darkest %.3f\n", apart, darkest);
+      Check(apart < 0.002f && darkest < 0.95f, "one gather gives the picture four reads give");
+    }
+  }
 } // namespace
 
 int main()
@@ -932,6 +974,7 @@ int main()
   if (runner.Init()) {
     TestShaders(runner);
     TestOpenGround(runner);
+    TestDepthTaps(runner);
     TestTerrainFacets(runner);
   } else {
     ++gFailures;

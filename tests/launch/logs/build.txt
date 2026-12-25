@@ -1,0 +1,27 @@
+[1/6] Building CXX object CMakeFiles/scfa_sim.dir/src/moho/sim/Sim.cpp.o
+src/moho/sim/Sim.cpp:4:7: warning: unused variable 'x' [-Wunused-variable]
+[2/6] Building CXX object CMakeFiles/scfa_sim.dir/src/moho/unit/Unit.cpp.o
+FAILED: [code=1] CMakeFiles/scfa_sim.dir/src/moho/unit/Unit.cpp.o
+clang++ -DNDEBUG -O2 -c src/moho/unit/Unit.cpp -o CMakeFiles/scfa_sim.dir/src/moho/unit/Unit.cpp.o
+In file included from src/moho/unit/Unit.cpp:3:
+src/moho/unit/Unit.h:7:9: error: unknown type name 'Strng'; did you mean 'String'?
+    7 |   const Strng names[2] = {"a\\b", "c"};
+      |         ^~~~~
+1 error generated.
+[3/6] Building CXX object CMakeFiles/scfa_sim.dir/src/moho/sim/Army.cpp.o
+FAILED: [code=1] CMakeFiles/scfa_sim.dir/src/moho/sim/Army.cpp.o
+clang++ -DNDEBUG -O2 -c src/moho/sim/Army.cpp -o CMakeFiles/scfa_sim.dir/src/moho/sim/Army.cpp.o
+In file included from src/moho/sim/Army.cpp:9:
+src/moho/unit/Unit.h:7:9: error: unknown type name 'Strng'; did you mean 'String'?
+    7 |   const Strng names[2] = {"a\\b", "c"};
+      |         ^~~~~
+1 error generated.
+[4/6] Linking CXX executable scfa_lua_tests
+FAILED: [code=1] scfa_lua_tests
+clang++ main.o -o scfa_lua_tests
+Undefined symbols for architecture arm64:
+  "operator new[](unsigned long)", referenced from:
+      _main in main.o
+clang++: error: linker command failed with exit code 1 (use -v to see invocation)
+[5/6] Building CXX object CMakeFiles/scfa_sim.dir/src/moho/sim/Entity.cpp.o
+ninja: build stopped: cannot make progress due to previous errors.

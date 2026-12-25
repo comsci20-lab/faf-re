@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 /**
@@ -55,7 +55,7 @@ namespace scfa::online::steamapi
 #pragma pack(pop)
 
   /** ISteamClient, "SteamClient020": slots 0 to 23. */
-  class ISteamClient
+  class [[clang::lto_visibility_public]] ISteamClient
   {
   public:
     virtual HSteamPipe CreateSteamPipe() = 0;
@@ -88,7 +88,7 @@ namespace scfa::online::steamapi
   };
 
   /** ISteamApps, "STEAMAPPS_INTERFACE_VERSION008": slots 0 to 6. */
-  class ISteamApps
+  class [[clang::lto_visibility_public]] ISteamApps
   {
   public:
     virtual bool BIsSubscribed() = 0;

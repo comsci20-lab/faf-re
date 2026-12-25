@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/terrain/water/TerrainWaterLevels.h"
 #include "platform/EnvNames.h"
 
@@ -29,7 +29,7 @@ namespace moho::water
     "and "
     "the abyss of the water of each block; 0 it is the water map's baked depth (block steps, a line of tint on the "
     "bank). "
-    "Needs the patched terrain effect. No effect on a map without water bodies. docs/WATER_SIMULATION.md.",
+    "Needs the patched terrain effect. No effect on a map without water bodies. docs/graphics/WATER_SIMULATION.md.",
     &ren_TerrainWaterLevels
   );
 

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/render/RenderScale.h"
 
 #include <cctype>
@@ -12,11 +12,13 @@
 #include "moho/console/CConCommand.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/render/Backdrop.h"
+#include "moho/render/DynamicResolution.h"
 #include "moho/render/FxaaRenderer.h"
 #include "moho/render/PostRenderer.h"
 #include "moho/render/ID3DDepthStencil.h"
 #include "moho/render/ID3DRenderTarget.h"
 #include "moho/render/TemporalAA.h"
+#include "moho/render/UiBackdrop.h"
 #include "moho/render/d3d/CD3DDepthStencil.h"
 #include "moho/render/d3d/CD3DDevice.h"
 #include "moho/render/d3d/CD3DDeviceResources.h"
@@ -37,7 +39,7 @@ namespace moho
     bool ren_RenderScaleFast = true;
     TConVar<bool> gTConVar_ren_RenderScaleFast(
       "ren_RenderScaleFast",
-      "Render scale on Automatic: one bilinear pass brings the world to the screen in place of the upscale, its "
+      "Render scale below 1: one bilinear pass brings the world to the screen in place of the upscale, its "
       "sharpening, FXAA and Post, while anti-aliasing is FXAA or off, Sharpening Low or off, and TAA and colour "
       "grading are off. 0: the usual passes.",
       &ren_RenderScaleFast
@@ -148,24 +150,26 @@ namespace moho
     }
     const int windowWidth = device.GetHeadWidth(static_cast<unsigned int>(head));
     const int windowHeight = device.GetHeadHeight(static_cast<unsigned int>(head));
-    const float factor = REN_GetRenderScaleFactor(windowWidth, windowHeight);
-    if (factor >= 0.999f || windowWidth < 16 || windowHeight < 16) {
+    const float ceiling = REN_GetRenderScaleFactor(windowWidth, windowHeight);
+    if (ceiling >= 0.999f || windowWidth < 16 || windowHeight < 16) {
       return false;
     }
 
     scfa::gal::RenderScalePass& pass = scfa::gal::RenderScalePass::Instance();
 #if SCFA_PLATFORM_ANDROID // ren_RenderScaleFast, over light post settings only (CanUseFastScale)
-    frame.fast =
-      scfa::gal::CanUseFastScale(
-        ren_RenderScaleFast, ren_RenderScale, ren_Taa, ren_Fxaa, ren_Grade, ren_Sharpen, ren_RenderScaleSharpness
-      ) &&
+    frame.fast = scfa::gal::CanUseFastScale(
+                   ren_RenderScaleFast, ren_Taa, ren_Fxaa, ren_Grade, ren_Sharpen, ren_RenderScaleSharpness
+                 ) &&
       pass.PrepareFastScale(*galDevice);
 #endif
     if (!pass.Prepare(
-          *galDevice, static_cast<std::uint32_t>(windowWidth), static_cast<std::uint32_t>(windowHeight), factor
+          *galDevice, static_cast<std::uint32_t>(windowWidth), static_cast<std::uint32_t>(windowHeight), ceiling
         )) {
       return false;
     }
+    // While a frame rate is held (ren_RenderScaleFps) the world may be drawn smaller than that: into the top-left part
+    // of the same targets, as each view of a split screen has its part, so a changed share makes no new targets.
+    const float factor = REN_DynamicRenderScale(ceiling);
     HeadState& state = gHeads[head];
     const int width = static_cast<int>(pass.Width());
     const int height = static_cast<int>(pass.Height());
@@ -316,6 +320,20 @@ namespace moho
   {
     if (!frame.active) {
       return;
+    }
+    // The blur behind the interface's glass, while the world's own picture is all that is needed for it: once the
+    // screen is begun, it is drawn to its end. Only where nothing else works on the whole screen in between (Fast
+    // scaling), and for one view over all of it.
+    if (frame.fast && frame.views.size() == 1U) {
+      const ScaledWorldFrame::View& view = frame.views.front();
+      const HeadState& state = gHeads[frame.head];
+      const bool wholeHead = view.dest.x == 0 && view.dest.y == 0 && view.dest.width == frame.windowWidth &&
+        view.dest.height == frame.windowHeight;
+      if (wholeHead && view.source.x == 0 && view.source.y == 0 && state.colorLock) {
+        REN_BlurUiBackdropAhead(
+          frame.head, *state.colorLock, view.source.width, view.source.height, frame.width, frame.height
+        );
+      }
     }
     scfa::gal::RenderScalePass& pass = scfa::gal::RenderScalePass::Instance();
     for (const ScaledWorldFrame::View& view : frame.views) {

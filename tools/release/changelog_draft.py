@@ -1,31 +1,26 @@
-"""Drafts a release's changelog for players from the `Player-Note:` lines of the commits since the previous release.
+"""What the release's texts share: reading `Player-Note:` lines, the area a commit's note goes under, and the tags.
 
-usage: changelog_draft.py [--sha REF] [--tag TAG] [--previous TAG] [--out PATH | --print] [--force]
-
-Without --out or --print it writes tools/release/changelog/<tag>.md, the file a release needs (tools/release/README.md),
-for the maintainer to read and edit before the release is started. The tag defaults to the next release number of this
-month (YYYY.MM.NNN, counting releases and nightlies as the release workflow does), the previous release to the newest
-YYYY.MM.NNN tag REF descends from.
+The changelog itself is made by tools/docs/changelog.py (docs/changelog); the notes for FAF by faf_notes.py.
 
 Each note goes under a heading by its commit's type and scope (`perf` -> Speed, `feat(launcher)` -> Launcher, and so on,
-in HEADINGS); `Player-Note: none` is left out, as in the release notes (nightly_notes.py). The release workflow uses the
-same draft when a release is started with `auto_changelog` and no changelog was committed.
+in HEADINGS). A note may open with its type in brackets, `Player-Note: [removed] ...`, when the commit's own type
+(`feat` new, `fix` fixed, `perf` faster) says it wrong; `Player-Note: none` is left out everywhere.
 """
 
-import argparse
 import datetime
 import os
 import re
 import subprocess
-import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-CHANGELOG_DIR = os.path.join(ROOT, "tools", "release", "changelog")
 
 NO_NOTE = {"none", "-", "no", "n/a"}
 PLAYER_NOTE_RE = re.compile(r"^\s*Player-Note:[ \t]*(.*)$", re.IGNORECASE)
 SUBJECT_RE = re.compile(r"^(?P<type>[a-z]+)(?:\((?P<scope>[^)]*)\))?!?:")
 RELEASE_TAG_RE = re.compile(r"^\d{4}\.\d{2}\.\d{3,}$")
+# The types a changelog entry can have, in the order a page lists them.
+NOTE_TYPES = ("new", "changed", "faster", "fixed", "removed")
+TYPE_PREFIX_RE = re.compile(r"^\[(?P<type>%s)\][ \t]*" % "|".join(NOTE_TYPES), re.IGNORECASE)
 
 # Headings in the order players read them, each with the commit scopes it takes. `perf` commits go to Speed whatever
 # their scope; a scope no heading names goes to Other changes.
@@ -82,69 +77,14 @@ def heading_for(subject):
     return OTHER
 
 
-def notes_by_heading(messages):
-    """{heading: [note, ...]} from full commit messages, oldest first; a message's notes go under its subject's
-    heading. A note can stand anywhere in a message (a squash merge puts several messages one after another). The
-    same note twice (a change and its follow-up) is listed once."""
-    grouped, seen = {}, set()
-    for message in messages:
-        lines = message.strip().splitlines()
-        if not lines:
-            continue
-        heading = heading_for(lines[0])
-        for line in lines:
-            m = PLAYER_NOTE_RE.match(line)
-            note = m.group(1).strip() if m else ""
-            if note and note.lower().rstrip(".") not in NO_NOTE and note not in seen:
-                seen.add(note)
-                grouped.setdefault(heading, []).append(note)
-    return grouped
+def split_type(note, default):
+    """(type, text) of a note: a leading `[removed]` names the type, otherwise it is `default`."""
+    match = TYPE_PREFIX_RE.match(note)
+    if match:
+        return match.group("type").lower(), note[match.end() :]
+    return default, note
 
 
-def render(previous, grouped):
-    lines = ["## What changed since %s" % previous if previous else "## What changed", ""]
-    order = [title for title, _ in HEADINGS] + [OTHER]
-    for title in order:
-        notes = grouped.get(title)
-        if not notes:
-            continue
-        lines += ["### " + title, ""] + ["- " + note for note in notes] + [""]
-    if len(lines) == 2:
-        lines += ["No player-facing changes.", ""]
-    return "\n".join(lines)
-
-
-def draft(sha, previous):
-    log = git("log", "--no-merges", "--reverse", "--format=%B%x00", "%s..%s" % (previous, sha) if previous else sha)
-    return render(previous, notes_by_heading(log.split("\0")))
-
-
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--sha", default="origin/master", help="the commit the release builds (default origin/master)")
-    parser.add_argument("--tag", help="the release's tag (default: this month's next number)")
-    parser.add_argument("--previous", help="the release to list changes since (default: the newest one --sha has)")
-    parser.add_argument("--out", help="write here instead of tools/release/changelog/<tag>.md")
-    parser.add_argument("--print", action="store_true", help="print the draft instead of writing it")
-    parser.add_argument("--force", action="store_true", help="replace an existing changelog file")
-    args = parser.parse_args(argv)
-
-    sha = git("rev-parse", args.sha).strip()
-    previous = args.previous or previous_release(sha)
-    text = draft(sha, previous)
-    if args.print:
-        sys.stdout.write(text)
-        return 0
-    tag = args.tag or next_tag(git("tag", "--list").split())
-    out = args.out or os.path.join(CHANGELOG_DIR, tag + ".md")
-    if os.path.exists(out) and not args.force:
-        sys.exit("changelog_draft: %s exists; read it, or pass --force to draft it again" % out)
-    with open(out, "w", encoding="utf-8", newline="\n") as f:
-        f.write(text)
-    print("%s: %d notes since %s; read and edit it, then commit it before starting the release"
-          % (os.path.relpath(out, ROOT), text.count("\n- "), previous or "the start"))
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+def strip_type(note):
+    """A note without its leading `[type]`, for the lists that show notes without badges."""
+    return split_type(note, None)[1]

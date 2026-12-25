@@ -1,10 +1,10 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-// Added in our engine implementation (issue #480): the undo of the touch scheme Griff (docs/TOUCH_CONTROLS.md, "The
-// undo"): the last gesture's orders taken back with what a PC player's mouse and keyboard send. Each command of the
-// gesture's is taken out of its units' queues by FAF's Shift+Ctrl right release on its waypoint
+// Added in our engine implementation (issue #480): the undo of the touch scheme Griff (docs/playing/TOUCH_CONTROLS.md,
+// "The undo"): the last gesture's orders taken back with what a PC player's mouse and keyboard send. Each command of
+// the gesture's is taken out of its units' queues by FAF's Shift+Ctrl right release on its waypoint
 // (CUIWorldView::HandleEvent's right release, which strips the hovered command from every unit it went to, by the
 // command's own id). A unit whose queue the gesture replaced (FAF's Clear) gets what it lost given again by FAF's
 // command modes and a left click each, all with Shift, onto its emptied queue: a click FAF refuses loses only its own
