@@ -39,6 +39,7 @@ set(SCFA_HEADLESS_SOURCES
   headless/HeadlessMain.cpp
   headless/LiveLockstep.cpp
   headless/ReplayRunner.cpp
+  online/Json.cpp
   headless/ReplaySyncWriters.cpp
   headless/ReplayWireStats.cpp
   headless/ReplayEffectOps.cpp
