@@ -939,7 +939,7 @@ end
 -- share of game time spent waiting on them in games where they were the worst (waitscores.lua).
 local WaitScores = import('/scfa/lua/ui/lobby/waitscores.lua')
 local function LagCell(slot)
-    if not slot or not slot.name then return nil end
+    if not slot or not slot.name or not slot.name.Width then return nil end
     if not slot.microchipLag then
         local cell = UIUtil.CreateText(slot, '', 14, 'Arial')
         cell:SetColor('B9BFB9')
@@ -954,7 +954,8 @@ local function LagCell(slot)
 end
 local function LagHeader()
     local first = GUI.slots and GUI.slots[1]
-    if not first or not first.name or not GUI.labelGroup or GUI.microchipLagHeaderFor == GUI.labelGroup then return end
+    if not first or not first.name or not first.name.Width or not GUI.labelGroup then return end
+    if GUI.microchipLagHeaderFor == GUI.labelGroup then return end
     GUI.microchipLagHeaderFor = GUI.labelGroup
     -- A new lobby UI: reload the history so games played since the last lobby count.
     WaitScores.Reset()
