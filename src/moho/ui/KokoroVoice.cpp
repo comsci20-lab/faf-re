@@ -22,7 +22,9 @@ namespace
   };
   using Handle = std::unique_ptr<void, Close>;
 
-  const std::wstring& Home()
+  const std::wstring& Home(
+    bool dictation = false
+  )
   {
     // The reader may still be starting its child while the UI thread tears down its statics.
     thread_local const auto path = [] {
@@ -32,9 +34,11 @@ namespace
       }
       std::wstring folder(local);
       CoTaskMemFree(local);
-      return folder + L"\\Microchip\\faf-kokoro\\";
+      return folder + L"\\Microchip\\";
     }();
-    return path;
+    thread_local const auto tts = path.empty() ? path : path + L"faf-kokoro\\";
+    thread_local const auto mic = path.empty() ? path : path + L"faf-voice\\";
+    return dictation ? mic : tts;
   }
 
   constexpr auto kPython = L"venv\\Scripts\\python.exe";
@@ -77,10 +81,12 @@ namespace moho
   {
     Handle input, output, process, job;
 
-    bool Start()
+    bool Start(
+      std::string_view options = {}
+    )
     {
       Handle childInput, childOutput;
-      if (!Installed() || !Pipe(childInput, input, false) || !Pipe(output, childOutput, true)) {
+      if ((options.empty() && !Installed()) || !Pipe(childInput, input, false) || !Pipe(output, childOutput, true)) {
         return false;
       }
       // The venv redirector may itself start Python. Cancel and process exit must also stop that child.
@@ -109,8 +115,12 @@ namespace moho
       InitializeProcThreadAttributeList(nullptr, 2, 0, &size);
       std::vector<unsigned char> data(size);
       start.lpAttributeList = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(data.data());
-      const auto exe = Home() + kPython;
-      std::wstring command = L"\"" + exe + L"\" -I -u \"" + Home() + kScript + L"\"";
+      const auto& home = Home(!options.empty());
+      const auto exe = home + kPython;
+      std::wstring command = L"\"" + exe + L"\" -I -u \"" + home + kScript + L"\"";
+      if (!options.empty()) {
+        command += L" " + std::to_wstring(GetCurrentProcessId()) + L" " + std::wstring(options.begin(), options.end());
+      }
       if (!InitializeProcThreadAttributeList(start.lpAttributeList, 2, 0, &size)) {
         return false;
       }
@@ -132,7 +142,7 @@ namespace moho
           TRUE,
           CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT,
           nullptr,
-          Home().c_str(),
+          home.c_str(),
           &start.StartupInfo,
           &info
         );
@@ -184,6 +194,111 @@ namespace moho
       return false;
     }
   };
+
+  // One outstanding heartbeat bounds writes even if the recogniser stops responding.
+  // The helper also closes the microphone if the UI session disappears.
+  std::string KokoroVoice::Dictation(
+    std::string_view command,
+    bool speaking
+  )
+  {
+    static std::unique_ptr<Process> helper;
+    static bool waiting = false;
+    static std::string pending;
+    static ULONGLONG last = 0;
+    static char request = '.';
+    if (command == "stop") {
+      helper.reset();
+      return {};
+    }
+    if (command.starts_with("start:")) {
+      helper.reset();
+      const auto options = command.substr(6);
+      if (
+        options.empty() || options.size() > 64 ||
+        options.find_first_not_of("0123456789,abcdefghijklmnopqrstuvwxyz") != std::string_view::npos ||
+        Home(true).empty() || GetFileAttributesW((Home(true) + kScript).c_str()) == INVALID_FILE_ATTRIBUTES
+      ) {
+        return "error Install the local voice helper first";
+      }
+      static bool allowed[2]{};
+      const bool wake = options.starts_with("2,");
+      if (!allowed[wake]) {
+        if (
+          MessageBoxW(
+            nullptr,
+            wake ? L"Allow local wake-word listening while the game is focused? UI mods can read transcripts."
+                 : L"Allow push-to-talk and popup microphone dictation while the game is focused? UI mods can read "
+                   L"transcripts.",
+            L"Microchip voice chat",
+            MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2
+          ) != IDYES
+        ) {
+          return "error Microphone permission declined";
+        }
+        allowed[wake] = true;
+      }
+      helper = std::make_unique<Process>();
+      if (!helper->Start(options)) {
+        helper.reset();
+        return "error Could not start the local voice helper";
+      }
+      pending.clear();
+      request = '.';
+      waiting = false;
+      last = GetTickCount64();
+      return "loading";
+    }
+    if (!helper)
+      return "error Voice helper stopped";
+    if (command == "record")
+      request = 'r';
+    if (command == "cancel")
+      request = 'c';
+    if (command == "finish")
+      request = 'f';
+    // UI actions enqueue one request. Only the frame poll consumes recognition events.
+    if (command != "poll") {
+      return {};
+    }
+    DWORD count = 0;
+    auto failed = []() -> std::string {
+      helper.reset();
+      return "error Voice helper unavailable. Check installation and microphone";
+    };
+    if (!PeekNamedPipe(helper->output.get(), nullptr, 0, nullptr, &count, nullptr) || pending.size() > 8192)
+      return failed();
+    if (count) {
+      char data[4096];
+      if (count > sizeof(data))
+        count = sizeof(data);
+      if (!ReadFile(helper->output.get(), data, count, &count, nullptr))
+        return failed();
+      pending.append(data, count);
+    }
+    std::string result;
+    for (;;) {
+      const auto end = pending.find('\n');
+      if (end == std::string::npos)
+        break;
+      result = pending.substr(0, end);
+      pending.erase(0, end + 1);
+      if (result != "+")
+        break;
+      waiting = false;
+      result.clear();
+    }
+    if (!waiting) {
+      const char byte = speaking && request == '.' ? 'b' : request;
+      if (!WriteFile(helper->input.get(), &byte, 1, &count, nullptr) || count != 1)
+        return failed();
+      last = GetTickCount64();
+      request = '.';
+      waiting = true;
+    } else if (GetTickCount64() - last > 15000)
+      return failed();
+    return result;
+  }
 
   KokoroVoice::KokoroVoice() = default;
   KokoroVoice::~KokoroVoice() = default;

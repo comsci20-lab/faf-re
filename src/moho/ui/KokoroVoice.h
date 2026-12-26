@@ -5,6 +5,7 @@
 #include <memory>
 #include <stop_token>
 #include <string_view>
+#include <string>
 
 namespace moho
 {
@@ -15,6 +16,7 @@ namespace moho
     KokoroVoice();
     ~KokoroVoice();
     static bool Installed();
+    static std::string Dictation(std::string_view command, bool speaking);
     bool Speak(std::string_view text, int voice, int volume, int rate, std::stop_token stop);
 
   private:

@@ -188,6 +188,12 @@ namespace
       return true;
     }
 
+    bool Busy()
+    {
+      std::lock_guard guard(mMutex);
+      return mPlaying || !mLines.empty();
+    }
+
     void Cancel()
     {
       std::lock_guard guard(mMutex);
@@ -209,6 +215,7 @@ namespace
       std::optional<moho::KokoroVoice> kokoro;
       for (;;) {
         std::unique_lock lock(mMutex);
+        mPlaying = false;
         mWake.wait(lock, [&] {
           return stop.stop_requested() || mReset || !mLines.empty();
         });
@@ -222,6 +229,7 @@ namespace
           Silence();
           continue;
         }
+        mPlaying = true;
         auto line = std::move(mLines.front());
         mLines.pop_front();
         const auto cancel = mCancel.get_token();
@@ -251,6 +259,7 @@ namespace
     std::condition_variable mWake;
     std::deque<Request> mLines;
     std::stop_source mCancel;
+    bool mPlaying = false;
     bool mReset = false;
     std::jthread mThread;
   };
@@ -349,6 +358,29 @@ namespace
     LuaPlus::LuaState* state = moho::SCR_ResolveBindingState(context);
     return state && state->m_state ? Body(state->m_state) : 0;
   }
+
+  int Dictation(
+    lua_State* L
+  )
+  {
+    if (lua_gettop(L) != 1 || lua_type(L, 1) != LUA_TSTRING)
+      return 0;
+    SPVOICESTATUS status{};
+    const bool speaking =
+      reader.Busy() || (voice && SUCCEEDED(voice->GetStatus(&status, nullptr)) && status.dwRunningState != SPRS_DONE);
+    const auto result = moho::KokoroVoice::Dictation(std::string_view(lua_tostring(L, 1), lua_strlen(L, 1)), speaking);
+    lua_pushlstring(L, result.data(), result.size());
+    return 1;
+  }
+
+  moho::CScrLuaBinder dictation(
+    moho::SCR_UserLuaInitSet(),
+    "MicrochipDictation",
+    &Binding<Dictation>,
+    nullptr,
+    "<global>",
+    "Poll the local voice chat helper in the UI."
+  );
 
   moho::CScrLuaBinder kokoroVoices(
     moho::SCR_UserLuaInitSet(),
