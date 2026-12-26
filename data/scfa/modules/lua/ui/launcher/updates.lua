@@ -726,9 +726,10 @@ function Updates:Open(list, heading)
             end },
         { 'button', id = 'later', label = heading and T('Close') or T('Later'), kind = 'secondary', width = 120,
             at = { bottom = 20 }, onClick = function() self:Close() end },
-        { 'label', id = 'hint', text = hintText, size = 12, color = C.subtle,
-            at = { alignLeft = 'title', centerYOn = 'later' } },
-        { 'document', id = 'document', at = { alignLeft = 'title', right = 16, below = { 'note', 16 }, bottomAbove = { 'later', 14 } } },
+        { 'paragraph', id = 'hint', text = hintText, size = 12, color = C.subtle, maxLines = 4,
+            at = { alignLeft = 'title', right = 26, bottomAbove = { 'later', 12 } } },
+        { 'document', id = 'document', at = { alignLeft = 'title', right = 16, below = { 'note', 16 },
+            bottomAbove = { heading and 'later' or 'hint', 14 } } },
     } })
     self.dialog = cover
     cover.Close = function() self:Close() end
