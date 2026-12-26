@@ -55,12 +55,19 @@ Groups = {
     { 'Built', Units('built') }, { 'Kills', Units('kills') }, { 'Losses', Units('lost') },
 }
 
-function Timeline(data, seconds)
-    local times, points = {}, {}
+-- An optional work table lets the live screen copy a bounded batch per frame.
+function Timeline(data, seconds, work)
+    local times, points = work and work.times or {}, work and work.points or {}
     local step = data.interval or 30
-    for i, sample in ipairs(data.history or {}) do
+    local history = data.history or {}
+    local first = table.getn(times) + 1
+    local last = work and first + 63 or table.getn(history)
+    for i = first, last do
+        local sample = history[i]
+        if not sample then break end
         times[i], points[i] = data.times and data.times[i] or (i - 1) * step, sample
     end
+    if work and times[last] and history[last + 1] then return nil end
     local n = table.getn(times)
     if n == 0 or seconds > times[n] then n = n + 1 end
     times[n], points[n] = math.max(times[n] or 0, seconds), data.current

@@ -4,6 +4,51 @@
 -- The score screen gets a scale that fits the window (uiscale.lua's BeginScore), and a touch screen's fingers are the
 -- menus' on it: it covers the map, which they moved until then, after the game's end too.
 do
+    -- Keep FAF's session teardown and data requirements, but poll on UI frames:
+    -- the simulation can stop advancing as soon as the player disconnects.
+    local fafCreateDialog = CreateDialog
+    local waiting
+    function CreateDialog(victory, showCampaign, operationVictoryTable, midGame)
+        if showCampaign or midGame or not rawget(_G, 'ScfaUi_Svg') then
+            return fafCreateDialog(victory, showCampaign, operationVictoryTable, midGame)
+        end
+        if waiting or dialog then return end
+        local started = GetSystemTimeSeconds()
+        LOG('END SCREEN: score requested')
+        local frame = GetFrame(0)
+        local ui = import('/lua/ui/uiutil.lua')
+        local stats = import('/lua/ui/dialogs/hotstats.lua')
+        local text = ui.CreateText(frame, 'Waiting for final scores...', 22, ui.bodyFont, true)
+        text.Depth:Set(frame:GetTopmostDepth() + 1)
+        import('/lua/maui/layouthelpers.lua').AtCenterIn(text, frame)
+        text:DisableHitTest()
+        waiting = text
+        scoreScreenActive = true
+        SessionEndGame()
+        DisableWorldSounds()
+        StopAllSounds()
+        local warned = false
+        text.OnFrame = function(self)
+            local data = stats.scoreData
+            local elapsed = GetSystemTimeSeconds() - started
+            if data and data.interval and data.current and data.history then
+                self:SetNeedsFrameUpdate(false)
+                self:Destroy()
+                waiting = nil
+                LOG(string.format('END SCREEN: scores ready in %.3fs', elapsed))
+                CreateDialog2(victory, showCampaign, operationVictoryTable, midGame)
+                return
+            end
+            if SessionIsPaused() then SessionResume() end
+            if elapsed >= 10 and not warned then
+                warned = true
+                WARN('END SCREEN: still waiting for final score data after 10s')
+                self:SetText('Still waiting for final scores. You can exit from the game menu.')
+            end
+        end
+        text:SetNeedsFrameUpdate(true)
+    end
+
     local fafCreateDialog2 = CreateDialog2
     function CreateDialog2(victory, showCampaign, operationVictoryTable, midGame)
         import('/scfa/modules/lua/ui/uiscale.lua').BeginScore()

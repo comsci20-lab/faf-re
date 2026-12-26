@@ -122,6 +122,62 @@ class MatchReport(unittest.TestCase):
             assert(copied:find('Player3'))
         """)
 
+    def test_live_history_batches(self):
+        self.run_lua("""
+            local history, work = {}, {times = {}, points = {}}
+            for i = 1, 129 do history[i] = {i} end
+            local scores = {history = history, current = {}, interval = 30}
+            assert(not Timeline(scores, 3900, work) and #work.points == 64)
+            assert(not Timeline(scores, 3900, work) and #work.points == 128)
+            local result = Timeline(scores, 3900, work)
+            local full = Timeline(scores, 3900)
+            assert(result.count == full.count)
+            for i = 1, full.count do
+                assert(result.times[i] == full.times[i] and result.points[i] == full.points[i])
+            end
+        """)
+
+    def test_wait_for_final_scores(self):
+        self.run_lua("""
+            now, requests, warnings, opened = 0, 0, 0, 0
+            ScfaUi_Svg = true
+            scoreData = {}
+            function import() return _G end
+            function GetSystemTimeSeconds() return now end
+            function GetFrame() return {GetTopmostDepth = function() return 1 end} end
+            function LOG() end
+            function WARN() warnings = warnings + 1 end
+            function CreateText()
+                label = {Depth = {Set = LOG}, DisableHitTest = LOG, SetNeedsFrameUpdate = LOG,
+                    SetText = function(self, msg) self.text = msg end,
+                    Destroy = function(self) self.destroyed = true end}
+                return label
+            end
+            AtCenterIn, DisableWorldSounds, StopAllSounds, BeginScore = LOG, LOG, LOG, LOG
+            function SessionEndGame() requests = requests + 1 end
+            function SessionIsPaused() return true end
+            function SessionResume() resumed = true end
+            function CreateDialog2(won) assert(won) opened = opened + 1 end
+            function CreateDialog() original = true end
+        """)
+        self.run_lua((ROOT / "lua/ui/dialogs/score.lua").read_text(encoding="utf8"))
+        self.run_lua("""
+            CreateDialog(true, true)
+            assert(original and requests == 0)
+            CreateDialog(true)
+            CreateDialog(true)
+            assert(requests == 1 and scoreScreenActive)
+            label:OnFrame()
+            now = 11
+            scoreData = {interval = 30, current = {}}
+            label:OnFrame()
+            label:OnFrame()
+            assert(resumed and label.text and warnings == 1 and opened == 0)
+            scoreData.history = {}
+            label:OnFrame()
+            assert(label.destroyed and opened == 1)
+        """)
+
     def test_classic_fallback(self):
         self.run_lua("""
             function CreateSkirmishScreen() classic = (classic or 0) + 1 end

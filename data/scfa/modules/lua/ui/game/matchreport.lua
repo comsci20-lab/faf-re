@@ -11,8 +11,9 @@ local function Number(value)
     return string.format('%.0f', value)
 end
 
-function Create(data, players, seconds)
-    local timeline = A.Timeline(data, seconds)
+function Create(data, players, seconds, work)
+    local timeline = A.Timeline(data, seconds, work)
+    if not timeline then return nil end
     return { timeline = timeline, selected = A.Select(players, data.focusArmyIndex), group = 1, metric = 1,
         finish = timeline.count, duration = 0, offset = 0 }
 end

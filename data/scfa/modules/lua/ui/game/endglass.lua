@@ -142,6 +142,7 @@ end
 --- Opens the screen: `victory` true, false or nil (FAF's title: Victory, Defeat, Score); `onExit` for Exit.
 function Open(victory, scoreData, onExit, onClassic, replay)
     Close()
+    local started = GetSystemTimeSeconds()
     local report = import('/scfa/modules/lua/ui/game/matchreport.lua')
     local players = replay and replay.players or Players(scoreData)
     local units = Widgets.FrameUnits and { Widgets.FrameUnits() } or { 1536, 864 }
@@ -167,7 +168,7 @@ function Open(victory, scoreData, onExit, onClassic, replay)
     local px = Glass.Px()
     local W, H = panel.Width() / px, panel.Height() / px
     canvas.Open(W, H)
-    local screen = { root = root, panel = panel, page = 1, table = 1, type = 1, sort = 1, down = true, fixed = {},
+    local screen = { root = root, panel = panel, page = replay and 1 or 2, table = 1, type = 1, sort = 1, down = true, fixed = {},
         body = {}, stat = 5, dd = false, hov = nil, chart = 1 }
     current = screen
 
@@ -309,7 +310,7 @@ function Open(victory, scoreData, onExit, onClassic, replay)
     local interval = scoreData.interval or 30
     local elapsed = scoreData.seconds or math.max(GetGameTimeSeconds and GetGameTimeSeconds() or 0, (samples - 1) * interval)
     local endTime = math.max(elapsed, 1)
-    screen.report = report.Create(scoreData, players, elapsed)
+    if replay then screen.report = report.Create(scoreData, players, elapsed) end
     local function Read(point, index, stat)
         local data = point and point[index]
         local v = data and data[stat[2]]
@@ -816,6 +817,14 @@ function Open(victory, scoreData, onExit, onClassic, replay)
         end
     end
 
+    local function Failed(reason)
+        if current ~= screen or screen.failed then return end
+        screen.failed = true
+        WARN('END SCREEN: analysis failed, opening classic scores: ' .. tostring(reason))
+        Close()
+        onClassic()
+    end
+
     Paint = function()
         if current ~= screen then
             return
@@ -828,7 +837,12 @@ function Open(victory, scoreData, onExit, onClassic, replay)
         Tabs()
         local cX, cY, cW = 40, 170, W - 80
         if kPages[screen.page] == 'Analysis' then
-            report.Draw(screen, canvas, players, cX, cY, cW, H - 270)
+            if not screen.report then
+                canvas.Text(screen.body, W / 2, cY + 50, 'Preparing analysis...', 20, 'fff4fbfc', false, 'middle')
+                return
+            end
+            local ok, reason = pcall(report.Draw, screen, canvas, players, cX, cY, cW, H - 270)
+            if not ok then Failed(reason) end
         elseif kPages[screen.page] == 'Standard' then
             Standard(cX, cY, cW)
         elseif kPages[screen.page] == 'Chart' then
@@ -880,6 +894,30 @@ function Open(victory, scoreData, onExit, onClassic, replay)
     end)
     screen.Repaint = Paint
     Paint()
-    LOG('END SCREEN: open (updated visuals), ' .. table.getn(players) .. ' players')
+    LOG(string.format('END SCREEN: opened %d players in %.3fs', table.getn(players), GetSystemTimeSeconds() - started))
+    if not replay then
+        local work = { times = {}, points = {} }
+        local began = GetSystemTimeSeconds()
+        local worker = Group(root, 'score history preparation')
+        LayoutHelpers.FillParent(worker, root)
+        worker:DisableHitTest()
+        worker.OnFrame = function(self)
+            if current ~= screen then
+                self:Destroy()
+                return
+            end
+            local ok, state = pcall(report.Create, scoreData, players, elapsed, work)
+            if ok and not state then return end
+            self:Destroy()
+            if not ok then
+                Failed(state)
+                return
+            end
+            screen.report = state
+            LOG(string.format('END SCREEN: analysis ready in %.3fs', GetSystemTimeSeconds() - began))
+            if kPages[screen.page] == 'Analysis' then Paint() end
+        end
+        worker:SetNeedsFrameUpdate(true)
+    end
     return screen
 end
