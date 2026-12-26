@@ -525,6 +525,9 @@ function Build(panel, dialog, onPlace)
             end
             Show(value)
             local dragging = false
+            -- Frametime updates VSync, which repaints the rows and destroys the captured slider.
+            -- Show the number while dragging and let Set run that callback after release.
+            local preview = item.key ~= 'frametime' and item.update
             local function At(mx)
                 local q = math.max(0, math.min(1, (mx - (rowPanel.Left() + (sx - ox0) * px)) / (cwid * px)))
                 local v = lo + q * (hi - lo)
@@ -541,15 +544,15 @@ function Build(panel, dialog, onPlace)
                     dragging = At(event.MouseX)
                     AddInputCapture(self)
                     Show(dragging)
-                    if item.update then
-                        pcall(item.update, nil, dragging)
+                    if preview then
+                        pcall(preview, nil, dragging)
                     end
                     return true
                 elseif event.Type == 'MouseMotion' and dragging then
                     dragging = At(event.MouseX)
                     Show(dragging)
-                    if item.update then
-                        pcall(item.update, nil, dragging)
+                    if preview then
+                        pcall(preview, nil, dragging)
                     end
                     return true
                 elseif event.Type == 'ButtonRelease' and dragging then
