@@ -1649,7 +1649,7 @@ do
                             color = gameColors.PlayerColors[player.PlayerColor]
                         end
                     end
-                    import('/scfa/modules/lua/ui/room/roomview.lua').OnChat(text, name, color)
+                    import('/scfa/modules/lua/ui/room/roomview.lua').OnChat(text, name, color, playerID)
                 end)
             end
         end

@@ -2166,6 +2166,90 @@ function LobbyView:LayoutIsOld()
     return not self.low and self:WantsTabs() ~= self.tight
 end
 
+function LobbyView:OpenChatVoices()
+    local width = math.min(440, Widgets.FrameUnits() - 24)
+    local cover = Widgets.Modal(self.root, width, 306)
+    local panel = cover.panel
+    local function place(control, x, y)
+        LayoutHelpers.AtLeftTopIn(control, panel, x, y)
+        return control
+    end
+    place(Theme.Title(panel, 'Player voices', 18), 20, 16)
+    local config = Prefs.GetFromCurrentProfile('microchip_chat_mention') or {}
+    local mappings = config.pronunciations or {}
+    local info = self.api.GameInfo()
+    local names, items = {}, {}
+    local function add(name)
+        if name and not names[string.lower(name)] then
+            names[string.lower(name)] = true
+            table.insert(items, { name })
+        end
+    end
+    for _, player in info.PlayerOptions:pairs() do
+        if player.Human then add(player.PlayerName) end
+    end
+    for _, observer in info.Observers:pairs() do add(observer.PlayerName) end
+    for _, entry in pairs(mappings) do add(entry.name) end
+    table.sort(items, function(a, b) return string.lower(a[1]) < string.lower(b[1]) end)
+
+    local player = place(Theme.TextField(panel, width - 158, 'Player name', nil, 64), 20, 54)
+    local say = place(Theme.TextField(panel, width - 40, 'Pronounce as (optional)', nil, 80), 20, 100)
+    local voices = { { '', 'Default voice' } }
+    local keys = rawget(_G, 'MicrochipKokoroVoices') and MicrochipKokoroVoices()
+        or { 'af_heart', 'bf_emma', 'af_bella', 'am_michael' }
+    for _, key in ipairs(keys) do
+        local region = string.sub(key, 1, 1) == 'b' and 'UK' or 'US'
+        local gender = string.sub(key, 2, 2) == 'f' and 'female' or 'male'
+        local label = string.upper(string.sub(key, 4, 4)) .. string.sub(key, 5)
+        table.insert(voices, { key, label .. ' (' .. region .. ', ' .. gender .. ')' })
+    end
+    local voice, picker
+    local function choose(key)
+        voice = key
+        picker:SetPicked(key)
+    end
+    picker = place(Widgets.Picker(panel, voices, width - 40, choose), 20, 146)
+    local function trim(value)
+        return (string.gsub(string.gsub(value, '^%s+', ''), '%s+$', ''))
+    end
+    local function load(name)
+        local entry = mappings[string.lower(trim(name))] or {}
+        say.edit:SetText(entry.say or '')
+        choose(entry.kokoroVoice or '')
+    end
+    player:OnChange(load)
+    load('')
+    local selectPlayer
+    selectPlayer = place(Theme.Button(panel, 'Players', function()
+        Widgets.Dropdown(selectPlayer, items, function(item)
+            player.edit:SetText(item[1])
+            load(item[1])
+        end, { width = 220 })
+    end, 'secondary', { width = 108 }), width - 128, 54)
+    local note = place(Theme.Text(panel, 'Shared with Chat Toaster. Default uses your usual voice.', 12, C.muted), 20, 194)
+    local function save(remove)
+        local name, alias = trim(player.edit:GetText()), trim(say.edit:GetText())
+        if name == '' or (not remove and alias == '' and voice == '') then
+            note:SetText(name == '' and 'Choose a player first.' or 'Enter a pronunciation or choose a voice.')
+            return
+        end
+        local key = string.lower(name)
+        if remove then
+            mappings[key] = nil
+        else
+            mappings[key] = { name = name, say = alias ~= '' and alias or nil, kokoroVoice = voice ~= '' and voice or nil }
+        end
+        config.pronunciations = mappings
+        Prefs.SetToCurrentProfile('microchip_chat_mention', config)
+        if rawget(_G, 'SavePreferences') then SavePreferences() end
+        self.lastSpokenSender = nil
+        cover:Destroy()
+    end
+    place(Theme.Button(panel, 'Remove', function() save(true) end, 'secondary', { width = 92 }), 20, 248)
+    place(Theme.Button(panel, 'Cancel', function() cover:Destroy() end, 'secondary', { width = 86 }), width - 202, 248)
+    place(Theme.Button(panel, 'Save', function() save(false) end, 'primary', { width = 86 }), width - 106, 248)
+end
+
 function LobbyView:Build()
     local api = self.api
     local view = self
@@ -2701,6 +2785,24 @@ function LobbyView:Build()
     end
     chat.Width:Set(function() return chat.Right() - chat.Left() end)
     chat.Height:Set(function() return chat.Bottom() - chat.Top() end)
+    local canSpeak = rawget(_G, 'MicrochipSpeak') and not api.IsSinglePlayer()
+    if canSpeak then
+        self.readChat = Prefs.GetFromCurrentProfile('scfa_lobby_read_chat') == true
+        local read = Theme.Checkbox(chat, 'Read chat aloud', function(box)
+            view.readChat = box.on
+            view.lastSpokenSender = nil
+            Prefs.SetToCurrentProfile('scfa_lobby_read_chat', box.on and true or false)
+            if rawget(_G, 'SavePreferences') then
+                SavePreferences()
+            end
+        end)
+        read:SetOn(self.readChat)
+        LayoutHelpers.AtRightTopIn(read, chat, 12, 0)
+        local voices = Theme.Button(chat, 'Voices', function() view:OpenChatVoices() end,
+            'secondary', { width = 74, height = 26 })
+        LayoutHelpers.AtTopIn(voices, chat, 4)
+        voices.Right:Set(function() return read.Left() - Scale(10) end)
+    end
     local field = Theme.TextField(chat, 300, Theme.Touch() and 'Say something' or 'Say something (Enter to send)', nil, 300)
     field.Left:Set(function() return chat.Left() + Scale(10) end)
     field.Right:Set(function() return chat.Right() - Scale(10) end)
@@ -2724,7 +2826,7 @@ function LobbyView:Build()
     local history = Group(chat)
     history.Left:Set(chat.Left)
     history.Right:Set(function() return chat.Right() - Scale(4) end)
-    history.Top:Set(function() return chat.Top() + Scale(tabbed and 8 or kChatTop) end)
+    history.Top:Set(function() return chat.Top() + Scale(canSpeak and 36 or (tabbed and 8 or kChatTop)) end)
     history.Bottom:Set(field.Top)
     Theme.SizeFromEdges(history)
     history:SetClip(true)
@@ -3894,8 +3996,34 @@ function TestSteps(step)
 end
 
 --- A chat line FAF's lobby added (the hook's AddChatText), for this screen too.
-function OnChat(text, name, color)
+-- Use Chat Toaster's saved voice choices even when UI mods aren't loaded in the lobby.
+local function SpeakLobbyChat(view, name, text)
+    local config = Prefs.GetFromCurrentProfile('microchip_chat_mention') or {}
+    local login = string.lower(name)
+    local mapping = (config.pronunciations or {})[login]
+    local speaker = mapping and mapping.kokoroVoice
+    if config.speakNames ~= false and view.lastSpokenSender ~= login then
+        text = (mapping and mapping.say or name) .. ' says, ' .. text
+    end
+    local voice, volume, rate = config.voice or 0, config.volume or 80, config.rate or 0
+    local accepted
+    if (speaker or config.speechEngine ~= 'windows') and rawget(_G, 'MicrochipKokoroSpeak')
+        and rawget(_G, 'MicrochipKokoroAvailable') and MicrochipKokoroAvailable() then
+        accepted = MicrochipKokoroSpeak(text, speaker or config.kokoroVoice or 'af_heart', volume, rate, voice)
+    else
+        accepted = MicrochipSpeak(text, voice, volume, rate)
+    end
+    if accepted then
+        view.lastSpokenSender = login
+    end
+end
+
+function OnChat(text, name, color, playerID)
     if current then
         current:AddChat(name, text, color)
+        if current.readChat and not current.classic and name and name ~= '' and text and text ~= ''
+            and playerID and playerID ~= current.api.LocalPlayerID() then
+            SpeakLobbyChat(current, name, text)
+        end
     end
 end
