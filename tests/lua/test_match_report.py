@@ -178,6 +178,52 @@ class MatchReport(unittest.TestCase):
             assert(label.destroyed and opened == 1)
         """)
 
+    def test_end_signal_releases_peers_once(self):
+        self.run_lua("""
+            Sync = {}
+            updates, closed, ended, reported = 0, 0, 0, 0
+            function LOG() end
+            function import(path) return _G end
+            function GetSessionClients() return {} end
+            function Enabled() return false end
+            function Close() end
+            function Update() updates = updates + 1 end
+            function DestroyDialog() closed = closed + 1 end
+            function SessionIsReplay() return replay end
+            function SessionIsMultiplayer() return multiplayer end
+            function SessionIsGameOver() return false end
+            function OnSync() if Sync.GameEnded and multiplayer and not replay then reported = reported + 1 end end
+            function SessionEndGame()
+                assert(reported == 1)
+                ended = ended + 1
+            end
+        """)
+        hooks = ROOT / "lua"
+        self.run_lua((hooks / "ui/dialogs/disconnect.lua").read_text(encoding="utf8").replace("!=", "~="))
+        self.run_lua((hooks / "UserSync.lua").read_text(encoding="utf8"))
+        self.run_lua("""
+            multiplayer = true
+            Sync = {GameResult = {{1, "defeat -10"}}}
+            OnSync()
+            Update()
+            Sync = {GameEnded = true}
+            replay = true
+            OnSync()
+            replay, multiplayer = false, false
+            OnSync()
+            assert(updates == 1 and ended == 0 and closed == 0)
+            multiplayer = true
+            OnSync()
+            OnSync()
+            Update()
+            assert(ended == 1 and closed == 1 and updates == 1)
+            assert(reported == 2)
+            -- A score request made before the final packet already disconnected.
+            ScfaMatchEnded, scoreScreenActive = false, true
+            OnSync()
+            assert(ended == 1 and closed == 2)
+        """)
+
     def test_classic_fallback(self):
         self.run_lua("""
             function CreateSkirmishScreen() classic = (classic or 0) + 1 end

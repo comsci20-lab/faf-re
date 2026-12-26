@@ -24,7 +24,9 @@ do
         text:DisableHitTest()
         waiting = text
         scoreScreenActive = true
-        SessionEndGame()
+        if not import('/lua/ui/dialogs/disconnect.lua').ScfaMatchEnded then
+            SessionEndGame()
+        end
         DisableWorldSounds()
         StopAllSounds()
         local warned = false

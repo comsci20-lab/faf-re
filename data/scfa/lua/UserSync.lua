@@ -60,3 +60,23 @@ do
         end
     end
 end
+
+-- FAF sends results and statistics before GameEnded. Only then may the local client
+-- finish without more peer acknowledgements. A single army's GameResult is too early.
+do
+    local sync = OnSync
+    function OnSync()
+        sync()
+        if Sync.GameEnded and not SessionIsReplay() and SessionIsMultiplayer() then
+            local disconnect = import('/lua/ui/dialogs/disconnect.lua')
+            if not disconnect.ScfaMatchEnded then
+                LOG('END SCREEN: match ended, releasing peer waits')
+                if not SessionIsGameOver() and not import('/lua/ui/dialogs/score.lua').scoreScreenActive then
+                    SessionEndGame()
+                end
+                disconnect.ScfaMatchEnded = true
+                disconnect.DestroyDialog()
+            end
+        end
+    end
+end
