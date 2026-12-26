@@ -468,8 +468,8 @@ local function MakeSlotRow(view, parent, slot, layout)
     local parts = { number = number, flag = flag, name = name, rating = rating, badge = badge, team = team,
         faction = faction, swatch = swatch, friend = friend, games = games, avatar = avatar }
 
-    -- Sim speed (issue #779): a bar of the share of reference games that stay at +0 or above (full: all of them) and the
-    -- speed after it, or the range it can drop through; the tip says the rest, and a click on your own measures again.
+    -- FAF sends a numeric CPU score even when the player has no sim-speed curve.
+    -- Keep the prediction bar and show the speed range in the tooltip.
     if Column(layout, 'cpu') then
         local cpu = Group(row)
         cpu:DisableHitTest()
@@ -676,6 +676,17 @@ local function PlaceUnderName(row)
     LayoutHelpers.AtVerticalCenterIn(p.name, row, now ~= '' and 1 - kUnderName or 0)
 end
 
+local function CpuLabel(speed, score, entry, measuring)
+    if measuring == true then
+        local progress = speed.Progress() or 'Starting'
+        return (string.gsub(progress, '^step (%d+) of (%d+)$', '%1/%2'))
+    end
+    if type(score) == 'number' and score > 0 then
+        return tostring(score)
+    end
+    return speed.Short(entry, measuring)
+end
+
 function LobbyView:PaintSlot(row)
     local api = self.api
     local info = api.GameInfo()
@@ -760,22 +771,22 @@ function LobbyView:PaintSlot(row)
         if human and api.SimSpeed then
             entry, measuring = api.SimSpeed(slot)
         end
-        local shown = (human and api.SimSpeed ~= nil) and true or false
+        local score = human and api.Cpu and api.Cpu(player.PlayerName)
+        local shown = (human and (api.SimSpeed or score)) and true or false
         Theme.SetVisible(p.cpu, shown)
         Theme.SetVisible(p.cpuText, shown)
         local bar = false
         if shown then
             local SimSpeed = import('/scfa/modules/lua/ui/lobby/simspeed.lua')
             local color = SimSpeedColor(measuring and 'muted' or SimSpeed.Severity(entry))
-            Theme.SetText(p.cpuText, SimSpeed.Short(entry, measuring))
+            Theme.SetText(p.cpuText, CpuLabel(SimSpeed, score, entry, measuring))
             -- A game with carried players (lobby.lua): a carried PC's speed doesn't count for the game's, so the word
             -- stands in its place. The tip says who carries whom.
             if api.CarryPart and api.CarryPart(slot) == 'carried' then
                 Theme.SetText(p.cpuText, 'carried')
                 color = C.accent
             end
-            -- A long range ("-10..+0") in the narrow layout takes the whole column, without the bar.
-            bar = p.cpuText.Width() + Scale(14) <= p.cpu.Width()
+            bar = entry and entry.known and not measuring and p.cpuText.Width() + Scale(14) <= p.cpu.Width() or false
             Theme.SetColor(p.cpuText, color)
             p.cpuFill:SetSolidColor(color)
             local share = math.max(0.04, SimSpeed.HeldShare(entry))
@@ -788,7 +799,7 @@ function LobbyView:PaintSlot(row)
             end
         end
         Theme.SetVisible(p.cpuTrack, bar)
-        Theme.SetVisible(p.cpuFill, bar and entry and entry.known and not measuring or false)
+        Theme.SetVisible(p.cpuFill, bar)
     end
 
     local label
@@ -1363,6 +1374,10 @@ function LobbyView:SimSpeedTip(row, anchor)
     -- With carried players: the player's part in the game first.
     local part = api.CarryNote and api.CarryNote(row.slot) or nil
     local text = SimSpeed.Tip(entry, all, measuring, part and click and (part .. '\n\n' .. click) or part or click)
+    local score = api.Cpu and api.Cpu(row.player.PlayerName)
+    if type(score) == 'number' and score > 0 and measuring ~= true then
+        text = 'CPU score: ' .. tostring(score) .. ' (lower is faster).\n' .. text
+    end
     self.simTip = self.simTip or Theme.Tip(self.root, 380)
     self.simTipRow = row
     self.simTip:Say(text, C.text, anchor)
@@ -2582,8 +2597,7 @@ function LobbyView:Build()
     Head('Faction', 'faction', Column(layout, 'faction').width < 90 and 'centre' or 'left')
     Head('Colour', 'color', 'centre')
     -- The speed the game runs at, or the range it can drop through (simspeed.lua); a narrow column's heading is shorter.
-    local cpuColumn = Column(layout, 'cpu')
-    Head((cpuColumn and cpuColumn.width < 70) and 'Speed' or 'Sim speed', 'cpu', 'left')
+    Head('CPU', 'cpu', 'left')
     if withOthers then
         Head('Link', 'link', 'left')
         Head('Ping', 'ping')
@@ -3649,7 +3663,7 @@ function LobbyView:Refresh()
         for _, observer in info.Observers:pairs() do
             table.insert(observerNames, observer.PlayerName)
         end
-        Theme.SetText(self.observerText, table.getn(observerNames) > 0 and table.concat(observerNames, ', ') or 'Nobody watches')
+        Theme.SetText(self.observerText, table.concat(observerNames, ', '))
         if self.MarkMapList then
             self:MarkMapList() -- a skirmish's map list marks the map now chosen
         end
