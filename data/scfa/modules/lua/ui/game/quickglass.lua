@@ -31,12 +31,13 @@ function Dress(popup, frames, labels)
 
     local skin = Frame.Faction(UIUtil.GetCurrentSkinName and UIUtil.GetCurrentSkinName() or 'uef')
     local canvas = Glass.Canvas(plate, skin)
+    canvas.Open(W, H)
     local T = canvas.T
     local list = {}
     canvas.Glass(W, H, 10)
     canvas.Picture(list, -20, -12, W + 40, H + 24, 1, 'qframe', function()
         local d = P.Box(0, 0, W, H, 10)
-        return P.Glass(d, 0.92) .. '<path d="' .. d .. '" fill="#05090b" opacity=".42"/>' .. P.Wash(T, d, 18, 0.18) ..
+        return P.Glass(d, 0.92) .. P.Coat(d, 0.42) .. P.Wash(T, d, 18, 0.18) ..
             P.Tube(T, d, 1.3, 0.8) .. P.Bracket(T, -6, 14, H - 28, -1, 8) .. P.Bracket(T, W + 6, 14, H - 28, 1, 8)
     end)
 

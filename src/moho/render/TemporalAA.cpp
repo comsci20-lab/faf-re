@@ -183,7 +183,9 @@ namespace moho
 
   GeomCamera3* TemporalAA::Jitter(
     const GeomCamera3& camera,
-    const bool allowScale
+    const bool allowScale,
+    const int windowWidth,
+    const int windowHeight
   )
   {
     // The history is another picture after a map change, a replay going back, another camera, or a camera jump
@@ -219,7 +221,9 @@ namespace moho
     // ren_RenderScale: the world is drawn into the top-left share of the view; the resolve rebuilds the rest (only
     // with the history for the full view, so a resolve that couldn't run never leaves the world in a corner).
     // or ren_BackdropScale; with ren_RenderScaleFps, the share that holds that frame rate, up to this one
-    mScale = std::clamp(REN_DynamicRenderScale(REN_RequestedRenderScale(fullWidth, fullHeight)), 0.5f, 1.0f);
+    mScale = std::clamp(
+      REN_DynamicRenderScale(REN_RequestedRenderScale(fullWidth, fullHeight, windowWidth, windowHeight)), 0.5f, 1.0f
+    );
     const float width = std::max(std::floor(fullWidth * mScale), 1.0f);
     const float height = std::max(std::floor(fullHeight * mScale), 1.0f);
     // 8 offsets of the Halton (2, 3) sequence, within the pixel; in clip space x grows right and y up.

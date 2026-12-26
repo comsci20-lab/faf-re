@@ -4,9 +4,9 @@
 #include "platform/NanSign.h"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 
+#include "moho/render/font/MsdfTextGpuRenderer.h"
 #include "moho/ui/UiShape.h"
 #include "platform/Window.h"
 
@@ -1958,26 +1958,15 @@ void moho::CMauiEdit::PlaceTextInput(
   const bool always
 )
 {
-  if (sMainWindow == nullptr) {
-    return;
-  }
-  // The window's display scale is part of the key: SDL takes the area in window units, which change
-  // with it while the box's pixels don't.
-  static std::array<int, 5> sLastArea{};
-  platform::window::Handle const window = sMainWindow->GetPlatformWindow();
   const float left = Layout(kLayoutLeft);
   const float top = Layout(kLayoutTop);
-  const std::array<int, 5> area{
-    static_cast<int>(left),
-    static_cast<int>(top),
-    static_cast<int>(Layout(kLayoutRight) - left),
-    static_cast<int>(Layout(kLayoutBottom) - top),
-    static_cast<int>(platform::window::DisplayScale(window) * 1000.0f)
-  };
-  if (always || area != sLastArea) {
-    sLastArea = area;
-    platform::window::SetTextInputArea(window, area[0], area[1], area[2], area[3]);
-  }
+  APP_PlaceTextInput(
+    {static_cast<int>(left),
+     static_cast<int>(top),
+     static_cast<int>(Layout(kLayoutRight) - left),
+     static_cast<int>(Layout(kLayoutBottom) - top)},
+    always
+  );
 }
 
 void moho::MAUI_UpdateTyping(
@@ -1992,6 +1981,20 @@ void moho::MAUI_UpdateTyping(
     platform::window::SetTyping(sMainWindow->GetPlatformWindow(), typing, false);
   }
 }
+
+namespace moho
+{
+  // Added in our engine implementation.
+  bool ui_CaretApart = true;
+
+  TConVar<bool> gTConVar_ui_CaretApart(
+    "ui_CaretApart",
+    "Interface: 1 (default) draws the blinking caret of a text box in a draw of its own, so the interface around it is "
+    "still the last frame's and is drawn from its layer (ui_DrawLayers); 0 draws it together with its neighbours, "
+    "which are then drawn anew each frame.",
+    &ui_CaretApart
+  );
+} // namespace moho
 
 /**
  * Draws edit background, clipped text runs, selection highlight, drop shadow,
@@ -2080,7 +2083,15 @@ void moho::CMauiEdit::DoRender(
   const float caretX = left + font->GetAdvance(caretPrefix.c_str(), 0);
   const float caretBottom = top + font->mAscent + font->mDescent;
   const std::uint32_t caretColor = mCaretColor | (mCaretCycleCurrentAlpha << 24u);
+  // a blinking caret has another opacity each frame: in a draw of its own, what is around it stays the same draw
+  const bool apart = ui_CaretApart && mCaretCycleOnAlpha != mCaretCycleOffAlpha;
+  if (apart) {
+    MSDF_FlushPendingText();
+  }
   DrawSolidColorQuad(primBatcher, mForegroundColor, caretX, top, caretX + 1.0f, caretBottom, caretColor);
+  if (apart) {
+    MSDF_FlushPendingText();
+  }
 }
 
 /**

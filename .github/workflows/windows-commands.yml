@@ -28,6 +28,8 @@ on:
       - "tools/testwatch/**"
       - "tests/platform/TestWatchTests.cpp"
       - "scripts/stackdump.cpp"
+      - "src/platform/windows/KeyboardRead.h"
+      - "tests/platform/KeyboardReadTests.cpp"
       - "src/legacy/math/**"
       - "tests/sim_math/X87BlockTests.cpp"
       - "tools/x87-registers/**"
@@ -65,15 +67,23 @@ jobs:
           ccache: "true"
       - run: cmake -P tests/launch/on-windows.cmake
       - run: cmake --preset windows-x64-test
-      - run: cmake --build --preset windows-x64-test --target scfa_launch_tests scfa_keyframe_file_tests scfa_test_watch_tests
-      - run: ctest --test-dir build/windows-x64-test --output-on-failure --no-tests=error -R "^launch$"
+      - run: cmake --build --preset windows-x64-test --target scfa_launch_tests scfa_keyframe_file_tests scfa_test_watch_tests scfa_keyboard_read_tests
+      - run: ctest --test-dir build/windows-x64-test --output-on-failure --no-tests=error -j 4 -R "^launch_"
+      - run: ctest --test-dir build/windows-x64-test --output-on-failure --no-tests=error -R "^engine_objects$"
       - run: ctest --test-dir build/windows-x64-test --output-on-failure --no-tests=error -R "^keyframe_file$"
       # The command `test` starts ctest through this program, which has code of its own for each system.
       - run: ctest --test-dir build/windows-x64-test --output-on-failure --no-tests=error -R "^test_watch$"
+      # With real key presses, which go to whatever window is in front.
+      - run: ctest --test-dir build/windows-x64-test --output-on-failure --no-tests=error -R "^keyboard_read$"
+        env:
+          SCFA_KEYS_NEEDED: 1
       # Its link fails when an SSE register lives on over an x87 calculation (cmake/ScfaX87Registers.cmake).
       - run: ctest --test-dir build/windows-x64-test --output-on-failure --no-tests=error -R "^compiler_cache$"
         env:
           SCFA_CCACHE_NEEDED: 1
+      - run: ctest --test-dir build/windows-x64-test --output-on-failure --no-tests=error -R "^clean_cache$"
+      # When `scfa` leaves CMake out, with git, paths and file times as Windows has them.
+      - run: ctest --test-dir build/windows-x64-test --output-on-failure --no-tests=error -R "^configured$"
       - run: cmake --preset clang-x86-release
       - run: cmake --build --preset clang-x86-release --target scfa_x87_block_tests
       - run: ctest --test-dir build/clang-x86-release --output-on-failure --no-tests=error -R "^x87_block$"

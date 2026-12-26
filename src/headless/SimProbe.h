@@ -15,9 +15,10 @@
 // collections' times over the Lua heap. It goes to the log (`simprobe:` lines), to the curve file when one is named
 // (the format tools/simspeed/probe.py writes, which predict.py reads), and to two preferences: `SimProbeCurve`, the
 // whole curve as text (PROBE_FormatCurve), and `CPUBenchmark`, the regular beat at 5,000 probe units in tenths of a
-// ms, which the lobby sends to the other players. The steps are measured as probe.py measures them; the collections
-// differ, as the game has no collection log: each collection's time is its beat less the step's mean regular beat,
-// and its heap the last load sample's Lua heap.
+// ms, which the lobby sends to the other players. Steps and collections are measured as probe.py measures them
+// (headless/SimProbeMeasure.h). The probe takes at most kSimProbeLimitSeconds: a PC that needs longer gets a curve of
+// the steps it passed by then. A step that another program disturbed is measured again when a second run of the whole
+// workload still fits.
 
 #include <cstdint>
 #include <vector>

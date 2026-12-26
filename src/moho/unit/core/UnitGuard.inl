@@ -148,11 +148,21 @@ void Unit::HandleResourceManagement()
   producedThisTick.energy *= 0.1f;
   producedThisTick.mass *= 0.1f;
 
+  // Added in our engine implementation (player handicap): the player's income bonus. Reclaimed and given resources
+  // don't get it, or two players could multiply them by handing them back and forth. The Paragon doesn't either: its
+  // script sets its output from the army's measured income, and with +100 % it would swing between two values forever.
+  // The unit itself still reports its normal production, which FAF's scripts compare with the blueprint's.
+  SEconValue banked = producedThisTick;
+  if (ArmyRef->ProductionScale != 1.0f && !(IsInCategory("EXPERIMENTAL") && IsInCategory("ECONOMIC"))) {
+    banked.energy *= ArmyRef->ProductionScale;
+    banked.mass *= ArmyRef->ProductionScale;
+  }
+
   CEconomy* const economyInfo = ArmyRef->GetEconomy();
-  economyInfo->mResources.energy += producedThisTick.energy;
-  economyInfo->mResources.mass += producedThisTick.mass;
-  economyInfo->mPendingResources.energy += producedThisTick.energy;
-  economyInfo->mPendingResources.mass += producedThisTick.mass;
+  economyInfo->mResources.energy += banked.energy;
+  economyInfo->mResources.mass += banked.mass;
+  economyInfo->mPendingResources.energy += banked.energy;
+  economyInfo->mPendingResources.mass += banked.mass;
   mUnitVarDat.mProduced.ENERGY += producedThisTick.energy;
   mUnitVarDat.mProduced.MASS += producedThisTick.mass;
   NoteBeatAccumulated(); // Added in our engine implementation, sim_UnitFlagLists

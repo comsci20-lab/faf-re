@@ -10,16 +10,38 @@
 #include "scfa/gal/DeviceContext.hpp"
 #include "moho/app/IWinApp.h"
 #include "moho/app/AppRuntimeTypes.h"
+#include "moho/app/DefaultSize.h"
 
 class ShellPoint;
 
 namespace moho
 {
+  class CD3DDevice;
   /**
    * Added in our engine implementation: clamps `inOutPosition` so that a window of dimensions `width`x`height` does not
    * end up entirely off-screen or invisible on the nearest monitor.
    */
   void ClampPositionToMonitor(ShellPoint* inOutPosition, std::uint32_t width, std::uint32_t height);
+
+  /**
+   * @brief The client size, in pixels, of the game's window while the player has none saved (`Windows.Main.width` and
+   * `.height`): `wnd_DefaultCreateWidth` x `wnd_DefaultCreateHeight` where that fits on its display.
+   * @param display The display the window is or will be on, from 1; 0 for the primary one.
+   * @see DefaultWindowSize
+   */
+  [[nodiscard]] ScreenExtent APP_FirstWindowSize(int display);
+
+  /**
+   * @brief A saved client size of the game's window, in pixels, as it opens on a display.
+   *
+   * Where full screen is a space of the system's, the game once saved the space's size as the window's
+   * ([issue 876](https://github.com/Draiget/scfa-re/issues/876)), so there a size over the display's is cut to it.
+   * Elsewhere a size no player can have made (IsWindowSizeOnDesktop) becomes that of a first start, and one without an
+   * area does everywhere.
+   * @param display As APP_FirstWindowSize takes it.
+   * @see CutToDisplay
+   */
+  [[nodiscard]] ScreenExtent APP_SavedWindowSize(int display, ScreenExtent saved);
 
   /**
    * Added in our engine implementation (issue #566): the display, numbered from 1 as platform::window::ListDisplays
@@ -29,22 +51,92 @@ namespace moho
   void APP_SetChosenDisplay(int number);
 
   /**
-   * Added in our engine implementation (issue #566): after the main frame went borderless full screen, gives the
-   * device's head 0 and the viewport the frame's client size (the display's).
+   * @brief Whether full screen at a resolution leaves the display in its own mode, and the device fits the picture
+   * into the window that covers it ([issue 879](https://github.com/Draiget/scfa-re/issues/879)).
+   *
+   * With one head, on a renderer that can (scfa::gal::FitPass), unless `wnd_SwitchDisplayMode` is on. Else the display
+   * switches to the resolution. Never on macOS, where it is the size of the 3D picture alone, and on Android.
    */
-  void APP_FitFullscreenHeadToFrame();
+  [[nodiscard]] bool APP_FitsResolution();
 
   /**
-   * Added in our engine implementation: a window size the profile holds that no player can have made
-   * (IsWindowSizeOnDesktop) becomes the size of a first start.
+   * @brief The main window goes full screen at a resolution, or in Borderless window without one: the only place that
+   * decides whether the display switches to it (APP_FitsResolution) or the picture has it, from the next
+   * APP_FitFullscreenHeadToFrame on and also when the display changes. For one head.
+   * @param refreshHz The rate to switch the display to, 0 for the desktop's.
+   * @return True when the display is in a mode of the game's own now. Else the window still has to cover the display as
+   * it is (platform::window::SetDesktopFullscreen).
    */
-  void APP_CheckProfileWindowSize(int* width, int* height);
+  [[nodiscard]] bool APP_TakeResolution(ScreenExtent resolution, int refreshHz);
+
+  /**
+   * @brief Another program has got the keyboard: full screen on the only display is minimized, or it would go on hiding
+   * the desktop. Beside a second display it stays in sight, and so does Borderless window. A dialog of the game's own
+   * is no other program.
+   *
+   * Where the display is in a mode of the game's own, the window system does it.
+   */
+  void APP_GiveWayToOtherPrograms();
+
+  /**
+   * Added in our engine implementation (issue #566): after the main frame went borderless full screen, or its display
+   * changed, gives the viewport the frame's client size (the display's), and the device's head 0 too, or the resolution
+   * that is fitted into it (APP_TakeResolution).
+   * @return False when the device did not take the size: the caller may try again.
+   */
+  bool APP_FitFullscreenHeadToFrame();
+
+  /**
+   * @brief Binds the device to a context: the one way for a change of the window, its mode or its size.
+   * @return False when the device could not make its targets again. It draws nothing until a later call succeeds
+   * (APP_DeviceUnbound), even when it has the context's size already.
+   */
+  bool APP_BindDevice(CD3DDevice& device, scfa::gal::DeviceContext& context);
+
+  /** @brief Whether a mode of the game waits for the system to open or close a full-screen space (SC_PrimaryAdapter).
+   */
+  [[nodiscard]] bool APP_ModeWaits();
+
+  /** @brief Asks for the waiting mode again. It waits anew when the space is not settled yet. */
+  void APP_TakeUpWaitingMode();
+
+  /**
+   * @brief Leaves a mode waiting and wakes the main loop to look after it again, or gives it up.
+   * @param tries How many looks one request gets.
+   * @param milliseconds The time to the next one.
+   */
+  void APP_LeaveModeWaiting(int tries, float milliseconds);
+
+  /** @brief Moves the game to the display that was chosen while a mode waited (SC_Display), once none waits. */
+  void APP_MoveDisplayIfDue();
+
+  /**
+   * @brief Makes the options' lists of displays and resolutions anew when a display came, went or has another size or
+   * rate since the last call, so the mode in use is always there to choose. Costs a few comparisons when nothing
+   * changed.
+   */
+  void APP_FollowDisplays();
+
+  /**
+   * @brief The game starts in full screen and its space is not open yet: the start's mode waits for it.
+   * @param refused The system refused the space, so there is one more try.
+   */
+  void APP_WaitForFullscreenStart(bool refused);
+
+  /** @brief Whether the last APP_BindDevice failed. */
+  [[nodiscard]] bool APP_DeviceUnbound();
 
   /**
    * Added in our engine implementation (issue #566): Alt+Enter, between a window and full screen
-   * (`ScfaToggleFullscreen` in Lua).
+   * (`ScfaToggleFullscreen` in Lua). What it turns round is the mode that waits, else what the player sees.
    */
   void APP_ToggleFullscreen();
+
+  /**
+   * @brief Asks for full screen or a window through the options, as the player's choice.
+   * @param fullscreen What is asked for.
+   */
+  void APP_AskForFullscreen(bool fullscreen);
 
   /**
    * Added in our engine implementation (the map editor, src/editor): when not empty, the renderers

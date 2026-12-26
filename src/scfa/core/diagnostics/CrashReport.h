@@ -7,6 +7,8 @@
 #include <cstdio>
 #include <string_view>
 
+#include "platform/ProgramFolder.h"
+
 struct _EXCEPTION_POINTERS;
 
 namespace scfa::diag
@@ -67,17 +69,16 @@ namespace scfa::diag
   /**
    * @brief Where the program at `path` writes its reports and its log on Linux, macOS and Android.
    *
-   * @return its own folder with the '/' at the end. The current folder for a program inside a Mac app, which is signed
-   *   and which a file more would break: the app's launcher starts it in the folder of the logs
-   *   (tools/release/macos/launcher.sh). The current folder also when `path` names none.
+   * @return the folder of platform::ProgramFolder, with the '/' at the end. The current folder where that has none: for
+   *   the program inside the packaged Mac app, whose launcher starts it in the folder of the logs
+   *   (tools/release/macos/launcher.sh), and when `path` names no folder.
    */
   [[nodiscard]] constexpr std::string_view ReportFolderOf(
     const std::string_view path
   ) noexcept
   {
-    const std::size_t slash = path.rfind('/');
-    const std::string_view folder = slash == std::string_view::npos ? std::string_view{} : path.substr(0, slash + 1);
-    return folder.empty() || folder.ends_with(".app/Contents/MacOS/") ? std::string_view("./") : folder;
+    const std::string_view folder = platform::ProgramFolder(path);
+    return folder.empty() ? std::string_view("./") : folder;
   }
 
   /** Report file path: `<exe dir>\scfa_crash_YYYYMMDD_HHMMSS.txt` (per crash). */

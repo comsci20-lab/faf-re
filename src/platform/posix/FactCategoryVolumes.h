@@ -6,7 +6,7 @@
 // against FACT directly.
 //
 // XACT: a category plays at its authored volume times the value set on it and on every category above it, so the
-// master volume (Global) scales every sound once. FACT's `FACTAudioEngine_SetVolume` (FAudio 26.10 FACT.c) sets the
+// master volume (Global) scales every sound once. FACT's `FACTAudioEngine_SetVolume` (FAudio's FACT.c) sets the
 // category to its authored volume times the value, but then multiplies each category below it by that category's own
 // authored volume again, on every call, and never by the new value: each step of the master volume slider made world
 // sounds about 2 dB louder until they clipped, while interface and unit sounds faded.
@@ -27,7 +27,7 @@ namespace platform::posix
   {
   public:
     /**
-     * Reads each category's parent from the global settings file (SupCom.xgs) where FAudio 26.10's
+     * Reads each category's parent from the global settings file (SupCom.xgs) where FAudio's
      * `FACT_INTERNAL_ParseAudioEngine` reads it: the category count at byte 19, the category table's offset at byte 33.
      */
     void Reset(

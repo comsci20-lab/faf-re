@@ -36,8 +36,43 @@ function(_scfa_load_direct3d_9_late)
     if("scfa_engine" IN_LIST libraries)
       target_link_options(${target} PRIVATE /DELAYLOAD:d3dx9_43.dll)
       target_link_libraries(${target} PRIVATE delayimp)
+      _scfa_take_engine_from_one_file(${target})
     endif()
   endforeach()
+endfunction()
+
+# Where each of many programs links the object library scfa_engine, CMake handles all of its objects once per program,
+# and "Generating" takes minutes. Here the tests name one response file that lists them, in scfa_engine's order.
+function(_scfa_take_engine_from_one_file target)
+  if(NOT TARGET scfa_engine_for_tests)
+    # scfa_engine's settings and libraries: objects don't come through a library in between.
+    add_library(scfa_engine_for_tests INTERFACE)
+    target_link_libraries(scfa_engine_for_tests INTERFACE scfa_engine)
+    # In the top folder: CMake has each source of a program wait for the commands of the program's own folder, and a
+    # test would compile only after the whole engine.
+    cmake_language(DEFER DIRECTORY "${PROJECT_SOURCE_DIR}" CALL _scfa_list_engine_objects)
+  endif()
+  get_target_property(libraries ${target} LINK_LIBRARIES)
+  list(TRANSFORM libraries REPLACE "^scfa_engine$" "scfa_engine_for_tests")
+  set_property(TARGET ${target} PROPERTY LINK_LIBRARIES "${libraries}")
+  # The link reads "@<path>" as the response file <path>, in the place of the objects: before the program's own, so
+  # static initialisers run in the same order. The build tool sees a file "@<path>", the stamp of the objects. CMake's
+  # link step (vs_link_exe) opens every "@" argument itself, except "@CMakeFiles...", and an opened list of this length
+  # is too long for a command line.
+  set(stamp "${CMAKE_BINARY_DIR}/@CMakeFiles/scfa-engine-objects")
+  set_source_files_properties("${stamp}" TARGET_DIRECTORY ${target} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+  target_sources(${target} PRIVATE "${stamp}")
+endfunction()
+
+function(_scfa_list_engine_objects)
+  set(stamp "${CMAKE_BINARY_DIR}/@CMakeFiles/scfa-engine-objects")
+  set(list "${CMAKE_BINARY_DIR}/CMakeFiles/scfa-engine-objects")
+  file(GENERATE OUTPUT "${list}" CONTENT "\"$<JOIN:$<FILTER:$<TARGET_OBJECTS:scfa_engine>,EXCLUDE,\\.pch$>,\"\n\">\"\n")
+  add_custom_command(OUTPUT "${stamp}"
+    COMMAND "${CMAKE_COMMAND}" -E touch "${stamp}"
+    DEPENDS "$<TARGET_OBJECTS:scfa_engine>" "${list}"
+    VERBATIM)
+  add_custom_target(scfa_engine_objects DEPENDS "${stamp}") # CMake writes a command only for a target
 endfunction()
 
 # What the commands start ctest with: it names the tests that stand and where (tools/testwatch/TestWatch.cpp).
@@ -112,8 +147,21 @@ function(_scfa_add_tests_by_part)
   file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/tests-by-part.txt" CONTENT "${lines}" @ONLY)
 endfunction()
 
+# A test program that has no case, or whose --gtest_filter names none, fails: else a case that got another name, or whose
+# file is no longer linked, passes without having run. ctest reads the file before it starts the tests, so it holds for
+# each of them, and not for a program that somebody starts by hand.
+# https://google.github.io/googletest/advanced.html#enforcing-having-at-least-one-test-case
+# Guard: PartRules.ATestProgramThatRunsNothingFails in tests/launch/PartRules.cpp
+function(_scfa_tests_fail_when_empty)
+  set(file "${CMAKE_BINARY_DIR}/tests-fail-when-empty.cmake")
+  file(CONFIGURE OUTPUT "${file}" @ONLY CONTENT
+    "set(ENV{GTEST_FAIL_IF_NO_TEST_LINKED} 1)\nset(ENV{GTEST_FAIL_IF_NO_TEST_SELECTED} 1)\n")
+  set_property(DIRECTORY "${CMAKE_SOURCE_DIR}" APPEND PROPERTY TEST_INCLUDE_FILES "${file}")
+endfunction()
+
 function(scfa_add_tests_target directory)
   _scfa_add_test_watch()
+  _scfa_tests_fail_when_empty()
   _scfa_collect_gtest_targets("${directory}" targets)
   # Tests ctest runs that aren't GoogleTest programs: the difffuzz golden check (tools/difffuzz/dump.cmake), and the
   # programs that count their checks themselves.

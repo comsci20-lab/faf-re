@@ -369,6 +369,42 @@ TEST(
   EXPECT_EQ(lane.updates[0].data.units.size(), 2u);
 }
 
+// A target the client gets under a new id (a contact its army saw for the first time): the commands it holds that name
+// it go again with that id, though the sim said nothing of them; the others don't.
+TEST(
+  CommandRecords,
+  CommandsFollowTheirTargetToItsNewId
+)
+{
+  SBookFixture sim;
+  sim.heldEntities[0x30200005u] = 0x30200001u;
+  sim.heldEntities[0x30200006u] = 0x30200002u;
+  sim.Describe(0x01000004u);
+  sim.Publish(0x01000004u, {0x00100001u}, -1, 0x30200005u);
+  sim.Describe(0x01000005u);
+  sim.Publish(0x01000005u, {0x00100002u}, -1, 0x30200006u);
+  sim.Beat();
+  CCommandViewRoute view0;
+  SCommandLane lane;
+  view0.Write(sim.book, 0, false, false, sim.Translate(), lane);
+  ASSERT_EQ(lane.updates.size(), 2u);
+
+  sim.Beat();
+  sim.heldEntities[0x30200005u] = 0x30200003u;
+  const std::vector<std::uint32_t> renumbered = {0x30200005u};
+  view0.Write(sim.book, 0, false, false, sim.Translate(), lane, renumbered);
+  EXPECT_TRUE(lane.descriptors.empty());
+  ASSERT_EQ(lane.updates.size(), 1u);
+  EXPECT_EQ(lane.updates[0].id, 0x01000004u);
+  EXPECT_EQ(lane.updates[0].fields, scfa::remote::wire::kCommandTarget1);
+  EXPECT_EQ(lane.updates[0].data.target1.entity, 0x30200003u);
+
+  // Once: the client holds the new id now.
+  sim.Beat();
+  view0.Write(sim.book, 0, false, false, sim.Translate(), lane, renumbered);
+  EXPECT_TRUE(lane.updates.empty());
+}
+
 // Over beats: a record sends only what changed; a command whose units of the view's army all leave is removed, and
 // described again when one comes back; a release goes under the id the view was given, and a release of the view's own
 // command it was never shown goes too (its client's pool takes the id back), while other armies' releases don't.

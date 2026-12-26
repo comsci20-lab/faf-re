@@ -15,6 +15,7 @@
 #include "remote/FocusAndCameras.h"
 #include "remote/FrameBuilder.h"
 #include "remote/PoseTracker.h"
+#include "remote/UnknownContacts.h"
 #include "remote/ViewIdMap.h"
 #include "remote/ViewJobs.h"
 #include "scfa/core/containers/ChunkedVector.h"
@@ -80,8 +81,8 @@ namespace scfa::remote
       }
     }
     /**
-     * Plan WP11 step 4, before the first beat: every view's frames name their sounds, underlays, custom names, range
-     * visuals and unit stats in `session`, one table for all of them.
+     * Plan WP11 step 4, before the first beat: every view's records name their sounds, underlays, custom names, range
+     * visuals and unit stats in `session`, one for all of them; each client gets its own lanes' only (`ClientTables`).
      */
     void EnableSessionTables(
       wire::CSessionTableWriters& session,
@@ -111,6 +112,7 @@ namespace scfa::remote
     void EnablePoses()
     {
       mPosesOn = true;
+      TrackBlipSights();
       mPoses.InstallHook(); // #118: the animation step marks the bones it changed
       if (mSession != nullptr && PoseTracksSwitch()) {
         mPoses.EnableTracks(*mSession); // plan WP8.5: the clients play the units' animations (names in the session)
@@ -125,17 +127,18 @@ namespace scfa::remote
       return mPoses;
     }
     /**
-     * The units `army`'s client holds after this beat (its own view's and, with teams, its team's), ascending. In
-     * `OnViewReady` or after `FinishViews`.
+     * The units `army`'s client holds after this beat (its own view's and, with teams, its team's), then the blips
+     * whose unit it sees or saw (`CPoseTracker::Blips`), by the client's ids, ascending. In `OnViewReady` or after
+     * `FinishViews`.
      */
-    void HeldUnitIds(std::size_t army, std::vector<std::uint32_t>& out) const;
+    void HeldPoses(std::size_t army, std::vector<CPoseTracker::SHeldPose>& out) const;
     /**
-     * Plan WP8.2: for `ids` (ascending, as `HeldUnitIds` gives them) the pose order keys, lower first: by `cameras`
-     * (the view's client's, WP11.1) when it has any, else its own army's units first. Unknown ids last.
+     * Plan WP8.2: for `poses` (as `HeldPoses` gives them) the pose order keys, lower first: by `cameras` (the view's
+     * client's, WP11.1) when it has any, else its own army's units first. Unknown ids last.
      */
-    void HeldUnitKeys(
+    void HeldPoseKeys(
       std::size_t army,
-      std::span<const std::uint32_t> ids,
+      std::span<const CPoseTracker::SHeldPose> poses,
       std::span<const SCameraReport> cameras,
       std::vector<float>& out
     ) const;
@@ -160,6 +163,19 @@ namespace scfa::remote
     [[nodiscard]] moho::Sim* LastSim() const noexcept
     {
       return mLastSim;
+    }
+
+    /**
+     * What the client of a view was told of the session's sounds and names (null without `EnableSessionTables`): what
+     * writes a lane for it takes these. A team's players share their team's, as they are sent the same bytes of its
+     * frame; one that leaves the team (`CutFromTeam`, `WatchEverything`) goes on with a copy of its own. For the
+     * view's own work, or the sim thread with no view work under way.
+     */
+    [[nodiscard]] wire::CClientTables* ClientTables(
+      const std::size_t view
+    ) const noexcept
+    {
+      return view < mClientTables.size() ? mClientTables[view].get() : nullptr;
     }
 
     /** The last beat's frame for `army`. */
@@ -232,15 +248,22 @@ namespace scfa::remote
       mViewDumpEvery = every != 0u ? every : 2000u;
       mViewDumpUntil = until;
     }
-    /** `army`'s last frame against the one before, as `wire::EncodeFrame` writes it. */
-    [[nodiscard]] bool EncodeHeldFrame(std::int32_t army, wire::BitWriter& writer) const;
+    /**
+     * `army`'s last frame against the one before, as `wire::EncodeFrame` writes it, for a client with these `tables`
+     * (`ClientTables`).
+     */
+    [[nodiscard]] bool EncodeHeldFrame(std::int32_t army, wire::BitWriter& writer, wire::CClientTables* tables) const;
     /**
      * `army`'s last frame whole, against nothing, with the same frame id: for a client that lost what it held
      * (plan WP14.1). The next frame is encoded against this one as for anyone else.
      */
-    [[nodiscard]] bool EncodeWholeHeldFrame(std::int32_t army, wire::BitWriter& writer) const;
-    /** Plan WPR.30: `wire::HashRecord` summed over what `army`'s client holds after its last frame. */
-    [[nodiscard]] std::uint64_t HeldFrameHash(std::int32_t army) const;
+    [[nodiscard]] bool
+    EncodeWholeHeldFrame(std::int32_t army, wire::BitWriter& writer, wire::CClientTables* tables) const;
+    /**
+     * Plan WPR.30: `wire::HashRecord` summed over what a client with these `tables` holds of `army`'s view after its
+     * last frame.
+     */
+    [[nodiscard]] std::uint64_t HeldFrameHash(std::int32_t army, const wire::CClientTables* tables) const;
     /**
      * With `EnableHeldFrames`, between a beat's views: whether `army`'s client holds a record with this
      * id, or held one within `CViewIdMap::kInboundGraceBeats` (its order may be on its way).
@@ -323,6 +346,19 @@ namespace scfa::remote
     {
       return *mIdMaps[TeamSlotOf(static_cast<std::size_t>(army))];
     }
+    [[nodiscard]] const CContactStandIns& StandIns() const noexcept
+    {
+      return mStandIns;
+    }
+    /** The contacts `army`'s client got under a new id in its last frame (`CViewIdMap::NoteContact`), by sim id. */
+    [[nodiscard]] std::span<const std::uint32_t> RecognisedContacts(
+      const std::size_t army
+    ) const noexcept
+    {
+      const std::size_t slot = TeamSlotOf(army);
+      return slot < mHeld.size() ? std::span<const std::uint32_t>(mHeld[slot].recognised)
+                                 : std::span<const std::uint32_t>();
+    }
     /** Plan WP5.14: the commands `army`'s view keeps the ids of (its army's command sources, with teams its team's). */
     [[nodiscard]] CViewIdMap::OwnCommandTest OwnCommandsOf(
       const std::size_t army
@@ -355,6 +391,7 @@ namespace scfa::remote
       std::uint32_t beat = 0;
       std::vector<std::uint32_t> candidates;
       std::vector<std::uint32_t> removed;
+      std::vector<std::uint32_t> recognised; // sim ids of contacts this beat's frame gives the client anew, as seen
       std::vector<std::uint32_t> removedSim; // the same records by sim id (plan WP9.2), sorted once the beat is done
       std::deque<std::pair<std::uint32_t, std::uint32_t>> recentlyGone; // beat, id; oldest first
       std::vector<const wire::SEntityRecord*> created;
@@ -377,6 +414,10 @@ namespace scfa::remote
     void ApplyHeldFrame(moho::Sim& sim, std::size_t army, const moho::SSyncData& packet);
     /** The rest of that, from what the view keeps. Doesn't read the sim, without the check. */
     void FinishHeldFrame(std::size_t army, const moho::SSyncData& packet);
+    /** `held`'s last frame as what changed, for `wire::EncodeFrameChanges`. */
+    [[nodiscard]] wire::SFrameChanges HeldChanges(const SHeldView& held) const noexcept;
+    /** The sim thread's part of `ClientTables`, before a beat's lanes: who shares them, who has a copy. */
+    void ShareClientTables();
     /** The part of a view's beat `FinishHeldFrame` is, and the ids that retire. */
     void FinishFrame(std::size_t army);
     /** Writes `--view-dump`'s sample. */
@@ -399,9 +440,15 @@ namespace scfa::remote
     /** References to entities `frame` does not hold become the sim's "none" (plan WP5.12). */
     static void ClearUnheldReferences(wire::SViewFrame& frame);
 
+    /** Notes in `map` what each contact of a whole frame is known as, and leaves out what unknown ones would tell. */
+    void HideUnknownContacts(std::size_t slot, wire::SViewFrame& frame, CViewIdMap& map) const;
+
     const wire::SContentTables& mTables;
     wire::SFrameCodec mCodec;
+    CContactStandIns mStandIns;
+    std::vector<std::uint32_t> mContactAllies; // per view: the armies whose units are no contacts to it, a bit each
     wire::CSessionTableWriters* mSession = nullptr; // `EnableSessionTables`
+    std::vector<std::shared_ptr<wire::CClientTables>> mClientTables; // per view: `ClientTables`
     CSessionEditCollector mEdits;
     CSharedUnitStats mSharedStats;
     std::vector<std::uint32_t> mUnitIds; // this beat's units' ids (the entity index's first entries)

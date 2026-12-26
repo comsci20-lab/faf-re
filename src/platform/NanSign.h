@@ -153,6 +153,29 @@ namespace platform
     return zero - value;
   }
 
+  /**
+   * A product that a plain `-` follows, in code that takes the result for numbers only, such as the software x87's fast
+   * paths: `Fma(a, b, -Product(c * d))`.
+   *
+   * It costs nothing. On ARM64 the compiler no longer sees the product, so the minus becomes part of the sum (`fnmsub`,
+   * which is a * b - c) and not of the product (`fnmul`): the same bits in as many instructions. Without it the check
+   * of the machine code (cmake/ScfaCheckNanSign.cmake) could tell this minus from a wrong one only by the name of the
+   * function, and that name is lost when the compiler copies a fast path into its caller, as it does with a recorded
+   * profile.
+   */
+  template <FloatOrDouble Real>
+  [[nodiscard, gnu::always_inline]] constexpr Real Product(
+    Real value
+  ) noexcept
+  {
+#if SCFA_ARCH_ARM64
+    if !consteval {
+      __asm__("" : "+w"(value));
+    }
+#endif
+    return value;
+  }
+
   /// std::fabs for the engine. It makes a NaN positive on a PC, so on ARM64 it makes it negative.
   template <FloatOrDouble Real>
   [[nodiscard]] constexpr Real Abs(

@@ -116,7 +116,7 @@ jobs:
           if [[ "$URL" =~ drive\.google\.com/file/d/([^/?]+) ]]; then
             URL="https://drive.usercontent.google.com/download?id=${BASH_REMATCH[1]}&export=download&confirm=t"
           fi
-          curl -fsSL "$URL" -o retail.enc
+          curl --retry 5 --retry-all-errors -fsSL "$URL" -o retail.enc
           if [ "$(head -c 8 retail.enc)" != "Salted__" ]; then
             echo "::error::PARITY_RETAIL_URL did not return the encrypted pack (is the link shared?)"; exit 1
           fi

@@ -25,6 +25,7 @@
 #include "moho/render/camera/VTransform.h"
 #include "moho/sim/SimWorkerPool.h"
 #include "moho/unit/core/Unit.h"
+#include "remote/VisibilityOracle.h"
 #include "remote/wire/SessionTables.h"
 
 // Added in our engine implementation, server mode: see PoseTracker.h.
@@ -98,6 +99,30 @@ namespace scfa::remote
   namespace
   {
     CPoseTracker* sHookTracker = nullptr; // `InstallHook`'s
+
+    /**
+     * `track` for a client told of it at `beat`: the same playback, within half a step of the wire's time, with its
+     * clock started now. Since when the server plays it would tell more than the pose does: a building's animation
+     * plays since the beat it was finished. A ramp can't start in its middle, so a track that is still ramping keeps
+     * its origin, less than `kTrackRampBeats` ago.
+     */
+    [[nodiscard]] wire::SPoseTrack ClockedAt(
+      const CPoseTracker::STrack& track,
+      const std::uint32_t beat
+    ) noexcept
+    {
+      wire::SPoseTrack out = track.sent;
+      const std::uint32_t beats = beat - track.originBeat;
+      if (out.ramp != 0.0f && beats < kTrackRampBeats) {
+        out.beatsAgo = beats;
+        return out;
+      }
+      out.time = TrackTimeAt(out.time, out.step, out.ramp, beats, out.looping, track.binding.duration);
+      out.step += out.ramp * static_cast<float>(kTrackRampBeats);
+      out.ramp = 0.0f;
+      wire::QuantizeTrackTiming(out);
+      return out;
+    }
   } // namespace
 
   CPoseTracker::~CPoseTracker()
@@ -719,6 +744,7 @@ namespace scfa::remote
   void CPoseTracker::Refresh(
     const std::span<const std::uint32_t> ids,
     const std::span<moho::Entity* const> entities,
+    const std::span<const SBlipSight> sights,
     const bool parallel
   )
   {
@@ -732,6 +758,7 @@ namespace scfa::remote
       unit->flips.clear();
     }
     mTouched.clear();
+    TakeLostSights(sights);
     // Last beat's units merged with this beat's, both by id: a unit seen before keeps what its clients hold. Most
     // beats the units are last beat's: then the list stays as it is.
     bool same = ids.size() == mUnits.size();
@@ -740,9 +767,109 @@ namespace scfa::remote
     }
     if (!same) {
       Merge(ids, entities);
+      if (!mNext.empty()) {
+        for (SBlip& blip : mBlips) {
+          if (blip.unit != nullptr && blip.unit->dropped) {
+            LoseSight(blip, blip.seeing);
+            blip.unit = nullptr;
+          }
+        }
+      }
     }
+    TakeNewSights(sights);
     ReadAll(parallel);
     mNext.clear(); // the units that left, freed now that nothing of this beat points at them
+  }
+
+  const CPoseTracker::SLastSeen* CPoseTracker::SBlip::LastSeenBy(
+    const std::size_t view
+  ) const noexcept
+  {
+    const auto found = std::ranges::find_if(last, [view](const SLastSeen& entry) {
+      return ((entry.views >> view) & 1u) != 0u;
+    });
+    return found != last.end() ? &*found : nullptr;
+  }
+
+  std::vector<CPoseTracker::SBlip>::iterator CPoseTracker::BlipAt(
+    const std::uint32_t id
+  )
+  {
+    return std::ranges::lower_bound(mBlips, id, {}, &SBlip::id);
+  }
+
+  const CPoseTracker::SUnit* CPoseTracker::FindUnit(
+    const std::uint32_t id
+  ) const noexcept
+  {
+    const auto found = std::ranges::lower_bound(mUnits, id, {}, [](const std::unique_ptr<SUnit>& unit) {
+      return unit->id;
+    });
+    return found != mUnits.end() && (*found)->id == id ? found->get() : nullptr;
+  }
+
+  void CPoseTracker::LoseSight(
+    SBlip& blip,
+    const std::uint32_t views
+  )
+  {
+    blip.seeing &= ~views;
+    if (views == 0u || blip.unit == nullptr || blip.unit->sent.empty()) {
+      return;
+    }
+    SLastSeen& last = blip.last.emplace_back();
+    last.views = views;
+    if (!blip.mobile) {
+      last.bones = blip.unit->sent;
+    }
+    for (std::size_t i = 0; i < blip.unit->covered.size(); ++i) {
+      if (blip.unit->covered[i] != 0u) {
+        last.covered.push_back(static_cast<std::uint16_t>(i));
+      }
+    }
+  }
+
+  void CPoseTracker::TakeLostSights(
+    const std::span<const SBlipSight> sights
+  )
+  {
+    for (const SBlipSight& sight : sights) {
+      const auto blip = BlipAt(sight.blip);
+      if (blip == mBlips.end() || blip->id != sight.blip) {
+        continue;
+      }
+      if (sight.gone) {
+        mBlips.erase(blip);
+      } else {
+        LoseSight(*blip, blip->seeing & ~sight.views);
+      }
+    }
+  }
+
+  void CPoseTracker::TakeNewSights(
+    const std::span<const SBlipSight> sights
+  )
+  {
+    for (const SBlipSight& sight : sights) {
+      const SUnit* const unit = sight.gone || sight.views == 0u ? nullptr : FindUnit(sight.unit);
+      if (unit == nullptr) {
+        continue;
+      }
+      auto blip = BlipAt(sight.blip);
+      if (blip == mBlips.end() || blip->id != sight.blip) {
+        blip = mBlips.emplace(blip);
+        blip->id = sight.blip;
+      }
+      blip->unit = unit;
+      blip->mobile = sight.mobile;
+      blip->seeing = sight.views;
+      for (SLastSeen& last : blip->last) {
+        last.views &= ~sight.views;
+      }
+      std::erase_if(blip->last, [](const SLastSeen& last) {
+        return last.views == 0u;
+      });
+    }
   }
 
   void CPoseTracker::Merge(
@@ -929,14 +1056,12 @@ namespace scfa::remote
     wire::SUnitPose& pose
   ) const
   {
-    pose.id = unit.id;
     pose.whole = whole;
     const auto addTracks = [&]() {
       pose.hasTracks = true;
       pose.tracks.reserve(unit.tracks.size());
       for (const STrack& track : unit.tracks) {
-        wire::SPoseTrack& sent = pose.tracks.emplace_back(track.sent);
-        sent.beatsAgo = mBeat - track.originBeat;
+        pose.tracks.push_back(ClockedAt(track, mBeat));
       }
     };
     if (whole) {
@@ -967,89 +1092,153 @@ namespace scfa::remote
     return true;
   }
 
+  CPoseTracker::SPoseSource CPoseTracker::SourceOf(
+    const std::size_t view,
+    const SHeldPose& held
+  ) const noexcept
+  {
+    if (held.simId < moho::ToRaw(moho::EEntityIdSentinel::FirstNonUnitFamily)) {
+      return {FindUnit(held.simId), nullptr};
+    }
+    const auto blip = std::ranges::lower_bound(mBlips, held.simId, {}, &SBlip::id);
+    if (blip == mBlips.end() || blip->id != held.simId) {
+      return {};
+    }
+    return held.seen ? SPoseSource{blip->unit, nullptr} : SPoseSource{nullptr, blip->LastSeenBy(view)};
+  }
+
+  CPoseTracker::SPoseSource CPoseTracker::NextSourceOf(
+    const std::size_t view,
+    const SHeldPose& held,
+    std::size_t& unitAt
+  ) const noexcept
+  {
+    if (held.simId >= moho::ToRaw(moho::EEntityIdSentinel::FirstNonUnitFamily)) {
+      return SourceOf(view, held);
+    }
+    while (unitAt < mUnits.size() && mUnits[unitAt]->id < held.simId) {
+      ++unitAt;
+    }
+    return {unitAt < mUnits.size() && mUnits[unitAt]->id == held.simId ? mUnits[unitAt].get() : nullptr, nullptr};
+  }
+
+  CPoseTracker::ESend CPoseTracker::FillEntry(
+    const SPoseSource& source,
+    const SHeldPose& held,
+    const SHeldPose* const before,
+    const bool owed,
+    wire::SUnitPose& pose
+  ) const
+  {
+    pose.id = held.id;
+    const bool inStep = before != nullptr && before->seen && !owed; // it holds the unit as last beat left it
+    if (source.unit != nullptr) {
+      const SUnit& unit = *source.unit;
+      if (inStep && !unit.reset) {
+        return FillPose(unit, false, pose) ? ESend::Pose : ESend::Nothing;
+      }
+      if (!unit.sent.empty()) {
+        (void)FillPose(unit, true, pose);
+        return ESend::Pose;
+      }
+      if (before == nullptr || (before->seen && !unit.reset)) {
+        return ESend::Nothing; // no pose, nor does the client hold one
+      }
+      pose.whole = true;
+      return ESend::Drop;
+    }
+    if (source.last == nullptr) {
+      return ESend::Nothing;
+    }
+    if (inStep) {
+      // Its client holds what it saw last; only the bones it plays would go on moving.
+      pose.covered = source.last->covered;
+      return pose.covered.empty() ? ESend::Nothing : ESend::Stop;
+    }
+    if ((before != nullptr && !owed) || source.last->bones.empty()) {
+      return ESend::Nothing;
+    }
+    pose.whole = true;
+    pose.bones = source.last->bones;
+    return ESend::Pose;
+  }
+
+  namespace
+  {
+    /** `id`'s entry in what a client held last beat, for ascending ids: `at` starts at 0 and stays between calls. */
+    [[nodiscard]] const CPoseTracker::SHeldPose* HeldBefore(
+      const std::span<const CPoseTracker::SHeldPose> heldBefore,
+      std::size_t& at,
+      const std::uint32_t id
+    ) noexcept
+    {
+      while (at < heldBefore.size() && heldBefore[at].id < id) {
+        ++at;
+      }
+      return at < heldBefore.size() && heldBefore[at].id == id ? &heldBefore[at] : nullptr;
+    }
+  } // namespace
+
   bool CPoseTracker::EncodeView(
-    const std::span<const std::uint32_t> held,
-    const std::span<const std::uint32_t> heldBefore,
+    const std::size_t view,
+    const std::span<const SHeldPose> held,
+    const std::span<const SHeldPose> heldBefore,
     const bool fresh,
-    wire::BitWriter& out
+    wire::BitWriter& out,
+    wire::CClientTables* const tables
   ) const
   {
     thread_local std::vector<wire::SUnitPose> lane;
     lane.clear();
     std::size_t unitAt = 0;
     std::size_t beforeAt = 0;
-    for (const std::uint32_t id : held) {
-      while (unitAt < mUnits.size() && mUnits[unitAt]->id < id) {
-        ++unitAt;
-      }
-      if (unitAt == mUnits.size() || mUnits[unitAt]->id != id) {
-        continue; // not a unit this beat
-      }
-      const SUnit& unit = *mUnits[unitAt];
-      while (beforeAt < heldBefore.size() && heldBefore[beforeAt] < id) {
-        ++beforeAt;
-      }
-      const bool heldLastBeat = beforeAt < heldBefore.size() && heldBefore[beforeAt] == id;
-      const bool whole = fresh || unit.reset || !heldLastBeat;
-      if (whole) {
-        if (unit.sent.empty() && !(unit.reset && heldLastBeat && !fresh)) {
-          continue; // no pose: nothing to send, unless a client holding one must drop it
-        }
-        (void)FillPose(unit, true, lane.emplace_back());
-        continue;
-      }
+    for (const SHeldPose& entry : held) {
+      const SHeldPose* const before = fresh ? nullptr : HeldBefore(heldBefore, beforeAt, entry.id);
       wire::SUnitPose pose;
-      if (FillPose(unit, false, pose)) {
+      if (FillEntry(NextSourceOf(view, entry, unitAt), entry, before, false, pose) != ESend::Nothing) {
         lane.push_back(std::move(pose));
       }
     }
-    return wire::EncodePoseLane(lane, out);
+    return wire::EncodePoseLane(lane, out, tables);
   }
 
   std::span<const wire::SPoseBone> CPoseTracker::SentPose(
-    const std::uint32_t id
+    const std::size_t view,
+    const SHeldPose& held
   ) const noexcept
   {
-    const auto found = std::lower_bound(
-      mUnits.begin(), mUnits.end(), id, [](const std::unique_ptr<SUnit>& unit, const std::uint32_t value) {
-      return unit->id < value;
+    const SPoseSource source = SourceOf(view, held);
+    if (source.unit != nullptr) {
+      return source.unit->sent;
     }
-    );
-    if (found == mUnits.end() || (*found)->id != id) {
-      return {};
-    }
-    return (*found)->sent;
+    return source.last != nullptr ? source.last->bones : std::span<const wire::SPoseBone>();
   }
 
   std::span<const std::uint8_t> CPoseTracker::SentCovered(
-    const std::uint32_t id
+    const std::size_t view,
+    const SHeldPose& held
   ) const noexcept
   {
-    const auto found = std::lower_bound(
-      mUnits.begin(), mUnits.end(), id, [](const std::unique_ptr<SUnit>& unit, const std::uint32_t value) {
-      return unit->id < value;
-    }
-    );
-    if (found == mUnits.end() || (*found)->id != id) {
-      return {};
-    }
-    return (*found)->covered;
+    const SPoseSource source = SourceOf(view, held);
+    return source.unit != nullptr ? source.unit->covered : std::span<const std::uint8_t>();
   }
 
   bool CPoseTracker::EncodeViewBudgeted(
-    const std::span<const std::uint32_t> held,
-    const std::span<const std::uint32_t> heldBefore,
+    const std::size_t view,
+    const std::span<const SHeldPose> held,
+    const std::span<const SHeldPose> heldBefore,
     const bool fresh,
     const std::size_t budgetBytes,
     const std::span<const float> priority,
     const std::uint32_t beat,
     std::vector<SOwedPose>& owed,
-    wire::BitWriter& out
+    wire::BitWriter& out,
+    wire::CClientTables* const tables
   ) const
   {
     if (budgetBytes == 0u) {
       owed.clear();
-      return EncodeView(held, heldBefore, fresh, out);
+      return EncodeView(view, held, heldBefore, fresh, out, tables);
     }
     // One candidate per held unit with something to send: its pose (whole or the changed bones), what it costs, and
     // where it goes in the order.
@@ -1057,8 +1246,8 @@ namespace scfa::remote
     {
       wire::SUnitPose pose;
       std::size_t bytes = 0;
-      // 0: the client must drop the unit's pose; 1: it plays tracks while its client plays none of it; 2: owed past
-      // kOwedMaxBeats; 3: the rest
+      // 0: the client must drop the unit's pose, or stop playing it; 1: it plays tracks while its client plays none of
+      // it; 2: owed past kOwedMaxBeats; 3: the rest
       int rank = 3;
       float key = 0.0f; // rank 2: -age; ranks 1 and 3: the camera order
       std::uint32_t since = 0;
@@ -1078,47 +1267,32 @@ namespace scfa::remote
     std::size_t beforeAt = 0;
     std::size_t owedAt = 0;
     for (std::size_t heldIndex = 0; heldIndex < held.size(); ++heldIndex) {
-      const std::uint32_t id = held[heldIndex];
+      const SHeldPose& entry = held[heldIndex];
+      const std::uint32_t id = entry.id;
       while (owedAt < owed.size() && owed[owedAt].id < id) {
         ++owedAt; // owed units the client no longer holds leave the list
       }
       const bool wasOwed = owedAt < owed.size() && owed[owedAt].id == id;
       const std::uint32_t since = wasOwed ? owed[owedAt].since : beat;
       const bool wasStill = wasOwed && owed[owedAt].still;
-      while (unitAt < mUnits.size() && mUnits[unitAt]->id < id) {
-        ++unitAt;
-      }
-      if (unitAt == mUnits.size() || mUnits[unitAt]->id != id) {
-        continue; // not a unit this beat
-      }
-      const SUnit& unit = *mUnits[unitAt];
-      while (beforeAt < heldBefore.size() && heldBefore[beforeAt] < id) {
-        ++beforeAt;
-      }
-      const bool heldLastBeat = beforeAt < heldBefore.size() && heldBefore[beforeAt] == id;
-      const bool whole = fresh || unit.reset || !heldLastBeat || wasOwed;
+      const SPoseSource source = NextSourceOf(view, entry, unitAt);
+      const SHeldPose* const before = fresh ? nullptr : HeldBefore(heldBefore, beforeAt, id);
       SCandidate candidate;
-      candidate.pose.id = id;
-      candidate.since = since;
-      candidate.wasOwed = wasOwed;
-      // What its client plays now: nothing for a unit new to it; as it last held it for an owed one; else last beat's.
-      candidate.clientStill = (whole && (fresh || !heldLastBeat)) || (wasOwed ? wasStill : unit.stillBefore);
-      if (whole) {
-        if (unit.sent.empty()) {
-          if (!(unit.reset && heldLastBeat && !fresh)) {
-            continue; // no pose: nothing to send
-          }
-          candidate.pose.whole = true; // the client drops the unit's poses: always goes
-          candidate.rank = 0;
-        } else {
-          (void)FillPose(unit, true, candidate.pose);
-        }
-      } else if (!FillPose(unit, false, candidate.pose)) {
+      const ESend send = FillEntry(source, entry, before, wasOwed, candidate.pose);
+      if (send == ESend::Nothing) {
         continue;
       }
-      if (candidate.rank != 0) {
+      candidate.since = since;
+      candidate.wasOwed = wasOwed;
+      // What its client plays now: as it last held it for an owed unit; nothing for one new to it or not in sight last
+      // beat; else last beat's.
+      candidate.clientStill = before == nullptr ||
+        (wasOwed ? wasStill : !before->seen || (source.unit != nullptr && source.unit->stillBefore));
+      if (send != ESend::Pose) {
+        candidate.rank = 0; // a few bytes: always goes
+      } else {
         const std::uint32_t age = beat - since;
-        const bool starts = candidate.clientStill && !PlaybackStill(unit.tracks);
+        const bool starts = candidate.clientStill && source.unit != nullptr && !PlaybackStill(source.unit->tracks);
         candidate.rank = starts && stillFirst ? 1 : (wasOwed && age >= kOwedMaxBeats ? 2 : 3);
         candidate.key =
           candidate.rank == 2 ? -static_cast<float>(age) : (heldIndex < priority.size() ? priority[heldIndex] : 0.0f);
@@ -1158,8 +1332,8 @@ namespace scfa::remote
     std::sort(considered.begin(), considered.end());
     std::size_t heldAt = 0;
     for (const SOwedPose& entry : owed) {
-      heldAt = static_cast<std::size_t>(std::lower_bound(held.begin(), held.end(), entry.id) - held.begin());
-      const bool stillHeld = heldAt < held.size() && held[heldAt] == entry.id;
+      heldAt = static_cast<std::size_t>(std::ranges::lower_bound(held, entry.id, {}, &SHeldPose::id) - held.begin());
+      const bool stillHeld = heldAt < held.size() && held[heldAt].id == entry.id;
       if (stillHeld && !std::binary_search(considered.begin(), considered.end(), entry.id)) {
         owedNext.push_back(entry); // not a candidate (no pose this beat): still owed
         ++candidateOwed;
@@ -1174,6 +1348,6 @@ namespace scfa::remote
     std::sort(lane.begin(), lane.end(), [](const wire::SUnitPose& a, const wire::SUnitPose& b) {
       return a.id < b.id;
     });
-    return wire::EncodePoseLane(lane, out);
+    return wire::EncodePoseLane(lane, out, tables);
   }
 } // namespace scfa::remote

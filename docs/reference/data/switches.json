@@ -819,6 +819,18 @@
   },
   {
    "names": [
+    "sim_SteeringSleep"
+   ],
+   "kind": "console variable",
+   "area": "Simulation",
+   "section": "Switches",
+   "default": "1",
+   "startup": "`/con`",
+   "applies": "live",
+   "text": "64-bit, with `sim_TaskSleep`: the steering task of a unit with nowhere to go (no path, waypoint, push, collision, stun or immobile state) leaves its stage's walk as well, until one of these changes. Its runs would write nothing. `sim_TaskSleepCheck` also checks it. A unit already asleep when `ren_Steering` goes on draws no line until it is woken; `sim_TaskSleep 0` brings them all back"
+  },
+  {
+   "names": [
     "sim_TaskSleepCheck"
    ],
    "kind": "console variable",
@@ -2889,6 +2901,18 @@
   },
   {
    "names": [
+    "ui_ListReadAhead"
+   ],
+   "kind": "console variable",
+   "area": "Interface",
+   "section": "Switches",
+   "default": "1",
+   "startup": "`/nolistreadahead` turns it off at startup; `/con`",
+   "applies": "when the menu starts",
+   "text": "Windows only: eight threads open the files that the menu's lists of maps and mods read once (`_scenario.lua`, `_options.lua` and `_strings.lua` of each map, `mod_info.lua` of each mod). The first time a file is opened after a start of the PC costs about 5 ms on Windows, probably above all for the virus scanner, and the menu opens them one after the other: with 562 maps it stood still for 3.6 s and more. Same lists"
+  },
+  {
+   "names": [
     "ui_BusyIndicator"
    ],
    "kind": "console variable",
@@ -3018,6 +3042,30 @@
    "startup": "`/con`",
    "applies": "live",
    "text": "Interface (Direct3D 11, 12 and Vulkan, the GPU text and shape path): a draw of 256 quads or more that is the same as the last frame's (its quads, shapes, matrices, textures, and since then no piece of the raster cache forgotten and nothing drawn into the vector packs) is drawn once into a layer, premultiplied, and from then on shown as that layer laid over the screen on the 64-pixel tiles it covers; up to four layers. On a GTX 1060 (Direct3D 12, 1080p) with every interface feature open, the interface's pass went from 0.404 to 0.299 ms in one game (8 switches each way); paused screenshots differ only where the scene animates, on all three renderers. Telling a repeated draw from a new one costs about 0.09 ms of processor time a frame. 0: every quad is drawn each frame"
+  },
+  {
+   "names": [
+    "ui_CaretApart"
+   ],
+   "kind": "console variable",
+   "area": "Interface",
+   "section": "Switches",
+   "default": "1",
+   "startup": "`/con`",
+   "applies": "live",
+   "text": "Interface: draws the blinking caret of a text box in a draw of its own. The caret has another opacity each frame, so in a draw with its neighbours it kept all of them from being drawn from last frame's layer (`ui_DrawLayers`). 0 draws it together with them. Original look with chat, net graph and Options open, GTX 1060, Direct3D 12, 1920x1080: interface pass 0.43 instead of 0.69 ms on the graphics card; no change with the remastered look."
+  },
+  {
+   "names": [
+    "ui_DrawApart"
+   ],
+   "kind": "console variable",
+   "area": "Interface",
+   "section": "Switches",
+   "default": "1",
+   "startup": "`/con`",
+   "applies": "live",
+   "text": "Interface: begins a new draw at a control that asks for it (`Control:SetDrawApart`; the net graph's lowest moving sheet does). The graph changes about ten times a second, and everything drawn before it can then still be last frame's layer (`ui_DrawLayers`). 0 draws them together. With chat, net graph and Options open, GTX 1060, Direct3D 12, 1920x1080: interface pass 0.18 instead of 0.34 ms on the graphics card in the original look, 0.23 instead of 0.25 ms in the remastered one."
   },
   {
    "names": [
@@ -3230,10 +3278,10 @@
    "kind": "console variable",
    "area": "Interface",
    "section": "Switches",
-   "default": "0",
+   "default": "1",
    "startup": "`/con`",
    "applies": "next key check",
-   "text": "Every check whether a key is down was a call into the window system, and the game views alone make some eighteen a frame for the camera keys. 1, on Windows: the whole keyboard is read once after messages were taken from the system (a poll for events, a message reaching one of the game's windows, a message box) and at the start of each interface frame, and every check is answered from that; 0: each check asks the system. Off until it has been checked with a real keyboard (`ui_KeyStateMemoVerify`): test runs cannot press keys. Other systems keep the key state in the process and always ask it"
+   "text": "Every check whether a key is down was a call into the window system, and the game views alone make some eighteen a frame for the camera keys. 1, on Windows: the whole keyboard is read once after messages were taken from the system (a poll for events, a message reaching one of the game's windows, a message box) and at the start of each interface frame, and every check is answered from that; 0: each check asks the system. A single check now and then waited milliseconds for the window system: with 1, the share of 60-frame groups with an interface update over 2 ms fell from 8 to 1 % in both looks (GTX 1060, every unit selected), and the update takes 0.03 ms less a frame (0.18 to 0.15 ms in the original look, 0.22 to 0.18 ms in the updated one); the frame rate is the same. `scfa_keyboard_read_tests` compares the answers with Windows' own on real key presses. Other systems keep the key state in the process and always ask it"
   },
   {
    "names": [
@@ -3414,6 +3462,42 @@
    "startup": "`/con`, game options (Queue Over Dying Structures)",
    "applies": "live",
    "text": "1: a building can be placed over a visible structure (finished or still being built) that is destroyed but whose body is still there, instead of only once it is gone. 0 (default) keeps every overlapping structure blocking placement, as retail. The simulation would drop such an order as soon as the engineer is there, so this client holds it until the body is gone (0.3 to 3 seconds after the kill for most, 4 to 9 for some Seraphim ones) and sends it then, as an ordinary order. Meanwhile an engineer out of build range walks to the edge of it, once it has nothing else to do. Orders given with Shift wait behind the held one; Stop or an order without Shift drops it. What FAF's scripts order inside the simulation (Copy Orders, Distribute Orders, rebuilding a wreck with a repair order, the storages around an assisted extractor) neither waits for it nor drops it. With Shift held it shows like any queued order and can be dragged and deleted, and the building shows over the place without Shift too while its engineer is selected. It is not in a saved game. It goes out in any case 30 seconds after it is first in line, or when the body leaves the player's sight. An order the simulation already has can't be dragged onto a dying structure. Turned off, orders that are held already still go out when their place is free. Works only in a lockstep game whose every player announces the `QueueOverDying` peer feature ([PEER_FEATURES.md](../modding/PEER_FEATURES.md)), as `ui_QueueOverReclaim` does with its own: alone, or with `net_PeerFeatures` on (it is off by default) for every player. Client-only: the simulation gets ordinary moves and builds, so replays and games with retail players stay in sync"
+  },
+  {
+   "names": [
+    "ui_ShareFactoryAssist"
+   ],
+   "kind": "console variable",
+   "area": "Interface",
+   "section": "Switches",
+   "default": "0",
+   "startup": "`/con`, game options (Factory Assist Orders)",
+   "applies": "live",
+   "text": "1: factories can issue assist orders for produced units (on a target entity or as a ground rally point). Assisting another factory as the first command keeps retail build-queue copying unless `ui_ShareFactoryAssistDisableQueueCopy` is on; queuing with Shift sets produced units to assist it. 0 (default) keeps retail behavior. Client-only: sent through ordinary factory commands, so replays and multiplayer stay in sync"
+  },
+  {
+   "names": [
+    "ui_ShareFactoryAssistDisableQueueCopy"
+   ],
+   "kind": "console variable",
+   "area": "Interface",
+   "section": "Switches",
+   "default": "0",
+   "startup": "`/con`, game options (Factory Assist: Skip Build Queue Copy)",
+   "applies": "live",
+   "text": "With `ui_ShareFactoryAssist` on: 1 sets produced units to assist another factory even on the first assist command instead of copying its build queue; 0 (default) preserves retail build-queue copying on the first command"
+  },
+  {
+   "names": [
+    "ui_SnapBlockedBuildings"
+   ],
+   "kind": "console variable",
+   "area": "Interface",
+   "section": "Switches",
+   "default": "0",
+   "startup": "`/con`, game options (Snap Blocked Buildings)",
+   "applies": "live",
+   "text": "1: a building whose place under the cursor another structure or a queued building takes goes beside it instead of showing red: to the nearest place without a gap, first one where the two gain adjacency from each other, on the side the cursor is on. Along the common edge the smaller building stands a multiple of its own size from a corner, so four storages fit on each side of a tech 3 generator; beside naval factories, walls and small defences, whose ground is half a cell off the others', half a cell stays free, which the game counts as touching. As long as the structure under the cursor has such a place left, the building goes there, on its other side too. A second neighbour that gains is worth one cell of distance. 0 (default) keeps the building under the cursor, as retail. A place that can be built on is never changed, and where only the ground is in the way, or no place beside a neighbour is free, the building stays red under the cursor. The preview, the click and a line drawn from there use the same place. Build templates, extractors and hydrocarbon plants keep their own rules, and it does nothing where the game takes a touch screen's fingers. Client-only: the orders are ordinary ones, so it needs nothing of the other players"
   },
   {
    "names": [
@@ -3916,7 +4000,7 @@
    "default": "1 (a Lowest or Low class device, `ren_DeviceClass`: 0 or 1)",
    "startup": "`/con`, `/renderscale auto\\|100\\|85\\|75\\|67\\|50`, and Options > Video > Render resolution",
    "applies": "live",
-   "text": "The share of the view's width and height the world is drawn at (0.5 to 1; 1, the default, draws at full size; 0, Automatic, takes the share that leaves about 1.5 million pixels, and the full size on a view with fewer), the one setting of two ways to draw smaller. With `ren_Taa` running (Direct3D 12 and Vulkan): the world is drawn at this share of the view's width and height (0.5 to 1) into the top-left of the view, as a split view is (the passes and the water's refraction mapping follow the camera's viewport), and the TAA pass rebuilds the full view from it and the history (temporal upscaling): each output pixel takes the nearest drawn sample, weighted by its distance to the pixel's centre once the offset is taken out, and the reprojected history clipped to that sample's neighbourhood; alpha (the glow amount, the water mask) comes from the nearest drawn sample. The interface, strategic icons and the post passes run at full size; the camera's per-pixel rows stay the full view's, so selection brackets and footprints keep their size on screen. The world is drawn smaller only when the full-size history exists and the post passes will run. Known limits: unit silhouettes (`ren_UnitSilhouette`, off by default) are drawn at full size against the smaller depth and come out misplaced; markers sized from the viewport's width (projectile arcs) come out up to 1 / scale thicker. 1 draws at full size. Without it (`ren_Taa` off, or Direct3D 11 where it cannot run): the 3D world is drawn into smaller targets and each world view is upscaled into the back buffer (an edge-adaptive Lanczos-style kernel, sharpened by `ren_RenderScaleSharpness`) when its world is done; the post effects (`ren_Fxaa`, `ren_Sharpen`, `ren_Grade`) then run on the upscaled view, at the window's size (on Android, Automatic with `ren_RenderScaleFast` replaces the upscale and these with one pass), and the view's overlays, the cartographic views, the bloom and the interface stay native. Render only: the camera and the simulation are untouched. The upscaled path is off while a frame dump (`dump_Frames`) runs While the world is drawn scaled, `ren_Hdr` is not used (its float frame is the head's size and the scaled targets do not fit it); at 1 it works as before.",
+   "text": "The share of the view's width and height the world is drawn at (0.5 to 1; 1, the default, draws at full size; 0, Automatic, takes the share that leaves about 1.5 million pixels, and the full size on a view with fewer), the one setting of two ways to draw smaller. With `ren_Taa` running (Direct3D 12 and Vulkan): the world is drawn at this share of the view's width and height (0.5 to 1) into the top-left of the view, as a split view is (the passes and the water's refraction mapping follow the camera's viewport), and the TAA pass rebuilds the full view from it and the history (temporal upscaling): each output pixel takes the nearest drawn sample, weighted by its distance to the pixel's centre once the offset is taken out, and the reprojected history clipped to that sample's neighbourhood; alpha (the glow amount, the water mask) comes from the nearest drawn sample. The interface, strategic icons and the post passes run at full size; the camera's per-pixel rows stay the full view's, so selection brackets and footprints keep their size on screen. The world is drawn smaller only when the full-size history exists and the post passes will run. Known limits: unit silhouettes (`ren_UnitSilhouette`, off by default) are drawn at full size against the smaller depth and come out misplaced; markers sized from the viewport's width (projectile arcs) come out up to 1 / scale thicker. 1 draws at full size, on macOS at the size chosen in Primary Adapter ([Display](../playing/DISPLAY.md#macos-the-display-keeps-its-mode)). Without it (`ren_Taa` off, or Direct3D 11 where it cannot run): the 3D world is drawn into smaller targets and each world view is upscaled into the back buffer (an edge-adaptive Lanczos-style kernel, sharpened by `ren_RenderScaleSharpness`) when its world is done; the post effects (`ren_Fxaa`, `ren_Sharpen`, `ren_Grade`) then run on the upscaled view, at the window's size (on Android, Automatic with `ren_RenderScaleFast` replaces the upscale and these with one pass), and the view's overlays, the cartographic views, the bloom and the interface stay native. Render only: the camera and the simulation are untouched. The upscaled path is off while a frame dump (`dump_Frames`) runs While the world is drawn scaled, `ren_Hdr` is not used (its float frame is the head's size and the scaled targets do not fit it); at 1 it works as before.",
    "group": "Sharpness and frame rate"
   },
   {
@@ -4205,6 +4289,19 @@
    "startup": "`/con`",
    "applies": "live",
    "text": "Dynamic Lights on the ground, and the screen-space lights of `ren_DynamicLights`: how much brighter than its lit colour a light may make the ground (0.8: up to 1.8 times; ground darker than 0.2 counts as 0.2, so a flash still shows in shadow), 0.1 to 4. The exposure scales the lit ground and the light alike, so a light keeps its look at any exposure instead of glowing toward white. Units and the water take their light without it, as do maps on Direct3D 11 whose ground shader does not light itself",
+   "group": "Light, HDR and colour"
+  },
+  {
+   "names": [
+    "ren_DynLightsBright"
+   ],
+   "kind": "console variable",
+   "area": "Graphics",
+   "section": "Switches",
+   "default": "0.7",
+   "startup": "`/con`",
+   "applies": "live",
+   "text": "With `ren_Hdr`, the same lights: the brightness of the lit ground (display value, 1 white) at which a light may add half of what `ren_DynLightsRelative` allows, 0.2 to 4. Sand in the sun lit at 0.6 then gets at most about 1.5 times as bright under any number of lights instead of 1.8, dark ground hardly less than before. The lamps of `ren_DynamicLights` keep to it as well, in their own pass and in the one of `ren_LightLayer`. 0 turns it off; without the HDR picture it does nothing",
    "group": "Light, HDR and colour"
   },
   {
@@ -5368,6 +5465,45 @@
   },
   {
    "names": [
+    "ren_HdrBloomRoom"
+   ],
+   "kind": "console variable",
+   "area": "Graphics",
+   "section": "Switches",
+   "default": "0.6",
+   "startup": "`/con`",
+   "applies": "live",
+   "text": "With `ren_Hdr` and a tone curve: the most of the room between a pixel and white that a bloom may fill, 0 to 1. It holds for `ren_HdrBloom` in linear light, and for `ren_Bloom` and `ren_BloomWide`, which run after the tone curve, as glow * (1 - pixel). Dark ground glows as before for a faint glow and up to this much for a strong one; bright sand, snow and shields no longer burn to white. 0 adds each bloom without a limit. The same passes with a few more instructions. Not with `SCFA_NO_RENDER_ADDITIONS=1`",
+   "group": "Light, HDR and colour"
+  },
+  {
+   "names": [
+    "ren_HdrEffectCover"
+   ],
+   "kind": "console variable",
+   "area": "Graphics",
+   "section": "Switches",
+   "default": "0.6",
+   "startup": "`/con`",
+   "applies": "live",
+   "text": "With `ren_Hdr` and a tone curve, on Direct3D 11, 12 and Vulkan: how much of the ground under a bright additive effect (beam, explosion, weapon glow, trail, shield wave) the effect's own brightness covers, 0 to 1. Any number of layers of one colour then ends at that colour divided by this value, with its hue, instead of adding up to white; over dark ground the difference is small. It also replaces the exclusion blend of the phason and unstable lasers, which turned negative over ground above 1 and drew the beams dark over snow. Particles drawn as plain triangles (`ren_ParticleVertices`) cover the ground the same way. 0 draws all of them with the game's own blends. The particle effect file gets a second set of techniques for it, not used while this is 0 or without the HDR picture. Not with `SCFA_NO_RENDER_ADDITIONS=1`",
+   "group": "Light, HDR and colour"
+  },
+  {
+   "names": [
+    "ren_HdrShieldSoft"
+   ],
+   "kind": "console variable",
+   "area": "Graphics",
+   "section": "Switches",
+   "default": "0.4",
+   "startup": "`/con`",
+   "applies": "live",
+   "text": "With `ren_Hdr` and a tone curve, on Direct3D 11, 12 and Vulkan: shield domes, their hits and personal shields stay at or below white, with an opacity of at most 1, and lose this share of the grey in their bright parts, so rims show the shield's colour on bright ground. The game's shaders give values above 1 that the 8-bit picture used to cut. 0 draws them uncut. Not with `SCFA_NO_RENDER_ADDITIONS=1`",
+   "group": "Light, HDR and colour"
+  },
+  {
+   "names": [
     "ren_HdrUiExact"
    ],
    "kind": "console variable",
@@ -5662,7 +5798,7 @@
    "default": "0",
    "startup": "`/con`, and Options > Video > Craters and burnt ground (on in the Ultra preset)",
    "applies": "live",
-   "text": "On Direct3D 12 and Vulkan: each scorch splat of a weapon hit or a destroyed unit that the player's army sees leaves a crater with a raised rim and soot on the ground, kept long after the game's splat would have faded. The bowl is the ground that was there, burnt brown: its colour is taken from the frame, so grass, sand and snow each burn their own way and keep their texture. A hit inside a crater widens and burns it instead of adding one, and craters that overlap join into one hollow: every point of the ground is drawn by the one crater it lies deepest in, so two bowls meet in a ridge, no rim runs through a bowl, and a shelled spot is burnt once, not once per hit. At most 3000 are kept, the longest untouched go first; under water none are drawn, and falling snow covers them. Drawn only, nothing in the sim",
+   "text": "On Direct3D 12 and Vulkan: each scorch splat of a weapon hit or a destroyed unit that the player's army sees leaves a crater with a raised rim and soot on the ground, kept long after the game's splat would have faded. The bowl is the ground that was there, burnt brown: its colour is taken from the frame, so grass, sand and snow each burn their own way and keep their texture. A hit inside a crater widens and burns it instead of adding one, and craters that overlap join into one hollow: every point of the ground is drawn by the one crater it lies deepest in, so two bowls meet in a ridge, no rim runs through a bowl, and a shelled spot is burnt once, not once per hit. At most 3000 are kept, the longest untouched go first; under water none are drawn. Falling snow covers a mark on the ground at the same pace as the ground round it; a hit on lying snow leaves its mark on the snow, and the snow that falls after it buries it. Drawn only, nothing in the sim",
    "group": "Particles and effects"
   },
   {
@@ -5701,7 +5837,7 @@
    "default": "1",
    "startup": "`/con`",
    "applies": "live",
-   "text": "`ren_HitMarks`: the marks draw with the ground's decals, so the grass, plants and meadow carpet keep off burnt ground and craters until the mark fades (`ren_HitMarksSeconds`), and grow back as it does. While snow lies the marks draw after it as before. 0 always after: grass stands on the marks",
+   "text": "`ren_HitMarks`: the marks draw with the ground's decals, so the grass, plants and meadow carpet keep off burnt ground and craters until the mark fades (`ren_HitMarksSeconds`), and grow back as it does. 0: grass stands on the marks",
    "group": "Particles and effects"
   },
   {
@@ -5824,7 +5960,7 @@
    "default": "0",
    "startup": "`/con`",
    "applies": "live",
-   "text": "On Direct3D 9 the terrain mesh carries the wet ground, snow (the same ground pass) and flashes. The primitive batcher draws the drops, flakes and rings on the sea. No depth readback or compute pass is needed. Direct3D 12 and Vulkan (#515): weather drawn by this client on any map: 1 rain, 2 snow, 3 storm (heavier rain, lightning). 4 shows the weather the map's environment file or its scripts give (none when they give none), 5 the map's, or on a map that gives none, weather that changes by itself, the same for every player of that map ([docs/modding/MAP_ENVIRONMENT.md](../modding/MAP_ENVIRONMENT.md)); Options > Video > Weather has them as \"From the map\" and \"Changing\". While rain falls, water runs down the sides of units and buildings in thin streams and drops burst into small rings on the ground, both near the camera only, and the fog and haze of `ren_Atmosphere` thicken. Drops or flakes are instanced quads in a box round the camera sized by its distance to its focus (30,000 drops or 16,000 flakes at `ren_WeatherAmount 1`), depth-tested against the scene and faded out between 450 and 800 units of zoom. A compute pass over the depth darkens wet ground, fills puddles on flat ground with the sky's colour, lays snow on units, on the upward side of tree branches and on the land outside the map, dims the light in rain, flashes for lightning and, while it snows, puts a cold haze in front of far land. Snow on the ground itself is a pass of the terrain mesh on every renderer (`TWeatherSnow`, appended to terrain.fx, after the ground, its decals and the opaque meshes, before ambient occlusion, the dynamic lights and the clouds' shadows, which fall on it): lit by the map's sun, ambience, shadow fill and shadow map with the ground's normal map, with a slow swell, wind ridges, a soft rough-snow highlight (GGX) and glittering ice grains near the camera that fade where a grain would be smaller than a pixel, it covers upward-facing ground at every zoom and, when it stops, melts off slopes first and thins in patches, sunlit ground before shade. An effect that does not compile with it is built without it, and the compute pass then snows the ground as before. The pass costs about 0.5-0.7 ms GPU with the map snowed over and 0.01 ms CPU (TITAN RTX, 1920x1080, D3D12), less while it melts. Nothing reads or changes the sim; the randomness is the particle index and the wall clock",
+   "text": "On Direct3D 9 the terrain mesh carries the wet ground, snow (the same ground pass) and flashes. The primitive batcher draws the drops, flakes and rings on the sea. No depth readback or compute pass is needed. Direct3D 12 and Vulkan (#515): weather drawn by this client on any map: 1 rain, 2 snow, 3 storm (heavier rain, lightning). 4 shows the weather the map's environment file or its scripts give (none when they give none), 5 the map's, or on a map that gives none, weather that changes by itself, the same for every player of that map ([docs/modding/MAP_ENVIRONMENT.md](../modding/MAP_ENVIRONMENT.md)); Options > Video > Weather has them as \"From the map\" and \"Changing\". While rain falls, water runs down the sides of units and buildings in thin streams and drops burst into small rings on the ground, both near the camera only, and the fog and haze of `ren_Atmosphere` thicken. Drops or flakes are instanced quads in a box round the camera sized by its distance to its focus (30,000 drops or 16,000 flakes at `ren_WeatherAmount 1`), depth-tested against the scene and faded out between 450 and 800 units of zoom. A compute pass over the depth darkens wet ground, deepens its colour (read from the frame being drawn) and leaves it matte with a soft sheen; puddles with ragged edges gather in hollows and on level spots, and only they mirror the sky and the sun (hardly any on grass). It lays snow on units, on the upward side of tree branches and on the land outside the map, dims the light in rain, flashes for lightning and, while it snows, puts a cold haze in front of far land. Snow on the ground itself is a pass of the terrain mesh on every renderer (`TWeatherSnow`, appended to terrain.fx, after the ground, its decals and the opaque meshes, before ambient occlusion, the dynamic lights and the clouds' shadows, which fall on it): lit by the map's sun, ambience, shadow fill and shadow map with the ground's normal map, with a slow swell, wind ridges, a soft rough-snow highlight (GGX) and glittering ice grains near the camera that fade where a grain would be smaller than a pixel, it covers upward-facing ground at every zoom and, when it stops, melts off slopes first and thins in patches, sunlit ground before shade. An effect that does not compile with it is built without it, and the compute pass then snows the ground as before. The pass costs about 0.5-0.7 ms GPU with the map snowed over and 0.01 ms CPU (TITAN RTX, 1920x1080, D3D12), less while it melts. Nothing reads or changes the sim; the randomness is the particle index and the wall clock",
    "group": "Sky, fog and weather"
   },
   {
@@ -5920,6 +6056,58 @@
   },
   {
    "names": [
+    "ren_WeatherWetDark"
+   ],
+   "kind": "console variable",
+   "area": "Graphics",
+   "section": "Switches",
+   "default": "0.24",
+   "startup": "`/con`",
+   "applies": "live",
+   "text": "`ren_Weather` rain: how much darker fully wet ground is, 0 (as dry) to 0.8. The wettest stretches of land go half as far again, the driest half as far",
+   "group": "Sky, fog and weather"
+  },
+  {
+   "names": [
+    "ren_WeatherWetColour"
+   ],
+   "kind": "console variable",
+   "area": "Graphics",
+   "section": "Switches",
+   "default": "0.2",
+   "startup": "`/con`",
+   "applies": "live",
+   "text": "`ren_Weather` rain, not on Direct3D 9: how much deeper the colour of wet ground is, 0 (as dry) to 1. Grey ground stays grey",
+   "group": "Sky, fog and weather"
+  },
+  {
+   "names": [
+    "ren_WeatherWetSheen"
+   ],
+   "kind": "console variable",
+   "area": "Graphics",
+   "section": "Switches",
+   "default": "1",
+   "startup": "`/con`",
+   "applies": "live",
+   "text": "`ren_Weather` rain: the soft sheen towards the sun on wet ground between the puddles, 0 (matte) to 3",
+   "group": "Sky, fog and weather"
+  },
+  {
+   "names": [
+    "ren_WeatherPuddles"
+   ],
+   "kind": "console variable",
+   "area": "Graphics",
+   "section": "Switches",
+   "default": "1",
+   "startup": "`/con`",
+   "applies": "live",
+   "text": "`ren_Weather` rain: how far puddles spread in hollows and on level ground, 0 (none) to 3. 1 covers about a tenth of level ground, 2 about a third",
+   "group": "Sky, fog and weather"
+  },
+  {
+   "names": [
     "ren_WeatherSnowDebug"
    ],
    "kind": "console variable",
@@ -5980,7 +6168,7 @@
    "default": "1",
    "startup": "`/con`",
    "applies": "when the device makes its head targets",
-   "text": "Vulkan: each head draws into an image of its own, copied (scaled with linear filtering when the sizes differ) into the window's swap-chain image at present, and the swap chain is made again at the window's size when it goes out of date. Without it (0) the head draws straight into the swap-chain images, which stop presenting once the window is resized, since the engine doesn't reset the device on a resize. Costs one copy of the head per frame",
+   "text": "Vulkan: each head draws into an image of its own, copied (scaled with linear filtering when the sizes differ; a picture of a resolution of its own is fitted into it instead, `wnd_SwitchDisplayMode`) into the window's swap-chain image at present, and the swap chain is made again at the window's size when it goes out of date. Without it (0) a head at its window's size draws straight into the swap-chain images, which stop presenting once the window is resized, since the engine doesn't reset the device on a resize. Costs one copy of the head per frame",
    "group": "Renderer and graphics card"
   },
   {
@@ -6431,7 +6619,7 @@
    "default": "−1 (auto: on with Vulkan on Android)",
    "startup": "`/con`",
    "applies": "live",
-   "text": "The gathered particles (`ren_ParticleBatch`) drawn as plain triangles instead of one instance each: the same particles in the same order, 0 pixels different. A tile-based GPU has a price for each instance, and a particle is an instance of one quad. The particles lie 96 bytes apart in the buffer and the vertex format steps 24 bytes, so each of a quad's four vertices reads its particle around itself and tells by its number which corner it is. On a Mali-G77 with 600 units on the move and their dust the effects cost 5.0 ms a frame instead of 12.8. A desktop card gains nothing: 93,000 particles take a Radeon RX 9070 XT 0.19 ms either way. particle.fx gets a second technique for each of its 53 that draw particles, built with it where the switch is on; turning it on in a game builds the effect anew. A mod's own particle.fx gets them where its vertex shaders take the same parameters. 1 turns it on with Direct3D 11, 12 and Vulkan anywhere, 0 off",
+   "text": "The gathered particles (`ren_ParticleBatch`) drawn as plain triangles instead of one instance each: the same particles in the same order, 0 pixels different. A tile-based GPU has a price for each instance, and a particle is an instance of one quad. The particles lie 96 bytes apart in the buffer and the vertex format steps 24 bytes, so each of a quad's four vertices reads its particle around itself and tells by its number which corner it is. On a Mali-G77 with 600 units on the move and their dust the effects cost 5.0 ms a frame instead of 12.8. A desktop card gains nothing: 93,000 particles take a Radeon RX 9070 XT 0.19 ms either way. particle.fx gets a second technique for each of its 53 that draw particles, built with it where the switch is on; turning it on in a game builds the effect anew. Those that cover bright ground with `ren_Hdr` (`ren_HdrEffectCover`) have one for plain vertices too, so the picture is the same there as well. A mod's own particle.fx gets them where its vertex shaders take the same parameters. 1 turns it on with Direct3D 11, 12 and Vulkan anywhere, 0 off",
    "group": "Particles and effects"
   },
   {
@@ -6444,7 +6632,7 @@
    "default": "1 (Half)",
    "startup": "`/con`, Options > Video > Large Particle Quality",
    "applies": "live",
-   "text": "Direct3D 11, 12 and Vulkan: particle quads of `ren_ParticleLowResSize` pixels and more (explosions, smoke, fire) are drawn into a half (1) or quarter (2) resolution target with the hardware depth test and composited onto the scene with a depth-aware upsample; smaller quads draw at full resolution. 0 draws everything at full resolution. `particle.fx` is patched while this or Soft Particles is on, or `ren_ParticleDiscard` is above 0, and for this one only while a viewport of `ren_ParticleLowResMinViewport` Mpix can exist (the window's size at the start, then the viewports the particle passes have drawn into); with all three off, or on a smaller view with the other two off, the effect is the file's own and costs what upstream's does; it is built again in the running game when that changes (about 10 ms on Direct3D 12 and Vulkan, 1.3 s the first time on Direct3D 11). `/noparticlelowres` leaves it alone. See [Large particles](../graphics/RENDERER_BACKENDS.md#large-particles-in-a-lower-resolution-target)",
+   "text": "Direct3D 11, 12 and Vulkan: particle quads of `ren_ParticleLowResSize` pixels and more (explosions, smoke, fire) are drawn into a half (1) or quarter (2) resolution target with the hardware depth test and composited onto the scene with a depth-aware upsample; smaller quads draw at full resolution. 0 draws everything at full resolution. `particle.fx` is patched while this or Soft Particles is on, or `ren_ParticleDiscard` is above 0, and for this one only while a viewport of `ren_ParticleLowResMinViewport` Mpix can exist (the window's size at the start, then the viewports the particle passes have drawn into); with all three off, or on a smaller view with the other two off, the file's own techniques are left as they are and cost what upstream's do (the patch then only appends the `_HDR` twins that `ren_HdrEffectCover` draws with while `ren_Hdr` is on); it is built again in the running game when that changes (about 10 ms on Direct3D 12 and Vulkan, 1.3 s the first time on Direct3D 11). `/noparticlelowres` leaves it alone. See [Large particles](../graphics/RENDERER_BACKENDS.md#large-particles-in-a-lower-resolution-target)",
    "group": "Particles and effects"
   },
   {
@@ -6611,6 +6799,18 @@
    "startup": "command line",
    "applies": "startup",
    "text": "Full screen at the display's own resolution, without a mode change (Primary Adapter: Borderless window). New profiles start that way; see [DISPLAY.md](../playing/DISPLAY.md)"
+  },
+  {
+   "names": [
+    "wnd_SwitchDisplayMode"
+   ],
+   "kind": "console variable",
+   "area": "Start-up flags and other switches",
+   "section": "Switches",
+   "default": "0",
+   "startup": "`/con`",
+   "applies": "when the game goes full screen (at startup, Primary Adapter, Alt+Enter)",
+   "text": "Windows with Direct3D 11, 12 or Vulkan, and Linux: 1 switches the display to the resolution chosen in Primary Adapter, refresh rate included, and the game is minimized whenever another window takes the keyboard. 0 leaves the display in its own mode: the game draws the picture at that resolution and fits it into the window, with black bars where the shapes differ, and frames follow the display's own rate. Direct3D 9 and 10, and Direct3D 11 on cards of feature level 10, always switch; macOS and Android never do. See [DISPLAY.md](../playing/DISPLAY.md#full-screen-at-another-resolution-than-the-displays)"
   },
   {
    "names": [
@@ -6902,8 +7102,20 @@
    "default": "1",
    "startup": "`/con`",
    "applies": "at each cursor change",
-   "text": "Direct3D 12 and Vulkan build each mouse cursor's image once and keep it; 0 reads the cursor texture back from the GPU at every cursor change, which waits for the GPU's queued frames (frames of 50-150 ms while a selected engineer, ACU or SACU's cursor changes over units)",
+   "text": "Direct3D 11, 12 and Vulkan build each mouse cursor's image once and keep it; 0 reads the cursor texture back from the GPU at every cursor change, which waits for the GPU's queued frames (frames of 50-150 ms while a selected engineer, ACU or SACU's cursor changes over units)",
    "group": "Interface drawing"
+  },
+  {
+   "names": [
+    "ui_CursorSize"
+   ],
+   "kind": "console variable",
+   "area": "Interface",
+   "section": "Switches",
+   "default": "0",
+   "startup": "`/con`",
+   "applies": "at each cursor change",
+   "text": "Windows: the mouse pointer's size in the display's pixels, 32 to 256. 0 follows the pointer size of the Windows settings, read again once a second: 32 at the usual size, and a raised size times the display's scale, as Windows draws its own. Where the picture is enlarged to the display, the 32 pixels are enlarged with it, and the larger of the two sizes counts. 32 is the original game's size whatever Windows says. The game's 32x32 picture and its click point are enlarged together. Direct3D 9 always shows 32 (issue #1106)"
   },
   {
    "names": [
@@ -7252,8 +7464,8 @@
    "section": "Switches",
    "default": "0",
    "startup": "`/con`",
-   "applies": "each frame; a model's levels are made at its first draw with the switch on",
-   "text": "Models are drawn with fewer triangles where they are small on screen: for each model file up to four coarser triangle lists are made from its own vertices at its first draw with the switch on (meshoptimizer, keeping both texture coordinate sets, normals, hard edges, texture seams and the vertices where two bones meet; same vertex buffer, no new file), and a model draws the coarsest list whose error stays under `ren_MeshAutoLodPixels` on screen, in the main view and in the shadow maps. The blueprint's own LOD files are chosen as before, each with levels of its own. Render only. Off by default: in the 8,000-unit test it cut triangles drawn by up to 90 % without a shorter frame, see [VIRTUAL_GEOMETRY.md](../measurements/VIRTUAL_GEOMETRY.md)",
+   "applies": "each frame; a model's levels are asked for at its first draw with the switch on",
+   "text": "Models are drawn with fewer triangles where they are small on screen: for each model file up to six coarser triangle lists are made from its own vertices, on another thread from its first draw with the switch on; until they are there it draws all its triangles (meshoptimizer, keeping both texture coordinate sets, normals, hard edges, texture seams and the vertices where two bones meet; same vertex buffer, no new file), and a model draws the coarsest list whose error stays under `ren_MeshAutoLodPixels` on screen, in the main view and in the shadow maps. The blueprint's own LOD files are chosen as before, each with levels of its own. Render only. Off by default: in the 8,000-unit test it cut triangles drawn by up to 90 % without a shorter frame, see [VIRTUAL_GEOMETRY.md](../measurements/VIRTUAL_GEOMETRY.md)",
    "group": "Renderer and graphics card"
   },
   {
@@ -7266,8 +7478,34 @@
    "default": "1",
    "startup": "`/con`",
    "applies": "each frame",
-   "text": "With `ren_MeshAutoLod`: the largest error on screen, in pixels of the view's width, a coarser triangle list may have; larger draws fewer triangles and shows more",
+   "text": "With `ren_MeshAutoLod` or, for wrecks, `ren_WreckLod`: the largest error on screen, in pixels of the view's width, a coarser triangle list may have; larger draws fewer triangles and shows more",
    "group": "Renderer and graphics card"
+  },
+  {
+   "names": [
+    "ren_WreckLod"
+   ],
+   "kind": "console variable",
+   "area": "Graphics",
+   "section": "Switches",
+   "default": "1",
+   "startup": "`/con`",
+   "applies": "each frame",
+   "text": "A wreck stays drawn when the camera zooms out, until it is fewer than `ren_WreckLodPixels` pixels across, and with fewer triangles the smaller it is (the coarser lists of `ren_MeshAutoLod`, for wrecks only). A wreck is a model with the `Wreckage` shader or a blueprint name that ends in `_wreck`, as FAF gives the wreck of a unit, or one of the maps' `/env/wreckage/` props. 0: wrecks disappear past their blueprint's last `LODCutoff`, all at one line across the view, as in the original game. In the main view, its shadow maps, the topographic view and the minimap (FAF draws no models in those two, `cam_DefaultMiniLOD`); the scene that ray-traced effects see leaves out wrecks past the blueprint's distance that are under 16 pixels across. Render only",
+   "group": "Terrain and props"
+  },
+  {
+   "names": [
+    "ren_WreckLodPixels"
+   ],
+   "kind": "console variable",
+   "area": "Graphics",
+   "section": "Switches",
+   "default": "1",
+   "startup": "`/con`",
+   "applies": "each frame",
+   "text": "With `ren_WreckLod`: how many pixels across a wreck past its blueprint's distance must be to be drawn; larger leaves out more small wrecks",
+   "group": "Terrain and props"
   },
   {
    "names": [
@@ -7517,6 +7755,58 @@
   },
   {
    "names": [
+    "d3d_SlowFrameLog"
+   ],
+   "kind": "console variable",
+   "area": "Graphics",
+   "section": "Switches",
+   "default": "0",
+   "startup": "`/con`",
+   "applies": "between frames",
+   "text": "Direct3D 12: a frame that takes longer than this many milliseconds (30 is a good value) gets one line in the log that says where its time went: the frame thread's own work, Present, the wait for the card and which frame it waited for, how long the card stood still before that frame with its commands queued and without, when the card ran each frame in flight, and what the display counted. The swap chain's facts (buffers, latency, tearing, the monitors the window lies on) are written once and again when the window moves. 0 measures nothing",
+   "group": "Renderer and graphics card"
+  },
+  {
+   "names": [
+    "d3d_SwapImages"
+   ],
+   "kind": "console variable",
+   "area": "Graphics",
+   "section": "Switches",
+   "default": "5",
+   "startup": "`/con`",
+   "applies": "between frames",
+   "text": "Direct3D 12 without vsync: how many images the window's swap chain has, 2 to 8; 0 is as many as frames in flight, 3, which vsync and exclusive full screen always have. A desktop that composes the window keeps the image it shows until its next refresh, and a frame that draws into an image still kept can't start on the card. TITAN RTX, 3840×2130 window on a 60 Hz monitor, all effects, 3 → 5 images in four turns of a minute each: 47.9 → 57.8 FPS, frames over 33 ms 5.87 → 0.12 %, slowest 1 % about 40 → 23 ms, with the same 17.5 ms of the card a frame. Two more images take 65 MB at that size. A change makes the swap chain again, with one long frame",
+   "group": "Renderer and graphics card"
+  },
+  {
+   "names": [
+    "ren_ReleaseThread"
+   ],
+   "kind": "console variable",
+   "area": "Graphics",
+   "section": "Switches",
+   "default": "1",
+   "startup": "`/con`",
+   "applies": "between frames",
+   "text": "Direct3D 12 and Vulkan: textures and buffers the card is done with are given back to the driver on a thread of their own, because one release can take milliseconds; on Vulkan their memory is used again only after the thread has destroyed them. 0 releases them on the frame thread between two frames",
+   "group": "Renderer and graphics card"
+  },
+  {
+   "names": [
+    "ren_LongFrameLog"
+   ],
+   "kind": "console variable",
+   "area": "Graphics",
+   "section": "Switches",
+   "default": "33",
+   "startup": "`/con`",
+   "applies": "between frames",
+   "text": "A frame of a running game that takes longer than this many milliseconds, and half as long again as its frames usually do (so a game held at 30 FPS has none in that), gets one line in the log with what the frame thread did in it: the sim step, the interface, script cleanup, models read, textures loaded, the draw thread, Present, the wait for the card, and the rest as \"other\" (Present and the wait are told apart on Direct3D 12 and Vulkan only). At most ten lines a minute, the rest is told as one count; menus and loading screens are left out. 0 is off. For what the card did in a slow Direct3D 12 frame see `d3d_SlowFrameLog`",
+   "group": "Renderer and graphics card"
+  },
+  {
+   "names": [
     "ren_DdsDirectLoad"
    ],
    "kind": "console variable",
@@ -7565,6 +7855,19 @@
    "startup": "`/con`",
    "applies": "live",
    "text": "A planned building's ghost appears once a worker thread has read its textures, instead of reading and unpacking them in the frame that first draws it; after 2 s it is made either way",
+   "group": "Renderer and graphics card"
+  },
+  {
+   "names": [
+    "ren_UnitReadAhead"
+   ],
+   "kind": "console variable",
+   "area": "Graphics",
+   "section": "Switches",
+   "default": "1",
+   "startup": "`/con`",
+   "applies": "live",
+   "text": "The models and textures of a unit kind are read by a worker thread from the order that builds it on, for every army, and its textures go to the card one a frame, instead of all in the frame that first draws the unit. Files are kept for two minutes for a unit that does not come, at most 48 kinds (12 in the 32-bit game). 0 reads them when the unit is first drawn",
    "group": "Renderer and graphics card"
   },
   {
@@ -8212,6 +8515,18 @@
   },
   {
    "names": [
+    "sim_FixResourceBonus"
+   ],
+   "kind": "console variable",
+   "area": "Simulation",
+   "section": "FAF game version",
+   "default": "−1",
+   "startup": "`/con`",
+   "applies": "next game",
+   "text": "Player handicap for tests: −1 as the game's launch says (the lobby option **Player Handicap**, `Options.ScfaPlayerHandicap`), 0 off, 1 on. On, the units of a player named in `Options.ScfaResourceBonus` (player name to percent, at most 100) produce that much more mass and energy. Reclaim, gifts and an ally's overflow aren't multiplied. A replay played with another value than it was recorded with desyncs. The host starts a game with the option on only when every player's engine announces it ([PEER_FEATURES.md](../modding/PEER_FEATURES.md))"
+  },
+  {
+   "names": [
     "sim_FixRivers"
    ],
    "kind": "console variable",
@@ -8233,6 +8548,18 @@
    "startup": "`/con`",
    "applies": "next game",
    "text": "FA-Binary-Patches #179 (in no FAF release yet, so −1 means off; every player of a game needs the same setting; a replay plays with it when its game recorded its sim fixes, and an older replay needs the same setting): `UnitWeapon::CanFire` checks the weapon's own fire lock, which the game data sets with `UnitWeapon:SetWeaponBusy(busy)`, instead of whether its unit is busy, so one weapon's firing cycle no longer holds the unit's other weapons (FAForever/fa#7352, #7355). `SetWeaponBusy` exists either way; off, it only stores the value. The unit's busy state still drives launch orders, factory build orders and anti-projectile targeting"
+  },
+  {
+   "names": [
+    "sim_FixSiloLoadsWhilePaused"
+   ],
+   "kind": "console variable",
+   "area": "Simulation",
+   "section": "FAF game version",
+   "default": "−1",
+   "startup": "`/con`",
+   "applies": "next game",
+   "text": "A paused missile launcher loads the missile that units assisting it have finished: −1 on in every game that records its sim fixes (`Options.ScfaSimFixes`: every player on this engine), 0 off, 1 on. In the original game the missile stays at 100 % until the launcher goes on, and the assisting units go on paying for it. The launcher begins no other missile while it is paused. Every player of a game needs the same setting; a replay plays with it when its game recorded it"
   },
   {
    "names": [
@@ -8761,7 +9088,7 @@
    "default": "1",
    "startup": "`/con`",
    "applies": "next link",
-   "text": "In native mode, 1 lets the peer's own authenticated ICE consent checks keep a link alive as answers to ours do, each check once (the libjuice patch `libjuice_1_7_6_scfa_consent_requests`), so a lossy but working link is not dropped after 30 s without an answer; 0 counts only answers, as libjuice is released. At 16 % loss and 5 ms jitter on every home connection (3 lab games each) the frozen time fell from 9.8 to 0.02 s a minute: 21 dropped links, about 6 s frozen each, against none"
+   "text": "In native mode, 1 lets the peer's own authenticated ICE consent checks keep a link alive as answers to ours do, each check once (the libjuice patch `libjuice_scfa_consent_requests`), so a lossy but working link is not dropped after 30 s without an answer; 0 counts only answers, as libjuice is released. At 16 % loss and 5 ms jitter on every home connection (3 lab games each) the frozen time fell from 9.8 to 0.02 s a minute: 21 dropped links, about 6 s frozen each, against none"
   },
   {
    "names": [
@@ -9998,7 +10325,7 @@
    "default": "off",
    "startup": "",
    "applies": "",
-   "text": "With `--view-bench`: allies share one team view, as a server with `--team-views`"
+   "text": "With `--view-bench` and `--view-pipeline <n>` (an error without it): allies share one team view, as a server with `--team-views`"
   },
   {
    "names": [
@@ -10058,7 +10385,7 @@
    "default": "—",
    "startup": "",
    "applies": "",
-   "text": "With `--view-bench --view-poses --keep-client-data --focus <army>` (serial views, no `--view-pipeline`): one replay, two runtimes of what that army's player sees of its units' bodies (`src/headless/ReplayPoseDump.h`). Lockstep: the sim's own packets for the army, kept as the session keeps them (each unit's two poses from its last unit update, its two transforms from its last entity update). Client: the army's view as a server builds it (with `--pose-budget-kbps`, budgeted), applied as the server-mode client applies it, its packet kept the same way, on the runner's thread. For every unit both hold, every beat: the transforms, and every bone as the mesh draws it (the two poses blended at the beat's start, middle and end, each bone's composite transform), the error split into the poses' world transforms and the bones under them. Writes `<prefix>.beats.csv`, `<prefix>.worst.csv` (the 200 largest) and `<prefix>.summary.txt`; the summary also gives each view's pose lane in KB/s"
+   "text": "With `--view-bench --view-poses --keep-client-data --focus <army>` (no `--parallel-views`; with `--view-pipeline` and `--view-teams` from its team's view): one replay, two runtimes of what that army's player sees of its units' bodies (`src/headless/ReplayPoseDump.h`). Lockstep: the sim's own packets for the army, kept as the session keeps them (each unit's two poses from its last unit update, its two transforms from its last entity update). Client: the army's view as a server builds it (with `--pose-budget-kbps`, budgeted), applied as the server-mode client applies it, its packet kept the same way, on the runner's thread. For every unit both hold, every beat: the transforms, and every bone as the mesh draws it (the two poses blended at the beat's start, middle and end, each bone's composite transform), the error split into the poses' world transforms and the bones under them. The other armies' units, which it holds as blips: the bones and visible flags of the pose a beat ends with, for those in its sight and for the structures it saw before, and whether a mobile unit out of sight stays in the pose the client saw last. Writes `<prefix>.beats.csv`, `<prefix>.worst.csv` (the 200 largest) and `<prefix>.summary.txt`; the summary also gives each view's pose lane in KB/s"
   },
   {
    "names": [
@@ -10856,7 +11183,7 @@
    "default": "off",
    "startup": "",
    "applies": "",
-   "text": "Observers watch the game as a live replay: a game opened with `/replay gpgnet://<server>:<port>/<token>` gets the server's replay, each byte `MatchRules.ObserverDelaySeconds` after the server wrote it (0 without), the tokens from the match file's `MatchObservers`; a token in its `MatchReferees` watches with no delay (a referee). With `--control`, a request with another token waits (5 minutes at most) for the organiser: the service gets an `observer_request` event with the token and the address, and answers with `approve_observer` or `refuse_observer` and the `token`. When the game is over the server waits for its observers to have it all (the delay and 10 s at most)"
+   "text": "Observers watch the game as a live replay: a game opened with `/replay gpgnet://<server>:<port>/<token>` gets the server's replay, each byte the spectators' delay after the server wrote it: `MatchRules.ObserverDelaySeconds`, else the lobby option Spectator Delay (`ScfaSpectatorDelay`), else 600 s; the tokens from the match file's `MatchObservers`; a token in its `MatchReferees` watches with no delay (a referee). With `--control`, a request with another token waits (5 minutes at most) for the organiser: the service gets an `observer_request` event with the token and the address, and answers with `approve_observer` or `refuse_observer` and the `token`. When the game is over its result is written, the observers are sent the rest at once, and the server waits up to 30 s for them to have it all. A game that opens the line before the delay is over says that it waits, and starts by itself"
   },
   {
    "names": [
@@ -10880,7 +11207,7 @@
    "default": "off",
    "startup": "",
    "applies": "",
-   "text": "The game's live replay to a replay service, as a game client sends its own (`'P'`, the path, then the replay; port 15000 without one), each byte `MatchRules.ObserverDelaySeconds` after the server wrote it. A dropped connection is made again and the replay sent from its start (10 tries)"
+   "text": "The game's live replay to a replay service, as a game client sends its own (`'P'`, the path, then the replay; port 15000 without one), each byte the spectators' delay (as `--observe`) after the server wrote it, and the rest at once when the game is over. A dropped connection is made again and the replay sent from its start (10 tries)"
   },
   {
    "names": [
@@ -11097,6 +11424,18 @@
    "startup": "`/telemetry`, `/notelemetry` or `/con`",
    "applies": "next record",
    "text": "Sends the records (live multiplayer games only). Off by default (#337): `/telemetry` is the player's consent. Nothing starts while it is off: no thread, no file, no connection. `/notelemetry` wins over `/telemetry`"
+  },
+  {
+   "names": [
+    "telemetry_SimSpeed"
+   ],
+   "kind": "console variable",
+   "area": "Diagnostics",
+   "section": "Desync telemetry",
+   "default": "0",
+   "startup": "`/telemetrysimspeed`, `/notelemetry` or `/con`",
+   "applies": "next game's end",
+   "text": "Sends one `faf.simspeed` record after each played game ([Sim-speed reports](#sim-speed-reports)). A consent of its own: `/telemetry` doesn't include it, and it doesn't turn the desync records on. Sends nothing with `/notelemetry`; `/nobugreport`, which a FAF client always passes, doesn't stop it"
   },
   {
    "names": [

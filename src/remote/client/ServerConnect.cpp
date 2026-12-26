@@ -23,6 +23,7 @@
 #include "scfa/core/containers/String.h"
 #include "scfa/core/utils/Logging.h"
 #include "moho/app/WinApp.h"
+#include "moho/core/ThreadPlacement.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/net/Common.h"
 #include "moho/net/NetConVars.h"
@@ -361,7 +362,7 @@ namespace scfa::remote
         mLinkThread = true;
         mLink.StartPumpThread([] {
           return NowUs();
-        }, kStallCoverUs);
+        }, kStallCoverUs, moho::PlaceNetworkThread);
       }
 
       [[nodiscard]] std::uint32_t Reconnects() const
@@ -628,6 +629,7 @@ namespace scfa::remote
       void StartStallCover()
       {
         stallCover = std::thread([this] {
+          moho::PlaceNetworkThread();
           while (!stopCover.load()) {
             std::this_thread::sleep_for(std::chrono::milliseconds(CLinkRelayChannel::kStallCheckMs));
             channel.CoverStall();

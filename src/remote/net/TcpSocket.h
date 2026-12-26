@@ -35,6 +35,8 @@ namespace scfa::remote::net::tcp
   /** No more sends: the peer reads the end of the stream. */
   void ShutdownSend(Socket socket) noexcept;
   void SetNonBlocking(Socket socket) noexcept;
+  /** An idle connection is probed every minute: routers on the way keep it open, and it fails when the peer is gone. */
+  void KeepAlive(Socket socket) noexcept;
 
   /** Bytes sent, or -1 (see `WouldBlock`). */
   [[nodiscard]] std::ptrdiff_t Send(Socket socket, const void* data, std::size_t size) noexcept;

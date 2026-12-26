@@ -1332,7 +1332,7 @@ namespace moho
   }
 
   /**
-   * Builds per-head UI orthographic matrices from the input-window client size and
+   * Builds per-head UI orthographic matrices from the head's size and
    * applies UI alpha multiplier from the owning CUIManager.
    */
   void CD3DPrimBatcher::SetToViewport(
@@ -1350,14 +1350,14 @@ namespace moho
       return;
     }
 
-    ShellWindow* const inputWindow = manager.mInputWindows[headIndex];
-    if (inputWindow == nullptr) {
+    if (manager.mInputWindows[headIndex] == nullptr) {
       return;
     }
 
-    int width = 0;
-    int height = 0;
-    inputWindow->GetClientSize(&width, &height);
+    // Changed in our engine implementation (issue #879): the size of the head's picture. The original asked the input
+    // window, which can have more pixels.
+    const int width = D3D_GetDevice()->GetHeadWidth(static_cast<unsigned int>(head));
+    const int height = D3D_GetDevice()->GetHeadHeight(static_cast<unsigned int>(head));
     if (width <= 0 || height <= 0) {
       return;
     }

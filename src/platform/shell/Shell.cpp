@@ -630,7 +630,7 @@ bool ShellTopLevelWindow::ShowFullScreen(
   (void)style;
   m_fullScreen = show;
   if (GetPlatformWindow() != nullptr) {
-    platform::window::SetFullscreen(GetPlatformWindow(), show);
+    (void)platform::window::SetFullscreen(GetPlatformWindow(), show);
   }
   return true;
 }
@@ -845,6 +845,18 @@ namespace
       }
       return;
     }
+    if (source.type == EventType::QuitRequested) {
+      if (gShellApp != nullptr) {
+        gShellApp->OnQuitRequested();
+      }
+      return;
+    }
+    if (source.type == EventType::DisplaysChanged) {
+      for (const auto& [native, window] : sNativeWindows) {
+        window->OnDisplaysChanged();
+      }
+      return;
+    }
     const auto found = sNativeWindows.find(source.window);
     if (found == sNativeWindows.end()) {
       return;
@@ -1045,8 +1057,15 @@ void ShellApp::Dispatch()
 {
   platform::window::Event event;
   if (platform::window::PollEvent(event)) {
-    DeliverWindowEvent(event);
+    Deliver(event);
   }
+}
+
+void ShellApp::Deliver(
+  const platform::window::Event& event
+)
+{
+  DeliverWindowEvent(event);
 }
 
 void ShellApp::CleanUp()

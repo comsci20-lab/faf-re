@@ -94,9 +94,10 @@ namespace scfa::remote::net
     LuaSync = 12,
     /**
      * Server to player, reliable (plan WP11 step 4): varint beat, a flags byte (1: reset), then a session-table record
-     * (wire/SessionTables.h: new sounds, names, deposits and terrain edits) to the message's end. It comes before
-     * the first `View` that names its entries. Reset: the client forgets its tables; the session's every record
-     * follows, from the first, before the whole view a returning player gets (a reset carries no record itself).
+     * (wire/SessionTables.h: the sounds and names new to this player's views, and new deposits and terrain edits) to
+     * the message's end. It comes before the first `View` that names its entries. Reset: the client forgets its tables;
+     * every record it was sent follows, from the first, before the whole view a returning player gets (a reset carries
+     * no record itself).
      */
     SessionTables = 13,
     /**
@@ -457,8 +458,16 @@ namespace scfa::remote::net
 
     void Pump(std::uint64_t nowUs);
 
-    /** Issue #529: the link reads its socket, acknowledges and resends on a thread of its own as well. */
-    void StartPumpThread(std::function<std::uint64_t()> now, std::uint64_t ownerSilenceUs = 0);
+    /** Issue #529: the link reads its socket, acknowledges and resends on a thread of its own as well.
+     * `placeThisThread` is called first on that thread and is a required argument, so a caller cannot
+     * silently start the thread unplaced: scfa_netchannel has no engine dependency, so the engine hands
+     * in its placer, as it hands one to netlink; a caller with no engine hands an empty one in so the
+     * choice stands in the call. */
+    void StartPumpThread(
+      std::function<std::uint64_t()> now,
+      std::uint64_t ownerSilenceUs,
+      std::function<void()> placeThisThread
+    );
     void StopPumpThread();
 
     void Wait(

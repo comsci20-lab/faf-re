@@ -1351,6 +1351,7 @@ namespace
   )
   {
     // A name that is wrong shows only when CMake comes to it. --dry-run goes through a command and starts nothing.
+    std::vector<std::string> lines;
     for (const auto& [command, file] : CommandFiles(Checkout())) {
       if (command == "health" || command == "update") {
         continue; // one runs the toolchain file and git, so it is no dry run; the other asks upstream and FAF's server
@@ -1366,17 +1367,23 @@ namespace
       static const std::vector<std::string> ways{" dev", " release", " debug"};
       const std::size_t verb = std::min(command.find(' '), command.size());
       for (const std::string& way : needHow.contains(command) ? ways : std::vector<std::string>{""}) {
-        const std::string typed = command.substr(0, verb) + way + command.substr(verb);
-        const std::string text = Says("--dry-run " + typed);
-        EXPECT_FALSE(text.empty()) << typed;
-        for (const char* const refusal : {"needs to know how", "How comes before what", "There is no command"}) {
-          EXPECT_FALSE(text.contains(refusal)) << typed << " did not come to its steps:\n" << text;
-        }
-        // A command that ends on purpose, such as `clean` while this build is in use, is no mistake. A CMake before
-        // 3.29 calls that an error too (scfa_exit).
-        static const std::regex end(R"(CMake Error at [^\n]*steps\.cmake:\d+ \(message\):\s+exit status \d+)");
-        EXPECT_FALSE(std::regex_replace(text, end, "").contains("CMake Error")) << typed << ":\n" << text;
+        lines.push_back(command.substr(0, verb) + way + command.substr(verb));
       }
+    }
+    const std::vector<std::string> texts = AskedAtOnce(lines, [](const std::string& typed) {
+      return Says("--dry-run " + typed);
+    });
+    for (std::size_t at = 0; at < lines.size(); ++at) {
+      const std::string& typed = lines[at];
+      const std::string& text = texts[at];
+      EXPECT_FALSE(text.empty()) << typed;
+      for (const char* const refusal : {"needs to know how", "How comes before what", "There is no command"}) {
+        EXPECT_FALSE(text.contains(refusal)) << typed << " did not come to its steps:\n" << text;
+      }
+      // A command that ends on purpose, such as `clean` while this build is in use, is no mistake. A CMake before
+      // 3.29 calls that an error too (scfa_exit).
+      static const std::regex end(R"(CMake Error at [^\n]*steps\.cmake:\d+ \(message\):\s+exit status \d+)");
+      EXPECT_FALSE(std::regex_replace(text, end, "").contains("CMake Error")) << typed << ":\n" << text;
     }
   }
 #endif

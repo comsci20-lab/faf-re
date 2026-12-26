@@ -26,15 +26,16 @@ namespace gc_reference
 
   struct Snapshot
   {
-    const global_State* g = nullptr; // null: this collection is not checked
     std::vector<GCObject*> objects;  // sorted by address
     std::vector<lu_byte> before;     // mark bytes before the mark
     long collection = 0;
     long reported = 0;
   };
 
-  Snapshot sSnapshot;
+  Snapshot sSnapshot; // the sim thread's
   long sCollections = 0;
+  /// The state whose collection this thread is checking, or null. Per thread, as other threads collect meanwhile.
+  constinit thread_local const global_State* tChecked = nullptr;
 
   [[nodiscard]] std::int64_t IndexOf(
     const Snapshot& snapshot,
@@ -56,12 +57,12 @@ namespace gc_reference
   )
   {
     Snapshot& snapshot = sSnapshot;
-    snapshot.g = nullptr;
+    tChecked = nullptr;
     if (!Enabled() || !moho::IsSimThread()) {
       return;
     }
     global_State* const g = state->l_G;
-    snapshot.g = g;
+    tChecked = g;
     snapshot.collection = ++sCollections;
     gc_verify::CollectObjects(g, snapshot.objects);
     // Host order only: the sorted copy is searched by address and never feeds the sim.
@@ -423,10 +424,10 @@ namespace gc_reference
   )
   {
     Snapshot& snapshot = sSnapshot;
-    if (snapshot.g != state->l_G) {
+    if (tChecked != state->l_G) {
       return;
     }
-    snapshot.g = nullptr;
+    tChecked = nullptr;
     global_State* const g = state->l_G;
     const Reference& reference = sReference;
 

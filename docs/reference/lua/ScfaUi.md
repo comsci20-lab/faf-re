@@ -2,7 +2,7 @@
 
 # Lua: `ScfaUi_` functions
 
-14 functions this engine adds or changes. [All of them](../lua-added.md) · [the reference](../README.md)
+15 functions this engine adds or changes. [All of them](../lua-added.md) · [the reference](../README.md)
 
 ## ScfaUi_Backdrop
 
@@ -10,9 +10,9 @@
 boolean ScfaUi_Backdrop( table areas )
 ```
 
-*Interface · since next release · [source](../../../src/moho/ui/UiArtLua.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/ui/UiArtLua.cpp)*
 
-The glass panels whose world is drawn blurred, each { left, top, right, bottom, cutTopLeft, cutTopRight, cutBottomRight, cutBottomLeft } in screen pixels; returns whether the last frame drew a world behind the interface.
+The glass panels whose world is drawn blurred, each { left, top, right, bottom, cutTopLeft, cutTopRight, cutBottomRight, cutBottomLeft } in screen pixels, and the control of each, whose transitions the blur follows; returns whether the last frame drew a world behind the interface.
 
 **Arguments**
 
@@ -67,7 +67,7 @@ panel:SetTexture(ScfaUi_Box(320, 120, 8, 'e0101820', 'ff2a3a4a', 1))
 ScfaUi_BusyBox( Control | nil control, string text, boolean remastered, number lightArgb )
 ```
 
-*Interface · since next release · [source](../../../src/moho/ui/UiBusyDraw.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/ui/UiBusyDraw.cpp)*
 
 Where the box the engine shows while the window stalls hangs (under control; the screen's top middle when nil), its words and its look.
 
@@ -112,7 +112,7 @@ One rounded corner (0 top left, clockwise), as a texture path.
 boolean, number, number ScfaUi_Edges( table controls, table out, [string ownerKey], [any owner] )
 ```
 
-*Interface · since next release · [source](../../../src/moho/ui/UiArtLua.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/ui/UiArtLua.cpp)*
 
 For each shown control whose layout reads, seven entries in out (control, left, top, right, bottom, depth, alpha); changed when out held other values; gone counts destroyed controls and, with ownerKey, those whose field ownerKey is no longer owner.
 
@@ -135,7 +135,7 @@ For each shown control whose layout reads, seven entries in out (control, left, 
 ScfaUi_FrameOnChange( Control control, number most )
 ```
 
-*Interface · since next release · [source](../../../src/moho/ui/UiArtLua.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/ui/UiArtLua.cpp)*
 
 Calls control's OnFrame only when a control ScfaUi_Edges read changed or was shown or hidden, at least once in most + 1 frames, and in the next frame; 0 calls it every frame again.
 
@@ -150,7 +150,7 @@ Calls control's OnFrame only when a control ScfaUi_Edges read changed or was sho
 boolean ScfaUi_GraphBars()
 ```
 
-*Interface · since next release · [source](../../../src/moho/ui/UiArtLua.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/ui/UiArtLua.cpp)*
 
 Whether ui_GraphBars is on: the net graph draws its bars as one GPU shape list per lane.
 
@@ -193,13 +193,27 @@ local check = '<path d="M5 12l5 5L20 7"/>'
 icon:SetTexture(ScfaUi_Icon(check, 24, 'ff8fd3ff', 1.8))
 ```
 
+## ScfaUi_LoadingInfo
+
+```lua
+table ScfaUi_LoadingInfo()
+```
+
+*Interface · since 2026.12.005 · [source](../../../src/moho/ui/LoadingInfoLua.cpp)*
+
+The game that is loading: { replay, multiplayer, saved, player = this player's name, scenario = its scenario table, armies = { each army's setup, in order } }; nil when no game loads.
+
+**Returns**
+
+1. `table`
+
 ## ScfaUi_NativeLayout
 
 ```lua
 boolean ScfaUi_NativeLayout()
 ```
 
-*Interface · since next release · [source](../../../src/moho/ui/UiLayoutLua.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/ui/UiLayoutLua.cpp)*
 
 Whether ui.lua solves the layout of its builds in the engine (ui_NativeLayout).
 
@@ -213,7 +227,7 @@ Whether ui.lua solves the layout of its builds in the engine (ui_NativeLayout).
 boolean ScfaUi_QuietFrames( [boolean wake] )
 ```
 
-*Interface · since next release · [source](../../../src/moho/ui/UiArtLua.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/ui/UiArtLua.cpp)*
 
 Whether ui_QuietFrames leaves out calls now; wake = true counts a change only Lua knows of, so every control that asked (ScfaUi_FrameOnChange) is called in the next frame.
 
@@ -231,7 +245,7 @@ Whether ui_QuietFrames leaves out calls now; wake = true counts a change only Lu
 boolean ScfaUi_ShapesActive()
 ```
 
-*Interface · since next release · [source](../../../src/moho/ui/UiArtLua.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/ui/UiArtLua.cpp)*
 
 Whether Bitmap:SetShapes layers are drawn on this renderer; without it a bitmap draws its texture instead.
 
@@ -245,7 +259,7 @@ Whether Bitmap:SetShapes layers are drawn on this renderer; without it a bitmap 
 number ScfaUi_ShapeScale( [number scale] )
 ```
 
-*Interface · since next release · [source](../../../src/moho/ui/UiArtLua.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/ui/UiArtLua.cpp)*
 
 Screen pixels per design unit for every Bitmap:SetShapes layer (the interface's scale), set when given.
 
@@ -263,7 +277,7 @@ Screen pixels per design unit for every Bitmap:SetShapes layer (the interface's 
 boolean ScfaUi_SolveLayout( table rules, table inputs, number scale, table out )
 ```
 
-*Interface · since next release · [source](../../../src/moho/ui/UiLayoutLua.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/ui/UiLayoutLua.cpp)*
 
 The edges of a ui.lua build solved in one call: 19 rule numbers per node, the root's 6 and 4 inputs per node, 6 numbers per node into out.
 
@@ -284,7 +298,7 @@ The edges of a ui.lua build solved in one call: 19 rule numbers per node, the ro
 string ScfaUi_Svg( number widthPixels, number heightPixels, table layers )
 ```
 
-*Interface · since next release · [source](../../../src/moho/ui/UiArtLua.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/ui/UiArtLua.cpp)*
 
 SVG documents drawn at that size, each blurred and faded on its own and laid over each other, as a texture path.
 

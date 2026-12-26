@@ -14,6 +14,7 @@ No page needs a server: what the scripts read is in script files, so the site al
 from __future__ import annotations
 
 import argparse
+import base64
 import html
 import json
 import os
@@ -117,6 +118,15 @@ def esc(text):
 def read(path):
     with open(path, encoding="utf-8") as f:
         return f.read()
+
+
+def mermaid_source(versions):
+    """Where a page gets the library that draws its diagrams, and the digest without which a browser does not run it:
+    LIBRARY mermaid in the text of cmake/settings/tools.cmake."""
+    row = re.search(r"^scfa_library\(mermaid RELEASE ([^\s)]+)\n(?:  .*\n)+", versions, re.MULTILINE)
+    url = re.search(r"^  URL ([^\s)]+)", row[0], re.MULTILINE)[1]
+    digest = bytes.fromhex(re.search(r"^  SHA256 any ([0-9a-f]{64})", row[0], re.MULTILINE)[1])
+    return url.replace("<release>", row[1]), "sha256-" + base64.b64encode(digest).decode("ascii")
 
 
 def tracked():
@@ -866,8 +876,12 @@ class Site:
         self.switch_page()
         self.graphics_page()
         self.data("search.js", "SCFA_SEARCH", self.search)
+        address, digest = mermaid_source(read(os.path.join(ROOT, "cmake", "settings", "tools.cmake")))
         for name in sorted(os.listdir(PARTS)):
-            shutil.copyfile(os.path.join(PARTS, name), self.place("assets/" + name))
+            with open(self.place("assets/" + name), "w", encoding="utf-8", newline="\n") as f:
+                f.write(
+                    read(os.path.join(PARTS, name)).replace("<mermaid>", address).replace("<mermaid digest>", digest)
+                )
         for name in sorted(self.copied):
             shutil.copyfile(os.path.join(DOCS, name), self.place(name))
         open(os.path.join(self.out, ".nojekyll"), "w", encoding="utf-8").close()

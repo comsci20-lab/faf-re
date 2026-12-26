@@ -15,11 +15,11 @@ if(NOT OBJDUMP OR NOT GREP OR NOT PROGRAM)
   message(FATAL_ERROR "ScfaCheckNanSign.cmake needs OBJDUMP ('${OBJDUMP}'), GREP ('${GREP}') and PROGRAM ('${PROGRAM}')")
 endif()
 
-# These compute a NaN on a way of their own and take the instruction's result for numbers only: the software x87 and
-# X87Float, which BoxSphereSweep computes with. A static program also holds the C library's strtod, which makes no
-# product that is invalid. The client of a server predicts what it draws until the server's next record.
-set(_allowed "(^|[ :])(fa::x87::|_*msvc8_x87_|fa::MultiplyIntegerX87|fa::\\(anonymous namespace\\)::RoundExactProduct)"
-  "BoxSphereSweep::" "^_*strtodg?$" "^scfa::remote::client::")
+# BoxSphereSweep only compares the product. A static program also holds the C library's strtod, which makes no product
+# that is invalid. The client of a server predicts what it draws until the server's next record. The software x87 is not
+# here: a recorded profile copies its fast paths into their callers, whose names say nothing of it, so it writes
+# platform::Product (src/platform/NanSign.h) and has no such instruction.
+set(_allowed "BoxSphereSweep::" "^_*strtodg?$" "^scfa::remote::client::")
 list(JOIN _allowed "|" _allowed)
 
 # The disassembly has 100 MB of text: only the names and the instruction come here.
@@ -74,15 +74,16 @@ function(wrong_functions out found names)
 endfunction()
 
 # Planted: each name that a link can give a function of the simulation, and what has to be let through.
+set(_known "h()\nf(int)\ng\nk(int) (.specialized.1)\nfa::x87::Pow(float)\n(anonymous namespace)::BoxSphereSweep::Hit(float)")
 foreach(_name IN ITEMS "f(int)" "f(int) (.cold)" "f(int) (.cold.1)" "f(int) (.llvm.42)" "f(int) (.specialized.1)"
-    "f(int) (.llvm.42) (.cold)" "g.cold.1" "OUTLINED_FUNCTION_7" "k(int) (.specialized.2)")
-  wrong_functions(_wrong "0a <${_name}>:\n  4: fnmul s0, s1, s2" "h()\nf(int)\ng\nk(int) (.specialized.1)")
+    "f(int) (.llvm.42) (.cold)" "g.cold.1" "OUTLINED_FUNCTION_7" "k(int) (.specialized.2)" "fa::x87::Pow(float)")
+  wrong_functions(_wrong "0a <${_name}>:\n  4: fnmul s0, s1, s2" "${_known}")
   if(NOT _wrong)
     message(FATAL_ERROR "ScfaCheckNanSign.cmake no longer finds an fnmul in '${_name}'")
   endif()
 endforeach()
-foreach(_name IN ITEMS "draw(int)" "draw(int) (.cold)" "f(int, int)" "fa::x87::Pow(float)")
-  wrong_functions(_wrong "0a <${_name}>:\n  4: fnmul s0, s1, s2" "h()\nf(int)\ng\nk(int) (.specialized.1)")
+foreach(_name IN ITEMS "draw(int)" "draw(int) (.cold)" "f(int, int)" "(anonymous namespace)::BoxSphereSweep::Hit(float)")
+  wrong_functions(_wrong "0a <${_name}>:\n  4: fnmul s0, s1, s2" "${_known}")
   if(_wrong)
     message(FATAL_ERROR "ScfaCheckNanSign.cmake blames '${_name}', which is none of the simulation or allowed")
   endif()
@@ -94,6 +95,10 @@ if(SIMULATION)
     OUTPUT_VARIABLE _names ERROR_VARIABLE _error RESULT_VARIABLE _status)
   if(NOT _status EQUAL 0 OR NOT _names)
     message(FATAL_ERROR "${NM} failed on the simulation's objects (${_status}), so nothing was checked: ${_error}")
+  endif()
+  # The software x87 is a library of its own, so its objects are easily left out, and what it computes reaches every beat.
+  if(NOT _names MATCHES "\nfa::x87::Atan2f")
+    message(FATAL_ERROR "${SIMULATION} does not name the objects of the software x87, so they were not checked")
   endif()
 endif()
 wrong_functions(_wrong "${_found}" "${_names}")

@@ -120,10 +120,12 @@ namespace scfa::gal
       const bool premultiplied = desc.blend == GpuBlend::PremultipliedOver;
       target.SrcBlend = desc.blend == GpuBlend::Opaque || premultiplied              ? D3D11_BLEND_ONE
         : desc.blend == GpuBlend::Multiply                                           ? D3D11_BLEND_ZERO
+        : desc.blend == GpuBlend::Screen                                             ? D3D11_BLEND_INV_DEST_COLOR
         : desc.blend == GpuBlend::Brighten || desc.blend == GpuBlend::MultiplyDouble ? D3D11_BLEND_DEST_COLOR
                                                                                      : D3D11_BLEND_SRC_ALPHA;
       target.DestBlend = desc.blend == GpuBlend::AlphaBlend || premultiplied         ? D3D11_BLEND_INV_SRC_ALPHA
         : desc.blend == GpuBlend::Additive || desc.blend == GpuBlend::Brighten       ? D3D11_BLEND_ONE
+        : desc.blend == GpuBlend::Screen                                             ? D3D11_BLEND_ONE
         : desc.blend == GpuBlend::Multiply || desc.blend == GpuBlend::MultiplyDouble ? D3D11_BLEND_SRC_COLOR
                                                                                      : D3D11_BLEND_ZERO;
       target.BlendOp = desc.blend == GpuBlend::Darken ? D3D11_BLEND_OP_MIN : D3D11_BLEND_OP_ADD;

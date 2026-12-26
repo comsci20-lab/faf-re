@@ -48,6 +48,25 @@ TEST(
   EXPECT_TRUE(log.Finished());
 }
 
+// The spectators' delay keeps the game from its players: over, the rest goes at once, whatever the delay.
+TEST(
+  ReplayLog,
+  AFinishedGameIsReadToItsEnd
+)
+{
+  scfa::server::CReplayLog log;
+  log.Append("early", 5u, 100u);
+  log.Append("late", 4u, 900u);
+  std::vector<std::uint8_t> out;
+  EXPECT_EQ(log.Read(0u, 200u, 100u, out), 5u);
+  EXPECT_EQ(log.Read(5u, 200u, 100u, out), 0u);
+  log.Finish();
+  EXPECT_EQ(log.Read(5u, 200u, 3u, out), 3u);
+  EXPECT_EQ(log.Read(8u, 0u, 100u, out), 1u);
+  EXPECT_EQ(Text(out), "earlylate");
+  EXPECT_EQ(log.Read(9u, 0u, 100u, out), 0u);
+}
+
 TEST(
   ReplayLog,
   AClockThatStepsBackKeepsTheOrder

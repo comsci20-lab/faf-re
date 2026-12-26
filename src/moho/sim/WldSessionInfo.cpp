@@ -197,6 +197,12 @@ namespace moho
     mThreadName = "";
   }
 
+  EWldScenarioLoadControlState SWldScenarioLoadControl::State()
+  {
+    ScopedLoadControlLock lock(mMutex);
+    return mState;
+  }
+
   void SWldScenarioLoadControl::RequestPause()
   {
     ScopedLoadControlLock lock(mMutex);

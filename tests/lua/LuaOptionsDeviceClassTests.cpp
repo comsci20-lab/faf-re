@@ -307,4 +307,33 @@ namespace
     EXPECT_EQ(Str("return GetCurrent().primary_adapter"), "windowed");
     EXPECT_EQ(Num("return applied"), 4.0);
   }
+
+  // The menus can be in a window while the profile holds a full-screen mode (windowedmenu.lua). Alt+Enter, or the green
+  // button on macOS, goes to that mode and leaves it in the profile.
+  TEST_F(
+    LuaOptionsDeviceClass,
+    FullScreenFromAWindowedMenuTakesTheProfilesMode
+  )
+  {
+    Run(R"(
+      executed = {}
+      function ConExecute(command) table.insert(executed, command) end
+      function GetPreference() return 'borderless' end
+      function SetPreference() end
+      local baseImport = import
+      function import(path)
+        if string.find(path, 'windowedmenu') then return { OnPrimaryAdapterChanged = function() end } end
+        return baseImport(path)
+      end
+      profile = { options = { primary_adapter = '2560,1440,60' } }
+      ScfaToggleFullscreen(false, true))");
+    EXPECT_EQ(Str("return executed[1]"), "SC_PrimaryAdapter 2560,1440,60");
+    EXPECT_EQ(Str("return profile.options.primary_adapter"), "2560,1440,60");
+    Run("profile.options.primary_adapter = 'windowed' executed = {} ScfaToggleFullscreen(false, true)");
+    EXPECT_EQ(Str("return executed[1]"), "SC_PrimaryAdapter borderless");
+    // The command line set the window (/windowed): the profile's mode was not asked for, and stays as it is.
+    Run("profile.options.primary_adapter = '1024,768,60' executed = {} ScfaToggleFullscreen(false, false)");
+    EXPECT_EQ(Str("return executed[1]"), "SC_PrimaryAdapter borderless");
+    EXPECT_EQ(Str("return profile.options.primary_adapter"), "1024,768,60");
+  }
 } // namespace

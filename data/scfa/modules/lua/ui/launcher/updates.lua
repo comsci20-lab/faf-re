@@ -38,7 +38,13 @@ local kFailedRecheckSeconds = 300 -- a check that failed (no answer, a download 
 -- A host, join or search runs a check first when the last one finished longer ago than this: FAF's client checks
 -- before every game, and a game on older files than the other players' is another game version.
 local kMatchCheckSeconds = 300
-local kCheckedKey = 'scfa_gamefiles_checked' -- front-end data: GetSystemTimeSeconds() of the last finished check
+local kCheckedKey = 'scfa_gamefiles_checked_' -- front-end data: GetSystemTimeSeconds() of the last finished check
+
+--- Each featured mod has files of its own, and the game can change them while it runs (switchmod.lua).
+local function CheckedKey()
+    local status = rawget(_G, 'FafOnline_Status') and FafOnline_Status() or {}
+    return kCheckedKey .. tostring(status.loadedMod or '')
+end
 
 local function FrontEndValue(key)
     local ok, value = pcall(GetFrontEndData, key)
@@ -379,7 +385,7 @@ function Updates:PollGameFiles()
             self:ResumeMatch(tostring(state.message))
             return
         end
-        SetFrontEndValue(kCheckedKey, GetSystemTimeSeconds())
+        SetFrontEndValue(CheckedKey(), GetSystemTimeSeconds())
         local staged = StagedGameVersion()
         if staged and self.stagedGameVersion ~= staged then
             self.stagedGameVersion = staged
@@ -475,8 +481,10 @@ function Updates:ApplyGameFiles(after)
         if not passing and not self.applyRefusedShown then
             self.applyRefusedShown = true
             WARN('LAUNCHER: game files: FAF game version ' .. tostring(version) .. ' not in place yet: ' .. tostring(why))
-            self:Notify(T('FAF game version %s not installed yet', tostring(version)),
-                T("A game file is in use (another game or FAF's client). It installs once that closes."), nil)
+            if not after then -- else the game that waits for it says why it doesn't start
+                self:Notify(T('FAF game version %s not installed yet', tostring(version)),
+                    T("A game file is in use (another game or FAF's client). It installs once that closes."), nil)
+            end
         end
         return false, why
     end
@@ -531,7 +539,7 @@ end
 
 --- Whether the last check of FAF's game files finished within kMatchCheckSeconds.
 function Updates:GameFilesFresh()
-    local at = FrontEndValue(kCheckedKey)
+    local at = FrontEndValue(CheckedKey())
     return type(at) == 'number' and GetSystemTimeSeconds() - at <= kMatchCheckSeconds
 end
 

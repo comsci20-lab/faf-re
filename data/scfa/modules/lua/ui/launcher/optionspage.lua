@@ -495,8 +495,8 @@ function Build(launcher, page)
     view.changes.Right:Set(function() return view.defaults.Left() - Scale(16) end)
     LayoutHelpers.AtVerticalCenterIn(view.changes, view.apply)
 
-    -- The rows, and the help of the one under the mouse below them; in a low window the rows take that room too, and
-    -- the help shows beside its row.
+    -- The rows, and the help of the one under the mouse below them, or beside its row when it is longer than the room
+    -- there; in a low window the rows take that room too, and every help shows beside its row.
     local panel = Theme.Panel(page, C.panel, C.line)
     Theme.Brackets(panel, C.accent)
     panel.Left:Set(page.Left)
@@ -573,16 +573,18 @@ function Build(launcher, page)
     view.help.Left:Set(page.Left)
     view.help.Right:Set(page.Right)
     view.help.Top:Set(function() return panel.Bottom() + Scale(12) end)
+    view.help.maxLines = 3 -- what fits between the panel and the page's end
     local taps = low and Theme.Touch()
-    local tip = low and Theme.Tip(page, 380, taps) or nil
+    local tip = Theme.Tip(page, low and 380 or 520, taps)
     --- The whole help of the option in `row`; nil: none any more (under the rows the last one stays to be read).
     local function ShowHelp(row)
         local item = row and row.entry and row.entry.item
-        if not tip then
-            if item then
-                view.help:SetText(Help(item), C.muted)
-            end
-        elseif item and Help(item) ~= '' then
+        local beside = item and Help(item) ~= ''
+        if item and not low then
+            view.help:SetText(Help(item), C.muted)
+            beside = view.help.cut
+        end
+        if beside then
             tip.row, tip.item = row, item
             tip:Say(Text(item.title) .. ': ' .. Help(item), C.text, row.back) -- the row may have cut the title
         else
@@ -1097,7 +1099,7 @@ function Build(launcher, page)
         self.revert:SetEnabled(changed > 0)
         self.defaults:SetEnabled(self.data[self.tab] ~= nil)
         self.mark:Update()
-        if tip and tip.saying and not (tip.row.entry and tip.row.entry.item == tip.item) then
+        if tip.saying and not (tip.row.entry and tip.row.entry.item == tip.item) then
             tip:Quiet() -- its row shows another option now
         end
     end

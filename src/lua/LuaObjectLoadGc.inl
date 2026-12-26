@@ -451,9 +451,8 @@ extern "C" void traverseproto(
     TString* const varname = f->locvars[index].varname;
     const auto nameBits = reinterpret_cast<std::uintptr_t>(varname);
     if (nameBits < 0x00100000u || (nameBits & 3u) != 0u) {
-      static int sBadNameBudget = 0;
-      if (sBadNameBudget < 10) {
-        ++sBadNameBudget;
+      static std::atomic<int> sBadNameBudget{0};
+      if (sBadNameBudget.fetch_add(1, std::memory_order_relaxed) < 10) {
         char probe[512];
         sprintf_s(
           probe,

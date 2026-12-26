@@ -1443,6 +1443,13 @@ namespace moho
     gScriptHookDirectories.push_back(fa::string(hookDirectory != nullptr ? hookDirectory : ""));
   }
 
+  void SCR_SetHookDirectories(
+    const fa::vector<fa::string>& hookDirectories
+  )
+  {
+    gScriptHookDirectories = hookDirectories;
+  }
+
   /**
    * Recursively applies Lua values into one reflected destination object using
    * lexical conversion, indexed recursion, enum-flag parsing, and field walks.

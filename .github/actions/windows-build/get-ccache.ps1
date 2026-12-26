@@ -5,7 +5,10 @@ $version = cmake "-DTOOL=ALL ccache RELEASE" -P cmake/ScfaTools.cmake
 $wanted = cmake "-DTOOL=ALL ccache SHA256 windows-x64" -P cmake/ScfaTools.cmake
 $name = "ccache-$version-windows-x86_64"
 $zip = "$env:RUNNER_TEMP/$name.zip"
-Invoke-WebRequest "https://github.com/ccache/ccache/releases/download/v$version/$name.zip" -OutFile $zip
+# curl, as Invoke-WebRequest does not ask again when the connection breaks.
+$release = "https://github.com/ccache/ccache/releases/download/v$version"
+curl.exe --retry 5 --retry-all-errors -fsSL -o $zip "$release/$name.zip"
+if ($LASTEXITCODE) { throw "curl got no $name.zip, error $LASTEXITCODE" }
 $digest = (Get-FileHash -Algorithm SHA256 $zip).Hash
 if ($digest -ne $wanted) {
     # -ne takes both cases of the letters as one

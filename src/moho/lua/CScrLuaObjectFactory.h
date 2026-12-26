@@ -150,6 +150,12 @@ namespace moho
    */
   void SCR_AddHookDirectory(const char* hookDirectory);
 
+  /**
+   * Added in our engine implementation (a change of the featured mod while the game runs): these hook directories in
+   * place of all there are, in this order. No script may load meanwhile, on any thread.
+   */
+  void SCR_SetHookDirectories(const fa::vector<fa::string>& hookDirectories);
+
   class CScrLuaObjectFactory
   {
   public:

@@ -5,8 +5,11 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <functional>
 #include <utility>
+#include <vector>
 
+#include "remote/wire/SessionTables.h"
 #include "remote/wire/WireVersion.h"
 #include "remote/wire/WireFloat.h"
 
@@ -380,6 +383,7 @@ namespace scfa::remote::wire
     /**
      * `before`: the record in the baseline (null for a creation); a texture scroll whose new
      * start is the old end (`Entity::SetAnimScroll` shifts it) is sent as one bit and the end.
+     * `tables`: the client's ids of the sounds and names the record holds the session's of.
      */
     void WriteFields(
       BitWriter& writer,
@@ -387,9 +391,16 @@ namespace scfa::remote::wire
       const std::uint32_t fields,
       const SFrameCodec& codec,
       const std::uint32_t beat,
-      const SEntityRecord* const before
+      const SEntityRecord* const before,
+      CClientTables* const tables
     )
     {
+      const auto sound = [tables](const std::uint32_t id) {
+        return tables != nullptr ? tables->Sound(id) : id;
+      };
+      const auto name = [tables](const std::uint32_t id) {
+        return tables != nullptr ? tables->Name(id) : id;
+      };
       if ((fields & kFieldKind) != 0u) {
         writer.WriteBool(record.isUnit);
       }
@@ -509,15 +520,22 @@ namespace scfa::remote::wire
         writer.WriteBits(unit.unitFlags, kUnitFlagBits);
       }
       if ((fields & kFieldUnitStats) != 0u) {
-        writer.WriteVarUint(static_cast<std::uint32_t>(unit.stats->size()));
+        // In the order of the client's ids of their names, which needn't be the record's.
+        thread_local std::vector<std::pair<std::uint32_t, const SUnitStat*>> stats;
+        stats.clear();
         for (const SUnitStat& stat : *unit.stats) {
-          writer.WriteVarUint(stat.name);
-          writer.WriteBits(stat.type, 2);
-          writer.WriteBool(stat.realtime);
-          if (stat.type == SUnitStat::kString) {
-            writer.WriteVarUint(stat.text + 1u);
+          stats.emplace_back(name(stat.name), &stat);
+        }
+        std::ranges::sort(stats, {}, &std::pair<std::uint32_t, const SUnitStat*>::first);
+        writer.WriteVarUint(static_cast<std::uint32_t>(stats.size()));
+        for (const auto& [statName, stat] : stats) {
+          writer.WriteVarUint(statName);
+          writer.WriteBits(stat->type, 2);
+          writer.WriteBool(stat->realtime);
+          if (stat->type == SUnitStat::kString) {
+            writer.WriteVarUint(name(stat->text) + 1u);
           } else {
-            writer.WriteBits(stat.bits, 32);
+            writer.WriteBits(stat->bits, 32);
           }
         }
       }
@@ -561,7 +579,7 @@ namespace scfa::remote::wire
           writer.WriteVarUint(detail.selectionInheritor);
         }
         if (has(8)) {
-          writer.WriteVarUint(detail.customName + 1u);
+          writer.WriteVarUint(name(detail.customName) + 1u);
         }
         if (has(9)) {
           writer.WriteVarUint(detail.focusUnit);
@@ -605,8 +623,8 @@ namespace scfa::remote::wire
           writer.WriteFloatExact(weapon.minRadius);
           writer.WriteFloatExact(weapon.maxRadius);
           writer.WriteFloatExact(weapon.effectiveRadius);
-          writer.WriteVarUint(weapon.minRangeVisual + 1u);
-          writer.WriteVarUint(weapon.maxRangeVisual + 1u);
+          writer.WriteVarUint(name(weapon.minRangeVisual) + 1u);
+          writer.WriteVarUint(name(weapon.maxRangeVisual) + 1u);
         }
       }
       if ((fields & kFieldUnitAttributes) != 0u) {
@@ -661,11 +679,11 @@ namespace scfa::remote::wire
       }
       // Table ids go as id + 1, so "none" (kNone) is 0.
       if ((fields & kFieldSounds) != 0u) {
-        writer.WriteVarUint(look.ambientSound + 1u);
-        writer.WriteVarUint(look.rumbleSound + 1u);
+        writer.WriteVarUint(sound(look.ambientSound) + 1u);
+        writer.WriteVarUint(sound(look.rumbleSound) + 1u);
       }
       if ((fields & kFieldUnderlay) != 0u) {
-        writer.WriteVarUint(look.underlay + 1u);
+        writer.WriteVarUint(name(look.underlay) + 1u);
       }
     }
 
@@ -1285,9 +1303,13 @@ namespace scfa::remote::wire
       appearance == other.appearance;
   }
 
-  std::uint64_t HashBlipUpdate(
+  /** `HashBlipUpdate`, the record's sounds and names by the ids `sound` and `name` make of its own. */
+  template <class Sound, class Name>
+  [[nodiscard]] static std::uint64_t HashUpdate(
     const SEntityRecord& record,
-    const SUnitDetail& detail
+    const SUnitDetail& detail,
+    const Sound& sound,
+    const Name& name
   ) noexcept
   {
     // Four lanes in turn, so each value's multiplies wait on the value four before, not the one
@@ -1329,9 +1351,9 @@ namespace scfa::remote::wire
     for (const std::uint32_t value : look.intel) {
       add(value);
     }
-    add(look.ambientSound);
-    add(look.rumbleSound);
-    add(look.underlay);
+    add(sound(look.ambientSound));
+    add(sound(look.rumbleSound));
+    add(name(look.underlay));
 
     for (const auto value : record.position) {
       add(value);
@@ -1364,7 +1386,7 @@ namespace scfa::remote::wire
     add(static_cast<std::uint32_t>(detail.siloMaxStorage[0]));
     add(static_cast<std::uint32_t>(detail.siloMaxStorage[1]));
     add(detail.selectionInheritor);
-    add(detail.customName);
+    add(name(detail.customName));
     add(detail.focusUnit);
     add(detail.guardedUnit);
     add(detail.targetBlip);
@@ -1387,8 +1409,8 @@ namespace scfa::remote::wire
       add(Bits(weapon.minRadius));
       add(Bits(weapon.maxRadius));
       add(Bits(weapon.effectiveRadius));
-      add(weapon.minRangeVisual);
-      add(weapon.maxRangeVisual);
+      add(name(weapon.minRangeVisual));
+      add(name(weapon.maxRangeVisual));
     }
     const SUnitAttributes& attributes = detail.attributes;
     add(attributes.blueprint);
@@ -1410,13 +1432,28 @@ namespace scfa::remote::wire
     return hash != 0u ? hash : 1u;
   }
 
+  std::uint64_t HashBlipUpdate(
+    const SEntityRecord& record,
+    const SUnitDetail& detail
+  ) noexcept
+  {
+    return HashUpdate(record, detail, std::identity{}, std::identity{});
+  }
+
   std::uint64_t HashRecord(
-    const SEntityRecord& record
+    const SEntityRecord& record,
+    const CClientTables* const tables
   ) noexcept
   {
     // A record that isn't a unit keeps an empty unit block, as `operator==` ignores it.
     static const SUnitDetail kNoDetail{};
-    std::uint64_t hash = HashBlipUpdate(record, record.isUnit ? *record.unit.detail : kNoDetail);
+    const SUnitDetail& detail = record.isUnit ? *record.unit.detail : kNoDetail;
+    std::uint64_t hash =
+      tables == nullptr ? HashBlipUpdate(record, detail) : HashUpdate(record, detail, [tables](const std::uint32_t id) {
+      return tables->KnownSound(id);
+    }, [tables](const std::uint32_t id) {
+      return tables->KnownName(id);
+    });
     const auto add = [&hash](const std::uint64_t value) {
       hash = std::rotl(hash ^ (value * 0xC2B2AE3D27D4EB4Full), 29) * 0x9E3779B185EBCA87ull;
     };
@@ -1835,7 +1872,8 @@ namespace scfa::remote::wire
       const std::span<const SEntityRecord* const> created,
       const std::span<const SFrameChange> changed,
       const SFrameCodec& codec,
-      BitWriter& writer
+      BitWriter& writer,
+      CClientTables* const tables
     )
     {
       writer.WriteBits(kLaneVersions[static_cast<std::size_t>(ELane::Entities)], 16);
@@ -1859,14 +1897,14 @@ namespace scfa::remote::wire
         const std::uint32_t fields = CreationFields(*record);
         writer.WriteVarUint(fields);
         writer.WriteVarUint(record->tickCreated);
-        WriteFields(writer, *record, fields, codec, beat, nullptr);
+        WriteFields(writer, *record, fields, codec, beat, nullptr, tables);
       }
 
       writer.WriteVarUint(static_cast<std::uint32_t>(changed.size()));
       CChangeHeaders headers;
       for (const SFrameChange& change : changed) {
         headers.Write(writer, change.after->id, change.fields);
-        WriteFields(writer, *change.after, change.fields, codec, beat, change.before);
+        WriteFields(writer, *change.after, change.fields, codec, beat, change.before, tables);
       }
     }
   } // namespace
@@ -1875,7 +1913,8 @@ namespace scfa::remote::wire
     const SViewFrame& frame,
     const SViewFrame* const baseline,
     const SFrameCodec& codec,
-    BitWriter& writer
+    BitWriter& writer,
+    CClientTables* const tables
   )
   {
     if (
@@ -1927,7 +1966,8 @@ namespace scfa::remote::wire
       created,
       changed,
       codec,
-      writer
+      writer,
+      tables
     );
     return true;
   }
@@ -1935,7 +1975,8 @@ namespace scfa::remote::wire
   bool EncodeFrameChanges(
     const SFrameChanges& changes,
     const SFrameCodec& codec,
-    BitWriter& writer
+    BitWriter& writer,
+    CClientTables* const tables
   )
   {
     if (changes.entityCount > codec.maxEntities) {
@@ -1961,7 +2002,8 @@ namespace scfa::remote::wire
       changes.created,
       changes.changed,
       codec,
-      writer
+      writer,
+      tables
     );
     return true;
   }

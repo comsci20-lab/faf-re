@@ -165,6 +165,27 @@ namespace
 
   TEST_F(
     LuaLobbySeatOrder,
+    TheRatingOrderStaysWhileTheNextMapIsOnItsWay
+  )
+  {
+    // FAF's lobby then opens all of its slots, and the screen keeps the rows of the last map.
+    Run(R"(
+      local header = { EnableHitTest = function() end, SetText = function(self, text) self.text = text end }
+      ScfaLobbyApi.BindRatingHeader(header, 'R')
+      Seat({weak, ai, strong})
+      header:HandleEvent({Type = 'ButtonPress', Modifiers = {Left = true}})
+      assert(Shown() == 'strong weak ai - - -')
+      ScfaLobbyApi.NumSlots = function() return 6 end
+      numOpenSlots = 16
+      room:RefreshRows()
+      room:PlaceRows()
+      assert(table.getn(room.rows) == 6)
+      assert(RowAt(1).slot == 3 and RowAt(2).slot == 1 and RowAt(3).slot == 2)
+    )");
+  }
+
+  TEST_F(
+    LuaLobbySeatOrder,
     APlayerStandsAtTheirSeatAloneToo
   )
   {

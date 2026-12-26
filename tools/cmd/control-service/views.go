@@ -72,6 +72,7 @@ type lobbyView struct {
 	Seats         []seatView      `json:"seats"`
 	Observers     []observerView  `json:"observers"`
 	ObserverDelay float64         `json:"observer_delay_seconds"`
+	DelayFixed    bool            `json:"observer_delay_fixed,omitempty"`
 	Created       string          `json:"created"`
 	StartedAt     string          `json:"started_at"`
 	Exit          string          `json:"exit,omitempty"`
@@ -102,7 +103,7 @@ func viewLobby(cfg *Config, who Principal, s *LobbyState) lobbyView {
 	l := s.parsed()
 	all := canSeeAll(cfg, who, s.Meta)
 	v := lobbyView{Key: s.Key, Host: s.Host, ID: l.ID, Name: l.Name, State: l.State, Phase: l.Phase, Beat: l.Beat,
-		Kind: l.Kind, Control: l.Control, Origin: "host", Map: l.Map, Options: l.Options, ObserverDelay: l.ObserverDelay,
+		Kind: l.Kind, Control: l.Control, Origin: "host", Map: l.Map, Options: l.Options, ObserverDelay: l.ObserverDelay, DelayFixed: l.DelayFixed,
 		Created: l.Created, StartedAt: l.StartedAt, Exit: l.Exit, Stale: s.Stale, Updated: s.Updated,
 		CanOperate: canOperate(cfg, who, s.Meta), Seats: []seatView{}, Observers: []observerView{}}
 	v.CanStop = v.CanOperate || isOwner(who, s.Meta)

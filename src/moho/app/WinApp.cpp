@@ -36,6 +36,7 @@
 #include "legacy/thread/Mutex.h"
 #include "CWaitHandleSet.h"
 #include "CScApp.h"
+#include "FrameSpaces.h"
 #include "scfa/core/diagnostics/CrashReport.h"
 #include "scfa/core/utils/Logging.h"
 #include "scfa/core/time/Timer.h"
@@ -55,6 +56,9 @@
 #include "scfa/core/reflection/StaticInitPhase.h"
 #include "moho/console/CConCommand.h"
 #include "platform/Window.h"
+#if SCFA_PLATFORM_POSIX
+#include "platform/posix/SystemPosix.h"
+#endif
 #include "platform/sdl/TestInput.h"
 
 #ifdef _MSC_VER
@@ -873,6 +877,9 @@ void moho::WIN_AppExecute(
   }
 
   THREAD_SetAffinity(true);
+#if SCFA_PLATFORM_POSIX
+  (void)platform::posix::SetThreadWork(platform::posix::ThreadWork::Frame);
+#endif
   ::InitCommonControls();
   ::CoInitialize(nullptr);
   PLAT_Init();
@@ -897,6 +904,8 @@ void moho::WIN_AppExecute(
     while (acceptNewEvent) {
       ::SleepEx(0, TRUE);
       WIN_GetBeforeEventsStage().UserFrame();
+      // Added in our engine implementation (issue #879): a frame starts here, with the mouse's messages.
+      APP_MakeScreenSpaces();
       acceptNewEvent = false;
     }
 
@@ -908,11 +917,15 @@ void moho::WIN_AppExecute(
       continue;
     }
 
+    // Added in our engine implementation: another display, size or rate reaches the options' lists.
+    moho::APP_FollowDisplays();
 #if SCFA_PLATFORM_POSIX
     // Added in our engine implementation: a window size that has settled reaches the
     // device between frames.
     WSupComFrame::ApplyPendingResize();
 #endif
+    // Added in our engine implementation (issue #879): full screen follows a display that another program changed.
+    WSupComFrame::FollowDisplay();
     // Added in our engine implementation: where the frame's WM_PAINT would come, after the
     // messages and before idle.
     if (moho::D3D_RunDirectPaint()) {

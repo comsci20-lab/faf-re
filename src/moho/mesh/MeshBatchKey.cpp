@@ -35,7 +35,10 @@ namespace moho
     if (lhs.mLod != rhs.mLod) {
       return reinterpret_cast<std::uintptr_t>(lhs.mLod) < reinterpret_cast<std::uintptr_t>(rhs.mLod);
     }
-    return lhs.mAutoLevel < rhs.mAutoLevel;
+    if (lhs.mAutoLevel != rhs.mAutoLevel) {
+      return lhs.mAutoLevel < rhs.mAutoLevel;
+    }
+    return !lhs.mFarWreck && rhs.mFarWreck;
   }
 
   /**

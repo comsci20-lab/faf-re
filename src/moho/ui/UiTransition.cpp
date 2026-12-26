@@ -13,6 +13,7 @@
 #include "moho/misc/WeakPtr.h"
 #include "moho/render/d3d/CD3DPrimBatcher.h"
 #include "moho/render/font/MsdfTextGpuRenderer.h"
+#include "moho/ui/UiQuietFrames.h"
 #include "moho/ui/UiRuntimeTypes.h"
 #include "moho/ui/UiShownList.h"
 
@@ -27,7 +28,8 @@ namespace moho
       const UiTransitionState& s
     )
     {
-      return s.mAlpha == 1.0f && s.mX == 0.0f && s.mY == 0.0f && s.mScale == 1.0f;
+      return s.mAlpha == 1.0f && s.mX == 0.0f && s.mY == 0.0f && s.mScale == 1.0f && s.mScaleX == 1.0f &&
+        s.mScaleY == 1.0f;
     }
 
     // The mark of the draw pass last started (CMauiControl::mEffectMark); 0 is a control never marked.
@@ -77,6 +79,8 @@ namespace moho
       s.mX = Lerp(spec.mX, 0.0f, e);
       s.mY = Lerp(spec.mY, 0.0f, e);
       s.mScale = std::max(Lerp(spec.mScale, 1.0f, e), 0.0f);
+      s.mScaleX = std::max(Lerp(spec.mScaleX, 1.0f, e), 0.0f);
+      s.mScaleY = std::max(Lerp(spec.mScaleY, 1.0f, e), 0.0f);
     }
 
     /** Marks `control` and the descendants not hidden on their own as drawn while their hide transition runs. */
@@ -98,6 +102,7 @@ namespace moho
       }
       if (changed) {
         UI_ShownListStale(); // the list of shown controls holds the leaving ones while they are drawn
+        UI_WatchedChanged(); // and what follows them (a panel's frame, its blur) goes with them
       }
     }
 
@@ -117,6 +122,8 @@ namespace moho
       resolve(out.mX, s.mX);
       resolve(out.mY, s.mY);
       resolve(out.mScale, s.mScale);
+      resolve(out.mScaleX, s.mScaleX);
+      resolve(out.mScaleY, s.mScaleY);
       return out;
     }
   } // namespace
@@ -141,6 +148,7 @@ namespace moho
     s.mActive = true;
     s.mLeaving = leaving;
     s.mElapsed = 0.0f;
+    s.mFrames = 0;
     Evaluate(s);
     if (leaving) {
       SetLeaving(control, true);
@@ -169,6 +177,8 @@ namespace moho
       s->mAlpha = 1.0f;
       s->mX = s->mY = 0.0f;
       s->mScale = 1.0f;
+      s->mScaleX = 1.0f;
+      s->mScaleY = 1.0f;
     }
   }
 
@@ -188,7 +198,7 @@ namespace moho
         continue;
       }
       if (s->mActive) {
-        s->mElapsed += std::max(deltaSeconds, 0.0f);
+        s->mElapsed += UiTransitionStep(s->mFrames++, deltaSeconds);
         Evaluate(*s);
         if (s->mElapsed >= s->mRunning.mDelay + s->mRunning.mSeconds) {
           s->mActive = false;
@@ -200,6 +210,8 @@ namespace moho
             s->mAlpha = 1.0f;
             s->mX = s->mY = 0.0f;
             s->mScale = 1.0f;
+            s->mScaleX = 1.0f;
+            s->mScaleY = 1.0f;
           }
           if (s->mRunning.mNotify) {
             finished.emplace_back(WeakPtr<CScriptObject>(static_cast<CScriptObject*>(control)), leaving);
@@ -265,6 +277,18 @@ namespace moho
     return sMark;
   }
 
+  bool UI_ShowsOrLeaves(
+    const CMauiControl* const control
+  )
+  {
+    for (const CMauiControl* c = control; c != nullptr; c = c->mParent) {
+      if (c->mIsHidden && !c->mLeaving) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   UiDrawEffect UI_TransitionEffect(
     const CMauiControl* const control
   )
@@ -276,16 +300,19 @@ namespace moho
         continue;
       }
       effect.mAlpha *= s->mAlpha;
-      if (s->mScale != 1.0f || s->mX != 0.0f || s->mY != 0.0f) {
+      const float scaleX = s->mScale * s->mScaleX;
+      const float scaleY = s->mScale * s->mScaleY;
+      if (scaleX != 1.0f || scaleY != 1.0f || s->mX != 0.0f || s->mY != 0.0f) {
         // p -> (p - centre) * scale + centre + offset, after what the inner transitions did
         auto* const lv = const_cast<CMauiControl*>(c);
         const float cx =
           (lv->Layout(moho::CMauiControl::kLayoutLeft) + lv->Layout(moho::CMauiControl::kLayoutRight)) * 0.5f;
         const float cy =
           (lv->Layout(moho::CMauiControl::kLayoutTop) + lv->Layout(moho::CMauiControl::kLayoutBottom)) * 0.5f;
-        effect.mX = (effect.mX - cx) * s->mScale + cx + s->mX;
-        effect.mY = (effect.mY - cy) * s->mScale + cy + s->mY;
-        effect.mScale *= s->mScale;
+        effect.mX = (effect.mX - cx) * scaleX + cx + s->mX;
+        effect.mY = (effect.mY - cy) * scaleY + cy + s->mY;
+        effect.mScaleX *= scaleX;
+        effect.mScaleY *= scaleY;
       }
     }
     return effect;
@@ -323,12 +350,12 @@ namespace moho
     if (mBatcher == nullptr) {
       return effect.IsIdentity();
     }
-    if (effect.mAlpha <= 0.0f || effect.mScale <= 0.0f) {
+    if (effect.mAlpha <= 0.0f || effect.mScaleX <= 0.0f || effect.mScaleY <= 0.0f) {
       return false;
     }
     if (
-      effect.mAlpha == mCurrent.mAlpha && effect.mScale == mCurrent.mScale && effect.mX == mCurrent.mX &&
-      effect.mY == mCurrent.mY
+      effect.mAlpha == mCurrent.mAlpha && effect.mScaleX == mCurrent.mScaleX && effect.mScaleY == mCurrent.mScaleY &&
+      effect.mX == mCurrent.mX && effect.mY == mCurrent.mY
     ) {
       return true; // the same as the control before: one batch
     }
@@ -342,8 +369,8 @@ namespace moho
     mView = mBatcher->mViewMatrix;
     mAlpha = mBatcher->mAlphaMultiplier;
     VMatrix4 transform = VMatrix4::Identity();
-    transform.r[0].x = effect.mScale;
-    transform.r[1].y = effect.mScale;
+    transform.r[0].x = effect.mScaleX;
+    transform.r[1].y = effect.mScaleY;
     transform.r[3].x = effect.mX;
     transform.r[3].y = effect.mY;
     mBatcher->SetViewMatrix(VMatrix4::Multiply(transform, mView));

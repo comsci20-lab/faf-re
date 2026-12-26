@@ -131,6 +131,8 @@ namespace scfa::server
     }
     SetViewArmies(mViewMask);
     mPlayerViews = mViewMask;
+    // A sleeping army's too (`SleepArmy`): its player's view, once it is built, shows a building as they saw it last.
+    SetSightArmies(mPlayerViews);
     EnableHeldFrames(false);
     SetParallel(true);
     EnablePipeline(threads);
@@ -521,6 +523,28 @@ namespace scfa::server
     }
   }
 
+  void CServerViews::OnTablesRecord(
+    const std::size_t army,
+    const remote::wire::BitWriter& record
+  )
+  {
+    const auto player = mPlayers.find(army);
+    if (player == mPlayers.end()) {
+      return;
+    }
+    std::vector<std::uint8_t> message;
+    message.reserve(8u + record.Bytes().size());
+    remote::net::ByteWriter writer(message);
+    writer.Byte(static_cast<std::uint8_t>(remote::net::ESeatMessage::SessionTables));
+    writer.Varint(ViewBeat());
+    writer.Byte(0u); // no reset
+    writer.Bytes(record.Bytes().data(), record.Bytes().size());
+    mTableBytes.fetch_add(message.size(), std::memory_order_relaxed);
+    mTableRecords.fetch_add(1u, std::memory_order_relaxed);
+    NoteQueued('t', army, ViewBeat(), false, message);
+    mNet.QueueView(player->second, std::move(message));
+  }
+
   void CServerViews::OnViewFrames(
     moho::Sim& sim
   )
@@ -568,28 +592,10 @@ namespace scfa::server
         });
       }
     }
-    GatherDecalsAndSounds(sim); // interns names and sounds: before the session tables go
+    GatherDecalsAndSounds(sim);
     GatherOwnPaths(sim);
     mBeatPausedBy = sim.mPausedByCommandSource; // for the beat's state lane
     mBeatTicked = sim.mAdvancedThisTick;
-    // The builders are done with the beat (they interned what the frames name); its views go out after this.
-    if (mSessionTables.HasPending()) {
-      remote::wire::BitWriter record;
-      mSessionTables.WritePending(record);
-      std::vector<std::uint8_t> message;
-      message.reserve(8u + record.Bytes().size());
-      remote::net::ByteWriter writer(message);
-      writer.Byte(static_cast<std::uint8_t>(remote::net::ESeatMessage::SessionTables));
-      writer.Varint(ViewBeat());
-      writer.Byte(0u); // no reset
-      writer.Bytes(record.Bytes().data(), record.Bytes().size());
-      mTableBytes.fetch_add(message.size(), std::memory_order_relaxed);
-      mTableRecords.fetch_add(1u, std::memory_order_relaxed);
-      NoteQueued('t', 99u, ViewBeat(), false, message);
-      for (const auto& [army, uid] : mPlayers) {
-        mNet.QueueView(uid, message);
-      }
-    }
     CViewLanes::OnViewFrames(sim);
   }
 
@@ -784,20 +790,26 @@ namespace scfa::server
       for (const remote::wire::SDecalRecord& added : mDecalLaneData[army].added) {
         mSplatsAdded += added.splat ? 1u : 0u;
       }
-      remote::wire::EncodeDecalLane(mDecalLaneData[army], mDecalLanes[army]);
+      remote::wire::CClientTables* const tables = ClientTables(army);
+      remote::wire::EncodeDecalLane(mDecalLaneData[army], mDecalLanes[army], tables);
       remote::wire::SSoundLane& lane = soundLanes[army];
+      lane.loopStarts = starts;
+      lane.loopStops = stops;
       if (((whole >> army) & 1u) != 0u) {
+        // The beat's new sounds are numbered by its changes here too, as in `EncodeWholeHeldFrame`: a loop that starts
+        // and stops within the beat is in those alone.
+        std::vector<std::uint8_t> unsent;
+        remote::wire::EncodeSoundLane(lane, unsent, tables);
         lane.whole = true;
+        lane.loopStarts.clear();
+        lane.loopStops.clear();
         for (const auto& [handle, loop] : mLoops) {
           lane.loopStarts.push_back({loop.id, loop.sound});
         }
         // By the loops' own numbers: the map's order follows the handles' addresses, which differ from run to run.
         std::ranges::sort(lane.loopStarts, {}, &remote::wire::SLoopStart::loop);
-      } else {
-        lane.loopStarts = starts;
-        lane.loopStops = stops;
       }
-      remote::wire::EncodeSoundLane(lane, mSoundLanes[army]);
+      remote::wire::EncodeSoundLane(lane, mSoundLanes[army], tables);
     }
   }
 
@@ -952,8 +964,8 @@ namespace scfa::server
       std::to_string(mSoundBytes.load(std::memory_order_relaxed) / 1024u) + " KB (" + std::to_string(mOneShots) +
       " one-shots, " + std::to_string(mLoopStarts) + " loops), paths " +
       std::to_string(mPathBytes.load(std::memory_order_relaxed) / 1024u) + " KB, session tables " +
-      std::to_string(mTableRecords.load(std::memory_order_relaxed)) + " records of " +
-      std::to_string(mTableBytes.load(std::memory_order_relaxed) / 1024u) + " KB to each player";
+      std::to_string(mTableBytes.load(std::memory_order_relaxed) / 1024u) + " KB in " +
+      std::to_string(mTableRecords.load(std::memory_order_relaxed)) + " records";
   }
 
   std::string CServerViews::CommandReport() const

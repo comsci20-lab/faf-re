@@ -48,7 +48,9 @@ Contributions made before this license came under earlier terms. Their authors' 
 
 ## Third-party libraries
 
-Third-party libraries keep their own licenses, found in their folders and listed in the README under "Libraries the engine uses". Nothing here limits the rights those licenses give.
+Third-party libraries keep their own licenses, found in their folders and named in their rows, `LICENSE`, of [`cmake/settings/tools.cmake`](cmake/settings/tools.cmake). Nothing here limits the rights those licenses give.
+
+Portions of this software are copyright © 2026 The FreeType Project (www.freetype.org). All rights reserved.
 
 ## Credits
 

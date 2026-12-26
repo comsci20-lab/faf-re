@@ -2,7 +2,10 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
+#include <atomic>
 #include <cstdint>
+#include <memory>
+#include <string_view>
 #include <vector>
 
 namespace moho
@@ -68,6 +71,28 @@ namespace moho::autolod
     const Options& options
   );
 
+  /// Levels on their way: `levels` may be read once `ready` is true.
+  struct ComingLevels
+  {
+    std::atomic<bool> ready = false;
+    LevelSet levels;
+  };
+
+  /**
+   * `Generate` on another thread, from a copy of the model. One thread works through every model asked for.
+   * Render thread only, and so is `TendBackground`, which whoever waits for a result calls now and then.
+   */
+  [[nodiscard]] std::shared_ptr<const ComingLevels> GenerateInBackground(
+    const SScmVertex* vertices,
+    std::uint32_t vertexCount,
+    const std::uint16_t* indices,
+    std::uint32_t indexCount,
+    const Options& options
+  );
+
+  /// Starts the models that were asked for while the thread was busy with others.
+  void TendBackground();
+
   /// The vertices `Generate` keeps in place so that no triangle's corner changes its bone: 1 for each.
   [[nodiscard]] std::vector<std::uint8_t> BoneBoundaryLocks(
     const SScmVertex* vertices,
@@ -88,4 +113,11 @@ namespace moho::autolod
     float pixelsPerUnitAtDistanceOne,
     float pixelThreshold
   ) noexcept;
+
+  /// The pixels a sphere is across, with `distance` and `pixelsPerUnitAtDistanceOne` as in `SelectLevel`.
+  [[nodiscard]] float PixelsAcross(float radius, float distance, float pixelsPerUnitAtDistanceOne) noexcept;
+
+  /// A wreck's model: by the shader or the name FAF gives the wreck of a unit (its see-through parts have another
+  /// shader), or by the folder of the wreckage that maps place.
+  [[nodiscard]] bool IsWreckModel(std::string_view shader, std::string_view blueprintId) noexcept;
 } // namespace moho::autolod

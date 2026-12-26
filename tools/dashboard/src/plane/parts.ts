@@ -106,6 +106,11 @@ export function joinBlock(lobby: { seats?: Lobby["seats"] }): HTMLElement {
   );
 }
 
+/** How far behind the game its observers watch, for people: "10 min", "45 s". */
+function lateText(seconds: number): string {
+  return seconds >= 60 && seconds % 60 === 0 ? `${seconds / 60} min` : `${seconds} s`;
+}
+
 /** Each observer's watch line (a live replay of the lobby's game), with copy buttons for it and the whole command. */
 export function watchBlock(lobby: Lobby): HTMLElement {
   const list = lobby.observers ?? [];
@@ -113,7 +118,7 @@ export function watchBlock(lobby: Lobby): HTMLElement {
   return h(
     "div",
     { class: "join watch" },
-    h("p", { class: "join-help" }, "Observers open the game with their line to watch", delay > 0 ? `; they see it ${delay} s late, referees live.` : "."),
+    h("p", { class: "join-help" }, "Observers open the game with their line to watch", delay > 0 ? `; they see it ${lateText(delay)} late, referees live.` : "."),
     h(
       "ul",
       { class: "join-list" },
@@ -123,7 +128,7 @@ export function watchBlock(lobby: Lobby): HTMLElement {
         return h(
           "li",
           { class: "join-row" },
-          h("div", { class: "join-who" }, h("strong", {}, who), " ", observer.referee === true ? h("span", { class: "chip tiny tone-accent" }, "Referee · live") : delay > 0 ? h("span", { class: "dim" }, `· ${delay} s behind`) : null),
+          h("div", { class: "join-who" }, h("strong", {}, who), " ", observer.referee === true ? h("span", { class: "chip tiny tone-accent" }, "Referee · live") : delay > 0 ? h("span", { class: "dim" }, `· ${lateText(delay)} behind`) : null),
           h(
             "div",
             { class: "join-cmd" },
@@ -159,7 +164,7 @@ export function yourBlock(lobby: Lobby): HTMLElement {
     return h(
       "div",
       { class: "join watch your-line" },
-      h("p", { class: "join-help" }, h("strong", {}, "You watch this game. "), `Open the game with this line${delay > 0 ? `; you see it ${delay} s late unless you referee` : ""}:`),
+      h("p", { class: "join-help" }, h("strong", {}, "You watch this game. "), `Open the game with this line${delay > 0 ? `; you see it ${lateText(delay)} late unless you referee` : ""}:`),
       h("div", { class: "join-cmd" }, h("code", { class: "cmd" }, you.watch), copyButton(you.watch, "Copy your watch switches"), copyButton(`${GAME_EXE} ${you.watch}`, "Copy your whole start command", "Command")),
       note,
     );

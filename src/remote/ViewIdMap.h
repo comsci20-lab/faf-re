@@ -90,6 +90,21 @@ namespace scfa::remote
     /** The beat from now on (retirements count their grace from it); ends the grace of older ones. */
     void AdvanceTo(std::uint32_t beat);
 
+    /**
+     * What the view may know of a contact (remote/UnknownContacts.h), before its record is translated: `seen` is
+     * whether its army has seen it. True when this renumbers it: the client got it as an unknown contact and makes a
+     * unit from the blueprint in its creation alone, so it gets the contact again, under a new view id, as what it is.
+     */
+    bool NoteContact(std::uint32_t simId, bool seen);
+    /** A contact `NoteContact` was only told of as not seen. */
+    [[nodiscard]] bool IsUnknownContact(
+      const std::uint32_t simId
+    ) const
+    {
+      const auto found = mContactSeen.find(simId);
+      return found != mContactSeen.end() && !found->second;
+    }
+
     /** The sim deleted or erased these entities: their view ids retire. */
     void RetireEntities(std::span<const std::uint32_t> simIds);
     /** The sim released these commands: their view ids retire. */
@@ -166,6 +181,7 @@ namespace scfa::remote
     std::unordered_map<std::uint32_t, std::uint32_t> mEntityToSim;
     std::unordered_map<std::uint32_t, std::uint32_t> mCommandToView;
     std::unordered_map<std::uint32_t, std::uint32_t> mCommandToSim;
+    std::unordered_map<std::uint32_t, bool> mContactSeen;         // by sim id: `NoteContact`
     std::vector<std::uint32_t> mNewCommands;                      // mapped since the last `RetireNewCommandsUnless`
     std::unordered_map<std::uint32_t, std::uint32_t> mNextSerial; // family and source (id >> 20) -> next serial
     struct SGrace

@@ -31,7 +31,8 @@ namespace scfa::server
 
     /**
      * From any thread: the bytes from `offset` written at or before `untilUs`, at most `maxBytes`, appended to `out`.
-     * Returns how many; 0 when none are that old yet (or `offset` is past them).
+     * Returns how many; 0 when none are that old yet (or `offset` is past them). Once the log is finished all of them
+     * are old enough: the game is over, and a delay has nothing left to keep from anyone.
      */
     std::size_t
     Read(std::size_t offset, std::uint64_t untilUs, std::size_t maxBytes, std::vector<std::uint8_t>& out) const;

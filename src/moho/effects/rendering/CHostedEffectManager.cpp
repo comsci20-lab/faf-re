@@ -272,6 +272,27 @@ namespace moho
     impl.Interpolate();
   }
 
+  void CHostedEffectManager::TickTracked(
+    const std::function<void(const IEffectFollowTarget*, const IEffectFollowTarget*)>& before,
+    const std::function<void(const IEffectFollowTarget*, const IEffectFollowTarget*)>& after
+  )
+  {
+    ResetActiveEmittersStat();
+    for (IEffect* const effect : mActiveEffects.owners_safe()) {
+      const auto found = mFollows.find(effect);
+      const IEffectFollowTarget* const start = found != mFollows.end() ? found->second.start.get() : nullptr;
+      const IEffectFollowTarget* const end = found != mFollows.end() ? found->second.end.get() : nullptr;
+      const bool tracked = start != nullptr || end != nullptr;
+      if (tracked && before) {
+        before(start, end);
+      }
+      effect->OnTick();
+      if (tracked && after) {
+        after(start, end);
+      }
+    }
+  }
+
   void CHostedEffectManager::PurgeDestroyedEffects()
   {
     while (!mDestroyedEffects.empty()) {

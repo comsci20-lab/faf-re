@@ -11,10 +11,12 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <filesystem>
 #include <format>
 #include <fstream>
 #include <functional>
 #include <map>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -40,7 +42,7 @@ namespace
       const std::string& text
     )
     {
-      File& file = mFiles[path];
+      File& file = mFiles[Native(path)];
       file.text = text;
       file.state = {
         {1, {std::hash<std::string>{}(path), 1}}, {static_cast<std::int64_t>(text.size()), ++mClock, 0, 0, 0}
@@ -51,7 +53,7 @@ namespace
       const std::string& path
     )
     {
-      mFiles.erase(path);
+      mFiles.erase(Native(path));
     }
 
     std::function<void()> whenItCompiles; // before the compiler opens the files
@@ -64,6 +66,61 @@ namespace
     int compiles = 0;
     int skipped = 0; // the words that ccache was told to skip
 
+    /** As when its folder is swapped for another one: what stands under the name moves no state of the file. */
+    void Swap(
+      const std::string& path,
+      const std::string& text,
+      const std::string& folder
+    )
+    {
+      mFiles[Native(path)].text = text;
+      changes[Whole(folder)] = ++mClock;
+    }
+
+    /** <path> as clang writes it into a list. */
+    [[nodiscard]] std::string Native(
+      std::string path
+    ) const
+    {
+      if (mWindows) {
+        std::ranges::replace(path, '/', '\\');
+      }
+      return path;
+    }
+
+    /** <path>, also one from the build folder on, from the root on: one folder has many names. */
+    [[nodiscard]] std::string Whole(
+      std::string path
+    ) const
+    {
+      std::ranges::replace(path, '\\', '/');
+      const bool fromRoot = path.starts_with('/') || path.substr(1).starts_with(":");
+      path = std::filesystem::path(fromRoot ? path : checkout + "/build/x/" + path).lexically_normal().generic_string();
+      path.erase(path.find_last_not_of("/.") + 1);
+      std::ranges::transform(path, path.begin(), [&](char letter) {
+        return mWindows && letter >= 'A' && letter <= 'Z' ? static_cast<char>(letter - 'A' + 'a') : letter;
+      });
+      return path;
+    }
+
+    /** As on a volume that has no numbers for its files. */
+    void HideState(
+      const std::string& path
+    )
+    {
+      mFiles[Native(path)].state = {};
+    }
+
+    /** As when its folder is moved: the file keeps its state. */
+    void Move(
+      const std::string& from,
+      const std::string& to
+    )
+    {
+      mFiles[Native(to)] = mFiles[Native(from)];
+      mFiles.erase(Native(from));
+    }
+
     [[nodiscard]] bool IsWindows() const override
     {
       return mWindows;
@@ -73,8 +130,20 @@ namespace
       const std::string& path
     ) override
     {
-      const auto file = mFiles.find(path);
+      ++looks[path];
+      const auto file = mFiles.find(Native(path));
       return file == mFiles.end() ? FileState{} : file->second.state;
+    }
+
+    FileState FolderStateOf(
+      const std::string& path
+    ) override
+    {
+      ++looks[path];
+      const std::string whole = Whole(path);
+      return noLook.contains(whole) || (path == noLookOnce && !std::exchange(noLookOnce, "").empty())
+        ? FileState{}
+        : FileState{{1, {std::hash<std::string>{}(whole), 2}}, {0, 0, 0, changes[whole], 0}};
     }
 
     std::string Variable(
@@ -96,7 +165,7 @@ namespace
       const std::string& path
     ) override
     {
-      return path == "list.d" ? mList : mNotes[path];
+      return mNotes[path];
     }
 
     bool Save(
@@ -105,6 +174,7 @@ namespace
     ) override
     {
       mNotes[path] = bytes;
+      saved.insert(path);
       return true;
     }
 
@@ -136,7 +206,13 @@ namespace
     {
       if (std::ranges::contains(command, "-E")) {
         std::string text;
+        mOpened.clear();
+        mAsked.clear();
         Include(command.back(), text);
+        if (!alsoLists.empty()) {
+          mOpened.push_back(alsoLists);
+        }
+        WriteList(command);
         // In two pieces, so that a line is cut.
         take(std::string_view(text).substr(0, text.size() / 2));
         take(std::string_view(text).substr(text.size() / 2));
@@ -150,17 +226,14 @@ namespace
       };
       happens(whenItCompiles);
       const int status = Run(command);
-      std::string list = mWindows ? "" : "object.o:";
-      for (const std::string& file : mOpened) {
-        list += mWindows ? "Note: including file:  " + file + "\r\n" : " " + file;
-      }
       happens(whenItCompiled);
-      if (mWindows) {
-        take(list + "a warning\r\n");
-      } else {
-        mList = list + "\n";
-        take("a warning\n");
+      std::string shown;
+      if (std::ranges::contains(command, "/showIncludes")) {
+        for (const std::string& file : mOpened) {
+          shown += "Note: including file:  " + file + "\r\n";
+        }
       }
+      take(shown + (mWindows ? "a warning\r\n" : "a warning\n"));
       return status;
     }
 
@@ -173,12 +246,21 @@ namespace
       }
       ++compiles;
       mOpened.clear();
+      mAsked.clear();
       std::string text;
       Include(command.back(), text);
+      for (const std::string& file : {alsoOpens, alsoLists}) {
+        if (!file.empty()) {
+          mOpened.push_back(file);
+        }
+      }
       object = text;
       for (const std::string& word : command) {
-        object += word + "\n";
+        if (!word.contains("clang:-M")) { // these only ask for a list
+          object += word + "\n";
+        }
       }
+      WriteList(command);
       return compileStatus;
     }
 
@@ -187,9 +269,20 @@ namespace
       return mWindows ? R"(C:\tree\build\x\scfa-compile.exe)" : "/tree/build/x/scfa-compile";
     }
 
+    std::string checkout = "C:/tree";
+    std::map<std::string, std::int64_t> changes; // of the folders by their whole names, and when
+    std::set<std::string> noLook;                // the folders that nobody may look at, by their whole names
+    std::string noLookOnce;                      // the name under which a look fails once
+    std::string notInTheList;                    // a file that the text has and clang does not list
+    std::map<std::string, int> looks;            // at the files and folders
+    std::string cutsListOnce;                    // what the next list ends with
+    std::set<std::string> saved;
     std::map<std::string, std::string> variables;
     bool commandsInFiles = false; // as ccache does with a long one
     std::string compilerOnly;     // an option that ccache keeps from the preprocessor
+    std::string alsoOpens;        // a file that the compiler opens and the text does not have
+    std::string alsoLists;        // one that clang lists also for the text, which does not show it
+    bool writesNoList = false;
     bool digestFails = false;
 
   private:
@@ -199,8 +292,40 @@ namespace
       FileState state;
     };
 
+    /** What clang writes for -MF: the files that it opened, and those that __has_include found. */
+    void WriteList(
+      const Words& command
+    )
+    {
+      const std::string_view option = mWindows ? "clang:-MF" : "-MF";
+      const auto word = std::ranges::find_if(command, [&](const std::string& one) {
+        return mWindows ? one.substr(1).starts_with(option) : one == option;
+      });
+      if (word == command.end() || writesNoList) {
+        return;
+      }
+      const std::string file = mWindows ? word->substr(1 + option.size()) : word[1];
+      std::string list = "object.o:";
+      for (const Words* const names : {&mOpened, &mAsked}) {
+        for (const std::string& name : *names) { // the next line before a name that is too long for this one
+          if (name == notInTheList) {
+            continue;
+          }
+          list += mWindows ? " \\\r\n  " + Native(name) : " " + name;
+        }
+      }
+      list += mWindows ? "\r\n" : "\n";
+      if (const std::string end = std::exchange(cutsListOnce, ""); end.contains(':')) {
+        list = end;
+      } else if (!end.empty()) {
+        list = list.substr(0, list.find("a.cpp")) + end;
+      }
+      mNotes[file] = list;
+    }
+
     /** Adds the text of <path> and of what it includes: `include b.h` stands for a header, the first one that is there
-     * of `first/b.h` and `b.h`. */
+     * of `first/b.h` and `b.h`, and `asks c.h include d.h` for a __has_include
+     * that takes the second when the first is there. */
     void Include(
       const std::string& path,
       std::string& text
@@ -212,12 +337,16 @@ namespace
         named.insert(at, "\\");
       }
       text += "# 1 \"" + named + "\"\n";
-      std::istringstream lines(mFiles[path].text);
+      std::istringstream lines(mFiles[Native(path)].text);
       for (std::string line; std::getline(lines, line);) {
+        if (line.starts_with("asks ") && mFiles.contains(line.substr(5, 3))) {
+          mAsked.push_back((mFiles.contains(Native("first/" + line.substr(5, 3))) ? "first/" : "") + line.substr(5, 3));
+          line = line.size() > 8 ? line.substr(9) : "it is there";
+        }
         text += line + "\n";
         if (line.starts_with("include ")) {
           const std::string header = line.substr(8);
-          Include(mFiles.contains("first/" + header) ? "first/" + header : header, text);
+          Include(mFiles.contains(Native("first/" + header)) ? "first/" + header : header, text);
         }
       }
     }
@@ -289,20 +418,28 @@ namespace
     std::int64_t mClock = 0;
     std::map<std::string, File> mFiles;
     std::map<std::string, std::string> mNotes;
-    std::string mList;
     Words mOpened;
+    Words mAsked;
   };
 
   const char* const kSourceFile = R"(..\..\src\a.cpp)";
+
+  // How CMake asks clang-cl for the files that a source reads: up to 4.2, and since 4.3.
+  const Words kShownList{"/showIncludes"};
+  const Words kWrittenList{"-clang:-MD", "-clang:-MTa.obj", "-clang:-MFlist.d"};
 
   /** The build of <checkout> compiles its src/a.cpp. */
   int Build(
     Computer& computer,
     const Words& options = {},
-    const std::string& checkout = "C:/tree"
+    const std::string& checkout = "C:/tree",
+    const Words& list = kShownList
   )
   {
-    Words words{checkout, "../..", "ccache", "direct_mode=false", "clang-cl", "/showIncludes"};
+    computer.checkout = checkout;
+    computer.Save("list.d", ""); // Ninja takes it away when it has read it
+    Words words{checkout, "../..", "ccache", "direct_mode=false", "clang-cl"};
+    words.insert(words.end(), list.begin(), list.end());
     words.push_back("-I" + checkout + "/src");
     words.insert(words.end(), options.begin(), options.end());
     words.insert(words.end(), {"/Foa.obj", "-c", checkout + "/src/a.cpp"});
@@ -334,15 +471,20 @@ namespace
         part.push_back(one);
       }
       ASSERT_EQ(part.size(), 6u) << line;
-      for (const bool windows : {true, false}) {
+      for (const Words& list : {kShownList, kWrittenList, Words{"-MD", "-MF", "list.d"}}) {
+        const bool windows = list[0] != "-MD";
         Computer computer(windows);
         computer.Write("a.cpp", part[1] + "\n");
         computer.variables["SCFA_COMPILE_TEXT"] = "note";
-        Words options = windows ? Words{"/showIncludes", "/Foa.obj"} : Words{"-MF", "list.d", "-o", "a.o"};
-        options.insert(options.end(), {"-c", "a.cpp"});
+        computer.variables["SCFA_COMPILE_CHECKOUT"] = "../..";
+        Words options = list;
+        const Words rest = windows ? Words{"/Foa.obj", "-c", "a.cpp"} : Words{"-o", "a.o", "-c", "a.cpp"};
+        options.insert(options.end(), rest.begin(), rest.end());
         computer.readStatus = std::stoi(part[3]);
         computer.compileStatus = std::stoi(part[4]);
-        ASSERT_TRUE(Save(computer, Note{.digest = "", .given = {"clang"}, .reading = {}, .files = {}}));
+        Note note;
+        note.given = {"clang", "a.cpp"};
+        ASSERT_TRUE(Save(computer, note));
         const bool read = Main(computer, {"--read", "clang", "-E", "a.cpp"}) == 0;
         if (part[1] != part[2]) {
           computer.Write("a.cpp", part[2] + "\n");
@@ -350,7 +492,7 @@ namespace
         Words compile{"--compile", "clang"};
         compile.insert(compile.end(), options.begin(), options.end());
         const bool kept = read && Main(computer, compile) == 0;
-        EXPECT_EQ(kept ? "kept" : "not kept", part[5]) << part[0] << (windows ? ", Windows" : ", macOS and Linux");
+        EXPECT_EQ(kept ? "kept" : "not kept", part[5]) << part[0] << ", " << list[0];
       }
     }
     EXPECT_GE(cases, 6);
@@ -367,6 +509,359 @@ namespace
     ASSERT_EQ(Build(computer), 0);
     EXPECT_EQ(computer.compiles, 1);
     EXPECT_EQ(computer.object, first);
+  }
+
+  // A form of the list that the program does not know sends every source past the cache, and nothing says so.
+  // https://github.com/Draiget/scfa-re/issues/1080
+  TEST(
+    CompileProgram,
+    KnowsTheListOfEachCMake
+  )
+  {
+    for (const Words& list : {kShownList, kWrittenList}) {
+      Windows computer;
+      ASSERT_EQ(Build(computer, {}, "C:/tree", list), 0);
+      ASSERT_EQ(Build(computer, {}, "C:/tree", list), 0);
+      EXPECT_EQ(computer.cache.size(), 1u) << list[0];
+      EXPECT_EQ(computer.compiles, 1) << list[0];
+      if (list == kWrittenList) { // Ninja reads it after a hit too
+        EXPECT_EQ(computer.Load("list.d"), "object.o: \\\r\n  " + std::string(kSourceFile) + " \\\r\n  b.h\r\n");
+      }
+      // The compiler reads another file than the digest has: the list tells it.
+      computer.Write("b.h", "int c;\n");
+      computer.whenItCompiles = [&] {
+        computer.Write("first/b.h", "int d;\n");
+      };
+      ASSERT_EQ(Build(computer, {}, "C:/tree", list), 0);
+      EXPECT_EQ(computer.cache.size(), 1u) << list[0];
+    }
+  }
+
+  // Which list the compiler writes has to be certain, and it has to be of this very compile.
+  TEST(
+    CompileProgram,
+    KeepsNothingWithoutOneCertainList
+  )
+  {
+    for (const Words& list : std::vector<Words>{
+           {"-clang:-MFold.d", "-clang:-MD", "-clang:-MFlist.d"},
+           {"-clang:-MFlist.d"},
+           {"-clang:-MD"},
+           {"-clang:-MD", "-clang:-MF", "list.d"},
+           {"-clang:-MMD", "-clang:-MFlist.d"},
+           {"-clang:-MD", "-clang:-MMD", "-clang:-MFlist.d"},
+           {"/showIncludes", "-clang:-MFlist.d"},
+           {"-clang:-MD", "-clang:-MF-"}, // the standard output, and no file of this name is to be emptied
+           {"-O2"},
+         }) {
+      Windows computer;
+      ASSERT_EQ(Build(computer, {}, "C:/tree", list), 0);
+      EXPECT_TRUE(computer.cache.empty()) << list[0] << " and " << list.size() - 1 << " more";
+      EXPECT_FALSE(computer.saved.contains("-"));
+    }
+    for (const Words& list : {kShownList, kWrittenList}) {
+      Windows computer;
+      ASSERT_EQ(Build(computer, {}, "C:/tree", list), 0);
+      computer.cache.clear();
+      computer.writesNoList = true; // the one of the last compile is still there
+      ASSERT_EQ(Build(computer, {}, "C:/tree", list), 0);
+      EXPECT_TRUE(computer.cache.empty()) << list[0];
+    }
+  }
+
+  // __has_include names a file that the text does not have. clang writes it into its list when it is there.
+  TEST(
+    CompileProgram,
+    KeepsASourceThatAsksForAFile
+  )
+  {
+    for (const Words& list : {kShownList, kWrittenList}) {
+      Windows computer;
+      computer.Write(kSourceFile, "asks c.h\n");
+      computer.Write("c.h", "int c;\n");
+      ASSERT_EQ(Build(computer, {}, "C:/tree", list), 0);
+      ASSERT_EQ(Build(computer, {}, "C:/tree", list), 0);
+      EXPECT_EQ(computer.cache.size(), 1u) << list[0];
+      EXPECT_EQ(computer.compiles, 1) << list[0];
+    }
+  }
+
+  // The text is the same before and after, and the compiler had another answer. A moved folder takes its files with it
+  // and leaves their times as they are.
+  TEST(
+    CompileProgram,
+    KeepsNothingWhenAnAnswerChangedForAMoment
+  )
+  {
+    struct Case
+    {
+      const char* name;
+      const char* source;
+      bool isThere;
+      std::function<void(Computer&)> before; // the compiler opens its files
+      std::function<void(Computer&)> after;
+    };
+    const auto save = [](Computer& computer) {
+      computer.Write("d.h", "int d;\n");
+    };
+    const auto remove = [](Computer& computer) {
+      computer.Delete("d.h");
+    };
+    const auto moveAway = [](Computer& computer) {
+      computer.Move("d.h", "away/d.h");
+    };
+    const auto moveBack = [](Computer& computer) {
+      computer.Move("away/d.h", "d.h");
+    };
+    for (const Case& one :
+         {Case{"deleted and saved again, and another file taken for it", "asks d.h include b.h\n", true, remove, save},
+          {"deleted and saved again", "asks d.h\n", true, remove, save},
+          {"its folder moved away and back", "asks d.h\n", true, moveAway, moveBack},
+          {"there for a moment", "asks d.h\n", false, save, remove},
+          {"there for a moment, and another file with it", "asks d.h include b.h\n", false, save, remove},
+          {"another one is found first from the last reading on",
+           "asks d.h\n",
+           true,
+           [](Computer&) {},
+           [](Computer& computer) {
+      computer.Write("first/d.h", "int first;\n");
+    }},
+          {"there from the compile on", "asks d.h\n", false, save, [](Computer&) {}}}) {
+      for (const Words& list : {kShownList, kWrittenList}) {
+        Windows computer;
+        computer.Write(kSourceFile, one.source);
+        if (one.isThere) {
+          save(computer);
+        }
+        computer.whenItCompiles = [&] {
+          one.before(computer);
+        };
+        computer.whenItCompiled = [&] {
+          one.after(computer);
+        };
+        ASSERT_EQ(Build(computer, {}, "C:/tree", list), 0);
+        EXPECT_TRUE(computer.cache.empty()) << one.name << ", " << list[0];
+      }
+    }
+  }
+
+  // A folder of the checkout stands in the place of another one while the compiler runs. The file under the name is
+  // then another one, and the first one is back as it was; the folder that was moved is not.
+  TEST(
+    CompileProgram,
+    KeepsNothingWhenAFolderWasSwapped
+  )
+  {
+    struct Case
+    {
+      const char* header; // as the source names it
+      const char* folder; // of it, or above it
+    };
+    for (const Case& one :
+         {Case{R"(..\..\src\inc\b.h)", R"(..\..\src\inc)"},
+          {R"(..\..\src\inc\b.h)", R"(..\..\src)"},
+          {R"(..\..\src\other\..\inc\b.h)", R"(..\..\src\inc)"},
+          {R"(C:\tree\inc\b.h)", R"(..\..\inc)"},
+          {"c:/TREE/../tree/inc/b.h", R"(..\..\inc)"},
+          {R"(..\..\build\x\generated\faf\b.h)", "generated"},
+          {R"(generated\faf\b.h)", R"(generated\faf)"},
+          {R"(C:\tree\build\x\generated\faf\b.h)", R"(generated\faf)"}}) {
+      for (const Words& list : {kShownList, kWrittenList}) {
+        Windows computer;
+        computer.Write(kSourceFile, "include " + std::string(one.header) + "\n");
+        computer.Write(one.header, "int b;\n");
+        computer.whenItCompiles = [&] {
+          computer.Swap(one.header, "int other;\n", one.folder);
+        };
+        computer.whenItCompiled = [&] {
+          computer.Swap(one.header, "int b;\n", one.folder);
+        };
+        ASSERT_EQ(Build(computer, {}, "C:/tree", list), 0);
+        EXPECT_TRUE(computer.cache.empty()) << one.header << ", " << list[0];
+        ASSERT_EQ(Build(computer, {}, "C:/tree", list), 0);
+        EXPECT_EQ(computer.cache.size(), 1u) << one.header << ", " << list[0];
+      }
+    }
+  }
+
+  // What the system changes in its own folders, and the build beside its headers, takes no object out of the cache.
+  TEST(
+    CompileProgram,
+    KeepsASourceWhenAFolderOfNoHeaderOfItsChanged
+  )
+  {
+    for (const char* const folder : {R"(C:\sdk)", R"(C:\sdk\include)", ".", R"(..\..)", R"(..\..\tests)", "objects"}) {
+      Windows computer;
+      computer.Write(kSourceFile, "include C:\\sdk\\include\\s.h\ninclude ..\\..\\build\\x\\generated\\g.h\n");
+      computer.Write(R"(..\..\build\x\generated\g.h)", "int g;\n");
+      computer.Write(R"(C:\sdk\include\s.h)", "int s;\n");
+      computer.whenItCompiles = [&] {
+        computer.Swap("unused.h", "", folder);
+      };
+      ASSERT_EQ(Build(computer), 0);
+      EXPECT_EQ(computer.cache.size(), 1u) << folder;
+    }
+  }
+
+  // Two looks that fail are equal, and so are two folders that nobody could look at.
+  TEST(
+    CompileProgram,
+    KeepsNothingWhenAFolderCannotBeLookedAt
+  )
+  {
+    for (const Words& folders :
+         {Words{"."},
+          {R"(..\..)"},
+          {R"(..\..\src\inc)"},
+          {R"(..\..\src)"},
+          {".", R"(..\..\src\inc)"},
+          {".", R"(..\..)", R"(..\..\src)", R"(..\..\src\inc)"}}) {
+      Windows computer;
+      computer.Write(kSourceFile, "include ..\\..\\src\\inc\\b.h\n");
+      computer.Write(R"(..\..\src\inc\b.h)", "int b;\n");
+      for (const std::string& folder : folders) {
+        computer.noLook.insert(computer.Whole(folder));
+      }
+      ASSERT_EQ(Build(computer), 0);
+      EXPECT_TRUE(computer.cache.empty()) << folders.back();
+      computer.noLook.clear();
+      ASSERT_EQ(Build(computer), 0);
+      EXPECT_EQ(computer.cache.size(), 1u) << folders.back();
+    }
+  }
+
+  TEST(
+    CompileProgram,
+    KeepsNothingWhenTheLookAtTheCheckoutFailedOnce
+  )
+  {
+    const std::string header = R"(C:\tree\inc\b.h)";
+    Windows computer;
+    computer.Write(kSourceFile, "include " + header + "\n");
+    computer.Write(header, "int b;\n");
+    computer.noLookOnce = "../..";
+    ASSERT_EQ(Build(computer), 0);
+    EXPECT_TRUE(computer.noLookOnce.empty());
+    EXPECT_TRUE(computer.cache.empty());
+  }
+
+  // The text says which files it has, also when a list lacks one of them.
+  TEST(
+    CompileProgram,
+    KeepsNothingWhenAFileOfTheTextAloneWasChanged
+  )
+  {
+    Windows computer;
+    computer.notInTheList = "b.h";
+    computer.whenItCompiles = [&] {
+      computer.Write("b.h", "int other;\n");
+    };
+    computer.whenItCompiled = [&] {
+      computer.Write("b.h", "int b;\n");
+    };
+    ASSERT_EQ(Build(computer), 0);
+    EXPECT_TRUE(computer.cache.empty());
+    ASSERT_EQ(Build(computer), 0);
+    EXPECT_EQ(computer.cache.size(), 1u);
+  }
+
+  // The build gives a source that it made itself with other strokes than clang lists it.
+  TEST(
+    CompileProgram,
+    KeepsASourceOfTheBuildFolder
+  )
+  {
+    Computer computer(true);
+    computer.Write("generated/y.cpp", "int y;\n");
+    for (int build = 0; build < 2; ++build) {
+      Words words{"C:/tree", "../..", "ccache", "direct_mode=false", "clang-cl"};
+      words.insert(words.end(), kWrittenList.begin(), kWrittenList.end());
+      words.insert(words.end(), {"/Foa.obj", "-c", "generated/y.cpp"});
+      ASSERT_EQ(Main(computer, words), 0);
+      EXPECT_EQ(computer.cache.size(), 1u);
+      EXPECT_EQ(computer.compiles, 1);
+    }
+  }
+
+  // Ninja would build with a list that names some of the files only, and miss a change of the others.
+  TEST(
+    CompileProgram,
+    TakesNothingWithAListThatWasCut
+  )
+  {
+    for (const char* const end : {"a.obj:", "a.cpp", "a.cpp \\\r\n", "a.cpp \\\r\n  b", "a.obj: other.cpp\r\n"}) {
+      Windows computer;
+      ASSERT_EQ(Build(computer, {}, "C:/tree", kWrittenList), 0);
+      ASSERT_EQ(computer.cache.size(), 1u);
+      const std::string whole = computer.Load("list.d");
+      const int compiles = computer.compiles;
+      computer.cutsListOnce = end;
+      ASSERT_EQ(Build(computer, {}, "C:/tree", kWrittenList), 0);
+      EXPECT_EQ(computer.compiles, compiles + 1) << end;
+      EXPECT_EQ(computer.Load("list.d"), whole) << end;
+      ASSERT_EQ(Build(computer, {}, "C:/tree", kWrittenList), 0);
+      EXPECT_EQ(computer.compiles, compiles + 1) << end; // from the cache again
+    }
+  }
+
+  // A source has a thousand headers, and each look opens one.
+  TEST(
+    CompileProgram,
+    LooksAtEachFileOnceBeforeAndOnceAfterTheCompile
+  )
+  {
+    Windows computer;
+    computer.Write(R"(..\..\src\inc\b.h)", "int b;\n");
+    computer.Write(R"(..\..\src\inc\c.h)", "int c;\n");
+    // clang's text names a file as the options and the source do, and its list with strokes of one kind.
+    computer.Write(kSourceFile, "include ..\\..\\src/inc/b.h\ninclude ..\\..\\src\\inc\\c.h\n");
+    ASSERT_EQ(Build(computer), 0);
+    ASSERT_EQ(computer.cache.size(), 1u);
+    EXPECT_FALSE(computer.looks.contains("..\\..\\src/inc/b.h"));
+    for (const char* const path :
+         {R"(..\..\src\inc\b.h)", R"(..\..\src\inc\c.h)", R"(..\..\src\inc)", R"(..\..\src)"}) {
+      EXPECT_EQ(computer.looks[path], 2) << path;
+    }
+  }
+
+  // Without a state nobody can tell that a file was another one for a moment.
+  TEST(
+    CompileProgram,
+    KeepsNothingOfAFileWithoutAState
+  )
+  {
+    for (const Words& list : {kShownList, kWrittenList}) {
+      Windows computer;
+      computer.HideState("b.h");
+      ASSERT_EQ(Build(computer, {}, "C:/tree", list), 0);
+      EXPECT_TRUE(computer.cache.empty()) << list[0];
+    }
+  }
+
+  // An input that no text shows, as a module or a precompiled header is.
+  TEST(
+    CompileProgram,
+    KeepsNothingOfAFileThatOnlyTheCompilerOpens
+  )
+  {
+    for (const Words& list : {kShownList, kWrittenList}) {
+      Windows computer;
+      computer.Write("module.pcm", "int m;\n");
+      computer.alsoOpens = "module.pcm";
+      ASSERT_EQ(Build(computer, {}, "C:/tree", list), 0);
+      EXPECT_TRUE(computer.cache.empty()) << list[0];
+      // What a sanitizer leaves alone is in such a file. ccache counts it by its option, before the compile.
+      computer.alsoOpens = "";
+      computer.alsoLists = "ignored.txt";
+      computer.Write("ignored.txt", "src:a.cpp\n");
+      computer.whenItCompiles = [&] {
+        computer.Write("ignored.txt", "\n");
+      };
+      ASSERT_EQ(Build(computer, {}, "C:/tree", list), 0);
+      EXPECT_TRUE(computer.cache.empty()) << list[0];
+      ASSERT_EQ(Build(computer, {}, "C:/tree", list), 0);
+      EXPECT_EQ(computer.cache.size(), 1u) << list[0];
+    }
   }
 
   // ccache does not look at an option behind --ccache-skip and leaves out definitions, so the digest has to have them.

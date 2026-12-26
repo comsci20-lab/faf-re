@@ -13,6 +13,7 @@
 #include "scfa/core/streams/BinaryReader.h"
 #include "scfa/core/streams/Stream.h"
 #include "scfa/core/utils/Logging.h"
+#include "moho/core/ThreadPlacement.h"
 #include "legacy/thread/Mutex.h"
 #include "legacy/thread/Thread.h"
 
@@ -306,6 +307,7 @@ void CReplayClient::SkipBeats(
 
 void CReplayClient::ReplayThread()
 {
+  PlaceNetworkThread();
   if (mManager == nullptr) {
     return;
   }

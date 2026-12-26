@@ -444,6 +444,14 @@ namespace platform::window::sdl
     }
   }
 
+  void CoverDisplay(
+    SDL_Window* const window,
+    const SDL_Rect& area
+  )
+  {
+    (void)::SetWindowPos(HwndOf(window), nullptr, area.x, area.y, area.w, area.h, SWP_NOZORDER | SWP_NOACTIVATE);
+  }
+
   bool SetChildBounds(
     SDL_Window* const window,
     const int x,

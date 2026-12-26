@@ -6,6 +6,7 @@
 
 #include "CNetTCPBuf.h"
 #include "Common.h"
+#include "remote/net/TcpSocket.h"
 #include "scfa/core/utils/Logging.h"
 
 using namespace moho;
@@ -60,6 +61,9 @@ INetTCPSocket* moho::NET_TCPConnect(
     platform::net::CloseSocket(sock);
     return nullptr;
   }
+
+  // Added in our engine implementation: a delayed live game sends nothing for minutes (see KeepAlive).
+  scfa::remote::net::tcp::KeepAlive(sock);
 
   const auto stream = new (std::nothrow) CNetTCPBuf(sock);
   if (!stream) {

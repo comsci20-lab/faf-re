@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <ctime>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <SDL3/SDL.h>
@@ -22,16 +23,20 @@
 
 #include "platform/Process.h"
 #include "platform/Window.h"
+#if SCFA_PLATFORM_MACOS // Cocoa's terminate:
+#include "platform/macos/Quit.h"
+#endif
+#include "platform/posix/SystemPosix.h"
 #include "platform/posix/Win32WindowPosix.h"
 #include "platform/sdl/SetFocusRaise.h"
 #if SCFA_PLATFORM_MACOS // the Vulkan library
 #include "platform/posix/SystemPosix.h"
 #endif
+#include "scfa/core/utils/Logging.h"
 #if SCFA_PLATFORM_ANDROID // the activity's numbers for the touch layer's millimetre, the player's leaving the app
 #include "platform/Background.h"
 #include "platform/sdl/TouchSdl.h"
 #include "platform/touch/ScreenSize.h"
-#include "scfa/core/utils/Logging.h"
 #endif
 
 namespace
@@ -156,20 +161,21 @@ namespace
 
   void* CreateCursor(
     const unsigned int* const bgraBottomUp,
+    const int size,
     const int hotspotX,
     const int hotspotY
   )
   {
-    SDL_Surface* const surface = SDL_CreateSurface(32, 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_Surface* const surface = SDL_CreateSurface(size, size, SDL_PIXELFORMAT_ARGB8888);
     if (surface == nullptr) {
       return nullptr;
     }
     // B,G,R,A bytes are ARGB8888 words on a little-endian machine; rows arrive bottom-up.
-    for (int row = 0; row < 32; ++row) {
+    for (int row = 0; row < size; ++row) {
       auto* const destination =
         reinterpret_cast<std::uint32_t*>(static_cast<std::uint8_t*>(surface->pixels) + row * surface->pitch);
-      const unsigned int* const source = bgraBottomUp + (31 - row) * 32;
-      for (int column = 0; column < 32; ++column) {
+      const unsigned int* const source = bgraBottomUp + (size - 1 - row) * size;
+      for (int column = 0; column < size; ++column) {
         destination[column] = source[column];
       }
     }
@@ -372,6 +378,15 @@ namespace platform::window::sdl
     // SDL's mouse of the first finger has no right button and no camera: the touch host and its
     // layer make the fingers the mouse or the touch scheme Griff instead (src/platform/sdl/TouchSdl.h).
     (void)SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+#endif
+#if SCFA_PLATFORM_MACOS // Cocoa's terminate: Cmd+Q asks in a match, and a logout must not wait for an answer
+    platform::window::mac::TakeOverTerminate(&QueueQuitRequest);
+#endif
+#if SCFA_PLATFORM_MACOS // the role of a process
+    // Only where there is a screen to draw on: SDL's drivers without one leave the program out of the Dock.
+    if (std::string_view(SDL_GetCurrentVideoDriver()) == "cocoa" && !platform::posix::TakeApplicationRole()) {
+      scfa::Warnf("macOS gave the game no application's role: loading in the background can slow the battle down");
+    }
 #endif
     platform::posix::gWarpCursorHook = &WarpCursor;
     platform::posix::gFocusHook = &Focus;
@@ -626,6 +641,16 @@ namespace platform::window::sdl
     (void)window;
   }
 
+  void CoverDisplay(
+    SDL_Window* const window,
+    const SDL_Rect& area
+  )
+  {
+    // The window system sizes a full-screen window with its display.
+    (void)window;
+    (void)area;
+  }
+
   bool SetChildBounds(
     SDL_Window* const window,
     const int x,
@@ -719,7 +744,7 @@ void platform::background::Set(
     scfa::Logf("The player is away: %s", GoesOnText());
   }
   // SDL holds the game's thread once the player has left the app, unless the hint says no; it reads it at every pump
-  // (dependencies/patches/sdl3_3_4_18_scfa_android_background.md).
+  // (dependencies/patches/sdl3_scfa_android_background.md).
   const bool held = need == Need::Nothing || need == Need::Kept;
   (void)SDL_SetHint(SDL_HINT_ANDROID_BLOCK_ON_PAUSE, held ? "1" : "0");
   // And the app sees to it that Android leaves the game its process and its network (KeepRunning.java).

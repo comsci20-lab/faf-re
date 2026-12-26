@@ -251,6 +251,18 @@ std::unique_ptr<scfa::Stream> moho::VCR_OpenLinkStreamURI(
   return OpenLinkStreamURI(uri, mode);
 }
 
+bool moho::VCR_LiveStreamReady(
+  scfa::Stream& stream
+)
+{
+  char first = 0;
+  if (stream.ReadNonBlocking(&first, 1u) == 1u) {
+    scfa::UnGetByteChecked(stream, static_cast<signed char>(first));
+    return true;
+  }
+  return stream.VirtAtEnd();
+}
+
 namespace moho
 {
   /**

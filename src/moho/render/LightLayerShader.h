@@ -82,13 +82,14 @@ float3 LayerLight(uint stored)
 
 // The lamps' `light` on the colour `lit`, as LightsOverPS puts it there: within the room between the colour and white.
 // `limits` are the most light, the share of the room a light may fill, white, and the most a light may add to a pixel
-// over its own brightness.
-float3 LayerLampsOver(float3 lit, float3 light, float4 limits)
+// over its own brightness; `falloff` is how fast that last share falls on bright pixels.
+float3 LayerLampsOver(float3 lit, float3 light, float4 limits, float falloff)
 {
     const float3 added = lit * min(light, limits.x);
     const float top = max(added.x, max(added.y, added.z));
     const float litTop = max(lit.x, max(lit.y, lit.z));
-    const float room = min(limits.y * max(limits.z - litTop, 0.0), limits.w * max(litTop, 0.2));
+    const float share = limits.w / (1.0 + falloff * litTop * litTop);
+    const float room = min(limits.y * max(limits.z - litTop, 0.0), share * max(litTop, 0.2));
     const float fill = room * (1.0 - exp(-top / max(room, 0.001)));
     return lit + added * (fill / max(top, 0.0001));
 }
@@ -103,6 +104,7 @@ cbuffer LayerConstants : register(b0)
     float4 Params;     // 1 when the frame holds no more than 1 (8 bits a channel), unused, unused, unused
     float4 RayGrid;    // the points' grid (RayPointsShader.h)
     float4 Lamps;      // LayerLampsOver's limits
+    float4 LampsBright; // its falloff on bright pixels, unused, unused, unused
 };
 
 RWStructuredBuffer<uint4> LayerTerms : register(u0);
@@ -261,7 +263,7 @@ float4 LayerOverPS(float4 position : SV_Position) : SV_Target
     float3 lamps;
     float3 bounce;
     LayerAt(position, ambient, lamps, bounce);
-    float3 lit = LayerLampsOver(Frame.Load(int3(position.xy, 0)).rgb * ambient, lamps, Lamps);
+    float3 lit = LayerLampsOver(Frame.Load(int3(position.xy, 0)).rgb * ambient, lamps, Lamps, LampsBright.x);
     if (Params.x > 0.0) {
         lit = saturate(lit);
     }

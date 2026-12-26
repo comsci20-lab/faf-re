@@ -57,6 +57,52 @@ namespace scfa::gal
     return pixels > kAutomaticRenderPixels ? std::sqrt(kAutomaticRenderPixels / pixels) : 1.0f;
   }
 
+  /** @brief The size chosen for the 3D picture as a share of the window's, for each side: 1 without such a size. */
+  struct PictureSizeShare
+  {
+    float ofWindow = 1.0f;
+  };
+
+  /**
+   * @brief The share of each side of a window that draws as many pixels as a picture of the size asked for.
+   *
+   * One share for both sides, so the picture has the window's shape whatever shape was asked for.
+   * @param pictureWidth,pictureHeight The size asked for, in pixels; `0` when none is.
+   * @param windowWidth,windowHeight The window's size in pixels.
+   * @return Above 0, and 1 at most: never more than the window has.
+   */
+  [[nodiscard]] inline PictureSizeShare PictureShare(
+    const int pictureWidth,
+    const int pictureHeight,
+    const int windowWidth,
+    const int windowHeight
+  ) noexcept
+  {
+    const float picture = static_cast<float>(pictureWidth) * static_cast<float>(pictureHeight);
+    const float window = static_cast<float>(windowWidth) * static_cast<float>(windowHeight);
+    return {pictureWidth > 0 && pictureHeight > 0 && picture < window ? std::sqrt(picture / window) : 1.0f};
+  }
+
+  /**
+   * @brief The render scale a view asks for, before RenderScaleFactorFor's limits.
+   * @param setting `ren_RenderScale`: a share of the view, or 0 (Automatic).
+   * @param picture PictureShare of the window. A share of the player's applies to the picture size, as it applied to a
+   * display switched to that size; Automatic takes the smaller picture of the two.
+   */
+  [[nodiscard]] inline float RequestedRenderScale(
+    const float setting,
+    const PictureSizeShare picture,
+    const float viewWidth,
+    const float viewHeight
+  ) noexcept
+  {
+    return setting <= 0.0f ? std::min(AutomaticRenderScale(viewWidth, viewHeight), picture.ofWindow)
+                           : setting * picture.ofWindow;
+  }
+
+  /** @brief Refused: a bare second number does not say what it is a share of. */
+  float RequestedRenderScale(float setting, float share, float viewWidth, float viewHeight) = delete;
+
   /**
    * Whether ren_RenderScaleFast's one pass may stand in for the upscale, its sharpening, FXAA and Post, at any scale
    * below 1: switched on, no TAA, FXAA or no post-process anti-aliasing (not SMAA), no grading, Sharpening Low (0.25)

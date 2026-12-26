@@ -29,6 +29,17 @@ do
             title = "Windowed Menu & Lobby",
             description = "Automatically switches to windowed mode in the menu and lobby, restoring your Primary Adapter display mode when a match starts.",
         },
+        options_share_factory_assist = {
+            title = "Factory Assist Orders",
+            description = "Allow factories to issue assist orders for produced units (target assistance or ground rally point). "
+                .. "Assisting another factory as the first command copies its build queue; queuing with Shift makes "
+                .. "produced units assist it.",
+        },
+        options_share_factory_assist_disable_queue_copy = {
+            title = "Factory Assist: Skip Build Queue Copy",
+            description = "With Factory Assist Orders enabled, assisting another factory as the first command makes produced "
+                .. "units assist it instead of copying its build queue.",
+        },
         options_splat_budget_tier = {
             title = 'Ground splat limit',
             description = 'Maximum ground splats drawn in each view, including tread marks. '
@@ -107,6 +118,7 @@ do
         OwnHelp('strat_icon_scale', "<LOC OPTIONS_STRATEGIC_ICON_SCALE_TITLE>Scale strategic icons")
     -- Added in our engine implementation (issue #712): the engine's interface options, Auto among them.
     Tooltips.options_scfa_ui_remaster = OwnHelp('scfa_ui_remaster', "Remastered UI look")
+    Tooltips.options_scfa_ui_map_pings = OwnHelp('scfa_ui_map_pings', "Updated map pings")
     Tooltips.options_scfa_target_priority = OwnHelp('scfa_target_priority', "Target priority panel")
     Tooltips.options_scfa_launcher_menus = OwnHelp('scfa_launcher_menus', "Launcher-style menus")
     -- FAF's text names three choices; the options hook offers two (MSDF fonts, Original) and the remastered look's rule.

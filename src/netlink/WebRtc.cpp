@@ -27,6 +27,7 @@ namespace scfa::netlink
     WebRtcOptions options;
     std::function<void(const std::uint8_t*, std::size_t)> onData;
     std::function<void(const std::string&)> onLog;
+    ThreadPlacer placeThisThread;
 
     std::mutex mutex; // the members below
     std::shared_ptr<rtc::PeerConnection> pc;
@@ -59,13 +60,15 @@ namespace scfa::netlink
   WebRtcChannel::WebRtcChannel(
     WebRtcOptions options,
     std::function<void(const std::uint8_t*, std::size_t)> onData,
-    std::function<void(const std::string&)> onLog
+    std::function<void(const std::string&)> onLog,
+    ThreadPlacer placeThisThread
   )
     : mImpl(std::make_unique<Impl>())
   {
     mImpl->options = std::move(options);
     mImpl->onData = std::move(onData);
     mImpl->onLog = std::move(onLog);
+    mImpl->placeThisThread = std::move(placeThisThread);
   }
 
   WebRtcChannel::~WebRtcChannel()
@@ -95,18 +98,21 @@ namespace scfa::netlink
       auto pc = std::make_shared<rtc::PeerConnection>(config);
       Impl* raw = mImpl.get();
       pc->onLocalDescription([raw](rtc::Description d) {
+        PlaceThisThreadOnce(raw->placeThisThread); // libdatachannel's thread, placed at its first callback
         JsonValue body = JsonValue::Object();
         body.Set("description", std::string(d));
         body.Set("type", d.typeString());
         raw->Queue(std::move(body));
       });
       pc->onLocalCandidate([raw](rtc::Candidate c) {
+        PlaceThisThreadOnce(raw->placeThisThread);
         JsonValue body = JsonValue::Object();
         body.Set("candidate", c.candidate());
         body.Set("mid", c.mid());
         raw->Queue(std::move(body));
       });
       pc->onStateChange([this, raw](rtc::PeerConnection::State s) {
+        PlaceThisThreadOnce(raw->placeThisThread);
         if (s == rtc::PeerConnection::State::Failed || s == rtc::PeerConnection::State::Closed) {
           if (!mFailed.exchange(true)) {
             raw->Log(s == rtc::PeerConnection::State::Failed ? "no connection yet" : "connection closed");
@@ -117,16 +123,19 @@ namespace scfa::netlink
 
       auto wire = [this, raw](const std::shared_ptr<rtc::DataChannel>& dc) {
         dc->onOpen([this, raw] {
+          PlaceThisThreadOnce(raw->placeThisThread);
           mOpen = true;
           raw->Log("data channel open, game datagrams move onto it");
         });
         dc->onClosed([this, raw] {
+          PlaceThisThreadOnce(raw->placeThisThread);
           if (mOpen.exchange(false)) {
             raw->Log("data channel closed, game datagrams back on the ICE link");
           }
           mFailed = true;
         });
         dc->onMessage([raw](rtc::message_variant m) {
+          PlaceThisThreadOnce(raw->placeThisThread); // once per thread; one thread_local test per packet
           if (const auto* b = std::get_if<rtc::binary>(&m); b != nullptr && raw->onData) {
             raw->onData(reinterpret_cast<const std::uint8_t*>(b->data()), b->size());
           }
@@ -143,6 +152,7 @@ namespace scfa::netlink
         in.channel = dc;
       } else {
         pc->onDataChannel([raw, wire](std::shared_ptr<rtc::DataChannel> dc) {
+          PlaceThisThreadOnce(raw->placeThisThread);
           wire(dc);
           std::lock_guard lock(raw->mutex);
           raw->channel = std::move(dc);

@@ -88,7 +88,7 @@ function Notifier:Toast(notice)
     LayoutHelpers.SetDimensions(toast, 360, 74)
     toast.Right:Set(function() return root.Right() - Scale(24) end)
     local icons = { friend = 'users', room = 'users', message = 'chat', mention = 'chat', match = 'play',
-        discord = 'chat' }
+        discord = 'chat', crash = 'bug' }
     local icon = Theme.Icon(toast, icons[notice.kind] or 'bell', 20, C.accent)
     LayoutHelpers.AtLeftTopIn(icon, toast, 14, 14)
     local title = Theme.Cell(toast, 14, C.text, true)

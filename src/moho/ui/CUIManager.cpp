@@ -1,5 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+#include "moho/render/UiBackdrop.h"
 #include "moho/ui/CUIManager.h"
 #include "scfa/core/profiling/Profiler.h"
 
@@ -22,8 +23,10 @@
 #include "moho/render/font/MsdfTextGpuRenderer.h"
 #include "moho/console/TConVarbool.h"
 #include "moho/lua/CScrLuaInitForm.h"
+#include "moho/app/FrameSpaces.h"
 #include "moho/app/UserWorkerPool.h"
 #include "platform/Window.h"
+#include "scfa/gal/LongFrameLog.h"
 #include "moho/ui/TouchMouse.h"
 #include "moho/ui/UiBusy.h"
 #include "moho/ui/UiDisplayScale.h"
@@ -258,6 +261,15 @@ namespace
     sEngineStatsProxyState = nullptr;
     PublishEngineStatsToLua(state);
   }
+
+  /** The mouse cursor in the pixels of the picture that a head's window shows, or outside it. */
+  [[nodiscard]] scfa::view::Point MouseInPicture(
+    const ShellWindow& window
+  )
+  {
+    const ShellPoint mouse = window.ScreenToClient(ShellGetMousePosition());
+    return moho::APP_ScreenSpaces().ToPicture({mouse.x, mouse.y});
+  }
 } // namespace
 
 /**
@@ -406,10 +418,10 @@ bool moho::CUIManager::SetNewLuaState(
     moho::CMauiFrame* const frameView = frame.get();
     frameView->mRenderPass = 8;
 
-    // Sized from the input window, not the host: both GetClientSize calls go
-    // through `mInputWindows`.
-    const int width = mInputWindows[head]->GetClientSize().x;
-    const int height = mInputWindows[head]->GetClientSize().y;
+    // Changed in our engine implementation (issue #879): sized as the head's picture, which OnResize gives later too;
+    // the original asked the input window, whose pixels can be more.
+    const int width = D3D_GetDevice()->GetHeadWidth(static_cast<unsigned int>(head));
+    const int height = D3D_GetDevice()->GetHeadHeight(static_cast<unsigned int>(head));
 
     CScriptLazyVar_float::SetValue(&frameView->mLeftLV, 0.0f);
     CScriptLazyVar_float::SetValue(&frameView->mTopLV, 0.0f);
@@ -480,6 +492,7 @@ void moho::CUIManager::UpdateFrameRate(
   // FAF instrumentation (SCFA_GPU_PROFILE): the tick's time, and the UI Lua state's
   // allocations and size, for the whole frame and for its OnFrame callbacks apart.
   const scfa::gal::CpuProfileScope profileTick("UiTick");
+  const scfa::gal::FramePartScope part(scfa::gal::FramePart::Interface); // Added in our engine implementation
   // Added in our engine implementation (ui_KeyStateMemo): each frame looks at the keyboard anew, whoever took
   // messages from the system since the last.
   platform::window::NoteEventsTaken();
@@ -498,6 +511,7 @@ void moho::CUIManager::UpdateFrameRate(
     {
       const scfa::gal::CpuProfileScope profileTransitions("UiTransitions");
       UI_AdvanceTransitions(deltaSeconds);
+      UI_MoveBackdropAreas();
     }
     {
       const scfa::gal::CpuProfileScope profileFallbacks("UiShapeFallbacks");
@@ -528,11 +542,13 @@ void moho::CUIManager::UpdateFrameRate(
       mGCTime -= 5.0f;
       if (incremental != nullptr) {
         const scfa::gal::CpuProfileScope profileGc("UiGc"); // FAF instrumentation
+        const scfa::gal::FramePartScope partGc(scfa::gal::FramePart::ScriptCleanup);
         lua::IncrementalGcPeriodicRequest(incremental);
       } else if (ui_IdleGC) {
         sPendingUiGc = true;
       } else if (mLuaState->m_state != nullptr) {
         const scfa::gal::CpuProfileScope profileGc("UiGc"); // FAF instrumentation
+        const scfa::gal::FramePartScope partGc(scfa::gal::FramePart::ScriptCleanup);
         lua_setgcthreshold(mLuaState->m_state, 0);
       }
     }
@@ -541,6 +557,7 @@ void moho::CUIManager::UpdateFrameRate(
         sPendingUiGcSeconds += deltaSeconds;
       } else {
         const scfa::gal::CpuProfileScope profileGc("UiGc"); // FAF instrumentation
+        const scfa::gal::FramePartScope partGc(scfa::gal::FramePart::ScriptCleanup);
         lua::IncrementalGcFrameStep(incremental, deltaSeconds);
       }
     }
@@ -570,6 +587,7 @@ void moho::UI_ProcessIdleGC()
     if (CUIManager* const uiMgr = static_cast<CUIManager*>(UI_GetManager()); uiMgr != nullptr) {
       if (uiMgr->mLuaState != nullptr && lua::IncrementalGcUsed(uiMgr->mLuaState->m_state)) {
         const scfa::gal::CpuProfileScope profileGc("UiGc"); // FAF instrumentation
+        const scfa::gal::FramePartScope partGc(scfa::gal::FramePart::ScriptCleanup);
         lua::IncrementalGcFrameStep(uiMgr->mLuaState->m_state, seconds);
       }
     }
@@ -581,6 +599,7 @@ void moho::UI_ProcessIdleGC()
   if (CUIManager* const uiMgr = static_cast<CUIManager*>(UI_GetManager())) {
     if (uiMgr->mLuaState != nullptr && uiMgr->mLuaState->m_state != nullptr) {
       const scfa::gal::CpuProfileScope profileGc("UiGc"); // FAF instrumentation
+      const scfa::gal::FramePartScope partGc(scfa::gal::FramePart::ScriptCleanup);
       lua_setgcthreshold(uiMgr->mLuaState->m_state, 0);
     }
   }
@@ -768,15 +787,10 @@ void moho::CUIManager::GetControlAtCursor(
 {
   // The out-parameters are written only on a hit; the callers initialise
   // them (DebugMouseOverControl does).
-  const ShellPoint mouse = ShellGetMousePosition();
   for (std::size_t head = 0; head < mInputWindows.Size(); ++head) {
-    int x = mouse.x;
-    int y = mouse.y;
-    mInputWindows[head]->ScreenToClient(&x, &y);
-
-    int width = 0;
-    int height = 0;
-    mInputWindows[head]->GetClientSize(&width, &height);
+    const auto [x, y] = MouseInPicture(*mInputWindows[head]);
+    const int width = D3D_GetDevice()->GetHeadWidth(static_cast<unsigned int>(head));
+    const int height = D3D_GetDevice()->GetHeadHeight(static_cast<unsigned int>(head));
 
     if (ShellRect(ShellPoint(0, 0), ShellSize(width, height)).Inside(x, y)) {
       *outControl = CMauiControl::GetTopmostControl(mFrames[head].get(), static_cast<float>(x), static_cast<float>(y));
@@ -790,11 +804,8 @@ void moho::CUIManager::GetControlAtCursor(
 
 void moho::CUIManager::DumpControlsUnderMouse()
 {
-  const ShellPoint mouse = ShellGetMousePosition();
   for (std::size_t head = 0; head < mInputWindows.Size(); ++head) {
-    int localX = mouse.x;
-    int localY = mouse.y;
-    mInputWindows[head]->ScreenToClient(&localX, &localY);
+    const auto [localX, localY] = MouseInPicture(*mInputWindows[head]);
 
     scfa::Logf("\n\n--- Control dump for head #%d at cursor %d, %d", static_cast<int>(head), localX, localY);
 

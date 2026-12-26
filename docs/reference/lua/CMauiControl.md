@@ -2,7 +2,7 @@
 
 # Lua: CMauiControl
 
-6 functions this engine adds or changes. [All of them](../lua-added.md) · [the reference](../README.md)
+7 functions this engine adds or changes. [All of them](../lua-added.md) · [the reference](../README.md)
 
 ## CMauiControl:GetClip
 
@@ -10,7 +10,7 @@
 boolean CMauiControl:GetClip()
 ```
 
-*Interface · since next release · [source](../../../src/moho/ui/CMauiControl.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/ui/CMauiControl.cpp)*
 
 Return whether child controls are clipped to this control's bounds
 
@@ -24,7 +24,7 @@ Return whether child controls are clipped to this control's bounds
 boolean CMauiControl:IsTransitioning()
 ```
 
-*Interface · since next release · [source](../../../src/moho/ui/UiTransitionLua.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/ui/UiTransitionLua.cpp)*
 
 Whether a transition of this control runs
 
@@ -38,7 +38,7 @@ Whether a transition of this control runs
 CMauiControl:SetClip( boolean clip )
 ```
 
-*Interface · since next release · [source](../../../src/moho/ui/CMauiControl.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/ui/CMauiControl.cpp)*
 
 Clip child quads and lines (and axis-aligned glyphs) to this control's bounds
 
@@ -46,13 +46,27 @@ Clip child quads and lines (and axis-aligned glyphs) to this control's bounds
 
 1. `boolean` **clip**: true to cut what the control's children draw at the control's edges
 
+## CMauiControl:SetDrawApart
+
+```lua
+CMauiControl:SetDrawApart( apart )
+```
+
+*Interface · since next release · [source](../../../src/moho/ui/CMauiControl.cpp)*
+
+True: a new draw begins with this control. For one that changes often, so that what is drawn before it can stay the last frame's (ui_DrawApart)
+
+**Arguments**
+
+1. **apart**
+
 ## CMauiControl:SetHideTransition
 
 ```lua
 CMauiControl:SetHideTransition( table | nil spec )
 ```
 
-*Interface · since next release · [source](../../../src/moho/ui/UiTransitionLua.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/ui/UiTransitionLua.cpp)*
 
 The transition Hide() plays before the control leaves the screen; IsHidden() is true at once
 
@@ -74,7 +88,7 @@ panel:Hide()  -- fades out; panel:IsHidden() is true at once
 CMauiControl:SetShowTransition( table | nil spec )
 ```
 
-*Interface · since next release · [source](../../../src/moho/ui/UiTransitionLua.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/ui/UiTransitionLua.cpp)*
 
 The transition Show() plays (see Transition)
 
@@ -88,9 +102,9 @@ The transition Show() plays (see Transition)
 CMauiControl:Transition( table spec )
 ```
 
-*Interface · since next release · [source](../../../src/moho/ui/UiTransitionLua.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/ui/UiTransitionLua.cpp)*
 
-Fades, slides or scales the control and its children as drawn, in the engine: { alpha, x, y, scale (each a target, or { from, to }), seconds = 0.2, delay = 0, ease = 'out' ('linear', 'in', 'inout', 'back'), notify = false (calls OnTransitionDone(self, leaving) at the end) }. Layout and hit test stay.
+Fades, slides or scales the control and its children as drawn, in the engine: { alpha, x, y, scale, scalex, scaley (one side alone; each a target, or { from, to }), seconds = 0.2, delay = 0, ease = 'out' ('linear', 'in', 'inout', 'back'), notify = false (calls OnTransitionDone(self, leaving) at the end) }. Layout and hit test stay.
 
 Only the drawing changes: the control's layout and what the mouse hits stay where they are, so nothing has to be laid out again while it runs.
 

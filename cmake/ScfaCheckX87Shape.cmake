@@ -3,13 +3,16 @@
 # Fails when the machine code of the software x87's fast paths (ARM64) loses what makes it fast. No timing: it counts.
 #
 #   cmake -DOBJDUMP=<llvm-objdump> -DNM=<llvm-nm> -DOBJECTS=<object|...> [-DAPPLE_NAMES=ON]
-#         [-DCOMPILER=<clang++> -DTARGET=<its --target=, if any>] -P ScfaCheckX87Shape.cmake
+#         [-DCOMPILER=<clang++> -DTARGET=<its --target=, if any>] [-DPROFILE=ON] -P ScfaCheckX87Shape.cmake
+#
+# PROFILE says that the objects are compiled with a recorded profile.
 #
 # With link-time optimization an object is LLVM bitcode, and the linker makes the machine code. COMPILER then makes it
 # of each object alone, as the linker does: the options travel in the bitcode, and each function gets its own
 # section.
 
 cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaGlob.cmake")
 set(_doc "docs/development/X87_MATH.md, Compiler settings")
 
 # GUARDED(speed): what each routine may cost.
@@ -65,6 +68,15 @@ set(_symbols "")
 if(APPLE_NAMES)
   set(_prefix "_")
 endif()
+# How `nm -m` names the function at the start of a Mach-O object's code. Between "external" and the name stands what the
+# symbol is marked with: a profile makes a routine cold that the recorded games seldom called.
+set(_first_function "(^|\n)0+ \\(__TEXT,__text\\) [^\n]*external (\\[[^\n]*\\] )?(_[^\n ]*)\n")
+foreach(_marks IN ITEMS "external " "private external [cold func] " "weak private external [no dead strip] [cold func] ")
+  set(_planted "0000000000000040 (__TEXT,__text) external _g\n0000000000000000 (__TEXT,__text) ${_marks}__ZN1fEv\n")
+  if(NOT _planted MATCHES "${_first_function}" OR NOT CMAKE_MATCH_3 STREQUAL "__ZN1fEv")
+    message(FATAL_ERROR "ScfaCheckX87Shape.cmake does not see the first function of an object when nm says '${_marks}'")
+  endif()
+endforeach()
 string(REPLACE "|" ";" OBJECTS "${OBJECTS}")
 if(NOT OBJECTS)
   message(FATAL_ERROR "OBJECTS names no object of the software x87")
@@ -91,8 +103,11 @@ foreach(_object IN LISTS OBJECTS)
   endif()
   string(REPLACE ";" "," _part "${_part}")
   # The disassembler calls the first function of a Mach-O object by the assembler's own label.
-  if(APPLE_NAMES AND _names MATCHES "(^|\n)0+ \\(__TEXT,__text\\) [^\n]*external (_[^\n ]*)\n")
-    string(REPLACE "\n0000000000000000 <ltmp0>:\n" "\n0000000000000000 <${CMAKE_MATCH_2}>:\n" _part "${_part}")
+  if(APPLE_NAMES AND _names MATCHES "${_first_function}")
+    string(REPLACE "\n0000000000000000 <ltmp0>:\n" "\n0000000000000000 <${CMAKE_MATCH_3}>:\n" _part "${_part}")
+  endif()
+  if(_part MATCHES "<ltmp0>:")
+    message(FATAL_ERROR "The first function of ${_object} has no name in what ${NM} -m says, so it is not checked")
   endif()
   string(APPEND _code "${_part}\n")
   string(APPEND _symbols "${_names}\n")
@@ -111,6 +126,77 @@ macro(scfa_x87_find_function _mangled)
     string(SUBSTRING "${_body}" 0 ${_end} _body)
   endif()
 endmacro()
+
+# The fallbacks by their marks in the sources.
+#
+# Sets <out> to the functions of a C++ <text> that are marked gnu::cold and gnu::noinline, in any order.
+function(scfa_x87_marked out text)
+  string(REGEX REPLACE "//[^\n]*" " " text "${text}")
+  string(REGEX REPLACE "/[*]([^*]|[*]+[^*/])*[*]+/" " " text "${text}")
+  string(REPLACE "[[" "@<" text "${text}") # a list keeps no item apart that has one bracket alone
+  string(REPLACE "]]" ">@" text "${text}")
+  string(REGEX REPLACE ">@[ \t\n]*@<" ", " text "${text}") # two lists of marks behind each other are one
+  string(REGEX REPLACE "[][;]" " " text "${text}")
+  string(REGEX MATCHALL "@<[^>]*>@[^(@{}]*[^a-zA-Z0-9_(@{}][a-zA-Z0-9_]+\\(" marks "${text}")
+  list(FILTER marks INCLUDE REGEX "^@<[^>]*gnu::cold[^>]*>@")
+  list(FILTER marks INCLUDE REGEX "^@<[^>]*gnu::noinline[^>]*>@")
+  list(TRANSFORM marks REPLACE "^.*[^a-zA-Z0-9_]([a-zA-Z0-9_]+)\\($" "\\1")
+  set(${out} "${marks}" PARENT_SCOPE)
+endfunction()
+# Planted: both orders, a mark with a third one, two lists, a comment as the only space, each mark alone, twice and not
+# at all, and marks in comments.
+scfa_x87_marked(_marked "[[gnu::cold, gnu::noinline]] float A(\n) {}\n[[gnu::noinline, gnu::cold]] double B(int i) { v[i]; }
+[[nodiscard, gnu::cold, gnu::noinline]] FloatLanes C(\n);\n[[gnu::cold]] float D();\n[[gnu::cold]] [[gnu::noinline]] float/**/G();
+[[gnu::noinline]] float H();\n[[gnu::cold, gnu::cold]] float I();\n[[nodiscard]] float J();\nfloat K();\n// [[gnu::cold, gnu::noinline]] float E(
+/** [[gnu::cold, gnu::noinline]] */ float F();\n")
+if(NOT _marked STREQUAL "A;B;C;G")
+  message(FATAL_ERROR "ScfaCheckX87Shape.cmake reads the marks of the fallbacks wrongly: ${_marked}")
+endif()
+scfa_glob_pattern(_folder "${CMAKE_CURRENT_LIST_DIR}")
+file(GLOB_RECURSE _sources "${_folder}/../src/legacy/math/x87/*.cpp" "${_folder}/../src/legacy/math/x87/*.h")
+set(_marked "")
+foreach(_source IN LISTS _sources)
+  file(READ "${_source}" _text)
+  scfa_x87_marked(_marks "${_text}")
+  list(APPEND _marked ${_marks})
+endforeach()
+if(NOT "PowRare" IN_LIST _marked OR NOT "TanfRare" IN_LIST _marked)
+  message(FATAL_ERROR "ScfaCheckX87Shape.cmake does not find the marks of the fallbacks in src/legacy/math/x87: ${_marked}")
+endif()
+message(VERBOSE "Marked as fallbacks: ${_marked}")
+
+# Sets <out> to whether <callee>, a function of an ELF object with the disassembly <code>, is a fallback marked cold. One
+# of an unnamed namespace is named by its section. The mark puts it into .text.unlikely, but with a recorded <profile>
+# the count goes before the mark: RedoBoxRadii runs once in 500 calls and still millions of times in a game, so it lies
+# in .text.hot. Then the mark is looked up in the sources.
+function(scfa_x87_is_fallback out callee code profile)
+  set(cold OFF)
+  if(callee MATCHES "^\\.text\\.unlikely\\." OR code MATCHES "section \\.text\\.unlikely\\.${callee}:")
+    set(cold ON)
+  elseif(profile)
+    foreach(name IN LISTS _marked)
+      string(LENGTH "${name}" length)
+      if(callee MATCHES "^(\\.text\\.hot\\.)?_ZN2fa3x87(12_GLOBAL__N_1|6detail)${length}${name}[EI]")
+        set(cold ON)
+      endif()
+    endforeach()
+  endif()
+  set(${out} ${cold} PARENT_SCOPE)
+endfunction()
+
+# Planted: <profile>|<whether it is a fallback>|<callee>
+foreach(_case IN ITEMS "ON|ON|.text.hot._ZN2fa3x8712_GLOBAL__N_112RedoBoxRadiiEPKf" "ON|OFF|.text.hot._ZN2fa3x8710RedoBoxEPKf"
+    "OFF|OFF|.text.hot._ZN2fa3x8712_GLOBAL__N_112RedoBoxRadiiEPKf" "OFF|ON|.text.unlikely._ZN2fa3x8712_GLOBAL__N_17PowRareEdd"
+    "ON|OFF|_ZN2fa3x874SinfEf")
+  string(REPLACE "|" ";" _case "${_case}")
+  list(GET _case 0 _profile)
+  list(GET _case 1 _expected)
+  list(GET _case 2 _callee)
+  scfa_x87_is_fallback(_cold "${_callee}" "" ${_profile})
+  if(NOT _cold STREQUAL _expected)
+    message(FATAL_ERROR "ScfaCheckX87Shape.cmake says of ${_callee}, profile ${_profile}: a fallback ${_cold}")
+  endif()
+endforeach()
 
 set(_errors "")
 set(_known "")
@@ -170,11 +256,8 @@ foreach(_row IN LISTS _routines)
   foreach(_callee IN LISTS _calls)
     if(APPLE_NAMES)
       string(REGEX MATCH "\\[cold func\\] ${_callee}\n" _cold "${_symbols}")
-    elseif(_callee MATCHES "^\\.text\\.unlikely\\.")
-      # A function of an unnamed namespace, named by its section.
-      set(_cold "${_callee}")
     else()
-      string(REGEX MATCH "section \\.text\\.unlikely\\.${_callee}:" _cold "${_code}")
+      scfa_x87_is_fallback(_cold "${_callee}" "${_code}" "${PROFILE}")
     endif()
     if(NOT _cold)
       list(APPEND _errors

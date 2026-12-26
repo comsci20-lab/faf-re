@@ -116,6 +116,7 @@ function Open(clients, onClose)
     panel:DisableHitTest()
     local skin = Frame.Faction(UIUtil.GetCurrentSkinName and UIUtil.GetCurrentSkinName() or 'uef')
     local canvas = Glass.Canvas(panel, skin)
+    canvas.Open(W, H)
     local T = canvas.T
     local parts = {}
     local L, Rr = 24, scrollRows and (W - 26) or (W - 24)
@@ -123,7 +124,7 @@ function Open(clients, onClose)
     canvas.Glass(W, H, 12)
     canvas.Picture(parts, -12, -12, W + 24, H + 24, 1, 'cframe', function()
         local d = P.Box(0, 0, W, H, 12)
-        local s = P.Glass(d, 0.92) .. '<path d="' .. d .. '" fill="#05090b" opacity=".42"/>' .. P.Wash(T, d, 18, 0.18) ..
+        local s = P.Glass(d, 0.92) .. P.Coat(d, 0.42) .. P.Wash(T, d, 18, 0.18) ..
             P.Tube(T, d, 1.3, 0.8) .. P.Hair(T, 12, 128, W - 12, 128, 0.5)
         for i = 0, 2 do -- the three chips of the game's links
             s = s .. '<path d="' .. P.Box(24 + i * 250, 56, 236, 28, 5) .. '" fill="#04080a" fill-opacity=".55" stroke="#' ..

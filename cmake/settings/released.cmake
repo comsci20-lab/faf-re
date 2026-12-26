@@ -15,9 +15,7 @@ scfa_released(OPTIMIZED "the optimized configuration"
 scfa_released(PROFILE "optimized for what recorded games ran"
   WINDOWS yes
   WINDOWS+X86 "-- none is recorded, and the 64-bit one does not fit (cmake/settings/fast.cmake)"
-  LINUX yes
-  MACOS "-- not recorded yet"
-  ANDROID "-- not recorded yet")
+  LINUX yes MACOS yes ANDROID yes ANDROID+X64 "-- only emulators run it")
 scfa_released(THINLTO "optimized across files"
   WINDOWS yes LINUX yes MACOS yes ANDROID yes ANDROID+X64 "-- only emulators run it")
 scfa_released(VTABLES "a virtual call with one target is a direct one"

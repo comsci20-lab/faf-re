@@ -83,6 +83,8 @@ public:
     (void)rect;
   }
   virtual void Update() {}
+  // A display came, went, or has another place or mode. Each native window hears of it.
+  virtual void OnDisplaysChanged() {}
   void SetSize(int width, int height);
   // The 2.4.2 window library: -1 keeps a coordinate or dimension as it is (with SIZE_USE_EXISTING).
   void SetSize(int x, int y, int width, int height, int sizeFlags = 0);

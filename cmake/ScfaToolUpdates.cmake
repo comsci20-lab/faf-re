@@ -1,6 +1,7 @@
 # Added in our engine implementation (https://github.com/Draiget/scfa-re/issues/610): compares cmake/settings/tools.cmake
-# with the newest stable releases. .github/workflows/tool-updates.yml runs it each week and keeps one issue with the
-# answer. It changes no version: docs/development/TOOLCHAINS.md says how that is done, and why the first ones need recorded games.
+# with the newest stable releases of its tools, libraries and images, and each image with what its tag names by now.
+# .github/workflows/tool-updates.yml runs it each week and keeps one issue with the answer. It changes no version:
+# docs/development/TOOLCHAINS.md says how that is done, and why the first ones need recorded games.
 #
 #   cmake -DREPORT=<file> -P cmake/ScfaToolUpdates.cmake    needs a network and GitHub's `gh`, logged in
 #
@@ -34,17 +35,119 @@ function(_scfa_read_page out address)
   set(${out} "${text}" PARENT_SCOPE)
 endfunction()
 
-# Sets <out> to the newest release at <source>, the NEWEST of a row, or to "" when there is no answer.
+# Sets <out> to the greatest version that the pattern <before>, a version and <behind> find in <text>.
+function(_scfa_greatest out text before behind)
+  set(greatest "")
+  string(REGEX MATCHALL "${before}[0-9]+(\\.[0-9]+)*${behind}" found "${text}")
+  foreach(one IN LISTS found)
+    string(REGEX REPLACE "^${before}([0-9]+(\\.[0-9]+)*)${behind}$" "\\1" one "${one}")
+    if(greatest STREQUAL "" OR one VERSION_GREATER greatest)
+      set(greatest "${one}")
+    endif()
+  endforeach()
+  set(${out} "${greatest}" PARENT_SCOPE)
+endfunction()
+
+# Sets <out> to the digest that the tag of <image> (such as alpine:3.1) names now, or to "" when there is no answer.
+function(scfa_image_digest out image)
+  set(${out} "" PARENT_SCOPE)
+  string(REGEX MATCH "^((gcr\\.io)/)?([^:]+):(.+)$" _ "${image}")
+  set(host "${CMAKE_MATCH_2}")
+  set(name "${CMAKE_MATCH_3}")
+  set(tag "${CMAKE_MATCH_4}")
+  set(headers HTTPHEADER
+    "Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json")
+  if(host STREQUAL "") # Docker Hub, which gives everybody a token
+    set(host registry-1.docker.io)
+    if(NOT name MATCHES "/")
+      set(name "library/${name}")
+    endif()
+    _scfa_read_page(text "https://auth.docker.io/token?service=registry.docker.io&scope=repository:${name}:pull")
+    string(REGEX MATCH "\"token\": *\"([^\"]+)\"" _ "${text}")
+    list(APPEND headers HTTPHEADER "Authorization: Bearer ${CMAKE_MATCH_1}")
+  endif()
+  set(file "${REPORT}.image")
+  file(DOWNLOAD "https://${host}/v2/${name}/manifests/${tag}" "${file}" STATUS status INACTIVITY_TIMEOUT 300 ${headers})
+  if(status MATCHES "^0;")
+    file(SHA256 "${file}" digest) # a digest is that of the list of the image's systems
+    set(${out} "${digest}" PARENT_SCOPE)
+  endif()
+  file(REMOVE "${file}")
+endfunction()
+
+# Sets <out> to the newest release at <source>, the NEWEST of a row, or to "" when there is no answer. The kinds:
+#
+#   github:<owner>/<name>             the latest release of a project on GitHub; with @<line>, the latest that begins so
+#   tags:<owner>/<name>:<prefix>      the greatest version among its tags with this prefix, for one without releases
+#   commit:<owner>/<name>[:<path>]    its last commit, or the last one of this path, for one without versions
+#   pin:<library>:<path>              the commit at <path> in the release of this library that we have
+#   files:<address of a folder>/<name before the version>    the greatest version in a list of files
+#   docker:<image>                    the greatest version among the tags of an image on Docker Hub
+#   npm:<name>, pypi:<name>, runner:<system>, python, ndk, android-sdk, xcode, apple-clang, go, debian, ubuntu-lts
 function(scfa_newest_release out source)
   string(REGEX MATCH "^([a-z-]+):?(.*)$" _ "${source}")
   set(kind "${CMAKE_MATCH_1}")
   set(name "${CMAKE_MATCH_2}")
   set(newest "")
-  if(kind STREQUAL "github")
+  if(kind STREQUAL "github" AND name MATCHES "^(.+)@(.+)$")
+    set(line "${CMAKE_MATCH_2}")
+    _scfa_ask_github(tags "repos/${CMAKE_MATCH_1}/releases?per_page=100" ".[] | select(.prerelease | not) | .tag_name")
+    string(REPLACE "." "\\." line "${line}")
+    string(REGEX MATCHALL "[^0-9.]${line}\\.[0-9.]+\n" tags "\n${tags}\n")
+    _scfa_greatest(newest "${tags}" "[^0-9.]" "\n")
+  elseif(kind STREQUAL "github")
     _scfa_ask_github(tag "repos/${name}/releases/latest" .tag_name)
     string(REGEX MATCH "[0-9]+(\\.[0-9]+)+" newest "${tag}")
+    if(newest STREQUAL "" AND tag MATCHES "^([a-z]+[0-9]+)\n?$") # dec2026 of the DirectX projects
+      set(newest "${CMAKE_MATCH_1}")
+    endif()
+  elseif(kind STREQUAL "tags")
+    string(REGEX MATCH "^(.+):(.*)$" _ "${name}")
+    set(before "refs/tags/${CMAKE_MATCH_2}")
+    _scfa_ask_github(tags "repos/${CMAKE_MATCH_1}/git/matching-refs/tags/${CMAKE_MATCH_2}" ".[].ref")
+    _scfa_greatest(newest "${tags}\n" "${before}" "\n")
+  elseif(kind STREQUAL "commit")
+    string(REGEX MATCH "^([^:]+):?(.*)$" _ "${name}")
+    _scfa_ask_github(newest "repos/${CMAKE_MATCH_1}/commits?per_page=1&path=${CMAKE_MATCH_2}" ".[0].sha")
+  elseif(kind STREQUAL "pin")
+    string(REGEX MATCH "^([^:]+):(.+)$" _ "${name}")
+    set(library "${CMAKE_MATCH_1}")
+    set(path "${CMAKE_MATCH_2}")
+    scfa_tool_of(of LIBRARY "${library}" NEWEST)
+    string(REPLACE "github:" "" of "${of}")
+    scfa_tool_of(release LIBRARY "${library}" RELEASE)
+    _scfa_ask_github(newest "repos/${of}/contents/${path}?ref=v${release}" .sha)
+  elseif(kind STREQUAL "files")
+    string(REGEX MATCH "^(.*/)([^/]+)$" _ "${name}")
+    set(before "${CMAKE_MATCH_2}")
+    _scfa_read_page(text "${CMAKE_MATCH_1}")
+    _scfa_greatest(newest "${text}" "${before}" "\\.tar")
+  elseif(kind STREQUAL "docker")
+    _scfa_read_page(text "https://hub.docker.com/v2/repositories/${name}/tags?page_size=100&ordering=last_updated")
+    string(REGEX MATCHALL "\"name\": *\"[0-9]+\\.[0-9.]+\"" text "${text}") # not 20261128, a state of one day
+    _scfa_greatest(newest "${text}" "\"name\": *\"" "\"")
+  elseif(kind STREQUAL "go")
+    _scfa_read_page(text "https://go.dev/dl/?mode=json") # the stable ones, the newest first
+    string(REGEX MATCH "\"version\": *\"go([0-9.]+)\"" _ "${text}")
+    set(newest "${CMAKE_MATCH_1}")
+  elseif(kind STREQUAL "debian")
+    _scfa_read_page(text "https://deb.debian.org/debian/dists/stable/Release")
+    string(REGEX MATCH "Version: ([0-9]+)" _ "${text}")
+    set(newest "${CMAKE_MATCH_1}")
+  elseif(kind STREQUAL "ubuntu-lts")
+    _scfa_read_page(text "https://changelogs.ubuntu.com/meta-release-lts") # the oldest first, `Version: 26.04.1 LTS`
+    string(REGEX MATCHALL "Version: [0-9]+\\.[0-9]+" versions "${text}")
+    list(GET versions -1 newest)
+    string(REPLACE "Version: " "" newest "${newest}")
+  elseif(kind STREQUAL "android-sdk")
+    _scfa_read_page(text "https://dl.google.com/android/repository/repository2-3.xml")
+    _scfa_greatest(newest "${text}" "path=\"platforms,android-" "\"") # _scfa_read_page makes a comma of each `;`
   elseif(kind STREQUAL "pypi")
     _scfa_read_page(text "https://pypi.org/pypi/${name}/json")
+    string(REGEX MATCH "\"version\": *\"([0-9.]+)\"" _ "${text}")
+    set(newest "${CMAKE_MATCH_1}")
+  elseif(kind STREQUAL "npm")
+    _scfa_read_page(text "https://registry.npmjs.org/${name}/latest")
     string(REGEX MATCH "\"version\": *\"([0-9.]+)\"" _ "${text}")
     set(newest "${CMAKE_MATCH_1}")
   elseif(kind STREQUAL "python") # those that actions/setup-python has
@@ -88,7 +191,24 @@ function(scfa_newest_release out source)
       endif()
     endforeach()
   endif()
+  string(STRIP "${newest}" newest)
   set(${out} "${newest}" PARENT_SCOPE)
+endfunction()
+
+# Sets <out> to whether <release>, that of a row, is behind <newest>. A commit and a month (dec2026) are when they differ.
+function(scfa_is_behind out release newest)
+  set(${out} OFF PARENT_SCOPE)
+  if(release MATCHES "^([0-9a-f]+|[a-z]+[0-9]+)$" AND NOT release MATCHES "^[0-9]+$")
+    if(NOT release STREQUAL newest)
+      set(${out} ON PARENT_SCOPE)
+    endif()
+    return()
+  endif()
+  string(REGEX REPLACE "@.*$" "" release "${release}") # the digest of an image
+  string(REGEX MATCH "[0-9][0-9.]*" number "${release}") # of ubuntu-24.04
+  if(newest VERSION_GREATER number)
+    set(${out} ON PARENT_SCOPE)
+  endif()
 endfunction()
 
 if(NOT CMAKE_SCRIPT_MODE_FILE STREQUAL CMAKE_CURRENT_LIST_FILE)
@@ -106,16 +226,32 @@ set(silent "")
 foreach(name IN LISTS names)
   string(REPLACE " " "_" place "${name}")
   set(source "${tool_${place}_NEWEST}")
+  set(release "${tool_${place}_RELEASE}")
+  if(release MATCHES "^(.+)@sha256:(.+)$")
+    set(image "${CMAKE_MATCH_1}")
+    set(digest "${CMAKE_MATCH_2}")
+    scfa_image_digest(now "${image}")
+    message("${name}: ${image}, digest ${now}")
+    if(now STREQUAL "")
+      list(APPEND silent "${name} (the digest of ${image})")
+    elseif(NOT now STREQUAL digest)
+      if(tool_${place}_HELD)
+        string(APPEND held "| `${name}` | ${release} | ${image}@sha256:${now} | ${tool_${place}_HELD} |\n")
+      else()
+        string(APPEND free "| `${name}` | ${release} | ${image}@sha256:${now} |\n")
+      endif()
+    endif()
+    set(release "${image}")
+  endif()
   if(source STREQUAL "")
     continue()
   endif()
   scfa_newest_release(newest "${source}")
-  set(release "${tool_${place}_RELEASE}")
-  string(REGEX MATCH "[0-9][0-9.]*" number "${release}") # of ubuntu-24.04
   message("${name}: ${release}, newest ${newest}")
+  scfa_is_behind(behind "${release}" "${newest}")
   if(newest STREQUAL "")
     list(APPEND silent "${name} (${source})")
-  elseif(newest VERSION_GREATER number)
+  elseif(behind)
     if(tool_${place}_HELD)
       string(APPEND held "| `${name}` | ${release} | ${newest} | ${tool_${place}_HELD} |\n")
     else()

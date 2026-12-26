@@ -59,6 +59,8 @@ namespace scfa::gal::d3d12
 
     /** Pages whose last submission has completed become reusable. */
     void Retire(std::uint64_t completedSerial) noexcept;
+    /** As above; pages that aren't kept go into `released`, for the caller to let go of. */
+    void Retire(std::uint64_t completedSerial, std::vector<Microsoft::WRL::ComPtr<ID3D12Resource>>& released);
 
     /** Bytes handed out since the last call (the device flushes when this grows large). */
     [[nodiscard]] std::uint64_t TakeAllocatedBytes() noexcept;

@@ -178,7 +178,7 @@ function(scfa_plan_snapshot out tool configuration folder file)
   set(${out} ON PARENT_SCOPE)
 endfunction()
 
-# Writes what today's rules ask of the change into <file>: the recorded games by CONTRIBUTING.md, "Sim parity", and for
+# Writes what today's rules ask of the change into <file>: the recorded games that `check` plays for it, and for
 # each part of `check` whether the change starts it. The rules are read where they stand, by the functions of
 # change.cmake that `check` and `test` use.
 function(scfa_plan_existing file)

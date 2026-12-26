@@ -11,6 +11,7 @@
 #include "Rules.h"
 
 #include <sstream>
+#include <utility>
 
 namespace
 {
@@ -19,7 +20,7 @@ namespace
   constexpr const char* kLook = "cmake -P cmake/launch/check-files.cmake";
   constexpr const char* kProof = "cmake -DPROVE=ON -P cmake/launch/check-files.cmake";
   constexpr const char* kRules =
-    "ctest --test-dir build/linux-clang-x64-release-plain --output-on-failure --no-tests=error -R \"^launch$\"";
+    "ctest --test-dir build/linux-clang-x64-release-plain --output-on-failure --no-tests=error -j 4 -R \"^launch_\"";
   constexpr const char* kOnPurpose =
     "CONTRIBUTING.md, \"How to connect a check\", says how to change this rule on purpose";
 
@@ -135,7 +136,7 @@ namespace
     static const std::regex folder(R"(--test-dir +\S+)");
     Breaches breaches;
     static const std::regex registered(R"re(\badd_test\(\s*NAME +"?([\w.-]+))re");
-    static const std::regex selected(R"re(-R +["']?\^([\w.-]+)\$)re");
+    static const std::regex selected(R"re(-R +["']?\^([\w.-]+)\$?(["']|\s|$))re");
     std::set<std::string> tests;
     for (const auto& [file, text] : checkout) {
       if (file.ends_with("CMakeLists.txt") || file.ends_with(".cmake")) {
@@ -194,6 +195,75 @@ namespace
     return breaches;
   }
 
+  /** Why the parts of the test <name> in <ctest>, what `ctest --show-only=json-v1` says of them, leave a case out, or
+   * "". GoogleTest gives each case to one of GTEST_TOTAL_SHARDS parts, so each part has to be there with the same
+   * total. */
+  std::string PartsLeftOut(
+    const std::string& ctest,
+    const std::string& name = "launch"
+  )
+  {
+    const auto all = [&](const std::string& pattern) {
+      std::multiset<int> numbers;
+      const std::regex wanted(pattern);
+      for (std::sregex_iterator it(ctest.begin(), ctest.end(), wanted), end; it != end; ++it) {
+        numbers.insert(std::stoi((*it)[1]));
+      }
+      return numbers;
+    };
+    const std::multiset<int> parts = all("\"name\" : \"" + name + "_(\\d+)\"");
+    const std::multiset<int> totals = all(R"re("GTEST_TOTAL_SHARDS=(\d+)")re");
+    const std::multiset<int> indexes = all(R"re("GTEST_SHARD_INDEX=(\d+)")re");
+    if (parts.empty()) {
+      return "ctest has no part of " + name;
+    }
+    const int count = static_cast<int>(parts.size());
+    if (std::cmp_not_equal(totals.count(count), count) || totals.size() != parts.size()) {
+      return "not every part divides the cases by " + std::to_string(count);
+    }
+    std::multiset<int> wanted;
+    for (int index = 0; index < count; ++index) {
+      wanted.insert(index);
+    }
+    return indexes == wanted ? "" : "a part is there twice or not at all";
+  }
+
+  TEST(
+    CheckRules,
+    ThePartsOfLaunchHaveEachCase
+  )
+  {
+    const std::string said =
+      Output("ctest --test-dir \"" SCFA_TEST_BUILD "\" --show-only=json-v1 -R \"^launch_[0-9]+$\"");
+    EXPECT_EQ(PartsLeftOut(said), "") << said;
+    // The others in parts (cmake/ScfaTestParts.cmake). Not every build has their programs.
+    for (const std::string name : {"math_dump", "online"}) {
+      const std::string of =
+        Output("ctest --test-dir \"" SCFA_TEST_BUILD "\" --show-only=json-v1 -R \"^" + name + "_[0-9]+$\"");
+      if (of.contains("\"" + name + "_")) {
+        EXPECT_EQ(PartsLeftOut(of, name), "") << of;
+      }
+    }
+  }
+
+  TEST(
+    CheckRules,
+    ThePartsOfLaunchHaveEachCase_FindsEachWithout
+  )
+  {
+    const auto part = [](const int name, const int total, const int index) {
+      return "\"name\" : \"launch_" + std::to_string(name) + "\", \"GTEST_TOTAL_SHARDS=" + std::to_string(total) +
+        "\", \"GTEST_SHARD_INDEX=" + std::to_string(index) + "\"\n";
+    };
+    EXPECT_EQ(PartsLeftOut(part(1, 2, 0) + part(2, 2, 1)), "");
+    EXPECT_NE(PartsLeftOut(""), "");
+    EXPECT_NE(PartsLeftOut(part(1, 2, 0)), "") << "a part that is gone";
+    EXPECT_NE(PartsLeftOut(part(1, 2, 0) + part(2, 2, 0)), "") << "one part twice";
+    EXPECT_NE(PartsLeftOut(part(1, 2, 0) + part(2, 3, 1)), "") << "another total";
+    EXPECT_NE(PartsLeftOut(part(1, 2, 0) + "\"name\" : \"launch_2\"\n"), "") << "a part without its number";
+    EXPECT_NE(PartsLeftOut(part(1, 2, 0) + part(2, 2, 1), "online"), "") << "the parts of another test";
+  }
+
   TEST(
     CheckRules,
     EachTestCommandOfAWorkflowStarts
@@ -215,7 +285,7 @@ namespace
     expect(kMemory, "--no-tests=error -j 4 ", "--no-tests=error -j 4", "ctest refuses its words"); // a lost space
     expect(kMemory, "--output-on-failure", "--output-of-failure", "ctest refuses its words");
     expect(kMemory, " --no-tests=error", "", "ctest without --no-tests=error");
-    expect(".github/workflows/check-files.yml", "\"^launch$\"", "\"^(launch$\"", "ctest refuses its words");
+    expect(".github/workflows/check-files.yml", "\"^launch_\"", "\"^(launch_\"", "ctest refuses its words");
     const Texts gone = Planted(Checkout(), "tests/launch/CMakeLists.txt", "add_test(NAME compiler_cache ", "message(");
     ExpectFound(
       TestCommandsThatDoNotStart, gone, ".github/workflows/windows-commands.yml", "registers the test compiler_cache"

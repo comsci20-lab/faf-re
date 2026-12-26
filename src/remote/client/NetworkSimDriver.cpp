@@ -12,6 +12,7 @@
 
 #include <cstdarg>
 #include <algorithm>
+#include <cassert>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -346,8 +347,9 @@ namespace scfa::remote::client
     std::unordered_map<std::uint32_t, std::shared_ptr<moho::CAniPose>> shownPose;
     // The led pose of a unit no longer led, still on the screen until the data's next pose goes on from it.
     std::unordered_map<std::uint32_t, std::shared_ptr<moho::CAniPose>> endedPose;
-    // Each own unit's place as the data last gave it (`units` holds the led place the session was given).
-    std::unordered_map<std::uint32_t, moho::math::Vector3f> dataPlace;
+    // Each own unit's last/current transforms as the data last gave them (`units` holds the led place the session was
+    // given).
+    std::unordered_map<std::uint32_t, std::pair<moho::VTransform, moho::VTransform>> dataTransforms;
     // The walk clip of each led unit that walks (docs/servers/CLIENT_SERVER.md "Own units on the client"): its time on
     // the screen, and the data's as read from the views whose bones it was shown with.
     struct SWalkLead
@@ -710,7 +712,7 @@ namespace scfa::remote::client
       mOwnDelivered->endedPose.clear();
       mOwnDelivered->walk.clear();
       mOwnDelivered->shots.clear();
-      mOwnDelivered->dataPlace.clear();
+      mOwnDelivered->dataTransforms.clear();
       mPredictArmy = army;
     }
     if (army < 0) {
@@ -767,7 +769,7 @@ namespace scfa::remote::client
       mOwnDelivered->shownPose.erase(id);
       mOwnDelivered->endedPose.erase(id);
       mOwnDelivered->walk.erase(id);
-      mOwnDelivered->dataPlace.erase(id);
+      mOwnDelivered->dataTransforms.erase(id);
     }
   }
 
@@ -816,11 +818,36 @@ namespace scfa::remote::client
 
   void CNetworkSimDriver::PredictOwnUnits(
     moho::SSyncData& packet,
-    const SBeatStamp& stamp
+    const SBeatStamp& stamp,
+    const std::vector<SHostedEffectSpan>& effectSpans
   )
   {
     ConfigurePredictor();
+    // Helper: rebase any buffered effect spans even when `mPredictArmy < 0` (e.g. observer switch) or when a unit died
+    // or switched armies after its view arrived, falling back to transforms carried directly in `packet`.
+    const auto rebaseSpans =
+      [&](
+        const std::unordered_map<std::uint32_t, std::pair<moho::VTransform, moho::VTransform>>& ledMap,
+        const std::unordered_map<std::uint32_t, std::pair<moho::VTransform, moho::VTransform>>& stillLedMap
+      ) {
+      if (effectSpans.empty() || !packet.mParticleBuffer) {
+        return;
+      }
+      assert(packet.mParticleBuffer.use_count() == 1);
+      RebaseOwnEffects(
+        *static_cast<moho::SParticleBuffer*>(packet.mParticleBuffer.get()),
+        packet.mCurBeat,
+        effectSpans,
+        ledMap,
+        stillLedMap,
+        mOwnDelivered->dataTransforms,
+        packet.mEntityUpdates,
+        mLastBeams,
+        mLastBeamsBeat
+      );
+    };
     if (mPredictArmy < 0) {
+      rebaseSpans({}, {});
       return;
     }
     const std::int32_t displayBeat = stamp.kind == EBeatKind::Synthesized ? stamp.beat + stamp.ahead : stamp.beat;
@@ -851,6 +878,8 @@ namespace scfa::remote::client
     std::unordered_set<std::uint32_t> inPacket;
     // The led units this tick, with the transforms they are shown at, and where the data has each against that.
     std::unordered_map<std::uint32_t, std::pair<moho::VTransform, moho::VTransform>> led;
+    // Led units unchanged this tick (omitted from `led` so poses aren't re-emitted, still led for effect rebasing).
+    std::unordered_map<std::uint32_t, std::pair<moho::VTransform, moho::VTransform>> stillLed;
     std::vector<SLedOffset> offsets;
     for (const moho::SUnitVariableUpdateEntry& entry : packet.mUnitUpdates) {
       if (mPredict.Knows(static_cast<std::uint32_t>(entry.mEntityId))) {
@@ -866,7 +895,11 @@ namespace scfa::remote::client
         continue;
       }
       inPacket.insert(id);
-      mOwnDelivered->dataPlace.insert_or_assign(id, entry.mVariableData.mCurTransform.pos_);
+      if (stamp.kind != EBeatKind::Synthesized) {
+        mOwnDelivered->dataTransforms.insert_or_assign(
+          id, std::pair{entry.mVariableData.mLastTransform, entry.mVariableData.mCurTransform}
+        );
+      }
       SSynthTransform last;
       SSynthTransform cur;
       if (mPredict.Display(id, last, cur)) {
@@ -886,15 +919,33 @@ namespace scfa::remote::client
       const auto held = delivered.find(id);
       SSynthTransform last;
       SSynthTransform cur;
-      if (held == delivered.end() || !mPredict.Display(id, last, cur)) {
+      if (held == delivered.end()) {
+        return;
+      }
+      if (!mPredict.Display(id, last, cur)) {
+        // No longer led without a packet update (e.g. `net_ClientPredict 0`): return the unit to its server transform
+        // so the drawn unit and its rebased effects stay together.
+        if (const auto data = mOwnDelivered->dataTransforms.find(id); data != mOwnDelivered->dataTransforms.end()) {
+          if (
+            held->second.mLastTransform.Compare(data->second.first) ||
+            held->second.mCurTransform.Compare(data->second.second)
+          ) {
+            held->second.mLastTransform = data->second.first;
+            held->second.mCurTransform = data->second.second;
+            moho::SEntityVariableUpdateEntry& entry = packet.mEntityUpdates.emplace_back();
+            entry.mEntityId = static_cast<moho::EntId>(id);
+            entry.mVariableData = held->second;
+          }
+        }
         return;
       }
       if (ToSynth(held->second.mLastTransform) == last && ToSynth(held->second.mCurTransform) == cur) {
+        stillLed.insert_or_assign(id, std::pair{held->second.mLastTransform, held->second.mCurTransform});
         return; // the session holds this already
       }
-      const auto data = mOwnDelivered->dataPlace.find(id);
+      const auto data = mOwnDelivered->dataTransforms.find(id);
       const moho::math::Vector3f dataPos =
-        data != mOwnDelivered->dataPlace.end() ? data->second : held->second.mCurTransform.pos_;
+        data != mOwnDelivered->dataTransforms.end() ? data->second.second.pos_ : held->second.mCurTransform.pos_;
       FromSynth(last, held->second.mLastTransform);
       FromSynth(cur, held->second.mCurTransform);
       moho::SEntityVariableUpdateEntry& entry = packet.mEntityUpdates.emplace_back();
@@ -942,6 +993,7 @@ namespace scfa::remote::client
         );
       }
     }
+    rebaseSpans(led, stillLed);
     LeadOwnPoses(packet, led, stamp.advanced);
     LeadOwnShots(packet, offsets, stamp.advanced);
     if (mViewsTaken >= mPredictLogged + kSummaryEveryViews) {
@@ -1436,19 +1488,7 @@ namespace scfa::remote::client
     // The view's beams, for the beats made up after it. A view whose tick the display already made up is taken with no
     // display time, which leaves the made-up beat's beams on the screen: its own would be drawn over them, so they
     // wait here for the next made-up beat and the view after shows that one's.
-    auto* const buffer = static_cast<moho::SParticleBuffer*>(packet.mParticleBuffer.get());
-    if (buffer == nullptr) {
-      mLastBeams.reset();
-      return;
-    }
-    if (packet.mAdvanced) {
-      mLastBeams = std::static_pointer_cast<const moho::SParticleBuffer>(packet.mParticleBuffer);
-      return;
-    }
-    auto kept = std::make_shared<moho::SParticleBuffer>();
-    kept->mBeams = buffer->mBeams;
-    buffer->mBeams.clear();
-    mLastBeams = std::move(kept);
+    KeepBeamsFromPacket(packet, mLastBeams, mLastBeamsBeat);
   }
 
   void CNetworkSimDriver::QueueSynthesized(
@@ -1521,6 +1561,7 @@ namespace scfa::remote::client
     }
     mPackets.push_back(std::move(packet));
     mStamps.push_back(stamp);
+    mEffectSpans.emplace_back();
     (void)::SetEvent(mAvailable);
   }
 
@@ -2035,6 +2076,9 @@ namespace scfa::remote::client
     KeepBeams(*packet);
     mLastBeat = packet->mCurBeat;
     mPackets.push_back(std::move(packet));
+    mEffectSpans.push_back(
+      mViews->Hosted() != nullptr ? mViews->Hosted()->TakeLastSpans() : std::vector<SHostedEffectSpan>{}
+    );
     (void)::SetEvent(mAvailable);
     if (mViewsTaken % kSummaryEveryViews == 0u) {
       LogSummary("so far");
@@ -2182,6 +2226,7 @@ namespace scfa::remote::client
     // Never blocks: the session asks only after `HasSyncData`.
     outSyncData = nullptr;
     if (!mPackets.empty()) {
+      assert(mStamps.size() == mPackets.size() && mEffectSpans.size() == mPackets.size());
       outSyncData = mPackets.front().release();
       mPackets.pop_front();
       // The beat's units exist for its updates; its erases and deletes come after them (`CWldSession::DoBeat`).
@@ -2191,8 +2236,13 @@ namespace scfa::remote::client
       if (!mStamps.empty()) {
         const SBeatStamp stamp = mStamps.front();
         mStamps.pop_front();
+        std::vector<SHostedEffectSpan> spans;
+        if (!mEffectSpans.empty()) {
+          spans = std::move(mEffectSpans.front());
+          mEffectSpans.pop_front();
+        }
         const double now = NowSeconds();
-        PredictOwnUnits(*outSyncData, stamp);
+        PredictOwnUnits(*outSyncData, stamp, spans);
         mInterp.OnTaken(stamp, now);
         mRealTaken += stamp.kind != EBeatKind::Synthesized ? 1u : 0u;
         RecordBuffer(now);
@@ -2221,7 +2271,7 @@ namespace scfa::remote::client
       mOwnDelivered->shownPose.erase(id);
       mOwnDelivered->endedPose.erase(id);
       mOwnDelivered->walk.erase(id);
-      mOwnDelivered->dataPlace.erase(id);
+      mOwnDelivered->dataTransforms.erase(id);
     };
     for (const moho::EntId id : packet.mEraseIds) {
       forget(id);

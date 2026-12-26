@@ -116,6 +116,8 @@ namespace scfa::remote::client
     std::string mRefusal;
     wire::SFrameCodec mCodec;
     wire::CSessionTableWriters mServerTables;
+    wire::CClientTables mSentTables{mServerTables}; // the one client's
+    wire::CClientTables::SHeld mTablesHeld;
     wire::CSessionTableReaders mClientTables;
     CViewFrameBuilder mBuilder;
     std::optional<CDeadReckoner> mReckoner;

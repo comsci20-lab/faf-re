@@ -16,6 +16,7 @@
 #include "scfa/core/utils/Logging.h"
 #include "moho/ai/CAiBrain.h"
 #include "moho/ai/IAiNavigator.h"
+#include "moho/console/CConCommand.h"
 #include "moho/console/CVarAccess.h"
 #include "moho/math/QuaternionMath.h"
 #include "moho/math/Vector2f.h"
@@ -497,6 +498,7 @@ namespace
           collisionInfo->mPos = secondaryPos;
           collisionInfo->mUnit.Set(secondaryUnit);
           collisionInfo->mTickGate = pathStep + tickBase;
+          AI_WakeSteering(primaryUnit); // the record is its steering's
           return;
         }
       }
@@ -1141,6 +1143,7 @@ CUnitMotion* CAiSteeringImpl::SetWaypoints(
   const int waypointCount
 )
 {
+  AI_WakeSteering(mOwnerUnit);
   const int clampedCount = (waypoints != nullptr) ? std::clamp(waypointCount, 0, 4) : 0;
   mWaypointCount = clampedCount;
 
@@ -1227,6 +1230,7 @@ void CAiSteeringImpl::SetCol(
 {
   mCollisionInfo.mCollisionType = type;
   mCollisionAvoidTarget = position;
+  AI_WakeSteering(mOwnerUnit);
 }
 
 CAiPathSpline* CAiSteeringImpl::GetPath()
@@ -1570,8 +1574,99 @@ bool CAiSteeringImpl::FlyToNextWaypoint()
   return (airTolerance * airTolerance) > ((dz * dz) + (dx * dx));
 }
 
+#if SCFA_ARCH_64BIT
+namespace
+{
+  bool sim_SteeringSleep = true;
+  TConVar<bool> gTConVar_sim_SteeringSleep(
+    "sim_SteeringSleep",
+    "With sim_TaskSleep: the steering task of a unit with nowhere to go leaves its stage's walk until a waypoint, a "
+    "push, a collision, a stun or an immobile state wakes it (same order, same results). A unit already asleep when "
+    "ren_Steering goes on draws no line until then; sim_TaskSleep 0 brings them all back.",
+    &sim_SteeringSleep
+  );
+
+  /// Whether every run of the task from now on changes nothing until something calls `AI_WakeSteering`.
+  [[nodiscard]] bool IsSteeringIdle(
+    const CAiSteeringImpl& steering
+  ) noexcept
+  {
+    const Unit* const unit = steering.mOwnerUnit;
+    if (
+      unit == nullptr || unit->SimulationRef == nullptr || unit->SimulationRef->IsSyncLogOn() || ren_Steering ||
+      steering.mCurrentWaypointIndex < steering.mWaypointCount
+    ) {
+      return false; // the sync log gets a line from each run
+    }
+    if (steering.mMovementLayer == LAYER_Air || steering.mMovementLayer == LAYER_Orbit) {
+      return steering.mWaypointCount <= 0; // one that has flown to its last waypoint still aims there
+    }
+    return steering.mPath == nullptr && steering.mNeedsWaypointRefresh == 0 &&
+      steering.mPausedForStateTransition == 0 && steering.mCollisionInfo.mCollisionType == COLLISIONTYPE_None &&
+      (steering.mUnitMotion == nullptr || !steering.mUnitMotion->mIsBeingPushed) &&
+      !unit->IsUnitState(UNITSTATE_Immobile) && unit->mUnitVarDat.mStunTicks == 0;
+  }
+
+  /// sim_TaskSleepCheck: a task that asked to sleep runs on, and must still have nothing to do unless it was woken.
+  [[gnu::noinline]] void CheckSteeringAsleep(
+    const CAiSteeringImpl& steering
+  ) noexcept
+  {
+    CTaskThread* const thread = steering.mOwnerThread;
+    if (thread == nullptr || !thread->mCheckAsleep || IsSteeringIdle(steering)) {
+      return;
+    }
+    static int sReported = 0;
+    if (++sReported <= 20) {
+      scfa::Warnf(
+        "TASKSLEEP-CHECK: steering of unit 0x%08x has something to do without a wake",
+        static_cast<unsigned>(steering.mOwnerUnit->GetEntityId())
+      );
+    }
+    thread->mCheckAsleep = false;
+  }
+
+  /// Never inlined, like the check: `Execute` keeps the shape its stored build profile was recorded with.
+  [[gnu::noinline]] void SleepIfIdle(
+    const CAiSteeringImpl& steering
+  ) noexcept
+  {
+    if (sim_SteeringSleep && IsSteeringIdle(steering)) {
+      TaskSleepRequest(steering.mOwnerThread);
+    }
+  }
+} // namespace
+
+void moho::AI_WakeSteering(
+  const Unit* const unit
+) noexcept
+{
+  if (unit != nullptr && unit->AiSteering != nullptr) {
+    TaskSleepWake(static_cast<CAiSteeringImpl*>(unit->AiSteering)->mOwnerThread);
+  }
+}
+#else
+namespace
+{
+  void CheckSteeringAsleep(
+    const CAiSteeringImpl&
+  ) noexcept
+  {}
+  void SleepIfIdle(
+    const CAiSteeringImpl&
+  ) noexcept
+  {}
+} // namespace
+
+void moho::AI_WakeSteering(
+  const Unit*
+) noexcept
+{}
+#endif
+
 int CAiSteeringImpl::Execute()
 {
+  CheckSteeringAsleep(*this);
   Sim* const sim = (mOwnerUnit != nullptr) ? mOwnerUnit->SimulationRef : nullptr;
   if (sim && mOwnerUnit) {
     sim->Logf("0x%08x's steering tick.\n", static_cast<std::uint32_t>(mOwnerUnit->GetEntityId()));
@@ -1597,6 +1692,7 @@ int CAiSteeringImpl::Execute()
     }
   }
 
+  SleepIfIdle(*this);
   return 1;
 }
 

@@ -266,7 +266,7 @@ namespace moho
       constants.eye[1] = camera.inverseView.r[3].y;
       constants.eye[2] = camera.inverseView.r[3].z;
       constants.eye[3] = static_cast<float>(lit.size());
-      float over[4]{};
+      float over[8]{};
       DynamicLights::OverLimits(over);
       // the most light a pixel takes: over the copy the room up to white limits it; with the blend the output's 0..1
       // clamp does (twice its own colour)
@@ -275,6 +275,7 @@ namespace moho
       constants.params[2] = over[1];
       constants.params[3] = over[2];
       constants.limits[0] = over[3];
+      constants.limits[3] = over[4];
       // Added in our engine implementation (ren_DynamicLightTiles): the tiles of the view a light can reach; the rest
       // is neither computed nor blended, and a light that reaches no pixel is left out. The test light is anywhere.
       const bool tiles = ren_DynamicLightTiles > 0 && ren_DynamicLightTest <= 0.0f;
@@ -575,13 +576,15 @@ namespace moho
   }
 
   void DynamicLights::OverLimits(
-    float (&limits)[4]
+    float (&limits)[8]
   )
   {
+    const bool hdrCurve = HdrRenderer::Get().InView() && ren_HdrCurve != 0;
     limits[0] = 4.0f;
     limits[1] = std::clamp(ren_DynamicLightRoom, 0.0f, 1.0f);
-    limits[2] = HdrRenderer::Get().InView() && ren_HdrCurve != 0 ? 1.6f : 1.0f; // white: above 1 under the HDR curve
+    limits[2] = hdrCurve ? 1.6f : 1.0f; // white: above 1 under the HDR curve
     limits[3] = lights::RelativeLimit();
+    limits[4] = lights::BrightFalloff(hdrCurve);
   }
 
   bool DynamicLights::IsOn()

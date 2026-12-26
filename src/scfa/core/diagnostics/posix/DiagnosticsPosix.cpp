@@ -17,7 +17,9 @@
 #include "scfa/core/diagnostics/CommandLineRedact.h"
 #include "scfa/core/diagnostics/CrashHooks.h"
 #include "scfa/core/diagnostics/CrashReport.h"
+#include "scfa/core/diagnostics/FirstUseText.h"
 #include "scfa/core/diagnostics/ProbeWatch.h"
+#include "scfa/core/diagnostics/ReportNames.h"
 #include "scfa/core/utils/BackgroundLogFile.h"
 #include "scfa/core/utils/Global.h"
 #include "platform/CommandLineQuote.h"
@@ -27,6 +29,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cinttypes>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
@@ -37,8 +40,6 @@
 #include <string_view>
 
 #include <csignal>
-#include <print>
-#include <string>
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <sys/utsname.h>
@@ -48,6 +49,7 @@ namespace
 {
   constexpr std::size_t kPathBytes = 4096;
   constexpr int kMaxFrames = 64;
+  constexpr char kNowhere[] = "/dev/null";
 
   struct CrashSection
   {
@@ -72,54 +74,106 @@ namespace
   thread_local bool tWritingReport = false; // this thread writes the report now (a nested fault)
   thread_local bool tInFatalSignal = false; // this thread's fatal signal was taken (OnFatalSignal)
 
-  char gDiagLogPath[kPathBytes]{};
-  char gReportPath[kPathBytes]{};
-  char gLatestReportPath[kPathBytes]{};
-  char gDumpPath[kPathBytes]{};
+  constinit scfa::diag::ReportNames<kPathBytes> gReportNames;
+  constinit scfa::diag::FirstUseText<kPathBytes> gLatestReportPath;
+  constinit scfa::diag::FirstUseText<kPathBytes> gProgramPath;
+  constinit scfa::diag::FirstUseText<kPathBytes> gCommandLine;
 
-  /// The running program.
-  struct SProgram
+  /// The running program's path, empty when unknown.
+  const char* ProgramPath()
   {
-    char path[kPathBytes]{};        // empty when unknown
-    char folder[kPathBytes]{};      // where it writes its reports, with a trailing '/'
-    char commandLine[kPathBytes]{}; // as a report shows it; empty when unknown
+    return gProgramPath.Get([](char* const out, const std::size_t bytes) {
+      (void)platform::posix::ReadExecutablePath(out, bytes);
+    });
+  }
+
+  /// Where the program writes its reports, with a trailing '/'.
+  std::string_view ReportFolder()
+  {
+    return scfa::diag::ReportFolderOf(ProgramPath());
+  }
+
+  /// A text put together in a buffer of its own; what doesn't fit is left out.
+  template <std::size_t Bytes>
+  struct FixedText
+  {
+    char text[Bytes];
+    std::size_t length = 0;
+
+    void Append(
+      const std::string_view piece
+    )
+    {
+      const std::size_t taken = std::min(piece.size(), Bytes - length);
+      std::memcpy(text + length, piece.data(), taken);
+      length += taken;
+    }
   };
 
   /// Writes the process's arguments into `out` as one line, each quoted as GetCommandLine quotes it, so a path with a
   /// space stays one word. Values of secret options (tokens, the launcher's nonce) are [redact]: players share reports.
-  void ReadCommandLine(
-    char (&out)[kPathBytes]
+  void WriteCommandLine(
+    char* const out,
+    const std::size_t bytes
   )
   {
     char args[kPathBytes];
     const std::size_t got = platform::posix::ReadArguments(args, sizeof(args));
-    std::string line;
+    FixedText<3 * kPathBytes> line; // the most is for empty arguments: one byte each, shown as `""` and a space
     for (std::size_t at = 0; at < got;) {
       const std::size_t length = ::strnlen(args + at, got - at);
       if (at != 0) {
-        line += ' ';
+        line.Append(" ");
       }
       platform::AppendQuotedArgument(std::string_view(args + at, length), [&line](const char c) {
-        line += c;
+        line.Append(std::string_view(&c, 1));
       });
       at += length + 1;
     }
-    std::snprintf(out, sizeof(out), "%s", scfa::diag::RedactedCommandLine(line).c_str());
+    FixedText<kPathBytes> shown;
+    scfa::diag::RedactCommandLine(
+      std::string_view(line.text, line.length),
+      [](const char* const piece, const std::size_t length, void* const context) {
+      static_cast<FixedText<kPathBytes>*>(context)->Append(std::string_view(piece, length));
+    },
+      &shown
+    );
+    std::snprintf(out, bytes, "%.*s", static_cast<int>(shown.length), shown.text);
   }
 
-  /// Looked up once. InstallCrtDiagnosticHooks asks first: the lookup takes memory and reads the process's arguments,
-  /// and a crash may leave neither.
-  const SProgram& Program()
+  /// The command line as a report shows it, empty when unknown.
+  const char* CommandLine()
   {
-    static const SProgram program = [] {
-      SProgram found;
-      const std::string path = platform::posix::ExecutablePath();
-      std::snprintf(found.path, sizeof(found.path), "%s", path.c_str());
-      std::snprintf(found.folder, sizeof(found.folder), "%s", std::string(scfa::diag::ReportFolderOf(path)).c_str());
-      ReadCommandLine(found.commandLine);
-      return found;
-    }();
-    return program;
+    return gCommandLine.Get(&WriteCommandLine);
+  }
+
+  constinit scfa::diag::FirstUseText<kPathBytes> gDiagLogPath;
+
+  void WriteDiagLogPath(
+    char* const out,
+    const std::size_t bytes
+  ) noexcept
+  {
+    char path[kPathBytes];
+    const std::size_t length = platform::posix::ReadExecutablePath(path, sizeof(path));
+    const std::string_view folder = scfa::diag::ReportFolderOf(std::string_view(path, length));
+    std::snprintf(out, bytes, "%.*sscfa_diag.log", static_cast<int>(folder.size()), folder.data());
+  }
+
+  void WriteAll(
+    const int fd,
+    const char* const text,
+    const std::size_t length
+  )
+  {
+    std::size_t written = 0;
+    while (written < length) {
+      const ssize_t put = ::write(fd, text + written, length - written);
+      if (put <= 0) {
+        break;
+      }
+      written += static_cast<std::size_t>(put);
+    }
   }
 
   void AppendToFile(
@@ -132,16 +186,116 @@ namespace
     if (fd < 0) {
       return;
     }
-    std::size_t written = 0;
-    while (written < length) {
-      const ssize_t put = ::write(fd, text + written, length - written);
-      if (put <= 0) {
-        break;
-      }
-      written += static_cast<std::size_t>(put);
-    }
+    WriteAll(fd, text, length);
     (void)::close(fd);
   }
+
+  /// The stream that reports are written through. Opening one takes memory, which a crash may have broken, so it is
+  /// opened at the start, onto nothing, and pointed at a report's file when there is one. Null when that failed.
+  std::atomic<std::FILE*> gReportStream{nullptr};
+  char gReportStreamBuffer[4096];
+
+  void PrepareReportStream()
+  {
+    if (gReportStream.load(std::memory_order_acquire) != nullptr) {
+      return;
+    }
+    if (std::FILE* const stream = std::fopen(kNowhere, "w")) {
+      std::setvbuf(stream, gReportStreamBuffer, _IOLBF, sizeof(gReportStreamBuffer)); // each line is out at once
+      (void)::fcntl(fileno(stream), F_SETFD, FD_CLOEXEC);
+      gReportStream.store(stream, std::memory_order_release);
+    }
+  }
+
+  /// What `stream` writes from now on goes to `path`, emptied first; false when that can't be opened.
+  bool PointStreamAt(
+    std::FILE* const stream,
+    const char* const path
+  )
+  {
+    const int file = ::open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+    if (file < 0) {
+      return false;
+    }
+    const bool pointed = ::dup2(file, fileno(stream)) >= 0;
+    (void)::fcntl(fileno(stream), F_SETFD, FD_CLOEXEC); // dup2 leaves it off
+    (void)::close(file);
+    std::clearerr(stream);
+    return pointed;
+  }
+
+  void CopyFile(
+    const char* const from,
+    const char* const to
+  )
+  {
+    const int source = ::open(from, O_RDONLY | O_CLOEXEC);
+    if (source < 0) {
+      return;
+    }
+    const int copy = ::open(to, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+    if (copy >= 0) {
+      char buffer[4096];
+      ssize_t got = 0;
+      while ((got = ::read(source, buffer, sizeof(buffer))) > 0) {
+        WriteAll(copy, buffer, static_cast<std::size_t>(got));
+      }
+      (void)::close(copy);
+    }
+    (void)::close(source);
+  }
+
+  /// A text file read line by line in a crash handler, where std::fopen may not be called.
+  class LineReader
+  {
+  public:
+    explicit LineReader(
+      const char* const path
+    )
+      : mFile(::open(path, O_RDONLY | O_CLOEXEC))
+    {}
+
+    ~LineReader()
+    {
+      if (mFile >= 0) {
+        (void)::close(mFile);
+      }
+    }
+
+    LineReader(const LineReader&) = delete;
+    LineReader& operator=(const LineReader&) = delete;
+
+    /// As std::fgets: the next line with its line break, in pieces when it is longer than `line`.
+    template <std::size_t Bytes>
+    bool Next(
+      char (&line)[Bytes]
+    )
+    {
+      std::size_t length = 0;
+      while (length < Bytes - 1 && (mAt < mGot || Fill())) {
+        line[length++] = mBuffer[mAt++];
+        if (line[length - 1] == '\n') {
+          break;
+        }
+      }
+      line[length] = '\0';
+      return length != 0;
+    }
+
+  private:
+    bool Fill()
+    {
+      const ssize_t got = mFile >= 0 ? ::read(mFile, mBuffer, sizeof(mBuffer)) : 0;
+      mAt = 0;
+      mGot = got > 0 ? static_cast<std::size_t>(got) : 0;
+      return mGot != 0;
+    }
+
+    int mFile;
+    std::size_t mAt = 0;
+    std::size_t mGot = 0;
+    char mBuffer[1024];
+  };
 
   void WriteStack(
     std::FILE* const sink,
@@ -153,8 +307,8 @@ namespace
     for (int index = skipFrames; index < count; ++index) {
       char line[1024]{};
       scfa::diag::DiagDescribeAddress(frames[index], line, sizeof(line));
-      // As a C string: std::format prints a char array whole, its NULs included.
-      std::println(sink, "  #{:02} {} {}", index - skipFrames, frames[index], static_cast<const char*>(line));
+      const auto address = reinterpret_cast<std::uintptr_t>(frames[index]);
+      std::fprintf(sink, "  #%02d 0x%" PRIxPTR " %s\n", index - skipFrames, address, line);
     }
   }
 
@@ -305,7 +459,12 @@ namespace scfa::diag
     // glibc loads its unwinder at the first call, which takes memory: here, not in a crash that broke the heap.
     void* frame = nullptr;
     (void)platform::posix::Backtrace(&frame, 1);
-    (void)Program();
+    // All made here, so a crash only reads them.
+    (void)CommandLine();
+    (void)DiagLogPath();
+    (void)CrashLatestReportPath();
+    PrepareReportStream();
+    ::tzset(); // reads the time zone's file, which takes memory; localtime_r may leave that to its first call
 
     TakeFatalSignals(&OnFatalSignal, SA_ONSTACK);
     std::set_terminate(&OnTerminate);
@@ -314,10 +473,7 @@ namespace scfa::diag
 
   const char* DiagLogPath()
   {
-    if (gDiagLogPath[0] == '\0') {
-      std::snprintf(gDiagLogPath, sizeof(gDiagLogPath), "%sscfa_diag.log", Program().folder);
-    }
-    return gDiagLogPath;
+    return gDiagLogPath.Get(&WriteDiagLogPath);
   }
 
   void DiagLine(
@@ -418,7 +574,8 @@ namespace scfa::diag
   {
     /// `<exe dir>/scfa_crash_YYYYMMDD_HHMMSS.txt`, `_assert.txt` for a failed assertion's report (the game goes on
     /// after one, so the crash after it keeps it), and the dump beside it with the same stem.
-    void NameReport(
+    void WriteReportNames(
+      ReportNames<kPathBytes>::Names& names,
       const bool assertion
     )
     {
@@ -428,33 +585,39 @@ namespace scfa::diag
       char stamp[32]{};
       (void)std::strftime(stamp, sizeof(stamp), "%Y%m%d_%H%M%S", &parts);
       const char* const suffix = assertion ? "_assert" : "";
-      std::snprintf(gReportPath, sizeof(gReportPath), "%sscfa_crash_%s%s.txt", Program().folder, stamp, suffix);
-      std::snprintf(gDumpPath, sizeof(gDumpPath), "%sscfa_crash_%s%s.dmp", Program().folder, stamp, suffix);
+      const std::string_view folder = ReportFolder();
+      const auto name = [&](char (&path)[kPathBytes], const char* const extension) {
+        const int length = static_cast<int>(folder.size());
+        std::snprintf(path, sizeof(path), "%.*sscfa_crash_%s%s%s", length, folder.data(), stamp, suffix, extension);
+      };
+      name(names.report, ".txt");
+      name(names.dump, ".dmp");
+    }
+
+    const ReportNames<kPathBytes>::Names& NewestReportNames()
+    {
+      return gReportNames.Newest([](ReportNames<kPathBytes>::Names& names) {
+        WriteReportNames(names, false);
+      });
     }
   } // namespace
 
   const char* CrashReportPath()
   {
-    if (gReportPath[0] == '\0') {
-      NameReport(false);
-    }
-    return gReportPath;
+    return NewestReportNames().report;
   }
 
   const char* CrashLatestReportPath()
   {
-    if (gLatestReportPath[0] == '\0') {
-      std::snprintf(gLatestReportPath, sizeof(gLatestReportPath), "%sscfa_crash_latest.txt", Program().folder);
-    }
-    return gLatestReportPath;
+    return gLatestReportPath.Get([](char* const out, const std::size_t bytes) {
+      const std::string_view folder = ReportFolder();
+      std::snprintf(out, bytes, "%.*sscfa_crash_latest.txt", static_cast<int>(folder.size()), folder.data());
+    });
   }
 
   const char* CrashDumpPath()
   {
-    if (gDumpPath[0] == '\0') {
-      NameReport(false);
-    }
-    return gDumpPath;
+    return NewestReportNames().dump;
   }
 
   bool WriteCrashReport(
@@ -491,50 +654,57 @@ namespace scfa::diag
         gReportState.store(next);
       }
     } const stateOnExit{assertion ? ReportState::Idle : ReportState::FatalWritten};
-    NameReport(assertion);
+    const char* const reportPath = gReportNames
+                                     .Name([assertion](ReportNames<kPathBytes>::Names& names) {
+      WriteReportNames(names, assertion);
+    }).report;
 
     // Straight into the newest report's file, the one players send: should the writer fail on the way, its lines are
-    // there. The report's own file is copied from it.
-    const char* const reportPath = CrashReportPath();
-    std::FILE* const sink = std::fopen(CrashLatestReportPath(), "w");
-    if (sink == nullptr) {
-      return false;
+    // there. The report's own file is copied from it. From here on nothing takes memory: the crash may have broken the
+    // heap, or stopped a thread that holds its lock.
+    std::FILE* sink = gReportStream.load(std::memory_order_acquire);
+    const bool prepared = sink != nullptr && PointStreamAt(sink, CrashLatestReportPath());
+    if (!prepared) {
+      // No stream from the start (no hooks, no /dev/null, too many open files): one that takes memory beats no report.
+      sink = std::fopen(CrashLatestReportPath(), "w");
+      if (sink == nullptr) {
+        return false;
+      }
+      std::setvbuf(sink, nullptr, _IOLBF, 0);
     }
-    std::setvbuf(sink, nullptr, _IOLBF, 0);
 
     const std::time_t now = std::time(nullptr);
-    std::println(sink, "FAF crash report (POSIX)");
-    std::print(sink, "time: {}", std::ctime(&now));
-    std::println(sink, "process: {}", static_cast<int>(::getpid()));
-    std::println(sink, "reason: {}", context.reason != nullptr ? context.reason : "(unknown)");
+    std::tm parts{};
+    (void)::localtime_r(&now, &parts);
+    char when[32]{};
+    (void)::asctime_r(&parts, when); // std::ctime's text, with its line break
+    std::fprintf(sink, "FAF crash report (POSIX)\n");
+    std::fprintf(sink, "time: %s", when);
+    std::fprintf(sink, "process: %d\n", static_cast<int>(::getpid()));
+    std::fprintf(sink, "reason: %s\n", context.reason != nullptr ? context.reason : "(unknown)");
     // Commit, exe, command line (secrets redacted), OS, CPUs, RAM: which build crashed where, as on Windows.
     WriteEnvironmentReport(sink);
 
     const CrashSectionInfo info{};
     int section = 0;
     for (; section < gSectionCount && gSections[section].priority < kAfterModulesPriority; ++section) {
-      std::println(sink, "\n== {} ==", gSections[section].name);
+      std::fprintf(sink, "\n== %s ==\n", gSections[section].name);
       gSections[section].writer(sink, info);
     }
-    std::println(sink, "\n== Stack ==");
+    std::fprintf(sink, "\n== Stack ==\n");
     WriteStack(sink, 1);
     for (; section < gSectionCount; ++section) {
-      std::println(sink, "\n== {} ==", gSections[section].name);
+      std::fprintf(sink, "\n== %s ==\n", gSections[section].name);
       gSections[section].writer(sink, info);
     }
-    std::fclose(sink);
-
-    if (std::FILE* const source = std::fopen(CrashLatestReportPath(), "r")) {
-      if (std::FILE* const copy = std::fopen(reportPath, "w")) {
-        char buffer[4096];
-        std::size_t got = 0;
-        while ((got = std::fread(buffer, 1, sizeof(buffer), source)) > 0) {
-          (void)std::fwrite(buffer, 1, got, copy);
-        }
-        std::fclose(copy);
-      }
-      std::fclose(source);
+    if (prepared) {
+      std::fflush(sink);
+      (void)PointStreamAt(sink, kNowhere); // kept for the next report
+    } else {
+      std::fclose(sink);
     }
+
+    CopyFile(CrashLatestReportPath(), reportPath);
     DiagLine("crash report written: %s (%s)", reportPath, context.reason != nullptr ? context.reason : "");
     return true;
   }
@@ -543,37 +713,35 @@ namespace scfa::diag
     std::FILE* const sink
   )
   {
-    std::println(sink, "Commit    : {}", BuildIdentity());
-    const char* const exe = Program().path;
-    std::println(sink, "exe       : {}", exe[0] != '\0' ? exe : "(unknown)");
-    // Both as C strings: std::format prints a char array whole, its NULs included.
-    if (const char* const commandLine = Program().commandLine; commandLine[0] != '\0') {
-      std::println(sink, "cmdline   : {}", commandLine);
+    std::fprintf(sink, "Commit    : %s\n", BuildIdentity());
+    const char* const exe = ProgramPath();
+    std::fprintf(sink, "exe       : %s\n", exe[0] != '\0' ? exe : "(unknown)");
+    if (const char* const commandLine = CommandLine(); commandLine[0] != '\0') {
+      std::fprintf(sink, "cmdline   : %s\n", commandLine);
     }
     utsname system{};
     if (::uname(&system) == 0) {
-      std::println(sink, "OS        : {} {} {}", system.sysname, system.release, system.machine);
+      std::fprintf(sink, "OS        : %s %s %s\n", system.sysname, system.release, system.machine);
     }
-    std::println(sink, "CPUs      : {} logical", ::sysconf(_SC_NPROCESSORS_ONLN));
-    if (std::FILE* const cpuinfo = std::fopen("/proc/cpuinfo", "r")) {
-      char line[4096];
-      bool model = false;
-      bool flags = false;
-      while ((!model || !flags) && std::fgets(line, sizeof(line), cpuinfo) != nullptr) {
-        if (!model && std::strncmp(line, "model name", 10) == 0) {
-          std::print(sink, "CPU model : {}", std::strchr(line, ':') != nullptr ? std::strchr(line, ':') + 2 : line);
-          model = true;
-        } else if (!flags && std::strncmp(line, "flags", 5) == 0) {
-          std::print(sink, "CPU flags : {}", std::strchr(line, ':') != nullptr ? std::strchr(line, ':') + 2 : line);
-          flags = true;
-        }
+    std::fprintf(sink, "CPUs      : %ld logical\n", ::sysconf(_SC_NPROCESSORS_ONLN));
+    LineReader cpuinfo("/proc/cpuinfo");
+    char line[4096];
+    bool model = false;
+    bool flags = false;
+    while ((!model || !flags) && cpuinfo.Next(line)) {
+      if (!model && std::strncmp(line, "model name", 10) == 0) {
+        std::fprintf(sink, "CPU model : %s", std::strchr(line, ':') != nullptr ? std::strchr(line, ':') + 2 : line);
+        model = true;
+      } else if (!flags && std::strncmp(line, "flags", 5) == 0) {
+        std::fprintf(sink, "CPU flags : %s", std::strchr(line, ':') != nullptr ? std::strchr(line, ':') + 2 : line);
+        flags = true;
       }
-      std::fclose(cpuinfo);
     }
     const long pages = ::sysconf(_SC_PHYS_PAGES);
     const long pageSize = ::sysconf(_SC_PAGESIZE);
     if (pages > 0 && pageSize > 0) {
-      std::println(sink, "RAM       : {} MB total", static_cast<long long>(pages) * pageSize / (1024LL * 1024LL));
+      const long long megabytes = static_cast<long long>(pages) * pageSize / (1024LL * 1024LL);
+      std::fprintf(sink, "RAM       : %lld MB total\n", megabytes);
     }
   }
 
@@ -601,8 +769,8 @@ namespace scfa::diag
     const CrashReportContext& context
   )
   {
-    // First what takes no memory, as the crash may have broken the heap, which the report needs: the reason and this
-    // thread's stack, then the log's last lines into its file.
+    // First what needs the least, as the crash may have broken anything: the reason and this thread's stack, then the
+    // log's last lines into its file.
     DiagLine("crash: %s", context.reason != nullptr ? context.reason : "(unknown)");
     DiagLogStack("crash");
     scfa::FlushBackgroundLog();
@@ -632,7 +800,7 @@ namespace scfa::diag
     const char* const reportPath
   )
   {
-    std::println(stderr, "FAF crashed; report: {}", reportPath != nullptr ? reportPath : "(none)");
+    std::fprintf(stderr, "FAF crashed; report: %s\n", reportPath != nullptr ? reportPath : "(none)");
   }
 
   bool ParseWatchSpec(
@@ -659,6 +827,8 @@ namespace scfa::diag
     return false;
   }
 
+  void ClearWatches() {}
+
   void InstallProbeWatchHandler() {}
 
   void WriteProbeWatchSection(
@@ -667,7 +837,7 @@ namespace scfa::diag
   )
   {
     (void)info;
-    std::println(sink, "(memory watches and code probes are not available on this platform)");
+    std::fprintf(sink, "(memory watches and code probes are not available on this platform)\n");
   }
 
   void ProbeWatchSelfTest() {}

@@ -221,11 +221,7 @@ namespace moho
       char name[32];
       std::snprintf(name, sizeof(name), collector ? "SimGcWorker %u" : "SimWorker %u", index);
       scfa::SetThreadName(0xFFFFFFFFu, name);
-      // Collector threads can outnumber the worker CPUs of the placement plan, where they would share one CPU, so
-      // the OS places them.
-      if (!collector) {
-        PlaceCurrentThread(placement);
-      }
+      PlaceCurrentThread(placement);
 
       // `seenGeneration` is the generation current when this thread was started, so a pool that
       // was resized wakes it only for jobs dispatched after that.
@@ -276,7 +272,8 @@ namespace moho
         startGeneration = generation;
       }
       for (unsigned int index = 0; index < workerCount; ++index) {
-        const SThreadPlacement placement = collector ? SThreadPlacement{} : PlacementFor(EThreadRole::SimWorker, index);
+        const SThreadPlacement placement =
+          collector ? PlacementFor(EThreadRole::SimCollector) : PlacementFor(EThreadRole::SimWorker, index);
         threads.emplace_back([this, index, placement, startGeneration] {
           WorkerMain(index, placement, startGeneration);
         });
@@ -349,7 +346,6 @@ namespace moho
   CSimWorkerPool& CSimWorkerPool::GetCollector()
   {
     // On Windows its threads build no static object: `PlacementFor(EThreadRole`, `PlaceCurrentThread(placement);`.
-    // A collector goes without both: the OS places it.
     static CSimWorkerPool sCollectorPool(true);
     return sCollectorPool;
   }

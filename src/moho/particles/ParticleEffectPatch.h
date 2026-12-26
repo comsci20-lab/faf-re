@@ -3,6 +3,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 // Source-level patch of FAF's particle.fx for the low-resolution large-particle path and the soft particles
 // (docs/graphics/RENDERER_BACKENDS.md, "Large particles in a lower-resolution target" and "Soft particles"; the runtime
@@ -55,6 +56,29 @@ namespace moho
   // original text; returns the number of twins, 0 with the text untouched when it lacks either shader or they take
   // other parameters than FAF's. A technique with several passes or another vertex shader gets none.
   int AddParticleVertices(std::string& source);
+
+  /**
+   * Added in our engine implementation: what the engine adds to particle.fx, in this order, as each part also covers
+   * the techniques of the parts before it. frame.fx has the last part only.
+   */
+  struct EffectAdditions
+  {
+    bool lowResolution = false; // PatchParticleEffect
+    bool vertices = false;      // AddParticleVertices
+    bool cover = false;         // effectcover::PatchParticleCover or PatchBloomRoom
+
+    [[nodiscard]] bool Any() const noexcept
+    {
+      return lowResolution || vertices || cover;
+    }
+    [[nodiscard]] bool operator==(const EffectAdditions&) const = default;
+  };
+
+  /**
+   * Added in our engine implementation: what to build after `wanted` failed, one after the other: as few parts left out
+   * as possible, the cover first, and nothing added at the end.
+   */
+  [[nodiscard]] std::vector<EffectAdditions> EffectAdditionFallbacks(const EffectAdditions& wanted);
 
   // Whether the effect that is loaded now has those twins (as ParticleEffectPatched below).
   void SetParticleVerticesReady(bool ready) noexcept;

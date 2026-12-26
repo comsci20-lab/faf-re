@@ -147,6 +147,7 @@ export interface ServiceLobby {
   seats: ServiceSeat[];
   observers: ServiceObserver[];
   observer_delay_seconds?: number;
+  observer_delay_fixed?: boolean;
   created?: string;
   started_at?: string;
   exit?: string;
@@ -284,6 +285,7 @@ export function lobbyFrom(view: ServiceLobby): Lobby {
     seats: view.seats,
     observers: view.observers,
     observer_delay_seconds: view.observer_delay_seconds ?? null,
+    observer_delay_fixed: view.observer_delay_fixed ?? false,
     created: view.created || record?.created || null,
     started_at: view.started_at || record?.started_at || null,
     phase: view.phase ?? null,

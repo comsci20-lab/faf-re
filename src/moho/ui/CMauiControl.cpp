@@ -1108,6 +1108,33 @@ int moho::cfunc_CMauiControlSetRenderPassL(
   return 1;
 }
 
+// Added in our engine implementation.
+int moho::cfunc_CMauiControlSetDrawApart(
+  lua_State* const luaContext
+)
+{
+  LuaPlus::LuaState* const state = ResolveBindingState(luaContext);
+  SCR_ExpectExactArgs(state, 2, "Control:SetDrawApart(apart)");
+  LuaPlus::LuaObject controlObject(LuaPlus::LuaStackObject(state, 1));
+  SCR_FromLua_CMauiControl(controlObject, state)->SetDrawApart(lua_toboolean(state->m_state, 2) != 0);
+  lua_settop(state->m_state, 1);
+  return 1;
+}
+
+moho::CScrLuaInitForm* moho::func_CMauiControlSetDrawApart_LuaFuncDef()
+{
+  static CScrLuaBinder binder(
+    moho::SCR_UserLuaInitSet(),
+    "SetDrawApart",
+    &moho::cfunc_CMauiControlSetDrawApart,
+    &moho::CScrLuaMetatableFactory<moho::CMauiControl>::Instance(),
+    "CMauiControl",
+    "Control:SetDrawApart(apart) - true: a new draw begins with this control. For one that changes often, so that what "
+    "is drawn before it can stay the last frame's (ui_DrawApart)"
+  );
+  return &binder;
+}
+
 /**
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiControlGetNameL`.
@@ -2460,6 +2487,16 @@ void moho::CMauiControl::DisableHitTest(
 bool moho::CMauiControl::IsHitTestDisabled()
 {
   return mDisableHitTest;
+}
+
+void moho::CMauiControl::SetDrawApart(
+  const bool apart
+) noexcept
+{
+  if (mDrawApart != apart) {
+    mDrawApart = apart;
+    LookChanged(); // it can't stay in a kept block
+  }
 }
 
 void moho::CMauiControl::SetClip(

@@ -122,6 +122,9 @@ namespace moho
     /// can list the ones a player changed. Called by `TELEMETRY_Startup`.
     static void NoteSwitchDefaults();
 
+    /// The online game's id, from `/savereplay gpgnet://host:port/<id>/...`; empty without one. Any thread.
+    [[nodiscard]] static std::string OnlineGameId();
+
     /// The dump file this game writes, empty until the first mismatch. Any thread.
     [[nodiscard]] static std::string DumpPath();
 

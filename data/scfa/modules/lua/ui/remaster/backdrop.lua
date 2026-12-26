@@ -84,6 +84,7 @@ end
 -- to the engine, filled again each frame without new tables.
 local made = setmetatable({}, { __mode = 'k' })
 local list, listCount = {}, 0
+local whose = {} -- the control of each rectangle in the list, whose transitions the blur follows
 
 -- One panel's rectangles, from the cache while its edges and the scale stay.
 local function PanelRects(control, shapes, left, top, right, bottom, px)
@@ -143,13 +144,13 @@ local function CollectNative(native, px)
             if ok then
                 for _, r in rects do
                     n = n + 1
-                    list[n] = r
+                    list[n], whose[n] = r, control
                 end
             end
         end
     end
     for i = n + 1, listCount do
-        list[i] = nil
+        list[i], whose[i] = nil, nil
     end
     listCount = n
     return list
@@ -183,14 +184,14 @@ local function Collect()
                     end
                     for _, r in m.rects do
                         n = n + 1
-                        list[n] = r
+                        list[n], whose[n] = r, control
                     end
                 end
             end
         end
     end
     for i = n + 1, listCount do
-        list[i] = nil
+        list[i], whose[i] = nil, nil
     end
     listCount = n
     return list
@@ -218,7 +219,7 @@ local function Drive()
             return
         end
         local ok, list = pcall(Collect)
-        local world = ScfaUi_Backdrop(ok and list or {}) ~= false
+        local world = ScfaUi_Backdrop(ok and list or {}, whose) ~= false
         local quiet = rawget(_G, 'ScfaUi_QuietFrames')
         if quiet and quiet() then
             -- panels followed from Lua (a glass window of the original look) are looked at every frame
@@ -264,6 +265,13 @@ function AddFrame(control, name, padLeft, padTop, padRight, padBottom)
         end
         return out
     end)
+end
+
+--- The glass everywhere may have come or gone (glasslevel.lua): every panel's is worked out again.
+function Refresh()
+    made = setmetatable({}, { __mode = 'k' })
+    orderDirty = true
+    Quiet()
 end
 
 function Remove(control)

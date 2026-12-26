@@ -2334,6 +2334,55 @@ namespace
     EXPECT_FALSE(SCFA_LaunchOptionOn(std::string("garbage ") + key + " On garbage", key));
   }
 
+  // Added in our engine implementation (player handicap): a session has the income bonuses its launch names while the
+  // lobby option is on, whole percents up to the largest one; the next session starts without them.
+  void TestResourceBonusLaunchOption()
+  {
+    const SScfaSessionState saved = SCFA_SaveSessionState();
+    LuaPlus::LuaState& state = TestLuaState();
+    const auto launch = [&state](const char* const on, const bool record) {
+      LuaPlus::LuaObject scenario;
+      scenario.AssignNewTable(&state, 0, 0);
+      LuaPlus::LuaObject options;
+      options.AssignNewTable(&state, 0, 0);
+      options.SetString(kScfaHandicapOption, on);
+      LuaPlus::LuaObject bonuses;
+      bonuses.AssignNewTable(&state, 0, 0);
+      bonuses.SetNumber("Weaker", 30.0);
+      bonuses.SetNumber("Fraction", 20.9);
+      bonuses.SetNumber("Huge", 1.0e30);
+      bonuses.SetNumber("Negative", -50.0);
+      bonuses.SetString("Text", "lots");
+      options.SetObject(kScfaResourceBonusOption, bonuses);
+      if (record) {
+        SCFA_RecordSimFixes(options);
+      }
+      scenario.SetObject("Options", options);
+      const fa::string text = SCR_ToString(scenario);
+      return std::string(text.c_str(), text.size());
+    };
+    const std::uint32_t bit = 1u << static_cast<std::uint32_t>(EScfaSimFix::ResourceBonus);
+    for (const bool record : {false, true}) {
+      SCFA_BeginSession(false, launch("On", record));
+      EXPECT_NE(gScfaSessionSimFixes & bit, 0u);
+      EXPECT_EQ(SCFA_SessionResourceBonus("Weaker"), 30);
+      EXPECT_EQ(SCFA_SessionResourceBonus("Fraction"), 20);
+      EXPECT_EQ(SCFA_SessionResourceBonus("Huge"), kScfaResourceBonusMax);
+      EXPECT_EQ(SCFA_SessionResourceBonus("Negative"), 0);
+      EXPECT_EQ(SCFA_SessionResourceBonus("Text"), 0);
+      EXPECT_EQ(SCFA_SessionResourceBonus("Someone else"), 0);
+      EXPECT_EQ(SCFA_SessionResourceBonus(""), 0);
+
+      SCFA_BeginSession(false, launch("Off", record));
+      EXPECT_EQ(gScfaSessionSimFixes & bit, 0u);
+      EXPECT_EQ(SCFA_SessionResourceBonus("Weaker"), 0);
+    }
+    SCFA_BeginSession(false, launch("On", true));
+    SCFA_BeginSession(false, "");
+    EXPECT_EQ(SCFA_SessionResourceBonus("Weaker"), 0);
+    SCFA_RestoreSessionState(saved);
+  }
+
   // Added in our engine implementation (#712): a launch names the sim fixes its game plays with
   // (Options.ScfaSimFixes); a session with that record plays with exactly those, whatever its game version.
   void TestSimFixRecord()
@@ -2356,6 +2405,7 @@ namespace
     EXPECT_EQ(unknown, "FutureFix,Bogus");
     // The eleventh fix: a record with it names it, so another build plays the game with each weapon's fire lock.
     EXPECT_EQ(SCFA_SimFixNames(bit(EScfaSimFix::PerWeaponBusy)), "PerWeaponBusy");
+    EXPECT_EQ(SCFA_SimFixNames(bit(EScfaSimFix::SiloLoadsWhilePaused)), "SiloLoadsWhilePaused");
     std::string unknownAlone;
     EXPECT_EQ(SCFA_ParseSimFixNames("PerWeaponBusy", unknownAlone), bit(EScfaSimFix::PerWeaponBusy));
     EXPECT_EQ(unknownAlone, "");
@@ -2403,10 +2453,27 @@ namespace
     EXPECT_EQ(
       recorded,
       "AimLeadOncePerTick,TargetPointCollisionCentre,ProjectileImpactBelowZero,RefuelUndockAboveMaxHealth,ShieldRepair,"
-      "InstantAssist"
+      "InstantAssist,SiloLoadsWhilePaused"
     );
     SCFA_BeginSession(false, launch);
     EXPECT_EQ(SCFA_SimFixNames(gScfaSessionSimFixes), recorded);
+
+    // Put back after another sim ran in between, with the income bonuses of its player handicap.
+    const auto bonus = [](const float percent) {
+      return [percent](auto& o) {
+        o.SetString(kScfaHandicapOption, "On");
+        LuaPlus::LuaObject bonuses;
+        bonuses.AssignNewTable(&TestLuaState(), 0, 0);
+        bonuses.SetNumber("Weak", percent);
+        o.SetObject(kScfaResourceBonusOption, bonuses);
+      };
+    };
+    SCFA_BeginSession(false, scenarioText(bonus(30.0f)));
+    const SScfaSessionState handicapped = SCFA_SaveSessionState();
+    SCFA_BeginSession(false, launch);
+    EXPECT_EQ(SCFA_SessionResourceBonus("Weak"), 0);
+    SCFA_RestoreSessionState(handicapped);
+    EXPECT_EQ(SCFA_SessionResourceBonus("Weak"), 30);
 
     // A switch still forces its fix over the record, as it does over the version.
     CON_Execute("sim_FixShieldRepair 0");
@@ -2652,6 +2719,13 @@ TEST(
 )
 {
   TestInstantAssistLaunchOption();
+}
+TEST(
+  Existing_NetRobustness,
+  ResourceBonusLaunchOption
+)
+{
+  TestResourceBonusLaunchOption();
 }
 TEST(
   Existing_NetRobustness,

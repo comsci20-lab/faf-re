@@ -13,9 +13,9 @@
 //  - `SurfaceCS` reads the scene depth: the ground's slope from neighbouring depths, its height against the map's
 //    heightfield (whether the pixel is ground or a unit), and a noise mask for puddles. It writes one packed colour
 //    and opacity per pixel: rain darkens the ground and fills puddles in flat spots with the sky's colour, snow covers
-//    upward-facing ground (less on units), a storm's lightning flashes, and rain dims the light. Wet ground is a
-//    physical layer: darker, and smoother (GGX: the sky mirrored by Fresnel, the sun's highlight), its slope taken
-//    from the heightfield; nothing is drawn under the water's surface.
+//    upward-facing ground (less on units), a storm's lightning flashes, and rain dims the light. Wet ground is
+//    darker and deeper in colour and stays matte, with a soft sheen at most; only puddles, in hollows and on level
+//    spots, mirror the sky and the sun. Its slope is the heightfield's; nothing is drawn under the water's surface.
 //  - `SurfaceCompositeVS`/`PS` blends the layers over the frame (alpha blending; alpha untouched), and
 //    `SurfaceSpecularPS` adds the reflected light.
 // The scene depth is the depth target bound when the dispatch runs (`readBoundDepth`), at t6; on Vulkan binding 10.
@@ -45,7 +45,10 @@ cbuffer WeatherConstants : register(b0)
     float4 ShadowCascades[9];        // the effects' scfa_ShadowCascades (scfa/gal/effects/ShadowCascades.h)
     float4 MapSun;                   // SurfaceCS: the map's sun colour and lighting multiplier, as the terrain gets them
     float4 MapAmbience;              // SurfaceCS: the map's sun ambience, then how hard rain falls now (0..1)
-    float4 DayTint;                  // SurfaceCS: the hour's light against the map's own, for snow's colour
+    float4 DayTint;                  // the hour's light against the map's own, for the snow, the puddles and the drops
+    // SurfaceCS, wet ground: how much it darkens, how much deeper its colour gets (-1 without SceneColour), the sheen
+    // of rough ground, and how far puddles spread
+    float4 WetLook;
 };
 
 RWStructuredBuffer<uint> SurfaceOut : register(u0);
@@ -61,6 +64,8 @@ static const float kPi = 3.14159265;
 [[vk::binding(10, 0)]]
 #endif
 Texture2D<float> SceneDepth : register(t6);
+// SurfaceCS: the frame so far, for the colour of the ground under the water.
+Texture2D<float4> SceneColour : register(t5);
 )hlsl" SCFA_MESH_SUN_SEEN_HLSL R"hlsl(
 
 float3 Hash3(uint n)
@@ -125,7 +130,7 @@ ParticleOut PrecipitationVS(uint vertexId : SV_VertexID, uint instanceId : SV_In
     // Flakes differ in size, from 0.6 to 1.4 times the usual.
     const float worldWidth = (Particle.x > 1.5) ? 0.035 * (0.6 + 0.8 * seed.y) : 0.02;
     const float projected = worldWidth * pixels.y * Grid.w / a.w;
-    const float width = max(projected, Particle.y);
+    const float width = clamp(projected, Particle.y, Particle.x > 1.5 ? 1.0e3 : 2.5); // rain stays thin lines
     const float thin = saturate(projected / Particle.y); // particles thinner than a pixel are fainter
 
     static const float2 corners[6] = {
@@ -152,13 +157,22 @@ ParticleOut PrecipitationVS(uint vertexId : SV_VertexID, uint instanceId : SV_In
     ParticleOut o;
     o.position = float4(screen / pixels * depthW, depthZ, depthW);
     o.uv = c;
-    float3 lit = (Particle.x > 1.5) ? Ambient.rgb + SunColor.rgb * 0.6 : Ambient.rgb * 0.9 + SunColor.rgb * 0.25;
+    const float3 kGrey = float3(0.3, 0.59, 0.11);
+    float3 lit = Ambient.rgb + SunColor.rgb * 0.6;
+    float seen = 1.0;
     if (Particle.x > 1.5) {
         // Flakes read white whatever the sun's tint.
-        lit = lerp(lit, dot(lit, float3(0.3, 0.59, 0.11)), 0.7);
+        lit = lerp(lit, dot(lit, kGrey), 0.7);
+    } else {
+        // Drops show the overcast sky's grey, not the hidden sun's colour, a little darker when the hour is dark.
+        const float sky = clamp(dot(SkyTint.rgb, kGrey), 0.35, 0.7) * lerp(1.0, dot(DayTint.rgb, kGrey), 0.6);
+        lit = sky * float3(0.95, 0.99, 1.05);
+        // Looking along their fall they would cover the ground with long lines: they are fainter there.
+        const float steep = dot(normalize(p - Eye.xyz), normalize(Fall.xyz));
+        seen = lerp(1.0, 0.35, steep * steep);
     }
     const float flash = Sun.w;
-    o.color = float4(saturate(lit + flash), Particle.w * edgeFade * Eye.w * lerp(0.35, 1.0, thin));
+    o.color = float4(saturate(lit + flash), Particle.w * edgeFade * Eye.w * lerp(0.35, 1.0, thin) * seen);
     return o;
 }
 
@@ -348,22 +362,197 @@ float3 RainyWaterNormal(float2 xz, float near, out float roughness)
     return normalize(float3(tilt.x, 1.0, tilt.y));
 }
 
-// Light the water reflects towards the camera: the sky (brighter towards the horizon) by Fresnel, and the sun's
-// highlight (GGX), through the normal `n`.
-float3 WaterReflection(float3 n, float3 view, float roughness)
+// Light the water reflects towards the camera under rain, through the normal `n`: the sky (brighter towards the
+// horizon) by Fresnel, and the sun (GGX) as a soft patch that levels off well below white. Rain tilts the surface by
+// more than a narrow highlight is wide, so that would break up into hard white shapes.
+float3 WaterReflection(float3 n, float3 view)
 {
     const float nv = max(dot(n, view), 1.0e-3);
     const float fresnel = 0.02 + 0.98 * pow(1.0 - nv, 5.0);
     const float3 reflected = reflect(-view, n);
     // An overcast sky (the map's horizon colour, greyed), darker towards the zenith.
     const float3 sky = lerp(SkyTint.rgb, dot(SkyTint.rgb, float3(0.3, 0.59, 0.11)), 0.6) * lerp(0.9, 0.5, saturate(reflected.y));
-    const float a2 = roughness * roughness * roughness * roughness;
+    const float a2 = 0.3 * 0.3 * 0.3 * 0.3;
     const float3 h = normalize(Sun.xyz + view);
     const float nl = saturate(dot(n, Sun.xyz));
     const float nh = saturate(dot(n, h));
     const float d = a2 / (kPi * pow(nh * nh * (a2 - 1.0) + 1.0, 2.0));
     const float sunF = 0.02 + 0.98 * pow(1.0 - saturate(dot(view, h)), 5.0);
-    return sky * fresnel + SunColor.rgb * 2.5 * min(d * sunF * nl / max(4.0 * nv, 1.0e-3), 4.0);
+    const float bright = d * sunF * nl / max(4.0 * nv, 1.0e-3);
+    // the clouds take most of the sun, as they do on wet ground
+    const float3 sun = SunColor.rgb * 2.5 * (1.0 - 0.6 * saturate(MapAmbience.w * 1.4));
+    return sky * fresnel + sun * (bright / (1.0 + 6.0 * bright));
+}
+
+// The brightness of the overcast sky that wet surfaces mirror: the map's sky at its hour of the day.
+float OvercastSky()
+{
+    return dot(SkyTint.rgb * DayTint.rgb, float3(0.3, 0.59, 0.11));
+}
+
+// A water film on a hull (GGX, a water F0 of 0.02): the sky by Fresnel and the sun's highlight, broken by fine bumps
+// so it glistens instead of lying as one sheet. The bumps fade out where they would be smaller than a pixel.
+float3 WetHullLight(float3 p, float3 n, float3 view, float distance, float wet, float raining)
+{
+    const float roughness = lerp(0.6, 0.3, wet);
+    const float bumpReach = saturate((120.0 - distance) / 60.0);
+    const float2 bump = float2(Noise2(p.xz / 0.35) - 0.5, Noise2(p.xz / 0.35 + 13.0) - 0.5) * 0.4 * bumpReach;
+    const float3 nm = normalize(float3(n.x + bump.x, n.y, n.z + bump.y));
+    const float a2 = roughness * roughness * roughness * roughness;
+    const float3 h = normalize(Sun.xyz + view);
+    const float nl = saturate(dot(nm, Sun.xyz));
+    const float nv = max(dot(nm, view), 1.0e-3);
+    const float nh = saturate(dot(nm, h));
+    const float vh = saturate(dot(view, h));
+    const float d = a2 / (kPi * pow(nh * nh * (a2 - 1.0) + 1.0, 2.0));
+    const float k = roughness * roughness * 0.5;
+    const float g = (nl / (nl * (1.0 - k) + k)) * (nv / (nv * (1.0 - k) + k));
+    const float f = 0.02 + 0.98 * pow(1.0 - vh, 5.0);
+    // clouds hide most of the sun while it rains, and no hull, stone or cliff flashes white
+    const float3 sun = SunColor.rgb * 2.5 * (1.0 - 0.7 * saturate(raining * 1.4));
+    const float3 sunSpec = sun * min(d * g * f / max(4.0 * nv, 1.0e-3), 0.3);
+    // The mirror of the sky is capped and fades past 150 units. Under rain that sky is overcast grey.
+    const float far = saturate((260.0 - distance) / 110.0);
+    const float envF = min((0.02 + 0.98 * pow(1.0 - nv, 5.0)) * (1.0 - roughness), 0.2);
+    const float3 overcast = OvercastSky() * 0.7;
+    return (sunSpec * far + overcast * envF * lerp(0.1, 1.0, far)) * wet;
+}
+
+// How far a pixel's ground is lighter (above 0) or darker than the ground a fifth of a unit round it in the frame so
+// far: the sand's ripples, clods and stones as the light picks them out. 0 where they are smaller than a pixel.
+float GroundRelief(int2 pixel, float brightness, float pixelSize)
+{
+    const float seen = saturate((0.22 - pixelSize) / 0.12);
+    [branch] if (seen <= 0.0) {
+        return 0.0;
+    }
+    const int reach = (int)clamp(0.2 / pixelSize, 1.0, 12.0);
+    const int2 low = int2(ViewRect.xy);
+    const int2 last = int2(ViewRect.xy + ViewRect.zw) - 1;
+    static const int2 kRound[4] = {int2(1, 1), int2(-1, 1), int2(1, -1), int2(-1, -1)};
+    float around = 0.0;
+    [unroll] for (int i = 0; i < 4; ++i) {
+        around += dot(max(SceneColour.Load(int3(clamp(pixel + kRound[i] * reach, low, last), 0)).rgb, 0.0), 0.0833);
+    }
+    return clamp(brightness / max(around, 1.0e-3) - 1.0, -0.5, 0.5) * seen;
+}
+
+// How high water stands at `xz` against the ground, before the amount of rain is taken into account: broad pools with
+// smaller ones (left out as `close` falls to 0), more of them where the land is `damp`, their rims broken by the
+// ground's own relief.
+float PuddleLevel(float2 xz, float hollow, float damp, float relief, float close)
+{
+    const float2 a = float2(dot(xz, float2(0.8, 0.6)), dot(xz, float2(-0.6, 0.8)));
+    const float2 b = float2(dot(xz, float2(0.28, -0.96)), dot(xz, float2(0.96, 0.28)));
+    float level = 0.5 + 0.32 * SnowGradientNoise(a / 9.0 + 41.0);
+    [branch] if (close > 0.0) {
+        level += 0.2 * close * SnowGradientNoise(b / 2.9 + 5.0);
+    }
+    level += 0.16 * damp - 0.22 * relief;
+    // a hollow gathers water; the foot of a cliff counts as one only a little, or a straight strip would line it
+    return level + clamp(hollow * 0.9, -0.25, 0.15 * saturate(1.6 - hollow));
+}
+
+// Wet ground: rain soaks into it, so it gets darker and deeper in colour, unevenly, and stays matte with a soft sheen.
+// Water gathers in hollows and on level spots, and only that water mirrors the sky and the sun.
+void WetGround(int2 pixel, float3 p, float3 n, float hollow, float3 view, float distance, float wet, float raining,
+               float ground, inout float3 add, inout float keep, inout float3 spec, out float puddle)
+{
+    const float facing = saturate(n.y);
+    const float3 colour = WetLook.y >= 0.0 ? max(SceneColour.Load(int3(pixel, 0)).rgb, 0.0) : 0.5;
+    const float strongest = max(colour.r, max(colour.g, colour.b));
+    // grass drinks the water: hardly a puddle, no sheen
+    const float green = saturate((colour.g - max(colour.r, colour.b)) / max(strongest, 1.0e-3) * 6.0);
+    const float pixelSize = distance * 0.0014 / max(dot(n, view), 0.2);
+    float relief = 0.0;
+    [branch] if (WetLook.y >= 0.0 && any(WetLook.xzw > 0.0)) {
+        relief = GroundRelief(pixel, dot(colour, 0.3333), pixelSize);
+    }
+    // Some stretches of land hold far more water than others, whatever the camera's height.
+    const float2 stretch = float2(dot(p.xz, float2(0.6, 0.8)), dot(p.xz, float2(-0.8, 0.6)));
+    const float damp = SnowGradientNoise(stretch / 34.0 + 61.0);
+    // From the strategic view the land is damp here and there, with no puddle to make out.
+    const float high = saturate((Eye.y - p.y - 80.0) / 70.0);
+    const float level = PuddleLevel(p.xz, hollow, damp, relief, 1.0 - high) - 0.16 * green;
+    const float bar = lerp(1.05, 0.76 - 0.1 * WetLook.w, wet); // the level water reaches; lower as the ground fills
+    const float flat = saturate((facing - 0.972) / 0.02) * ground * saturate(WetLook.w * 8.0);
+    const float rim = max(0.015, pixelSize * 0.05);
+    puddle = smoothstep(0.0, rim, level - bar) * flat;
+    puddle *= 1.0 - high;
+    const float depth = saturate((level - bar) / 0.07); // shallow at the rim, where the soil still shows
+    // the soil next to a puddle is soaked through
+    const float soaked = saturate((level - bar + 0.09) / 0.09) * flat * (1.0 - high);
+
+    // Steep ground sheds the water; level ground drinks it in broad uneven patches, and most between its own ripples
+    // and clods. Dark soil has little left to lose.
+    const float drunk = smoothstep(0.0, 1.0, saturate(0.5 + 0.9 * damp + 0.7 * (level - 0.5)));
+    const float patches = lerp(lerp(0.5, 1.45, drunk), 1.0, 0.45 * high) * (1.0 - 0.6 * relief);
+    const float soil = lerp(0.5, 1.0, saturate(strongest * 2.5));
+    const float nv = max(dot(n, view), 1.0e-3);
+    const float above = saturate((nv - 0.65) / 0.25);
+    // seen from above a narrow darker rim of soaked soil marks the waterline
+    const float waterline = saturate((level - bar + 0.035) / 0.035) * flat * (1.0 - high) * (1.0 - puddle) * above;
+    const float lying = lerp(0.55, 1.0, facing * facing) * (1.0 + 0.2 * soaked + 0.45 * waterline);
+    const float soak = saturate(WetLook.x * wet * patches * soil * lying);
+    // Little light comes back up through standing water, which shows along the ground; from above the sky it mirrors
+    // makes up for it, so a puddle is no dark stain there.
+    const float close = lerp(1.0, 0.45, saturate((distance - 100.0) / 250.0));
+    const float swallowed = lerp(0.1, 0.36, depth) * lerp(1.0, 0.6, above);
+    const float dark = 1.0 - (1.0 - soak) * (1.0 - puddle * swallowed * close);
+    // The colour's stronger parts keep more of their light than its weaker ones; a grey stays grey.
+    const float deepen = saturate(WetLook.y * patches) * wet * lerp(0.6, 1.0, facing);
+    const float3 share = pow(saturate(colour / max(strongest, 1.0e-3) + 1.0e-3), deepen);
+    const float least = min(share.r, min(share.g, share.b));
+    // `least` is what blending can take from every part alike; what the stronger parts keep over it is added back
+    add += colour * (share - least) * (1.0 - dark) * ground * keep;
+    keep *= lerp(1.0, (1.0 - dark) * least, ground);
+
+    // Water fills the ground's own relief: under it the ripples and clods hardly show.
+    const float levelled = lerp(1.0, 1.0 / (1.0 + relief), 0.8 * puddle * depth * ground);
+    add += colour * max(levelled - 1.0, 0.0) * keep;
+    keep *= min(levelled, 1.0);
+
+    const float grey = OvercastSky();
+    // Clouds hide most of the sun while it rains; it comes back over the wet ground after.
+    const float3 sun = SunColor.rgb * 2.5 * (1.0 - 0.93 * saturate(raining * 1.4));
+    const float3 h = normalize(Sun.xyz + view);
+    const float sunF = 0.02 + 0.98 * pow(1.0 - saturate(dot(view, h)), 5.0);
+
+    // The soft sheen of rough wet ground: a broad highlight towards the sun, which the sunny sides of the ground's own
+    // ripples and clods catch and the wettest stretches show most, and a trace of sky towards the horizon.
+    const float a2 = 0.5 * 0.5 * 0.5 * 0.5;
+    const float nh = saturate(dot(n, h));
+    const float broad = a2 / (kPi * pow(nh * nh * (a2 - 1.0) + 1.0, 2.0));
+    const float3 dim = SunColor.rgb * 2.5 * (1.0 - 0.6 * saturate(raining * 1.4)); // a broad glow comes through clouds
+    const float3 sheen = dim * min(2.5 * broad * sunF * saturate(dot(n, Sun.xyz)) / (4.0 * nv), 0.16) +
+                         grey * min(0.3 * pow(1.0 - nv, 5.0), 0.06);
+    const float caught = saturate(0.5 + 2.5 * relief) * lerp(0.3, 1.0, drunk);
+    spec += sheen * WetLook.z * wet * facing * caught * (1.0 - 0.7 * green) * (1.0 - puddle) * ground;
+
+    [branch] if (puddle > 0.0) {
+        float roughness;
+        const float rings = saturate((40.0 - distance) / 15.0) * saturate(raining * 4.0); // none once the rain is over
+        const float3 water = RainyWaterNormal(p.xz, rings, roughness);
+        const float wv = max(dot(water, view), 1.0e-3);
+        const float3 reflected = reflect(-view, water);
+        // An overcast sky with softly lighter and darker clouds in it. The mirror is stronger from above and weaker
+        // along the ground than still water's, so a puddle reads as water in the usual view and no far one as a white
+        // sheet. On dark or shaded ground it is weaker still, or the puddle would seem to glow.
+        const float clouds = 1.0 + lerp(0.3, 0.65, above) * SnowGradientNoise(p.xz / 6.0 + reflected.xz * 1.5 + 3.0);
+        const float3 sky = lerp(SkyTint.rgb * DayTint.rgb, grey * float3(0.9, 0.98, 1.1), 0.85) * clouds;
+        const float mirror = lerp(0.21, 0.32, pow(1.0 - wv, 3.0)) * lerp(0.6, 1.0, depth) * close *
+                             lerp(0.22, 1.0, saturate(strongest * 3.0));
+        // The sun in the water once the rain is over: a soft bright patch that levels off well below white. A sharp
+        // highlight on the slow swell would break up into hard white shapes. Dark ground mutes it, as it does the
+        // mirror.
+        const float broken = max(roughness, 0.25);
+        const float s2 = broken * broken * broken * broken;
+        const float wh = saturate(dot(water, h));
+        const float lobe = s2 / (kPi * pow(wh * wh * (s2 - 1.0) + 1.0, 2.0));
+        const float bright = lobe * sunF * saturate(dot(water, Sun.xyz)) / (4.0 * wv);
+        const float3 glint = sun * bright / (1.0 + 6.0 * bright) * saturate(strongest * 1.6);
+        spec += (sky * mirror + glint * saturate((260.0 - distance) / 110.0)) * puddle * wet;
+    }
 }
 
 // How far the surface at `pixel` strays from a line through the two points two and four pixels off one way.
@@ -482,56 +671,21 @@ void SurfaceCS(uint3 id : SV_DispatchThreadID)
         const float distance = length(Eye.xyz - p);
 
         if (wet > 0.0 && !dry) {
-            // Wet soil soaks up water and darkens; painted metal hardly does.
-            Layer(add, keep, 0.0, wet * lerp(0.1, 0.38, ground) * facing);
-
-            // A water film makes the surface smoother: GGX with the roughness falling as it gets wetter, a water F0
-            // of 0.02, the sky mirrored by Fresnel and the sun's highlight. Fine bumps from a noise tilt the normal a
-            // little, so the highlight glistens instead of lying as one sheet.
-            const float roughness = lerp(0.6, lerp(0.3, 0.14, ground), wet);
-            // The bumps fade out by 120 units away, where they would be smaller than a pixel and turn to noise.
-            const float bumpReach = saturate((120.0 - distance) / 60.0);
-            const float2 bump = float2(Noise2(p.xz / 0.35) - 0.5, Noise2(p.xz / 0.35 + 13.0) - 0.5) * 0.4 * bumpReach;
-            const float3 nm = normalize(float3(n.x + bump.x, n.y, n.z + bump.y));
-            const float a2 = roughness * roughness * roughness * roughness;
-            const float3 h = normalize(Sun.xyz + view);
-            const float nl = saturate(dot(nm, Sun.xyz));
-            const float nv = max(dot(nm, view), 1.0e-3);
-            const float nh = saturate(dot(nm, h));
-            const float vh = saturate(dot(view, h));
-            const float d = a2 / (kPi * pow(nh * nh * (a2 - 1.0) + 1.0, 2.0));
-            const float k = roughness * roughness * 0.5;
-            const float g = (nl / (nl * (1.0 - k) + k)) * (nv / (nv * (1.0 - k) + k));
-            const float f = 0.02 + 0.98 * pow(1.0 - vh, 5.0);
-            const float3 sunSpec = SunColor.rgb * 2.5 * (d * g * f / max(4.0 * nv, 1.0e-3));
-            // Far ground is seen at a grazing angle, where Fresnel mirrors nearly all the sky: the mirror is capped and
-            // fades past 150 units, so distant land stays land. Under rain the sky it mirrors is overcast grey.
-            const float far = saturate((260.0 - distance) / 110.0);
-            const float envF = min((0.02 + 0.98 * pow(1.0 - nv, 5.0)) * (1.0 - roughness), 0.2);
-            const float3 overcast = dot(SkyTint.rgb, float3(0.3, 0.59, 0.11)) * 0.7;
-            spec += (sunSpec * far + overcast * envF * lerp(0.1, 1.0, far)) * wet * facing * facing;
-
-            // Puddles: only in real hollows (ground lower than the land 4 units round it), small, near the camera.
-            const float hollow = fieldInfo.w;
-            const float mask = Noise2(p.xz / 1.4) * 0.6 + Noise2(p.xz / 0.5 + 17.0) * 0.4;
-            const float level = hollow * 5.0 + mask * 0.6 - (1.0 - 0.18 * wet);
-            // Within about 150 units: further out a puddle mirrors the bright sky at a grazing angle and reads as a
-            // pale patch on the hills.
-            const float puddleReach = saturate((150.0 - distance) / 50.0);
-            const float puddle = saturate(level * 12.0) * saturate((facing - 0.93) / 0.04) * ground * puddleReach;
-            if (puddle > 0.0) {
-                // Standing water: the soil under it darker, the sky and sun mirrored through the rain's ripples.
-                Layer(add, keep, 0.0, puddle * 0.3);
-                float waterRoughness;
-                const float3 waterNormal = RainyWaterNormal(p.xz, saturate((40.0 - distance) / 15.0), waterRoughness);
-                spec += WaterReflection(waterNormal, view, waterRoughness) * puddle;
+            const float raining = MapAmbience.w;
+            float puddle = 0.0;
+            // Painted metal hardly soaks up water: a unit darkens a little and takes a gloss.
+            Layer(add, keep, 0.0, wet * 0.1 * facing * (1.0 - ground));
+            [branch] if (ground < 1.0) {
+                spec += WetHullLight(p, n, view, distance, wet, raining) * facing * facing * (1.0 - ground);
+            }
+            [branch] if (ground > 0.0) {
+                WetGround(pixel, p, n, fieldInfo.w, view, distance, wet, raining, ground, add, keep, spec, puddle);
             }
 
             // While rain falls (MapAmbience.w), near the camera: water runs down the sides of units and buildings in
-            // thin streams, and drops burst into small rings on the ground.
-            const float raining = MapAmbience.w;
+            // thin streams, and drops burst into small faint rings on the puddles.
             [branch] if (raining > 0.0 && distance < 70.0) {
-                const float grey = dot(SkyTint.rgb, float3(0.3, 0.59, 0.11));
+                const float grey = OvercastSky();
                 const float side = (1.0 - ground) * saturate((0.8 - facing) / 0.3) * saturate((70.0 - distance) / 40.0);
                 [branch] if (side > 0.01) {
                     // Columns across the face, some of them with a stream: each drop runs down at its own pace and
@@ -547,7 +701,7 @@ void SurfaceCS(uint3 id : SV_DispatchThreadID)
                     Layer(add, keep, 0.0, stream * 0.12);
                     spec += grey * stream * 0.22 * wet;
                 }
-                const float open = ground * saturate((facing - 0.8) / 0.1) * saturate((45.0 - distance) / 15.0);
+                const float open = puddle * saturate((45.0 - distance) / 15.0);
                 [branch] if (open > 0.01) {
                     const float2 at = p.xz / 0.7;
                     const int2 cell = int2(floor(at));
@@ -560,7 +714,7 @@ void SurfaceCS(uint3 id : SV_DispatchThreadID)
                         const float age = phase - cycle;
                         const float d = length(frac(at) - (0.2 + q.xy * 0.6)) * 0.7;
                         const float ring = saturate(1.0 - abs(d - age * 0.16) / 0.04) * (1.0 - age) * (1.0 - age);
-                        spec += grey * ring * 0.5 * open * wet;
+                        spec += grey * ring * 0.3 * open * wet;
                     }
                 }
             }
@@ -660,9 +814,9 @@ void WaterRainCS(uint3 id : SV_DispatchThreadID)
             const float distance = tWater;
             float roughness;
             const float3 n = RainyWaterNormal(p.xz, saturate((40.0 - distance) / 15.0), roughness);
-            const float3 flat = WaterReflection(float3(0.0, 1.0, 0.0), -dir, roughness);
+            const float3 flat = WaterReflection(float3(0.0, 1.0, 0.0), -dir);
             // Only what the rain adds over the calm surface the water shader drew (its own reflection stays).
-            light = max(WaterReflection(n, -dir, roughness) - flat, 0.0) * SunColor.w * saturate((900.0 - distance) / 400.0);
+            light = max(WaterReflection(n, -dir) - flat, 0.0) * SunColor.w * saturate((900.0 - distance) / 400.0);
         }
     }
     const uint index = id.y * (uint)ViewRect.z + id.x;

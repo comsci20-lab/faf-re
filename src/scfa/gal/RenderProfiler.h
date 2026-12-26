@@ -86,6 +86,12 @@ namespace scfa::gal
     /** GPU time of one whole frame (first command to Present), possibly frames later. */
     void AddGpuFrameTime(double milliseconds) noexcept;
 
+    /** Added in our engine implementation: the frame being made applies one more sim beat (CWldSession::DoBeat). */
+    void NoteBeat() noexcept
+    {
+      ++mFrameBeats;
+    }
+
     /** One frame ended: `frame` is its draw statistics. Logs every interval. */
     void EndFrame(const DrawStatistics& frame) noexcept;
 
@@ -161,9 +167,11 @@ namespace scfa::gal
     {
       float wallMilliseconds = 0.0f;
       std::uint64_t work = 0U;
+      std::uint32_t beats = 0U; // sim beats it applied (NoteBeat)
     };
     std::vector<FrameWork> mFrameWork;
     std::uint64_t mLastThreadWork = 0U;
+    std::uint32_t mFrameBeats = 0U;
     std::uint64_t mIntervalStartStamp = 0U;
 
     Summary mSummary{};

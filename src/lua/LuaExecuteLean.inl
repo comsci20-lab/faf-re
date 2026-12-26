@@ -61,11 +61,13 @@ template <typename SavePc>
         // An answer here came from table lookups only, so the full call repeats them without running
         // any Lua, and must find the same slot.
         const TObject* const reference = luaV_index(L, t, key, 0);
-        static std::uint64_t sLeanIndexChecks = 0;
-        if ((++sLeanIndexChecks & ((1u << 20) - 1u)) == 0u) {
-          scfa::Logf("LEANIDX checks=%llu", static_cast<unsigned long long>(sLeanIndexChecks));
+        static std::atomic<std::uint64_t> sLeanIndexChecks{0};
+        const std::uint64_t checks = sLeanIndexChecks.fetch_add(1, std::memory_order_relaxed) + 1;
+        if ((checks & ((1u << 20) - 1u)) == 0u) {
+          scfa::Logf("LEANIDX checks=%llu", static_cast<unsigned long long>(checks));
         }
         if (reference != value) {
+          // Plain on purpose: it only limits log lines, and an atomic costs the interpreter loop its stored profile.
           static int sLeanIndexBudget = 0;
           if (sLeanIndexBudget < 50) {
             ++sLeanIndexBudget;
@@ -252,9 +254,8 @@ op_GetUpval:
   {
     const int upIndex = LuaGetArgB(i);
     if (upIndex >= static_cast<int>(cl->nupvalues) || cl->upvals[upIndex] == nullptr) {
-      static int sGetUpvalBudget = 0;
-      if (sGetUpvalBudget < 20) {
-        ++sGetUpvalBudget;
+      static std::atomic<int> sGetUpvalBudget{0};
+      if (sGetUpvalBudget.fetch_add(1, std::memory_order_relaxed) < 20) {
         const Proto* const proto = cl->p;
         const char* const source = (proto != nullptr && proto->source != nullptr) ? proto->source->str : "<no source>";
         const int line = (proto != nullptr && proto->lineinfo != nullptr && proto->code != nullptr)
@@ -346,9 +347,8 @@ op_SetUpval:
   {
     const int upIndex = LuaGetArgB(i);
     if (upIndex >= static_cast<int>(cl->nupvalues) || cl->upvals[upIndex] == nullptr) {
-      static int sSetUpvalBudget = 0;
-      if (sSetUpvalBudget < 20) {
-        ++sSetUpvalBudget;
+      static std::atomic<int> sSetUpvalBudget{0};
+      if (sSetUpvalBudget.fetch_add(1, std::memory_order_relaxed) < 20) {
         const Proto* const proto = cl->p;
         const char* const source = (proto != nullptr && proto->source != nullptr) ? proto->source->str : "<no source>";
         const int line = (proto != nullptr && proto->lineinfo != nullptr && proto->code != nullptr)

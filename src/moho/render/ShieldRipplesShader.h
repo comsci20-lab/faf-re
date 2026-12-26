@@ -14,7 +14,8 @@ cbuffer ShieldRippleConstants : register(b0)
 {
     row_major float4x4 ViewProjection; // world to clip
     float4 Eye;                        // camera position, then the water's level
-    float4 Grid;                       // a ball's cells around and down, how bright the waves are
+    float4 Grid;                       // a ball's cells around and down, how bright the waves are, how much of
+                                       // the picture behind them their own light covers (EffectCover.h)
 };
 
 struct Dome
@@ -110,7 +111,8 @@ float4 RipplePS(RippleVertex input) : SV_Target
     float3 colour = dome.tint.rgb * glow * seen;
     colour += lerp(dome.tint.rgb, 1.0, 0.5) * (0.35 * min(flash, 1.2) * seen + 0.2 * glow * glow);
     colour *= saturate(1.0 - (Eye.w - at.y) * 0.6); // under water it is soon gone
-    return float4(colour * Grid.z, 1.0);
+    colour *= Grid.z;
+    return float4(colour, saturate(Grid.w * max(colour.r, max(colour.g, colour.b))));
 }
 )hlsl";
 } // namespace moho

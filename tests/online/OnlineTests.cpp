@@ -78,6 +78,25 @@ namespace
 {
   namespace net = scfa::online::link;
 
+  /**
+   * Opens on a thread of its own and closes until that is back. Close ends only an Open that has its connection by
+   * then, and on a busy computer no pause proves that it has: one that closed too early waited for the system's limit.
+   */
+  template <typename Connection, typename Open>
+  void CloseWhileItOpens(
+    Connection& connection,
+    Open open
+  )
+  {
+    const std::future<void> opener = std::async(std::launch::async, open);
+    while (opener.wait_for(std::chrono::milliseconds(300)) != std::future_status::ready) {
+      connection.Close();
+    }
+  }
+
+  /** Shorter than the wait that Close has to end: 21 s for a connect on Windows, 30 s for an answer. */
+  constexpr std::chrono::seconds kClosedInTime{10};
+
   /** A server that takes connections and never answers; the caller closes it. */
   net::SocketHandle SilentServer()
   {
@@ -1616,14 +1635,14 @@ TEST(
     EXPECT_NE(argument, *self); // the program itself isn't among its arguments
   }
 
-  const std::filesystem::path marker =
-    std::filesystem::temp_directory_path() / ("faf-online-start-" + std::to_string(std::rand()) + ".txt");
+  // Its name alone, so in the folder that both programs run in: the path of a folder can have a space.
+  const std::filesystem::path marker = "scfa-online-start-" + std::to_string(std::random_device{}()) + ".txt";
   std::error_code ignored;
   std::filesystem::remove(marker, ignored);
 #if SCFA_PLATFORM_WINDOWS
   const char* const comspec = std::getenv("ComSpec");
   const std::string shell = comspec != nullptr ? comspec : "C:\\Windows\\System32\\cmd.exe";
-  // cmd takes the rest of its line as it is: no quotes around the path (the temp folder has no spaces on the runners).
+  // cmd takes the rest of its line as it is: no quotes around the name.
   const std::vector<std::string> write{"/c", "ping -n 2 127.0.0.1 >nul & echo started>" + marker.string()};
   const std::string missing = "C:\\no\\such\\program.exe";
 #else
@@ -2021,7 +2040,7 @@ namespace
   }
 } // namespace
 
-// The layout faf-uid v4.0.7's own output had when decrypted (a copy of it with a test key, on Windows): jsoncpp's
+// The layout that the output of faf-uid itself had when decrypted (a copy of it with a test key, on Windows): jsoncpp's
 // styled writer with tabs, keys in byte order, no newline at the end.
 TEST(
   OnlineFafUid,
@@ -4301,13 +4320,10 @@ TEST(
   platform::http::WebSocket socket;
   const auto started = std::chrono::steady_clock::now();
   std::expected<void, std::string> opened;
-  std::thread opener([&] {
+  CloseWhileItOpens(socket, [&] {
     opened = socket.Open("ws://192.0.2.1:81/lobby", "", "scfa-re-client/test");
   });
-  std::this_thread::sleep_for(std::chrono::milliseconds(300));
-  socket.Close();
-  opener.join();
-  EXPECT_LT(std::chrono::steady_clock::now() - started, std::chrono::seconds(3));
+  EXPECT_LT(std::chrono::steady_clock::now() - started, kClosedInTime);
   EXPECT_FALSE(opened);
   EXPECT_FALSE(socket.IsOpen());
 }
@@ -4324,15 +4340,12 @@ TEST(
   platform::http::WebSocket socket;
   const auto started = std::chrono::steady_clock::now();
   std::expected<void, std::string> opened;
-  std::thread opener([&] {
+  CloseWhileItOpens(socket, [&] {
     opened =
       socket.Open("ws://127.0.0.1:" + std::to_string(net::LocalPort(listener)) + "/lobby", "", "scfa-re-client/test");
   });
-  std::this_thread::sleep_for(std::chrono::milliseconds(500));
-  socket.Close();
-  opener.join();
   net::CloseSocket(listener);
-  EXPECT_LT(std::chrono::steady_clock::now() - started, std::chrono::seconds(3));
+  EXPECT_LT(std::chrono::steady_clock::now() - started, kClosedInTime);
   EXPECT_FALSE(opened);
   EXPECT_FALSE(socket.IsOpen());
 }
@@ -4420,13 +4433,10 @@ TEST(
   platform::http::Call call;
   call.url = "http://192.0.2.1:81/api/v1/events";
   const auto started = std::chrono::steady_clock::now();
-  std::thread opener([&stream, &call] {
+  CloseWhileItOpens(stream, [&stream, &call] {
     (void)stream.Open(call);
   });
-  std::this_thread::sleep_for(std::chrono::milliseconds(300));
-  stream.Close();
-  opener.join();
-  EXPECT_LT(std::chrono::steady_clock::now() - started, std::chrono::seconds(3));
+  EXPECT_LT(std::chrono::steady_clock::now() - started, kClosedInTime);
 }
 
 TEST(

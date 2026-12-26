@@ -4,7 +4,7 @@
 
 /**
  * Added in our engine implementation (issue #542): the lobby's unique_id, made in the game. FAF's lobby wants, at
- * every sign-in, what FAF's faf-uid program (release v4.0.7) prints for the session number: this computer's
+ * every sign-in, what FAF's faf-uid program prints for the session number: this computer's
  * details as JSON, encrypted to FAF's policy server. This writes the same text the same way, so the game needs no
  * separate program:
  *

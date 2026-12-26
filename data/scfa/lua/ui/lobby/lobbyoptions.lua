@@ -24,6 +24,28 @@ table.insert(globalOpts, {
     },
 })
 
+-- Player handicap (src/moho/sim/FafGameVersion.h, EScfaSimFix::ResourceBonus): with it on, the host can give a player
+-- more income from the player's menu (lobby.lua), to even out a game. It changes what the sim computes, so the launch
+-- carries it as it does instant assist. Off in every new lobby, whatever the host's last one had.
+table.insert(globalOpts, {
+    default = 1,
+    label = "Player Handicap",
+    help = "Lets the host give a weaker player extra income: click the player's name in the lobby. Such a game isn't rated. Every player needs this engine.",
+    key = 'ScfaPlayerHandicap',
+    values = {
+        {
+            text = "Off",
+            help = "Every player has the normal income.",
+            key = 'Off',
+        },
+        {
+            text = "On",
+            help = "The host can give each player up to 100% more mass and energy from their units and buildings. The bonus shows after the player's name. The game isn't rated.",
+            key = 'On',
+        },
+    },
+})
+
 -- Carried players (docs/network/CARRIED_PLAYERS_LOBBY.md, issue #722): the lobby host's choice of a game in which only
 -- the fastest PCs simulate. The host's game tells the engine (lobby.lua, CLobby.SetCarriedPlayers), which chooses who
 -- simulates from what every player's game announced; the option itself changes nothing in the sim. A game server
@@ -46,3 +68,45 @@ if not rawget(_G, 'ServerProgramSettings') then table.insert(globalOpts, {
         },
     },
 }) end
+
+-- Spectator delay (src/server/HostedLaunch.h, SpectatorDelaySeconds): how far behind the game the people watching it
+-- from outside are, so that nobody can tell a player what the enemy does now. The keys are seconds, as text. The game
+-- server sends the game to its spectators itself, so only a game on a server has the option: lobby.lua puts it in the
+-- list there (ScfaSpectatorDelayOption) and takes it out again elsewhere.
+local spectatorDelay = {
+    default = 5,
+    label = "Spectator Delay",
+    help = "How far behind the game spectators watch, so that nobody can tell a player what the enemy is doing now. Referees watch live, and so does a player whose whole team is out.",
+    key = 'ScfaSpectatorDelay',
+    values = {
+        {
+            text = "Off",
+            help = "Spectators watch the game live.",
+            key = '0',
+        },
+    },
+}
+for _, minutes in { 1, 2, 5, 10, 15, 20, 30, 60 } do
+    local text = minutes == 1 and '1 minute' or minutes .. ' minutes'
+    table.insert(spectatorDelay.values, {
+        text = text,
+        help = "Spectators see the game " .. text .. " late. When it is over, they get the rest at once.",
+        key = tostring(minutes * 60),
+    })
+end
+
+--- Puts the option in the list (`shown`), or takes it out. Safe to repeat.
+function ScfaSpectatorDelayOption(shown)
+    for index, option in globalOpts do
+        if option.key == spectatorDelay.key then
+            if not shown then
+                table.remove(globalOpts, index)
+            end
+            return
+        end
+    end
+    if shown then
+        table.insert(globalOpts, spectatorDelay)
+    end
+end
+ScfaSpectatorDelayOption(rawget(_G, 'ServerProgramSettings') or rawget(_G, 'ServerLobbySession'))

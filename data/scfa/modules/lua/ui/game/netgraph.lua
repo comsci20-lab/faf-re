@@ -263,6 +263,19 @@ local function Sheet(s, list, depth)
     return sheet
 end
 
+-- The graph moves ten times a second: its lowest moving sheet begins a draw of its own, so the interface drawn before
+-- it (the graph's frame, the windows around it) stays the last frame's picture on the graphics card
+local function DrawApart(s)
+    local first
+    for depth in s.sheets or {} do
+        if not first or depth < first then first = depth end
+    end
+    local sheet = first and s.sheets[first]
+    if sheet and sheet.SetDrawApart then
+        sheet:SetDrawApart(true)
+    end
+end
+
 local function Rect(s, list, color, depth)
     if s.sheets and depth < 8 then
         local sheet = Sheet(s, list, depth)
@@ -337,7 +350,7 @@ local function Chrome(s, canvas, g, sub)
     canvas.Glass(w, h, 8)
     canvas.Picture(s.parts, -12, -12, w + 24, h + 24, 1, 'ngframe', function()
         local d = P.Box(0, 0, w, h, 8)
-        local out = P.Glass(d, 0.8) .. '<path d="' .. d .. '" fill="#03070a" opacity=".38"/>' .. P.Tube(T, d, 1.1, 0.7)
+        local out = P.Glass(d, 0.8) .. P.Coat(d, 0.38, '03070a') .. P.Tube(T, d, 1.1, 0.7)
         if L > 1 then
             out = out .. P.Clip(d, '<rect x="0" y="0" width="' .. w .. '" height="27" fill="#' .. T.glow ..
                 '" opacity=".12"/>') .. P.Hair(T, 2, 27, w - 2, 27, 0.6)
@@ -1055,6 +1068,7 @@ local function Tick(s)
     local key = level .. '|' .. info.mode .. '|' .. rows3 .. '|' .. Glass.Px()
     if s.built ~= key then
         Build(s, level, info.mode, rows3)
+        DrawApart(s)
         s.built = key
     end
     Draw(s)

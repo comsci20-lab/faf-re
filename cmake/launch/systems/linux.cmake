@@ -41,6 +41,7 @@ set(SCFA_FILE_BLOCK 512)
 
 # `path`. A new terminal window starts a shell that is no login shell.
 include("${SCFA_ROOT}/cmake/launch/posix-path.cmake")
+include("${SCFA_ROOT}/cmake/ScfaTools.cmake")
 
 # The programs no build can do without; make is for FFmpeg, python3 for the check of the simulation's math library, and
 # pkg-config finds the window system's headers for SDL3.
@@ -71,7 +72,8 @@ environment: https://docs.python.org/3/library/venv.html)")
   elseif(program STREQUAL "node")
     set(${out} "sudo apt-get install nodejs")
   elseif(program STREQUAL "java")
-    set(${out} "sudo apt-get install openjdk-17-jdk-headless")
+    scfa_tool_of(java ALL java RELEASE)
+    set(${out} "sudo apt-get install openjdk-${java}-jdk-headless")
   elseif(program STREQUAL "go")
     # Ubuntu's own is too old for the modules here.
     set(${out} "sudo snap install go --classic")

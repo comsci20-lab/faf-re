@@ -1,6 +1,9 @@
+import io
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
+from unittest import mock
 
 import faf_game_version as check
 
@@ -65,6 +68,40 @@ class MainTests(unittest.TestCase):
 
     def test_fails_on_3842(self):
         self.assertEqual(self.run_main({"develop": 3842, "deploy/faf": 3841}), 1)
+
+
+class FetchTests(unittest.TestCase):
+    def fetch(self, *answers):
+        """What fetch_mod_info returns when the server gives these answers in turn, and the waits between them."""
+        with (
+            mock.patch.object(check.urllib.request, "urlopen", side_effect=answers) as urlopen,
+            mock.patch.object(check.time, "sleep") as sleep,
+        ):
+            try:
+                text = check.fetch_mod_info("develop")
+            except OSError as error:
+                text = error
+            self.assertEqual(urlopen.call_count, len(answers))
+            return text, [call.args[0] for call in sleep.call_args_list]
+
+    @staticmethod
+    def refused(code):
+        return urllib.error.HTTPError("https://example.invalid", code, "refused", {}, None)
+
+    def test_asks_again_when_refused_for_the_moment(self):
+        answers = (self.refused(503), urllib.error.URLError("reset"), io.BytesIO(b"version = 3841"))
+        self.assertEqual(self.fetch(*answers), ("version = 3841", [1, 2]))
+
+    def test_a_missing_branch_is_asked_for_once(self):
+        self.assertEqual(self.fetch(self.refused(404)), (None, []))
+
+    def test_a_lasting_refusal_is_told_at_once(self):
+        text, waits = self.fetch(self.refused(403))
+        self.assertEqual((text.code, waits), (403, []))
+
+    def test_gives_up_after_six_tries(self):
+        text, waits = self.fetch(*[self.refused(503)] * 6)
+        self.assertEqual((text.code, waits), (503, [1, 2, 4, 8, 16]))
 
 
 if __name__ == "__main__":

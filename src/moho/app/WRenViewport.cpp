@@ -17,6 +17,7 @@
 #include "moho/render/FxaaRenderer.h"
 #include "moho/render/TemporalAA.h"
 #include "moho/render/PostRenderer.h"
+#include "moho/render/EffectCover.h"
 #include "moho/render/HdrRenderer.h"
 #include "moho/render/RenderScale.h"
 #include "moho/render/SmaaRenderer.h"
@@ -1118,6 +1119,22 @@ namespace
   bool gRenderLock = false;
   moho::StatItem* gEngineStatRenderUnitCount = nullptr;
 
+  // Added in our engine implementation: holds `gRenderLock` for one frame. CD3DDevice::Paint drops a frame that throws;
+  // a lock kept by it would make every later frame return at once, and the picture would never change again.
+  struct RenderLockScope
+  {
+    RenderLockScope() noexcept
+    {
+      gRenderLock = true;
+    }
+    ~RenderLockScope()
+    {
+      gRenderLock = false;
+    }
+    RenderLockScope(const RenderLockScope&) = delete;
+    RenderLockScope& operator=(const RenderLockScope&) = delete;
+  };
+
   /**
    * Lazily binds the `Render_UnitCount` engine stat and atomically zeroes its
    * counter.
@@ -1299,7 +1316,10 @@ void moho::WRenViewport::D3DWindowOnDeviceRender()
     return;
   }
   const scfa::gal::RenderProfileScope profileFrame("Frame"); // FAF instrumentation (scfa/gal/RenderProfiler.h)
-  gRenderLock = true;
+  const RenderLockScope renderLock{};
+  // What a dropped frame's world view left: its camera, and a temporal frame still waiting for its resolve.
+  mCam = nullptr;
+  moho::TemporalAA::Get().EndView();
 
   ResetRenderUnitCountStat();
   (void)moho::D3D_GetDevice()->InitRenderEngineStats();
@@ -1374,7 +1394,6 @@ void moho::WRenViewport::D3DWindowOnDeviceRender()
   }
 
   ++moho::snd_index;
-  gRenderLock = false;
 }
 
 /**
@@ -1797,14 +1816,20 @@ void moho::WRenViewport::RenderWorldView(
     moho::TemporalAA& taa = moho::TemporalAA::Get();
     worldView == begin && !RenderAdditionsDisabled() && !taa.PreviewRender() && taa.IsActive()
   ) {
-    mCam = taa.Jitter(*mCam, static_cast<bool>(mPrimaryTargetLocks[mHead]));
+    moho::CD3DDevice* const device = moho::D3D_GetDevice();
+    mCam = taa.Jitter(
+      *mCam,
+      static_cast<bool>(mPrimaryTargetLocks[mHead]),
+      device->GetHeadWidth(static_cast<unsigned int>(mHead)),
+      device->GetHeadHeight(static_cast<unsigned int>(mHead))
+    );
   }
   // Added in our engine implementation (ren_GeometryDebug): the camera the ground's mesh is made for.
   const moho::GeomCamera3* const groundMeshCamera = mCam;
 
   // Added in our engine implementation (ren_Hdr, #511): the first view's world passes draw into a floating-point
   // frame, mapped into the head just before the post passes (EndView below); the scope puts the head back on any
-  // other way out.
+  // other way out, also when a pass throws.
   //
   // Added in our engine implementation (render scale): the float frame is the head's size and takes the head's
   // target slots, which a scaled world has already filled with its smaller targets, so the two do not mix: while the
@@ -1861,7 +1886,10 @@ void moho::WRenViewport::RenderWorldView(
   // (docs/graphics/MODERN_LIGHTING.md).
   moho::lighting::BindModernLightingFrame();
   // Dynamic lights on the ground: their strength and the white their room ends at (docs/graphics/DYNAMIC_LIGHTS.md).
-  moho::lights::BindGround(moho::HdrRenderer::Get().InView() && moho::ren_HdrCurve != 0);
+  const bool hdrCurve = moho::HdrRenderer::Get().InView() && moho::ren_HdrCurve != 0;
+  moho::lights::BindGround(hdrCurve);
+  // Beams, explosions and shields over ground that is bright already (EffectCover.h).
+  moho::effectcover::BindView(hdrCurve);
 
   moho::TerrainCommon* const terrain = worldView->mTerrain.get();
 
@@ -2035,8 +2063,22 @@ void moho::WRenViewport::RenderWorldView(
   if (weatherActive) {
     weather.RenderGroundSnow(*mCam, *terrain);
     const bool sunShadow = moho::ren_Shadows && moho::shadow_Fidelity != 0 && mShadowRenderer.mShadowCameraValid;
+    moho::ID3DRenderTarget::SurfaceHandle frame{};
+    if (weather.WantsFrame()) {
+      std::shared_ptr<moho::ID3DRenderTarget> headTarget{};
+      if (moho::D3D_GetDevice()->GetWriterLock1(headTarget, mHead); headTarget) {
+        (void)headTarget->GetSurface(frame);
+      }
+    }
     weather.RenderSurface(
-      *mCam, mScreenPos.x, mScreenPos.y, mScreenSize.x, mScreenSize.y, *terrain, sunShadow ? &mShadowRenderer : nullptr
+      *mCam,
+      mScreenPos.x,
+      mScreenPos.y,
+      mScreenSize.x,
+      mScreenSize.y,
+      *terrain,
+      sunShadow ? &mShadowRenderer : nullptr,
+      frame ? &*frame : nullptr
     );
   }
   // Added in our engine implementation (ren_Ao): ambient occlusion from the depth of terrain and
@@ -2134,38 +2176,10 @@ void moho::WRenViewport::RenderWorldView(
       grassActive || moho::WreckGround::Get().IsActive() || moho::HitMarks::Get().IsActive()
     );
   }
-  // Added in our engine implementation (ren_HitMarks): craters and burnt ground where weapons hit, under the wrecks'.
-  if (
-    moho::HitMarks& marks = moho::HitMarks::Get();
-    moho::ren_Terrain && terrain != nullptr && marks.IsActive() && !marks.ClearsGrass()
-  ) {
-    moho::IWldTerrainRes* const map = moho::REN_GetTerrainRes();
-    if (map != nullptr && map->mMap != nullptr) {
-      const scfa::gal::RenderProfileScope profileMarks("HitMarks");
-      // the frame as it is, for the colour of the ground under the marks: the head copied into the view's spare target
-      moho::ID3DRenderTarget::SurfaceHandle frame{};
-      if (mPrimaryTargetLocks[mHead] && marks.Collect(*mCam, *map->mMap, mScreenSize.x, mScreenSize.y)) {
-        moho::CD3DDevice* const marksDevice = moho::D3D_GetDevice();
-        std::shared_ptr<moho::ID3DRenderTarget> headTarget{};
-        marksDevice->GetWriterLock1(headTarget, mHead);
-        marksDevice->SetViewRect(headTarget.get(), mPrimaryTargetLocks[mHead].get(), nullptr, nullptr);
-        (void)mPrimaryTargetLocks[mHead]->GetSurface(frame);
-        marksDevice->SetRenderTarget2(mHead, false, 0, 1.0f, 0);
-        SetViewportToLocalScreen();
-      }
-      if (frame) {
-        marks.Render(
-          *mCam,
-          *map->mMap,
-          *frame,
-          moho::SkySim::Get().SunOnGround(),
-          mScreenPos.x,
-          mScreenPos.y,
-          mScreenSize.x,
-          mScreenSize.y
-        );
-      }
-    }
+  // Added in our engine implementation (ren_HitMarks): the craters and burnt ground of hits on lying snow, under the
+  // wrecks'. Those on the ground are drawn with it (RenderCompositeTerrain).
+  if (terrain != nullptr) {
+    RenderHitMarks(true);
   }
   // Added in our engine implementation (ren_WreckGround): scorched ground and pieces of metal round wrecks, before the
   // grass, which takes the ground's colour and so is burnt there too.
@@ -2669,12 +2683,15 @@ void moho::WRenViewport::Render(
   // head's bloom renderer. It becomes the glow-copy bias inside DoBloom.
   // Changed in our engine implementation: only after a world was drawn. The bloom brightens the world's glowing parts;
   // in the menus there is none, and its full-screen passes cost a weak graphics chip a large part of each frame.
+  // Added in our engine implementation (ren_HdrBloomRoom): over a frame the HDR pass mapped, the bloom fills only the
+  // room left up to white.
+  const float bloomRoom = moho::HdrRenderer::Get().TakeMapped() ? moho::effectcover::BloomRoom() : 0.0f;
   if (!moho::ren_Oblivion && moho::ren_Bloom && !moho::ren_ShowNormals && gWorldDrawnThisFrame) {
     moho::IWldTerrainRes* const bloomTerrainRes = moho::REN_GetTerrainRes();
     const float bloomAmount = bloomTerrainRes != nullptr ? bloomTerrainRes->GetBloom() : 0.0f;
     {
       const scfa::gal::RenderProfileScope profileBloom("Bloom");
-      mBloomRenderers[mHead].DoBloom(bloomAmount);
+      mBloomRenderers[mHead].DoBloom(bloomAmount, bloomRoom);
     }
     // Added in our engine implementation (ren_BloomWide): a wide, soft glow from the
     // bloom's own result, on Direct3D 12 and Vulkan.
@@ -2683,7 +2700,9 @@ void moho::WRenViewport::Render(
     ) {
       const scfa::gal::RenderProfileScope profileBloomWide("BloomWide");
       const moho::CBloomRenderer& bloom = mBloomRenderers[mHead];
-      wide.Render(mHead, bloom.mRenderTargets[0], static_cast<int>(bloom.mWidth), static_cast<int>(bloom.mHeight));
+      wide.Render(
+        mHead, bloom.mRenderTargets[0], static_cast<int>(bloom.mWidth), static_cast<int>(bloom.mHeight), bloomRoom
+      );
     }
   }
 
@@ -2782,43 +2801,77 @@ void moho::WRenViewport::RenderCompositeTerrain(
   (void)terrain->DrawNormals(
     moho::REN_GetGameTick(), moho::REN_GetSimDeltaSeconds(), mPrimaryTargetLocks[mHead], shadowContext
   );
-  // Added in our engine implementation (ren_HitMarksGrass): the marks of weapon hits count as decals for the grass.
-  if (moho::HitMarks& marks = moho::HitMarks::Get(); moho::ren_Terrain && marks.IsActive() && marks.ClearsGrass()) {
-    moho::IWldTerrainRes* const map = moho::REN_GetTerrainRes();
-    if (map != nullptr && map->mMap != nullptr) {
-      const scfa::gal::RenderProfileScope profileMarks("HitMarks");
-      // the clouds' shadows of the frame before: this frame's come after the meshes
-      // the frame as it is, for the colour of the ground under the marks: the head copied into the view's spare target
-      moho::ID3DRenderTarget::SurfaceHandle frame{};
-      if (mPrimaryTargetLocks[mHead] && marks.Collect(*mCam, *map->mMap, mScreenSize.x, mScreenSize.y)) {
-        moho::CD3DDevice* const marksDevice = moho::D3D_GetDevice();
-        std::shared_ptr<moho::ID3DRenderTarget> headTarget{};
-        marksDevice->GetWriterLock1(headTarget, mHead);
-        marksDevice->SetViewRect(headTarget.get(), mPrimaryTargetLocks[mHead].get(), nullptr, nullptr);
-        (void)mPrimaryTargetLocks[mHead]->GetSurface(frame);
-        marksDevice->SetRenderTarget2(mHead, false, 0, 1.0f, 0);
-        marksDevice->SetColorWriteState(true, false);
-        SetViewportToLocalScreen();
-      }
-      if (frame) {
-        marks.Render(
-          *mCam,
-          *map->mMap,
-          *frame,
-          moho::SkySim::Get().SunOnGround(),
-          mScreenPos.x,
-          mScreenPos.y,
-          mScreenSize.x,
-          mScreenSize.y
-        );
-      }
-    }
+  // Added in our engine implementation (ren_HitMarks): the marks of weapon hits on the ground, before the snow falls on
+  // both. They count as decals for the grass, unless it is to stand on them (ren_HitMarksGrass 0).
+  const bool marksClearGrass = moho::HitMarks::Get().ClearsGrass();
+  if (marksClearGrass) {
+    RenderHitMarks(false);
   }
   {
     const scfa::gal::RenderProfileScope profileGrass("TerrainGrassCopy2"); // render profile: the grass's second copy
     grass.CaptureAfterDecals();
   }
+  if (!marksClearGrass) {
+    RenderHitMarks(false);
+  }
   terrain->DrawTerrainSkirt();
+}
+
+/**
+ * Added in our engine implementation (ren_HitMarks): draws the craters and burnt ground of weapon hits, those on lying
+ * snow or those on the ground under it, from a copy of the head for the colour of the ground under them.
+ */
+void moho::WRenViewport::RenderHitMarks(
+  const bool onSnow
+)
+{
+  moho::HitMarks& marks = moho::HitMarks::Get();
+  moho::IWldTerrainRes* const map = moho::REN_GetTerrainRes();
+  if (
+    !moho::ren_Terrain || map == nullptr || map->mMap == nullptr || !mPrimaryTargetLocks[mHead] || !marks.IsActive()
+  ) {
+    return;
+  }
+  const scfa::gal::RenderProfileScope profileMarks("HitMarks");
+  const moho::HitMarks::Layer layer = onSnow ? moho::HitMarks::Layer::Snow : moho::HitMarks::Layer::Ground;
+  if (!marks.Collect(layer, *mCam, *map->mMap, mScreenSize.x, mScreenSize.y)) {
+    return;
+  }
+  moho::CD3DDevice* const device = moho::D3D_GetDevice();
+  const auto drawIntoHead = [&] {
+    device->SetRenderTarget2(mHead, false, 0, 1.0f, 0);
+    if (!onSnow) {
+      device->SetColorWriteState(true, false); // as the ground around it is drawn
+    }
+    SetViewportToLocalScreen();
+  };
+  // the frame as it is, for the colour of the ground under the marks: the head copied into the view's spare target
+  moho::ID3DRenderTarget::SurfaceHandle frame{};
+  std::shared_ptr<moho::ID3DRenderTarget> headTarget{};
+  device->GetWriterLock1(headTarget, mHead);
+  device->SetViewRect(headTarget.get(), mPrimaryTargetLocks[mHead].get(), nullptr, nullptr);
+  (void)mPrimaryTargetLocks[mHead]->GetSurface(frame);
+  drawIntoHead();
+  if (frame) {
+    // the clouds' shadows are the frame before's for marks on the ground: this frame's come after the meshes
+    marks.Render(
+      *mCam,
+      *map->mMap,
+      *frame,
+      moho::SkySim::Get().SunOnGround(),
+      mScreenPos.x,
+      mScreenPos.y,
+      mScreenSize.x,
+      mScreenSize.y
+    );
+  }
+  if (!onSnow && moho::Weather::Get().SnowCover() > 0.0f) {
+    // The spare target held the ground's normals, which the snow is laid and lit by: they are made again. That draws
+    // with the frame effect, while the terrain's skirt, drawn after the marks, expects the terrain's to be chosen.
+    TransformTerrainNormals();
+    (void)device->SelectFxFile("terrain");
+    drawIntoHead();
+  }
 }
 
 /**

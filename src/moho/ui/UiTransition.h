@@ -43,10 +43,12 @@ namespace moho
 
   struct UiTransitionSpec
   {
-    UiTransitionTrack mAlpha; // multiplies the drawn alpha (1 at rest)
-    UiTransitionTrack mX;     // screen pixels right of where layout puts it (0 at rest)
-    UiTransitionTrack mY;     // screen pixels down
-    UiTransitionTrack mScale; // about the control's centre (1 at rest)
+    UiTransitionTrack mAlpha;  // multiplies the drawn alpha (1 at rest)
+    UiTransitionTrack mX;      // screen pixels right of where layout puts it (0 at rest)
+    UiTransitionTrack mY;      // screen pixels down
+    UiTransitionTrack mScale;  // about the control's centre (1 at rest)
+    UiTransitionTrack mScaleX; // the width alone, on top of mScale (1 at rest): a title that unfolds
+    UiTransitionTrack mScaleY; // the height alone, the same way: a panel that opens from a line
     float mSeconds = 0.2f;
     float mDelay = 0.0f;
     UiEase mEase = UiEase::Out;
@@ -59,11 +61,14 @@ namespace moho
     UiTransitionSpec mRunning{};
     bool mActive = false;
     bool mLeaving = false; // a hide transition: the subtree is hidden when it ends
+    int mFrames = 0;       // advanced so far: the first ones count little (UiTransitionStep)
     float mElapsed = 0.0f;
     float mAlpha = 1.0f;
     float mX = 0.0f;
     float mY = 0.0f;
     float mScale = 1.0f;
+    float mScaleX = 1.0f;
+    float mScaleY = 1.0f;
     bool mHasShow = false;
     bool mHasHide = false;
     UiTransitionSpec mShow{};
@@ -74,12 +79,13 @@ namespace moho
   struct UiDrawEffect
   {
     float mAlpha = 1.0f;
-    float mScale = 1.0f; // screen point p is drawn at p * mScale + (mX, mY)
+    float mScaleX = 1.0f; // screen point p is drawn at p * (mScaleX, mScaleY) + (mX, mY)
+    float mScaleY = 1.0f;
     float mX = 0.0f;
     float mY = 0.0f;
     [[nodiscard]] bool IsIdentity() const
     {
-      return mAlpha == 1.0f && mScale == 1.0f && mX == 0.0f && mY == 0.0f;
+      return mAlpha == 1.0f && mScaleX == 1.0f && mScaleY == 1.0f && mX == 0.0f && mY == 0.0f;
     }
   };
 
@@ -88,6 +94,13 @@ namespace moho
 
   /** The show transition after `SetHidden(false)`, or the hide one after `SetHidden(true)`, when Lua set one. */
   void UI_OnHiddenChanged(CMauiControl* control, bool hidden);
+
+  /**
+   * How far a transition advanced `frames` times goes in a frame of `deltaSeconds`: not at all in the first, which
+   * draws its start, and little in the second, whose time is that of the long frame that built and first drew what
+   * moves; later a hitch counts for a tenth of a second at most.
+   */
+  [[nodiscard]] float UiTransitionStep(int frames, float deltaSeconds);
 
   /** Advances every running transition by `deltaSeconds`; once per UI tick. */
   void UI_AdvanceTransitions(float deltaSeconds);
@@ -109,6 +122,9 @@ namespace moho
    * it a new mark (CMauiControl::mEffectMark), which is returned: only controls with that mark can have an effect.
    */
   [[nodiscard]] std::uint32_t UI_MarkTransitionSubtrees();
+
+  /** Whether `control` is on screen as far as hiding goes: nothing above it hidden, or still leaving. */
+  [[nodiscard]] bool UI_ShowsOrLeaves(const CMauiControl* control);
 
   /** The effect of `control`'s own and its ancestors' running transitions. */
   [[nodiscard]] UiDrawEffect UI_TransitionEffect(const CMauiControl* control);

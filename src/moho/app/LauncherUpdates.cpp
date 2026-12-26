@@ -1310,6 +1310,15 @@ bool moho::UPDATES_Downloading()
   return gUpdate.busy.load() || gFiles.busy.load() || gLatest.busy.load();
 }
 
+bool moho::UPDATES_GameFilesPending()
+{
+  if (gLatest.busy.load()) {
+    return true;
+  }
+  std::lock_guard<std::mutex> guard(gLatest.lock);
+  return gLatest.result.starts_with("staged ");
+}
+
 void moho::UPDATES_Shutdown()
 {
   // A download gives up at its next piece or wait; the part it hadn't finished stays, and the next check goes on from

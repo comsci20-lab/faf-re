@@ -7,6 +7,7 @@
 #include "legacy/math/X87Soft.h"
 #include "legacy/math/x87/common/HostFp.h"
 #include "legacy/math/x87/common/LaneOrder.h"
+#include "platform/NanSign.h"
 
 #include <bit>
 #include <cstdint>
@@ -289,7 +290,7 @@ namespace fa::x87::fast
     bool midpoint = (std::bit_cast<std::uint64_t>(product) & kDroppedBits) == std::uint64_t{1} << 28;
     if constexpr (detail::kHardwareFma) {
       // An exact product on a midpoint is a tie, which the conversion rounds as the register does.
-      midpoint = midpoint && detail::Fma(range, factor, -product) != 0.0;
+      midpoint = midpoint && detail::Fma(range, factor, -platform::Product(product)) != 0.0;
     }
     const bool lost = __builtin_fabsf(scaled) <= kLeastNormal && product != 0.0;
     return !midpoint && !lost && IsFinite(out);

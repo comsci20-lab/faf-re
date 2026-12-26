@@ -72,7 +72,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: dependencies/.downloads
-          key: deps-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
+          key: deps-${{ hashFiles('cmake/settings/tools.cmake') }}
           restore-keys: deps-
       - run: cmake --preset linux-clang-x64-release-plain -DSCFA_LINUX_CLIENT=ON
       - run: cmake --build --preset linux-clang-x64-release-plain --target scfa_tests

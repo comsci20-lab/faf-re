@@ -148,6 +148,9 @@ namespace scfa::gal
     /// Added in our engine implementation: 2 * src * dst in colour, so one draw both darkens and brightens (up to
     /// twice); mask alpha off, it takes src.
     MultiplyDouble,
+    /// Added in our engine implementation: src * (1 - dst) + dst in colour, so src fills the room between dst and
+    /// white and a target of 0..1 never passes it; mask alpha off, it takes src.
+    Screen,
   };
 
   enum class GpuCompare : std::uint8_t

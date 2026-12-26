@@ -26,7 +26,8 @@
 //
 // Bloom (Auto.x > 0 in HdrPS): HdrRenderer halves the float frame five times keeping only the light above white
 // (WideBloomShader.h, DownHdrPS), adds the levels back up, and HdrPS adds the result (t7, half the head's size) to the
-// light before the exposure and the curve, so a bright explosion glows in light, not in the display value.
+// light before the curve, so a bright explosion glows in light, not in the display value. With Auto.w above 0 it fills
+// at most that share of the room between the pixel and white, so bright ground beside a blast does not turn white.
 //
 // The interface drawn in the world (playable boundary, selection brackets, range rings) uses colours at and near
 // white, which curves 1 and 2 would change. `HdrMaskPS` runs right after that pass: it compares the frame with a copy
@@ -48,7 +49,8 @@ cbuffer HdrConstants : register(b0)
                    // HdrPS: z and w the contrast and the colour strength, each less 1
     float4 View;   // the view's left, top, width, height in pixels
     float4 Auto;   // ExposureCS: key (linear luminance), lowest exposure, highest exposure, brightening blend;
-                   // HdrPS: the bloom's strength (0: none), 1 / the head's width, 1 / its height
+                   // HdrPS: the bloom's strength (0: none), 1 / the head's width, 1 / its height, the share of the
+                   // room up to white it may fill (0: added without a limit)
     float4 Area[4]; // ExposureCS with Params.x = 1: the map's four corners in order round it, head pixels times w, and w
 };
 
@@ -179,11 +181,17 @@ float4 HdrPS(float4 position : SV_Position) : SV_Target
 
     // The interface (below) keeps the picture without bloom or metered exposure.
     const float3 plain = pow(display, 2.2) * Params.x;
-    float3 light = plain;
+    const float metered = Mask.y > 0.5 ? Exposure[0].x : 1.0;
+    float3 light = plain * metered;
     if (Auto.x > 0.0) {
-        light += Bloom.SampleLevel(Linear, position.xy * Auto.yz, 0).rgb * (Auto.x * Params.x);
+        float3 glow = Bloom.SampleLevel(Linear, position.xy * Auto.yz, 0).rgb * (Auto.x * Params.x * metered);
+        if (Auto.w > 0.0) {
+            const float top = max(glow.r, max(glow.g, glow.b));
+            const float room = Auto.w * max(1.0 - max(light.r, max(light.g, light.b)), 0.0);
+            glow *= room * (1.0 - exp(-top / max(room, 1.0e-4))) / max(top, 1.0e-4);
+        }
+        light += glow;
     }
-    light *= Mask.y > 0.5 ? Exposure[0].x : 1.0;
     float3 mapped;
     if (Params.y < 0.5) {
         mapped = saturate(light);

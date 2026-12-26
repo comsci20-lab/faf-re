@@ -36,6 +36,9 @@ namespace moho
     /// Added in our engine implementation (ren_MeshAutoLod): 0 for the LOD's own triangles, else the
     /// generated level plus one.
     std::uint8_t mAutoLevel = 0U;
+    /// Added in our engine implementation (ren_WreckLod): wrecks that only the switch keeps in view, past their
+    /// blueprint's distance, and few pixels across. The ray-traced scene leaves them out.
+    bool mFarWreck = false;
 
     /**
      * The LOD this bucket batches.
@@ -51,7 +54,7 @@ namespace moho
   /**
    * `std::less<MeshBatchKey>` - the key comparator the batch-bucket map is
    * instantiated with. Orders by `mSortKey`, then by the static-pose flag
-   * (unset before set), then by the LOD-key lane.
+   * (unset before set), then by the LOD-key lane, the generated level and the far wrecks.
    *
    * - the LOD-key lane is compared **unsigned**. That lane carries a pointer
    *   value, so the unsigned form is the correct one.

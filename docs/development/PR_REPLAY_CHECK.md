@@ -6,8 +6,9 @@ Every replay here plays back on master with every recorded checksum matching, so
 
 ## Which replays
 
-- **Every PR that changes more than documentation and CI:** at least 3 different core-set replays on x64 and 3 on x86, one row per replay and architecture in the PR's Testing table. The `PR sim impact` check counts them ([What every pull request needs](../../CONTRIBUTING.md#what-every-pull-request-needs)).
-- **Core set:** required in full, on x64 and on x86, for any PR that touches sim code, replay playback or the network layer. Eight games, 2 to 12 players, the built-in AI and two M28AI versions.
+- **A PR that doesn't touch sim code:** none. UI and its Lua, rendering, audio, movies, lobby and network, replay controls, tools, other build files and documentation are shown to work by the PR's Evidence section ([What every pull request needs](../../CONTRIBUTING.md#what-every-pull-request-needs)).
+- **A build change that changes the sim's machine code** counts as sim code, although no source changes: another compiler version, or other optimisation, floating-point or CPU options for it.
+- **Core set:** required in full, on x64 and on x86, for any PR that touches sim code, shared containers included, one row per replay and architecture in the PR's Testing table. The `PR sim impact` check fails with fewer than 3 different replays on x64 or on x86. Eight games, 2 to 12 players, the built-in AI and two M28AI versions.
 - **Extended set:** the core set plus ten longer or larger games. Run it as well for changes to pathfinding, formations, x87 math helpers, engine functions the AI scripts call, and sim worker threading, where past divergences only showed up late in long games ([Where divergences came from](RETAIL_REPLAY_PARITY.md#where-divergences-came-from)).
 - **Performance switches:** play the core set with the switch on and with it off. Both runs must match ([Switches](../reference/SWITCHES.md)).
 - **Server mode:** for a server-mode build, also run the [focus gate](../servers/FOCUS_GATE.md) on the core set: the sim must give the same game whichever army it builds its view for.

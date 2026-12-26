@@ -3,7 +3,7 @@
 //
 // Each configure tries the options of cmake/settings with its compiler and linker, and looks whether they have their
 // effect (cmake/ScfaTrySettings.cmake). It plants an option that is missing at each run; here is that nobody switches
-// the look off, nor the check of the math functions that the simulation calls (tests/linux/LibmGate.py).
+// the look off, nor the check of the math functions that the simulation calls (cmake/gates/MathCalls.h).
 #include "Rules.h"
 
 namespace

@@ -1,5 +1,5 @@
 # Added in our engine implementation (dedicated-server plan WPL.13): the scfa_sim functions that may call a host libm
-# transcendental (tests/linux/LibmGate.py). One "symbol demangled-function" per line; the reason
+# transcendental (cmake/gates/MathCalls.h). One "symbol demangled-function" per line; the reason
 # above each group. A new call fails the Linux build until it is reviewed here.
 
 # legacy/math/X87Math: in the domain the engine's x87 bodies run (X87Math64.S); the host CRT is reached only for asin's NaN
@@ -37,6 +37,7 @@ cosf scfa::remote::client::COwnUnitPredictor::Raw(scfa::remote::client::COwnUnit
 sinf scfa::remote::client::COwnUnitPredictor::Raw(scfa::remote::client::COwnUnitPredictor::SUnit const&, int, scfa::remote::client::SSynthTransform&) const
 expf scfa::remote::client::COwnUnitPredictor::Display(unsigned int, scfa::remote::client::SSynthTransform&, scfa::remote::client::SSynthTransform&)
 expf scfa::remote::client::COwnUnitPredictor::DisplayHover(scfa::remote::client::COwnUnitPredictor::SUnit&, scfa::remote::client::SSynthTransform&, scfa::remote::client::SSynthTransform&)
+expf scfa::remote::client::COwnUnitPredictor::LeadAt(unsigned int, int, scfa::remote::client::SSynthTransform&) const
 # The same prediction measuring when the server's data first shows a unit acting on an order (its heading's change).
 atan2f scfa::remote::client::COwnUnitPredictor::FirstChangedStep(scfa::remote::client::COwnUnitPredictor::SUnit const&, int) const
 atan2f scfa::remote::client::COwnUnitPredictor::ReactedSince(scfa::remote::client::COwnUnitPredictor::SUnit const&, int) const
@@ -48,7 +49,7 @@ sinf scfa::remote::client::COwnUnitPredictor::FaceDrawnStep(scfa::remote::client
 tanf scfa::remote::client::COwnUnitPredictor::FaceDrawnStep(scfa::remote::client::COwnUnitPredictor::SUnit&, int, scfa::remote::client::SSynthTransform const&, scfa::remote::client::SSynthTransform&)
 atan2f scfa::remote::client::(anonymous namespace)::YawOf(scfa::remote::client::(anonymous namespace)::SQuat const&)
 # The client's trace of one own unit's prediction (net_ClientPredictTrace): the facings it logs.
-atan2f scfa::remote::client::CNetworkSimDriver::PredictOwnUnits(moho::SSyncData&, scfa::remote::client::SBeatStamp const&)
+atan2f scfa::remote::client::CNetworkSimDriver::PredictOwnUnits(moho::SSyncData&, scfa::remote::client::SBeatStamp const&, std::__1::vector<scfa::remote::client::SHostedEffectSpan, std::__1::allocator<scfa::remote::client::SHostedEffectSpan> > const&)
 # The client's beat clock: the beat rate the server's sim rate implies, for pacing and skew stats.
 pow scfa::remote::client::CBeatClock::ExpectedBeatsPerSecond() const
 # The client's display model (DisplayModel.h): `WLD_GetSimRate`'s skew factor, for tests and the probe's report.

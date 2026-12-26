@@ -13,6 +13,12 @@ val repoRoot: File = rootDir.parentFile
 val scfaAbi: String = providers.gradleProperty("scfaAbi").get()
 val scfaBuildDir: File = repoRoot.resolve(providers.gradleProperty("scfaBuildDir").get())
 
+// The RELEASE of a row of cmake/settings/tools.cmake, which has every version of the project.
+fun releaseOf(tool: String): String =
+    repoRoot.resolve("cmake/settings/tools.cmake").useLines { lines ->
+        lines.firstOrNull { it.startsWith("scfa_tool($tool RELEASE ") }?.substringAfter(" RELEASE ")?.trim()
+    } ?: throw GradleException("cmake/settings/tools.cmake has no row $tool")
+
 fun git(vararg args: String): String =
     providers.exec {
         commandLine("git", *args)
@@ -31,16 +37,15 @@ val engineNdkRevision: String = engineNdk.resolve("source.properties").useLines 
 
 android {
     namespace = "dev.draiget.scfare"
-    compileSdk = 35
+    compileSdk = releaseOf("ANDROID sdk").toInt()
     ndkVersion = engineNdkRevision
     ndkPath = engineNdk.path
 
     defaultConfig {
         applicationId = "dev.draiget.scfare"
-        // Android 13: its Vulkan loader is the first at 1.3, which the renderer asks for (DeviceVulkan.cpp's
-        // CreateInstance). The libraries are built for an older API level (ndk.cmake), which runs there.
-        minSdk = 33
-        targetSdk = 35
+        // The libraries are built for an older API level (ANDROID oldest-bionic), which runs there.
+        minSdk = releaseOf("ANDROID oldest-android").toInt()
+        targetSdk = releaseOf("ANDROID sdk").toInt()
         // Grows with every commit of a branch, so a newer build installs over an older one.
         versionCode = git("rev-list", "--count", "HEAD").toInt()
         // The release's tag (-PscfaVersion=<tag>), else the commit.
@@ -73,8 +78,8 @@ android {
     }
 
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.toVersion(releaseOf("ALL java"))
+        targetCompatibility = JavaVersion.toVersion(releaseOf("ALL java"))
     }
 
     sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("scfaNative"))
@@ -91,6 +96,7 @@ val ndk = androidComponents.sdkComponents.ndkDirectory
 val prepareMapJava by tasks.registering(Exec::class) {
     val script = rootDir.resolve("map_java.py")
     inputs.file(script)
+    inputs.file(repoRoot.resolve("cmake/settings/tools.cmake")) // names the archives
     inputs.property("abi", scfaAbi)
     inputs.property("ndk", engineNdkRevision)
     outputs.dir(mapJava)

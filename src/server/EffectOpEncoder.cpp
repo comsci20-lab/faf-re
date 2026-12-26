@@ -323,19 +323,44 @@ namespace scfa::server
     return beat;
   }
 
+  void CEffectLaneNames::Send(
+    const SEffectBeatName& name,
+    const std::uint32_t number
+  )
+  {
+    std::vector<bool>& sent = mSent[static_cast<std::size_t>(name.table)];
+    if (number < sent.size() && sent[number]) {
+      return;
+    }
+    if (number >= sent.size()) {
+      sent.resize(static_cast<std::size_t>(number) + 1u, false);
+    }
+    sent[number] = true;
+    mNew.push_back(name);
+    mNew.back().entry = number;
+  }
+
   void CEffectLaneNames::Need(
     const SEffectBeatName& name
   )
   {
-    std::vector<bool>& sent = mSent[static_cast<std::size_t>(name.table)];
-    if (name.entry < sent.size() && sent[name.entry]) {
-      return;
+    Send(name, Number(name.table, name.entry));
+  }
+
+  std::uint32_t CEffectLaneNames::Number(
+    const EEffectNameTable table,
+    const std::uint32_t entry
+  )
+  {
+    const auto which = static_cast<std::size_t>(table);
+    std::vector<std::uint32_t>& numbers = mNumber[which];
+    if (entry >= numbers.size()) {
+      numbers.resize(static_cast<std::size_t>(entry) + 1u, 0u);
     }
-    if (name.entry >= sent.size()) {
-      sent.resize(static_cast<std::size_t>(name.entry) + 1u, false);
+    if (numbers[entry] == 0u) {
+      numbers[entry] = ++mNextNumber[which];
     }
-    sent[name.entry] = true;
-    mNew.push_back(name);
+    return numbers[entry] - 1u;
   }
 
   void CEffectLaneNames::Finish(
@@ -382,7 +407,7 @@ namespace scfa::server
     Begin();
     if (beat.opCount != 0u) {
       for (const SEffectBeatName& name : beat.names) {
-        Need(name);
+        Send(name, name.entry); // the beat's own bytes name it by its entry
       }
     }
     Finish(beat.ops, beat.opCount, lane, beat.ticked);
@@ -390,14 +415,14 @@ namespace scfa::server
 
   namespace
   {
-    /** Copies ops field by field (`AppendWithClientEntities`); `Ok` false once a field runs past the end. */
+    /** Copies ops field by field (`AppendForClient`); `Ok` false once a field runs past the end. */
     class COpCopier
     {
     public:
       COpCopier(
         const std::span<const std::uint8_t> in,
         std::vector<std::uint8_t>& out,
-        const EffectEntityToClient& toClient
+        const SEffectToClient& toClient
       ) noexcept
         : mIn(in)
         , mOut(out)
@@ -438,9 +463,32 @@ namespace scfa::server
       {
         const auto entity = static_cast<std::int32_t>(Read() - 1u);
         if (mOk) {
-          const std::int32_t client = entity < 0 ? entity : mToClient(entity);
+          const std::int32_t client = entity < 0 || !mToClient.entity ? entity : mToClient.entity(entity);
           CEffectOpEncoder::AppendVarint(mOut, static_cast<std::uint32_t>(client) + 1u);
         }
+      }
+
+      /** The effect's id, translated. */
+      void Effect()
+      {
+        const std::uint32_t id = Read();
+        if (mOk) {
+          CEffectOpEncoder::AppendVarint(mOut, mToClient.effect ? mToClient.effect(id) : id);
+        }
+      }
+
+      /** A name field: its entry + 1 (0 none) as a varint, translated. Returns it as it was. */
+      std::uint32_t Name(
+        const EEffectNameTable table
+      )
+      {
+        const std::uint32_t ref = Read();
+        if (mOk) {
+          CEffectOpEncoder::AppendVarint(
+            mOut, ref == 0u || !mToClient.name ? ref : mToClient.name(table, ref - 1u) + 1u
+          );
+        }
+        return ref;
       }
 
       void Floats(
@@ -480,15 +528,15 @@ namespace scfa::server
 
       std::span<const std::uint8_t> mIn;
       std::vector<std::uint8_t>& mOut;
-      const EffectEntityToClient& mToClient;
+      const SEffectToClient& mToClient;
       std::size_t mAt = 0;
       bool mOk = true;
     };
   } // namespace
 
-  bool AppendWithClientEntities(
+  bool AppendForClient(
     const std::span<const std::uint8_t> ops,
-    const EffectEntityToClient& toClient,
+    const SEffectToClient& toClient,
     std::vector<std::uint8_t>& out
   )
   {
@@ -501,12 +549,12 @@ namespace scfa::server
       }
       const auto op = static_cast<EEffectOp>(kind);
       if (op != EEffectOp::CreateLightParticle) {
-        (void)copy.Varint(); // the effect's id
+        copy.Effect();
       }
       // The layouts of `CEffectOpEncoder::EndBeat` (and remote/wire/EffectLane.h).
       switch (op) {
       case EEffectOp::CreateEmitter:
-        (void)copy.Varint(); // blueprint
+        (void)copy.Name(EEffectNameTable::Blueprints);
         (void)copy.Varint(); // army
         copy.Floats(3u);
         break;
@@ -515,23 +563,23 @@ namespace scfa::server
       case EEffectOp::CreateTrail:
         copy.Entity();
         (void)copy.Varint(); // bone
-        (void)copy.Varint(); // blueprint
+        (void)copy.Name(EEffectNameTable::Blueprints);
         (void)copy.Varint(); // army
         break;
       case EEffectOp::CreateEmitterAtEntity:
       case EEffectOp::CreateEmitterOnEntity:
         copy.Entity();
-        (void)copy.Varint(); // blueprint
+        (void)copy.Name(EEffectNameTable::Blueprints);
         (void)copy.Varint(); // army
         break;
       case EEffectOp::CreateBeam:
-        if (copy.Varint() == 0u) {
-          // From create parameters: entity, bone, army, texture, blend mode, floats.
+        if (copy.Name(EEffectNameTable::Blueprints) == 0u) {
+          // From create parameters.
           copy.Entity();
-          (void)copy.Varint();
-          (void)copy.Varint();
-          (void)copy.Varint();
-          (void)copy.Varint();
+          (void)copy.Varint(); // bone
+          (void)copy.Varint(); // army
+          (void)copy.Name(EEffectNameTable::Textures);
+          (void)copy.Varint(); // blend mode
           copy.Floats(copy.Varint());
         } else {
           (void)copy.Varint(); // army
@@ -543,13 +591,13 @@ namespace scfa::server
         (void)copy.Varint(); // bone
         copy.Entity();
         (void)copy.Varint(); // bone
-        (void)copy.Varint(); // blueprint
+        (void)copy.Name(EEffectNameTable::Blueprints);
         (void)copy.Varint(); // army
         break;
       case EEffectOp::CreateLightParticle:
         (void)copy.Varint(); // army
-        (void)copy.Varint(); // texture
-        (void)copy.Varint(); // ramp
+        (void)copy.Name(EEffectNameTable::Textures);
+        (void)copy.Name(EEffectNameTable::Textures); // ramp
         copy.Floats(5u);
         break;
       case EEffectOp::SetFloat:

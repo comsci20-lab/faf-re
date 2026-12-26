@@ -122,15 +122,17 @@ local function Texture(path)
 end
 
 --- The picture of what `data` asks for, as FAF's icons choose it: its own, the clock of a timed one, its first target's
---- unit or area, else its action.
-function ImageOf(data)
+--- unit or area, else its action. The clock, the area's mark and the question mark are drawn (signs.lua), `pixels`
+--- square.
+function ImageOf(data, pixels)
+    local Signs = import('/scfa/modules/lua/ui/remaster/signs.lua')
     local own = Texture(data.targetImage)
     if own then
         return own
     end
     local targets = data.targets or {}
     if targets.Type == 'Timer' then
-        return UIUtil.UIFile('/game/unit-over/icon-clock_large_bmp.dds')
+        return Signs.Symbol('clock', 'eef4f5', pixels) or UIUtil.UIFile('/game/unit-over/icon-clock_large_bmp.dds')
     end
     local action = data.actionImage and (Texture('/textures/ui/common' .. data.actionImage) or Texture(data.actionImage))
     for _, target in targets do
@@ -139,11 +141,13 @@ function ImageOf(data)
             if icon then
                 return icon
             elseif target.Type == 'Area' then
-                return action or UIUtil.UIFile('/game/target-area/target-area_bmp.dds')
+                return action or Signs.Symbol('area', 'ffe14a', pixels) or
+                    UIUtil.UIFile('/game/target-area/target-area_bmp.dds')
             end
         end
     end
-    return action or UIUtil.UIFile('/dialogs/objective-unit/help-lg-graphics_bmp.dds')
+    return action or Signs.Symbol('unknown', 'cfe0e4', pixels) or
+        UIUtil.UIFile('/dialogs/objective-unit/help-lg-graphics_bmp.dds')
 end
 
 --- An objective's sign at x, y, `size` square in the canvas list `list`: a cut plate in its kind's light with what it is
@@ -158,7 +162,7 @@ function Sign(canvas, list, item, x, y, size, d)
     local inset = size * 0.09
     local picture = Bitmap(canvas.panel)
     picture:DisableHitTest()
-    picture:SetTexture(item.secret and UIUtil.UIFile('/dialogs/objective-unit/help-lg-graphics_bmp.dds') or ImageOf(item.data))
+    picture:SetTexture(ImageOf(item.secret and {} or item.data, math.floor((size - 2 * inset) * Glass.Px())))
     picture:SetAlpha(over and 0.5 or 1)
     canvas.Pin(picture, x + inset, y + inset, size - 2 * inset, size - 2 * inset)
     canvas.Depth(picture, d + 1)

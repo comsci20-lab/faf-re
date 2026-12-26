@@ -1858,6 +1858,11 @@ namespace moho
     SendDesyncTelemetry(sim);
   }
 
+  std::string CDesyncRecorder::OnlineGameId()
+  {
+    return FafGameIdFromCommandLine();
+  }
+
   bool CDesyncRecorder::TelemetryApplies() const
   {
     std::lock_guard<std::mutex> lock(sSharedMutex);

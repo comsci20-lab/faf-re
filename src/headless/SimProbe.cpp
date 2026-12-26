@@ -3,6 +3,7 @@
 #include "headless/SimProbe.h"
 
 #include "headless/ReplayRunner.h"
+#include "headless/SimProbeMeasure.h"
 #include "moho/console/CConFunc.h"
 #include "moho/misc/SessionStartup.h"
 #include "moho/misc/StartupHelpers.h"
@@ -26,7 +27,6 @@
 #include <functional>
 #include <map>
 #include <mutex>
-#include <numeric>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -46,7 +46,6 @@ namespace
   constexpr int kMeasure = 80;
   constexpr int kForced = 2;
   constexpr int kChunk = 500;
-  constexpr int kTrim = 2;          // beats left out at each end of a step, as probe.py
   constexpr int kScoreUnits = 5000; // CPUBenchmark: the regular beat at this many probe units, in tenths of a ms
   constexpr const char* kRoot = "/scfa/maps/scfa_probe";
   constexpr const char* kStock = "/maps/scmp_028/scmp_028";
@@ -326,12 +325,10 @@ namespace
     return out;
   }
 
-  struct SStepMark
-  {
-    int begin = -1;
-    int end = -1;
-    int units = 0;
-  };
+  using scfa::headless::SProbeCollection;
+  using scfa::headless::SProbeParts;
+  using scfa::headless::SProbeStepMark;
+  using scfa::headless::SProbeStepResult;
 
   /** The script's `PROBE STEP` and `PROBE END` lines, which it logs from the probe's sim thread. */
   class ProbeLogWatch final : public scfa::LogTarget
@@ -368,7 +365,17 @@ namespace
       }
     }
 
-    [[nodiscard]] std::map<int, SStepMark> Steps()
+    /** The beat `step` ended at, or -1. */
+    [[nodiscard]] int EndOf(
+      const int step
+    )
+    {
+      const std::lock_guard<std::mutex> lock(mLock);
+      const auto found = mSteps.find(step);
+      return found != mSteps.end() ? found->second.end : -1;
+    }
+
+    [[nodiscard]] std::map<int, SProbeStepMark> Steps()
     {
       const std::lock_guard<std::mutex> lock(mLock);
       return mSteps;
@@ -376,30 +383,12 @@ namespace
 
   private:
     std::mutex mLock;
-    std::map<int, SStepMark> mSteps;
-  };
-
-  struct SStepResult
-  {
-    int step = 0;
-    int units = 0;
-    double meanMs = 0.0;
-    double medianMs = 0.0;
-    double p99Ms = 0.0;
-    std::vector<std::pair<std::uint32_t, double>> regular; // beat, ms
-  };
-
-  struct SCollection
-  {
-    std::uint32_t beat = 0;
-    double heapBytes = 0.0;
-    double gcMs = 0.0;
-    double dispatchMs = 0.0;
+    std::map<int, SProbeStepMark> mSteps;
   };
 
   /** D_m at `units`: linear between the steps, the last segment continued (tools/simspeed Curve, without isotonic). */
   [[nodiscard]] double CurveAt(
-    const std::vector<SStepResult>& steps,
+    const std::vector<SProbeStepResult>& steps,
     const double units
   )
   {
@@ -410,8 +399,8 @@ namespace
     while (i + 1 < steps.size() && steps[i].units < units) {
       ++i;
     }
-    const SStepResult& a = steps[i - 1];
-    const SStepResult& b = steps[i];
+    const SProbeStepResult& a = steps[i - 1];
+    const SProbeStepResult& b = steps[i];
     const double span = static_cast<double>(b.units - a.units);
     const double t = span > 0.0 ? (units - a.units) / span : 0.0;
     return a.meanMs + t * (b.meanMs - a.meanMs);
@@ -419,10 +408,11 @@ namespace
 
   void WriteCurve(
     const std::string& path,
-    const std::vector<SStepResult>& steps,
-    const std::vector<SCollection>& collections,
+    const std::vector<SProbeStepResult>& steps,
+    const std::vector<SProbeCollection>& collections,
     const double c,
     const double k,
+    const std::vector<int>& repeated,
     const double seconds
   )
   {
@@ -436,15 +426,17 @@ namespace
     );
     std::fprintf(file, " \"steps\": [");
     for (std::size_t i = 0; i < steps.size(); ++i) {
-      const SStepResult& s = steps[i];
+      const SProbeStepResult& s = steps[i];
       std::fprintf(
         file,
-        "%s\n  {\"step\": %d, \"units\": %d, \"mean_ms\": %.4f, \"median_ms\": %.4f, \"halves\": 0, \"regular_ms\": [",
+        "%s\n  {\"step\": %d, \"units\": %d, \"mean_ms\": %.4f, \"median_ms\": %.4f, \"halves\": %.4f, \"regular_ms\": "
+        "[",
         i == 0 ? "" : ",",
         s.step,
         s.units,
         s.meanMs,
-        s.medianMs
+        s.medianMs,
+        scfa::headless::PROBE_HalvesDifference(s)
       );
       for (std::size_t j = 0; j < s.regular.size(); ++j) {
         std::fprintf(file, "%s%.4f", j == 0 ? "" : ", ", s.regular[j].second);
@@ -457,144 +449,65 @@ namespace
     }
     std::fprintf(file, "],\n \"collections\": [");
     for (std::size_t i = 0; i < collections.size(); ++i) {
-      const SCollection& x = collections[i];
+      const SProbeCollection& x = collections[i];
       std::fprintf(
         file,
-        "%s{\"beat\": %u, \"heap\": %.0f, \"gc_ms\": %.4f, \"dispatch_ms\": %.4f}",
+        "%s{\"beat\": %u, \"heap\": %.0f, \"gc_ms\": %.4f, \"mark_ms\": %.4f, \"dispatch_ms\": %.4f}",
         i == 0 ? "" : ", ",
         x.beat,
         x.heapBytes,
-        x.gcMs,
+        x.markMs + x.sweepMs,
+        x.markMs,
         x.dispatchMs
       );
     }
-    std::fprintf(file, "],\n \"gc_fit\": {\"c\": %.6f, \"k\": %.12f}, \"repeat\": []}\n", c, k);
+    std::fprintf(file, "],\n \"gc_fit\": {\"c\": %.6f, \"k\": %.12f}, \"repeat\": [", c, k);
+    for (std::size_t i = 0; i < repeated.size(); ++i) {
+      std::fprintf(file, "%s%d", i == 0 ? "" : ", ", repeated[i]);
+    }
+    std::fprintf(file, "]}\n");
     std::fclose(file);
   }
 
-  /** The steps and collections a run measured. */
-  struct SProbeParts
+  /** How a run of the probe's replay ended. */
+  enum class ERunEnd
   {
-    std::vector<SStepResult> steps; // in step order from the baseline
-    std::vector<SCollection> collections;
+    Done,    // the whole replay, or as far as it was asked to go
+    Limit,   // kSimProbeLimitSeconds were up
+    Stopped, // PROBE_StopAndWait: a game starts
+    Failed,
   };
 
-  /**
-   * Per step the run measured, the regular beats (no collection) inside it; every collection beat after its first
-   * measured step with the heap the last load sample before it saw and its time over the step's regular mean.
-   */
-  [[nodiscard]] SProbeParts Measured(
-    const std::map<int, SStepMark>& marks,
-    const std::vector<moho::SSimLoadRecord>& records
+  /** Plays the probe's replay once from its start, to the end of its last step or the time limit. */
+  ERunEnd PlayProbe(
+    const std::filesystem::path& replay,
+    const std::chrono::steady_clock::time_point started,
+    SProbeParts& out
   )
   {
-    SProbeParts out;
-    for (const auto& [step, mark] : marks) {
-      if (mark.begin < 0 || mark.end < 0) {
-        continue;
-      }
-      SStepResult s;
-      s.step = step;
-      s.units = mark.units;
-      // The units the load samples inside the step saw, as probe.py takes them: the curves of both must agree.
-      std::vector<std::uint32_t> sampled;
-      for (const moho::SSimLoadRecord& r : records) {
-        if (
-          r.kind == moho::SSimLoadRecord::EKind::Load && static_cast<int>(r.beat) >= mark.begin &&
-          static_cast<int>(r.beat) <= mark.end
-        ) {
-          sampled.push_back(r.units);
-        }
-      }
-      if (!sampled.empty()) {
-        std::sort(sampled.begin(), sampled.end());
-        const std::size_t half = sampled.size() / 2;
-        s.units = sampled.size() % 2 != 0 ? static_cast<int>(sampled[half])
-                                          : static_cast<int>((sampled[half - 1] + sampled[half]) / 2u);
-      }
-      for (const moho::SSimLoadRecord& r : records) {
-        const int beat = static_cast<int>(r.beat);
-        if (
-          r.kind == moho::SSimLoadRecord::EKind::Dispatch && r.collections == 0u && beat >= mark.begin + kTrim &&
-          beat <= mark.end - kTrim
-        ) {
-          s.regular.emplace_back(r.beat, static_cast<double>(r.dispatchNanoseconds) / 1.0e6);
-        }
-      }
-      if (s.regular.empty()) {
-        continue;
-      }
-      std::vector<double> sorted;
-      for (const auto& [beat, ms] : s.regular) {
-        sorted.push_back(ms);
-      }
-      std::sort(sorted.begin(), sorted.end());
-      s.meanMs = std::accumulate(sorted.begin(), sorted.end(), 0.0) / static_cast<double>(sorted.size());
-      s.medianMs = sorted[sorted.size() / 2];
-      s.p99Ms =
-        sorted[std::min(sorted.size() - 1, static_cast<std::size_t>(0.99 * static_cast<double>(sorted.size())))];
-      out.steps.push_back(std::move(s));
-    }
-    double heapKb = 0.0;
-    for (const moho::SSimLoadRecord& r : records) {
-      if (r.kind == moho::SSimLoadRecord::EKind::Load) {
-        heapKb = static_cast<double>(r.luaKilobytes);
-      } else if (r.kind == moho::SSimLoadRecord::EKind::Dispatch && r.collections > 0u) {
-        const SStepResult* nearest = nullptr;
-        for (const SStepResult& s : out.steps) {
-          if (s.regular.front().first <= r.beat + kTrim) {
-            nearest = &s; // the last step that began by this beat
-          }
-        }
-        if (nearest == nullptr) {
-          continue; // the map load: no step's regular beats to take it from
-        }
-        const double ms = static_cast<double>(r.dispatchNanoseconds) / 1.0e6;
-        out.collections.push_back({r.beat, heapKb * 1024.0, std::max(0.0, ms - nearest->meanMs), ms});
-      }
-    }
-    return out;
-  }
-
-  void ProbeMain(
-    const std::string curvePath
-  )
-  {
-#if SCFA_PLATFORM_WINDOWS
-    (void)::SetThreadPriority(::GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
-#endif
-    const auto start = std::chrono::steady_clock::now();
-    std::error_code error;
-    // A name of its own, so two games on one PC don't share it.
-    const std::filesystem::path replay = std::filesystem::temp_directory_path(error) /
-      ("scfa_simprobe_" + std::to_string(std::hash<std::thread::id>{}(std::this_thread::get_id())) + "_" +
-       std::to_string(start.time_since_epoch().count()) + ".scfareplay");
-    {
-      const std::string bytes = ProbeReplay();
-      std::FILE* const file = std::fopen(replay.string().c_str(), "wb");
-      if (file == nullptr) {
-        scfa::Warnf("simprobe: cannot write %s", replay.string().c_str());
-        Finish("failed");
-        return;
-      }
-      (void)std::fwrite(bytes.data(), 1, bytes.size(), file);
-      std::fclose(file);
-    }
-    scfa::Logf("simprobe: started (%d beats)", ScheduleTicks());
-
     ProbeLogWatch watch;
     moho::CWldSessionLoaderImpl loader;
     loader.mBackground = true; // the UI and the game's next session run beside it
     std::vector<moho::SSimLoadRecord> records;
+    bool limit = false;
     scfa::headless::SReplayOptions options;
     options.replayPath = replay.string();
     options.label = "simprobe";
-    options.timeoutMinutes = 10;
+    options.timeoutMinutes = 10;  // a run that hangs; the probe's own limit is asked after each beat
     options.anyModVersion = true; // the probe's replay is written above and names no mod
     options.tearDown = true;
     options.loader = &loader;
     options.stop = &gStop;
     options.loadTraceOut = &records;
+    options.stopAfter = [&watch, &limit, started](const int beat) {
+      const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - started;
+      if (elapsed.count() > scfa::headless::kSimProbeLimitSeconds) {
+        limit = true;
+        return true;
+      }
+      const int end = watch.EndOf(static_cast<int>(std::size(kSteps)));
+      return end >= 0 && beat > end;
+    };
     // RunReplay sets these process-wide for a replay; the menu reads the pacing every frame and the game's sessions
     // don't set the two driver settings again: put them back.
     const int leadOnSchedule = moho::sim_LeadOnSchedule;
@@ -621,66 +534,120 @@ namespace
     moho::SIM_SetIssueWhilePaused(issueWhilePaused);
     moho::SIM_SetSessionPacing(pacing);
     moho::SCFA_RestoreSessionState(sessionState);
+    if (result.stopped || gStop.load()) { // a stop during the map load ends it with an error
+      return ERunEnd::Stopped;
+    }
+    if (!result.error.empty() || result.crashed) {
+      scfa::Logf("simprobe: a run failed: %s", result.error.c_str());
+      return ERunEnd::Failed;
+    }
+    out = scfa::headless::PROBE_Measured(watch.Steps(), records);
+    return limit ? ERunEnd::Limit : ERunEnd::Done;
+  }
+
+  void ProbeMain(
+    const std::string curvePath
+  )
+  {
+#if SCFA_PLATFORM_WINDOWS
+    (void)::SetThreadPriority(::GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+#endif
+    const auto start = std::chrono::steady_clock::now();
+    const auto secondsSince = [start] {
+      return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    };
+    std::error_code error;
+    // A name of its own, so two games on one PC don't share it.
+    const std::filesystem::path replay = std::filesystem::temp_directory_path(error) /
+      ("scfa_simprobe_" + std::to_string(std::hash<std::thread::id>{}(std::this_thread::get_id())) + "_" +
+       std::to_string(start.time_since_epoch().count()) + ".scfareplay");
+    {
+      const std::string bytes = ProbeReplay();
+      std::FILE* const file = std::fopen(replay.string().c_str(), "wb");
+      if (file == nullptr) {
+        scfa::Warnf("simprobe: cannot write %s", replay.string().c_str());
+        Finish("failed");
+        return;
+      }
+      (void)std::fwrite(bytes.data(), 1, bytes.size(), file);
+      std::fclose(file);
+    }
+    scfa::Logf("simprobe: started (%d beats)", ScheduleTicks());
+
+    SProbeParts parts;
+    ERunEnd end = PlayProbe(replay, start, parts);
+    const double firstRun = secondsSince();
+    std::vector<int> disturbed;
+    if (end == ERunEnd::Done) {
+      disturbed = scfa::headless::PROBE_DisturbedSteps(parts);
+      if (!disturbed.empty() && !scfa::headless::PROBE_SecondRunFits(firstRun, firstRun)) {
+        scfa::Logf("simprobe: %zu steps were uneven; no time to measure them again", disturbed.size());
+        disturbed.clear();
+      }
+    }
+    if (!disturbed.empty()) {
+      // The whole workload again: a step's cost depends on the fighting before it, so a run that skipped to the
+      // disturbed step would see a different sim (measured up to 40 % faster at 5,000 units).
+      scfa::Logf("simprobe: %zu steps were uneven after %.1f s, measuring again", disturbed.size(), firstRun);
+      gStep.store(-1);
+      SProbeParts second;
+      const ERunEnd secondEnd = PlayProbe(replay, start, second);
+      if (secondEnd == ERunEnd::Done || secondEnd == ERunEnd::Limit) {
+        parts = scfa::headless::PROBE_Repaired(std::move(parts), second);
+        if (const std::size_t left = scfa::headless::PROBE_DisturbedSteps(parts).size(); left > 0) {
+          // Two runs is all the minute has room for: the curve stands, and reads high if anything.
+          scfa::Logf("simprobe: %zu steps are still uneven after both runs", left);
+        }
+      } else {
+        disturbed.clear();
+        end = secondEnd == ERunEnd::Stopped ? ERunEnd::Stopped : end; // a second run that failed leaves the first
+      }
+    }
     std::filesystem::remove(replay, error);
-    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-    const bool stopped = result.stopped || gStop.load(); // a stop during the map load ends it with an error
-    // A stopped run keeps nothing: a run that went on from its last step would skip ticks, and every later step would
-    // see a different sim (fewer units moved and fighting), measured up to 40 % faster at 5,000 units.
-    if (stopped) {
+    const double seconds = secondsSince();
+    // A stopped probe keeps nothing: the lobby measures again after the game.
+    if (end == ERunEnd::Stopped) {
       scfa::Logf("simprobe: stopped after %.1f s", seconds);
       Finish("stopped");
       return;
     }
-    if (!result.error.empty() || result.crashed) {
-      scfa::Logf("simprobe: failed after %.1f s: %s", seconds, result.error.c_str());
-      Finish("failed");
-      return;
-    }
-    const SProbeParts parts = Measured(watch.Steps(), records);
-    const std::vector<SStepResult>& steps = parts.steps;
-    const std::vector<SCollection>& collections = parts.collections;
-    double c = 0.0;
-    double k = 0.0;
-    if (!collections.empty()) {
-      double mx = 0.0;
-      double my = 0.0;
-      for (const SCollection& x : collections) {
-        mx += x.heapBytes;
-        my += x.gcMs;
-      }
-      mx /= static_cast<double>(collections.size());
-      my /= static_cast<double>(collections.size());
-      double sxx = 0.0;
-      double sxy = 0.0;
-      for (const SCollection& x : collections) {
-        sxx += (x.heapBytes - mx) * (x.heapBytes - mx);
-        sxy += (x.heapBytes - mx) * (x.gcMs - my);
-      }
-      k = sxx > 0.0 ? sxy / sxx : 0.0;
-      c = my - k * mx;
-    }
-
-    for (const SStepResult& s : steps) {
+    const std::vector<SProbeStepResult>& steps = parts.steps;
+    const std::vector<SProbeCollection>& collections = parts.collections;
+    for (const SProbeStepResult& s : steps) {
       scfa::Logf(
-        "simprobe: step %d units %d regular %zu beats mean %.3f ms median %.3f ms",
+        "simprobe: step %d units %d regular %zu beats mean %.3f ms median %.3f ms halves %.0f %%",
         s.step,
         s.units,
         s.regular.size(),
         s.meanMs,
-        s.medianMs
+        s.medianMs,
+        100.0 * scfa::headless::PROBE_HalvesDifference(s)
       );
     }
-    if (steps.size() != std::size(kSteps) + 1) { // the script didn't run, or a step logged no end
+    // The script didn't run, a step logged no end, or the PC is too slow for the limit to leave enough of a curve.
+    const std::size_t needed = end == ERunEnd::Limit ? scfa::headless::kSimProbeMinSteps : std::size(kSteps) + 1;
+    if (end == ERunEnd::Failed || steps.size() < needed) {
       scfa::Logf("simprobe: failed after %.1f s: %zu steps measured", seconds, steps.size());
       Finish("failed");
       return;
     }
+    const auto [c, k] = scfa::headless::PROBE_CollectionLine(collections);
     const double scoreMs = CurveAt(steps, kScoreUnits);
     const int score = static_cast<int>(scoreMs * 10.0 + 0.5);
+    double mark = 0.0;
+    double sweep = 0.0;
+    for (const SProbeCollection& x : collections) {
+      mark += x.markMs;
+      sweep += x.sweepMs;
+    }
     scfa::Logf(
-      "simprobe: done in %.1f s, %zu collections, G(H) = %.3f + %.3e H ms, %.3f ms at %d units: CPUBenchmark %d",
+      "simprobe: done in %.1f s%s, %zu collections (mark %.1f ms, sweep %.1f ms), G(H) = %.3f + %.3e H ms, %.3f ms at "
+      "%d units: CPUBenchmark %d",
       seconds,
+      end == ERunEnd::Limit ? " (the time limit)" : "",
       collections.size(),
+      mark,
+      sweep,
       c,
       k,
       scoreMs,
@@ -688,7 +655,7 @@ namespace
       score
     );
     if (!curvePath.empty()) {
-      WriteCurve(curvePath, steps, collections, c, k, seconds);
+      WriteCurve(curvePath, steps, collections, c, k, disturbed, seconds);
     }
     scfa::headless::SProbeCurve curve;
     curve.build = scfa::headless::PROBE_Build();
@@ -698,7 +665,7 @@ namespace
     curve.seconds = seconds;
     curve.gcBaseMs = c;
     curve.gcMsPerByte = k;
-    for (const SStepResult& s : steps) {
+    for (const SProbeStepResult& s : steps) {
       curve.steps.push_back({s.units, s.meanMs, s.medianMs, s.p99Ms});
     }
     if (moho::IUserPrefs* const prefs = moho::USER_GetPreferences(); prefs != nullptr && score > 0) {

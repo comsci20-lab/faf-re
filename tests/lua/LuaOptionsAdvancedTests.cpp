@@ -15,13 +15,17 @@
 
 namespace
 {
+  /** The file's text with `\n` at each line's end: a checkout on Windows has `\r\n`, and the tests search over lines.
+   */
   std::string ReadFile(
     const std::string& path
   )
   {
     std::ifstream in(path, std::ios::binary);
     EXPECT_TRUE(in.good()) << path;
-    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    std::erase(text, '\r');
+    return text;
   }
 
   /** `text` as a Lua string literal (Lua 5.0 has no long brackets with levels). */
@@ -566,6 +570,26 @@ namespace
     }
   }
 
+  // Options > Gameplay > Snap Blocked Buildings: the same.
+  TEST_F(
+    LuaOptionsAdvanced,
+    TheSnapBlockedBuildingsHelpHasEveryShippedLanguage
+  )
+  {
+    Run("__language = 'us' english = help.Help('snap_blocked_buildings')");
+    EXPECT_EQ(
+      Str("return english"),
+      "A building that can't be placed because another one is in the way moves beside it, to the nearest place without "
+      "a gap. Places that give an adjacency bonus come first, and the cursor decides the side. A place that is free is "
+      "never changed."
+    );
+    for (const char* language : {"ru", "de", "fr", "pl", "es", "it", "cz", "cn", "tw", "ko", "kk"}) {
+      Run(std::string("__language = '") + language + "'");
+      EXPECT_TRUE(Bool("local text = help.Help('snap_blocked_buildings') return text ~= '' and text ~= english"))
+        << language;
+    }
+  }
+
   // Options > Interface > Show Lifebars Only When Damaged: the same English as its option and a text in every shipped
   // language.
   TEST_F(
@@ -616,6 +640,32 @@ namespace
     );
     EXPECT_EQ(Num("return applied"), 3.0);
     EXPECT_EQ(Num("return changed"), 3.0);
+  }
+
+  // While the command line sets the mode, Primary Adapter's default is 'overridden', which a new profile stores. FAF's
+  // SetCurrent asks the option what to save in its place: never a resolution the player didn't choose.
+  TEST_F(
+    LuaOptionsAdvanced,
+    TheCommandLinesModeIsSavedAsBorderless
+  )
+  {
+    const std::string hook = ReadFile(std::string(SCFA_HOOK_LUA_DIR) + "/options/options.lua");
+    const std::size_t from = hook.find(
+      "        for _, item in video.items do\n            if item.key == 'primary_adapter' then\n                "
+      "item.default"
+    );
+    ASSERT_NE(from, std::string::npos);
+    const std::size_t to = hook.find("\n        end\n", from);
+    ASSERT_NE(to, std::string::npos);
+    Run(R"(
+      item = { key = 'primary_adapter', default = '1024,768,60', custom = { states = {} } }
+      item.ignore = function(value) if value == 'overridden' then return '1024,768,60' end end
+      video = { items = { item } }
+    )");
+    Run(hook.substr(from, to + 12 - from));
+    EXPECT_EQ(Str("return item.default"), "borderless");
+    EXPECT_EQ(Str("return item.ignore('overridden')"), "borderless");
+    EXPECT_TRUE(Bool("return item.ignore('1920,1080,60') == nil and item.ignore('windowed') == nil"));
   }
 
   // Interface text (data/scfa/modules/lua/ui/interfacetext.lua): MSDF fonts or Original; the remastered UI look draws

@@ -124,7 +124,8 @@ namespace moho
      * int,int,boost::shared_ptr<moho::ID3DTextureSheet> Updates cursor hotspot/source state and forwards one
      * cursor-context payload to the active GAL backend.
      */
-    virtual bool SetCursor(int hotspotX, int hotspotY, std::shared_ptr<ID3DTextureSheet> cursorTexture);
+    virtual bool
+    SetCursor(int hotspotX, int hotspotY, std::shared_ptr<ID3DTextureSheet> cursorTexture, float enlargement);
 
     /**
      * bool

@@ -15,6 +15,7 @@
 #include "moho/render/textures/UiTexturePrefetch.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
 #include "moho/lua/SCR_Color.h"
+#include "moho/misc/ListReadAhead.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/render/d3d/CD3DDevice.h"
 #include "moho/ui/CUIManager.h"
@@ -169,6 +170,7 @@ moho::UICommandModeData::~UICommandModeData() = default;
  */
 bool moho::UI_StartFrontEnd()
 {
+  UI_StartListReadAhead(); // added in our engine implementation, see ListReadAhead.h
   return StartUIMainEntry(UIS_frontend, "StartFrontEndUI", [](const LuaPlus::LuaFunction<void>& entryPointFn) {
     entryPointFn();
   });
@@ -368,7 +370,7 @@ bool moho::ShowEscapeDialog(
   CUIManager* const manager = g_UIManager;
   LuaPlus::LuaState* const state = manager != nullptr ? manager->mLuaState : nullptr;
   if (state == nullptr) {
-    return true;
+    return false; // nothing that could ask
   }
 
   // A script error is logged and answers false (runtime_error).

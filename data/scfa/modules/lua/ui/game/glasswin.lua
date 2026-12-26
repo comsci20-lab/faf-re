@@ -66,41 +66,49 @@ local function Build(parent, W, H, title, win, o)
     local canvas = Glass.Canvas(panel, skin, { wheel = function(event) return win.OnWheel and win.OnWheel(event) end })
     win.panel, win.canvas, win.W, win.H = panel, canvas, W, H
     win.fixed = {}
+    canvas.Open(W, H)
     win.px = Glass.Px() -- of this window: one fitted to a small screen has its own scale
 
     local T = canvas.T
     title = LOC(title)
-    local shown = canvas.Text(win.fixed, W / 2, 47, title, kTitle, 'fff4fbfc', 'title', 'middle')
-    local half = shown.Width() / Glass.Px() / 2 + 24
-    local wide = math.min(W - 170, 900)
-    canvas.Picture(win.fixed, (W - wide) / 2 - 4, 29, wide + 8, 18, 5, 'wtitle' .. title, function()
-        return P.HoloTitle(T, W / 2, 47 - kTitle * 0.34, wide, half)
-    end)
+    --- The title and the cross in `win.fixed`; a window that changed its size (`win.W`) clears the list and draws them again.
+    function win.Top()
+        local shown = canvas.Text(win.fixed, win.W / 2, 47, title, kTitle, 'fff4fbfc', 'title', 'middle')
+        local half = shown.Width() / Glass.Px() / 2 + 24
+        local wide = math.min(win.W - 170, 900)
+        canvas.Picture(win.fixed, (win.W - wide) / 2 - 4, 29, wide + 8, 18, 5, 'wtitle' .. title, function()
+            return P.HoloTitle(T, win.W / 2, 47 - kTitle * 0.34, wide, half)
+        end)
+        if o.stay then
+            return
+        end
+        -- the cross at the top right
+        local looks = {}
+        for i, color in { T.arrow, 'ffffff' } do
+            local stroke = color
+            looks[i] = canvas.Picture(win.fixed, win.W - 60, 20, 38, 38, 6, 'wcross', function()
+                return '<path d="M' .. P.N(win.W - 49) .. ' 31l16 16m0 -16l-16 16" stroke="#' .. stroke ..
+                    '" stroke-width="2.6" fill="none"/>'
+            end)
+        end
+        local Light = Glass.Lights(looks[1], looks[2])
+        canvas.Area(win.fixed, win.W - 60, 20, 38, 38, 20, function(event)
+            if event.Type == 'MouseEnter' then
+                Light(true)
+            elseif event.Type == 'MouseExit' then
+                Light(false)
+            elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
+                win.Cancel()
+                return true
+            end
+        end)._scfaLabel = 'close'
+    end
+    win.Top()
     if o.stay then
         cover.Close = function() end
         UIUtil.MakeInputModal(root, function() win.Enter() end, function() end)
         return root
     end
-    -- the cross at the top right
-    local looks = {}
-    for i, color in { T.arrow, 'ffffff' } do
-        local stroke = color
-        looks[i] = canvas.Picture(win.fixed, W - 60, 20, 38, 38, 6, 'wcross', function()
-            return '<path d="M' .. P.N(W - 49) .. ' 31l16 16m0 -16l-16 16" stroke="#' .. stroke ..
-                '" stroke-width="2.6" fill="none"/>'
-        end)
-    end
-    local Light = Glass.Lights(looks[1], looks[2])
-    canvas.Area(win.fixed, W - 60, 20, 38, 38, 20, function(event)
-        if event.Type == 'MouseEnter' then
-            Light(true)
-        elseif event.Type == 'MouseExit' then
-            Light(false)
-        elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
-            win.Cancel()
-            return true
-        end
-    end)._scfaLabel = 'close'
     cover.Close = function() win.Cancel() end
     UIUtil.MakeInputModal(root, function() win.Enter() end, function() win.Cancel() end)
     return root

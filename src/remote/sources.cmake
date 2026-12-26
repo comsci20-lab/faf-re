@@ -21,6 +21,7 @@ set(SCFA_REMOTE_SOURCES
   remote/ViewFrames.cpp
   remote/ViewLanes.cpp
   remote/SyncRouting.cpp
+  remote/UnknownContacts.cpp
   remote/ViewAudit.cpp
   remote/ViewIdMap.cpp
   remote/ViewJobs.cpp

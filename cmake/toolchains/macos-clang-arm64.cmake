@@ -16,9 +16,8 @@ include("${CMAKE_CURRENT_LIST_DIR}/../ScfaTools.cmake")
 set(CMAKE_SYSTEM_NAME Darwin)
 set(CMAKE_SYSTEM_PROCESSOR arm64)
 set(CMAKE_OSX_ARCHITECTURES arm64 CACHE STRING "One architecture per build (cmake/ScfaPlatform.cmake)")
-# macOS 14: the oldest release whose libc++ has every C++23 library feature the engine uses
-# (std::to_chars for floating point, std::format) without availability errors.
-set(CMAKE_OSX_DEPLOYMENT_TARGET 14.0 CACHE STRING "Oldest macOS the build runs on")
+scfa_tool_of(_scfa_oldest_macos MACOS oldest-macos RELEASE)
+set(CMAKE_OSX_DEPLOYMENT_TARGET ${_scfa_oldest_macos} CACHE STRING "Oldest macOS the build runs on")
 
 # Apple clang from the active Xcode or Command Line Tools (xcrun), the compiler Apple's SDK and
 # libc++ headers are made for.

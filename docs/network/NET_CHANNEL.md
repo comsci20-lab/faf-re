@@ -74,7 +74,7 @@ The nonce is the sequence number, which never repeats under one key, because eac
 
 Without keys the channel trusts its path. Anyone who can put a datagram on it can ack data that never arrived, or inject stream bytes. A channel between players has keys before game data flows over it.
 
-The primitive is Monocypher 4.0.2 ([monocypher.org](https://monocypher.org)), dual-licensed BSD-2-Clause or CC0 at the user's choice. It is one C file, pinned by SHA256 in `cmake/ScfaDependencies.cmake`, built by `cmake/deps/monocypher`. The same file has X25519 for the handshake. Every build links it, so configure stops when the download is missing (configured with `SCFA_FETCH_DEPENDENCIES=OFF`, or fetched before this dependency existed) and names the command that fetches it.
+The primitive is Monocypher ([monocypher.org](https://monocypher.org)), dual-licensed BSD-2-Clause or CC0 at the user's choice. It is one C file, its row in `cmake/settings/tools.cmake`, built by `cmake/deps/monocypher`. The same file has X25519 for the handshake. Every build links it, so configure stops when the download is missing (configured with `SCFA_FETCH_DEPENDENCIES=OFF`, or fetched before this dependency existed) and names the command that fetches it.
 
 ## Tests
 

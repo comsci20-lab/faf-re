@@ -232,7 +232,7 @@ namespace scfa::remote::client
     }
 
     /**
-     * The length of (x, z). Not std::hypot, a libm call that the simulation's gate refuses (tests/linux/LibmGate.py);
+     * The length of (x, z). Not std::hypot, a libm call that the simulation's gate refuses (cmake/gates/MathCalls.h);
      * the square root is one instruction.
      */
     [[nodiscard]] float PlaneLength(
@@ -1093,27 +1093,52 @@ namespace scfa::remote::client
     if (!unit.motion.leads || !unit.shown) {
       return false;
     }
-    if (unit.motion.hover) {
-      // Where it is drawn with the lead it has now (a part of the full one while that grows or shrinks).
-      if (unit.hoverLead <= 0.0f) {
-        return false;
+    // `unit.ex/ey/ez` and `unit.eq` are the correction on `mDisplayBeat`; for a future beat they will have faded over
+    // the ticks until that beat is displayed.
+    const std::int32_t ticksAhead = std::max(0, beat - mDisplayBeat);
+    const float decay = ticksAhead == 0
+      ? 1.0f
+      : (mConfig.smoothSeconds > 0.0f
+           ? std::exp(-static_cast<float>(ticksAhead) * mConfig.beatSeconds / mConfig.smoothSeconds)
+           : 0.0f);
+    // Hold `unit.shownAt` only while the display itself is held at the pause holding `mLedReal` and `real` is at or
+    // past that pause's start; when the display lags behind a new pause (`mHeld == false`), fall through to `Raw`.
+    bool held = mHeld;
+    if (held) {
+      for (auto it = mStood.rbegin(); it != mStood.rend(); ++it) {
+        if ((*it)[0] <= mLedReal) {
+          held = real >= (*it)[0];
+          break;
+        }
       }
-      if (Standing()) {
+    }
+    if (unit.motion.hover) {
+      // Match `DisplayHover`: while held in a pause with a non-zero hover lead, keep `unit.shownAt` even if `full ==
+      // 0`.
+      if (held && unit.hoverLead > 0.0f) {
         out = unit.shownAt;
         return true;
       }
-      const float lead = std::min(unit.hoverLead, static_cast<float>(std::max(mDisplayBeat - mLowestDisplay, 0)));
-      const float at = static_cast<float>(beat - (mDisplayBeat - mLowestDisplay)) + lead;
+      // Where it is drawn with the lead it has now (a part of the full one while that grows or shrinks).
+      // Remove the real-beat lead before converting to game time so a pause inside the lead window doesn't shift `at`.
+      const std::int32_t baseReal = real - (mLedReal - mLowestReal);
+      const std::int32_t baseTick = Tick(baseReal);
+      const float full = static_cast<float>(std::max(beat - baseTick, 0));
+      const float lead = std::min(unit.hoverLead, full);
+      if (lead <= 0.0f) {
+        return false;
+      }
+      const float at = static_cast<float>(baseTick) + lead;
       const float whole = std::floor(at);
       if (!RawBetween(unit, static_cast<std::int32_t>(whole), at - whole, out)) {
         return false;
       }
-      out.px += unit.ex;
-      out.py += unit.ey;
-      out.pz += unit.ez;
+      out.px += unit.ex * decay;
+      out.py += unit.ey * decay;
+      out.pz += unit.ez * decay;
       return true;
     }
-    if (Standing()) {
+    if (held) {
       out = unit.shownAt; // the screen holds it there for as long as the game stands
       return true;
     }
@@ -1122,10 +1147,10 @@ namespace scfa::remote::client
       return false;
     }
     out = raw;
-    out.px += unit.ex;
-    out.py += unit.ey;
-    out.pz += unit.ez;
-    SetQuat(out, Normalized(Multiply(QuatOf(unit.eq), QuatOf(raw))));
+    out.px += unit.ex * decay;
+    out.py += unit.ey * decay;
+    out.pz += unit.ez * decay;
+    SetQuat(out, Normalized(Multiply(Fade(QuatOf(unit.eq), decay), QuatOf(raw))));
     return true;
   }
 

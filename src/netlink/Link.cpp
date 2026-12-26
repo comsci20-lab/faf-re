@@ -18,6 +18,7 @@
 #include <random>
 #include <shared_mutex>
 #include <sstream>
+#include <utility>
 
 namespace scfa::netlink
 {
@@ -41,6 +42,11 @@ namespace scfa::netlink
     constexpr std::int64_t kEchoTimeoutMs = 10000;           // connection lost without echo answer
 
     std::atomic<std::uint64_t> gCandidateIds{0}; // CandidateUtil.candidateIDFactory
+
+    // The link that gathers its candidates on this thread, if any: libjuice then calls back from inside
+    // juice_gather_candidates, with the link's lock held, on a thread that is not its own. Such a call neither places
+    // the caller nor uses up the one placement its thread has.
+    thread_local const Link* sGatheringLink = nullptr;
 
     std::int64_t SteadyMs()
     {
@@ -181,11 +187,15 @@ namespace scfa::netlink
         const void* owner,
         const Link::Clock::time_point due,
         std::string bytes,
-        Send send
+        Send send,
+        ThreadPlacer placer
       )
       {
         std::lock_guard lock(mMutex);
-        mQueue.emplace(due, Item{owner, std::move(bytes), std::move(send)});
+        // The placer travels with its item: Cancel takes both out of the queue, and waits for an item already at work,
+        // which may still be sent. It keeps nobody from putting in a new one meanwhile:
+        // https://github.com/Draiget/scfa-re/issues/1044
+        mQueue.emplace(due, Item{owner, std::move(bytes), std::move(send), std::move(placer)});
         if (!mThread.joinable()) {
           mThread = std::thread([this] {
             Loop();
@@ -201,6 +211,12 @@ namespace scfa::netlink
         std::unique_lock lock(mMutex);
         for (auto it = mQueue.begin(); it != mQueue.end();) {
           it = it->second.owner == owner ? mQueue.erase(it) : std::next(it);
+        }
+        if (mBusy == owner) {
+          mBusyCancelled = true;
+          if (std::this_thread::get_id() == mThread.get_id()) {
+            return; // called from the owner's own placer or send, which cannot wait for itself
+          }
         }
         mIdle.wait(lock, [&] {
           return mBusy != owner;
@@ -225,6 +241,7 @@ namespace scfa::netlink
         const void* owner;
         std::string bytes;
         Send send;
+        ThreadPlacer placer;
       };
 
       void Loop()
@@ -242,9 +259,17 @@ namespace scfa::netlink
           }
           Item item = std::move(mQueue.begin()->second);
           mQueue.erase(mQueue.begin());
+          // Busy before the lock is given up: from here on Cancel waits, so the owner outlives its placer and its send.
           mBusy = item.owner;
+          mBusyCancelled = false;
           lock.unlock();
-          item.send(item.bytes);
+          PlaceThisThreadOnce(item.placer); // our own thread, placed once at the class its sends are due at
+          lock.lock();
+          const bool cancelled = mBusyCancelled;
+          lock.unlock();
+          if (!cancelled) {
+            item.send(item.bytes);
+          }
           lock.lock();
           mBusy = nullptr;
           mIdle.notify_all();
@@ -256,6 +281,7 @@ namespace scfa::netlink
       std::condition_variable mIdle;
       std::multimap<Link::Clock::time_point, Item> mQueue;
       const void* mBusy = nullptr;
+      bool mBusyCancelled = false; // the owner of the item at work was cancelled meanwhile
       bool mStop = false;
       std::thread mThread;
     };
@@ -542,7 +568,8 @@ namespace scfa::netlink
         mCallbacks.onData(data, size);
       }
     };
-    mRtc = std::make_shared<WebRtcChannel>(std::move(o), std::move(onData), std::move(onLog));
+    mRtc =
+      std::make_shared<WebRtcChannel>(std::move(o), std::move(onData), std::move(onLog), mCallbacks.placeThisThread);
     Log(out, std::string("starting WebRTC as ") + (mOptions.offerer ? "offerer" : "answerer"));
     {
       std::lock_guard lock(mLaneRtcMutex);
@@ -893,7 +920,9 @@ namespace scfa::netlink
       }
       juice_set_remote_gathering_done(agent);
     }
+    const Link* const wasGathering = std::exchange(sGatheringLink, this);
     juice_gather_candidates(agent);
+    sGatheringLink = wasGathering;
     mGatherDeadline = now + kGatherTimeout;
     mAwaitDeadline.reset();
     mCheckDeadline.reset();
@@ -1353,7 +1382,8 @@ namespace scfa::netlink
         std::string(buf, size + 1),
         [this](const std::string& b) {
         SendFramed(b.data(), b.size());
-      }
+      },
+        mCallbacks.placeThisThread
       );
     }
     std::lock_guard lock(mMutex);
@@ -1497,7 +1527,7 @@ namespace scfa::netlink
         DelayedSender::Get().Schedule(
           this, Clock::now() + delay, std::string(framed, size), [this](const std::string& b) {
           SendFramedNow(b.data(), b.size());
-        }
+        }, mCallbacks.placeThisThread
         );
         return true;
       }
@@ -1537,7 +1567,7 @@ namespace scfa::netlink
       DelayedSender::Get().Schedule(
         this, Clock::now() + delay, std::string(static_cast<const char*>(data), size), [rtc](const std::string& b) {
         rtc->Send(b.data(), b.size());
-      }
+      }, mCallbacks.placeThisThread
       );
       return true;
     }
@@ -1573,7 +1603,11 @@ namespace scfa::netlink
     void* user
   )
   {
-    Internals& in = *static_cast<Link*>(user)->mIn;
+    Link* self = static_cast<Link*>(user);
+    if (sGatheringLink != self) { // libjuice's thread, placed at its first callback; a caller that gathers is not one
+      PlaceThisThreadOnce(self->mCallbacks.placeThisThread);
+    }
+    Internals& in = *self->mIn;
     std::lock_guard cb(in.cbMutex);
     in.juiceState = state;
     in.juiceStateChanged = true;
@@ -1585,11 +1619,15 @@ namespace scfa::netlink
     void* user
   )
   {
+    Link* self = static_cast<Link*>(user);
+    if (sGatheringLink != self) {
+      PlaceThisThreadOnce(self->mCallbacks.placeThisThread);
+    }
     std::optional<Candidate> c = CandidateFromSdp(sdp);
     if (!c) {
       return;
     }
-    Internals& in = *static_cast<Link*>(user)->mIn;
+    Internals& in = *self->mIn;
     std::lock_guard cb(in.cbMutex);
     in.candidates.push_back(std::move(*c));
   }
@@ -1599,7 +1637,11 @@ namespace scfa::netlink
     void* user
   )
   {
-    Internals& in = *static_cast<Link*>(user)->mIn;
+    Link* self = static_cast<Link*>(user);
+    if (sGatheringLink != self) {
+      PlaceThisThreadOnce(self->mCallbacks.placeThisThread);
+    }
+    Internals& in = *self->mIn;
     std::lock_guard cb(in.cbMutex);
     in.gatheringDone = true;
   }
@@ -1612,6 +1654,9 @@ namespace scfa::netlink
   )
   {
     auto* self = static_cast<Link*>(user);
+    if (sGatheringLink != self) { // once per thread; one thread_local test per packet
+      PlaceThisThreadOnce(self->mCallbacks.placeThisThread);
+    }
     if (size == 0) {
       return;
     }
@@ -1650,7 +1695,7 @@ namespace scfa::netlink
           DelayedSender::Get().Schedule(
             self, Clock::now() + delay, std::string(data, size), [self](const std::string& b) {
             self->SendFramedNow(b.data(), b.size());
-          }
+          }, self->mCallbacks.placeThisThread
           );
         } else {
           juice_send(agent, data, size);

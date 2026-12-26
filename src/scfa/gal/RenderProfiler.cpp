@@ -18,6 +18,7 @@
 #endif
 
 #include "scfa/core/utils/Logging.h"
+#include "scfa/gal/LongFrameLog.h"
 #include "scfa/gal/Device.hpp"
 
 namespace scfa::gal
@@ -249,6 +250,7 @@ namespace scfa::gal
   ) noexcept
   {
     SCFA_PROFILE_FRAME_DEFAULT();
+    EndLongFrame(); // Added in our engine implementation (ren_LongFrameLog)
     const std::int64_t now = NowTicks();
     ++mSummary.frames;
     mSummary.lastFrame = frame;
@@ -265,8 +267,11 @@ namespace scfa::gal
     if (mFrames != 0U) {
       // The first frame of an interval also holds the time the last one's log took.
       mFrameWalls.push_back(static_cast<float>(mSummary.lastFrameWallMilliseconds));
-      mFrameWork.push_back({static_cast<float>(mSummary.lastFrameWallMilliseconds), threadWork - mLastThreadWork});
+      mFrameWork.push_back(
+        {static_cast<float>(mSummary.lastFrameWallMilliseconds), threadWork - mLastThreadWork, mFrameBeats}
+      );
     }
+    mFrameBeats = 0U;
     mLastThreadWork = threadWork;
     mUploadBytes += frame.uploadBytes;
     mStateChanges += frame.stateChanges;
@@ -328,11 +333,19 @@ namespace scfa::gal
       double allWork = 0.0;
       double mostWork = 0.0;
       std::size_t overLimit = 0U;
+      double beatWork = 0.0;
+      std::size_t beatFrames = 0U;
+      std::size_t beatOverLimit = 0U;
       for (const FrameWork& frameWork : mFrameWork) {
         const double own = static_cast<double>(frameWork.work) / unitsPerMillisecond;
         allWork += own;
         mostWork = std::max(mostWork, own);
         overLimit += own > kOwnWorkLimit ? 1U : 0U;
+        if (frameWork.beats != 0U) {
+          beatWork += own;
+          ++beatFrames;
+          beatOverLimit += own > kOwnWorkLimit ? 1U : 0U;
+        }
       }
       scfa::Logf(
         "  frame thread worked %.2f ms a frame; in the slowest %zu frames %.2f of %.2f ms",
@@ -348,6 +361,19 @@ namespace scfa::gal
         mFrameWork.size(),
         mostWork
       );
+      if (beatFrames != 0U && beatFrames != mFrameWork.size()) {
+        const std::size_t otherFrames = mFrameWork.size() - beatFrames;
+        scfa::Logf(
+          "  frames with a sim beat: %zu worked %.2f ms, %zu over %.1f ms; without: %zu worked %.2f ms, %zu over",
+          beatFrames,
+          beatWork / static_cast<double>(beatFrames),
+          beatOverLimit,
+          kOwnWorkLimit,
+          otherFrames,
+          (allWork - beatWork) / static_cast<double>(otherFrames),
+          overLimit - beatOverLimit
+        );
+      }
       mFrameWork.clear();
     }
     mSummary.intervalFrames = mFrames;

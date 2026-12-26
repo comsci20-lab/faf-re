@@ -1,17 +1,14 @@
-# GoogleTest 1.15.2 (BSD-3-Clause, LICENSE in the tree): the framework of the engine's tests
-# (tests/README.md). dependencies/googletest is the tag's source archive, pinned by SHA256 in
-# cmake/ScfaDependencies.cmake. gtest and gtest_main as static libraries on the project's static
+# GoogleTest (BSD-3-Clause, LICENSE in the tree): the framework of the engine's tests
+# (tests/README.md). dependencies/googletest is the tag's source archive,
+# its row in cmake/settings/tools.cmake. gtest and gtest_main as static libraries on the project's static
 # runtime (/MT), without gmock. SCFA_GTEST_DIR, as a variable or in the environment, is for a tree
 # that can't write to its dependencies folder.
 #
 # Not optional: scfa_sim_math_tests links gtest and is part of every build (tests/CMakeLists.txt,
 # cmake/ScfaPosix.cmake), so a missing tree stops the configure here instead of the link later.
 
-if(DEFINED ENV{SCFA_GTEST_DIR})
-  set(SCFA_GTEST_DIR "$ENV{SCFA_GTEST_DIR}" CACHE PATH "Where the GoogleTest release is unpacked")
-else()
-  set(SCFA_GTEST_DIR "${SCFA_DEPENDENCIES_DIR}/googletest" CACHE PATH "Where the GoogleTest release is unpacked")
-endif()
+include("${CMAKE_CURRENT_LIST_DIR}/../../ScfaLibraryFolder.cmake")
+scfa_library_folder(SCFA_GTEST_DIR _scfa_ours googletest SCFA_GTEST_DIR)
 if(NOT EXISTS "${SCFA_GTEST_DIR}/CMakeLists.txt")
   message(FATAL_ERROR "Dependencies: googletest not found in ${SCFA_GTEST_DIR}")
 endif()

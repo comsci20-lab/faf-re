@@ -13,7 +13,7 @@ Copies drift apart, and nobody is told: the compilers' versions stood in 21 file
    | Fact | Source | Read by | A copy fails in |
    |---|---|---|---|
    | build setting | [`cmake/settings`](../../cmake/settings) | every build | [its rule](every-build-setting-stands-in-cmake-settings.md) |
-   | version of a tool | [`tools.cmake`](../../cmake/settings/tools.cmake) | builds, commands, workflows | [its rule](every-tool-version-stands-in-one-file.md) |
+   | version of a tool, a library or an image | [`tools.cmake`](../../cmake/settings/tools.cmake) | builds, commands, workflows | [its rule](every-version-stands-in-one-file.md) |
    | systems and processors | [`support.cmake`](../../cmake/settings/support.cmake) | builds, [the table of commands](../development/COMMANDS.md#on-each-system) | [`EachSystemHasItOrAReason`](../../tests/launch/CommandRules.cpp) |
    | released game | [`CMakePresets.json`](../../CMakePresets.json), `release-<package>` | `scfa package`, [the nightly](../../.github/workflows/nightly-release.yml) | [`EachReleasedPackageHasItsJob`](../../tests/launch/ReleaseRules.cpp) |
    | linter | [`linters`](../../cmake/launch/linters) | `format`, `test`, `check`, GitHub | [`TheWorkflowHasNoListOfItsOwn`](../../tests/launch/LintRules.cpp) |

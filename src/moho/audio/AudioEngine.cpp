@@ -987,7 +987,7 @@ namespace moho
   }
 
   void func_RetreiveXACTCOMInterface(AudioEngineImpl* impl, bool audition);
-  void func_LoadSoundPath(AudioEngineImpl* impl, scfa::StrArg voicePath);
+  void func_LoadSoundPath(AudioEngineImpl* impl, scfa::StrArg voicePath, bool onlyNew = false);
   fa::string SND_GetVariableName(int variableId);
 
   /**
@@ -1215,24 +1215,46 @@ namespace moho
    */
   void func_LoadSoundPath(
     AudioEngineImpl* const impl,
-    const scfa::StrArg voicePath
+    const scfa::StrArg voicePath,
+    const bool onlyNew
   )
   {
     if (impl == nullptr || voicePath == nullptr) {
       return;
     }
 
+    // Added in our engine implementation (`onlyNew`): whether a bank of the file's name is among `loaders`.
+    const auto isOpen =
+      [onlyNew]<typename Loader>(const AudioPointerVectorStorage& loaders, const fa::string& path, Loader*) {
+      if (!onlyNew) {
+        return false;
+      }
+      const fa::string name = FILE_Base(path.c_str(), true);
+      for (std::size_t index = 0; index < loaders.size(); ++index) {
+        const auto* const loader = static_cast<const Loader*>(loaders.begin()[index]);
+        if (loader != nullptr && ::_stricmp(loader->mName.c_str(), name.c_str()) == 0) {
+          return true;
+        }
+      }
+      return false;
+    };
+
     FWaitHandleSet* waitHandleSet = FILE_GetWaitHandleSet();
     if (waitHandleSet == nullptr || waitHandleSet->mHandle == nullptr) {
       return;
     }
 
-    ReadSoundBanksAhead(*waitHandleSet->mHandle, voicePath);
+    if (!onlyNew) {
+      ReadSoundBanksAhead(*waitHandleSet->mHandle, voicePath);
+    }
 
     fa::vector<fa::string> waveBankPaths{};
     waitHandleSet->mHandle->EnumerateFiles(voicePath, "*.xwb", false, &waveBankPaths);
 
     for (const fa::string& waveBankPath : waveBankPaths) {
+      if (isOpen(impl->mHandles, waveBankPath, static_cast<AudioWaveBankLoaderBase*>(nullptr))) {
+        continue;
+      }
       const bool streamingWaveBank = IsStreamingWaveBank(waveBankPath.c_str());
       scfa::Logf("IsStreamingWaveBank(\"%s\") => %s", waveBankPath.c_str(), streamingWaveBank ? "true" : "false");
 
@@ -1260,6 +1282,9 @@ namespace moho
     waitHandleSet->mHandle->EnumerateFiles(voicePath, "*.xsb", false, &soundBankPaths);
 
     for (const fa::string& soundBankPath : soundBankPaths) {
+      if (isOpen(impl->mBanks, soundBankPath, static_cast<AudioSoundBankLoader*>(nullptr))) {
+        continue;
+      }
       auto* soundBankLoader = new (std::nothrow) AudioSoundBankLoader{};
       if (soundBankLoader != nullptr) {
         soundBankLoader->mEngine = impl;
@@ -2062,6 +2087,15 @@ namespace moho
 
     impl->~AudioEngineImpl();
     operator delete(impl);
+  }
+
+  void AudioEngine::LoadNewBanks(
+    const scfa::StrArg voicePath
+  )
+  {
+    if (mImpl != nullptr && mImpl->mInstance != nullptr) {
+      func_LoadSoundPath(mImpl, voicePath, true);
+    }
   }
 
   /**

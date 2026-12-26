@@ -46,7 +46,13 @@ namespace moho
 
 namespace
 {
-  moho::FWaitHandleSet* sPFWaitHandleSet = nullptr;
+  // Stored by every thread that asks for the set (FILE_EnsureWaitHandleSet), always the same address.
+  std::atomic<moho::FWaitHandleSet*> sPFWaitHandleSet{nullptr};
+
+  [[nodiscard]] moho::FWaitHandleSet* WaitHandles() noexcept
+  {
+    return sPFWaitHandleSet.load(std::memory_order_relaxed);
+  }
 
   // Added in our engine implementation (`DISK_SetAccessTrace`): the trace file, and the
   // lock that keeps the loader, sim and main threads' lines whole.
@@ -264,8 +270,8 @@ namespace
 
     if (::InterlockedExchangeAdd(&handle->mLock, -1) == 1) {
       moho::FILE_EnsureWaitHandleSet();
-      if (sPFWaitHandleSet != nullptr) {
-        sPFWaitHandleSet->RemoveEntry(handle);
+      if (WaitHandles() != nullptr) {
+        WaitHandles()->RemoveEntry(handle);
       }
     }
   }
@@ -738,7 +744,7 @@ moho::FWaitHandleSet::~FWaitHandleSet()
   CVirtualFileSystem* const vfs = mHandle;
   mHandle = nullptr;
   delete vfs;
-  sPFWaitHandleSet = nullptr;
+  sPFWaitHandleSet.store(nullptr, std::memory_order_relaxed);
 }
 
 /**
@@ -747,7 +753,7 @@ moho::FWaitHandleSet::~FWaitHandleSet()
 void moho::FILE_EnsureWaitHandleSet()
 {
   static FWaitHandleSet sWaitHandleSet;
-  sPFWaitHandleSet = &sWaitHandleSet;
+  sPFWaitHandleSet.store(&sWaitHandleSet, std::memory_order_relaxed);
 }
 
 /**
@@ -756,7 +762,7 @@ void moho::FILE_EnsureWaitHandleSet()
 moho::FWaitHandleSet* moho::FILE_GetWaitHandleSet()
 {
   FILE_EnsureWaitHandleSet();
-  return sPFWaitHandleSet;
+  return WaitHandles();
 }
 
 /**
@@ -768,11 +774,11 @@ fa::auto_ptr<scfa::Stream> moho::DISK_OpenFileRead(
 )
 {
   FILE_EnsureWaitHandleSet();
-  if (sPFWaitHandleSet == nullptr) {
+  if (WaitHandles() == nullptr) {
     return fa::auto_ptr<scfa::Stream>(nullptr);
   }
 
-  return OpenFileReadFromWaitHandleSet(*sPFWaitHandleSet, sourcePath);
+  return OpenFileReadFromWaitHandleSet(*WaitHandles(), sourcePath);
 }
 
 /**
@@ -802,23 +808,23 @@ moho::SFileWaitHandle* moho::DISK_MountZipFile(
 )
 {
   FILE_EnsureWaitHandleSet();
-  if (sPFWaitHandleSet == nullptr) {
+  if (WaitHandles() == nullptr) {
     return nullptr;
   }
 
-  return MountZipFile(*sPFWaitHandleSet, sourcePath);
+  return MountZipFile(*WaitHandles(), sourcePath);
 }
 
 fa::vector<fa::string> moho::DISK_TakeReplacedArchiveEntries()
 {
   fa::vector<fa::string> taken;
   FILE_EnsureWaitHandleSet();
-  if (sPFWaitHandleSet == nullptr) {
+  if (WaitHandles() == nullptr) {
     return taken;
   }
-  sPFWaitHandleSet->Lock();
+  WaitHandles()->Lock();
   std::swap(taken, ReplacedEntries());
-  sPFWaitHandleSet->NotifyAll();
+  WaitHandles()->NotifyAll();
   return taken;
 }
 
@@ -831,11 +837,11 @@ scfa::MemBuffer<char> moho::DISK_ReadFile(
 )
 {
   FILE_EnsureWaitHandleSet();
-  if (sPFWaitHandleSet == nullptr) {
+  if (WaitHandles() == nullptr) {
     return {};
   }
 
-  return sPFWaitHandleSet->ReadFile(sourcePath);
+  return WaitHandles()->ReadFile(sourcePath);
 }
 
 /**
@@ -847,11 +853,11 @@ scfa::MemBuffer<const char> moho::DISK_MemoryMapFile(
 )
 {
   FILE_EnsureWaitHandleSet();
-  if (sPFWaitHandleSet == nullptr) {
+  if (WaitHandles() == nullptr) {
     return {};
   }
 
-  return sPFWaitHandleSet->MemoryMapFile(sourcePath);
+  return WaitHandles()->MemoryMapFile(sourcePath);
 }
 
 /**
@@ -872,7 +878,7 @@ fa::string moho::DISK_GetLastError()
 moho::CVirtualFileSystem* moho::DISK_GetVFS()
 {
   FILE_EnsureWaitHandleSet();
-  return sPFWaitHandleSet != nullptr ? sPFWaitHandleSet->mHandle : nullptr;
+  return WaitHandles() != nullptr ? WaitHandles()->mHandle : nullptr;
 }
 
 /**
@@ -883,12 +889,12 @@ moho::CVirtualFileSystem* moho::DISK_ExchangeVFS(
 )
 {
   FILE_EnsureWaitHandleSet();
-  if (sPFWaitHandleSet == nullptr) {
+  if (WaitHandles() == nullptr) {
     return nullptr;
   }
 
-  CVirtualFileSystem* const previous = sPFWaitHandleSet->mHandle;
-  sPFWaitHandleSet->mHandle = virtualFileSystem;
+  CVirtualFileSystem* const previous = WaitHandles()->mHandle;
+  WaitHandles()->mHandle = virtualFileSystem;
   return previous;
 }
 
@@ -905,8 +911,8 @@ void moho::DISK_InvalidateFileInfoCache(
   }
 
   FILE_EnsureWaitHandleSet();
-  if (sPFWaitHandleSet != nullptr) {
-    sPFWaitHandleSet->InvalidateFileInfoCache(sourcePath);
+  if (WaitHandles() != nullptr) {
+    WaitHandles()->InvalidateFileInfoCache(sourcePath);
   }
 }
 
@@ -987,7 +993,7 @@ int moho::cfunc_DiskFindFilesL(
     directoryArg.TypeError("string");
   }
 
-  sPFWaitHandleSet->mHandle->EnumerateFiles(directory, pattern, true, &foundPaths);
+  WaitHandles()->mHandle->EnumerateFiles(directory, pattern, true, &foundPaths);
   SCR_PrecompileScripts(foundPaths); // Added in our engine implementation (res_PrecompileScripts)
 
   lua_newtable(state->m_state);
@@ -1034,7 +1040,7 @@ int moho::cfunc_DiskGetFileInfoL(
   moho::SCR_ExpectExactArgs(state, 1, kDiskGetFileInfoHelpText);
 
   FILE_EnsureWaitHandleSet();
-  CVirtualFileSystem* const vfs = sPFWaitHandleSet->mHandle;
+  CVirtualFileSystem* const vfs = WaitHandles()->mHandle;
 
   LuaPlus::LuaStackObject filenameArg(state, 1);
   const char* const filename = lua_tostring(state->m_state, 1);
@@ -1123,7 +1129,7 @@ int moho::cfunc_DiskToLocalL(
   moho::SCR_ExpectExactArgs(state, 1, kDiskToLocalHelpText);
 
   FILE_EnsureWaitHandleSet();
-  CVirtualFileSystem* const vfs = sPFWaitHandleSet->mHandle;
+  CVirtualFileSystem* const vfs = WaitHandles()->mHandle;
 
   LuaPlus::LuaStackObject pathArg(state, 1);
   const char* const sourcePath = lua_tostring(state->m_state, 1);
@@ -1534,8 +1540,8 @@ fa::string* moho::FWaitHandleSet::ErrorString()
 fa::string* moho::FWaitHandleSet::GetErrorString()
 {
   FILE_EnsureWaitHandleSet();
-  if (sPFWaitHandleSet != nullptr) {
-    return sPFWaitHandleSet->ErrorString();
+  if (WaitHandles() != nullptr) {
+    return WaitHandles()->ErrorString();
   }
 
   thread_local fa::string sFallbackError{};
@@ -1730,12 +1736,12 @@ bool moho::FILE_GetFileInfo(
   }
 
   FILE_EnsureWaitHandleSet();
-  if (sPFWaitHandleSet != nullptr && sPFWaitHandleSet->mHandle != nullptr) {
-    return sPFWaitHandleSet->mHandle->GetFileInfo(sourcePath, outInfo);
+  if (WaitHandles() != nullptr && WaitHandles()->mHandle != nullptr) {
+    return WaitHandles()->mHandle->GetFileInfo(sourcePath, outInfo);
   }
 
-  if (sPFWaitHandleSet != nullptr) {
-    return sPFWaitHandleSet->GetFileInfo(sourcePath, outInfo, realOnly);
+  if (WaitHandles() != nullptr) {
+    return WaitHandles()->GetFileInfo(sourcePath, outInfo, realOnly);
   }
 
   return false;
@@ -1753,8 +1759,8 @@ fa::string* moho::FILE_ToMountedPath(
   FILE_EnsureWaitHandleSet();
   outPath->assign_owned(sourcePath != nullptr ? sourcePath : "");
 
-  if (sPFWaitHandleSet != nullptr && sPFWaitHandleSet->mHandle != nullptr) {
-    return sPFWaitHandleSet->mHandle->ToMountedPath(outPath, outPath->c_str());
+  if (WaitHandles() != nullptr && WaitHandles()->mHandle != nullptr) {
+    return WaitHandles()->mHandle->ToMountedPath(outPath, outPath->c_str());
   }
 
   return outPath;

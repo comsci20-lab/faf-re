@@ -92,7 +92,7 @@ local function Box(canvas, list, w, h)
     canvas.Glass(w, h, 9)
     canvas.Picture(list, -14, -10, w + 28, h + 20, 1, 'objbox', function()
         local d = P.Box(0, 0, w, h, 9)
-        return P.Glass(d, 0.92) .. '<path d="' .. d .. '" fill="#05090b" opacity=".35"/>' .. P.Tube(canvas.T, d, 1.4, 0.9) ..
+        return P.Glass(d, 0.92) .. P.Coat(d, 0.35) .. P.Tube(canvas.T, d, 1.4, 0.9) ..
             (h > 80 and P.Bracket(canvas.T, -7, 12, h - 24, -1, 9) or '')
     end)
 end

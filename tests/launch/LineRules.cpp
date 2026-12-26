@@ -361,22 +361,13 @@ TEST(
     "profile",
     "path"
   };
-  const std::size_t threads = std::max(1U, std::thread::hardware_concurrency());
-  std::vector<std::pair<std::string, std::future<std::set<std::string>>>> running;
-  const auto end = [&] {
-    for (const std::string& deed : running.front().second.get()) {
-      ADD_FAILURE() << "`scfa --dry-run " << running.front().first << "` does more than ask: " << deed.substr(0, 300);
+  const auto deeds = rules::AskedAtOnce(lines, [](const std::string& words) {
+    return Starts("--dry-run " + words);
+  });
+  for (std::size_t at = 0; at < lines.size(); ++at) {
+    for (const std::string& deed : deeds[at]) {
+      ADD_FAILURE() << "`scfa --dry-run " << lines[at] << "` does more than ask: " << deed.substr(0, 300);
     }
-    running.erase(running.begin());
-  };
-  for (const std::string& words : lines) {
-    if (running.size() >= threads) {
-      end();
-    }
-    running.emplace_back(words, std::async(std::launch::async, Starts, "--dry-run " + words));
-  }
-  while (!running.empty()) {
-    end();
   }
 }
 

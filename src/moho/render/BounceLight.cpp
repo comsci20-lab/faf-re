@@ -74,9 +74,9 @@ namespace moho
       float params[4];
       float params2[4];
       float rayGrid[4]; // ren_RayPoints: only the programs of the coarser grid declare it
-      float lamps[4];   // ren_LightLayer: only the layer's program declares it
+      float lamps[8];   // ren_LightLayer: only the layer's program declares it
     };
-    static_assert(sizeof(BounceConstants) == 240, "BounceConstants matches the shader's cbuffer");
+    static_assert(sizeof(BounceConstants) == 256, "BounceConstants matches the shader's cbuffer");
 
     [[nodiscard]] BounceConstants ConstantsFor(
       const GeomCamera3& camera,

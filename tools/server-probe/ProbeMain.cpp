@@ -1800,7 +1800,7 @@ int main(
       return static_cast<std::uint64_t>(
         std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - start).count()
       );
-    });
+    }, 0, {});
   }
   bool joined = false;
   bool refused = false;

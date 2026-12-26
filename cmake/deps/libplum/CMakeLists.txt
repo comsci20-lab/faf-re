@@ -1,4 +1,4 @@
-# libplum 0.6.0 (MPL-2.0, dependencies/libplum/LICENSE): asks the router to forward a port (PCP, NAT-PMP,
+# libplum (MPL-2.0, dependencies/libplum/LICENSE): asks the router to forward a port (PCP, NAT-PMP,
 # UPnP-IGD) for a server game the player hosts (issue #802, src/online/PortMapping.cpp). dependencies/libplum is the
 # unmodified tag archive, see cmake/ScfaDependencies.cmake. Built here as one static library with the engine's code
 # generation; libplum's own CMakeLists.txt is not used.

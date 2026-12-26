@@ -9,10 +9,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/../ScfaTools.cmake")
 scfa_tool_of(SCFA_ANDROID_RELEASED_NDK ANDROID ndk RELEASE)
 set(SCFA_ANDROID_INSTALLS "sdkmanager --install \"ndk;${SCFA_ANDROID_RELEASED_NDK}\"")
 
-# Android 8.0: the programs call no function of bionic that is newer. A higher level would let the code call the ones it
-# goes without now (platform/posix/Backtrace.h, SystemPosix.cpp's thread affinity, remote/net/Handshake.cpp's random
-# bytes).
-set(SCFA_ANDROID_API_LEVEL 26)
+scfa_tool_of(SCFA_ANDROID_API_LEVEL ANDROID oldest-bionic RELEASE)
 
 # Sets <out> to the folder of an NDK: under an SDK the one that the released game is built with, else the newest there,
 # else that of ANDROID_NDK_ROOT or ANDROID_NDK_HOME, which often name another one, e.g. on CI runners. One that is too old

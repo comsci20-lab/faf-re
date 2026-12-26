@@ -11,7 +11,6 @@
 #include <unordered_map>
 #include <vector>
 
-#include <memory>
 #include "legacy/containers/Vector.h"
 #include "moho/effects/rendering/CHostedEffectManager.h"
 #include "moho/effects/rendering/EffectHost.h"
@@ -53,6 +52,71 @@ namespace scfa::remote::client
   [[nodiscard]] bool
   BeamParamsFromOp(const wire::SEffectLaneOp& op, const std::string* texture, moho::SCreateBeamParams& out);
 
+  /**
+   * One unit's slice of a beat's `SParticleBuffer`, paired with the transforms the emitter read when its view arrived,
+   * so `CNetworkSimDriver` can rebase those particles, trails and beams to where the unit is actually drawn.
+   */
+  struct SHostedEffectSpan
+  {
+    std::uint32_t entityId = 0;
+    std::uint32_t firstParticle = 0;
+    std::uint32_t particleCount = 0;
+    std::uint32_t firstTrail = 0;
+    std::uint32_t trailCount = 0;
+    std::uint32_t firstBeam = 0;
+    std::uint32_t beamCount = 0;
+    bool beamEnd = false;       // true: rebase `mCurEnd`/`mLastEnd`, false: `mCurStart`/`mLastStart`
+    float velocityScale = 1.0f; // `PendingVelocityScale()` at emission time (scales particle `mInterop`)
+    moho::VTransform bakedLast;
+    moho::VTransform bakedCur;
+    bool hasData = false; // true: `dataLast`/`dataCur` hold unled server transforms from emission time (when `led`)
+    moho::VTransform dataLast{};
+    moho::VTransform dataCur{};
+  };
+
+  using TransformPair = std::pair<moho::VTransform, moho::VTransform>;
+
+  /**
+   * Rebases `span`'s particles, trails and beams in `buffer` from `(span.bakedLast, span.bakedCur)` onto
+   * `(targetLast, targetCur)` so effects emitted when a view arrived land on the unit as drawn at display time.
+   * Returns true if at least one particle, trail or beam entry was actually modified.
+   */
+  [[nodiscard]] bool RebaseParticleBuffer(
+    moho::SParticleBuffer& buffer,
+    const SHostedEffectSpan& span,
+    const moho::VTransform& targetLast,
+    const moho::VTransform& targetCur
+  );
+
+  /**
+   * Applies `effectSpans` to `packetBuffer` using `led`, then `stillLed` (led units unchanged this tick), and only
+   * otherwise `dataTransforms` (unled server transforms). For a unit in none of them (its army left the focus, or it
+   * died after its view arrived) it reads the packet's own `packetUpdates`. When a catch-up beat already moved its
+   * beams into `lastBeams`, rebases a copy of `lastBeams` instead of overwriting it with an empty vector.
+   */
+  void RebaseOwnEffects(
+    moho::SParticleBuffer& packetBuffer,
+    std::int32_t packetBeat,
+    const std::vector<SHostedEffectSpan>& effectSpans,
+    const std::unordered_map<std::uint32_t, TransformPair>& led,
+    const std::unordered_map<std::uint32_t, TransformPair>& stillLed,
+    const std::unordered_map<std::uint32_t, TransformPair>& dataTransforms,
+    const fa::vector<moho::SEntityVariableUpdateEntry>& packetUpdates,
+    std::shared_ptr<const moho::SParticleBuffer>& lastBeams,
+    std::int32_t lastBeamsBeat
+  );
+
+  /**
+   * Saves only `mBeams` from `packet.mParticleBuffer` into `lastBeams` (at `lastBeamsBeat = packet.mCurBeat`) so
+   * synthesized beats reuse them without pinning `mParticles`/`mTrails`. On catch-up beats (`!packet.mAdvanced`),
+   * clears `packet`'s beams so they are not drawn over the synthesized frame already on screen.
+   */
+  void KeepBeamsFromPacket(
+    moho::SSyncData& packet,
+    std::shared_ptr<const moho::SParticleBuffer>& lastBeams,
+    std::int32_t& lastBeamsBeat
+  );
+
   /** What the game's session lends the effects a client hosts. Either may be empty (no camera: nothing is drawn). */
   struct SEffectHostWorld
   {
@@ -76,8 +140,11 @@ namespace scfa::remote::client
       moho::math::Vector3f scale{1.0f, 1.0f, 1.0f};
       const moho::REntityBlueprint* blueprint = nullptr;
       std::shared_ptr<moho::CAniPose> pose; // a unit's client pose this beat (its world at `pending`)
+      std::uint32_t entityId = 0;
       bool isUnit = false;
       bool led = false; // an own unit the screen draws ahead of the data: `current` and `pending` are where it is drawn
+      moho::VTransform dataCurrent; // unled server `mLastTransform` before `mLead` override
+      moho::VTransform dataPending; // unled server `mCurTransform` before `mLead` override
     };
 
     /**
@@ -115,6 +182,26 @@ namespace scfa::remote::client
     [[nodiscard]] moho::VTransform BoneWorld(int bone) const override;
     [[nodiscard]] bool UpdatesBeams() const override;
     void ResetHistory() const override;
+    [[nodiscard]] std::uint32_t EntityId() const noexcept
+    {
+      return mState.entityId;
+    }
+    [[nodiscard]] bool IsUnit() const noexcept
+    {
+      return mState.isUnit;
+    }
+    [[nodiscard]] bool IsLed() const noexcept
+    {
+      return mState.led;
+    }
+    [[nodiscard]] const moho::VTransform& DataCurrent() const noexcept
+    {
+      return mState.dataCurrent;
+    }
+    [[nodiscard]] const moho::VTransform& DataPending() const noexcept
+    {
+      return mState.dataPending;
+    }
 
   private:
     SState mState;
@@ -194,6 +281,11 @@ namespace scfa::remote::client
      */
     void EndBeat(moho::SSyncData* packet);
 
+    /** Spans recorded during the last `EndBeat` for own/led units, ready to rebase at display time. */
+    [[nodiscard]] std::vector<SHostedEffectSpan> TakeLastSpans() noexcept
+    {
+      return std::move(mLastSpans);
+    }
     [[nodiscard]] const SHostedEffectCounts& Counts() const noexcept
     {
       return mCounts;
@@ -279,6 +371,7 @@ namespace scfa::remote::client
     std::unordered_map<const moho::IEffect*, std::uint32_t> mIds;
     std::unordered_map<std::uint32_t, TargetPtr> mTargets; // by client entity id, while held
     std::shared_ptr<moho::SParticleBuffer> mParticles;
+    std::vector<SHostedEffectSpan> mLastSpans; // recorded during `EndBeat` for rebasing at display time
     fa::vector<moho::GeomCamera3> mCameras;
     std::uint32_t mBeat = 0;
     bool mUnticked = false;           // this beat's lane said the sim didn't tick (`Unticked`)

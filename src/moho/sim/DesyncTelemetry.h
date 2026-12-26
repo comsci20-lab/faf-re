@@ -39,6 +39,13 @@ namespace moho
    */
   extern fa::string telemetry_DumpEndpoint;
 
+  /**
+   * Issue #779: after a played game, one `faf.simspeed` record (headless/SimSpeedReport.h) goes to
+   * `telemetry_Endpoint`: this PC's sim-speed curve and how the game's beats ran. A consent of its own,
+   * off by default: `/telemetrysimspeed` or the console variable; `/telemetry` doesn't include it.
+   */
+  extern bool telemetry_SimSpeed;
+
   /// One log record's attributes, built as OTLP JSON (`{"key": ..., "value": {...}}` items).
   class CTelemetryAttributes
   {
@@ -75,6 +82,19 @@ namespace moho
 
   /// Whether records are sent: `telemetry_Enabled` with an endpoint set.
   [[nodiscard]] bool TELEMETRY_IsOn();
+
+  /**
+   * Whether sim-speed reports are sent: `telemetry_SimSpeed` with an endpoint set, unless `/notelemetry` refuses. The
+   * switch is off until the player turns it on, so it counts beside `/nobugreport`, which a FAF client always passes.
+   */
+  [[nodiscard]] bool TELEMETRY_SimSpeedOn();
+
+  /// Whether a queued record or upload may be posted. A run that sends no desync or crash record (`simSpeedOnly`) posts
+  /// sim-speed reports alone; what an earlier run queued besides them stays in the outbox.
+  [[nodiscard]] bool TELEMETRY_MayPost(const std::string& body, bool simSpeedOnly);
+
+  /// Removes what an earlier game wrote to `/simspeedreport <file>`, so a client never uploads it for another game.
+  void TELEMETRY_RemoveSimSpeedFile();
 
   /// Whether dumps are uploaded: records are sent and `telemetry_DumpEndpoint` is set.
   [[nodiscard]] bool TELEMETRY_DumpUploadOn();

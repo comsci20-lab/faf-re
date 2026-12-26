@@ -14,11 +14,12 @@ namespace moho
    */
   enum class EThreadRole
   {
-    Main,       // WinMain: rendering, UI, sync apply
-    Sim,        // CSimDriver::ThreadCreateSim
-    Issue,      // CSimDriver::ThreadRun
-    SimWorker,  // CSimWorkerPool
-    UserWorker, // CUserWorkerPool
+    Main,         // WinMain: rendering, UI, sync apply
+    Sim,          // CSimDriver::ThreadCreateSim
+    Issue,        // CSimDriver::ThreadRun
+    SimWorker,    // CSimWorkerPool
+    SimCollector, // CSimWorkerPool's collectors; can outnumber the plan's CPUs, so the OS places them
+    UserWorker,   // CUserWorkerPool
   };
 
   /**
@@ -33,10 +34,13 @@ namespace moho
    */
   extern int sys_ThreadPlacement;
 
-  /** Added in our engine implementation: where one thread runs, by the value of `sys_ThreadPlacement` it was made for.
+  /**
+   * Added in our engine implementation: what one thread works for, and where it runs by the value of
+   * `sys_ThreadPlacement` it was made for.
    */
   struct SThreadPlacement
   {
+    EThreadRole mRole = EThreadRole::Main;
     int mMode = 0; // 0: the OS decides
     std::uint16_t mGroup = 0;
     std::uint8_t mNumber = 0;
@@ -49,11 +53,28 @@ namespace moho
    */
   [[nodiscard]] SThreadPlacement PlacementFor(EThreadRole role, unsigned int index = 0);
 
-  /// Places the calling thread. Reads neither the setting nor the plan.
+  /**
+   * Tells the system what the calling thread works for (platform::posix::SetThreadWork; Windows keeps every thread at
+   * its normal priority) and places it. Reads neither the setting nor the plan.
+   */
   void PlaceCurrentThread(const SThreadPlacement& placement);
 
   /// Places the calling thread by its role.
   void PlaceCurrentThread(EThreadRole role, unsigned int index = 0);
+
+  /**
+   * Tells the system the calling thread works for the frame and the simulation
+   * (the same class on every system), without placing it on a core: for the
+   * threads other players' packets arrive and are sent on, which no role owns
+   * (the ticker, the launcher link, the server's run thread and the stall cover
+   * call this at their entry, and the engine hands it to netlink and to the
+   * client link's pump thread for libjuice's, libdatachannel's and that thread's
+   * callbacks). The Windows UDP connector is not one of them: it keeps the
+   * priority 2 it had before this placement, unchanged here.
+   *
+   * A refusal is one line in the log for the whole process, and the thread works on at the class it has.
+   */
+  void PlaceNetworkThread() noexcept;
 
   /**
    * Added in our engine implementation: `--cpus <list>` for a server sharing a machine, for example "8-15" or

@@ -512,6 +512,7 @@ function DialogOut(root, done)
     end
     -- one hidden already (with the panel it stands in) has nothing to fade, and the engine would never say it is done
     if root.SetHideTransition and not ReduceMotion() and not root:IsHidden() then
+        pcall(import('/scfa/modules/lua/ui/remaster/opening.lua').Close, root)
         root:SetHideTransition({ alpha = 0, seconds = 0.14, ease = 'in', notify = true })
         root.OnTransitionDone = function(self, leaving)
             if leaving then
@@ -533,6 +534,11 @@ function Leave(root)
             root:Destroy()
         end
     end)
+end
+
+--- Whether something new on screen moves into its place now: motion is on, and nothing is built again quietly.
+function Moves()
+    return not ReduceMotion() and GetSystemTimeSeconds() >= quietUntil
 end
 
 --- A panel without a cover opening (a vote, an offer): it fades in and drops `drop` units (8) into its place.

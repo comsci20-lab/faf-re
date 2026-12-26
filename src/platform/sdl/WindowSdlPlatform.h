@@ -10,6 +10,7 @@
 // system needs.
 
 struct SDL_KeyboardEvent;
+struct SDL_Rect;
 struct SDL_Window;
 
 namespace platform::window
@@ -22,6 +23,13 @@ namespace platform::window::sdl
   // After SDL_Init, and before SDL_Quit.
   void OnInit();
   void OnShutdown();
+  /**
+   * Reports that the player asks the program to end, as EventType::QuitRequested.
+   *
+   * It goes through SDL's queue, behind what happened to the window before; if that is full, ahead of it. On the main
+   * thread, after SDL_Init.
+   */
+  void QueueQuitRequest();
   // The SDL_PropertiesID a top-level window is about to be made from: what the system adds.
   void OnCreateProperties(unsigned int properties);
   // A window was made (still hidden), or is about to be destroyed.
@@ -54,6 +62,8 @@ namespace platform::window::sdl
   // A dialog's frame: no minimize or maximize box, only the close button (ToolWindow::SetDialogFrame).
   // SDL rewrites the style only when the border, resizability or full screen changes.
   void SetDialogFrame(SDL_Window* window);
+  // platform::window::CoverDisplay: puts a window in borderless full screen over its display's area.
+  void CoverDisplay(SDL_Window* window, const SDL_Rect& area);
   // platform::window::NativeHandle and AddSystemMenuItem.
   [[nodiscard]] void* NativeHandleOf(SDL_Window* window);
   void AddSystemMenuItem(SDL_Window* window, int command, const char* utf8Label);

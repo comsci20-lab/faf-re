@@ -73,6 +73,7 @@ function Open(title, text, onOk, onCancel)
     panel:DisableHitTest()
     local skin = Frame.Faction(UIUtil.GetCurrentSkinName and UIUtil.GetCurrentSkinName() or 'uef')
     local canvas = Glass.Canvas(panel, skin)
+    canvas.Open(W, H)
     local T = canvas.T
     local parts = {}
     local L, Rr = 24, W - 24
@@ -83,7 +84,7 @@ function Open(title, text, onOk, onCancel)
     canvas.Glass(W, H, 12)
     canvas.Picture(parts, -12, -12, W + 24, H + 24, 1, 'iframe', function()
         local d = P.Box(0, 0, W, H, 12)
-        return P.Glass(d, 0.92) .. '<path d="' .. d .. '" fill="#05090b" opacity=".42"/>' .. P.Wash(T, d, 18, 0.18) ..
+        return P.Glass(d, 0.92) .. P.Coat(d, 0.42) .. P.Wash(T, d, 18, 0.18) ..
             P.Tube(T, d, 1.3, 0.8) .. '<path d="' .. P.Box(L, 60, Rr - L, 36, 5) .. '" fill="#04080a" fill-opacity=".75" ' ..
             'stroke="#' .. T.glow .. '" stroke-opacity=".7"/>'
     end)

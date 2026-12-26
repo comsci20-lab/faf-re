@@ -38,6 +38,36 @@ function Enabled()
     return On(chosen)
 end
 
+-- Updated map pings (option key scfa_ui_map_pings, on by default): whether the look draws the map's pings and markers
+-- too, or leaves them as the game has them. Read once and then kept by OnPingsChosen; nil until first read.
+local pings = nil
+
+--- Whether the map's pings and markers are drawn in the updated look: only while that look is on.
+function MapPings()
+    if pings == nil then
+        pings = Prefs.GetOption('scfa_ui_map_pings') ~= false
+    end
+    return pings and Enabled()
+end
+
+-- The markers on the map take the look that is on now; the rings and arrows of a ping take it with the next one.
+local function MarkersFollow()
+    if SessionIsActive() and not WorldIsLoading() then
+        local ok, why = pcall(function() import('/scfa/modules/lua/ui/remaster/markerlook.lua').ApplyAll() end)
+        if not ok then
+            WARN('scfa-re marker switch: ' .. tostring(why))
+        end
+    end
+end
+
+--- The options screen's `set` of scfa_ui_map_pings.
+function OnPingsChosen(value, startup)
+    pings = value ~= false
+    if not startup then
+        MarkersFollow()
+    end
+end
+
 -- What each looked-up name resolved to, per skin: a path, or false for "the game's own".
 --- The design's bold face (Exo 2, packed into scfa-ui.nx2 under fonts/) when the archive has it, else the game's own.
 --- FAF's /lua/ui/game/replay_timeline.lua calls this too (issue #712): keep its arguments and result.
@@ -116,6 +146,7 @@ function OnChosen(value, startup)
             end
             -- and the engine's busy box under the Diplomacy tab
             pcall(function() import('/lua/ui/game/tabs.lua').ScfaBusyAnchor() end)
+            MarkersFollow()
         end
     end)
 end

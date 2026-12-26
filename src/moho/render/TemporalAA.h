@@ -40,7 +40,7 @@ namespace moho
      * This frame's camera for the world passes: `camera` with its projection moved by this frame's offset and, with
      * ren_RenderScale under 1, a smaller viewport.
      */
-    [[nodiscard]] GeomCamera3* Jitter(const GeomCamera3& camera, bool allowScale);
+    [[nodiscard]] GeomCamera3* Jitter(const GeomCamera3& camera, bool allowScale, int windowWidth, int windowHeight);
 
     /** The view's full rectangle this frame (origin x, y, width, height), what the post passes and overlays use. */
     [[nodiscard]] const int* FullRect() const noexcept

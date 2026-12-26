@@ -166,6 +166,23 @@ if not rawget(getfenv(1), 'UpdateRejoinScreen') then
     end
 end
 
+-- Remastered UI look: the same screen on the design's glass (/scfa/modules/lua/ui/game/rejoinglass.lua), whoever's Lua
+-- carries it. One more stage is ours: 'spectating', a live game opened with /replay whose first bytes, which come the
+-- spectators' delay late, aren't here yet.
+do
+    local OldUpdateRejoinScreen = UpdateRejoinScreen
+    local function Classic(stage, progress)
+        OldUpdateRejoinScreen(stage, progress)
+        local screen = stage == 'spectating' and rawget(getfenv(1), 'RejoinScreen')
+        if screen and screen.text then
+            screen.text:SetText(LOC("<LOC rejoin_0014>Waiting for the game: spectators watch it with a delay"))
+        end
+    end
+    function UpdateRejoinScreen(stage, progress)
+        import('/scfa/modules/lua/ui/game/rejoinglass.lua').Show(stage, progress, Classic)
+    end
+end
+
 -- A window resize kept FAF's deselect (the construction panel lays itself out for the selection it had, so it went
 -- wrong at the new size), but the same units are selected again right after, so the panel is built anew for them
 -- and the player keeps the selection. When the new size changes the scale the HUD fits at, the interface is laid out

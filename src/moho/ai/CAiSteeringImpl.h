@@ -117,4 +117,8 @@ namespace moho
    * Allocates and constructs CAiSteeringImpl.
    */
   IAiSteering* AI_CreateSteering(Unit* unit, CUnitMotion* motion, ELayer layer);
+
+  /// Added in our engine implementation (sim_SteeringSleep): what the unit's steering task reads has changed, so it
+  /// rejoins its stage's walk. Every write that can end its idle state calls this.
+  void AI_WakeSteering(const Unit* unit) noexcept;
 } // namespace moho

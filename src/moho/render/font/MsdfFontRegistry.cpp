@@ -24,6 +24,7 @@
 #endif
 
 #include "scfa/core/algorithms/SHA256.h"
+#include "scfa/core/utils/Global.h"
 #include "scfa/core/utils/Logging.h"
 #include "moho/console/CConCommand.h"
 #include "moho/misc/StartupHelpers.h"
@@ -405,6 +406,7 @@ namespace moho
 
     void WorkerMain()
     {
+      scfa::SetThreadName(0xFFFFFFFFu, "Glyphs");
       ::SetThreadPriority(::GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
       Registry& registry = GetRegistry();
       std::unique_lock<std::mutex> lock(registry.mMutex);

@@ -14,6 +14,7 @@
 
 #include <memory>
 #include "moho/render/camera/VTransform.h"
+#include "remote/PoseTracker.h"
 #include "remote/client/SyncRebuilder.h"
 #include "remote/client/ViewMerge.h"
 #include "remote/wire/EntityFrame.h"
@@ -28,8 +29,8 @@ namespace moho
 } // namespace moho
 
 // Added in our engine implementation, server mode (plan WP8.4): headless's `--pose-dump <prefix>`, with
-// `--view-bench --view-poses --keep-client-data --focus <army>` (serial views). One replay, two runtimes of what that
-// army's player sees of its units' bodies:
+// `--view-bench --view-poses --keep-client-data --focus <army>` (not `--parallel-views`). One replay, two runtimes of
+// what that army's player sees of its units' bodies:
 //
 // - lockstep: the sim's own packets for the focused army, as `CWldSession` gives them to its user units (each unit's
 //   two poses from its last unit update, its two transforms from its last entity update);
@@ -41,6 +42,16 @@ namespace moho
 // mesh draws it (`MeshInstance` blends the two poses with `CAniPose::InterpolatePose`, and the skinning palette takes
 // each bone's composite transform, which includes the pose's own world transform) at the beat's start, middle and end.
 // A bone's error is split into the poses' world transforms (where the skeleton stands) and the bones under them.
+//
+// The other armies' units, which the player holds as blips, are compared more briefly, by the bones and visible flags
+// of the pose their body ends a beat with: those lockstep's recon flags say it sees now, and the structures it saw
+// before (drawn as they were then). A mobile unit out of sight isn't drawn: there the client must keep the pose it saw
+// last, as any other would tell what the unit does out of sight. (One that a pose budget had left out when sight ended
+// goes on playing the animations its client had: nothing more is sent of it.)
+//
+// With `--view-pipeline` and `--view-teams` the client's view is its team's, as from a server with locked teams. That
+// one goes by the recon record of the team's first army that holds the blip, and the armies' records are refreshed on
+// different beats: sight then begins and ends some beats apart from lockstep's.
 //
 // The client is applied on the main thread when lockstep's packet of the same beat arrives, never on the sim thread:
 // a pose made there would take blocks from the sim's block lane (moho/sim/SimBlockLane.h) and could change what the
@@ -65,7 +76,7 @@ namespace scfa::headless
       return mArmy;
     }
 
-    /** The army's view of `beat` as its client gets it, from the view's job (serial views: the sim thread). */
+    /** The army's view of `beat` as its client gets it, from the view's job (the sim thread, or the pipeline's). */
     void QueueView(
       moho::RRuleGameRules& rules,
       std::uint32_t beat,
@@ -73,6 +84,7 @@ namespace scfa::headless
       std::span<const std::uint8_t> team,
       std::span<const std::uint8_t> poses,
       bool hasPoses,
+      std::vector<remote::CPoseTracker::SHeldPose> held, // the view's units and blips with poses
       std::vector<std::vector<std::uint8_t>> tables = {}
     );
     /** Lockstep's packet for the focused army (the runner's thread); applies the client's views queued so far. */
@@ -105,6 +117,9 @@ namespace scfa::headless
       moho::VTransform cur;                    // `mCurTransform`
       bool hasTransforms = false;
       std::uint32_t updates = 0; // unit updates with poses received
+      std::int32_t reconFlags = 0;
+      const char* blueprint = nullptr; // a blip's (static strings of the rules)
+      bool mobile = false;
     };
 
     /** One bone as drawn: world position and rotation. */
@@ -129,17 +144,26 @@ namespace scfa::headless
       moho::VTransform last; // the entity's two transforms
       moho::VTransform cur;
       bool hasTransforms = false;
-      const char* blueprint = nullptr; // client side: its blueprint id (static strings of the rules)
+      const char* blueprint = nullptr; // client side, and a blip's: its blueprint id (static strings of the rules)
       std::uint32_t tracks = 0;        // client side, plan WP8.5: the animations it plays itself
       std::uint32_t coveredBones = 0;
       bool clockStill = false; // client side: every track it plays steps 0  // and the bones it takes from them
+      std::int32_t reconFlags = 0;
+      bool mobile = false; // a blip's
+    };
+
+    /** A session's units as drawn at one beat, each by ascending sim id. */
+    struct SDrawnBeat
+    {
+      std::vector<SDrawnUnit> units; // the player's own
+      std::vector<SDrawnUnit> blips; // the other armies'
     };
 
   private:
     /** A runtime's session, as far as the units' bodies go. */
     struct SSession
     {
-      std::unordered_map<std::uint32_t, SHeldUnit> units; // family-0 ids
+      std::unordered_map<std::uint32_t, SHeldUnit> units; // and blips, by the session's own ids
       void Apply(const moho::SSyncData& packet);
     };
 
@@ -150,6 +174,7 @@ namespace scfa::headless
       std::vector<std::uint8_t> team;
       std::vector<std::uint8_t> poses;
       bool hasPoses = false;
+      std::vector<remote::CPoseTracker::SHeldPose> held;
       std::vector<std::vector<std::uint8_t>> tables; // the session tables' records sent before this view, in order
     };
 
@@ -161,6 +186,7 @@ namespace scfa::headless
       std::unique_ptr<remote::client::CSyncRebuilder> rebuilder;
       remote::client::CViewFrameMerger merger;
       std::vector<remote::wire::SUnitPose> poses;
+      std::unordered_map<std::uint32_t, std::uint32_t> blips; // the sim's id of each blip with a pose, by its own
       std::uint64_t framesBad = 0;
       std::uint64_t lanesBad = 0;
       std::uint64_t views = 0;
@@ -171,10 +197,15 @@ namespace scfa::headless
     void ApplyQueued();
     void ApplyView(const SQueuedView& view);
     /** A session's units as drawn now. */
-    [[nodiscard]] std::vector<SDrawnUnit> Snapshot(const SSession& session, bool client) const;
+    [[nodiscard]] SDrawnBeat Snapshot(const SSession& session, bool client) const;
     /** Both runtimes have `beat`: compare and forget them. */
     void Compare(std::uint32_t beat, const std::vector<SDrawnUnit>& lockstep, const std::vector<SDrawnUnit>& client);
+    void
+    CompareBlips(std::uint32_t beat, const std::vector<SDrawnUnit>& lockstep, const std::vector<SDrawnUnit>& client);
+    /** The client's mobile blips against what it saw of them last. */
+    void CheckMobilesOutOfSight(std::uint32_t beat, const std::vector<SDrawnUnit>& client);
     [[nodiscard]] std::string Report() const;
+    [[nodiscard]] std::string BlipReport() const;
 
     std::string mPrefix;
     std::int32_t mArmy;
@@ -191,8 +222,8 @@ namespace scfa::headless
     std::unique_ptr<SClient> mClient;
     SSession mLockstep;
     SSession mClientSession;
-    std::map<std::uint32_t, std::vector<SDrawnUnit>> mLockstepBeats; // drawn, waiting for the client's beat
-    std::map<std::uint32_t, std::vector<SDrawnUnit>> mClientBeats;   // drawn, waiting for lockstep's beat
+    std::map<std::uint32_t, SDrawnBeat> mLockstepBeats; // drawn, waiting for the client's beat
+    std::map<std::uint32_t, SDrawnBeat> mClientBeats;   // drawn, waiting for lockstep's beat
     bool mFinished = false;
     std::string mResult;
     std::FILE* mBeatsFile = nullptr;
@@ -247,6 +278,30 @@ namespace scfa::headless
         drawnHistogram[8]{}; // unit-beats by max drawn error: <0.001, <0.01, <0.05, <0.1, <0.5, <1, <5, more
     };
     STotals mTotals;
+    /** The blips lockstep holds a pose of (unit-beats), against the client's. */
+    struct SBlipTotals
+    {
+      std::uint64_t unitBeats = 0;
+      std::uint64_t noPose = 0; // the client has none
+      std::uint64_t boneCountDiffers = 0;
+      std::uint64_t visibleDiffers = 0;
+      std::uint64_t over = 0; // a bone off by more than the limits
+      double maxError = 0.0;
+      double maxAngle = 0.0;
+    };
+    SBlipTotals mSeenBlips;
+    SBlipTotals mLastSeenStructures;
+    std::uint64_t mBlipsNeverSeen = 0; // unit-beats the client has a pose of, lockstep none (0 without team views)
+    /** The end pose of a mobile blip on the last beat its client saw the unit. */
+    struct SLastSeenPose
+    {
+      std::vector<SDrawnBone> bones;
+      std::vector<std::uint8_t> visible;
+    };
+    std::map<std::uint32_t, SLastSeenPose> mLastSeenMobiles; // by the sim's id
+    std::uint64_t mMobilesOutOfSight = 0;                    // unit-beats
+    std::uint64_t mMobilesMovedOutOfSight = 0;               // of them, with another pose (should stay 0)
+    std::vector<std::string> mBlipSamples;                   // the first differences
     struct SWorst
     {
       double error = 0.0;

@@ -118,7 +118,7 @@ function Build(launcher, page)
         if item and launcher.ShowProfile then
             launcher:ShowProfile(Bare(item.key))
         end
-    end)
+    end, { ringBuffer = true })
     LayoutHelpers.FillParent(view.userList, users)
     Theme.SizeFromEdges(view.userList)
 
@@ -330,12 +330,47 @@ function Build(launcher, page)
         self.channelList:SetItems(items)
         local info = self.channel and FafChat_Channel(self.channel) or { users = {} }
         Theme.SetText(self.topic, info.topic ~= '' and info.topic or (self.channel or ''))
-        local people = {}
-        table.sort(info.users, function(a, b) return string.lower(Bare(a)) < string.lower(Bare(b)) end)
-        for _, user in info.users do
-            table.insert(people, { key = user })
+        local users = info.users or {}
+        local userCount = table.getn(users)
+        local usersChanged = self.sortedChannel ~= self.channel or not self.rawUsers or
+            table.getn(self.rawUsers) ~= userCount
+        if not usersChanged then
+            for i = 1, userCount do
+                if self.rawUsers[i] ~= users[i] then
+                    usersChanged = true
+                    break
+                end
+            end
         end
-        self.userList:SetItems(people)
+        if usersChanged then
+            local raw = {}
+            local ordered = {}
+            local keys = {}
+            for i = 1, userCount do
+                local user = users[i]
+                raw[i] = user
+                ordered[i] = user
+                keys[user] = string.lower(Bare(user))
+            end
+            table.sort(ordered, function(a, b) return keys[a] < keys[b] end)
+            local people = {}
+            for i = 1, userCount do
+                people[i] = { key = ordered[i] }
+            end
+            self.sortedChannel = self.channel
+            self.rawUsers = raw
+            self.people = people
+            self.lastUserPaintAt = GetSystemTimeSeconds()
+            self.userList:SetItems(self.people)
+        else
+            -- Most channel users are offline without flags/clans; repaint periodically so late lobby facts appear
+            -- without forcing every visible PlayerTag to rebind on each chat refresh.
+            local now = GetSystemTimeSeconds()
+            if now - (self.lastUserPaintAt or 0) >= 2 then
+                self.lastUserPaintAt = now
+                self.userList:SetItems(self.people)
+            end
+        end
         if self.changed or self.shownFor ~= self.channel then
             self.changed = false
             self.shownFor = self.channel

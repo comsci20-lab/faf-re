@@ -221,6 +221,90 @@ function OnFirstUpdate()
         LOG('MENU BATTLE: the HUD is hidden')
     end
 end
+-- The updated look's loading screen (loadingglass.lua) in place of FAF's film, its picture and its notice while other
+-- players still load; FAF's own when it can't be drawn.
+local function LoadingScreen(made)
+    local function Open(options)
+        local ok, screen, why = pcall(function()
+            if not import('/scfa/modules/lua/ui/game/glasswin.lua').Available() then
+                return nil
+            end
+            local info = rawget(_G, 'ScfaUi_LoadingInfo')
+            options.info = info and info() or nil
+            return import('/scfa/modules/lua/ui/game/loadingglass.lua').Open(options)
+        end)
+        if not ok or (not screen and why) then
+            WARN('LOADING: ' .. tostring(ok and why or screen))
+            return nil
+        end
+        return screen
+    end
+    -- FAF's opening animations, in its order (gamemain.lua keeps them in a local function)
+    local function OpeningAnimations()
+        import('/lua/ui/game/tabs.lua').InitialAnimation()
+        WaitSeconds(.15)
+        if not SessionIsReplay() then
+            import('/lua/ui/game/economy.lua').InitialAnimation()
+        end
+        import('/lua/ui/game/score.lua').InitialAnimation()
+        WaitSeconds(.15)
+        import('/lua/ui/game/multifunction.lua').InitialAnimation()
+        if not SessionIsReplay() then
+            import('/lua/ui/game/avatars.lua').InitialAnimation()
+        end
+        import('/lua/ui/game/controlgroups.lua').InitialAnimation()
+        WaitSeconds(.15)
+        HideGameUI('off')
+    end
+
+    local fafStart, fafStop = made.StartLoadingDialog, made.StopLoadingDialog
+    local fafWait, fafReady = made.StartWaitingDialog, made.StopWaitingDialog
+    local over = nil
+    made.StartLoadingDialog = function(self)
+        if not Open({}) then
+            return fafStart(self)
+        end
+        GetCursor():Hide()
+        supressExitDialog = true
+        ConExecute('UI_RenderUnitBars true')
+        ConExecute('UI_NisRenderIcons true')
+        ConExecute('ren_SelectBoxes true')
+        HideGameUI('off')
+        if GetNumRootFrames() > 1 then
+            local logo = Bitmap(GetFrame(1), UIUtil.UIFile('/marketing/splash.dds'))
+            LayoutHelpers.FillParent(logo, GetFrame(1))
+        end
+    end
+    made.StopLoadingDialog = function(self)
+        over = Open({
+            over = true,
+            onOpening = function()
+                if not import('/lua/ui/campaign/campaignmanager.lua').campaignMode then
+                    ForkThread(OpeningAnimations)
+                end
+            end,
+        })
+        if not over then
+            return fafStop(self)
+        end
+        GetCursor():Show()
+        FlushEvents()
+    end
+    made.StartWaitingDialog = function(self)
+        if over and not IsDestroyed(over.root) then
+            over.Wait(true)
+        else
+            fafWait(self)
+        end
+    end
+    made.StopWaitingDialog = function(self)
+        if over and not IsDestroyed(over.root) then
+            over.Wait(false)
+        end
+        fafReady(self) -- closes FAF's notice if it was used, and drops the clicks made meanwhile
+    end
+end
+
 -- No loading screen for the battle: while it loads (the user Lua state, which started it) the provider builds the
 -- launcher where FAF plays its loading movie; when the game's UI comes (the session's state) it skips FAF's "IN
 -- TRANSIT" picture and the HUD's opening animations, which would show the HUD again.
@@ -252,12 +336,19 @@ function CreateWldUIProvider()
         end
     else
         import('/scfa/modules/lua/ui/windowedmenu.lua').RestoreForGame()
+        LoadingScreen(made)
     end
 end
 
 local battleCreateUI = CreateUI
 function CreateUI(isReplay)
     local menuBattle = not isReplay and MenuBattle()
+    if not menuBattle then
+        local ok, why = pcall(function() import('/scfa/modules/lua/ui/game/panelmotion.lua').Install() end)
+        if not ok then
+            WARN('PANEL MOTION: ' .. tostring(why))
+        end
+    end
     import('/scfa/modules/lua/ui/uiscale.lua').BeginScreen(menuBattle)
     -- the remastered look's "In replays" turns smooth interface text on in a replay only
     pcall(function() import('/scfa/modules/lua/ui/interfacetext.lua').Apply() end)
@@ -411,4 +502,14 @@ function OnFirstUpdate()
         end)
         LOG(folded and 'PHONE HUD: score and minimap panel folded' or ('PHONE HUD: ' .. tostring(why)))
     end)
+end
+
+-- The updated look's panels slide back in when the interface returns (panelmotion.lua).
+local motionHideGameUI = HideGameUI
+function HideGameUI(state)
+    if gameParent and gameUIHidden and not MenuBattle() then
+        import('/scfa/modules/lua/ui/game/panelmotion.lua').Return(function() motionHideGameUI(state) end)
+    else
+        motionHideGameUI(state)
+    end
 end

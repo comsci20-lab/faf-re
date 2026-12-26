@@ -193,6 +193,7 @@ local function AttachVector(control, name, skin, depth)
     local function Refresh()
         if frame.svg then Redraw(Key()) else ApplyShapes() end
     end
+    import('/scfa/modules/lua/ui/remaster/glasslevel.lua').Watch(cell, Refresh)
     frame.Set = function(self, other)
         if other == self.name or not Vector.Has(other) then
             return

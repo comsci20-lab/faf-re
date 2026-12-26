@@ -45,9 +45,11 @@
 #include "scfa/core/streams/MemBufferStream.h"
 #include "scfa/gal/Device.hpp"
 #include "scfa/gal/DeviceContext.hpp"
+#include "scfa/gal/FitPass.h"
 #include "scfa/gal/OutputContext.hpp"
 #include "scfa/gal/PipelineBuildWatch.h"
 #include "scfa/gal/PipelineList.h"
+#include "scfa/gal/backends/common/BackgroundWorker.h"
 #include "scfa/gal/backends/common/PipelineMemo.h"
 #include "scfa/gal/backends/common/UsedTextureTable.h"
 #include "scfa/gal/backends/common/WindowsCursor.h"
@@ -304,6 +306,9 @@ namespace scfa::gal
       bool scaled = false;
       std::uint32_t headWidth = 0; // the size the engine draws the head at
       std::uint32_t headHeight = 0;
+      // `images` as a target, for a head whose picture is fitted into them (IsFitted): made at the first Present after
+      // the swap chain was.
+      std::shared_ptr<RenderTargetVulkan> windowImages;
       // Out of date for the window, or suboptimal where SuboptimalSwapChainIsStale says so: made again at the
       // window's size before the next acquire.
       bool stale = false;
@@ -365,6 +370,14 @@ namespace scfa::gal
      * when the surface went or refused the swap chain (surfaceLost, the swap chain destroyed).
      */
     bool RecreateStaleSwapChain(SwapChain& swapChain);
+    /** The size of a head's window; the size `drawn` for a head that is not fitted into its window (Head::mFitted). */
+    [[nodiscard]] VkExtent2D WindowExtent(std::size_t headIndex, VkExtent2D drawn) const;
+    /** Whether a head is drawn into an image of its own (SwapChain::scaled), for the way the device is set now. */
+    [[nodiscard]] bool DrawsIntoImageOfItsOwn(std::size_t headIndex) const;
+    /** Whether mFit draws the head's image into the swap chain's, which has another size: no copy then. */
+    [[nodiscard]] bool IsFitted(std::size_t headIndex) const;
+    /** What Present shows, or copies to the window, of a head that has an acquired image. */
+    [[nodiscard]] vulkan::TrackedImage& ShownImage(std::size_t headIndex);
     /** Copies a scaled head's image into its acquired swap-chain image and leaves that ready to present. */
     void CopyHeadToSwapChain(vulkan::TrackedImage& head, SwapChain& swapChain);
     /**
@@ -411,6 +424,12 @@ namespace scfa::gal
     void Submit(bool wait, bool present);
     void WaitForSerial(std::uint64_t serial);
     void CollectCompleted();
+    /** Memory for an image or a buffer; what waits for the release thread is given back before it fails. */
+    [[nodiscard]] vulkan::Allocation
+    AllocateMemory(const VkMemoryRequirements& requirements, VkMemoryPropertyFlags required, bool linear);
+    /** Everything the card is done with is gone and its memory free when this returns. */
+    void CollectAll();
+    void DestroyGarbage(const Garbage& garbage) const noexcept;
     void AcquireNextImages();
 
     /** The views the bound targets are drawn in through, null for one there isn't, and a pass's size. */
@@ -557,6 +576,10 @@ namespace scfa::gal
     VkCommandBuffer mCommands = VK_NULL_HANDLE;
     VkCommandBuffer mAhead = VK_NULL_HANDLE; ///< submitted before mCommands; null without work for it (WorkAhead)
     std::vector<Garbage> mGarbage;
+    /** ren_ReleaseThread: destroys what CollectCompleted takes out, whose memory then waits in mReleasedMemory. */
+    backend::BackgroundWorker mReleaser;
+    std::mutex mReleasedLock;
+    std::vector<vulkan::Allocation> mReleasedMemory;
 
     VkDescriptorSetLayout mTextureLayout = VK_NULL_HANDLE;
     VkDescriptorSetLayout mConstantLayout = VK_NULL_HANDLE;
@@ -617,6 +640,7 @@ namespace scfa::gal
     std::vector<SwapChain> mSwapChains;
     vulkan::SurfaceLifecycle mSurfaceLifecycle; // TestCooperativeLevel's rules for the heads' window surfaces
     std::vector<OutputContext> mHeadOutputContexts;
+    FitPass mFit;
     std::shared_ptr<PipelineStateVulkan> mPipelineState;
     WindowsCursor mCursor;
 

@@ -13,11 +13,11 @@
     "smoke-control": "node scripts/smoke-control.ts"
   },
   "devDependencies": {
-    "@types/node": "24.19.2",
-    "typescript": "7.0.2",
-    "vite": "8.3.8"
+    "@types/node": "26.6.12",
+    "typescript": "7.1.2",
+    "vite": "8.4.6"
   },
   "dependencies": {
-    "flag-icons": "7.6.0"
+    "flag-icons": "7.9.0"
   }
 }

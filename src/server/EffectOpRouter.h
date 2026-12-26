@@ -215,6 +215,22 @@ namespace scfa::server
       const ClientId& clientId = {}
     );
 
+    /** The live effects the view's client was ever sent, by the encoder's id: the id it knows each by. */
+    [[nodiscard]] const std::unordered_map<std::uint32_t, std::uint32_t>& ClientEffects() const noexcept
+    {
+      return mClientEffects;
+    }
+    /** Those of the beat last written that ended in it, by its client's ids. */
+    [[nodiscard]] const std::vector<std::uint32_t>& ClientEnded() const noexcept
+    {
+      return mClientEnded;
+    }
+    /** Ops left out because their bytes didn't parse (must stay 0). */
+    [[nodiscard]] std::uint64_t Unreadable() const noexcept
+    {
+      return mUnreadable;
+    }
+
     [[nodiscard]] const CEffectLaneNames& Names() const noexcept
     {
       return mNames;
@@ -256,7 +272,11 @@ namespace scfa::server
 
   private:
     CEffectLaneNames mNames;
+    std::unordered_map<std::uint32_t, std::uint32_t> mClientEffects; // by the encoder's id, while the effect lives
+    std::vector<std::uint32_t> mClientEnded;
+    std::uint32_t mNextClientEffect = 0;
     std::vector<std::uint8_t> mOps; // this beat's
+    std::uint64_t mUnreadable = 0;
     std::uint64_t mTranslated = 0;
     std::uint64_t mUntranslated = 0;
     std::uint64_t mOpsSent = 0;

@@ -497,6 +497,74 @@ TEST(
   EXPECT_LT(gaps.leadMost, gaps.dataMost) << "lead " << gaps.leadMost << ", data " << gaps.dataMost;
 }
 
+// A correction offset on the currently displayed tick decays by `smoothSeconds` over the ticks until a newly arrived
+// view is shown; `LeadAt` must apply that decayed offset to the future beat rather than baking 100% of the stale
+// offset.
+TEST(
+  OwnUnitPredictor,
+  LeadAtDecaysCorrectionForFutureBeat
+)
+{
+  SRig rig;
+  rig.place = MovesFrom(0);
+  // Warm up on a steady straight run so the predictor holds the unit on screen.
+  for (std::int32_t now = 3; now <= 15; ++now) {
+    const std::int32_t newest = now - rig.latency;
+    while (rig.fed < newest) {
+      ++rig.fed;
+      rig.predictor.OnServerTransform(rig.fed, kTank, rig.place(rig.fed), rig.motion);
+      rig.predictor.EndServerBeat(rig.fed);
+    }
+    rig.Tick(now);
+  }
+  // Shift the server's reported position sideways and rotate yaw so the display tick carries both position and
+  // orientation corrections.
+  ++rig.fed;
+  SSynthTransform shifted = rig.place(rig.fed);
+  shifted.pz += 2.0f;
+  const float yawShift = 0.6f;
+  shifted.qw = std::cos(yawShift * 0.5f);
+  shifted.qy = std::sin(yawShift * 0.5f);
+  rig.predictor.OnServerTransform(rig.fed, kTank, shifted, rig.motion);
+  rig.predictor.EndServerBeat(rig.fed);
+  rig.Tick(16);
+
+  const std::int32_t ledNow = rig.predictor.LedBeat();
+  SSynthTransform atNow;
+  SSynthTransform rawNow;
+  ASSERT_TRUE(rig.predictor.LeadAt(kTank, ledNow, atNow));
+  ASSERT_TRUE(rig.predictor.RawAt(kTank, ledNow, rawNow));
+  const float errNow = std::abs(atNow.pz - rawNow.pz);
+  ASSERT_GT(errNow, 0.1f); // sanity: a non-trivial correction is active right now
+  const auto yawDiff = [](const SSynthTransform& a, const SSynthTransform& b) {
+    const float ya = std::atan2(2.0f * (a.qx * a.qz + a.qw * a.qy), 1.0f - 2.0f * (a.qx * a.qx + a.qy * a.qy));
+    const float yb = std::atan2(2.0f * (b.qx * b.qz + b.qw * b.qy), 1.0f - 2.0f * (b.qx * b.qx + b.qy * b.qy));
+    float d = ya - yb;
+    while (d > 3.14159265f) {
+      d -= 6.2831853f;
+    }
+    while (d < -3.14159265f) {
+      d += 6.2831853f;
+    }
+    return std::abs(d);
+  };
+  const float yawErrNow = yawDiff(atNow, rawNow);
+  ASSERT_GT(yawErrNow, 0.05f);
+
+  // `depth` ticks further ahead, both position and orientation corrections should have faded by exp(-depth * dt /
+  // smoothSeconds).
+  const std::int32_t ahead = 3;
+  SSynthTransform atFuture;
+  SSynthTransform rawFuture;
+  ASSERT_TRUE(rig.predictor.LeadAt(kTank, ledNow + ahead, atFuture));
+  ASSERT_TRUE(rig.predictor.RawAt(kTank, ledNow + ahead, rawFuture));
+  const float errFuture = std::abs(atFuture.pz - rawFuture.pz);
+  const float expectedDecay =
+    std::exp(-static_cast<float>(ahead) * rig.predictor.Config().beatSeconds / rig.predictor.Config().smoothSeconds);
+  EXPECT_NEAR(errFuture, errNow * expectedDecay, 1e-3f);
+  EXPECT_NEAR(yawDiff(atFuture, rawFuture), yawErrNow * expectedDecay, 1e-2f);
+}
+
 TEST(
   OwnUnitPredictor,
   TurnsTowardsTheTargetAtItsTurnRate
@@ -3192,6 +3260,159 @@ TEST(
   const SHoverRun waits = PlayHover(track, landed, kClick, kApplied, 130, send);
   EXPECT_EQ(waits.firstMove, kClick + 8);
   EXPECT_EQ(waits.led, 0u);
+}
+
+// The hover-aircraft branch of `LeadAt` must also decay the current display tick's correction over future beats.
+TEST(
+  OwnUnitPredictor,
+  LeadAtDecaysHoverCorrectionForFutureBeat
+)
+{
+  constexpr std::int32_t kClick = 20;
+  constexpr std::int32_t kApplied = 22;
+  const auto track = HoverTrack(80, [](const std::int32_t beat, float, float) {
+    return beat >= kApplied + 2 ? std::optional<std::array<float, 2>>({60.0f, 0.0f}) : std::nullopt;
+  });
+  SRig rig;
+  rig.motion = Gunship();
+  rig.dataWhenUnled = true;
+  rig.latency = 0;
+  rig.depth = 2;
+  rig.lead = 5;
+  rig.place = [&track](const std::int32_t beat) {
+    return track[static_cast<std::size_t>(
+      std::clamp<std::int32_t>(beat, 0, static_cast<std::int32_t>(track.size()) - 1)
+    )];
+  };
+  for (std::int32_t now = 3; now < 50; ++now) {
+    while (rig.fed < now) {
+      ++rig.fed;
+      rig.predictor.OnServerTransform(rig.fed, kTank, rig.place(rig.fed), rig.motion);
+      rig.predictor.EndServerBeat(rig.fed);
+    }
+    if (now == kClick) {
+      COwnUnitPredictor::SSentCommand command;
+      command.move = true;
+      command.ids = {kTank};
+      command.x = 60.0f;
+      command.expectedBeat = kApplied;
+      rig.predictor.OnCommandSent(command);
+    }
+    if (now == kApplied) {
+      rig.predictor.OnCommandAnswered(kApplied);
+    }
+    rig.Tick(now);
+  }
+  ASSERT_GT(rig.predictor.ShownLeadOf(kTank), 0.0f);
+
+  // Inject a sideways shift on the next server view so the hover aircraft carries a live correction offset.
+  ++rig.fed;
+  SSynthTransform shifted = rig.place(rig.fed);
+  shifted.pz += 2.0f;
+  rig.predictor.OnServerTransform(rig.fed, kTank, shifted, rig.motion);
+  rig.predictor.EndServerBeat(rig.fed);
+  rig.Tick(50);
+
+  const std::int32_t ledNow = rig.predictor.LedBeat();
+  SSynthTransform atNow;
+  SSynthTransform rawNow;
+  ASSERT_TRUE(rig.predictor.LeadAt(kTank, ledNow, atNow));
+  ASSERT_TRUE(rig.predictor.RawAt(kTank, ledNow, rawNow));
+  const std::int32_t ahead = 3;
+  SSynthTransform atFuture;
+  SSynthTransform rawFuture;
+  ASSERT_TRUE(rig.predictor.LeadAt(kTank, ledNow + ahead, atFuture));
+  ASSERT_TRUE(rig.predictor.RawAt(kTank, ledNow + ahead, rawFuture));
+  // Compare the correction delta against `RawAt`: the sideways shift also imparts velocity to `RawHover`.
+  const float errNow = atNow.pz - rawNow.pz;
+  const float errFuture = atFuture.pz - rawFuture.pz;
+  ASSERT_GT(std::abs(errNow), 0.1f);
+  const float expectedDecay =
+    std::exp(-static_cast<float>(ahead) * rig.predictor.Config().beatSeconds / rig.predictor.Config().smoothSeconds);
+  EXPECT_NEAR(errFuture, errNow * expectedDecay, 1e-3f);
+
+  // When `mDisplayBeat == mLowestDisplay` (lead == 0), `LeadAt` must return false for hover aircraft.
+  rig.predictor.BeginDisplay(50, 0, true);
+  SSynthTransform noLead;
+  EXPECT_FALSE(rig.predictor.LeadAt(kTank, 50, noLead));
+
+  // Scenario A: pause at beat 52 (`mNewestReal == 52`) while the display lags behind (`mHeld == false` on beat 45+5):
+  // `LeadAt(51)` must NOT freeze at `unit.shownAt`, and `LeadAt(52)` must evaluate at `mNewest` (not stale `shownAt`).
+  rig.predictor.BeginDisplay(45, 5, true); // `mLedReal == 50 < 52`, so `mHeld == false`
+  rig.predictor.OnServerTransform(52, kTank, shifted, rig.motion);
+  rig.predictor.EndServerBeat(52, false);
+  SSynthTransform beforePause;
+  ASSERT_TRUE(rig.predictor.LeadAt(kTank, 51, beforePause));
+  const float beforeLead = std::min(rig.predictor.ShownLeadOf(kTank), 5.0f);
+  const auto beforeWhole = static_cast<std::int32_t>(std::floor(beforeLead));
+  SSynthTransform beforeRaw0;
+  SSynthTransform beforeRaw1;
+  ASSERT_TRUE(rig.predictor.RawAt(kTank, 46 + beforeWhole, beforeRaw0));
+  ASSERT_TRUE(rig.predictor.RawAt(kTank, 46 + beforeWhole + 1, beforeRaw1));
+  const float expectedBeforeX = beforeRaw0.px + (beforeRaw1.px - beforeRaw0.px) * (beforeLead - beforeWhole);
+  EXPECT_NEAR(beforePause.px, expectedBeforeX, 0.25f); // tracks beat 46+lead, NOT frozen at `shownAt`
+  EXPECT_LT(beforePause.px, atNow.px - 1.0f);
+  SSynthTransform atPauseLagging;
+  ASSERT_TRUE(rig.predictor.LeadAt(kTank, 52, atPauseLagging));
+  const float pauseFull = static_cast<float>(rig.predictor.GameBeat(52) - rig.predictor.GameBeat(47));
+  const float pauseLead = std::min(rig.predictor.ShownLeadOf(kTank), pauseFull);
+  const auto pauseWhole = static_cast<std::int32_t>(std::floor(pauseLead));
+  SSynthTransform pauseRaw0;
+  SSynthTransform pauseRaw1;
+  ASSERT_TRUE(rig.predictor.RawAt(kTank, 47 + pauseWhole, pauseRaw0));
+  ASSERT_TRUE(rig.predictor.RawAt(kTank, 47 + pauseWhole + 1, pauseRaw1));
+  const float expectedPauseX = pauseRaw0.px + (pauseRaw1.px - pauseRaw0.px) * (pauseLead - pauseWhole);
+  EXPECT_NEAR(
+    atPauseLagging.px, expectedPauseX, 0.25f
+  ); // evaluates at `mNewest` (beat 51 game time), NOT stale `shownAt`
+  EXPECT_LT(atPauseLagging.px, atNow.px - 1.0f);
+
+  // Scenario B: once display crosses the pause (`mHeld == true`), beats >= 52 hold `unit.shownAt`, while pre-pause
+  // beat 51 still evaluates before the pause instead of collapsing to `unit.shownAt`.
+  rig.predictor.BeginDisplay(50, 5, true); // `mLedReal == 55 >= 52`, so `mHeld == true`
+  SSynthTransform paused;
+  ASSERT_TRUE(rig.predictor.LeadAt(kTank, 55, paused));
+  EXPECT_FLOAT_EQ(paused.px, atNow.px);
+  EXPECT_FLOAT_EQ(paused.pz, atNow.pz);
+  SSynthTransform prePauseWhileHeld;
+  ASSERT_TRUE(rig.predictor.LeadAt(kTank, 51, prePauseWhileHeld));
+  EXPECT_LT(prePauseWhileHeld.px, atNow.px - 1.0f);
+
+  // Even if lead drops to 0 while held in pause, `LeadAt` matches `DisplayHover` by holding `unit.shownAt`.
+  rig.predictor.BeginDisplay(52, 0, true); // `mLedReal == 52 == mNewestReal` -> `mHeld == true`, `full == 0`
+  SSynthTransform heldZeroLead;
+  ASSERT_TRUE(rig.predictor.LeadAt(kTank, 52, heldZeroLead));
+  EXPECT_FLOAT_EQ(heldZeroLead.px, atNow.px);
+
+  // Advance one display tick so `mHeld` clears while paused beat 52 still sits strictly inside [mLowestReal=51,
+  // mLedReal=56]: `LeadAt` must place the gunship at `Tick(51) + min(hoverLead, full)` (not shifted back by the paused
+  // beat 52).
+  rig.predictor.OnServerTransform(53, kTank, rig.place(53), rig.motion);
+  rig.predictor.EndServerBeat(53, true);
+  rig.predictor.BeginDisplay(50, 5, true); // crosses paused beat 52 (sets `mLedStood`)
+  rig.predictor.BeginDisplay(51, 5, true); // `mHeld` is now false, paused beat 52 lies inside [51, 56]
+  SSynthTransform resumed;
+  ASSERT_TRUE(rig.predictor.LeadAt(kTank, 56, resumed));
+  const float ownLead = rig.predictor.ShownLeadOf(kTank);
+  const float full = static_cast<float>(rig.predictor.GameBeat(56) - rig.predictor.GameBeat(51));
+  const float clamped = std::min(ownLead, full);
+  const auto whole = static_cast<std::int32_t>(std::floor(clamped));
+  const float part = clamped - static_cast<float>(whole);
+  // Convert game-time offset from beat 51 back to real beats (skipping paused beat 52).
+  const auto gameToReal = [&](const std::int32_t gameOffset) {
+    std::int32_t r = 51;
+    while (rig.predictor.GameBeat(r) < rig.predictor.GameBeat(51) + gameOffset) {
+      ++r;
+    }
+    return r;
+  };
+  SSynthTransform raw0;
+  SSynthTransform raw1;
+  ASSERT_TRUE(rig.predictor.RawAt(kTank, gameToReal(whole), raw0));
+  ASSERT_TRUE(rig.predictor.RawAt(kTank, gameToReal(whole + 1), raw1));
+  const float expectedX = raw0.px + (raw1.px - raw0.px) * part;
+  // Tolerance covers the tiny decayed `unit.ex` left from the injected shift (a pause-shift bug is ~1.7 units).
+  EXPECT_NEAR(resumed.px, expectedX, 0.01f);
 }
 
 // A gunship flying on something this client didn't order is shown with the data. An order then leads it: the lead

@@ -149,12 +149,28 @@ namespace
     SetEnvironmentVariableW(Wide(name).c_str(), Wide(value).c_str());
   }
 
+  /** <path> as Windows takes it when it is longer than 260 letters: whole, and with this mark. clang does the same, so
+   * a name that it finds can be looked at here too:
+   * https://github.com/llvm/llvm-project/blob/llvmorg-22.1.7/llvm/lib/Support/Windows/Path.inc#L86-L143 */
+  std::wstring Extended(
+    const std::string& path
+  )
+  {
+    const std::wstring wide = Wide(path);
+    std::wstring whole(GetFullPathNameW(wide.c_str(), 0, nullptr, nullptr), L'\0');
+    whole.resize(GetFullPathNameW(wide.c_str(), static_cast<DWORD>(whole.size()), whole.data(), nullptr));
+    if (whole.empty() || whole.starts_with(LR"(\\?\)") || whole.starts_with(LR"(\\.\)")) {
+      return whole.empty() ? wide : whole;
+    }
+    return whole.starts_with(LR"(\\)") ? LR"(\\?\UNC)" + whole.substr(1) : LR"(\\?\)" + whole;
+  }
+
   std::fstream OpenFile(
     const std::string& path,
     std::ios::openmode mode
   )
   {
-    return std::fstream(Wide(path).c_str(), mode | std::ios::binary);
+    return std::fstream(Extended(path).c_str(), mode | std::ios::binary);
   }
 #else
   using Handle = int;
@@ -408,14 +424,15 @@ namespace
 #endif
 
   /** The state of <path>. A folder is no file here. */
-  FileState StateOfFile(
-    const std::string& path
+  FileState StateOfEntry(
+    const std::string& path,
+    bool folder
   )
   {
     FileState state;
 #ifdef _WIN32
     const HANDLE file = CreateFileW(
-      Wide(path).c_str(),
+      Extended(path).c_str(),
       FILE_READ_ATTRIBUTES,
       FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
       nullptr,
@@ -432,7 +449,7 @@ namespace
     if (
       GetFileInformationByHandleEx(file, FileIdInfo, &id, sizeof(id)) &&
       GetFileInformationByHandleEx(file, FileBasicInfo, &times, sizeof(times)) &&
-      GetFileInformationByHandleEx(file, FileStandardInfo, &size, sizeof(size)) && !size.Directory
+      GetFileInformationByHandleEx(file, FileStandardInfo, &size, sizeof(size)) && (size.Directory != FALSE) == folder
     ) {
       state.file.first = id.VolumeSerialNumber;
       static_assert(sizeof(state.file.second) == sizeof(id.FileId));
@@ -442,7 +459,7 @@ namespace
     CloseHandle(file);
 #else
     struct stat found{};
-    if (stat(path.c_str(), &found) == 0 && S_ISREG(found.st_mode)) {
+    if (stat(path.c_str(), &found) == 0 && (folder ? S_ISDIR(found.st_mode) : S_ISREG(found.st_mode))) {
 #ifdef __APPLE__
       const auto& [written, changed] = std::tie(found.st_mtimespec, found.st_ctimespec);
 #else
@@ -477,7 +494,14 @@ namespace
       const std::string& path
     ) override
     {
-      return StateOfFile(path);
+      return StateOfEntry(path, false);
+    }
+
+    FileState FolderStateOf(
+      const std::string& path
+    ) override
+    {
+      return StateOfEntry(path, true);
     }
 
     std::string Variable(

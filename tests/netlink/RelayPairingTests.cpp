@@ -3,7 +3,7 @@
 // Our relayed-candidate pairing rule: a relayed candidate on a public address is not paired with a remote address the
 // internet doesn't route to (private, shared, loopback, link-local, unspecified, special-purpose, multicast, reserved),
 // since coturn deletes the whole allocation when its send to an address it can't route fails. The rule is ours, carried
-// as dependencies/patches/libjuice_1_7_6_scfa_skip_private_relay_pairs.patch because the pairing happens inside
+// as dependencies/patches/libjuice_scfa_skip_private_relay_pairs.patch because the pairing happens inside
 // libjuice. Addresses are built from their bytes: the repository takes no LAN address as a dotted literal.
 #include "platform/PlatformDefines.h"
 

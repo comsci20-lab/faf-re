@@ -598,7 +598,7 @@ namespace moho
             shouldDelete = true;
           } else {
             control->RequestStop();
-            shouldDelete = control->mState == EWldScenarioLoadControlState::kReadyForDestroy;
+            shouldDelete = control->State() == EWldScenarioLoadControlState::kReadyForDestroy;
           }
         }
 
@@ -619,7 +619,7 @@ namespace moho
     }
 
     if (mActiveLoadScenario && mActiveLoadScenario->mLoadTask && mActiveLoadScenario->mLoadTask->mControl) {
-      if (mActiveLoadScenario->mLoadTask->mControl->mState != EWldScenarioLoadControlState::kRunning) {
+      if (mActiveLoadScenario->mLoadTask->mControl->State() != EWldScenarioLoadControlState::kRunning) {
         mActiveLoadScenario = nullptr;
       }
     }
@@ -638,7 +638,7 @@ namespace moho
       if (scenario->mUnloadRequested) {
         if (scenario->mLoadTask && scenario->mLoadTask->mControl) {
           scenario->mLoadTask->mControl->RequestStop();
-          if (scenario->mLoadTask->mControl->mState == EWldScenarioLoadControlState::kReadyForDestroy) {
+          if (scenario->mLoadTask->mControl->State() == EWldScenarioLoadControlState::kReadyForDestroy) {
             scenario->ResetAndUnlink();
             delete scenario;
             if (scenario == mActiveLoadScenario) {
@@ -674,7 +674,7 @@ namespace moho
 
           if (scenario->mLoadTask && scenario->mLoadTask->mControl) {
             SWldScenarioLoadControl* const control = scenario->mLoadTask->mControl;
-            switch (control->mState) {
+            switch (control->State()) {
             case EWldScenarioLoadControlState::kNotStarted:
             case EWldScenarioLoadControlState::kPaused:
               mActiveLoadScenario = scenario;
@@ -745,6 +745,15 @@ namespace moho
     }
 
     mFinalized = true;
+  }
+
+  void CWldSessionLoaderImpl::ForgetScenarios()
+  {
+    for (auto* node = mScenarioHead.mNext; node != &mScenarioHead; node = node->mNext) {
+      static_cast<SWldScenarioInfo*>(node)->mUnloadRequested = true;
+    }
+    mGameData = nullptr;
+    mCreated = false;
   }
 
   CWldSessionLoaderImpl* GetWldSessionLoader()

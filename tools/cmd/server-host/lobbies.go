@@ -38,7 +38,7 @@ type Seat struct {
 }
 
 // Observer is one person allowed to watch a lobby's game (plan WP13.1/WP17.5): its own token, the
-// game's replay from the lobby's observe port, ObserverDelaySeconds late unless a referee.
+// game's replay from the lobby's observe port, late by the lobby's spectator delay unless a referee.
 type Observer struct {
 	Name    string `json:"name"`
 	Referee bool   `json:"referee"`
@@ -75,7 +75,8 @@ type Lobby struct {
 	UIMods         *[]string      `json:"ui_mods,omitempty"`       // the match's MatchUiMods: the UI mods allowed
 	Seats          []Seat         `json:"seats"`
 	Observers      []Observer     `json:"observers"`
-	ObserverDelay  float64        `json:"observer_delay_seconds"`
+	ObserverDelay  float64        `json:"observer_delay_seconds"`         // the one its server uses, from the request or the option
+	DelayFixed     bool           `json:"observer_delay_fixed,omitempty"` // the request gave it: nobody changes it in the lobby
 	ObservePort    int            `json:"observe_port,omitempty"`
 	Hint           Hint           `json:"hint"`
 	Nodes          []int          `json:"nodes"`      // plan WP17.17: the NUMA nodes its CPUs are on
@@ -116,7 +117,7 @@ type CreateRequest struct {
 	Options        map[string]any `json:"options"`
 	Seats          []Seat         `json:"seats"`
 	Observers      []Observer     `json:"observers"`
-	ObserverDelay  float64        `json:"observer_delay_seconds"`
+	ObserverDelay  *float64       `json:"observer_delay_seconds"` // a rule of the match; without it spectatorDelayOption says
 	Control        string         `json:"control"`
 	StartWhenReady float64        `json:"start_when_ready"`
 	// The content policy (plan WP17.8): "off", "warn" or "refuse" for a player whose game content (blueprints, sim mods)
@@ -231,7 +232,37 @@ func defaultOptions() map[string]any {
 		"Victory": "demoralization", "Share": "FullShare", "UnitCap": "1000", "GameSpeed": "normal",
 		"FogOfWar": "explored", "CheatsEnabled": "false", "CivilianAlliance": "enemy", "Timeouts": "3",
 		"NoRushOption": "Off", "PrebuiltUnits": "Off", "RevealCivilians": "Yes", "TeamSpawn": "fixed", "Score": "no",
+		spectatorDelayOption: "600",
 	}
+}
+
+// spectatorDelayOption is the lobby option for how far behind the game its observers watch, in seconds as text
+// (data/scfa/lua/ui/lobby/lobbyoptions.lua); the server reads it as spectatorDelay does (src/server/HostedLaunch.h).
+const (
+	spectatorDelayOption  = "ScfaSpectatorDelay"
+	defaultSpectatorDelay = 600.0
+)
+
+// spectatorDelay is the delay a lobby's server uses: the request's, which is then a rule of the match (fixed) and the
+// value its options show, else the option's; an option that isn't 0..86400 seconds is the default, never live.
+func spectatorDelay(request *float64, options map[string]any) (delay float64, fixed bool) {
+	if request != nil {
+		options[spectatorDelayOption] = strconv.FormatFloat(*request, 'f', 0, 64)
+		return *request, true
+	}
+	delay = -1
+	switch value := options[spectatorDelayOption].(type) {
+	case float64:
+		delay = value
+	case string:
+		if parsed, err := strconv.ParseFloat(value, 64); err == nil {
+			delay = parsed
+		}
+	}
+	if !(delay >= 0 && delay <= 86400) {
+		delay = defaultSpectatorDelay
+	}
+	return delay, false
 }
 
 func randomHex(n int) string {
@@ -441,7 +472,7 @@ func (m *manager) validate(req *CreateRequest) (Map, error) {
 	if len(req.Observers) > 32 {
 		return mp, errors.New("at most 32 observers")
 	}
-	if req.ObserverDelay < 0 || req.ObserverDelay > 3600 {
+	if d := req.ObserverDelay; d != nil && (*d < 0 || *d > 3600) {
 		return mp, errors.New("observer_delay_seconds is 0..3600")
 	}
 	for i := range req.Observers {
@@ -507,7 +538,7 @@ func matchFile(l *Lobby, scenario string) string {
 	if l.Side == "pool" {
 		rules = append(rules, fmt.Sprintf("MinPlayers = %d", minPoolPlayers))
 	}
-	if len(l.Observers) > 0 {
+	if l.DelayFixed {
 		rules = append(rules, "ObserverDelaySeconds = "+strconv.FormatFloat(l.ObserverDelay, 'f', -1, 64))
 	}
 	fmt.Fprintf(&b, "MatchRules = { %s }\n", strings.Join(rules, ", "))
@@ -820,11 +851,12 @@ func (m *manager) start(req CreateRequest, o startOpts) (*Lobby, int, string, er
 	for k, v := range req.Options {
 		opts[k] = v
 	}
+	delay, delayFixed := spectatorDelay(req.ObserverDelay, opts)
 	now := time.Now().UTC()
 	l := &Lobby{ID: id, Name: req.Name, State: "starting", Map: LobbyMap{mp.ID, mp.Name, mp.KM, mp.Players}, Options: opts,
 		CPUs: cpuList, Port: port, Created: now.Format(time.RFC3339), Control: req.Control, StartWhenReady: req.StartWhenReady,
 		ContentCheck: req.ContentCheck, UIMods: req.UIMods,
-		Seats: req.Seats, Observers: req.Observers, ObserverDelay: req.ObserverDelay, ObservePort: observePort,
+		Seats: req.Seats, Observers: req.Observers, ObserverDelay: delay, DelayFixed: delayFixed, ObservePort: observePort,
 		Hint: hint, Nodes: plan.Nodes, Warnings: plan.Warnings, Kind: req.Kind, Side: o.side, StartedAt: now.Format(time.RFC3339),
 		ShareCores: plan.ShareCores, autoCPUs: plan.Movable, restPort: restPort, restToken: randomHex(24), done: make(chan struct{})}
 	if o.request != "" {
@@ -1032,6 +1064,9 @@ func (m *manager) watch(l *Lobby) {
 		}
 		if ok && running(l.State) {
 			l.Phase, l.Beat = phase, beat
+			if st.delay != nil && !l.DelayFixed {
+				l.ObserverDelay = *st.delay
+			}
 			if phase == "lobby" || phase == "game" {
 				l.State = phase
 				wait = 2 * time.Second
@@ -1123,12 +1158,14 @@ func (m *manager) resize(l *Lobby, humans int) {
 }
 
 // childState is what watch reads from a lobby's status: its phase and beat, whether its game has started, and how
-// many of its human seats play (joined and not gone).
+// many of its human seats play (joined and not gone). Its game also says how far behind spectators watch, which the
+// player who runs the lobby may have changed.
 type childState struct {
 	phase   string
 	beat    int
 	started bool
 	humans  int
+	delay   *float64
 }
 
 func (m *manager) childStatus(l *Lobby) (childState, bool) {
@@ -1140,9 +1177,10 @@ func (m *manager) childStatus(l *Lobby) (childState, bool) {
 	}
 	defer resp.Body.Close()
 	var st struct {
-		Phase   string `json:"phase"`
-		Beat    int    `json:"beat"`
-		Started bool   `json:"started"`
+		Phase   string   `json:"phase"`
+		Beat    int      `json:"beat"`
+		Started bool     `json:"started"`
+		Delay   *float64 `json:"observer_delay_seconds"`
 		Seats   []struct {
 			Joined bool `json:"joined"`
 			Gone   bool `json:"gone"`
@@ -1151,7 +1189,7 @@ func (m *manager) childStatus(l *Lobby) (childState, bool) {
 	if resp.StatusCode != http.StatusOK || json.NewDecoder(resp.Body).Decode(&st) != nil {
 		return childState{}, false
 	}
-	s := childState{phase: st.Phase, beat: st.Beat, started: st.Started}
+	s := childState{phase: st.Phase, beat: st.Beat, started: st.Started, delay: st.Delay}
 	for _, seat := range st.Seats {
 		if seat.Joined && !seat.Gone {
 			s.humans++
@@ -1266,6 +1304,24 @@ func (m *manager) get(id string) (*Lobby, bool) {
 		return nil, false
 	}
 	return m.snapshot(l), true
+}
+
+// optionsSet takes into a lobby's record the options its server took: "Key=Value,Key=Value".
+func (m *manager) optionsSet(id, pairs string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	l := m.lobbies[id]
+	if l == nil {
+		return
+	}
+	for _, pair := range strings.Split(pairs, ",") {
+		if key, value, ok := strings.Cut(pair, "="); ok && key != "" {
+			l.Options[key] = value
+		}
+	}
+	if !l.DelayFixed {
+		l.ObserverDelay, _ = spectatorDelay(nil, l.Options)
+	}
 }
 
 // childREST is where a lobby's own API listens and its token, for the proxy.

@@ -1,11 +1,13 @@
-# Zstandard 1.5.7 (BSD-3-Clause, LICENSE in the tree): packs the save a returning player is
-# sent (moho/net/CRejoinFeed.cpp, issue #275). dependencies/zstd is the release archive, pinned
-# by SHA256 in cmake/ScfaDependencies.cmake. Only the library's C files; no assembly, so one set
-# of sources builds for every target. SCFA_ZSTD_DIR is for a tree that can't write to its
+# Zstandard (BSD-3-Clause, LICENSE in the tree): packs the save a returning player is
+# sent (moho/net/CRejoinFeed.cpp, issue #275). dependencies/zstd is the release archive,
+# its row in cmake/settings/tools.cmake. Only the library's C files; no assembly, so one set
+# of sources builds for every target. SCFA_ZSTD_DIR, as a variable or in
+# the environment, is for a tree that can't write to its
 # dependencies folder.
 
 include("${CMAKE_CURRENT_LIST_DIR}/../../ScfaGlob.cmake")
-set(SCFA_ZSTD_DIR "${SCFA_DEPENDENCIES_DIR}/zstd" CACHE PATH "Where the zstd release is unpacked")
+include("${CMAKE_CURRENT_LIST_DIR}/../../ScfaLibraryFolder.cmake")
+scfa_library_folder(SCFA_ZSTD_DIR _scfa_ours zstd SCFA_ZSTD_DIR)
 if(NOT EXISTS "${SCFA_ZSTD_DIR}/lib/zstd.h")
   message(FATAL_ERROR "Dependencies: zstd not found in ${SCFA_ZSTD_DIR}")
 endif()

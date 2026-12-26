@@ -10,6 +10,8 @@
 #include <cstdio>
 #include <ctime>
 #include <exception>
+#include <filesystem>
+#include <fstream>
 #include <map>
 #include <mutex>
 #include <optional>
@@ -20,6 +22,7 @@
 
 #include "headless/SimProbe.h"
 #include "headless/SimSpeedPredict.h"
+#include "headless/SimSpeedReport.h"
 #include "lua/LuaObject.h"
 #include "moho/lua/CScrLuaBinder.h"
 #include "moho/lua/CScrLuaInitForm.h"
@@ -27,6 +30,8 @@
 #include "moho/misc/FileWaitHandleSet.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/net/NetConVars.h"
+#include "moho/sim/DesyncRecorder.h"
+#include "moho/sim/DesyncTelemetry.h"
 #include "moho/sim/SimBeatTimes.h"
 #include "moho/sim/SimSpeedTrace.h"
 #include "scfa/core/utils/Logging.h"
@@ -373,7 +378,7 @@ namespace
         scfa::Logf(
           "simspeed: predicted %zu players from %zu similar games in %.1f ms",
           job.texts.size(),
-          entry.prediction.references,
+          entry.prediction.games,
           static_cast<double>(moho::SIM_LoadTraceNow() - begin) / 1.0e6
         );
         const std::lock_guard<std::mutex> lock(mLock);
@@ -403,6 +408,7 @@ namespace
     int missing = 0;
     lua_newtable(L);
     SetNumber(L, "references", static_cast<double>(prediction.references));
+    SetNumber(L, "games", static_cast<double>(prediction.games));
     lua_pushstring(L, "players");
     lua_newtable(L);
     for (std::size_t i = 0; i < prediction.players.size(); ++i) {
@@ -422,7 +428,8 @@ namespace
   /**
    * table|nil = ScfaSimSpeed_Predict{ count, curves = { [i] = curve text or false }, players, ai, mapSize, requested,
    * lag }: per player { known, speed, throughput, p99, share, from, to, lowest, below, slowAt, beyond }, the same for
-   * the whole game (with `missing`, the players without a curve) and how many reference games it rests on;
+   * the whole game (with `missing`, the players without a curve), what the shares are out of (`references`) and how
+   * many reference games that rests on (`games`, more when equally similar ones share the last places);
    * { pending = true } while it is being made (ScfaSimSpeed_Busy), and nil without reference games. Answers are kept,
    * as the lobby asks on every refresh.
    */
@@ -491,11 +498,13 @@ namespace
   {
     bool known = false;
     scfa::headless::SSimSpeedGame game;
+    std::string mapFile;
+    int simMods = 0;
   };
 
   SNotedGame gNotedGame;
 
-  /** ScfaSimSpeed_NoteGame{ players, ai, mapSize }: the game now starting, for the refinement at its end. */
+  /** ScfaSimSpeed_NoteGame{ players, ai, mapSize, map, simMods }: the game now starting, for what its end does. */
   int NoteGameBody(
     lua_State* const L
   )
@@ -507,8 +516,64 @@ namespace
     gNotedGame.game.players = static_cast<int>(Field(L, 1, "players", 2.0, 1.0, 64.0));
     gNotedGame.game.ai = Flag(L, 1, "ai");
     gNotedGame.game.mapSize = Field(L, 1, "mapSize", 512.0, 1.0, 1.0e5);
+    gNotedGame.simMods = static_cast<int>(Field(L, 1, "simMods", 0.0, 0.0, 1000.0));
+    lua_pushstring(L, "map");
+    lua_gettable(L, 1);
+    gNotedGame.mapFile = lua_isstring(L, -1) ? lua_tostring(L, -1) : "";
+    lua_pop(L, 1);
+    moho::TELEMETRY_RemoveSimSpeedFile();
     moho::SIMSPEEDTRACE_PlayedGameBegin();
     return 0;
+  }
+
+  /**
+   * A played game's report (headless/SimSpeedReport.h): sent when the player agreed (`telemetry_SimSpeed`), and written
+   * to `/simspeedreport <file>` for a client that uploads it itself. `correction` is the one before this game.
+   */
+  void ReportPlayedGame(
+    const SNotedGame& noted,
+    const std::string& curve,
+    const scfa::headless::SSimSpeedCorrection& correction,
+    const std::vector<moho::SSimLoadRecord>& records
+  )
+  {
+    const std::filesystem::path path = moho::CFG_GetArgPath("/simspeedreport");
+    const bool toFile = !path.empty();
+    const bool send = moho::TELEMETRY_SimSpeedOn();
+    if (!toFile && !send) {
+      return;
+    }
+    scfa::headless::SSimSpeedReportGame game;
+    game.id = moho::CDesyncRecorder::OnlineGameId();
+    game.map = scfa::headless::SIMSPEED_MapFolder(noted.mapFile);
+    game.simMods = noted.simMods;
+    game.logicalCpus = static_cast<int>(std::thread::hardware_concurrency());
+    game.build = scfa::headless::PROBE_Build();
+    game.game = noted.game;
+    const std::string report = scfa::headless::SIMSPEED_ReportJson(game, curve, correction, records);
+    if (report.empty()) {
+      scfa::Logf("simspeed: the game was too short for a report");
+      return;
+    }
+    if (toFile) {
+      std::ofstream file(path, std::ios::binary | std::ios::trunc);
+      file << report << '\n';
+      file.close();
+      const std::string text = moho::DISK_PathText(path);
+      if (file) {
+        scfa::Logf("simspeed: wrote this game's report to %s (%zu bytes)", text.c_str(), report.size());
+      } else {
+        scfa::Warnf("simspeed: cannot write %s", text.c_str());
+      }
+    }
+    if (send) {
+      moho::CTelemetryAttributes record;
+      record.Add("faf.game.id", game.id);
+      record.Add("faf.simspeed.report", report);
+      moho::TELEMETRY_SendConsented("faf.simspeed", 9, "INFO", record);
+      scfa::Logf("simspeed: sending this game's report (%zu bytes)", report.size());
+      moho::TELEMETRY_WaitIdle(1500); // the process may end next; what isn't sent by then goes out at the next start
+    }
   }
 
   /**
@@ -526,8 +591,12 @@ namespace
     scfa::headless::SProbeCurve curve;
     const std::string text = StoredCurve();
     if (text.empty() || !scfa::headless::PROBE_ParseCurve(text, curve)) {
+      if (moho::TELEMETRY_SimSpeedOn() || !moho::CFG_GetArgPath("/simspeedreport").empty()) {
+        scfa::Logf("simspeed: no report for this game, as this PC's speed isn't measured yet");
+      }
       return;
     }
+    ReportPlayedGame(noted, text, StoredCorrection(), records);
     std::vector<scfa::headless::SSimSpeedPlayedBeat> beats;
     double units = 0.0;
     for (const moho::SSimLoadRecord& r : records) {
@@ -544,20 +613,17 @@ namespace
       return;
     }
     const std::vector<scfa::headless::SSimSpeedReference>& references = References();
-    std::vector<double> similar;
-    for (const std::size_t i : scfa::headless::SIMSPEED_Pick(references, noted.game, 10)) {
-      const double ratio = scfa::headless::SIMSPEED_ReferenceRatio(references[i]);
+    std::vector<scfa::headless::SSimSpeedWeighted> similar;
+    for (const auto& [index, weight] : scfa::headless::SIMSPEED_Pick(references, noted.game, 10)) {
+      const double ratio = scfa::headless::SIMSPEED_ReferenceRatio(references[index]);
       if (ratio > 0.0) {
-        similar.push_back(ratio);
+        similar.push_back({ratio, weight});
       }
     }
     if (similar.empty()) {
       return;
     }
-    std::sort(similar.begin(), similar.end());
-    const double reference = similar.size() % 2 != 0
-      ? similar[similar.size() / 2]
-      : 0.5 * (similar[similar.size() / 2 - 1] + similar[similar.size() / 2]);
+    const double reference = scfa::headless::SIMSPEED_WeightedQuantile(std::move(similar), 0.5);
     const scfa::headless::SSimSpeedCorrection correction =
       scfa::headless::SIMSPEED_AddPlayedGame(StoredCorrection(), played / reference);
     if (moho::IUserPrefs* const prefs = moho::USER_GetPreferences(); prefs != nullptr) {
@@ -618,7 +684,8 @@ namespace
       &Binding<&NoteGameBody>,
       nullptr,
       "<global>",
-      "ScfaSimSpeed_NoteGame(game) - the game now starting (players, ai, mapSize), so its end refines this PC's curve."
+      "ScfaSimSpeed_NoteGame(game) - the game now starting (players, ai, mapSize, map, simMods), so its end refines "
+      "this PC's curve."
     );
     moho::gSimSpeedPlayedGame = &OnPlayedGame;
     static moho::CScrLuaBinder busy(

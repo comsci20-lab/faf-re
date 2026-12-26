@@ -4,7 +4,7 @@
 -- experimentals of 6 kinds sixteen apart (the largest models in the game).
 -- With the game option MeshLodMove 1 (a scenario's gameOptions) the experimentals and every
 -- eighth battle unit walk a patrol instead, for runs that look at animated models. MeshLodWrecks 1
--- kills every seventh battle unit, and MeshLodMix 1 adds aircraft and ships to the battle's kinds.
+-- kills every seventh battle unit (a larger number N every Nth), and MeshLodMix 1 adds aircraft and ships to the battle's kinds.
 
 local ScenarioUtils = import('/lua/sim/ScenarioUtilities.lua')
 
@@ -87,7 +87,7 @@ local function SpawnGrid(army, blueprints, count, columns, spacing, cx, cz, walk
             unit:SetCollisionShape('None')
             if walkEvery and math.mod(i, walkEvery) == 0 then
                 table.insert(walkers, unit)
-            elseif killEvery and math.mod(i, killEvery) == 3 then
+            elseif killEvery and math.mod(i, killEvery) == killEvery - 1 then
                 unit:SetImmobile(true)
                 table.insert(victims, unit)
             else
@@ -112,6 +112,44 @@ local function SpawnGrid(army, blueprints, count, columns, spacing, cx, cz, walk
     return spawned
 end
 
+-- With MeshLodWrecks: 200 wrecks of land units and ships on the sea bed round a frigate, and 200 of the small
+-- wreckage props maps place round an engineer. The two units show the UI hook where to look.
+local function PlaceWrecks(army, avoid)
+    local bestX, bestZ, best = nil, nil, 0
+    for x = 96, 928, 16 do
+        for z = 96, 928, 16 do
+            local wet = 1 - LandShare(x, z, 40)
+            if not IsLand(x, z) and wet > best then
+                bestX, bestZ, best = x, z, wet
+            end
+        end
+    end
+    local function Grid(cx, cz, place)
+        for i = 0, 199 do
+            local x, z = cx - 28 + math.mod(i, 20) * 3, cz - 14 + math.floor(i / 20) * 3
+            place(i, { x, GetTerrainHeight(x, z), z })
+        end
+    end
+    if bestX then
+        local CreateWreckage = import('/lua/wreckage.lua').CreateWreckage
+        local kinds = { 'uel0201', 'url0107', 'ues0103', 'uel0303' }
+        Grid(bestX, bestZ, function(i, position)
+            local bp = __blueprints[kinds[math.mod(i, 4) + 1]]
+            CreateWreckage(bp, position, { 0, 0, 0, 1 }, 10, 10, 1)
+        end)
+        CreateUnitHPR('ues0103', army, bestX, GetSurfaceHeight(bestX, bestZ), bestZ, 0, 0, 0):SetImmobile(true)
+    end
+    local px, pz = FindSpot(30, avoid, 160)
+    if px then
+        Grid(px, pz, function(i, position)
+            CreateProp(position, string.format('/env/Wreckage/props/Generic/Wreckage0%d_prop.bp', math.mod(i, 8) + 1))
+        end)
+        CreateUnitHPR('uel0105', army, px, GetTerrainHeight(px, pz), pz, 0, 0, 0):SetImmobile(true)
+    end
+    LOG(string.format('MESHLOD wrecks on the sea bed at (%s, %s) water %.2f, wreckage props at (%s, %s)',
+        tostring(bestX), tostring(bestZ), best, tostring(px), tostring(pz)))
+end
+
 function OnPopulate(scenario)
     ScenarioUtils.InitializeArmies()
 end
@@ -128,8 +166,11 @@ function OnStart(self)
             return
         end
         local move = tostring(ScenarioInfo.Options.MeshLodMove) == '1'
-        -- Game option MeshLodWrecks 1: every seventh battle unit is killed where it stands.
-        local wrecks = tostring(ScenarioInfo.Options.MeshLodWrecks) == '1'
+        -- Game option MeshLodWrecks: 1 kills every seventh battle unit where it stands, N above 1 every Nth.
+        local wrecks = tonumber(ScenarioInfo.Options.MeshLodWrecks) or 0
+        if wrecks == 1 then
+            wrecks = 7
+        end
         local battleKinds = BattleUnits
         if tostring(ScenarioInfo.Options.MeshLodMix) == '1' then
             battleKinds = table.copy(BattleUnits)
@@ -137,9 +178,12 @@ function OnStart(self)
                 table.insert(battleKinds, kind)
             end
         end
-        local battle = SpawnGrid(army, battleKinds, 8000, 90, 2, bx, bz, move and 8 or nil, wrecks and 7 or nil)
+        local battle = SpawnGrid(army, battleKinds, 8000, 90, 2, bx, bz, move and 8 or nil, wrecks > 1 and wrecks or nil)
         local base = SpawnGrid(army, BaseUnits, 600, 25, 10, sx, sz)
         local experimentals = SpawnGrid(army, Experimentals, 48, 8, 16, ex, ez, move and 1 or nil)
+        if wrecks > 1 then
+            PlaceWrecks(army, { { bx, bz }, { sx, sz }, { ex, ez } })
+        end
         LOG(string.format(
             'MESHLOD spawned battle %d at (%.0f, %.0f) land %.2f, base %d at (%.0f, %.0f) land %.2f, experimentals %d at (%.0f, %.0f) land %.2f',
             battle, bx, bz, bShare, base, sx, sz, sShare, experimentals, ex, ez, eShare))

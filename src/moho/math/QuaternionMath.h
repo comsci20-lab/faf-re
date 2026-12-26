@@ -186,28 +186,28 @@ namespace moho
    */
   moho::math::Quaternionf ConjugateQuat(const moho::math::Quaternionf& q) noexcept;
   /**
-   * Header-scope yaw rotations about +Y. Like the float limits in scfa core, these are `static const` objects in a
-   * header, so lanes x and z come out as `0 * sin` and lane y as `sin` (the `1 *` folds). The exe has 40 copies of
-   * each (39 of the +45 one).
+   * @name Yaw rotations about +Y
+   * The original computes each at start-up, in every file that includes its header, as `cos(angle / 2)` in `w` and
+   * `axis * sin(angle / 2)` in the other lanes. The simulation steers units with them, so they are written here as the
+   * bits of that result: no C library decides them, and none is called at start-up. A lane of `0 * sin` keeps the sign
+   * of the sine.
+   * @note `MathTypes.YawConstantsAreTheRotationsTheyName`
+   * compares each lane with that computation, wherever the tests run:
+   * [MathTypesTests.cpp](https://github.com/Draiget/scfa-re/blob/master/tests/math_types/MathTypesTests.cpp).
+   * @{
    */
 
-  /**
-   * kQuatYawNeg90: a quarter turn clockwise (seen from above) (half angle -pi/4).
-   */
-  static const moho::math::Quaternionf kQuatYawNeg90(moho::math::Vector3f(0.0f, 1.0f, 0.0f), -1.5707964f);
+  /** A quarter turn clockwise, seen from above: the angle is -1.5707964f. */
+  inline constexpr moho::math::Quaternionf kQuatYawNeg90{0x1.6a09e6p-1f, -0.0f, -0x1.6a09e6p-1f, -0.0f};
 
-  /**
-   * kQuatYawPos90: a quarter turn counter-clockwise (half angle pi/4).
-   */
-  static const moho::math::Quaternionf kQuatYawPos90(moho::math::Vector3f(0.0f, 1.0f, 0.0f), 1.5707964f);
+  /** A quarter turn counter-clockwise: the angle is 1.5707964f. */
+  inline constexpr moho::math::Quaternionf kQuatYawPos90{0x1.6a09e6p-1f, 0.0f, 0x1.6a09e6p-1f, 0.0f};
 
-  /**
-   * kQuatYawNeg45: an eighth turn clockwise (half angle -pi/8).
-   */
-  static const moho::math::Quaternionf kQuatYawNeg45(moho::math::Vector3f(0.0f, 1.0f, 0.0f), -0.78539819f);
+  /** An eighth turn clockwise: the angle is -0.78539819f. */
+  inline constexpr moho::math::Quaternionf kQuatYawNeg45{0x1.d906bcp-1f, -0.0f, -0x1.87de2cp-2f, -0.0f};
 
-  /**
-   * kQuatYawPos45: an eighth turn counter-clockwise (half angle pi/8).
-   */
-  static const moho::math::Quaternionf kQuatYawPos45(moho::math::Vector3f(0.0f, 1.0f, 0.0f), 0.78539819f);
+  /** An eighth turn counter-clockwise: the angle is 0.78539819f. */
+  inline constexpr moho::math::Quaternionf kQuatYawPos45{0x1.d906bcp-1f, 0.0f, 0x1.87de2cp-2f, 0.0f};
+
+  /** @} */
 } // namespace moho

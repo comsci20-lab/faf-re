@@ -134,7 +134,19 @@ foreach(_target scfa_x87_soft scfa_x87_cases scfa_x87_soft_tests scfa_x87_soft_d
 endforeach()
 scfa_glob_pattern(_scfa_x87_root "${PROJECT_SOURCE_DIR}")
 file(GLOB _scfa_x87_settings CONFIGURE_DEPENDS "${_scfa_x87_root}/cmake/settings/*.cmake")
+# The profile that the ARM64 build of the workflow takes, the names it is found by, and what makes both ready: another
+# recording gives the routines another machine code.
+scfa_processors(_scfa_x87_rows ANDROID ARM64)
+list(GET _scfa_x87_rows 0 _scfa_x87_row)
+scfa_processor_profile(_scfa_x87_profile "${_scfa_x87_row}" ANDROID)
+# One for a single compiler goes before it, so each of them counts from the day it is stored.
+cmake_path(GET _scfa_x87_profile FILENAME _scfa_x87_name)
+string(REGEX REPLACE "(-[a-z]+-[0-9]+)?[.]profdata$" "" _scfa_x87_name "${_scfa_x87_name}")
+file(GLOB _scfa_x87_profiles CONFIGURE_DEPENDS "${_scfa_x87_root}/cmake/pgo/${_scfa_x87_name}*.profdata")
 list(APPEND _scfa_x87_inputs
+  ${_scfa_x87_profiles}
+  "${PROJECT_SOURCE_DIR}/cmake/pgo/apple-to-ndk.txt"
+  "${PROJECT_SOURCE_DIR}/cmake/ScfaPgoNames.cmake"
   # Intel's results: the program holds the hard cases, scfa_x87_soft_digest reads the digests.
   "${_scfa_x87_hard_cases}"
   "${PROJECT_SOURCE_DIR}/tests/x87_reference/digests.txt"

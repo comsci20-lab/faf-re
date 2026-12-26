@@ -196,8 +196,10 @@ build dev|release|debug [<part>...] [-D...]: builds, and starts nothing
 Group:     Change the engine
 For:       A build without starting it, for example after a change.
 Runs:      `cmake --preset`, which configures the build folder, then
-           `cmake --build --preset` with the parts. Both run every time, so a
-           preset that changed reaches a folder made before the change.
+           `cmake --build --preset` with the parts. The first runs every
+           time, so a preset that changed reaches a folder made before the
+           change; `dev` and `debug` leave it out when nothing that it reads
+           has changed.
 Arguments: How and which part: `scfa help` has the words. Without a part it
            builds the game and the server; `all` is every part that is built
            on this system; `changed` alone is the programs that the change
@@ -206,6 +208,7 @@ Arguments: How and which part: `scfa help` has the words. Without a part it
            `build profile headless` is the game that `profile` records with.
            What only tests need is built by `test <how> -N`, which then lists
            the tests and runs none.
+           --configure  has CMake configure the folder in any case
            -D<NAME>=<VALUE>, an option of the build that its folder keeps. An
            option that the preset sets itself, like SCFA_COMPILER_CACHE, comes
            back with the next command. What the toolchain file reads, like
@@ -358,7 +361,9 @@ Runs:      The tests of each part that `scfa help` names, all of them without a
            as many at a time as this computer has threads and memory for; the
            scripts and the recorded games follow, each also after one that
            failed. When something does not build, the build goes on with
-           the rest, and the tests that need it count as failed.
+           the rest, and the tests that need it count as failed. Before a build
+           `cmake --preset` configures its folder; only `dev` and `debug` leave
+           it out when nothing that it reads has changed.
 Arguments: dev      optimized, in the build folder of the game that `play dev`
                     starts: while you work
            release  optimized: what a change has to pass
@@ -734,17 +739,18 @@ Exit:      0 when all of it is gone, 1 when something stays, 2 for an argument
 Systems: Linux, macOS, Windows
 
 ```text
-clean all: deletes what `clean` and `clean cache` delete
+clean all: deletes what `clean` and `clean unused` delete
 
 Group:     Free space
-For:       A start as on a new computer, or all the disk space.
+For:       All the disk space that no checkout needs.
 Runs:      First it shows what goes and how much space that frees, then it
            deletes the builds, logs and temporary files of this checkout, and
-           what all checkouts on this computer share. What stays is the same as
-           with `clean` and `clean cache`: their texts name it.
+           the cached versions that no checkout on this computer uses any
+           more. What the next build takes from the shared cache stays; to
+           empty that: scfa help clean cache
 Arguments: None. --dry-run shows all this and deletes nothing.
 Example:   scfa clean all --dry-run
-Time:      Seconds. The next build takes as long as the first one.
+Time:      Seconds. The next build takes what it can from the shared cache.
 Results:   The list with the sizes, what stays and why, and the free space.
 Exit:      0 when all of it is gone, 1 when something stays.
 ```
@@ -754,23 +760,36 @@ Exit:      0 when all of it is gone, 1 when something stays.
 Systems: Linux, macOS, Windows
 
 ```text
-clean cache: empties the cache that all your checkouts share
+clean cache: empties the cache that all your checkouts share, or a part of it
 
 Group:     Free space
-For:       Disk space, or a cache whose content is in doubt.
-Runs:      First it shows what goes and how much space that frees, then it
-           deletes the downloads, the libraries and textures built from them,
-           and this project's compiled code in ccache. Every checkout stays as
+For:       Disk space, or a cache whose content is in doubt. For room alone
+           `clean unused` is enough: it slows down no build.
+Runs:      It shows what would go, how much space that frees and what it costs
+           to fill it again, and deletes nothing yet. The line that deletes it
+           stands below the list: it repeats the size, so that nobody empties
+           the cache of all checkouts by habit, and no script does. After a
+           double click it waits for Return instead. Every checkout stays as
            it is, and so does what ccache keeps for other projects. An entry
            that a build uses right now stays too.
-Arguments: None. --dry-run shows all this and deletes nothing.
-Example:   scfa clean cache --dry-run
+Arguments: part...   only these: objects, this project's compiled code in
+                     ccache; linker, what the linker keeps; libraries, with
+                     textures and answers of the compiler; downloads; points,
+                     from which recorded games go on; profiles, recorded on
+                     this computer. Without a part all of them but the
+                     profiles, which take hours to record again.
+           --delete <size>, as the last list showed it, deletes. When the
+                     size is another one by now, it shows the new list.
+           --dry-run shows all this and names no line that deletes.
+Example:   scfa clean cache linker
 Time:      Seconds. The next build in a new folder downloads and builds
-           everything again.
+           again what is gone.
 Results:   The list with the sizes, what stays and why, and the free space. A
            download that a checkout has too takes its space until that is gone.
            Where the cache is: scfa health
-Exit:      0 when all of it is gone, 1 when something stays.
+Exit:      0 when all of it is gone, when nothing was there and with
+           --dry-run, 1 when something stays, 2 when it only showed the list
+           or an argument is wrong.
 ```
 
 ### clean unused

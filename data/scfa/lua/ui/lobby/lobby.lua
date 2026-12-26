@@ -285,6 +285,26 @@ do
     end
 end
 
+-- Only a game on a game server has a spectator delay (lobbyoptions.lua): the option is in FAF's list before the lobby
+-- opens there, as the host's options are set from that list, and out of it in every other lobby.
+do
+    local hooked, problem = pcall(function()
+        local OriginalInitLobbyComm = InitLobbyComm
+        InitLobbyComm = function(...)
+            local ok, why = pcall(function()
+                import('/lua/ui/lobby/lobbyoptions.lua').ScfaSpectatorDelayOption(rawget(_G, 'ServerLobbySession'))
+            end)
+            if not ok then
+                WARN('scfa-re lobby (spectator delay): ' .. tostring(why))
+            end
+            return OriginalInitLobbyComm(unpack(arg))
+        end
+    end)
+    if not hooked then
+        WARN('scfa-re lobby (spectator delay) not installed: ' .. tostring(problem))
+    end
+end
+
 -- What the host chooses in a player's menu is meant for that player. FAF keeps the seat's number alone, and reads who
 -- has the seat when the choice is made, for a kick only when the reason is written. By then the player can have left
 -- or moved, and somebody else can have the seat (https://github.com/Draiget/scfa-re/issues/976).
@@ -539,20 +559,25 @@ end
 --- Engine addition (instant assist, lobbyoptions.lua): with the game option Instant Assist on, the launch waits until
 --- every connected player's engine announced the feature (CLobby.GetPeers `features.InstantAssist`). FAF's TryLaunch
 --- sends the launch to everyone before the engine sees it, so the check is here: a player without it would start a
---- game whose sim differs. The engine refuses such a launch too (CMatchLobby::InstantAssistLaunchAllowed).
+--- game whose sim differs. The engine refuses such a launch too (CMatchLobby::SimOptionLaunchAllowed).
 do
-    --- The names of the connected players whose engine didn't announce instant assist, when `options` turn it on.
-    function ScfaInstantAssistMissing(options, peers)
+    --- The names of the connected players whose engine didn't announce `feature`.
+    function ScfaPlayersWithout(feature, peers)
         local missing = {}
-        if type(options) ~= 'table' or options.FafInstantAssist ~= 'On' then
-            return missing
-        end
         for _, peer in peers or {} do
-            if peer.status == 'Established' and not (type(peer.features) == 'table' and peer.features.InstantAssist) then
+            if peer.status == 'Established' and not (type(peer.features) == 'table' and peer.features[feature]) then
                 table.insert(missing, tostring(peer.name))
             end
         end
         return missing
+    end
+
+    --- The names of the connected players whose engine didn't announce instant assist, when `options` turn it on.
+    function ScfaInstantAssistMissing(options, peers)
+        if type(options) ~= 'table' or options.FafInstantAssist ~= 'On' then
+            return {}
+        end
+        return ScfaPlayersWithout('InstantAssist', peers)
     end
 
     local wrapped, problem = pcall(function()
@@ -1357,7 +1382,8 @@ do
     api.PaintRatingHeader = RatingCaption
     api.RatedSlotOrder = function()
         if singlePlayer or ratingOrder == 'seat' then return nil end
-        return ScfaRatingOrder(gameInfo.PlayerOptions, {}, numOpenSlots)
+        -- As many as the screen has rows for: fewer than FAF's lobby opens while a map is on its way.
+        return ScfaRatingOrder(gameInfo.PlayerOptions, {}, api.NumSlots())
     end
     api.GUI = function() return GUI end
     api.IsColorFree = function(index, slot) return IsColorFree(index, slot) end
@@ -2204,6 +2230,17 @@ do
     if type(setup) == 'function' then
         InitLobbyComm = function(...)
             setup(unpack(arg))
+            -- What a LAN game says about itself on the network names co-op's files, so that the launcher of a player
+            -- who joins goes to them first (lanpage.lua).
+            local config = lobbyComm and lobbyComm.GameConfigRequested
+            local mod = rawget(_G, 'FafOnline_Status') and FafOnline_Status().loadedMod
+            if config and mod == 'coop' then
+                lobbyComm.GameConfigRequested = function(self)
+                    local said = config(self)
+                    said.ScfaMod = mod
+                    return said
+                end
+            end
             local test = lobbyComm and ConnectionTest()
             if test then
                 local ok, problem = pcall(test.Attach, lobbyComm)
@@ -2739,5 +2776,193 @@ do
     end)
     if not installed then
         WARN('scfa-re lobby carried players: not installed, the chat alone says who simulates: ' .. tostring(problem))
+    end
+end
+
+--- Engine addition (player handicap, lobbyoptions.lua): with the game option on, the host gives a player more income
+--- from the player's menu, in both lobby screens. The bonuses are a game option of their own, ScfaResourceBonus, a table
+--- of player name to percent as FAF's Ratings is: only the host's options count, and a bonus follows its player through
+--- seat changes, auto balance and random spawns. The engine reads it from the launch (SCFA_SessionResourceBonus).
+--- * It never goes through FAF's SetGameOptions, which sends each option to FAF's server and keeps it for the next lobby.
+--- * FAF's server is told the game is unrated while the option is on; the lobby's own Unrate option stays as it is.
+--- * The launch waits for players whose engine doesn't have it, as with instant assist.
+do
+    local kBonuses = { 10, 20, 30, 50, 75, 100 }
+    local kMenuKey = 'scfa_bonus'
+
+    local function IsOn()
+        local options = gameInfo and gameInfo.GameOptions
+        return type(options) == 'table' and options.ScfaPlayerHandicap == 'On'
+    end
+
+    local function IsHost()
+        return lobbyComm and lobbyComm.IsHost and lobbyComm:IsHost() or false
+    end
+
+    --- The player's income bonus in percent, 0 without one or with the option off.
+    function ScfaResourceBonusOf(player)
+        local bonuses = IsOn() and gameInfo.GameOptions.ScfaResourceBonus
+        if type(bonuses) ~= 'table' or not player or not player.Human then
+            return 0
+        end
+        return tonumber(bonuses[player.PlayerName]) or 0
+    end
+
+    --- Whether this player can change the bonus of the player on `slot`: not in a restored game, which goes on with the
+    --- bonuses it was saved with.
+    function ScfaCanSetResourceBonus(slot)
+        local restore = ScfaLobbyApi and ScfaLobbyApi.Restore
+        if not IsOn() or not IsHost() or (restore and restore.Active and restore.Active()) then
+            return false
+        end
+        local player = slot and gameInfo.PlayerOptions[slot]
+        return player and player.Human and true or false
+    end
+
+    local function Share(bonuses)
+        gameInfo.GameOptions.ScfaResourceBonus = bonuses
+        lobbyComm:BroadcastData({ Type = 'GameOptions', Options = { ScfaResourceBonus = bonuses } })
+    end
+
+    function ScfaSetResourceBonus(slot, percent)
+        if not ScfaCanSetResourceBonus(slot) then
+            return
+        end
+        local player = gameInfo.PlayerOptions[slot]
+        if ScfaResourceBonusOf(player) == percent then
+            return
+        end
+        local bonuses = {}
+        for name, bonus in gameInfo.GameOptions.ScfaResourceBonus or {} do
+            bonuses[name] = bonus
+        end
+        bonuses[player.PlayerName] = percent > 0 and percent or nil
+        Share(bonuses)
+        -- Everyone reads it, also players who were ready already.
+        PublicChat(percent > 0 and string.format('%s now has +%d%% income.', player.PlayerName, percent) or
+            (player.PlayerName .. ' now has the normal income.'))
+        UpdateGame()
+    end
+
+    --- The bonuses the host can pick for the player on `slot`: menu keys and their texts.
+    function ScfaResourceBonusChoices(slot)
+        local now = ScfaResourceBonusOf(gameInfo.PlayerOptions[slot])
+        local keys, strings = { kMenuKey .. '0' }, { 'Income: normal' .. (now == 0 and ' (now)' or '') }
+        for _, percent in kBonuses do
+            table.insert(keys, kMenuKey .. percent)
+            table.insert(strings, 'Income: +' .. percent .. '%' .. (now == percent and ' (now)' or ''))
+        end
+        return keys, strings
+    end
+
+    local installed, problem = pcall(function()
+        for name, value in { TryLaunch = TryLaunch or false, SetGameOptions = SetGameOptions or false,
+            GetSlotMenuTables = GetSlotMenuTables or false, DoSlotBehavior = DoSlotBehavior or false,
+            SetSlotInfo = SetSlotInfo or false } do
+            if type(value) ~= 'function' then
+                error(name .. ' is not a function here')
+            end
+        end
+
+        local menuTables = GetSlotMenuTables
+        GetSlotMenuTables = function(stateKey, hostKey, slotNum)
+            local keys, strings, tooltips = menuTables(stateKey, hostKey, slotNum)
+            if keys and stateKey == 'player' and ScfaCanSetResourceBonus(slotNum) then
+                local bonusKeys, bonusStrings = ScfaResourceBonusChoices(slotNum)
+                for i, key in bonusKeys do
+                    table.insert(keys, key)
+                    table.insert(strings, bonusStrings[i])
+                end
+            end
+            return keys, strings, tooltips
+        end
+
+        local slotBehavior = DoSlotBehavior
+        DoSlotBehavior = function(slot, key, name, meant)
+            if string.sub(key, 1, string.len(kMenuKey)) ~= kMenuKey then
+                return slotBehavior(slot, key, name, meant)
+            end
+            local player = gameInfo.PlayerOptions[slot]
+            if meant and not (player and player.Human and player.OwnerID == meant.OwnerID) then
+                AddChatText(meant.PlayerName .. ' has left seat ' .. slot .. ' meanwhile. Nothing was changed.')
+                return
+            end
+            ScfaSetResourceBonus(slot, tonumber(string.sub(key, string.len(kMenuKey) + 1)) or 0)
+        end
+
+        -- FAF's own screen: the bonus after the name, and a menu on the host's own name, which FAF leaves without one.
+        local setSlotInfo = SetSlotInfo
+        SetSlotInfo = function(slotNum, playerInfo)
+            setSlotInfo(slotNum, playerInfo)
+            local ok, why = pcall(function()
+                local row = GUI and GUI.slots and GUI.slots[slotNum]
+                if not (IsOn() and row and row.name and playerInfo and playerInfo.Human) then
+                    return
+                end
+                local own = playerInfo.OwnerID == localPlayerID
+                if own and ScfaCanSetResourceBonus(slotNum) then
+                    local keys, strings = ScfaResourceBonusChoices(slotNum)
+                    row.name:ClearItems()
+                    row.name:AddItems(strings)
+                    row.name.slotKeys = keys
+                    row.name:Enable()
+                end
+                if own or wasConnected(playerInfo.OwnerID) then
+                    local bonus = ScfaResourceBonusOf(playerInfo)
+                    row.name:SetTitleText(GetPlayerDisplayName(playerInfo) ..
+                        (bonus > 0 and ('  +' .. bonus .. '%') or ''))
+                end
+            end)
+            if not ok then
+                WARN('scfa-re lobby (player handicap): ' .. tostring(why))
+            end
+        end
+
+        local setGameOptions = SetGameOptions
+        SetGameOptions = function(options, ignoreRefresh)
+            if not IsHost() then
+                return setGameOptions(options, ignoreRefresh)
+            end
+            local rest = options
+            if options.ScfaResourceBonus ~= nil then -- a preset's
+                rest = {}
+                for key, value in options do
+                    if key ~= 'ScfaResourceBonus' then
+                        rest[key] = value
+                    end
+                end
+                Share(type(options.ScfaResourceBonus) == 'table' and options.ScfaResourceBonus or {})
+            end
+            setGameOptions(rest, ignoreRefresh)
+            if rest.ScfaPlayerHandicap ~= nil then
+                Prefs.SetToCurrentProfile('LobbyOpt_ScfaPlayerHandicap', nil)
+            end
+            if rest.ScfaPlayerHandicap ~= nil or (rest.Unranked ~= nil and IsOn()) then
+                GpgNetSend('GameOption', 'Unranked', IsOn() and 'Yes' or gameInfo.GameOptions.Unranked or 'No')
+            end
+        end
+
+        local launch = TryLaunch
+        TryLaunch = function(skipNoObserversCheck)
+            if IsOn() then
+                local peers = lobbyComm and lobbyComm.GetPeers and lobbyComm:GetPeers() or {}
+                local missing = ScfaPlayersWithout('ResourceBonus', peers)
+                if table.getn(missing) > 0 then
+                    AddChatText("Player Handicap is on, and these players' games don't have it " ..
+                        "(turn it off to play with them): " .. table.concat(missing, ', '))
+                    return
+                end
+            end
+            launch(skipNoObserversCheck)
+        end
+
+        if ScfaLobbyApi then
+            ScfaLobbyApi.ResourceBonus = ScfaResourceBonusOf
+            ScfaLobbyApi.CanSetResourceBonus = ScfaCanSetResourceBonus
+            ScfaLobbyApi.ResourceBonusChoices = ScfaResourceBonusChoices
+        end
+    end)
+    if not installed then
+        WARN('scfa-re lobby (player handicap): not installed: ' .. tostring(problem))
     end
 end

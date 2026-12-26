@@ -33,6 +33,7 @@ class ProbeReplay(unittest.TestCase):
         self.assertEqual(options["ProbeSteps"], "500,1500")
         self.assertEqual(options["ScenarioFile"], "/maps/scfa_probe/scfa_probe_scenario.lua")
         self.assertEqual(replayfile.replay_beats(data), beats)
+        self.assertEqual({k: info["game"][k] for k in ("armies", "ai_armies")}, {"armies": 2, "ai_armies": 0})
 
     def test_schedule_covers_every_step(self):
         # start 5, baseline 80 + 2, per step: spawn ticks, 2, settle 30, measure 80, 2; margin 40
@@ -91,6 +92,32 @@ class Curve(unittest.TestCase):
         step["regular_ms"] = [v * (1.0 if i < n // 2 else 1.4) for i, v in enumerate(step["regular_ms"])]
         step["mean_ms"] = sum(step["regular_ms"]) / n
         self.assertEqual(probe.interference(busy, ref), [1])
+
+
+class Halves(unittest.TestCase):
+    """The step check, as tests/sim/SimProbeMeasureTests.cpp has it for the game's copy."""
+
+    def test_the_workloads_own_change_is_no_disturbance(self):
+        trend = probe.HALVES_TREND[2]
+        self.assertAlmostEqual(probe.halves([10.0] * 40 + [10.0 * trend] * 40, trend), 0.0)
+        self.assertAlmostEqual(probe.halves([10.0] * 80, trend), trend - 1.0)
+        for a, b in ((10.0, 12.0), (12.0, 10.0)):
+            self.assertAlmostEqual(probe.halves([a] * 40 + [b * 0.993] * 40, 0.993), 0.2)
+
+    def test_the_trend_is_the_same_in_the_game(self):
+        path = os.path.join(
+            os.path.dirname(os.path.abspath(__file__)), "..", "..", "src", "headless", "SimProbeMeasure.cpp"
+        )
+        with open(path) as f:
+            text = f.read()
+        numbers = text.split("kHalvesTrend[] = {", 1)[1].split("}", 1)[0]
+        self.assertEqual(tuple(float(v) for v in numbers.split(",")), probe.HALVES_TREND)
+
+    def test_the_trend_of_runs(self):
+        def curve(ratio):
+            return {"steps": [{"regular_ms": [4.0] * 10 + [4.0 * ratio] * 10}]}
+
+        self.assertAlmostEqual(probe.halves_trend([curve(1.1), curve(1.2), curve(1.9)])[0], 1.2)
 
 
 def series(dispatch_ms, units, collections=None):

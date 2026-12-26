@@ -7,6 +7,7 @@
 #include "moho/net/PeerFeatures.h"
 #include "moho/sim/ISTIDriver.h"
 #include "moho/sim/PlannedFactoryProxy.h"
+#include "moho/ui/BuildSnap.h"
 
 #include <algorithm>
 #include <unordered_map>
@@ -2451,6 +2452,90 @@ namespace
     }
     return false;
   }
+
+  /// Whether `unit` keeps a building off the place it stands on. `orderCanWait`: whether the order for it could be held
+  /// until a dying one is gone.
+  template <class OrderCanWait>
+  [[nodiscard]] bool IsInTheWay(
+    moho::CWldSession& session,
+    const moho::UserUnit& unit,
+    const OrderCanWait& orderCanWait
+  )
+  {
+    // Added in our engine implementation (`ui_QueueOverReclaim`): a structure being reclaimed on our orders will be
+    // gone before the queued build reaches it.
+    if (
+      moho::ui_QueueOverReclaim && HasQueuedReclaimOn(session, &unit) &&
+      EveryPlayerHas(moho::EPeerFeature::QueueOverReclaim)
+    ) {
+      return false;
+    }
+    // Added in our engine implementation (`ui_QueueOverDying`): nothing brings a dead unit back, and an order for its
+    // place waits here until the body is gone (`UserUnit::HoldOrder`).
+    return !unit.IsDead() || !orderCanWait();
+  }
+
+  /// Whether `predicate` (blueprint, skirt, order) picks a queued building: those the simulation has, any army's, and
+  /// those held here, whose order is null. The other arguments are those of `USERUNIT_CanBeBuiltAt`.
+  template <class Predicate>
+  [[nodiscard]] bool AnyQueuedBuilding(
+    moho::CWldSession& session,
+    const moho::UserCommandIssueHelper* const ignoredCommand,
+    const std::int32_t ignoredPreOrderId,
+    const std::int32_t candidateCommandId,
+    const Predicate& predicate
+  )
+  {
+    if (session.mCommandManager != nullptr) {
+      for (const auto& [issueCommandId, issueHelper] : session.mCommandManager->mCommands) {
+        (void)issueCommandId;
+        auto* const helper = issueHelper;
+        if (
+          helper == nullptr || ResolveHelperCommandType(*helper) != moho::EUnitCommandType::UNITCOMMAND_BuildMobile ||
+          (ignoredCommand != nullptr && helper == ignoredCommand)
+        ) {
+          continue;
+        }
+
+        // Upcast to the class descriptor, as `RefreshQueuedBuildGhosts` does on this blueprint lane: the descriptor for
+        // `RUnitBlueprint*` never matches a base of the object, and every queued order would be skipped.
+        const scfa::RRef blueprintRef = scfa::MakeRRef<moho::REntityBlueprint>(helper->mConstantData.blueprint);
+        const scfa::RRef unitBlueprintRef = scfa::REF_UpcastPtr(blueprintRef, moho::RUnitBlueprint::StaticGetClass());
+        const auto* const blueprint = static_cast<const moho::RUnitBlueprint*>(unitBlueprintRef.mObj);
+        if (blueprint == nullptr) {
+          continue;
+        }
+        const moho::math::Vector3<float> target = ResolveHelperTargetPosition(*helper, &session);
+        if (predicate(*blueprint, blueprint->GetSkirtRect(moho::SCoordsVec2{target.x, target.z}), helper)) {
+          return true;
+        }
+      }
+    }
+
+    // With the pre-orders' switch off the cargo's are neither drawn nor sent, so they must not count.
+    if (!moho::UserUnit::HasAnyTransportPreOrders()) {
+      return false;
+    }
+    for (const auto& [entityId, orders] : sTransportPreOrders) {
+      (void)entityId;
+      for (const moho::SSTICommandIssueData& order : orders) {
+        if (order.mCommandType != moho::EUnitCommandType::UNITCOMMAND_BuildMobile || order.mBlueprint == nullptr) {
+          continue;
+        }
+        const bool ignored = (ignoredPreOrderId > 0 && order.nextCommandId == ignoredPreOrderId) ||
+          (candidateCommandId > 0 && order.nextCommandId == candidateCommandId); // the squad's own building
+        const moho::RUnitBlueprint* const blueprint = order.mBlueprint->IsUnitBlueprint();
+        if (ignored || blueprint == nullptr) {
+          continue;
+        }
+        const moho::SCoordsVec2 target{order.mTarget.mPos.x, order.mTarget.mPos.z};
+        if (predicate(*blueprint, blueprint->GetSkirtRect(target), nullptr)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
 } // namespace
 
 /**
@@ -2500,97 +2585,91 @@ bool moho::USERUNIT_CanBeBuiltAt(
   const auto isCandidate = [ignoredPreOrderId](const SSTICommandIssueData& order) {
     return order.nextCommandId == ignoredPreOrderId;
   };
+  // One the simulation has (`ignoredCommand`, being dragged) can't wait, so the place stays taken for it; one that
+  // waits already does so with the switch off too.
+  const auto orderCanWait = [&] {
+    return ignoredCommand == nullptr &&
+      ((ui_QueueOverDying && EveryPlayerHas(EPeerFeature::QueueOverDying)) || AnyHeldOrder(isCandidate));
+  };
   const bool blocked = AnyUnitOnPlace(session, candidateSkirt, [&](const UserUnit& unit) {
-    // Added in our engine implementation (`ui_QueueOverReclaim`): a structure being reclaimed on our orders will be
-    // gone before the queued build reaches it.
-    if (ui_QueueOverReclaim && HasQueuedReclaimOn(session, &unit) && EveryPlayerHas(EPeerFeature::QueueOverReclaim)) {
-      return false;
-    }
-    // Added in our engine implementation (`ui_QueueOverDying`): nothing brings a dead unit back, and an order for its
-    // place waits here until the body is gone (`UserUnit::HoldOrder`); one that waits already does so with the switch
-    // off too. One the simulation has (`ignoredCommand`, being dragged) can't wait, so the place stays taken for it.
-    if (!unit.IsDead() || ignoredCommand != nullptr) {
-      return true;
-    }
-    const bool canWait =
-      (ui_QueueOverDying && EveryPlayerHas(EPeerFeature::QueueOverDying)) || AnyHeldOrder(isCandidate);
-    return !canWait;
+    return IsInTheWay(session, unit, orderCanWait);
   });
   if (blocked) {
     return false;
   }
 
-  auto* const commandManager = session.mCommandManager;
-  if (commandManager != nullptr) {
-    for (const auto& [issueCommandId, issueHelper] : commandManager->mCommands) {
-      auto* const helper = issueHelper;
-      if (helper == nullptr || ResolveHelperCommandType(*helper) != EUnitCommandType::UNITCOMMAND_BuildMobile) {
-        continue;
-      }
+  const auto onPlace =
+    [&candidateSkirt](const RUnitBlueprint&, const scfa::Rect2f& queuedSkirt, const UserCommandIssueHelper*) {
+    return queuedSkirt.Overlaps(candidateSkirt);
+  };
+  return !AnyQueuedBuilding(session, ignoredCommand, ignoredPreOrderId, candidateCommandId, onPlace);
+}
 
-      if (ignoredCommand != nullptr && helper == ignoredCommand) {
-        continue;
-      }
+/** see the declaration. */
+void moho::USERUNIT_CollectBuildNeighbours(
+  CWldSession& session,
+  const RUnitBlueprint& buildBlueprint,
+  const scfa::Rect2f& area,
+  std::vector<build_snap::Neighbour>& neighbours
+)
+{
+  const UserArmy* const army = session.GetFocusUserArmy();
+  const LuaPlus::LuaObject building = buildBlueprint.GetLuaBlueprint(session.mState);
+  std::unordered_map<const RUnitBlueprint*, bool> known; // a base has many buildings of few kinds
+  const auto gains = [&](const RUnitBlueprint& blueprint) {
+    if (buildBlueprint.IsMobile() || blueprint.IsMobile()) {
+      return false; // adjacency is between structures
+    }
+    const auto [entry, added] = known.try_emplace(&blueprint, false);
+    if (added) {
+      const LuaPlus::LuaObject other = blueprint.GetLuaBlueprint(session.mState);
+      entry->second = build_snap::Gains(building, other) || build_snap::Gains(other, building);
+    }
+    return entry->second;
+  };
+  // A building that is begun is there twice, as a unit and as its order, and a held order once for each engineer.
+  const auto add = [&neighbours](const scfa::Rect2f& skirt, const bool gaining) {
+    const auto same = std::ranges::find_if(neighbours, [&skirt](const build_snap::Neighbour& other) {
+      return other.skirt.x0 == skirt.x0 && other.skirt.z0 == skirt.z0 && other.skirt.x1 == skirt.x1 &&
+        other.skirt.z1 == skirt.z1;
+    });
+    if (same != neighbours.end()) {
+      same->gains = same->gains || gaining;
+    } else {
+      neighbours.push_back({skirt, gaining});
+    }
+  };
 
-      scfa::RRef buildBlueprintRef{};
-      buildBlueprintRef = scfa::MakeRRef<moho::REntityBlueprint>(helper->mConstantData.blueprint);
-      // Object reference in, object pointer out (it is handed to `GetSkirtRect`
-      // below), so the upcast target is the class descriptor - the same one
-      // `RefreshQueuedBuildGhosts` uses on this exact blueprint lane. Aimed at
-      // `GetPointerType()` - the descriptor for `RUnitBlueprint*` - the walk
-      // over the object's bases can never match, so `mObj` came back null for
-      // every queued order and this loop skipped all of them. That is why two
-      // queued buildings could be placed overlapping, or one inside another: the
-      // footprint test that rejects it is right here and was never reached.
-      const scfa::RRef unitBlueprintRef = scfa::REF_UpcastPtr(buildBlueprintRef, RUnitBlueprint::StaticGetClass());
-      const auto* const queuedBuildBlueprint = static_cast<const RUnitBlueprint*>(unitBlueprintRef.mObj);
-      if (queuedBuildBlueprint == nullptr) {
-        continue;
-      }
-
-      const moho::math::Vector3<float> queuedTarget = ResolveHelperTargetPosition(*helper, &session);
-      const SCoordsVec2 queuedPosition{queuedTarget.x, queuedTarget.z};
-      const scfa::Rect2f queuedSkirt = queuedBuildBlueprint->GetSkirtRect(queuedPosition);
-      if (queuedSkirt.Overlaps(candidateSkirt)) {
-        return false;
+  const auto orderCanWait = [] {
+    return ui_QueueOverDying && EveryPlayerHas(EPeerFeature::QueueOverDying);
+  };
+  (void)AnyUnitOnPlace(session, area, [&](UserUnit& unit) {
+    if (IsInTheWay(session, unit, orderCanWait)) {
+      scfa::Rect2f skirt{};
+      (void)unit.GetSkirt(&skirt);
+      add(skirt, unit.mArmy == army && !unit.IsDead() && gains(*GetIUnitBridge(&unit)->GetBlueprint()));
+    }
+    return false;
+  });
+  const auto isOurs = [army](UserCommandIssueHelper* const order) {
+    if (order == nullptr) {
+      return true; // held here
+    }
+    for (const UserUnit* const builder : *ResolveCommandIssueCursorEntities(*order)) {
+      if (builder->mArmy == army) {
+        return true;
       }
     }
-  }
-
-  // Added in our engine implementation: queued transport pre-order buildings block the footprint
-  // too, and those that wait for a place (`ui_QueueOverDying`). With the switch off the cargo's are neither drawn nor
-  // sent, so they must not block placement.
-  if (!UserUnit::HasAnyTransportPreOrders()) {
-    return true;
-  }
-  for (const auto& [entityId, orders] : sTransportPreOrders) {
-    for (const auto& order : orders) {
-      if (order.mCommandType != EUnitCommandType::UNITCOMMAND_BuildMobile || order.mBlueprint == nullptr) {
-        continue;
-      }
-
-      if (ignoredPreOrderId > 0 && order.nextCommandId == ignoredPreOrderId) {
-        continue;
-      }
-
-      if (candidateCommandId > 0 && order.nextCommandId == candidateCommandId) {
-        continue; // Peer in the same squad contributing to the same building order
-      }
-
-      const RUnitBlueprint* const queuedBp = order.mBlueprint->IsUnitBlueprint();
-      if (queuedBp == nullptr) {
-        continue;
-      }
-
-      const SCoordsVec2 queuedPosition{order.mTarget.mPos.x, order.mTarget.mPos.z};
-      const scfa::Rect2f queuedSkirt = queuedBp->GetSkirtRect(queuedPosition);
-      if (queuedSkirt.Overlaps(candidateSkirt)) {
-        return false;
-      }
+    return false;
+  };
+  const auto addQueued =
+    [&](const RUnitBlueprint& blueprint, const scfa::Rect2f& skirt, UserCommandIssueHelper* order) {
+    if (skirt.Overlaps(area)) {
+      add(skirt, gains(blueprint) && isOurs(order));
     }
-  }
-
-  return true;
+    return false;
+  };
+  (void)AnyQueuedBuilding(session, nullptr, 0, 0, addQueued);
 }
 
 /**

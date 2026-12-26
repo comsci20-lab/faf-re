@@ -76,14 +76,49 @@ namespace moho
     return {std::min(kPlain + 0.3f * (burnt - kPlain), kLargest), 0.5f * across / kSootReach};
   }
 
+  /** No snow lies anywhere at a smaller amount than this (WeatherSnowCover in WeatherSnow.h). */
+  inline constexpr float kHitMarkSnowLies = 0.25f;
+
+  /** Whether a mark last hit at the snow amount `snowAt` lies on the snow, and not on the ground under it. */
+  [[nodiscard]] inline bool HitMarkOnSnow(
+    const float snowAt
+  )
+  {
+    return snowAt >= kHitMarkSnowLies;
+  }
+
+  /**
+   * Added in our engine implementation: how much of a mark still shows through the snow that fell on it, 1 to 0. Snow
+   * that builds up buries a mark on it; at full cover, where no more is counted, a mark thins out by its age.
+   */
+  [[nodiscard]] inline float HitMarkThroughSnow(
+    const float snow,
+    const float snowAt,
+    const float calmTicks
+  )
+  {
+    if (!HitMarkOnSnow(snowAt)) {
+      return 1.0f; // the snow is drawn over it
+    }
+    const float buried = std::clamp((snow - snowAt) / 0.5f, 0.0f, 1.0f);
+    return (1.0f - buried) * (1.0f - 0.85f * snow * std::clamp((calmTicks - 300.0f) / 600.0f, 0.0f, 1.0f));
+  }
+
   class HitMarks
   {
   public:
+    /** Which marks a pass draws: on the ground, before the snow covers it, or those made on snow that lay already. */
+    enum class Layer
+    {
+      Ground,
+      Snow
+    };
+
     [[nodiscard]] static HitMarks& Get();
 
     [[nodiscard]] bool IsActive();
 
-    /** Whether the marks draw with the ground's decals, so the grass sees them and keeps off (`ren_HitMarksGrass`). */
+    /** Whether the grass sees the marks on the ground among the decals and keeps off them (`ren_HitMarksGrass`). */
     [[nodiscard]] bool ClearsGrass() const;
 
     /**
@@ -92,8 +127,8 @@ namespace moho
      */
     bool Add(const SDecalInfo& decal);
 
-    /** Picks the marks the view shows; false when there is none, and nothing needs to be copied or drawn. */
-    [[nodiscard]] bool Collect(const GeomCamera3& camera, const STIMap& map, int width, int height);
+    /** Picks the layer's marks the view shows; false when there is none, and nothing needs to be copied or drawn. */
+    [[nodiscard]] bool Collect(Layer layer, const GeomCamera3& camera, const STIMap& map, int width, int height);
 
     /**
      * Draws the collected marks into the bound colour target on the ground the bound depth target shows, before the
@@ -122,6 +157,7 @@ namespace moho
       std::int32_t goneAt;
       float low = 0.0f; // the heights of the ground it lies on, once looked up (high under low until then)
       float high = -1.0f;
+      float snowAt = 0.0f;     // how much snow lay when it was last hit
       std::uint32_t born = 0U; // which mark this is: its place in mRecords is taken again once it is gone
       bool live = false;
     };
@@ -159,6 +195,7 @@ namespace moho
     std::unordered_map<std::uint64_t, std::int32_t> mSeen; // where a scorch was laid, until the tick it is gone
     std::int32_t mTidiedAt = -1;
     const void* mSession = nullptr;
-    std::size_t mInView = 0U; // marks drawn this frame; entries of their neighbours follow them in mMarks
+    Layer mLayer = Layer::Ground; // of the marks collected last
+    std::size_t mInView = 0U;     // marks drawn this frame; entries of their neighbours follow them in mMarks
   };
 } // namespace moho

@@ -972,6 +972,10 @@ namespace scfa::headless
       viewBench->SetParallel(options.parallelViews);
       viewBench->EnablePipeline(static_cast<unsigned int>(options.viewPipelineThreads));
       if (options.viewTeams) {
+        if (options.viewPipelineThreads <= 0) {
+          result.error = "--view-teams with --view-bench needs --view-pipeline <n>";
+          return result;
+        }
         viewBench->EnableTeamViews();
       }
       if (options.viewPoses) {
@@ -1027,13 +1031,11 @@ namespace scfa::headless
       }
       if (!options.poseDumpPath.empty()) {
         // Plan WP8.4: lockstep's poses need the sim to keep the client's pose handles (`--keep-client-data`); the
-        // client's view is taken from the view's job with its beat, so the views are built one after another.
-        if (
-          !options.keepClientData || options.parallelViews || options.viewPipelineThreads > 0 ||
-          options.focusArmy < 0 || !options.viewPoses
-        ) {
+        // client's view is taken from the view's job with its beat, so the views are built one after another (with
+        // `--view-pipeline`, for `--view-teams`, its beat may arrive after lockstep's).
+        if (!options.keepClientData || options.parallelViews || options.focusArmy < 0 || !options.viewPoses) {
           result.error = "--pose-dump needs --keep-client-data, --view-poses and --focus <army>, and not "
-                         "--parallel-views or --view-pipeline";
+                         "--parallel-views";
           return result;
         }
         viewBench->EnablePoseDump(options.poseDumpPath, options.focusArmy);

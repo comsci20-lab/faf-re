@@ -11,10 +11,13 @@
 
 #include "moho/lua/CScrLuaInitForm.h"
 #include "platform/EnvNames.h"
+#include "platform/DisplayModes.h"
+#include "platform/PictureSizes.h"
 #include "platform/Window.h"
 #include "moho/movie/sfd/IndependentSfdBackend.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/app/CScApp.h"
+#include "moho/app/DefaultSize.h"
 #include "legacy/containers/AutoPtr.h"
 #include "legacy/containers/Set.h"
 #include <algorithm>
@@ -167,8 +170,8 @@ namespace
     const scfa::gal::HeadAdapterMode& mode
   )
   {
-    return mode.width >= static_cast<std::uint32_t>(moho::wnd_DefaultCreateWidth) &&
-      mode.height >= static_cast<std::uint32_t>(moho::wnd_DefaultCreateHeight);
+    return mode.width >= static_cast<std::uint32_t>(moho::kSmallestScreen.width) &&
+      mode.height >= static_cast<std::uint32_t>(moho::kSmallestScreen.height);
   }
 
   void AddOptionStateInteger(
@@ -215,14 +218,19 @@ namespace
   }
   /**
    * Formats one adapter mode label as `"<width>x<height>(<refresh>)"` for
-   * startup option state text.
+   * startup option state text. `switches`: the display switches to the mode, whose rate then counts.
    */
   [[nodiscard]] fa::string BuildModeLabel(
-    const scfa::gal::HeadAdapterMode& mode
+    const scfa::gal::HeadAdapterMode& mode,
+    const bool switches
   )
   {
     std::ostringstream stream;
-    stream << mode.width << 'x' << mode.height << '(' << mode.refreshRate << ')';
+    stream << mode.width << 'x' << mode.height;
+    // Without a rate: a size of the picture, which sets none, or a rate the system does not tell.
+    if (switches && mode.refreshRate != 0U) {
+      stream << '(' << mode.refreshRate << ')';
+    }
     return fa::string(stream.str().c_str());
   }
   [[nodiscard]] LuaPlus::LuaObject BuildOptionRoot(
@@ -238,6 +246,19 @@ namespace
 
     return root;
   }
+  /**
+   * @brief Whether this start runs on one head, for the options list: the live head count where the device has
+   * one, else the count startup makes from the kept texts (`moho::HeadsMadeAtStartup`) — the same number, and
+   * the one reading `SC_PrimaryAdapter` acts on (`moho::OneHeadMade` in ResolutionCommands.cpp).
+   */
+  [[nodiscard]] bool OneHeadMadeNow();
+
+  /** Whether full screen at a resolution switches the display to it, or the display keeps its mode. */
+  [[nodiscard]] bool FullscreenSwitchesDisplay()
+  {
+    return platform::window::ChangesDisplayMode() && !moho::APP_FitsResolution();
+  }
+
   /**
    * The list both adapter option builders publish: the device's display modes for `adapterIndex` (gal::Device slot 5),
    * less the modes under the minimum window size and repeats.
@@ -263,7 +284,36 @@ namespace
       if (display == 0 && moho::sMainWindow != nullptr) {
         display = platform::window::DisplayOfWindow(moho::sMainWindow->GetPlatformWindow());
       }
-      for (const platform::window::DisplayMode& mode : platform::window::ListDisplayModes(display)) {
+      std::vector<platform::window::DisplayMode> choices = platform::window::ListDisplayModes(display);
+      // The profile's choice is listed also when the display has no such mode any more: the options screen puts another
+      // one in place of a choice it can't find.
+      moho::ResolutionTriple held{};
+      (void)moho::CFG_ParseResolutionTriple(moho::OPTIONS_GetString("primary_adapter").c_str(), &held);
+      const platform::window::DisplayMode chosen{held.width, held.height, held.framesPerSecond};
+      if (FullscreenSwitchesDisplay()) {
+        choices = platform::window::WithHeldMode(std::move(choices), chosen);
+      } else {
+        const bool mayBeSwitchedTo = platform::window::ChangesDisplayMode();
+        choices = platform::window::PictureSizes(choices, chosen, mayBeSwitchedTo);
+        // Where the old default key means borderless (one head, `OneHeadMadeNow`), the real 1024x768 stays
+        // selectable under `1024,768,0`; the old key gets its own row only where the profile holds it. On Windows and
+        // Linux the old key still is that size, so its row is the size's own. A profile without it gets `1024,768,0`
+        // for the size there too: it tells a player's choice from the default that FAF writes into each new profile.
+        const bool legacyHeld = moho::OPTIONS_GetString("primary_adapter").view() == moho::kLegacyPictureDefaultKey;
+        if (OneHeadMadeNow() && !(legacyHeld && mayBeSwitchedTo)) {
+          choices = platform::window::WithSizeRowRate(
+            std::move(choices),
+            moho::kSmallestScreen.width,
+            moho::kSmallestScreen.height,
+            0,
+            legacyHeld
+              ? platform::window::
+                  DisplayMode{moho::kSmallestScreen.width, moho::kSmallestScreen.height, platform::window::kPictureSizeRate}
+              : platform::window::DisplayMode{}
+          );
+        }
+      }
+      for (const platform::window::DisplayMode& mode : choices) {
         adapterModes.push_back(
           scfa::gal::HeadAdapterMode{
             static_cast<std::uint32_t>(mode.width),
@@ -355,11 +405,25 @@ namespace
   constexpr char kPrimaryAdapterKey[] = "primary_adapter";
   constexpr char kSavePreferencesHelpText[] = "SavePreferences()";
   constexpr char kSecondaryAdapterKey[] = "secondary_adapter";
+
+  bool OneHeadMadeNow()
+  {
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
+    if (device != nullptr) {
+      if (const scfa::gal::DeviceContext* const context = device->GetDeviceContext(); context != nullptr) {
+        return moho::OneHeadMade(context->GetHeadCount());
+      }
+    }
+    return moho::OneHeadAtStartup(
+      moho::ClassifyPrimaryAdapter(moho::OPTIONS_GetString(kPrimaryAdapterKey).view()),
+      !moho::OPTIONS_GetString(kSecondaryAdapterKey).equals_no_case(kDisabledModeKey),
+      platform::window::ListDisplays().size() >= 2
+    );
+  }
   constexpr char kSetMovieVolumeHelpText[] = "SetMovieVolume(volume): 0.0 - 2.0";
   constexpr char kSetPreferenceHelpText[] = "SetPreference(string, obj)";
   constexpr char kShadowQualityKey[] = "shadow_quality";
   constexpr char kWindowedModeKey[] = "windowed";
-  constexpr char kBorderlessModeKey[] = "borderless";
   void RefreshFidelitySupportLanes(
     const scfa::gal::DeviceContext* const context
   )
@@ -397,8 +461,10 @@ std::int32_t moho::wnd_MinCmdLineWidth = 1024;
 std::int32_t moho::wnd_MinCmdLineHeight = 720;
 std::int32_t moho::wnd_MinDragWidth = 1024;
 std::int32_t moho::wnd_MinDragHeight = 768;
-std::int32_t moho::wnd_DefaultCreateWidth = 1024;
-std::int32_t moho::wnd_DefaultCreateHeight = 768;
+// Changed in our engine implementation: 1024x768 in the original game, which used the pair as the smallest size of a
+// full screen too (kSmallestScreen).
+std::int32_t moho::wnd_DefaultCreateWidth = moho::kDefaultScreen.width;
+std::int32_t moho::wnd_DefaultCreateHeight = moho::kDefaultScreen.height;
 
 // graphics_Fidelity: moho/misc/StartupHelpers.cpp (CEffectManagerImpl reads it).
 // Device caps and the options apply later.
@@ -593,13 +659,14 @@ int moho::cfunc_GetTextureDimensionsL(
   }
 
   std::uint32_t border = 1u;
-  if (lua_gettop(rawState) >= 2) {
-    LuaPlus::LuaStackObject borderArg(state, 3);
-    if (lua_type(rawState, 3) != LUA_TNUMBER) {
+  if (argumentCount >= 2) {
+    // The original looks for the border in a third argument, which it refuses above: a border always failed there.
+    LuaPlus::LuaStackObject borderArg(state, 2);
+    if (lua_type(rawState, 2) != LUA_TNUMBER) {
       LuaPlus::LuaStackObject::TypeError(&borderArg, "integer");
     }
 
-    const double borderAsDouble = lua_tonumber(rawState, 3);
+    const double borderAsDouble = lua_tonumber(rawState, 2);
     const auto borderAsSignedInt = static_cast<int>(borderAsDouble);
     border = static_cast<std::uint32_t>(borderAsSignedInt);
   }
@@ -611,7 +678,7 @@ int moho::cfunc_GetTextureDimensionsL(
     filename = "";
   }
 
-  std::shared_ptr<CD3DBatchTexture> texture = CD3DBatchTexture::FromFile(filename, border);
+  const std::shared_ptr<CD3DBatchTexture> texture = sBatchTextureFromFile(filename, border);
   if (texture) {
     lua_pushnumber(rawState, static_cast<float>(static_cast<int>(texture->mWidth)));
     (void)lua_gettop(rawState);
@@ -1225,16 +1292,26 @@ void moho::SetupPrimaryAdapterSettings()
     AddOptionStateString(state, &statesTable, 1, "<LOC OPTIONS_0070>Windowed", kWindowedModeKey);
     // Added in our engine implementation (issue #566): full screen at the display's own mode,
     // without a mode change.
-    AddOptionStateString(state, &statesTable, 2, "Borderless window (desktop resolution)", kBorderlessModeKey);
+    AddOptionStateString(state, &statesTable, 2, "Borderless window (desktop resolution)", moho::kBorderlessModeKey);
 
     fa::vector<scfa::gal::HeadAdapterMode> modes = CollectAdapterModes(0);
+    // Where the display keeps its mode, the old default on one head is borderless: its entry stays, labelled
+    // so (asked for only behind this gate, so other systems call as before). One head is the heads this start
+    // made (`OneHeadMadeNow`), the same count `SC_PrimaryAdapter` reads — not the kept second adapter alone,
+    // which decides the count only at startup.
+    const bool oneHeadMade = !platform::window::ChangesDisplayMode() && OneHeadMadeNow();
     std::int32_t nextStateIndex = 3;
     const scfa::gal::HeadAdapterMode* const begin = modes.begin();
     const scfa::gal::HeadAdapterMode* const end = modes.end();
     if (begin != nullptr && end != nullptr) {
       for (const scfa::gal::HeadAdapterMode* it = begin; it != end; ++it) {
-        const fa::string label = BuildModeLabel(*it);
         const fa::string value = BuildModeKey(*it);
+        fa::string label = BuildModeLabel(*it, FullscreenSwitchesDisplay());
+        const std::string_view oldDefaultLabel =
+          moho::LegacyPictureDefaultLabel(value.view(), oneHeadMade, !platform::window::ChangesDisplayMode());
+        if (!oldDefaultLabel.empty()) {
+          label.assign_owned(oldDefaultLabel);
+        }
         AddOptionStateString(state, &statesTable, nextStateIndex, label.c_str(), value.c_str());
         ++nextStateIndex;
       }
@@ -1244,7 +1321,7 @@ void moho::SetupPrimaryAdapterSettings()
     // borderless at the display's own resolution, 1024x768 full screen, changes
     // the display's mode.
     LuaPlus::LuaObject defaultValue(state);
-    defaultValue.AssignString(state, kBorderlessModeKey);
+    defaultValue.AssignString(state, moho::kBorderlessModeKey);
     OPTIONS_SetCustomData(kPrimaryAdapterKey, optionRoot, defaultValue);
     return;
   }
@@ -1360,7 +1437,7 @@ void moho::SetupSecondaryAdapterSettings(
     const scfa::gal::HeadAdapterMode* const end = modes.end();
     if (begin != nullptr && end != nullptr) {
       for (const scfa::gal::HeadAdapterMode* it = begin; it != end; ++it) {
-        const fa::string label = BuildModeLabel(*it);
+        const fa::string label = BuildModeLabel(*it, platform::window::ChangesDisplayMode());
         const fa::string value = BuildModeKey(*it);
         AddOptionStateString(state, &statesTable, nextStateIndex, label.c_str(), value.c_str());
         ++nextStateIndex;

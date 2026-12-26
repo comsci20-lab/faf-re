@@ -101,9 +101,9 @@ def lua_value(buf, pos):
     raise ValueError("unknown Lua value tag %d at %d" % (kind, pos - 1))
 
 
-def replay_stream(data):
-    """Reads the header as VCR_SetupReplaySession does: returns the command source (client)
-    names and the offset where the command stream starts."""
+def replay_header(data):
+    """Reads the header as VCR_SetupReplaySession does: the command source (client) names, the armies' tables (None
+    where one can't be read) and the offset where the command stream starts."""
     def cstring(pos):
         return data.index(0, pos) + 1
 
@@ -116,14 +116,30 @@ def replay_stream(data):
     names = []
     for _ in range(sources):
         end = cstring(pos)
-        names.append(data[pos:end - 1].decode("latin1"))
-        pos = end + 4                            # name, timeouts
-    armies = data[pos + 1]                       # after the cheats flag
+        names.append(data[pos : end - 1].decode("latin1"))
+        pos = end + 4  # name, timeouts
+    count = data[pos + 1]  # after the cheats flag
     pos += 2
-    for _ in range(armies):
+    armies = []
+    for _ in range(count):
+        try:
+            armies.append(lua_value(data, pos + 4)[0])
+        except (ValueError, IndexError, struct.error):
+            armies.append(None)
         pos += 4 + struct.unpack_from("<i", data, pos)[0]
-        pos = data.index(0xFF, pos) + 1          # unit sources, 0xFF-terminated
-    return names, pos + 4                        # random seed
+        pos = data.index(0xFF, pos) + 1  # unit sources, 0xFF-terminated
+    return names, armies, pos + 4  # random seed
+
+
+def replay_stream(data):
+    """The command source (client) names and the offset where the command stream starts."""
+    names, _, pos = replay_header(data)
+    return names, pos
+
+
+def replay_armies(data):
+    """The armies' tables of the header, civilians included."""
+    return replay_header(data)[1]
 
 
 def stream_messages(data, pos):
@@ -191,9 +207,14 @@ def replay_body_info(data):
     mod_list = [{"name": str(v.get("name")), "uid": str(v.get("uid")), "version": v.get("version")}
                 for v in mods.values() if isinstance(v, dict)]
     scenario = scenario_table(data, pos + 8 + size)
-    return {"version": version, "scmap": scmap, "map": folder.group(1).lower() if folder else None,
-            "mods": mod_list, "matchmaker": started_by_matchmaker(data, pos + 8 + size),
-            "game": game_options(scenario)}
+    return {
+        "version": version,
+        "scmap": scmap,
+        "map": folder.group(1).lower() if folder else None,
+        "mods": mod_list,
+        "matchmaker": started_by_matchmaker(data, pos + 8 + size),
+        "game": dict(game_options(scenario), **army_counts(data)),
+    }
 
 
 def scenario_table(data, pos):
@@ -218,6 +239,19 @@ def game_options(scenario):
     if isinstance(size, dict):
         size = [size.get(1), size.get(2)] if 1 in size else list(size.values())[:2]
     return {"unit_cap": cap, "map_size": size if isinstance(size, list) else None}
+
+
+def army_counts(data):
+    """The armies the replay's header lists, civilians left out: how many there are and how many an AI plays (the
+    game's own AIs too, which no sim mod gives away), as the lobby counts them. Empty when they can't be read."""
+    try:
+        tables = replay_armies(data)
+    except (ValueError, IndexError, struct.error):
+        return {}
+    if not all(isinstance(a, dict) for a in tables):
+        return {}
+    armies = [a for a in tables if not a.get("Civilian")]
+    return {"armies": len(armies), "ai_armies": sum(1 for a in armies if not a.get("Human"))}
 
 
 def started_by_matchmaker(data, pos):

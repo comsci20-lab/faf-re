@@ -6,80 +6,6 @@
 
 namespace scfa::gal
 {
-  namespace
-  {
-
-    std::uint32_t ConvertCursorPixelRgbaToBgra(
-      const std::uint32_t rgba
-    ) noexcept
-    {
-      return (rgba & 0xFF000000U) | ((rgba & 0x000000FFU) << 16U) | (rgba & 0x0000FF00U) |
-        ((rgba & 0x00FF0000U) >> 16U);
-    }
-
-    /**
-     * Builds a 32x32 ARGB cursor icon from the cursor texture: locks level 0 read-only (flags 2), copies the rows
-     * bottom-up with red and blue swapped, and unlocks through the by-value `Unlock` (slot 4).
-     */
-    HICON BuildCursorIcon(
-      const int hotspotX,
-      const int hotspotY,
-      const std::shared_ptr<Texture> texture
-    )
-    {
-      BITMAPV5HEADER bitmapInfo{};
-      bitmapInfo.bV5Size = sizeof(BITMAPV5HEADER);
-      bitmapInfo.bV5Width = 32L;
-      bitmapInfo.bV5Height = 32L;
-      bitmapInfo.bV5Planes = 1;
-      bitmapInfo.bV5BitCount = 32;
-      bitmapInfo.bV5Compression = BI_BITFIELDS;
-      bitmapInfo.bV5RedMask = 0x00FF0000U;
-      bitmapInfo.bV5GreenMask = 0x0000FF00U;
-      bitmapInfo.bV5BlueMask = 0x000000FFU;
-      bitmapInfo.bV5AlphaMask = 0xFF000000U;
-
-      HDC const dc = ::GetDC(nullptr);
-      void* dibPixels = nullptr;
-      HBITMAP const colorBitmap = ::CreateDIBSection(
-        dc, reinterpret_cast<const BITMAPINFO*>(&bitmapInfo), DIB_RGB_COLORS, &dibPixels, nullptr, 0U
-      );
-      ::ReleaseDC(nullptr, dc);
-
-      const RECT wholeSurface{};
-      const TextureLockRect transfer = texture->Lock(0, wholeSurface, 2);
-
-      auto* const destinationPixels = static_cast<std::uint32_t*>(dibPixels);
-      const auto* const sourceBytes = static_cast<const std::uint8_t*>(transfer.bits);
-      const std::uint32_t rowPitchBytes = static_cast<std::uint32_t>(transfer.pitch);
-      const auto* sourceRow = reinterpret_cast<const std::uint32_t*>(sourceBytes + (rowPitchBytes * 31U));
-
-      for (std::uint32_t y = 0; y < 32U; ++y) {
-        for (std::uint32_t x = 0; x < 32U; ++x) {
-          destinationPixels[(y * 32U) + x] = ConvertCursorPixelRgbaToBgra(sourceRow[x]);
-        }
-
-        sourceRow =
-          reinterpret_cast<const std::uint32_t*>(reinterpret_cast<const std::uint8_t*>(sourceRow) - rowPitchBytes);
-      }
-
-      static_cast<void>(texture->Unlock(transfer));
-
-      HBITMAP const maskBitmap = ::CreateBitmap(32, 32, 1U, 1U, nullptr);
-      ICONINFO iconInfo{};
-      iconInfo.fIcon = FALSE;
-      iconInfo.xHotspot = static_cast<DWORD>(hotspotX);
-      iconInfo.yHotspot = static_cast<DWORD>(hotspotY);
-      iconInfo.hbmMask = maskBitmap;
-      iconInfo.hbmColor = colorBitmap;
-
-      HICON const iconHandle = ::CreateIconIndirect(&iconInfo);
-      ::DeleteObject(colorBitmap);
-      ::DeleteObject(maskBitmap);
-      return iconHandle;
-    }
-  } // namespace
-
   /**
    * Applies the non-deleting destructor body lanes for `CursorD3D10`.
    */
@@ -128,7 +54,9 @@ namespace scfa::gal
   {
     Destroy();
 
-    cursorIcon_ = BuildCursorIcon(context->hotspotX_, context->hotspotY_, context->texture_);
+    cursorIcon_ = BuildCursorIcon(
+      context->hotspotX_, context->hotspotY_, *context->texture_, true, WantedCursorSize(context->enlargement_)
+    );
     previousCursor_ = ::SetCursor(cursorIcon_);
     return previousCursor_;
   }

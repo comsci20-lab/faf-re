@@ -1,6 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "CArmyImpl.h"
+
+#include "moho/sim/FafGameVersion.h"
 #include "scfa/core/profiling/Profiler.h"
 
 #include <algorithm>
@@ -1079,6 +1081,7 @@ namespace moho
     mConstDat.mArmyIndex = armyIndex;
     mConstDat.mArmyName.assign_owned(GetLuaStringField(armySetup, "ArmyName"));
     mConstDat.mPlayerName.assign_owned(GetLuaStringField(armySetup, "PlayerName"));
+    ReadProductionScale();
     mConstDat.mIsCivilian = static_cast<std::uint8_t>(GetLuaBooleanField(armySetup, "Civilian") ? 1u : 0u);
 
     const bool isHuman = GetLuaBooleanField(armySetup, "Human");
@@ -1279,6 +1282,12 @@ namespace moho
     WriteUnownedCPlatoonPointer(archive, nullptr, owner);
   }
 
+  void CArmyImpl::ReadProductionScale()
+  {
+    const int percent = SCFA_SessionResourceBonus(mConstDat.mPlayerName.c_str());
+    ProductionScale = 1.0f + static_cast<float>(percent) * 0.01f;
+  }
+
   void CArmyImpl::MemberDeserialize(
     scfa::ReadArchive* const archive
   )
@@ -1289,6 +1298,7 @@ namespace moho
 
     const scfa::RRef owner{};
     archive->Read(SimArmy::StaticGetClass(), static_cast<SimArmy*>(this), owner);
+    ReadProductionScale();
 
     Simulation = ReadPointerTyped<Sim>(archive, owner, scfa::RTypeOf<moho::Sim>(), false);
     ReplaceDeleteOwnedPointer(AiBrain, ReadPointerTyped<CAiBrain>(archive, owner, ResolveCAiBrainType(), true));

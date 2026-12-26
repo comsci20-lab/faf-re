@@ -48,8 +48,11 @@ namespace moho
     std::uint64_t dispatchNanoseconds = 0;
     std::uint32_t collections = 0;     // Dispatch: full Lua collections the sim thread ran during it (any trigger)
     std::uint64_t firstCollection = 0; // Dispatch: the sim thread's collections before it, since the process started
-    std::uint64_t atNanoseconds = 0;   // Dispatch: when it ended; Take: when the display took it (SIM_LoadTraceNow)
-    float simRate = 0.0f;              // Take: the game's sim rate then, 1.0 at speed 0
+    std::uint64_t markNanoseconds = 0; // Dispatch: its collections' mark phases, and the rest of them
+    std::uint64_t sweepNanoseconds = 0;
+    std::uint64_t collectedBytes = 0; // Dispatch: the Lua heap each of its collections started from, added up
+    std::uint64_t atNanoseconds = 0;  // Dispatch: when it ended; Take: when the display took it (SIM_LoadTraceNow)
+    float simRate = 0.0f;             // Take: the game's sim rate then, 1.0 at speed 0
   };
 
   /// Every how many beats a `Load` record is taken.

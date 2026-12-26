@@ -111,6 +111,17 @@ class Repository(unittest.TestCase):
 
 
 class Written(unittest.TestCase):
+    def test_a_browser_gets_the_digest_of_what_draws_the_diagrams(self):
+        digest = "00" * 31 + "ff"
+        lines = ["  URL https://a.org/m@<release>/m.js", "  SHA256 any " + digest, '  LICENSE "MIT"']
+        for order in (lines, lines[::-1], lines[1:] + lines[:1]):  # the last line of a row ends in a bracket
+            row = (
+                "scfa_library(mermaid RELEASE 1.2.3\n" + "\n".join(order) + ")\n\nscfa_library(b RELEASE 4\n  URL c)\n"
+            )
+            address, integrity = website.mermaid_source(row)
+            self.assertEqual(address, "https://a.org/m@1.2.3/m.js")
+            self.assertEqual(integrity, "sha256-" + "A" * 41 + "P8=")
+
     def test_a_file_the_site_writes_is_remembered_under_its_name(self):
         with tempfile.TemporaryDirectory() as folder:
             made = site()

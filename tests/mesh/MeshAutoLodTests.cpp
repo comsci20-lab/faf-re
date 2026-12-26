@@ -1,14 +1,18 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <memory>
 #include <set>
+#include <thread>
 #include <vector>
 
 #include <gtest/gtest.h>
 
 #include "moho/mesh/MeshAutoLod.h"
+#include "moho/mesh/MeshBatchKey.h"
 #include "moho/resource/SScmFile.h"
 
 namespace
@@ -308,5 +312,95 @@ namespace
     EXPECT_EQ(moho::autolod::SelectLevel(set, 40.0f, 1.0f, kPixels, 0.2f), -1); // a stricter error
     EXPECT_EQ(moho::autolod::SelectLevel(set, 0.0f, 1.0f, kPixels, 1.0f), -1);  // at the eye
     EXPECT_EQ(moho::autolod::SelectLevel(LevelSet{}, 100.0f, 1.0f, kPixels, 1.0f), -1);
+  }
+
+  TEST(
+    MeshAutoLod,
+    MakesTheSameLevelsInTheBackground
+  )
+  {
+    std::vector<std::shared_ptr<const moho::autolod::ComingLevels>> coming;
+    std::vector<LevelSet> expected;
+    for (int size = 8; size < 24; ++size) {
+      TestMesh mesh; // gone before the other thread is done with it
+      AppendSheet(mesh, size, 0.0f, 1.0f, 0.0f, 1.0f, 0U);
+      expected.push_back(mesh.Levels());
+      coming.push_back(
+        moho::autolod::GenerateInBackground(
+          mesh.vertices.data(),
+          static_cast<std::uint32_t>(mesh.vertices.size()),
+          mesh.indices.data(),
+          static_cast<std::uint32_t>(mesh.indices.size()),
+          Options{}
+        )
+      );
+    }
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+    for (std::size_t index = 0U; index < coming.size(); ++index) {
+      while (!coming[index]->ready.load(std::memory_order_acquire)) {
+        ASSERT_LT(std::chrono::steady_clock::now(), deadline);
+        moho::autolod::TendBackground();
+        std::this_thread::yield();
+      }
+      ASSERT_FALSE(expected[index].levels.empty());
+      EXPECT_EQ(coming[index]->levels.indices, expected[index].indices);
+      EXPECT_EQ(coming[index]->levels.levels.size(), expected[index].levels.size());
+    }
+    const auto nothing = moho::autolod::GenerateInBackground(nullptr, 0U, nullptr, 0U, Options{});
+    EXPECT_TRUE(nothing->ready.load());
+    EXPECT_TRUE(nothing->levels.levels.empty());
+  }
+
+  TEST(
+    MeshAutoLod,
+    CountsThePixelsASphereIsAcross
+  )
+  {
+    EXPECT_FLOAT_EQ(moho::autolod::PixelsAcross(0.5f, 1920.0f, 1920.0f), 1.0f);
+    EXPECT_FLOAT_EQ(moho::autolod::PixelsAcross(2.0f, 480.0f, 1920.0f), 16.0f);
+    EXPECT_GT(moho::autolod::PixelsAcross(1.0f, 0.0f, 1920.0f), 1000.0f);  // at the eye
+    EXPECT_GT(moho::autolod::PixelsAcross(1.0f, -5.0f, 1920.0f), 1000.0f); // behind it
+  }
+
+  TEST(
+    MeshAutoLod,
+    KnowsAWreckByItsShaderOrItsBlueprint
+  )
+  {
+    EXPECT_TRUE(moho::autolod::IsWreckModel("Wreckage", "/units/uel0201/uel0201_mesh_wreck"));
+    EXPECT_TRUE(moho::autolod::IsWreckModel("TMeshNoNormals", "/env/wreckage/props/generic/wreckage01_mesh"));
+    // The mesh of a map's prop is named after its file, whose folder is written with a capital.
+    EXPECT_TRUE(moho::autolod::IsWreckModel("TMeshNoNormals", "/env/Wreckage/props/Generic/Wreckage01_mesh"));
+    EXPECT_FALSE(moho::autolod::IsWreckModel("TMeshNoNormals", "/env/wreck"));
+    EXPECT_FALSE(moho::autolod::IsWreckModel("TMeshNoNormals", "_WREC"));
+    EXPECT_TRUE(moho::autolod::IsWreckModel("BlackenedNormalMappedAlpha", "/units/ope2001/ope2001_mesh_wreck"));
+    EXPECT_FALSE(moho::autolod::IsWreckModel("BlackenedNormalMappedAlpha", "/env/evergreen/props/trees/pine06_mesh"));
+    EXPECT_FALSE(moho::autolod::IsWreckModel("Unit", "/units/uel0201/uel0201_mesh"));
+    EXPECT_FALSE(moho::autolod::IsWreckModel("NormalMappedAlpha", "/env/evergreen/props/trees/pine06_mesh"));
+    EXPECT_FALSE(moho::autolod::IsWreckModel("", ""));
+  }
+
+  // The ray-traced scene leaves out the wrecks past their blueprint's distance, so they may not share a batch with
+  // the near ones.
+  TEST(
+    MeshAutoLod,
+    KeepsFarWrecksApartFromNearOnesInABatch
+  )
+  {
+    moho::MeshBatchKey nearKey;
+    nearKey.mIsStaticPose = 0U;
+    nearKey.mLod = nullptr;
+    nearKey.mSortKey = 1.0f;
+    nearKey.mAutoLevel = 2U;
+    moho::MeshBatchKey farKey = nearKey;
+    const moho::MeshBatchKeyLess less;
+    EXPECT_FALSE(less(nearKey, farKey));
+    EXPECT_FALSE(less(farKey, nearKey));
+    farKey.mFarWreck = true;
+    EXPECT_TRUE(less(nearKey, farKey));
+    EXPECT_FALSE(less(farKey, nearKey));
+    farKey.mAutoLevel = 1U;
+    EXPECT_TRUE(less(farKey, nearKey));
+    EXPECT_FALSE(less(nearKey, farKey));
   }
 } // namespace

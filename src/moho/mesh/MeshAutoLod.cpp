@@ -4,8 +4,12 @@
 
 #include <algorithm>
 #include <cfloat>
+#include <chrono>
 #include <cstring>
+#include <future>
 #include <numeric>
+#include <system_error>
+#include <utility>
 
 #include <meshoptimizer.h>
 
@@ -16,6 +20,7 @@ namespace moho::autolod
   namespace
   {
     constexpr std::size_t kAttributeCount = 7U; // normal, then both texture coordinates
+    constexpr float kNearest = 1.0e-3f;         // the smallest distance pixels are counted at
 
     [[nodiscard]] bool SamePosition(
       const SScmVertex& left,
@@ -195,6 +200,78 @@ namespace moho::autolod
     return result;
   }
 
+  namespace
+  {
+    struct Job
+    {
+      std::vector<SScmVertex> vertices;
+      std::vector<std::uint16_t> indices;
+      Options options;
+      std::shared_ptr<ComingLevels> result;
+    };
+
+    void Work(
+      const std::vector<Job>& jobs
+    )
+    {
+      for (const Job& job : jobs) {
+        job.result->levels = Generate(
+          job.vertices.data(),
+          static_cast<std::uint32_t>(job.vertices.size()),
+          job.indices.data(),
+          static_cast<std::uint32_t>(job.indices.size()),
+          job.options
+        );
+        job.result->ready.store(true, std::memory_order_release);
+      }
+    }
+
+    std::vector<Job>& WaitingJobs()
+    {
+      static std::vector<Job> jobs;
+      return jobs;
+    }
+  } // namespace
+
+  std::shared_ptr<const ComingLevels> GenerateInBackground(
+    const SScmVertex* const vertices,
+    const std::uint32_t vertexCount,
+    const std::uint16_t* const indices,
+    const std::uint32_t indexCount,
+    const Options& options
+  )
+  {
+    auto result = std::make_shared<ComingLevels>();
+    if (vertices == nullptr || indices == nullptr) {
+      result->ready.store(true, std::memory_order_release);
+      return result;
+    }
+    WaitingJobs().push_back(Job{{vertices, vertices + vertexCount}, {indices, indices + indexCount}, options, result});
+    TendBackground();
+    return result;
+  }
+
+  void TendBackground()
+  {
+    // Never destroyed: the program doesn't wait at its end for lists nobody will draw. The thread uses its jobs only.
+    [[clang::no_destroy]] static std::future<void> running;
+    std::vector<Job>& waiting = WaitingJobs();
+    if (waiting.empty()) {
+      return;
+    }
+    if (running.valid() && running.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+      return;
+    }
+    const auto jobs = std::make_shared<const std::vector<Job>>(std::exchange(waiting, {}));
+    try {
+      running = std::async(std::launch::async, [jobs] {
+        Work(*jobs);
+      });
+    } catch (const std::system_error&) {
+      Work(*jobs); // no thread to be had
+    }
+  }
+
   int SelectLevel(
     const LevelSet& levels,
     const float distance,
@@ -203,7 +280,6 @@ namespace moho::autolod
     const float pixelThreshold
   ) noexcept
   {
-    constexpr float kNearest = 1.0e-3f;
     const float pixelsPerUnit = scale * pixelsPerUnitAtDistanceOne / std::max(distance, kNearest);
     int chosen = -1;
     for (std::size_t level = 0U; level < levels.levels.size(); ++level) {
@@ -213,5 +289,40 @@ namespace moho::autolod
       chosen = static_cast<int>(level);
     }
     return chosen;
+  }
+
+  float PixelsAcross(
+    const float radius,
+    const float distance,
+    const float pixelsPerUnitAtDistanceOne
+  ) noexcept
+  {
+    return 2.0f * radius * pixelsPerUnitAtDistanceOne / std::max(distance, kNearest);
+  }
+
+  namespace
+  {
+    [[nodiscard]] bool SameNoCase(
+      const std::string_view text,
+      const std::string_view lowerCase
+    ) noexcept
+    {
+      return std::ranges::equal(text, lowerCase, [](const char a, const char b) {
+        return (a >= 'A' && a <= 'Z' ? static_cast<char>(a - 'A' + 'a') : a) == b;
+      });
+    }
+  } // namespace
+
+  bool IsWreckModel(
+    const std::string_view shader,
+    const std::string_view blueprintId
+  ) noexcept
+  {
+    constexpr std::string_view kUnitWreck = "_wreck";
+    constexpr std::string_view kMapWreckage = "/env/wreckage/";
+    return shader.starts_with("Wreckage") ||
+      (blueprintId.size() >= kUnitWreck.size() &&
+       SameNoCase(blueprintId.substr(blueprintId.size() - kUnitWreck.size()), kUnitWreck)) ||
+      SameNoCase(blueprintId.substr(0U, kMapWreckage.size()), kMapWreckage);
   }
 } // namespace moho::autolod

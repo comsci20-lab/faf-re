@@ -203,8 +203,8 @@ namespace moho
     void SetCutoff(float cutoffValue);
 
     /**
-     * Added in our engine implementation (ren_MeshAutoLod): this LOD's coarser triangle lists, made
-     * on first use, or null when its model gives none.
+     * Added in our engine implementation (ren_MeshAutoLod, ren_WreckLod): this LOD's coarser triangle lists, or null
+     * when its model gives none and while another thread makes them, which the first call asks for.
      */
     [[nodiscard]] const autolod::LevelSet* AutoLevels();
 
@@ -222,6 +222,7 @@ namespace moho
     std::shared_ptr<MeshBatch> dynamicBatch;
     /// Added in our engine implementation (ren_MeshAutoLod): see AutoLevels.
     std::shared_ptr<const autolod::LevelSet> autoLevels{};
+    std::shared_ptr<const autolod::ComingLevels> comingLevels{};
     bool autoLevelsTried = false;
   };
 
@@ -287,6 +288,8 @@ namespace moho
     std::uint32_t unk2C;
     fa::vector<MeshLOD*> lods;
     std::uint32_t unk3C;
+    /// Added in our engine implementation (ren_WreckLod): the model is a wreck's.
+    bool isWreck = false;
   };
 
   class MeshKey
@@ -714,6 +717,8 @@ namespace moho
   [[nodiscard]] float MeshAutoLodPixels(const GeomCamera3& viewCamera) noexcept;
   extern bool ren_MeshAutoLod;
   extern float ren_MeshAutoLodPixels;
+  extern bool ren_WreckLod;
+  extern float ren_WreckLodPixels;
 
   class MeshRenderer
   {

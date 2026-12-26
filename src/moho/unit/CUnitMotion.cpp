@@ -22,6 +22,7 @@
 #include "scfa/core/containers/String.h"
 #include "scfa/core/reflection/SerializationError.h"
 #include "moho/ai/CAiAttackerImpl.h"
+#include "moho/ai/CAiSteeringImpl.h"
 #include "moho/ai/CAiTarget.h"
 #include "moho/ai/IAiNavigator.h"
 #include "moho/ai/IAiTransport.h"
@@ -1366,6 +1367,7 @@ namespace moho
 
       mProcessSurfaceCollision = false;
       mIsBeingPushed = true;
+      AI_WakeSteering(unit);
       return;
     }
 
@@ -1381,6 +1383,7 @@ namespace moho
 
     mProcessSurfaceCollision = true;
     mIsBeingPushed = true;
+    AI_WakeSteering(unit);
   }
 
   /**

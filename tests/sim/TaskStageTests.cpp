@@ -6,6 +6,7 @@
 #include <gtest/gtest.h>
 
 #include <limits>
+#include <string>
 
 namespace
 {
@@ -79,6 +80,41 @@ namespace
     CountingTask& mBelow;
     int mAnswer;
   };
+
+#if SCFA_ARCH_64BIT
+  /// Notes each run in a shared list, asks to sleep when told to, and can wake another task while it runs.
+  class SleepyTask final : public moho::CTask
+  {
+  public:
+    SleepyTask(
+      moho::CTaskStage& stage,
+      std::string& log,
+      const char name
+    )
+      : CTask(new moho::CTaskThread(&stage), false)
+      , runs(log)
+      , letter(name)
+    {}
+
+    int Execute() override
+    {
+      runs += letter;
+      if (wakes != nullptr) {
+        moho::TaskSleepWake(wakes->mOwnerThread);
+        wakes = nullptr;
+      }
+      if (idle) {
+        moho::TaskSleepRequest(mOwnerThread);
+      }
+      return 1;
+    }
+
+    std::string& runs;
+    char letter;
+    bool idle = false;
+    SleepyTask* wakes = nullptr;
+  };
+#endif
 } // namespace
 
 TEST(
@@ -168,6 +204,50 @@ TEST(
   EXPECT_TRUE(child.advanced);
   EXPECT_EQ(child.calls, 2);
   EXPECT_EQ(parent.calls, 1);
+  stage.Teardown();
+}
+#endif
+
+#if SCFA_ARCH_64BIT
+// What sim_TaskSleep's users (land navigators, steering) rely on: an idle task is left out until it is woken, and then
+// runs where it would have run had it never left.
+TEST(
+  TaskStage,
+  SleepingTaskRunsAgainAtItsPlaceAfterAWake
+)
+{
+  moho::CTaskStage stage;
+  std::string runs;
+  SleepyTask first(stage, runs, 'a'), sleeper(stage, runs, 'b'), last(stage, runs, 'c');
+  const auto walk = [&] {
+    runs.clear();
+    stage.UserFrame();
+    return runs;
+  };
+  std::string order = walk();
+  ASSERT_EQ(order.size(), 3u);
+  ASSERT_EQ(order[1], 'b');
+  SleepyTask& before = order[0] == 'a' ? first : last;
+  SleepyTask& after = order[0] == 'a' ? last : first;
+  const std::string without{before.letter, after.letter};
+
+  sleeper.idle = true;
+  EXPECT_EQ(walk(), order); // it asks now
+  EXPECT_EQ(walk(), without);
+  EXPECT_EQ(walk(), without);
+
+  before.wakes = &sleeper; // its place is still ahead: it runs in this walk
+  EXPECT_EQ(walk(), order);
+  EXPECT_EQ(walk(), without); // idle still, so it left again
+
+  after.wakes = &sleeper; // its place is behind: the next walk
+  EXPECT_EQ(walk(), without);
+  EXPECT_EQ(walk(), order);
+
+  sleeper.idle = false;
+  moho::TaskSleepWake(sleeper.mOwnerThread); // between two walks
+  EXPECT_EQ(walk(), order);
+  EXPECT_EQ(walk(), order);
   stage.Teardown();
 }
 #endif

@@ -35,11 +35,14 @@ on:
       - cmake/ScfaCheckX87Commands.cmake
       - cmake/ScfaCodegen.cmake
       - cmake/ScfaCompilerCache.cmake
+      - cmake/ScfaPgoNames.cmake
       - cmake/ScfaSettings.cmake
       - cmake/ScfaX87.cmake
       - cmake/ScfaX87Codegen.cmake
       - cmake/launch/checks/x87-reference.cmake
       - cmake/launch/commands/check.cmake
+      - cmake/pgo/apple-to-ndk.txt
+      - cmake/pgo/headless-macos-arm64.profdata
       - cmake/settings/compatible.cmake
       - cmake/settings/diagnose.cmake
       - cmake/settings/dimensions.cmake
@@ -150,7 +153,7 @@ jobs:
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: dependencies/.downloads
-          key: deps-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
+          key: deps-${{ hashFiles('cmake/settings/tools.cmake') }}
       # The programs that compare, for ARM64, and the guard of this file, for this x86-64 runner, by the same NDK
       # (cmake/launch/checks/x87-reference.cmake). The guard reads the ARM64 build's compile commands: the simulation must
       # run the very object the checks compare.

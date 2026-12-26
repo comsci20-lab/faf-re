@@ -6,6 +6,9 @@
 #include "lua/LuaArena.h"
 
 #include <Windows.h>
+#if SCFA_PLATFORM_POSIX
+#include "platform/posix/SystemPosix.h"
+#endif
 #if SCFA_PLATFORM_LINUX // madvise(MADV_HUGEPAGE) is Linux's transparent huge page advice
 #include <cstdlib>
 #include <sys/mman.h>
@@ -2409,14 +2412,14 @@ bool scfa::ParseNum(
   return true;
 }
 
-/**
- * Nothing.
- */
 void scfa::SetThreadName(
   [[maybe_unused]] const unsigned int id,
   [[maybe_unused]] const char* const name
 )
 {
+#if SCFA_PLATFORM_POSIX
+  platform::posix::SetThreadName(name); // every caller names its own thread
+#endif
   SCFA_PROFILE_SET_THREAD_NAME(name);
 }
 

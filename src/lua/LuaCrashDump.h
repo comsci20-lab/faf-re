@@ -10,7 +10,7 @@ struct lua_State;
 namespace lua
 {
 
-  /** Crash-path Lua diagnostics (documented: new engine functionality; nothing here runs outside a crash handler). */
+  /** Added in our engine implementation: the open Lua states, for the crash report. Any thread may call these. */
   void RegisterLuaVm(lua_State* state);
   void UnregisterLuaVm(lua_State* state);
 

@@ -405,6 +405,8 @@ local function HoldLoadEnd()
     return busy
 end
 rawset(_G, 'ScfaHoldLoadEnd', HoldLoadEnd)
+-- The engine asks: Cmd+Q ends the game while this battle loads, but not while a match does.
+rawset(_G, 'ScfaMenuBattleLoads', Loading)
 
 --- The gamemain hook, in place of FAF's loading screen while the battle loads: the launcher, as it was.
 function OnLoadingDialog()

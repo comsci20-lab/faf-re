@@ -114,21 +114,28 @@ TEST(
   condition.notify_all();
 
   bool ready = false;
+  bool waiting = false;
   int wakes = 0;
   std::atomic<bool> done{false};
   std::thread waiter([&] {
     fa::mutex::scoped_lock lock(mutex);
     while (!ready) {
+      waiting = true;
       condition.wait(lock);
       ++wakes;
     }
     done = true;
   });
-  std::this_thread::sleep_for(50ms);
-  {
-    fa::mutex::scoped_lock lock(mutex);
-    ready = true;
-    condition.notify_all();
+  // Only the wait releases the mutex after `waiting` is set, so seeing it under the mutex proves the waiter waits.
+  // try_lock: a wait that keeps the mutex must fail the test, not hang it.
+  const auto until = std::chrono::steady_clock::now() + 5000ms;
+  while (!ready && std::chrono::steady_clock::now() < until) {
+    std::this_thread::sleep_for(1ms);
+    fa::mutex::scoped_lock lock(mutex, std::try_to_lock);
+    if (lock.owns_lock() && waiting) {
+      ready = true;
+      condition.notify_all();
+    }
   }
   ASSERT_TRUE(WaitFor(done));
   waiter.join();

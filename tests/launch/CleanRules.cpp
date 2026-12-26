@@ -189,6 +189,21 @@ namespace
      "set",
      {"ask", "$ENV{SCFA_DOUBLE_CLICK}"},
      "after a double click nobody has seen yet what would be deleted"},
+    {"cmake/launch/commands/clean/all.cmake",
+     "scfa_clean_all",
+     "scfa_list_cache",
+     {"unused"},
+     "everyday cleaning would delete what the other checkouts use"},
+    {"cmake/launch/commands/clean/cache.cmake",
+     "scfa_clean_cache",
+     "scfa_only_on_purpose",
+     {"${given}"},
+     "a script or a hand in a hurry would empty the cache of every checkout"},
+    {"cmake/launch/commands/clean/cache.cmake",
+     "scfa_clean_cache",
+     "if",
+     {"objects", "IN_LIST", "parts"},
+     "one part of the cache would take all compiled code with it"},
   };
 
   TEST(

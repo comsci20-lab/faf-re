@@ -53,6 +53,7 @@
 #include "moho/math/Line3.h"
 #include "moho/math/Plane3.h"
 #include "moho/math/Quaternion.h"
+#include "moho/math/QuaternionMath.h"
 #include "moho/math/Scalar.h"
 #include "moho/math/Segment3.h"
 #include "moho/math/Simd.h"
@@ -1408,6 +1409,39 @@ TEST(
 )
 {
   EXPECT_EQ(CheckSimdAgainstScalar(), 0);
+}
+
+// The simulation steers units with these four, so their bits are those that the axis and the angle give through the C
+// library, as the original computes them. The sines and cosines lie millions of double ulps from where a float rounds
+// the other way, so the library of any system on which this runs has to give the same floats.
+TEST(
+  MathTypes,
+  YawConstantsAreTheRotationsTheyName
+)
+{
+  struct Yaw
+  {
+    moho::math::Quaternionf constant;
+    float angle;
+  };
+  const auto bits = [](const moho::math::Quaternionf& q) {
+    return std::array{
+      std::bit_cast<std::uint32_t>(q.w),
+      std::bit_cast<std::uint32_t>(q.x),
+      std::bit_cast<std::uint32_t>(q.y),
+      std::bit_cast<std::uint32_t>(q.z)
+    };
+  };
+  for (const Yaw& yaw : {
+         Yaw{moho::kQuatYawNeg90, -1.5707964f},
+         Yaw{moho::kQuatYawPos90, 1.5707964f},
+         Yaw{moho::kQuatYawNeg45, -0.78539819f},
+         Yaw{moho::kQuatYawPos45, 0.78539819f},
+       }) {
+    const volatile float angle = yaw.angle; // so the compiler cannot compute the expected value itself
+    EXPECT_EQ(bits(yaw.constant), bits(moho::math::Quaternionf(V3(0.0f, 1.0f, 0.0f), angle)))
+      << "angle " << yaw.angle << ", the bits of w, x, y, z";
+  }
 }
 
 int main(

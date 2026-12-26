@@ -483,14 +483,23 @@ function Build(launcher, page)
             self:Refresh()
             return
         end
+        -- FAF's usual files before all else: the menus built on them search.
+        if not queue.searching then
+            local going, why = launcher:LeaveForSearch(queue.name)
+            if going or why then
+                self.notice = why
+                self:Refresh()
+                return
+            end
+        end
         -- The queue's maps first (FetchPool), as FAF's client gets them before it searches: then a match found starts
         -- without waiting for its map. The search goes on by itself once they are here.
         if not queue.searching and not PoolReady(queue.name) then
             self.pendingSearch = queue.name
             local name = queue.name
             FetchPool(name, function()
-                if view.pendingSearch ~= name then
-                    return -- cancelled, or another queue was picked meanwhile
+                if launcher.left or view.pendingSearch ~= name then
+                    return -- cancelled, another queue was picked, or the game went to another mod's files meanwhile
                 end
                 view.pendingSearch = nil
                 for _, now in (FafOnline_Queues().queues or {}) do

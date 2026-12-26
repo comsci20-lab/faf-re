@@ -8,6 +8,7 @@
 #include "scfa/core/containers/FastVector.h"
 #include "CArmyImpl.h"
 #include "scfa/core/containers/IntrusiveLink.h"
+#include "moho/containers/SCoordsVec2.h"
 #include "moho/misc/WeakPtr.h"
 #include "moho/mesh/SpatialDb.h"
 #include "scfa/core/utils/SharedPtrUtils.h"
@@ -718,6 +719,9 @@ namespace moho
     /// x86 (a `char[8]` stood in for the weak link and was half its x64 size).
     /// The destructor unlinks the hovered-unit weak link as a member.
     MouseInfo mCursorInfo; // hit flag, world pos, hovered unit, highlighted command, screen pos
+    /// Added in our engine implementation (`ui_SnapBlockedBuildings`): how far the cursor's world position was moved to
+    /// a free place beside a neighbour, 0 where it was not. Set with each update of the cursor.
+    SCoordsVec2 mBuildSnapShift{};
     bool IsCheatsEnabled;
     bool mShowInvalidBuildPlacementPreview;
     fa::vector<fa::string> mOverlayFilters;
@@ -1168,6 +1172,9 @@ namespace moho
    * same zero-filled `.data` tail, same ships-off default.
    */
   extern bool ui_PathPreview;
+
+  extern bool ui_ShareFactoryAssist;
+  extern bool ui_ShareFactoryAssistDisableQueueCopy;
 
   /**
    * Command-waypoint drawing parameters, imported from

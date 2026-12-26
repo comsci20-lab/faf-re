@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/ui/UiPrivate.h"
 #include "moho/ui/UserQueueReorder.h"
+#include "moho/ui/BuildSnap.h"
 #include "moho/unit/core/UserUnit.h"
 #include "moho/console/CConCommand.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
@@ -510,6 +511,7 @@ moho::UIBuildDragger::UIBuildDragger(
 {
   if (mWldSession != nullptr) {
     mStart = mWldSession->mCursorInfo.mMouseWorldPos;
+    mSnapShift = mWldSession->mBuildSnapShift;
   }
 
   mEnd = mStart;
@@ -551,7 +553,9 @@ void moho::UIBuildDragger::ReleaseDrag(
       const moho::math::Vector2f mousePos(eventData->mMousePos.x, eventData->mMousePos.y);
       const moho::math::Vector3f surfacePoint = mCam->CameraScreenToSurface(mousePos);
       if (IsValidVector3f(surfacePoint)) {
-        mEnd = surfacePoint;
+        // Added in our engine implementation (`ui_SnapBlockedBuildings`): the end moves with a start that snapped, so
+        // a click stays one building and a line goes the way it is drawn.
+        mEnd = {surfacePoint.x + mSnapShift.x, surfacePoint.y, surfacePoint.z + mSnapShift.z};
         mWldView->mStart = mStart;
         mWldView->mEnd = mEnd;
       }
@@ -2609,6 +2613,7 @@ void moho::CUIWorldView::UpdateSelection(
   hit.mMouseWorldPos = mCamera->CameraScreenToSurface(mouseScreenPos);
   const bool raycastHitWorld = IsValidVector3f(hit.mMouseWorldPos);
   hit.mHitValid = raycastHitWorld ? 1u : 0u;
+  mWldSession->mBuildSnapShift = {0.0f, 0.0f};
 
   if (mCursorInside == 0u) {
     // Cursor left the view since the last update: persist the fresh raycast
@@ -2866,7 +2871,16 @@ void moho::CUIWorldView::UpdateSelection(
         depositType = kHydrocarbon;
       }
 
-      if (depositType != kNone && raycastHitWorld) {
+      if (depositType == kNone && raycastHitWorld && activeTemplate.Empty()) {
+        const moho::math::Vector3f cursorPos = hit.mMouseWorldPos;
+        if (
+          const std::optional<moho::math::Vector3f> place =
+            build_snap::PlaceFor(*mWldSession, *buildBlueprint, cursorPos, leftMouseMode.mMode == COMMOD_BuildAnchored)
+        ) {
+          hit.mMouseWorldPos = *place;
+          mWldSession->mBuildSnapShift = {place->x - cursorPos.x, place->z - cursorPos.z};
+        }
+      } else if (depositType != kNone && raycastHitWorld) {
         // Search-radius: the extractor snap tolerance projected through the
         // camera's depth-scale row, clamped to [ui_MinExtractSnapPixels,
         // ui_MaxExtractSnapPixels] on-screen pixels.
@@ -3519,16 +3533,16 @@ void moho::CUIWorldView::Frame(
           // SDL's focus-checked cursor query works in both native window modes.
           if (SCFA_PLATFORM_POSIX || head.mWindowed) {
             POINT cursorPoint{-1, -1};
-#if SCFA_PLATFORM_POSIX
-            // The head dimensions are client pixels, and Wayland has no desktop cursor position.
-            int cursorX = 0;
-            int cursorY = 0;
-            if (platform::window::GetMousePosition(head.mWindow, cursorX, cursorY)) {
-              cursorPoint = {cursorX, cursorY};
+            if (SCFA_PLATFORM_POSIX || head.mFitted) {
+              // The head's dimensions are the picture's pixels, not the screen's.
+              int cursorX = 0;
+              int cursorY = 0;
+              if (APP_CursorInPicture(cursorX, cursorY)) {
+                cursorPoint = {cursorX, cursorY};
+              }
+            } else {
+              ::GetCursorPos(&cursorPoint);
             }
-#else
-            ::GetCursorPos(&cursorPoint);
-#endif
             if (cursorPoint.x == 0) {
               panX = panSpeed;
             }

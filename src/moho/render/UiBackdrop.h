@@ -98,6 +98,29 @@ namespace moho
     return rects;
   }
 
+  /** `area` scaled and moved as drawn: a point p goes to p * (scaleX, scaleY) + (x, y); its cuts shrink with it. */
+  [[nodiscard]] inline UiBackdropArea UI_MovedBackdropArea(
+    const UiBackdropArea& area,
+    const float scaleX,
+    const float scaleY,
+    const float x,
+    const float y
+  )
+  {
+    UiBackdropArea moved = area;
+    moved.left = area.left * scaleX + x;
+    moved.right = area.right * scaleX + x;
+    moved.top = area.top * scaleY + y;
+    moved.bottom = area.bottom * scaleY + y;
+    for (float& cut : moved.cut) {
+      cut *= (std::min)(scaleX, scaleY);
+    }
+    return moved;
+  }
+
+  /** The blur follows the transitions of the panels' controls: called once a UI tick, after they have advanced. */
+  void UI_MoveBackdropAreas();
+
   /** The glass panels of the next frames, replacing the last list (empty: none). */
   void UI_SetBackdropAreas(std::vector<UiBackdropArea> areas);
 

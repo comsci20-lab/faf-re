@@ -45,8 +45,9 @@ namespace
   // The app takes eight files at once (PcShare.AT_ONCE); a phone whose Wi-Fi dropped comes back while its lost
   // connections still wait for their timeout here.
   constexpr std::size_t kMaxConnections = 32;
-  // Of one address: a phone that showed the PIN, and anybody else (a browser opens a few at once).
-  constexpr std::size_t kMaxFromPhone = 24;
+  // Of one address: a phone that showed the PIN (eight files at once after two drops, and a few connections that
+  // have their answer and are about to end), and anybody else (a browser opens a few at once).
+  constexpr std::size_t kMaxFromPhone = 28;
   constexpr std::size_t kMaxFromStranger = 6;
   constexpr std::size_t kChunk = 1 << 20;
   // The Android app's package (android/app/build.gradle), which the page's link opens.

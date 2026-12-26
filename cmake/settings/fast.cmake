@@ -87,6 +87,15 @@ scfa_setting(cold-code-link link "the same, for what is compiled in the linker" 
   MACOS "-- the compiler does it for ELF programs only (https://clang.llvm.org/docs/ClangCommandLineReference.html#cmdoption-clang-fsplit-machine-functions)"
   ANDROID -fsplit-machine-functions)
 
+# Only the programs that the checks run on a Linux host. The system calls of the static bionic for ARM64 branch to
+# __set_errno_internal, which has to lie within 1 MB. With a profile the linker lays functions by who calls whom, and moved
+# the calls 2.8 MB away from it. What people get takes bionic from the phone and keeps that order.
+scfa_setting(static-libc-together link "the static C library reaches its own functions" FOR everything WHEN STATIC_LIBC PROFILE
+  WINDOWS "-- only Android's programs for the checks have a static C library (cmake/ScfaPosix.cmake)"
+  LINUX "-- only Android's programs for the checks have a static C library (cmake/ScfaPosix.cmake)"
+  MACOS "-- only Android's programs for the checks have a static C library (cmake/ScfaPosix.cmake)"
+  ANDROID -Wl,--call-graph-profile-sort=none)
+
 # The second option changes no byte of an object. ccache takes its value for the place of the counts, in place of the build
 # folder (https://github.com/ccache/ccache/blob/v4.14.4/src/ccache/ccache.cpp#L2599-L2618): without it no other checkout
 # finds an object.

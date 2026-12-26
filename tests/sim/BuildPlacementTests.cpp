@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <initializer_list>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include "lua/LuaObject.h"
@@ -43,6 +44,7 @@
 #include "moho/sim/WldSessionInfo.h"
 #include "moho/sim/WldSessionState.h"
 #include "moho/terrain/CWldTerrainRes.h"
+#include "moho/ui/BuildSnap.h"
 #include "moho/ui/CUIManager.h"
 #include "moho/unit/core/UserUnit.h"
 
@@ -424,6 +426,215 @@ TEST_F(
   EXPECT_FALSE(CanBuildAt());
   EXPECT_FALSE(CanBuildAt({kPlace.x + 3.0f, kPlace.z}));
   EXPECT_TRUE(CanBuildAt({kPlace.x + 4.0f, kPlace.z}));
+}
+
+namespace
+{
+  /// Snap Blocked Buildings (`ui_SnapBlockedBuildings`): the structure stands at `kPlace`, 4 by 4 cells, and a second
+  /// one is placed near it.
+  class SnapBlockedBuildings : public BuildPlacement
+  {
+  protected:
+    void SetUp() override
+    {
+      BuildPlacement::SetUp();
+      ui_SnapBlockedBuildings = true;
+      // Neither gives the other anything.
+      LuaPlus::LuaObject blueprints;
+      blueprints.AssignNewTable(mSession->mState, 0, 0);
+      mSession->mState->GetGlobals().SetObject("__blueprints", blueprints);
+      for (RUnitBlueprint* const blueprint : {mStructure.get(), mTank.get()}) {
+        blueprint->mBlueprintOrdinal = blueprint == mStructure.get() ? 1 : 2;
+        LuaPlus::LuaObject fields;
+        fields.AssignNewTable(mSession->mState, 0, 0);
+        blueprints.SetObject(blueprint->mBlueprintOrdinal, fields);
+      }
+    }
+
+    void TearDown() override
+    {
+      ui_SnapBlockedBuildings = false;
+      BuildPlacement::TearDown();
+    }
+
+    /// Where the structure goes with the cursor there: `{0, 0}` where the cursor stays the one who says.
+    [[nodiscard]] SCoordsVec2 Goes(
+      const float x,
+      const float z
+    )
+    {
+      const std::optional<Vec3> place = build_snap::PlaceFor(*mSession, *mStructure, {x, 0.0f, z}, false);
+      return place ? SCoordsVec2{place->x, place->z} : SCoordsVec2{0.0f, 0.0f};
+    }
+
+    /// Gives what it is beside cheaper upkeep, and has some itself.
+    void MakeGenerator(
+      const RUnitBlueprint& blueprint
+    )
+    {
+      for (const RUnitBlueprint* const each : {mStructure.get(), mTank.get()}) {
+        LuaPlus::LuaObject economy;
+        economy.AssignNewTable(mSession->mState, 0, 0);
+        economy.SetNumber("MaintenanceConsumptionPerSecondEnergy", 1.0f);
+        LuaPlus::LuaObject fields = each->GetLuaBlueprint(mSession->mState);
+        fields.SetObject("Economy", economy);
+      }
+      LuaPlus::LuaObject fields = blueprint.GetLuaBlueprint(mSession->mState);
+      fields.SetString("Adjacency", "T1PowerGeneratorAdjacencyBuffs");
+    }
+
+    [[nodiscard]] std::vector<build_snap::Neighbour> Near(
+      const RUnitBlueprint& building
+    )
+    {
+      std::vector<build_snap::Neighbour> neighbours;
+      USERUNIT_CollectBuildNeighbours(*mSession, building, {50.0f, 50.0f, 78.0f, 78.0f}, neighbours);
+      return neighbours;
+    }
+
+    /// An order for the structure that the simulation has.
+    void Queue(
+      const SCoordsVec2 at
+    )
+    {
+      SSTICommandConstantData order{};
+      order.cmd = 1;
+      order.blueprint = mStructure.get();
+      UserCommandIssueHelper* const queued = FindOrCreateCommandIssueHelper(*mSession->mCommandManager, order, 0, 0);
+      ASSERT_NE(queued, nullptr);
+      queued->mVariableData.mCmdType = EUnitCommandType::UNITCOMMAND_BuildMobile;
+      queued->mVariableData.mTarget1.mType = EAiTargetType::AITARGET_Ground;
+      queued->mVariableData.mTarget1.mPos = {at.x, 0.0f, at.z};
+    }
+  };
+
+  constexpr SCoordsVec2 kUnchanged{0.0f, 0.0f};
+
+  void ExpectAt(
+    const SCoordsVec2 place,
+    const SCoordsVec2 expected
+  )
+  {
+    EXPECT_EQ(place.x, expected.x);
+    EXPECT_EQ(place.z, expected.z);
+  }
+} // namespace
+
+TEST_F(
+  SnapBlockedBuildings,
+  ABlockedPlaceGivesWayToTheOneBesideItOnTheCursorsSide
+)
+{
+  Put(*mStructure, kPlace);
+  ExpectAt(Goes(kPlace.x + 1.3f, kPlace.z), {kPlace.x + 4.0f, kPlace.z});
+  ExpectAt(Goes(kPlace.x - 1.3f, kPlace.z + 0.2f), {kPlace.x - 4.0f, kPlace.z});
+  ExpectAt(Goes(kPlace.x + 0.2f, kPlace.z + 3.0f), {kPlace.x, kPlace.z + 4.0f});
+}
+
+TEST_F(
+  SnapBlockedBuildings,
+  AFreePlaceStaysUnderTheCursorAndSoDoesAnyWithTheSwitchOff
+)
+{
+  Put(*mStructure, kPlace);
+  ExpectAt(Goes(kPlace.x + 5.0f, kPlace.z), kUnchanged);
+  ExpectAt(Goes(kPlace.x + 4.0f, kPlace.z + 1.0f), kUnchanged);
+  ui_SnapBlockedBuildings = false;
+  ExpectAt(Goes(kPlace.x + 1.3f, kPlace.z), kUnchanged);
+}
+
+// The first of these is what a row of clicks on one structure does: each queued building takes its place.
+TEST_F(
+  SnapBlockedBuildings,
+  AQueuedBuildingIsInTheWayAndANeighbourLikeAStandingOne
+)
+{
+  Put(*mStructure, kPlace);
+  Queue({kPlace.x + 4.0f, kPlace.z});
+  const SCoordsVec2 next = Goes(kPlace.x + 1.3f, kPlace.z + 0.4f);
+  ExpectAt(next, {kPlace.x, kPlace.z + 4.0f});
+  ExpectAt(Goes(kPlace.x + 5.6f, kPlace.z), {kPlace.x + 8.0f, kPlace.z});
+}
+
+TEST_F(
+  SnapBlockedBuildings,
+  WhatThePlayerDoesNotSeeIsNotGivenAway
+)
+{
+  Put(*mStructure, kPlace).mIntelStateFlags = 0u;
+  ExpectAt(Goes(kPlace.x + 1.3f, kPlace.z), kUnchanged);
+}
+
+// The edge of the map, 2 cells wide, takes no building: with only that in the way the building stays where it is, and
+// a neighbour's place there is not offered.
+TEST_F(
+  SnapBlockedBuildings,
+  TheMapsEdgeIsNoNeighbour
+)
+{
+  ExpectAt(Goes(1.0f, 64.0f), kUnchanged);
+  Put(*mStructure, {5.0f, 64.0f});
+  const SCoordsVec2 place = Goes(3.0f, 64.0f);
+  EXPECT_NE(place.x, 1.0f);
+  EXPECT_NE(place.x, 0.0f);
+}
+
+// Nearer places beside the one in the way, which gives nothing, and one beside the generator further off.
+TEST_F(
+  SnapBlockedBuildings,
+  ANeighbourThatGainsComesFirst
+)
+{
+  MakeGenerator(*mTank);
+  Put(*mStructure, kPlace);
+  ExpectAt(Goes(kPlace.x + 1.3f, kPlace.z), {kPlace.x + 4.0f, kPlace.z});
+  mTank->Physics.MotionType = RULEUMT_None;
+  Put(*mTank, {kPlace.x + 4.0f, kPlace.z + 8.0f});
+  ExpectAt(Goes(kPlace.x + 1.3f, kPlace.z + 1.0f), {kPlace.x + 4.0f, kPlace.z + 4.0f});
+}
+
+TEST_F(
+  SnapBlockedBuildings,
+  OnlyStructuresOfThePlayerGain
+)
+{
+  MakeGenerator(*mStructure);
+  UserUnit& standing = Put(*mStructure, kPlace);
+  EXPECT_TRUE(Near(*mStructure).at(0).gains);
+
+  EXPECT_FALSE(Near(*mTank).at(0).gains) << "an experimental, which moves";
+  Kill(standing);
+  EXPECT_FALSE(Near(*mStructure).at(0).gains) << "a wreck to be";
+  standing.mVariableData.mIsDead = 0u;
+  int other = 0;
+  standing.mArmy = reinterpret_cast<UserArmy*>(&other); // only compared
+  EXPECT_FALSE(Near(*mStructure).at(0).gains) << "an ally's";
+  standing.mArmy = nullptr;
+}
+
+// A building that is begun is a unit and still an order: it counts once.
+TEST_F(
+  SnapBlockedBuildings,
+  ABuildingThatIsBegunCountsOnce
+)
+{
+  Unfinish(Put(*mStructure, kPlace));
+  Queue(kPlace);
+  EXPECT_EQ(Near(*mStructure).size(), 1u);
+}
+
+// With Queue Over Dying Structures a dead one is in nobody's way: the building leaves the living one only.
+TEST_F(
+  SnapBlockedBuildings,
+  WhatAnotherSwitchLetsABuildingOverIsNoNeighbour
+)
+{
+  Kill(Put(*mStructure, kPlace));
+  Put(*mStructure, {kPlace.x + 6.0f, kPlace.z});
+  ui_QueueOverDying = true;
+  ExpectAt(Goes(kPlace.x + 2.6f, kPlace.z), {kPlace.x + 2.0f, kPlace.z});
+  ui_QueueOverDying = false;
+  EXPECT_NE(Goes(kPlace.x + 2.6f, kPlace.z).x, kPlace.x + 2.0f);
 }
 
 namespace

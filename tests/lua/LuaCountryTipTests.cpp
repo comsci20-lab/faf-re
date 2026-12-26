@@ -310,6 +310,34 @@ namespace
     }
   }
 
+  // A page with room for some lines shows a longer text elsewhere in full: the options' help beside its row (#1074).
+  TEST_F(
+    LuaCountryTip,
+    AParagraphSaysWhetherItsTextFitted
+  )
+  {
+    Run(R"(
+      words = Theme.Paragraph(page, 13)
+      words.Left:Set(100) words.Top:Set(700) words.Width:Set(300)
+      words.maxLines = 3
+      long = string.rep('refresh rate ', 20)
+      function Shown()
+        local count = 0
+        for _, line in words.lines do count = count + (line:GetText() ~= '' and 1 or 0) end
+        return count
+      end
+      words:SetText(long)
+    )");
+    EXPECT_TRUE(Bool("return words.cut and Shown() == 3"));
+    EXPECT_TRUE(Bool("return words.Height() == math.floor(3 * 17 * 1.25)"));
+    EXPECT_EQ(Str("return string.sub(words.lines[3]:GetText(), -3)"), "...");
+    EXPECT_TRUE(Bool("return words.text == long")); // all of it, for the tip
+    Run("words:SetText('Off or on')");
+    EXPECT_TRUE(Bool("return words.cut == false and Shown() == 1"));
+    Run("words.maxLines = nil words:SetText(long)");
+    EXPECT_TRUE(Bool("return words.cut == false and Shown() > 3"));
+  }
+
   TEST_F(
     LuaCountryTip,
     ATagsFlagSaysItsCountryAndAClickThereOpensTheProfile
@@ -536,6 +564,35 @@ namespace
     Run("parts[2] = 'simulates' view:PaintSlot(rows[2])");
     EXPECT_EQ(Str("return rows[2].parts.cpuText.text"), "?");
     EXPECT_TRUE(Bool("return rows[2].parts.cpuText.shownColor ~= Theme.Colors.accent"));
+  }
+
+  // The lowest speed is one held for 10 seconds, so a game that swings around its settled speed can hold none below it.
+  TEST_F(
+    LuaCountryTip,
+    TheSimSpeedTextNeverSaysAGameDropsToASpeedAboveTheOneItSettlesOn
+  )
+  {
+    Module("lobby/simspeed.lua");
+    Run(R"(
+      SimSpeed = modules['/scfa/modules/lua/ui/lobby/simspeed.lua']
+      function Estimate(speed, lowest)
+        return { known = true, speed = speed, lowest = lowest, share = 0.5, from = 2, to = 5, slowAt = 0.5, below = 0.6,
+          throughput = 0.8, p99 = 150 }
+      end
+      function First(p) return string.gsub(SimSpeed.Describe(p, 10), '\n.*', '') end
+    )");
+    EXPECT_EQ(
+      Str("return (First(Estimate(0, -3)))"),
+      "Estimate: +0, dropping as low as -3 in the middle of the game (minute 2 to 5); below +0 for about 60% of the "
+      "game."
+    );
+    EXPECT_EQ(Str("return SimSpeed.Short(Estimate(0, -3))"), "-3..+0");
+    EXPECT_EQ(
+      Str("return (First(Estimate(-3, -1)))"),
+      "Estimate: -3; below +0 for about 60% of the game, starting in the middle of the game (minute 2 to 5)."
+    );
+    EXPECT_EQ(Str("return SimSpeed.Short(Estimate(-3, -1))"), "-3");
+    EXPECT_EQ(Str("return SimSpeed.Headline(Estimate(-3, -1))"), "Sim speed estimate: -3");
   }
 
   TEST_F(

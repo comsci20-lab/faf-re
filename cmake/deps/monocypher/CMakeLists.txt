@@ -1,6 +1,6 @@
-# Monocypher 4.0.2 (BSD-2-Clause or CC0, LICENCE.md in the tree): the net channel's
+# Monocypher (BSD-2-Clause or CC0, LICENCE.md in the tree): the net channel's
 # authenticated encryption (src/remote/net, issue #145). dependencies/monocypher is the
-# tag's source archive, pinned by SHA256 in cmake/ScfaDependencies.cmake. One C file.
+# tag's source archive, its row in cmake/settings/tools.cmake. One C file.
 
 set(_monocypher_src "${SCFA_DEPENDENCIES_DIR}/monocypher/src")
 if(NOT EXISTS "${_monocypher_src}/monocypher.c")

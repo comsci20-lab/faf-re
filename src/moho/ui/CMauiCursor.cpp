@@ -633,6 +633,14 @@ void moho::MAUI_UpdateCursor(
     return;
   }
 
+  // Added in our engine implementation (issue #879): the window system draws the cursor over the picture, so it is made
+  // anew where the picture gets another size in the window.
+  static scfa::view::ScreenSpaces sShownIn;
+  if (sShownIn != APP_ScreenSpaces()) {
+    sShownIn = APP_ScreenSpaces();
+    cursor->mNeedsUpdate = true;
+  }
+
   if (!cursor->mNeedsUpdate) {
     return;
   }
@@ -652,7 +660,7 @@ void moho::MAUI_UpdateCursor(
   }
 
   if (cursor->mTexture.get() != nullptr) {
-    (void)device->SetCursor(cursor->mHotspotX, cursor->mHotspotY, cursor->mTexture);
+    (void)device->SetCursor(cursor->mHotspotX, cursor->mHotspotY, cursor->mTexture, APP_CursorEnlargement());
   }
 
   const bool shouldShowCursor =

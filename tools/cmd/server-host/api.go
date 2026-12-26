@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
@@ -472,6 +473,20 @@ func (a *api) proxy(w http.ResponseWriter, r *http.Request, id, sub string) {
 		fail(w, http.StatusNotFound, fmt.Errorf("lobby %s isn't running", id))
 		return
 	}
+	// The options an organiser changes in the lobby (the op set_options): the host's record of it follows.
+	var set struct {
+		Options string `json:"options"`
+	}
+	if r.Method == http.MethodPost && sub == "/api/v1/ops/set_options" {
+		body, err := io.ReadAll(io.LimitReader(r.Body, 64<<10))
+		if err != nil {
+			fail(w, http.StatusBadRequest, fmt.Errorf("body: %w", err))
+			return
+		}
+		_ = json.Unmarshal(body, &set) // the lobby's server answers what is wrong with it
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		r.ContentLength = int64(len(body))
+	}
 	target := &url.URL{Scheme: "http", Host: "127.0.0.1:" + strconv.Itoa(port)}
 	rp := &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
@@ -487,6 +502,9 @@ func (a *api) proxy(w http.ResponseWriter, r *http.Request, id, sub string) {
 		ModifyResponse: func(resp *http.Response) error {
 			for _, h := range []string{"Access-Control-Allow-Origin", "Access-Control-Allow-Headers", "Access-Control-Allow-Methods", "Access-Control-Max-Age", "Vary"} {
 				resp.Header.Del(h) // the host's own CORS headers stand
+			}
+			if set.Options != "" && resp.StatusCode == http.StatusOK {
+				a.m.optionsSet(id, set.Options)
 			}
 			return nil
 		},

@@ -569,6 +569,7 @@ namespace
       go, why = updates:BeforeMatch({ method = 'HostRequest', args = { { title = 'z' } } })
       RunForked())");
     EXPECT_FALSE(Bool("return go ~= nil"));
+    EXPECT_EQ(Num("return table.getn(notes)"), 0.0); // once is enough: who asked shows why
     EXPECT_TRUE(Bool(
       "return string.find(why, \"3842 is downloaded but can't be installed yet (lua.nx2 is in use)\", 1, "
       "true) ~= nil"
@@ -632,6 +633,21 @@ namespace
     Run("files = { state = 'ready', result = 'current 3841' } updates:PollGameFiles() RunForked()");
     EXPECT_EQ(Str("return hosted"), "v");
     EXPECT_EQ(Num("return checks"), 2.0); // the host after the check finds the files fresh
+  }
+
+  // Each featured mod has files of its own: a check of FAF's usual ones says nothing about co-op's, which the game can
+  // go to while it runs.
+  TEST_F(
+    LuaLauncherMatchCheck,
+    AnotherModsFilesAreCheckedBeforeTheGame
+  )
+  {
+    Run("Checked('current 3841') status.loadedMod = 'coop' ok = launcher:HostRequest({ title = 'c' })");
+    EXPECT_TRUE(Bool("return ok"));
+    EXPECT_EQ(Num("return checks"), 2.0);
+    EXPECT_FALSE(Bool("return hosted ~= nil"));
+    Run("status.loadedMod = 'faf' updates.gameFilesChecking = false launcher:HostRequest({ title = 'f' })");
+    EXPECT_EQ(Str("return hosted"), "f"); // and the usual ones stay checked
   }
 
   // Before the first check of the session is done, a host waits for it rather than starting another.
@@ -1256,6 +1272,69 @@ namespace
     );
     EXPECT_EQ(Num("return item.default"), 0.0);
     EXPECT_EQ(Str("return table.concat(commands, ';')"), "ui_QueueOverDying 1;ui_QueueOverDying 0;ui_QueueOverDying 0");
+  }
+
+  // Options > Gameplay > Snap Blocked Buildings: after the two above, only when the engine has the switch and no touch
+  // screen's fingers play, off by default, and anything but 1 sets the switch off.
+  TEST_F(
+    LuaLauncherFiles,
+    SnapBlockedBuildingsIsOfferedWithTheSwitchAndNotForFingers
+  )
+  {
+    std::ifstream in(std::string(SCFA_LAUNCHER_LUA_DIR) + "/../../../../lua/options/options.lua", std::ios::binary);
+    ASSERT_TRUE(in.good());
+    const std::string source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    Run(R"(
+      function GetDisplayScale() return 1 end
+      function WARN() end
+      function import() return { Steps = { 1, 2 } } end
+      function ConTextMatches(text) return switches[text] and { text } or {} end
+      commands = {}
+      function ConExecute(command) table.insert(commands, command) end
+      function Find()
+        for index, item in options.gameplay.items do
+          if item.key == 'snap_blocked_buildings' then return item, options.gameplay.items[index - 1].key end
+        end
+      end
+    )");
+    struct SEngine
+    {
+      const char* mSwitches;
+      const char* mTouch;
+      const char* mAfter;
+    };
+    for (const SEngine& engine : {
+           SEngine{"ui_QueueOverDying = true", "false", "nothing"},
+           SEngine{"ui_QueueOverDying = true, ui_SnapBlockedBuildings = true", "true", "nothing"},
+           SEngine{"ui_QueueOverDying = true, ui_SnapBlockedBuildings = true", "false", "queue_over_dying"},
+         }) {
+      Run(
+        "options = { ui = { items = { { key = 'ui_scale', custom = { states = { { key = 2 } } } } } },"
+        " gameplay = { items = { { key = 'factory_preorders' }, { key = 'other' } } } }"
+      );
+      Run(std::string("switches = { ") + engine.mSwitches + " }");
+      Run(std::string("function Touch_Screen() return ") + engine.mTouch + " end");
+      Run(source);
+      EXPECT_EQ(Str("local item, after = Find() return after or 'nothing'"), engine.mAfter) << engine.mSwitches;
+    }
+    Run(R"(
+      item = Find()
+      item.set('snap_blocked_buildings', 1)
+      item.set('snap_blocked_buildings', 'broken')
+      item.set('snap_blocked_buildings', nil)
+    )");
+    EXPECT_EQ(Str("return item.title"), "Snap Blocked Buildings");
+    EXPECT_EQ(
+      Str("return item.tip"),
+      "A building that can't be placed because another one is in the way moves beside it, to the nearest place without "
+      "a gap. Places that give an adjacency bonus come first, and the cursor decides the side. A place that is free is "
+      "never changed."
+    );
+    EXPECT_EQ(Num("return item.default"), 0.0);
+    EXPECT_EQ(
+      Str("return table.concat(commands, ';')"),
+      "ui_SnapBlockedBuildings 1;ui_SnapBlockedBuildings 0;ui_SnapBlockedBuildings 0"
+    );
   }
 
   // Options > Interface > Show Lifebars Only When Damaged: after FAF's own life bar options, off until the player turns

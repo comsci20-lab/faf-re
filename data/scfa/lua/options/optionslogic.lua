@@ -117,7 +117,7 @@ local scfaVideoGroups = {
 local scfaGroupTitles = {
     screen = 'Screen and performance', detail = 'Detail', lighting = 'Lighting', glow = 'Glow and colour',
     effects = 'Effects', shadows = 'Shadows', water = 'Water', world = 'Sky, grass and weather',
-    image = 'Edges and sharpness', more = 'More',
+    image = 'Edges and sharpness', more = 'More', glass = 'Glass',
 }
 -- key -> { group name, rank in the group }
 local scfaGroupOf = {}
@@ -566,7 +566,11 @@ function ScfaToggleFullscreen(fullscreen, save)
         end
         target = 'windowed'
     else
-        target = GetPreference('scfa_fullscreen_mode') or 'borderless'
+        -- The profile can hold a full-screen mode while the menus are in a window (windowedmenu.lua): that is the one.
+        -- Not when the command line set the window (no `save`): the profile's mode was not asked for in this session.
+        local mode = current.primary_adapter
+        local held = save and type(mode) == 'string' and mode ~= 'windowed' and mode ~= 'overridden'
+        target = held and mode or GetPreference('scfa_fullscreen_mode') or 'borderless'
     end
     ConExecute('SC_PrimaryAdapter ' .. target)
     ConExecute('SC_SecondaryAdapter ' .. tostring(target == 'windowed'))

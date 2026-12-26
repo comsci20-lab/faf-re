@@ -164,7 +164,8 @@ std::expected<void, std::string> moho::mapgen::InstallGeneratedMap(
   constexpr std::string_view kWorkPrefix = ".scfa-map-";
   std::error_code error;
   for (fs::directory_iterator entry(maps, error), end; !error && entry != end; entry.increment(error)) {
-    if (entry->path().filename().string().starts_with(kWorkPrefix)) {
+    if (entry->path().filename().u8string().starts_with(fs::path(kWorkPrefix).u8string())) { // string() throws on a
+                                                                                             // foreign name
       std::error_code ignored;
       fs::remove_all(entry->path(), ignored);
     }

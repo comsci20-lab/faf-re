@@ -70,7 +70,6 @@ export function createView(): View {
   let settingsFallback = false;
   const chosen = new Map<string, SettingKey>();
   let observers: ObserverDraft[] = [];
-  let observerDelay = 0;
   let countdown = 10;
   // The content policy (plan WP17.8): "" leaves the server's default (warn); UI mods "any" (not judged), "none" or "list".
   let contentCheck: "" | ContentCheck = "";
@@ -540,8 +539,6 @@ export function createView(): View {
   const minutesInput = h("input", { id: "create-minutes", type: "number", min: 1, max: 1440, inputmode: "numeric" });
   const observerRows = h("div", { class: "observer-rows" });
   const observerAdd = h("button", { type: "button", class: "btn small" }, icon("plus", "icon tiny"), "Add an observer");
-  const delayInput = h("input", { id: "create-delay", type: "number", min: 0, max: 3600, inputmode: "numeric" });
-  const delayField = h("div", { class: "field narrow-field" }, h("label", { for: "create-delay" }, "Delay for observers (seconds)"), delayInput, h("span", { class: "dim small" }, "Referees always watch live."));
   const startHelp = h("p", { class: "dim small section-help" });
   const contentSelect = h(
     "select",
@@ -585,10 +582,6 @@ export function createView(): View {
     lobbyMinutes = Math.max(1, Math.round(Number(minutesInput.value) || 60));
     renderSummary();
   });
-  delayInput.addEventListener("input", () => {
-    observerDelay = Math.max(0, Math.min(3600, Math.round(Number(delayInput.value) || 0)));
-    renderSummary();
-  });
   observerAdd.addEventListener("click", () => {
     if (observers.length >= MAX_OBSERVERS) return;
     observers.push({ name: "", referee: false, uid: "" });
@@ -615,10 +608,9 @@ export function createView(): View {
         "div",
         { class: "form-block" },
         h("div", { class: "block-head" }, h("h2", {}, "Observers"), h("span", { class: "dim small" }, `up to ${MAX_OBSERVERS}`)),
-        h("p", { class: "dim small section-help" }, "Each gets a watch line of their own: a live replay of the game. Casters watch with the delay; referees watch live."),
+        h("p", { class: "dim small section-help" }, "Each gets a watch line of their own: a live replay of the game. Casters watch as far behind as the setting Spectator Delay says; referees watch live."),
         observerRows,
         observerAdd,
-        delayField,
       ),
     ),
   );
@@ -664,7 +656,6 @@ export function createView(): View {
       }),
     );
     observerAdd.disabled = observers.length >= MAX_OBSERVERS;
-    delayField.hidden = !observers.some((observer) => !observer.referee);
     renderSummary();
     renderStepper();
     renderFooter();
@@ -1045,7 +1036,7 @@ export function createView(): View {
           h("dt", {}, "Open for"),
           h("dd", {}, `${lobbyMinutes} minutes`),
           h("dt", {}, "Observers"),
-          h("dd", {}, observers.length === 0 ? "none" : observers.map((observer, i) => `${observer.name.trim() || `Observer ${i + 1}`}${svc && observer.uid.trim() !== "" ? ` (uid ${observer.uid.trim()})` : ""}${observer.referee ? " (referee)" : ""}`).join(", ") + (observers.some((observer) => !observer.referee) && observerDelay > 0 ? ` · ${observerDelay} s delay` : "")),
+          h("dd", {}, observers.length === 0 ? "none" : observers.map((observer, i) => `${observer.name.trim() || `Observer ${i + 1}`}${svc && observer.uid.trim() !== "" ? ` (uid ${observer.uid.trim()})` : ""}${observer.referee ? " (referee)" : ""}`).join(", ")),
         ),
       ),
       reviewSection(
@@ -1138,7 +1129,6 @@ export function createView(): View {
     else request.cores = coresFixed > 0 ? coresFixed : (plan?.estimate.suggested_cores ?? 1);
     if (observers.length > 0) {
       request.observers = observers.map((observer) => (observer.referee ? { name: observer.name.trim(), referee: true } : { name: observer.name.trim() }));
-      request.observer_delay_seconds = observers.some((observer) => !observer.referee) ? observerDelay : 0;
     }
     if (plan !== null && !plan.fits) {
       if (force) request.force = true;
@@ -1192,7 +1182,6 @@ export function createView(): View {
         const uid = Number(observer.uid.trim());
         return { name: observer.name.trim() || `Observer ${index + 1}`, ...(observer.uid.trim() !== "" && uid > 0 ? { uid } : {}), ...(observer.referee ? { referee: true } : {}) };
       });
-      request.observer_delay_seconds = observers.some((observer) => !observer.referee) ? observerDelay : 0;
     }
     if (force && hostChoice !== "" && plan !== null && !plan.fits) request.force = true;
     if (byPing && hostChoice === "") request.placement = "ping";
@@ -1273,7 +1262,6 @@ export function createView(): View {
     nameTouched = false;
     chosen.clear();
     observers = [];
-    observerDelay = 0;
     countdown = 10;
     lobbyMinutes = 60;
     auto = true;
@@ -1295,7 +1283,6 @@ export function createView(): View {
     uiModsInput.value = "";
     uiModsInput.hidden = true;
     minutesInput.value = "60";
-    delayInput.value = "0";
     nameInput.value = "";
     renderObservers();
     renderFull();
@@ -1308,7 +1295,6 @@ export function createView(): View {
 
   countdownInput.value = "10";
   minutesInput.value = "60";
-  delayInput.value = "0";
   renderObservers();
   renderFull();
 

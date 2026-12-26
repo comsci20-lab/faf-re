@@ -2085,18 +2085,28 @@ namespace
 
   void TestSessionTables()
   {
-    // Sounds (with the RPC loop variable) and names, interned once, written as one record per
-    // batch, read back in order on the other side.
+    // Sounds (with the RPC loop variable) and names, interned once; what the client's lanes named,
+    // written as one record per batch, read back in order on the other side.
     CSessionTableWriters server;
+    CClientTables tables(server);
+    CClientTables::SHeld held;
+    const auto writeRecord = [&server, &tables, &held](BitWriter& record) {
+      BitWriter edits;
+      (void)server.WriteEdits(edits);
+      return tables.WriteRecord(held, edits, record);
+    };
     CSessionTableReaders client;
     const SSoundEntry loop{"UEL_Unit", "UEL0001_Move_Loop", "UnitMove_LodCutoff", "UEL0001_Move_Loop"};
     const SSoundEntry plain{"Explosions", "Explosion_Small", "", ""};
     EXPECT_TRUE(server.Sound(loop) == 0u && server.Sound(plain) == 1u && server.Sound(loop) == 0u);
     EXPECT_EQ(server.Name("/textures/ui/common/game/strategicicons/icon_land_rest.dds"), 0u);
-    EXPECT_TRUE(server.HasPending());
+    BitWriter unnamed;
+    EXPECT_FALSE(writeRecord(unnamed)); // nothing the client's lanes named yet
+    EXPECT_EQ(unnamed.BitCount(), 0u);
+    EXPECT_TRUE(tables.Sound(0u) == 0u && tables.Sound(1u) == 1u && tables.Sound(0u) == 0u && tables.Name(0u) == 0u);
+    EXPECT_EQ(tables.Name(COrdinalTable::kNone), COrdinalTable::kNone);
     BitWriter first;
-    server.WritePending(first);
-    EXPECT_FALSE(server.HasPending());
+    EXPECT_TRUE(writeRecord(first));
     const std::vector<std::uint8_t> firstBytes = Bytes(first);
     BitReader firstIn(firstBytes);
     EXPECT_TRUE(client.Read(firstIn));
@@ -2106,30 +2116,34 @@ namespace
       *client.Names().Find(0) == "/textures/ui/common/game/strategicicons/icon_land_rest.dds"
     );
 
-    // A second batch adds only what is new; an empty batch is four zero counts.
+    // A second batch adds only what is new, by the client's own numbers; then there is nothing to say.
     EXPECT_EQ(server.Name("/textures/ui/common/game/strategicicons/icon_land_rest.dds"), 0u);
-    EXPECT_EQ(server.Name("/a.dds"), 1u);
+    EXPECT_EQ(server.Name("/another.dds"), 1u);
+    EXPECT_EQ(server.Name("/a.dds"), 2u);
+    EXPECT_EQ(tables.Name(2u), 1u);
+    EXPECT_TRUE(tables.KnownName(2u) == 1u && tables.KnownName(1u) == COrdinalTable::kNone);
     BitWriter second;
-    server.WritePending(second);
+    EXPECT_TRUE(writeRecord(second));
     const std::vector<std::uint8_t> secondBytes = Bytes(second);
     BitReader secondIn(secondBytes);
     EXPECT_TRUE(client.Read(secondIn) && client.Names().Size() == 2u && client.Sounds().Size() == 2u);
+    EXPECT_EQ(*client.Names().Find(1u), "/a.dds");
     BitWriter empty;
-    server.WritePending(empty);
-    EXPECT_EQ(Bytes(empty).size(), 4u);
+    EXPECT_FALSE(writeRecord(empty));
+    EXPECT_EQ(empty.BitCount(), 0u);
 
     // Resource deposits: each one once, in order, across records; negative cells survive.
     const SDeposit mass{1, 10, 12, 12, 14};
     const SDeposit hydro{2, -3, 500, 1, 504};
-    EXPECT_TRUE(server.Deposit(mass) && server.Deposit(hydro) && server.DepositCount() == 2u && server.HasPending());
+    EXPECT_TRUE(server.Deposit(mass) && server.Deposit(hydro) && server.DepositCount() == 2u);
     BitWriter third;
-    server.WritePending(third);
+    EXPECT_TRUE(writeRecord(third));
     const std::vector<std::uint8_t> thirdBytes = Bytes(third);
     BitReader thirdIn(thirdBytes);
     EXPECT_TRUE(client.Read(thirdIn) && client.Deposits() == (std::vector<SDeposit>{mass, hydro}));
     EXPECT_TRUE(server.Deposit(mass) && server.DepositCount() == 3u);
     BitWriter fourth;
-    server.WritePending(fourth);
+    EXPECT_TRUE(writeRecord(fourth));
     const std::vector<std::uint8_t> fourthBytes = Bytes(fourth);
     BitReader fourthIn(fourthBytes);
     EXPECT_TRUE(client.Read(fourthIn) && client.Deposits().size() == 3u && client.Deposits()[2] == mass);
@@ -2163,7 +2177,7 @@ namespace
     wrong.heights.pop_back();
     EXPECT_FALSE(server.TerrainEdit(wrong));
     BitWriter fifth;
-    server.WritePending(fifth);
+    EXPECT_TRUE(writeRecord(fifth));
     const std::vector<std::uint8_t> fifthBytes = Bytes(fifth);
     EXPECT_TRUE(fifthBytes.size() < 60u);
     BitReader fifthIn(fifthBytes);
@@ -2361,15 +2375,15 @@ namespace
     const auto ib = writer.Intern(b);
     const auto ia2 = writer.Intern(a);
     const auto ic = writer.Intern(c);
-    EXPECT_TRUE(ia.isNew && ia.id == 0u);
-    EXPECT_TRUE(ib.isNew && ib.id == 1u); // the LOD cutoff is part of the key
-    EXPECT_TRUE(!ia2.isNew && ia2.id == 0u);
-    EXPECT_TRUE(ic.isNew && ic.id == 2u);
+    EXPECT_EQ(ia, 0u);
+    EXPECT_EQ(ib, 1u); // the LOD cutoff is part of the key
+    EXPECT_EQ(ia2, 0u);
+    EXPECT_EQ(ic, 2u);
     EXPECT_EQ(writer.Size(), 3u);
 
     BitWriter stream;
     for (std::uint32_t id = 0; id < writer.Size(); ++id) {
-      writer.WriteEntry(id, stream);
+      writer.WriteEntry(id, id, stream);
     }
     const std::vector<std::uint8_t> bytes = Bytes(stream);
     CSoundTableReader reader;
@@ -2383,14 +2397,14 @@ namespace
 
     // Out of order: entry 1 before entry 0, and a repeat of entry 0.
     BitWriter skipped;
-    writer.WriteEntry(1, skipped);
+    writer.WriteEntry(1, 1, skipped);
     CSoundTableReader fresh;
     const std::vector<std::uint8_t> skippedBytes = Bytes(skipped);
     BitReader skippedIn(skippedBytes);
     EXPECT_TRUE(!fresh.ReadEntry(skippedIn) && fresh.Size() == 0u);
     BitWriter twice;
-    writer.WriteEntry(0, twice);
-    writer.WriteEntry(0, twice);
+    writer.WriteEntry(0, 0, twice);
+    writer.WriteEntry(0, 0, twice);
     CSoundTableReader once;
     const std::vector<std::uint8_t> twiceBytes = Bytes(twice);
     BitReader twiceIn(twiceBytes);
@@ -2398,7 +2412,7 @@ namespace
 
     // Truncation at every byte of one entry, and an oversized name.
     BitWriter one;
-    writer.WriteEntry(0, one);
+    writer.WriteEntry(0, 0, one);
     const std::vector<std::uint8_t> oneBytes = Bytes(one);
     for (std::size_t length = 0; length < oneBytes.size(); ++length) {
       CSoundTableReader cut;
@@ -2431,8 +2445,8 @@ namespace
     CSoundTableWriter many;
     BitWriter all;
     for (std::uint32_t i = 0; i <= CSoundTableReader::kMaxEntries; ++i) {
-      const auto interned = many.Intern({"b", std::to_string(i), "", ""});
-      many.WriteEntry(interned.id, all);
+      const std::uint32_t id = many.Intern({"b", std::to_string(i), "", ""});
+      many.WriteEntry(id, id, all);
     }
     const std::vector<std::uint8_t> allBytes = Bytes(all);
     BitReader allIn(allBytes);
@@ -3316,6 +3330,79 @@ namespace
     EXPECT_TRUE(held.Share(TSharedValue<std::vector<SUnitStat>>()) && held->empty());
   }
 
+  void TestRecordByTheClientsNumbers()
+  {
+    // A record holds the session's ids of its sounds and names; a client reads its own, its unit's stats ascending by
+    // them, and comes to the server's hash of the record.
+    CSessionTableWriters session;
+    std::vector<std::uint32_t> names;
+    for (const char* const name :
+         {"/not this clients", "A_Stat", "B_Stat", "text", "custom", "/min", "/max", "/look"}) {
+      names.push_back(session.Name(name));
+    }
+    (void)session.Sound({"Bank", "NotThisClients", "", ""});
+    const std::uint32_t ambient = session.Sound({"Bank", "Ambient", "", ""});
+    const std::uint32_t rumble = session.Sound({"Bank", "Rumble", "", ""});
+    SViewFrame frame;
+    SEntityRecord& unit = frame.entities.emplace_back();
+    unit.id = 7u;
+    unit.isUnit = true;
+    unit.unit.stats.Edit() = {
+      SUnitStat{names[1], SUnitStat::kInt, false, 11u, 0xFFFFFFFFu},
+      SUnitStat{names[2], SUnitStat::kString, false, 0u, names[3]}
+    };
+    SUnitDetail detail;
+    detail.customName = names[4];
+    detail.weapons.emplace_back().minRangeVisual = names[5];
+    detail.weapons.back().maxRangeVisual = names[6];
+    (void)unit.unit.detail.Assign(detail);
+    unit.appearance.ambientSound = ambient;
+    unit.appearance.rumbleSound = rumble;
+    unit.appearance.underlay = names[7];
+
+    CClientTables tables(session);
+    EXPECT_EQ(tables.Name(names[2]), 0u); // an earlier lane named the second stat first
+    BitWriter writer;
+    ASSERT_TRUE(EncodeFrame(frame, nullptr, SFrameCodec{}, writer, &tables));
+    CClientTables::SHeld held;
+    BitWriter record;
+    ASSERT_TRUE(tables.WriteRecord(held, {}, record));
+
+    CSessionTableReaders client;
+    BitReader recordIn(record.Bytes());
+    ASSERT_TRUE(client.Read(recordIn));
+    EXPECT_EQ(client.Names().Size(), 7u);
+    EXPECT_EQ(client.Sounds().Size(), 2u);
+    SViewFrame read;
+    BitReader frameIn(writer.Bytes());
+    ASSERT_TRUE(DecodeFrame(frameIn, nullptr, SFrameCodec{}, read));
+    ASSERT_EQ(read.entities.size(), 1u);
+    const SEntityRecord& got = read.entities[0];
+    const auto text = [&client](const std::uint32_t id) {
+      const std::string* const name = client.Names().Find(id);
+      return name != nullptr ? *name : std::string("?");
+    };
+    ASSERT_EQ(got.unit.stats->size(), 2u);
+    EXPECT_EQ(text((*got.unit.stats)[0].name), "B_Stat");
+    EXPECT_EQ(text((*got.unit.stats)[0].text), "text");
+    EXPECT_EQ(text((*got.unit.stats)[1].name), "A_Stat");
+    EXPECT_EQ((*got.unit.stats)[1].bits, 11u);
+    EXPECT_EQ(text(got.unit.detail->customName), "custom");
+    EXPECT_EQ(text(got.unit.detail->weapons.at(0).minRangeVisual), "/min");
+    EXPECT_EQ(text(got.unit.detail->weapons.at(0).maxRangeVisual), "/max");
+    EXPECT_EQ(text(got.appearance.underlay), "/look");
+    EXPECT_EQ(client.Sounds().Find(got.appearance.ambientSound)->cue, "Ambient");
+    EXPECT_EQ(client.Sounds().Find(got.appearance.rumbleSound)->cue, "Rumble");
+    EXPECT_EQ(HashRecord(unit, &tables), HashRecord(got));
+    EXPECT_NE(HashRecord(unit), HashRecord(got));
+
+    // A copy goes on under the same numbers, by itself.
+    CClientTables copy = tables;
+    EXPECT_EQ(copy.Name(names[0]), 7u);
+    EXPECT_EQ(copy.KnownName(names[4]), tables.KnownName(names[4]));
+    EXPECT_EQ(tables.KnownName(names[0]), COrdinalTable::kNone);
+  }
+
   void TestSessionTablesFromThreads()
   {
     // Plan WP11 step 4: a server's views intern on several threads at once into one session; each name gets one id,
@@ -3343,8 +3430,16 @@ namespace
     for (int t = 1; t < kThreads; ++t) {
       EXPECT_TRUE(ids[static_cast<std::size_t>(t)] == ids[0]);
     }
+    CClientTables tables(server);
+    for (std::uint32_t id = 0; id < static_cast<std::uint32_t>(kNames); ++id) {
+      EXPECT_EQ(tables.Name(id), id);
+    }
+    for (std::uint32_t id = 0; id < 5u; ++id) {
+      (void)tables.Sound(id);
+    }
+    CClientTables::SHeld held;
     BitWriter record;
-    server.WritePending(record);
+    EXPECT_TRUE(tables.WriteRecord(held, {}, record));
     const std::vector<std::uint8_t> bytes = Bytes(record);
     BitReader in(bytes);
     CSessionTableReaders client;
@@ -3456,6 +3551,13 @@ TEST(
 )
 {
   TestSessionTables();
+}
+TEST(
+  Wire,
+  RecordByTheClientsNumbers
+)
+{
+  TestRecordByTheClientsNumbers();
 }
 TEST(
   Existing_Wire,

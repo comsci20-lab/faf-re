@@ -65,23 +65,4 @@ namespace scfa::gal
     UINT8 mColorWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
     bool mWireframe = false;
   };
-
-  /** The Windows cursor the D3D10 backend uses in place of a hardware cursor. */
-  class CursorD3D11
-  {
-  public:
-    CursorD3D11() = default;
-    CursorD3D11(const CursorD3D11&) = delete;
-    CursorD3D11& operator=(const CursorD3D11&) = delete;
-    ~CursorD3D11();
-
-    void Destroy() noexcept;
-    HCURSOR SetCursor(const CursorContext& context);
-    HCURSOR InitCursor();
-    int ShowCursor(bool show);
-
-  private:
-    HCURSOR mPreviousCursor = nullptr;
-    HICON mCursorIcon = nullptr;
-  };
 } // namespace scfa::gal

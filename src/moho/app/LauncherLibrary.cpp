@@ -24,15 +24,20 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <random>
 #include <set>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <thread>
 #include <vector>
 
 #include "scfa/core/diagnostics/BuildInfo.h"
+#include "scfa/core/diagnostics/CrashReport.h"
 #include "scfa/core/utils/Logging.h"
+#include "scfa/gal/Device.hpp"
 #include "lua/LuaObject.h"
+#include "moho/app/BugReport.h"
 #include "moho/app/FetchedFiles.h"
 #include "moho/app/LauncherPaths.h"
 #include "moho/app/MapGenerator.h"
@@ -47,12 +52,19 @@
 #include "moho/misc/FileWaitHandleSet.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/sim/CWldSession.h"
+#include "moho/sim/DesyncTelemetry.h"
 #include "online/FafReplay.h"
 #include "online/FafVault.h"
 #include "online/Zip.h"
 #include "platform/Http.h"
 #include "platform/PlatformDefines.h"
 #include "platform/Process.h"
+#if SCFA_PLATFORM_WINDOWS
+#include <Windows.h>
+#include <shellapi.h>
+#elif !SCFA_PLATFORM_ANDROID // Android shares its logs instead (ScfaLogs_Share)
+#include "platform/posix/Win32WindowPosix.h"
+#endif
 
 namespace
 {
@@ -255,9 +267,9 @@ namespace
   // Stopped before the end by `LIBRARY_Shutdown`.
   std::map<int, std::shared_ptr<Job>> gJobs;
   int gNextJob = 1;
-  std::set<std::string> gPartsInUse;  ///< the part files jobs download into now (under gJobsLock)
-  std::mutex gInstallLock;            ///< a map or mod being unpacked: two jobs for one never unpack at once
-  std::once_flag gPartsPruned;        ///< parts left more than a week ago go, once a session
+  std::set<std::string> gPartsInUse; ///< the part files jobs download into now (under gJobsLock)
+  std::mutex gInstallLock;           ///< a map or mod being unpacked: two jobs for one never unpack at once
+  std::once_flag gPartsPruned;       ///< parts left more than a week ago go, once a session
 
   int StartJob(
     const std::string& kind,
@@ -1364,6 +1376,245 @@ namespace
         })}}
     ));
     return ReviewJob(L, "POST", moho::ONLINE_ApiBase() + "/data/moderationReport", body);
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Bug reports (moho/app/BugReport.h): the player's words, the logs and the last crashes to this engine's developers.
+
+  std::filesystem::path BugReportFolder()
+  {
+    return moho::ONLINE_CacheFolder() / "bugreports";
+  }
+
+  /** Where this program writes its crash reports. */
+  std::filesystem::path CrashFolder()
+  {
+    return std::filesystem::path(scfa::diag::CrashLatestReportPath()).parent_path();
+  }
+
+  /** /notelemetry: nothing leaves this computer, so a report is only saved. */
+  bool BugReportsGo()
+  {
+    return !moho::CFG_GetArgOption("/notelemetry", 0, nullptr) && !moho::telemetry_DumpEndpoint.empty();
+  }
+
+  /** The build, command line and system, as a crash report writes them. */
+  std::string EnvironmentText(
+    const std::filesystem::path& folder
+  )
+  {
+    const std::filesystem::path file = folder / "environment.tmp";
+    std::error_code error;
+#if SCFA_PLATFORM_WINDOWS
+    std::FILE* const sink = ::_wfopen(file.c_str(), L"wb");
+#else
+    std::FILE* const sink = std::fopen(file.c_str(), "wb");
+#endif
+    if (sink == nullptr) {
+      return {};
+    }
+    scfa::diag::WriteEnvironmentReport(sink);
+    (void)std::fclose(sink);
+    std::string text = ReadFile(file, 1u << 20);
+    std::filesystem::remove(file, error);
+    return text;
+  }
+
+  /** The graphics API, card and driver in use. */
+  std::string RendererText()
+  {
+    scfa::gal::DeviceRuntimeInfo info;
+    if (!scfa::gal::Device::IsReady() || !scfa::gal::Device::GetInstance()->GetRuntimeInfo(info)) {
+      return "unknown";
+    }
+    return std::string(info.api.c_str()) + " on " + info.adapter.c_str() + ", driver " + info.driverVersion.c_str() +
+      ", " + info.swapChain.c_str();
+  }
+
+  /** The newest reports kept in the folder; older ones go. */
+  void PruneBugReports(
+    const std::filesystem::path& folder
+  )
+  {
+    constexpr std::size_t kKeep = 5;
+    std::vector<std::filesystem::path> reports;
+    std::error_code error;
+    for (std::filesystem::directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {
+      const std::string name = moho::PathToUtf8(it->path().filename());
+      if (name.starts_with("bug_") && name.ends_with(".zip")) {
+        reports.push_back(it->path());
+      }
+    }
+    std::sort(reports.begin(), reports.end()); // the time is the name's start
+    for (std::size_t i = 0; i + kKeep < reports.size(); ++i) {
+      std::error_code ignored;
+      std::filesystem::remove(reports[i], ignored);
+    }
+  }
+
+  /**
+   * FafLibrary_BugReportInfo(): what a bug report would attach. The first call also starts keeping this run's log for
+   * one. {files = {{name=, size=}, ...}, sends = false when reports are only saved, crash = the newest unsent crash's
+   * time or "", offer = whether to ask about that crash}.
+   */
+  int BugReportInfoBody(
+    lua_State* const L
+  )
+  {
+    moho::BUGREPORT_KeepLog();
+    const auto files = moho::BUGREPORT_Find(CrashFolder(), moho::BUGREPORT_LogFile());
+    const moho::SBugReportCrash crash = moho::BUGREPORT_UnsentCrash(CrashFolder());
+    lua_newtable(L);
+    lua_pushstring(L, "files");
+    lua_newtable(L);
+    int index = 1;
+    for (const moho::SBugReportFile& file : files) {
+      lua_newtable(L);
+      SetField(L, "name", file.name);
+      SetField(L, "size", static_cast<double>(file.bytes));
+      lua_rawseti(L, -2, index++);
+    }
+    lua_rawset(L, -3);
+    SetBool(L, "sends", BugReportsGo());
+    SetField(L, "crash", crash.stamp);
+    // With /nobugreport too: our own setup's shortcut has it, and only the player's press of Send sends anything.
+    SetBool(L, "offer", BugReportsGo() && !crash.stamp.empty());
+    return 1;
+  }
+
+  /**
+   * id, why = FafLibrary_SendBugReport{what=, contact=, player=, attach=}: packs the report and sends it. The job's
+   * path is the packed file, also when it failed; its data is {number=, sent=}, sent false when it was only saved.
+   */
+  int SendBugReportBody(
+    lua_State* const L
+  )
+  {
+    if (!lua_istable(L, 1)) {
+      lua_pushnil(L);
+      lua_pushstring(L, "FafLibrary_SendBugReport takes a table");
+      return 2;
+    }
+    moho::SBugReportWords words;
+    words.what = TableString(L, 1, "what");
+    words.contact = TableString(L, 1, "contact");
+    words.player = TableString(L, 1, "player");
+    words.renderer = RendererText();
+    if (words.what.size() > 16000 || words.contact.size() > 1000 || words.player.size() > 200) {
+      lua_pushnil(L);
+      lua_pushstring(L, "the text is too long");
+      return 2;
+    }
+    const bool attach = TableBool(L, 1, "attach");
+    const bool goes = BugReportsGo();
+    // Read here: the console may change them while the job runs.
+    const std::string endpoint = moho::BUGREPORT_Address(moho::telemetry_DumpEndpoint.c_str());
+    const std::string token = moho::telemetry_Token.c_str();
+    lua_pushnumber(L, static_cast<lua_Number>(StartJob("api", [words, attach, goes, endpoint, token](Job& job) {
+      const std::filesystem::path folder = BugReportFolder();
+      std::error_code error;
+      std::filesystem::create_directories(folder, error);
+      std::vector<moho::SBugReportFile> files;
+      if (attach) {
+        files = moho::BUGREPORT_Find(CrashFolder(), moho::BUGREPORT_LogFile());
+      }
+      const auto zip = moho::BUGREPORT_Pack(
+        words, EnvironmentText(folder), attach ? moho::BUGREPORT_KeptLog() : std::string("(not attached)\n"), files
+      );
+      if (!zip) {
+        job.Fail(zip.error());
+        return;
+      }
+      char stamp[32] = {};
+      const std::time_t now = std::time(nullptr);
+      std::tm utc{};
+#if SCFA_PLATFORM_WINDOWS
+      (void)::gmtime_s(&utc, &now);
+#else
+      (void)::gmtime_r(&now, &utc);
+#endif
+      (void)std::strftime(stamp, sizeof(stamp), "%Y%m%d_%H%M%S", &utc);
+      const unsigned id = std::random_device{}();
+      const std::string name = moho::BUGREPORT_FileName(stamp, id);
+      const std::filesystem::path file = folder / name;
+      if (!WriteWhole(file, *zip)) {
+        job.Fail("can't write " + moho::PathToUtf8(file));
+        return;
+      }
+      PruneBugReports(folder);
+      {
+        std::lock_guard<std::mutex> guard(job.lock);
+        job.path = moho::PathToUtf8(file);
+      }
+      if (goes) {
+        platform::http::Call call;
+        call.method = "POST";
+        call.url = endpoint;
+        call.body = *zip;
+        call.userAgent = UserAgent();
+        call.stop = &job.stop; // closing the game doesn't wait for a slow upload
+        call.headers = "Content-Type: application/zip\r\nX-FAF-Dump: " + name + "\r\n";
+        if (!token.empty()) {
+          call.headers += "Authorization: Bearer " + token + "\r\n";
+        }
+        long status = 0;
+        std::string answer;
+        if (const auto sent = platform::http::Request(call, status, answer); !sent) {
+          LogLine("bug report " + name + ": " + sent.error());
+          job.Fail("no answer"); // the dialog says it in the player's language
+          return;
+        }
+        LogLine("bug report " + name + " (" + std::to_string(zip->size()) + " bytes): HTTP " + std::to_string(status));
+        if (status < 200 || status >= 300) {
+          job.Fail("HTTP " + std::to_string(status));
+          return;
+        }
+        moho::BUGREPORT_MarkSent(files, name);
+        std::filesystem::remove(file, error);
+      }
+      char number[9];
+      std::snprintf(number, sizeof(number), "%08X", id);
+      std::lock_guard<std::mutex> guard(job.lock);
+      job.answer = scfa::online::JsonObject(
+        {{"number", scfa::online::JsonString(number)}, {"sent", scfa::online::JsonBool(goes)}}
+      );
+    })));
+    return 1;
+  }
+
+  /** ok = FafLibrary_ShowBugReports(): the folder of the reports that weren't sent, in the system's file manager. */
+  int ShowBugReportsBody(
+    lua_State* const L
+  )
+  {
+    const std::filesystem::path folder = BugReportFolder();
+    std::error_code error;
+    bool opened = false;
+    if (std::filesystem::is_directory(folder, error)) {
+#if SCFA_PLATFORM_WINDOWS
+      // Above 32 is the shell's success.
+      opened =
+        reinterpret_cast<INT_PTR>(::ShellExecuteW(nullptr, L"open", folder.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) >
+        32;
+#elif !SCFA_PLATFORM_ANDROID // a phone shares its logs instead (ScfaLogs_Share)
+      // The path as a link's: a Mac's data folder has a space in its name.
+      std::string link = "file://";
+      for (const char c : moho::PathToUtf8(std::filesystem::absolute(folder, error))) {
+        const auto byte = static_cast<unsigned char>(c);
+        if (std::isalnum(byte) != 0 || std::string_view("/-_.~").find(c) != std::string_view::npos) {
+          link += c;
+        } else {
+          char hex[4];
+          std::snprintf(hex, sizeof(hex), "%%%02X", static_cast<unsigned>(byte));
+          link += hex;
+        }
+      }
+      platform::posix::OpenUrl(link.c_str());
+      opened = true;
+#endif
+    }
+    lua_pushboolean(L, opened ? 1 : 0);
+    return 1;
   }
 
   /** A JSON document anyone may read (no sign-in) as a job's data: `what` names the source in a failure. */
@@ -3246,6 +3497,31 @@ namespace
       "<global>",
       "number, string FafLibrary_Report{reporter=, player=, text=, game=, time=} - "
       "sends the player's report of another player to FAF's moderators."
+    );
+    static moho::CScrLuaBinder bugReportInfo(
+      moho::SCR_UserLuaInitSet(),
+      "FafLibrary_BugReportInfo",
+      &Binding<&BugReportInfoBody>,
+      nullptr,
+      "<global>",
+      "table FafLibrary_BugReportInfo() - what a bug report attaches: {files, sends, crash, offer}."
+    );
+    static moho::CScrLuaBinder sendBugReport(
+      moho::SCR_UserLuaInitSet(),
+      "FafLibrary_SendBugReport",
+      &Binding<&SendBugReportBody>,
+      nullptr,
+      "<global>",
+      "number, string FafLibrary_SendBugReport{what=, contact=, player=, attach=} - "
+      "sends a bug report with the logs and the last crashes to this engine's developers."
+    );
+    static moho::CScrLuaBinder showBugReports(
+      moho::SCR_UserLuaInitSet(),
+      "FafLibrary_ShowBugReports",
+      &Binding<&ShowBugReportsBody>,
+      nullptr,
+      "<global>",
+      "bool FafLibrary_ShowBugReports() - opens the folder of the bug reports that weren't sent."
     );
     static moho::CScrLuaBinder releases(
       moho::SCR_UserLuaInitSet(),

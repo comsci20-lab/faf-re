@@ -1076,8 +1076,6 @@ namespace moho
     const unsigned message,
     const int x,
     const int y,
-    const int clientWidth,
-    const int clientHeight,
     const int wheel
   )
   {
@@ -1086,13 +1084,8 @@ namespace moho
     bool taken = false;
     {
       std::lock_guard lock(state.mutex);
-      // Client pixels to the head's units, which match unless the back buffer is scaled.
-      float px = static_cast<float>(x);
-      float py = static_cast<float>(y);
-      if (clientWidth > 0 && clientHeight > 0 && state.headWidth > 0.0f && state.headHeight > 0.0f) {
-        px *= state.headWidth / static_cast<float>(clientWidth);
-        py *= state.headHeight / static_cast<float>(clientHeight);
-      }
+      const auto px = static_cast<float>(x);
+      const auto py = static_cast<float>(y);
       state.mouseX = px;
       state.mouseY = py;
       const bool open = net_ShowPanel && state.panel.has_value();

@@ -19,6 +19,8 @@
 #include "moho/misc/ID3DDeviceResources.h"
 #include "moho/math/QuaternionMath.h"
 #include "moho/math/Sphere3.h"
+#include "moho/render/EffectCover.h"
+#include "moho/render/EffectCoverPatch.h"
 #include "moho/render/camera/GeomCamera3.h"
 #include "moho/render/ID3DTextureSheet.h"
 #include "moho/render/d3d/CD3DDevice.h"
@@ -234,6 +236,9 @@ namespace
   {
     std::string techniqueName = hasTwoTextures ? "TBeam_TwoTexture" : "TBeam_OneTexture";
     techniqueName += ResolveParticleTechniqueSuffix(blendMode, false, 301);
+    if (moho::effectcover::UsesTwin(blendMode)) {
+      techniqueName += moho::effectcover::kTwinSuffix;
+    }
     return techniqueName;
   }
 
@@ -338,6 +343,9 @@ namespace moho
 
     std::string techniqueName(tag.data(), tag.size());
     techniqueName += ResolveParticleTechniqueSuffix(blendMode, false, kParticleSelectTechniqueAssertLine);
+    if (effectcover::UsesTwin(blendMode)) {
+      techniqueName += effectcover::kTwinSuffix;
+    }
 
     CD3DDevice* const device = D3D_GetDevice();
     if (device != nullptr) {
@@ -368,6 +376,9 @@ namespace moho
       techniqueName += "_LR";
     } else if (version == ParticleTechnique::Vertices) {
       techniqueName += "_XV";
+    }
+    if (effectcover::UsesTwin(blendMode)) {
+      techniqueName += effectcover::kTwinSuffix;
     }
 
     CD3DDevice* const device = D3D_GetDevice();

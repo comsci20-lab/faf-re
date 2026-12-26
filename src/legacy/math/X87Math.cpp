@@ -53,7 +53,7 @@ namespace fa
     ) noexcept
     {
       const double product = a * b;
-      const double residual = std::fma(a, b, -product);
+      const double residual = std::fma(a, b, -platform::Product(product));
 
       float rounded = static_cast<float>(product);
       if (residual != 0.0 && static_cast<double>(rounded) != product) {

@@ -150,7 +150,7 @@ function Attach(popup, units, base)
     canvas.Glass(W, H, 10)
     canvas.Picture(list, -12, -12, W + 24, H + 24, 1, 'prframe', function()
         local d = P.Box(0, 0, W, H, 10)
-        return P.Glass(d, 0.92) .. '<path d="' .. d .. '" fill="#05090b" opacity=".42"/>' .. P.Wash(T, d, 18, 0.18) ..
+        return P.Glass(d, 0.92) .. P.Coat(d, 0.42) .. P.Wash(T, d, 18, 0.18) ..
             P.Tube(T, d, 1.3, 0.8) .. P.Hair(T, 12, 92, W - 12, 92, 0.45)
     end)
     canvas.Area(list, 0, 0, W, H, 2, function(event) return event.Type == 'ButtonPress' end)

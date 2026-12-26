@@ -3231,7 +3231,7 @@
    "name": "DrawScreenTable",
    "help": "DrawScreenTable(x, y, rows, [color], [size]) - debug lines pinned at screen pixels x, y, drawn this tick; each row a string or { label, value }",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "x",
@@ -3272,7 +3272,7 @@
    "name": "DrawWorldText",
    "help": "DrawWorldText(position, text, color, [size]) - a debug label at a point on the map, drawn this tick",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "position",
@@ -5350,7 +5350,7 @@
    "name": "ResetEnvironment",
    "help": "ResetEnvironment() - takes back everything SetEnvironment asked on this side.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [],
    "signature": "help",
@@ -5710,7 +5710,7 @@
    "name": "SetEnvironment",
    "help": "SetEnvironment(table) - asks for a time of day, weather, fog and exposure, laid over what was asked before: { time = { cycle, hour, dayMinutes, dayShare, nightLight, nightColor, duskColor }, weather = { kind, amount, ramp, programme, loopMinutes }, fog = { density, height, color, dawn, haze }, exposure = { bias, key } }. Visual only; the player's options decide what of it shows.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "environment",
@@ -15379,7 +15379,7 @@
    "name": "SetWeaponBusy",
    "help": "UnitWeapon:SetWeaponBusy(busy)",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "busy",
@@ -16362,6 +16362,25 @@
   {
    "state": "user",
    "class": null,
+   "name": "FafLibrary_BugReportInfo",
+   "help": "table FafLibrary_BugReportInfo() - what a bug report attaches: {files, sends, crash, offer}.",
+   "origin": "scfa-re",
+   "since": "next release",
+   "arguments": [],
+   "returns": [
+    {
+     "name": "info",
+     "type": "table",
+     "text": "`files` (a list of `{name=, size=}`), `sends` (false when reports are only saved), `crash` (the time of the newest crash that wasn't sent, or an empty string) and `offer` (whether to ask about that crash)"
+    }
+   ],
+   "signature": "notes",
+   "text": "What a bug report would attach. The first call also starts keeping this run's log for one.",
+   "file": "src/moho/app/LauncherLibrary.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
    "name": "FafLibrary_DeleteReview",
    "help": "number, string FafLibrary_DeleteReview{kind=, review=} - takes the player's review off FAF.",
    "origin": "scfa-re",
@@ -16487,7 +16506,7 @@
    "name": "FafLibrary_HasFetchedMod",
    "help": "bool FafLibrary_HasFetchedMod(uid) - whether an earlier replay left that mod in the app's cache.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "uid",
@@ -16974,10 +16993,57 @@
   {
    "state": "user",
    "class": null,
+   "name": "FafLibrary_SendBugReport",
+   "help": "number, string FafLibrary_SendBugReport{what=, contact=, player=, attach=} - sends a bug report with the logs and the last crashes to this engine's developers.",
+   "origin": "scfa-re",
+   "since": "next release",
+   "arguments": [
+    {
+     "name": "report",
+     "type": "table",
+     "text": "`what`, `contact`, `player` and `attach` (whether the logs and crashes go along)"
+    }
+   ],
+   "returns": [
+    {
+     "name": "id",
+     "type": "number",
+     "text": "the job's number for `FafLibrary_Job`, whose data is `{number=, sent=}` and whose path is the packed report; nil when the request can't be made"
+    },
+    {
+     "name": "why",
+     "type": "string",
+     "text": "the reason when `id` is nil"
+    }
+   ],
+   "signature": "notes",
+   "file": "src/moho/app/LauncherLibrary.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
+   "name": "FafLibrary_ShowBugReports",
+   "help": "bool FafLibrary_ShowBugReports() - opens the folder of the bug reports that weren't sent.",
+   "origin": "scfa-re",
+   "since": "next release",
+   "arguments": [],
+   "returns": [
+    {
+     "name": "opened",
+     "type": "boolean",
+     "text": "whether the folder opened; always false on Android"
+    }
+   ],
+   "signature": "notes",
+   "file": "src/moho/app/LauncherLibrary.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
    "name": "FafLibrary_StopJob",
    "help": "FafLibrary_StopJob(id: number) - ends a download or a generated map's making that nobody wants any more.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "id",
@@ -16995,7 +17061,7 @@
    "name": "FafLibrary_TakeSharedMods",
    "help": "table FafLibrary_TakeSharedMods() - the UI mods the app took from a computer into the mods folder; their list, nil without any.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
@@ -17070,7 +17136,7 @@
    "name": "FafLibrary_UseFetchedMods",
    "help": "FafLibrary_UseFetchedMods(uids) - the mods in the app's cache that the replay just launched needs, until it ends.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "uids",
@@ -17128,7 +17194,7 @@
    "name": "FafOnline_Avatar",
    "help": "string, string FafOnline_Avatar(login) - the address of the picture FAF gave a player and its tip; nothing without.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "login",
@@ -17273,7 +17339,7 @@
    "name": "FafOnline_GameListReady",
    "help": "bool FafOnline_GameListReady() - whether FAF's lobby has supplied the first game list, even an empty one.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
@@ -17454,7 +17520,7 @@
    "name": "FafOnline_LiveReplay",
    "help": "bool, string FafOnline_LiveReplay([uid, checkOnly]) - check, start, poll or cancel a live replay.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "uid",
@@ -17832,7 +17898,7 @@
    "name": "FafOnline_RestartGame",
    "help": "bool, string FafOnline_RestartGame([check]) - starts the game again on the files it was started on (options that take effect at a start), or with check only says whether it could; quit this one after.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "check",
@@ -18249,6 +18315,35 @@
   {
    "state": "user",
    "class": null,
+   "name": "FafOnline_SwitchTo",
+   "help": "bool, string FafOnline_SwitchTo(mod) - mounts that featured mod's game files in place of the current ones, with no new start; the menus' Lua has to be built anew after.",
+   "origin": "scfa-re",
+   "since": "2026.12.005",
+   "arguments": [
+    {
+     "name": "mod",
+     "type": "string",
+     "text": "the featured mod's name"
+    }
+   ],
+   "returns": [
+    {
+     "name": "ok",
+     "type": "boolean",
+     "text": "true when it worked"
+    },
+    {
+     "name": "why",
+     "type": "string",
+     "text": "the reason when it did not"
+    }
+   ],
+   "signature": "notes",
+   "file": "src/moho/app/OnlineLauncher.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
    "name": "FafOnline_TakeDiscordJoin",
    "help": "string|nil FafOnline_TakeDiscordJoin() - the FAF game (uid) a friend's Join click in Discord asked for, once.",
    "origin": "scfa-re",
@@ -18655,7 +18750,7 @@
    "name": "GetEnvironment",
    "help": "table GetEnvironment() - the hour, daylight, weather, fog and exposure being drawn now, whether the map has an environment file, and what the map and the scripts ask (asked).",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
@@ -19040,7 +19135,7 @@
    "name": "GetReclaimZoomThreshold",
    "help": "number GetReclaimZoomThreshold() - Camera zoom threshold below which props (trees, rocks, wrecks) can be picked for reclaim. Absent on the original executable.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
@@ -19086,7 +19181,7 @@
    "name": "GetReplayMomentLines",
    "help": "table, bool GetReplayMomentLines(from) - the replay's key moments found ahead of the viewer, as lines of text, from line `from` (1 if not given) on, empty when nothing prepares the replay ahead; and whether more can come (the hidden process still runs). Absent on the original executable.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "from",
@@ -21454,7 +21549,7 @@
    "name": "ResetEnvironment",
    "help": "ResetEnvironment() - takes back everything SetEnvironment asked on this side.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [],
    "signature": "help",
@@ -21508,7 +21603,7 @@
    "name": "ScfaLibrary_HasMap",
    "help": "bool ScfaLibrary_HasMap(folder) - whether the game can see the map's files.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "folder",
@@ -21554,7 +21649,7 @@
    "name": "ScfaNet_Graph",
    "help": "table ScfaNet_Graph() - the net graph's numbers now: net_Graph's level, and the lockstep driver's beats and waits or a server game's view buffer, lanes and prediction.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
@@ -21611,7 +21706,7 @@
    "name": "ScfaNet_ReconnectPeer",
    "help": "bool ScfaNet_ReconnectPeer(id) - request a reconnect for one native link using its text ID from ScfaNet_Links.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "id",
@@ -21634,7 +21729,7 @@
    "name": "ScfaPhoneShare_ApkState",
    "help": "table ScfaPhoneShare_ApkState() - {state, path, name, source, error, received, total}.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
@@ -21651,7 +21746,7 @@
    "name": "ScfaPhoneShare_CancelApk",
    "help": "ScfaPhoneShare_CancelApk() - stops an active APK download, keeping the .part file for resume.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [],
    "signature": "help",
@@ -21663,7 +21758,7 @@
    "name": "ScfaPhoneShare_PrepareApk",
    "help": "bool ScfaPhoneShare_PrepareApk() - finds a local/cached APK or downloads the latest release APK from GitHub.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
@@ -21773,7 +21868,7 @@
    "name": "ScfaProfile_Answer",
    "help": "table ScfaProfile_Answer() - what became of the last file dialog, once: {chosen=, why=, data=}; nil until then.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
@@ -21791,7 +21886,7 @@
    "name": "ScfaProfile_Export",
    "help": "bool, string ScfaProfile_Export(name, table) - asks where to save a profile; ScfaProfile_Answer() says when it is.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "name",
@@ -21825,7 +21920,7 @@
    "name": "ScfaProfile_Import",
    "help": "bool, string ScfaProfile_Import() - asks for a saved profile; ScfaProfile_Answer() has it then.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
@@ -21848,7 +21943,7 @@
    "name": "ScfaProfile_Platform",
    "help": "string ScfaProfile_Platform() - 'windows', 'linux', 'macos' or 'android'.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
@@ -22149,7 +22244,7 @@
    "name": "ScfaSimProbe_Parse",
    "help": "table ScfaSimProbe_Parse(text) - a probe curve's text as a table (build, cpu, cpus, time, seconds, gcBase, gcPerByte, steps), or nil.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "text",
@@ -22172,7 +22267,7 @@
    "name": "ScfaSimProbe_Start",
    "help": "bool ScfaSimProbe_Start() - measures this PC's sim speed in the background.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
@@ -22189,7 +22284,7 @@
    "name": "ScfaSimProbe_State",
    "help": "table ScfaSimProbe_State() - the sim-speed probe: running, step, steps, elapsed, finished, outcome, curve, stale.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
@@ -22206,7 +22301,7 @@
    "name": "ScfaSimSpeed_Busy",
    "help": "bool ScfaSimSpeed_Busy() - a sim-speed prediction is being made; ask ScfaSimSpeed_Predict again when it is done.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
@@ -22221,14 +22316,14 @@
    "state": "user",
    "class": null,
    "name": "ScfaSimSpeed_NoteGame",
-   "help": "ScfaSimSpeed_NoteGame(game) - the game now starting (players, ai, mapSize), so its end refines this PC's curve.",
+   "help": "ScfaSimSpeed_NoteGame(game) - the game now starting (players, ai, mapSize, map, simMods), so its end refines this PC's curve.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "game",
      "type": "table",
-     "text": "`players`, `ai` and `mapSize` of the game that starts"
+     "text": "`players`, `ai`, `mapSize`, `map` (the map's file) and `simMods` (how many active mods change the sim) of the game that starts"
     }
    ],
    "returns": [],
@@ -22241,7 +22336,7 @@
    "name": "ScfaSimSpeed_Predict",
    "help": "table ScfaSimSpeed_Predict(game) - the sim speed the players' probe curves predict for a game (count, curves, players, ai, mapSize, requested, lag), from similar reference games; nil without them.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "game",
@@ -22262,9 +22357,9 @@
    "state": "user",
    "class": null,
    "name": "ScfaUi_Backdrop",
-   "help": "ScfaUi_Backdrop(areas) - the glass panels whose world is drawn blurred, each { left, top, right, bottom, cutTopLeft, cutTopRight, cutBottomRight, cutBottomLeft } in screen pixels; returns whether the last frame drew a world behind the interface.",
+   "help": "ScfaUi_Backdrop(areas[, controls]) - the glass panels whose world is drawn blurred, each { left, top, right, bottom, cutTopLeft, cutTopRight, cutBottomRight, cutBottomLeft } in screen pixels, and the control of each, whose transitions the blur follows; returns whether the last frame drew a world behind the interface.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "areas",
@@ -22339,7 +22434,7 @@
    "name": "ScfaUi_BusyBox",
    "help": "ScfaUi_BusyBox(control, text, remastered, lightArgb) - where the box the engine shows while the window stalls hangs (under control; the screen's top middle when nil), its words and its look.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "control",
@@ -22417,7 +22512,7 @@
    "name": "ScfaUi_Edges",
    "help": "changed, shown, gone = ScfaUi_Edges(controls, out[, ownerKey, owner]) - for each shown control whose layout reads, seven entries in out (control, left, top, right, bottom, depth, alpha); changed when out held other values; gone counts destroyed controls and, with ownerKey, those whose field ownerKey is no longer owner.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "controls",
@@ -22468,7 +22563,7 @@
    "name": "ScfaUi_FrameOnChange",
    "help": "ScfaUi_FrameOnChange(control, most) - calls control's OnFrame only when a control ScfaUi_Edges read changed or was shown or hidden, at least once in most + 1 frames, and in the next frame; 0 calls it every frame again.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "control",
@@ -22491,7 +22586,7 @@
    "name": "ScfaUi_GraphBars",
    "help": "bool ScfaUi_GraphBars() - whether ui_GraphBars is on: the net graph draws its bars as one GPU shape list per lane.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
@@ -22551,10 +22646,26 @@
   {
    "state": "user",
    "class": null,
+   "name": "ScfaUi_LoadingInfo",
+   "help": "table ScfaUi_LoadingInfo() - the game that is loading: { replay, multiplayer, saved, player = this player's name, scenario = its scenario table, armies = { each army's setup, in order } }; nil when no game loads.",
+   "origin": "scfa-re",
+   "since": "2026.12.005",
+   "arguments": [],
+   "returns": [
+    {
+     "type": "table"
+    }
+   ],
+   "signature": "help",
+   "file": "src/moho/ui/LoadingInfoLua.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
    "name": "ScfaUi_NativeLayout",
    "help": "bool ScfaUi_NativeLayout() - whether ui.lua solves the layout of its builds in the engine (ui_NativeLayout).",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
@@ -22571,7 +22682,7 @@
    "name": "ScfaUi_QuietFrames",
    "help": "bool ScfaUi_QuietFrames([wake]) - whether ui_QuietFrames leaves out calls now; wake = true counts a change only Lua knows of, so every control that asked (ScfaUi_FrameOnChange) is called in the next frame.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "wake",
@@ -22595,7 +22706,7 @@
    "name": "ScfaUi_ShapeScale",
    "help": "number ScfaUi_ShapeScale([scale]) - screen pixels per design unit for every Bitmap:SetShapes layer (the interface's scale), set when given.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "scale",
@@ -22619,7 +22730,7 @@
    "name": "ScfaUi_ShapesActive",
    "help": "bool ScfaUi_ShapesActive() - whether Bitmap:SetShapes layers are drawn on this renderer; without it a bitmap draws its texture instead.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
@@ -22636,7 +22747,7 @@
    "name": "ScfaUi_SolveLayout",
    "help": "bool ScfaUi_SolveLayout(rules, inputs, scale, out) - the edges of a ui.lua build solved in one call: 19 rule numbers per node, the root's 6 and 4 inputs per node, 6 numbers per node into out.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "rules",
@@ -22674,7 +22785,7 @@
    "name": "ScfaUi_Svg",
    "help": "string ScfaUi_Svg(widthPixels, heightPixels, layers) - SVG documents drawn at that size, each blurred and faded on its own and laid over each other, as a texture path.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "widthPixels",
@@ -23162,7 +23273,7 @@
    "name": "SetEnvironment",
    "help": "SetEnvironment(table) - asks for a time of day, weather, fog and exposure, laid over what was asked before: { time = { cycle, hour, dayMinutes, dayShare, nightLight, nightColor, duskColor }, weather = { kind, amount, ramp, programme, loopMinutes }, fog = { density, height, color, dawn, haze }, exposure = { bias, key } }. Visual only; the player's options decide what of it shows.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "environment",
@@ -23591,7 +23702,7 @@
    "name": "Touch_ReadsRightButton",
    "help": "Touch_ReadsRightButton(handler) - whether a control's handler of a click reads the right button (event.Modifiers.Right), so that a finger's rest on the control is a right click also while its tip shows. False for what is no script function. Engine addition (issue #480).",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "handler",
@@ -23686,7 +23797,7 @@
    "name": "Touch_TipShown",
    "help": "Touch_TipShown(shown, rightClicks) - whether a hover tip shows, FAF's tooltip or the launcher's tip: one that a finger held on the screen stays after the lift until the next finger comes, and the rest that read it clicks nothing, unless the right click of the tip's control does something of its own (rightClicks). Engine addition (issue #480).",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "shown",
@@ -24147,7 +24258,7 @@
    "name": "GetCarryPlan",
    "help": "table CLobby.GetCarryPlan(self) - who simulates and who is carried in the game this lobby would launch.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
@@ -24378,7 +24489,7 @@
    "name": "SetCarriedPlayers",
    "help": "CLobby.SetCarriedPlayers(self, on) - the lobby host's choice of a game in which only the fastest PCs simulate.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "on",
@@ -24484,7 +24595,7 @@
    "name": "SetBars",
    "help": "Bitmap:SetBars(bars|nil) - filled rectangles drawn as GPU shapes where the GPU can, five values each: left, top, width, height in screen pixels from the bitmap's top-left, and a colour; replaces a SetPlot graph",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "bars",
@@ -24609,7 +24720,7 @@
    "name": "SetPicture",
    "help": "bool Bitmap:SetPicture(name|nil[, color[, strokeScale]]) - a picture of the interface's vector pack drawn by the GPU in place of the texture, `color` its currentColor, its strokes `strokeScale` times as wide; false when it can't be (no pack, no such picture, no GPU path): the texture stays",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "name",
@@ -24656,7 +24767,7 @@
    "name": "SetPlot",
    "help": "Bitmap:SetPlot(values|nil, top, lineColor, lineWidth[, fillColor[, slots]]) - a line graph across the bitmap drawn as GPU shapes where the GPU can: values spread evenly, the last at the right edge over `slots` places, `top` at the top; widths in design units",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "values",
@@ -24702,7 +24813,7 @@
    "name": "SetShapes",
    "help": "Bitmap:SetShapes(layers|nil[, scale]) - vector layers drawn in place of the texture where the GPU can, each { kind = 'box'|'line'|'circle', l, t, r, b, w, h, cut, round, notch, fill, scan, line, core, glow, halo, haloBlur, intensity, wash, washColor, washAlpha, washBlur, edge, edgeColor, shadow, shadowAlpha, shadowDrop, alpha, points, anchor }, lengths in design units times scale",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "layers",
@@ -24989,7 +25100,7 @@
    "name": "GetClip",
    "help": "bool Control:GetClip() -- return whether child controls are clipped to this control's bounds",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
@@ -25140,7 +25251,7 @@
    "name": "IsTransitioning",
    "help": "bool Control:IsTransitioning() - whether a transition of this control runs",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
@@ -25193,7 +25304,7 @@
    "name": "SetClip",
    "help": "Control:SetClip(bool) -- clip child quads and lines (and axis-aligned glyphs) to this control's bounds",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "clip",
@@ -25203,6 +25314,22 @@
    ],
    "returns": [],
    "signature": "notes",
+   "file": "src/moho/ui/CMauiControl.cpp"
+  },
+  {
+   "state": "user",
+   "class": "CMauiControl",
+   "name": "SetDrawApart",
+   "help": "Control:SetDrawApart(apart) - true: a new draw begins with this control. For one that changes often, so that what is drawn before it can stay the last frame's (ui_DrawApart)",
+   "origin": "scfa-re",
+   "since": "next release",
+   "arguments": [
+    {
+     "name": "apart"
+    }
+   ],
+   "returns": [],
+   "signature": "help",
    "file": "src/moho/ui/CMauiControl.cpp"
   },
   {
@@ -25227,7 +25354,7 @@
    "name": "SetHideTransition",
    "help": "Control:SetHideTransition(spec|nil) - the transition Hide() plays before the control leaves the screen; IsHidden() is true at once",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "spec",
@@ -25314,7 +25441,7 @@
    "name": "SetShowTransition",
    "help": "Control:SetShowTransition(spec|nil) - the transition Show() plays (see Transition)",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "spec",
@@ -25341,9 +25468,9 @@
    "state": "user",
    "class": "CMauiControl",
    "name": "Transition",
-   "help": "Control:Transition(spec) - fades, slides or scales the control and its children as drawn, in the engine: { alpha, x, y, scale (each a target, or { from, to }), seconds = 0.2, delay = 0, ease = 'out' ('linear', 'in', 'inout', 'back'), notify = false (calls OnTransitionDone(self, leaving) at the end) }. Layout and hit test stay.",
+   "help": "Control:Transition(spec) - fades, slides or scales the control and its children as drawn, in the engine: { alpha, x, y, scale, scalex, scaley (one side alone; each a target, or { from, to }), seconds = 0.2, delay = 0, ease = 'out' ('linear', 'in', 'inout', 'back'), notify = false (calls OnTransitionDone(self, leaving) at the end) }. Layout and hit test stay.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "spec",
@@ -26655,7 +26782,7 @@
    "name": "SetEllipsis",
    "help": "Text:SetEllipsis(bool) - with SetClipToWidth, a text wider than the control ends in '...' at the last whole character that fits, instead of being cut through a letter",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "on",

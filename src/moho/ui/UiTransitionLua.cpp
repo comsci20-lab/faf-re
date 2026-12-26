@@ -109,7 +109,9 @@ moho::CScrLuaInitForm* moho::func_CMauiControlTransitions_LuaFuncDef()
     &Factory::Instance(),
     "CMauiControl",
     "Control:Transition(spec) - fades, slides or scales the control and its children as drawn, in the engine: "
-    "{ alpha, x, y, scale (each a target, or { from, to }), seconds = 0.2, delay = 0, ease = 'out' ('linear', 'in', "
+    "{ alpha, x, y, scale, scalex, scaley (one side alone; each a target, or { from, to }), seconds = 0.2, delay = 0, "
+    "ease = "
+    "'out' ('linear', 'in', "
     "'inout', 'back'), notify = false (calls OnTransitionDone(self, leaving) at the end) }. Layout and hit test stay."
   );
   static CScrLuaBinder show(

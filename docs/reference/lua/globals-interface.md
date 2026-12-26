@@ -49,7 +49,7 @@ end
 table GetEnvironment()
 ```
 
-*Interface · since next release · [source](../../../src/moho/render/environment/EnvironmentUserLua.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/render/environment/EnvironmentUserLua.cpp)*
 
 The hour, daylight, weather, fog and exposure being drawn now, whether the map has an environment file, and what the map and the scripts ask (asked).
 
@@ -74,7 +74,7 @@ end
 number GetReclaimZoomThreshold()
 ```
 
-*Interface · since next release · [source](../../../src/moho/sim/UserLuaSession.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/sim/UserLuaSession.cpp)*
 
 Camera zoom threshold below which props (trees, rocks, wrecks) can be picked for reclaim. Absent on the original executable.
 
@@ -112,7 +112,7 @@ The ticks with a keyframe to move back to, in order.
 table, boolean GetReplayMomentLines( [number from] )
 ```
 
-*Interface · since next release · [source](../../../src/moho/sim/UserLuaSession.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/sim/UserLuaSession.cpp)*
 
 The replay's key moments found ahead of the viewer, as lines of text, from line `from` (1 if not given) on, empty when nothing prepares the replay ahead; and whether more can come (the hidden process still runs). Absent on the original executable.
 
@@ -270,7 +270,7 @@ targetTick, currentTick, progress, restarting; nil when not seeking.
 ResetEnvironment()
 ```
 
-*Interface · since next release · [source](../../../src/moho/render/environment/EnvironmentUserLua.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/render/environment/EnvironmentUserLua.cpp)*
 
 Takes back everything SetEnvironment asked on this side.
 
@@ -295,7 +295,7 @@ SelectCargoUnits( table unitList, [boolean addToCurSel] )
 SetEnvironment( table environment )
 ```
 
-*Interface · since next release · [source](../../../src/moho/render/environment/EnvironmentUserLua.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/render/environment/EnvironmentUserLua.cpp)*
 
 Asks for a time of day, weather, fog and exposure, laid over what was asked before: { time = { cycle, hour, dayMinutes, dayShare, nightLight, nightColor, duskColor }, weather = { kind, amount, ramp, programme, loopMinutes }, fog = { density, height, color, dawn, haze }, exposure = { bias, key } }. Visual only; the player's options decide what of it shows.
 

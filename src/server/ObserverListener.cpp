@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "server/ObserverListener.h"
 #include "remote/net/TcpSocket.h"
+#include "moho/core/ThreadPlacement.h"
 
 #include <algorithm>
 #include <utility>
@@ -139,6 +140,7 @@ namespace scfa::server
 
   void CObserverListener::Run()
   {
+    moho::PlaceNetworkThread();
     std::vector<SConnection> connections;
     std::vector<remote::net::tcp::SPollEntry> polls;
     std::vector<std::uint8_t> chunk;
@@ -158,6 +160,7 @@ namespace scfa::server
           remote::net::tcp::Close(socket);
           continue;
         }
+        remote::net::tcp::KeepAlive(socket); // a spectator waits through the delay with nothing sent
         SConnection connection;
         connection.socket = socket;
         connection.peer = peer.Text();

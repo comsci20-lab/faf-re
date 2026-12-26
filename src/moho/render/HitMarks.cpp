@@ -62,7 +62,7 @@ namespace moho
     );
     TConVar<int> gTConVar_ren_HitMarksGrass(
       "ren_HitMarksGrass",
-      "ren_HitMarks: 1 (default) no grass or plants grow on a mark until it fades, 0 they stand on it",
+      "ren_HitMarks: 1 (default) no grass or plants grow on a mark on the ground until it fades, 0 they stand on it",
       &ren_HitMarksGrass
     );
     TConVar<int> gTConVar_ren_HitMarksSeconds(
@@ -256,8 +256,7 @@ namespace moho
 
   bool HitMarks::ClearsGrass() const
   {
-    // lying snow is drawn later and would cover marks drawn with the ground
-    return ren_HitMarksGrass != 0 && Weather::Get().SnowHeight() <= 0.0f;
+    return ren_HitMarksGrass != 0;
   }
 
   bool HitMarks::Add(
@@ -317,6 +316,7 @@ namespace moho
     made.madeAt = tick;
     made.freshAt = tick;
     made.goneAt = tick + stays;
+    made.snowAt = Weather::Get().SnowCover();
     if (size.burnt > 0.0f && standsIn) {
       // It stays as long as the game's scorch would have: for the whole game where that one has no end.
       Record wide = made;
@@ -337,6 +337,7 @@ namespace moho
           }
           record.goneAt = std::max(record.goneAt, wide.goneAt);
           record.freshAt = tick;
+          record.snowAt = made.snowAt;
           known = true;
           break;
         }
@@ -365,6 +366,7 @@ namespace moho
           record.high = record.low - 1.0f; // the heights under it are taken again
         }
         record.freshAt = tick;
+        record.snowAt = made.snowAt;
         record.goneAt = tick + stays;
         return standsIn;
       }
@@ -414,6 +416,7 @@ namespace moho
   }
 
   bool HitMarks::Collect(
+    const Layer layer,
     const GeomCamera3& camera,
     const STIMap& map,
     const int width,
@@ -422,8 +425,18 @@ namespace moho
   {
     std::vector<MarkInstance>& sAll = gInView;
     sAll.clear();
+    mLayer = layer;
     Tidy();
     const auto* const session = static_cast<const CWldSession*>(mSession);
+    const float snow = Weather::Get().SnowCover();
+    if (snow < kHitMarkSnowLies) {
+      if (layer == Layer::Snow) {
+        return false;
+      }
+      for (Record& record : mRecords) {
+        record.snowAt = 0.0f; // the snow it lay on has melted: the next snow falls on it as on the ground
+      }
+    }
     if (
       mLive == 0U || session == nullptr || width < 8 || height < 8 || REN_GetTerrainRes() == nullptr ||
       map.mHeightField == nullptr
@@ -434,11 +447,11 @@ namespace moho
     const auto& eye = camera.inverseView.r[3];
     const float pixelsPerUnit = camera.projection.r[1].y * static_cast<float>(height) * 0.5f;
     const float tick = static_cast<float>(session->mGameTick) + MeshInstance::sCurrentInterpolant;
-    const float snow = Weather::Get().SnowCover();
+    const bool onSnow = layer == Layer::Snow;
 
     std::vector<const Record*> burntGround;
     for (const Record& record : mRecords) {
-      if (record.live && record.pit <= 0.0f) {
+      if (record.live && record.pit <= 0.0f && HitMarkOnSnow(record.snowAt) == onSnow) {
         burntGround.push_back(&record);
       }
     }
@@ -473,7 +486,7 @@ namespace moho
     sRecordOf.clear();
     for (std::size_t index = 0U; index < mRecords.size(); ++index) {
       Record& record = mRecords[index];
-      if (!record.live) {
+      if (!record.live || HitMarkOnSnow(record.snowAt) != onSnow) {
         continue;
       }
       const float ground = field.GetElevation(record.at[0], record.at[1]);
@@ -500,10 +513,13 @@ namespace moho
       mark.radius = record.radius;
       mark.pit = record.pit;
       mark.burn = record.burn;
-      // in under the blast, out over the last half minute, under snow that fell since, and thin before it is too small
+      // in under the blast, out over the last half minute, under snow that fell since, and thin before it is too small;
+      // a mark on the ground keeps its strength under the snow, which is drawn over both alike
       mark.strength = std::min(age / 3.0f, 1.0f) * std::min(left / kFadeTicks, 1.0f) *
-        std::clamp(pixels / kSmallestPixels - 1.0f, 0.0f, 1.0f) *
-        (1.0f - 0.85f * snow * std::clamp((calm - 300.0f) / 600.0f, 0.0f, 1.0f));
+        std::clamp(pixels / kSmallestPixels - 1.0f, 0.0f, 1.0f) * HitMarkThroughSnow(snow, record.snowAt, calm);
+      if (mark.strength <= 0.0f && onSnow) {
+        continue; // buried
+      }
       mark.seed = std::fmod(std::fabs(record.at[0] * 0.7548f + record.at[1] * 0.5698f), 1.0f);
       if (record.high < record.low) {
         // once for a mark: the heights of the ground it lies on
@@ -619,7 +635,7 @@ namespace moho
     constants.sun[2] = sun.Z();
     constants.sun[3] = sunOnGround != nullptr ? 1.0f : 0.0f;
 
-    constants.late[0] = ClearsGrass() ? 0.0f : 1.0f;
+    constants.late[0] = mLayer == Layer::Snow ? 1.0f : 0.0f;
     constants.late[1] = Weather::Get().SnowHeight();
     constants.late[2] = std::clamp(ren_HitMarksDepth, 0.0f, 1.0f);
     constants.late[3] = 1.0f;

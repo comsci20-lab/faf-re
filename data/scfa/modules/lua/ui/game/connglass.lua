@@ -99,6 +99,7 @@ local function Create(clients, quietNames)
     Frame.Attach(panel, 'holo', skin, 0)
     local dialog = { root = root, panel = panel, H = H, per = per, time = 0, focus = nil,
         canvas = Glass.Canvas(panel, skin), fixed = {}, rows = {} }
+    dialog.canvas.Open(kW, H)
     -- FAF's timings: the dialog opens 5 s into the silence.
     local delay = 85
     local scenario = SessionGetScenarioInfo()

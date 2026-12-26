@@ -9,6 +9,8 @@ local Frame = import('/scfa/modules/lua/ui/remaster/frame.lua')
 local Vector = import('/scfa/modules/lua/ui/remaster/vector.lua')
 local Glass = import('/scfa/modules/lua/ui/remaster/glass.lua')
 local UI = import('/scfa/modules/lua/ui/core/ui.lua')
+local Anim = import('/scfa/modules/lua/ui/launcher/anim.lua')
+local Opening = import('/scfa/modules/lua/ui/remaster/opening.lua')
 
 local P = Vector.Parts
 local N = P.N
@@ -40,8 +42,17 @@ local function Place(panel, cx, y, w, h)
     panel.Height:Set(math.floor(h * px))
 end
 
--- Fades `panel` from `from` to `to` over `seconds`.
-local function Fade(panel, from, to, seconds)
+-- Fades `panel` from `from` to `to` over `seconds`; one that comes also drops `drop` design pixels into its place.
+local function Fade(panel, from, to, seconds, drop)
+    if panel.Transition then
+        panel:SetAlpha(1, true)
+        if Anim.Moves() then
+            panel:Transition({ alpha = { from, to }, y = { -(drop or 0) * Glass.Px(), 0 }, seconds = seconds,
+                ease = to > from and 'out' or 'in' })
+            WaitSeconds(seconds)
+        end
+        return
+    end
     local steps = math.max(1, math.floor(seconds / 0.03))
     for i = 1, steps do
         if IsDestroyed(panel) then
@@ -74,6 +85,7 @@ function Notice(title, body, hold, onComplete)
     local panel = Layer(3800)
     local canvas = Glass.Canvas(panel, Skin())
     local T = canvas.T
+    canvas.opening = Opening.New() -- the title and its lines unfold
     local list = {}
     local hasBody = body ~= nil and body ~= ''
     -- the title first: the bar is as wide as it needs (ui.lua Glass nodes, in drawing order)
@@ -92,7 +104,7 @@ function Notice(title, body, hold, onComplete)
         { 'glass', w = w, h = h, cut = 12 },
         { 'picture', key = 'nframe', depth = 1, at = { x = -12, y = -12, w = w + 24, h = h + 24 }, body = function()
             local d = P.Box(0, 0, w, h, 12)
-            return P.Glass(d, 0.92) .. '<path d="' .. d .. '" fill="#05090b" opacity=".45"/>' .. P.Wash(T, d, 18, 0.2) ..
+            return P.Glass(d, 0.92) .. P.Coat(d, 0.45) .. P.Wash(T, d, 18, 0.2) ..
                 P.Tube(T, d, 1.3, 0.9)
         end },
         { 'picture', key = 'ntitle', depth = 5, at = { x = 18, y = 28, w = w - 36, h = 16 }, body = function()
@@ -101,6 +113,7 @@ function Notice(title, body, hold, onComplete)
         hasBody and { 'text', text = body, size = 15, color = Argb(T.text), align = 'middle', at = { x = w / 2, y = 78 } }
             or { 'custom', make = function() end },
     })
+    Opening.Sweep(canvas, 8, 6, w - 16, h - 12, 0.12, 0.4)
     local entry = { panel = panel, list = list }
     notice = entry
     panel:SetAlpha(0, true)
@@ -108,7 +121,7 @@ function Notice(title, body, hold, onComplete)
         panel:Hide()
     end
     entry.thread = ForkThread(function()
-        Fade(panel, 0, 1, 0.25)
+        Fade(panel, 0, 1, 0.25, 14)
         WaitSeconds(hold or 3)
         Fade(panel, 1, 0, 0.35)
         entry.thread = false
@@ -139,12 +152,13 @@ function Result(won, onScore, hold)
     local list = {}
     local w, h = 640, 176
     Place(panel, 960, 400, w, h)
+    canvas.Open(w, h)
     UI.Glass(canvas, list, {
         { 'glass', w = w, h = h, cut = 'menuwin' },
         { 'picture', key = 'rframe', depth = 1, at = { x = -22, y = -14, w = w + 44, h = h + 28 }, body = function()
             local d = P.Notched(0, 0, w, h, 18, 110, 6)
             return '<path d="' .. d .. '" fill="#000" opacity=".6" filter="blur(9)"/>' .. P.Glass(d, 0.9, 0) ..
-                '<path d="' .. d .. '" fill="#05090b" opacity=".4"/>' .. P.Wash(T, d, 30, 0.3) .. P.Tube(L, d, 1.5, 1) ..
+                P.Coat(d, 0.4) .. P.Wash(T, d, 30, 0.3) .. P.Tube(L, d, 1.5, 1) ..
                 P.Bracket(L, -8, 28, h - 56, -1, 16) .. P.Bracket(L, w + 8, 28, h - 56, 1, 16)
         end },
         { 'area', depth = 2, at = { x = 0, y = 0, w = w, h = h }, on = function(event) return event.Type == 'ButtonPress' end },

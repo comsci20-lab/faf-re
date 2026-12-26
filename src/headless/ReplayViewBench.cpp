@@ -495,11 +495,8 @@ namespace scfa::headless
       static const remote::wire::BitWriter noLane;
       const remote::wire::BitWriter& team = lanes.team != nullptr ? *lanes.team : noLane;
       const remote::wire::BitWriter& poses = lanes.poses != nullptr ? *lanes.poses : noLane;
-      std::vector<std::vector<std::uint8_t>> tables;
-      {
-        const std::lock_guard<std::mutex> lock(mPoseDumpTablesLock);
-        tables.swap(mPoseDumpTables);
-      }
+      std::vector<remote::CPoseTracker::SHeldPose> held;
+      HeldPoses(army, held);
       mPoseDump->QueueView(
         *mRules,
         ViewBeat(),
@@ -507,7 +504,8 @@ namespace scfa::headless
         std::span<const std::uint8_t>(team.Bytes().data(), team.Bytes().size()),
         std::span<const std::uint8_t>(poses.Bytes().data(), poses.Bytes().size()),
         lanes.poses != nullptr,
-        std::move(tables)
+        std::move(held),
+        std::exchange(mPoseDumpTables, {})
       );
     }
     // On the view's own job (a worker or a pipeline thread): its two lanes, and its routed one read back.
@@ -622,7 +620,7 @@ namespace scfa::headless
     }
     remote::client::CEffectLaneApplier& applier = *view.applier;
     (void)applier.Apply(view.lane, lanes.fresh);
-    for (const std::uint32_t id : mEffectBeat.ended) {
+    for (const std::uint32_t id : view.route.ClientEnded()) {
       applier.Ended(id); // its client derives the end (the effect's lifetime, its entity's death)
     }
     // The effects it holds against those the routes take it to hold.
@@ -631,12 +629,22 @@ namespace scfa::headless
     const auto difference = static_cast<std::int64_t>(applier.Live()) - static_cast<std::int64_t>(routesHeld);
     view.lastDifference = difference;
     if (difference != 0) {
+      // The applier names effects by the client's numbers, the routes by the encoder's.
+      const std::unordered_map<std::uint32_t, std::uint32_t>& clientIds = view.route.ClientEffects();
+      std::unordered_map<std::uint32_t, std::uint32_t> encoderIds;
+      for (const auto& [id, clientId] : clientIds) {
+        encoderIds.emplace(clientId, id);
+      }
+      const auto routed = [&](const std::uint32_t clientId) -> const server::CEffectRoutes::SLive* {
+        const auto found = encoderIds.find(clientId);
+        return found != encoderIds.end() ? mEffectRoutes->Find(found->second) : nullptr;
+      };
       view.mostDifference =
         std::max<std::uint64_t>(view.mostDifference, static_cast<std::uint64_t>(std::abs(difference)));
       if (view.beatsDiffering++ == 0u) {
         view.firstDiffering = ViewBeat();
         applier.ForEachHeld([&](const std::uint32_t id) {
-          const server::CEffectRoutes::SLive* const live = mEffectRoutes->Find(id);
+          const server::CEffectRoutes::SLive* const live = routed(id);
           view.clientOnly += live == nullptr || live->ended || (live->sent.load() & bit) == 0u ? 1u : 0u;
         });
         view.routesOnly = routesHeld - (applier.Live() - view.clientOnly);
@@ -655,7 +663,7 @@ namespace scfa::headless
         return 3u;
       };
       applier.ForEachHeld([&](const std::uint32_t id) {
-        const server::CEffectRoutes::SLive* const live = mEffectRoutes->Find(id);
+        const server::CEffectRoutes::SLive* const live = routed(id);
         if (live == nullptr || live->ended) {
           ++view.why[0];
         } else if ((live->sent.load() & bit) == 0u) {
@@ -667,7 +675,10 @@ namespace scfa::headless
         }
       });
       mEffectRoutes->ForEachLiveId([&](const std::uint32_t id, const server::CEffectRoutes::SLive& live) {
-        if (!live.ended && (live.sent.load() & bit) != 0u && !applier.Holds(id)) {
+        const auto known = clientIds.find(id);
+        if (
+          !live.ended && (live.sent.load() & bit) != 0u && (known == clientIds.end() || !applier.Holds(known->second))
+        ) {
           ++view.why[5 + where(live)];
         }
       });
@@ -683,6 +694,19 @@ namespace scfa::headless
     return entity >= 0 &&
       mBench.IdMap(static_cast<std::int32_t>(mArmy)).EntityToSim(static_cast<std::uint32_t>(entity), simId) &&
       mBench.ViewHoldsEntityNow(mArmy, simId, orRemoved);
+  }
+
+  void CReplayViewBench::OnTablesRecord(
+    const std::size_t army,
+    const remote::wire::BitWriter& record
+  )
+  {
+    mTableBytes.fetch_add(record.Bytes().size(), std::memory_order_relaxed);
+    mTableRecords.fetch_add(1u, std::memory_order_relaxed);
+    if (mPoseDump && static_cast<std::int32_t>(army) == mPoseDump->Army()) {
+      // Plan WP8.5: the pose dump's client takes the record with its next view (the names its tracks use).
+      mPoseDumpTables.emplace_back(record.Bytes().begin(), record.Bytes().end());
+    }
   }
 
   void CReplayViewBench::OnViewFrames(
@@ -736,18 +760,6 @@ namespace scfa::headless
       }, [&sim, views](const std::int32_t entity, server::CEffectRoutes::SBlips& blips) {
         return remote::ViewsShowingUnitBlips(sim, views, static_cast<std::uint32_t>(entity), &blips);
       });
-    }
-    if (mSessionTables.HasPending()) {
-      // As a server's `CServerViews::OnViewFrames`: the beat's record, before the views.
-      remote::wire::BitWriter record;
-      mSessionTables.WritePending(record);
-      mTableBytes += record.Bytes().size();
-      ++mTableRecords;
-      if (mPoseDump) {
-        // Plan WP8.5: the pose dump's client takes the record with its next view (the names its tracks use).
-        const std::lock_guard<std::mutex> lock(mPoseDumpTablesLock);
-        mPoseDumpTables.emplace_back(record.Bytes().begin(), record.Bytes().end());
-      }
     }
     remote::CViewLanes::OnViewFrames(sim);
 
@@ -911,8 +923,8 @@ namespace scfa::headless
       }
     }
     if (SessionTables() != nullptr) {
-      summary += "; session tables " + std::to_string(mTableRecords) + " records, " +
-        std::to_string(mTableBytes / 1024u) + " KB";
+      summary += "; session tables " + std::to_string(mTableRecords.load(std::memory_order_relaxed)) + " records, " +
+        std::to_string(mTableBytes.load(std::memory_order_relaxed) / 1024u) + " KB over the views";
     }
     if (PhaseTimesOn() && mPhaseBeats != 0u) {
       // Per beat, ms: each step's wall time on the sim thread; for a step done a view at a time, the

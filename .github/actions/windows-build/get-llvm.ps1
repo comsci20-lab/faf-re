@@ -7,7 +7,9 @@ $exe = "llvm-installer/$name"
 if (-not (Test-Path $exe) -or (Get-FileHash -Algorithm SHA256 $exe).Hash -ne $env:LLVM_SHA256) {
     New-Item -ItemType Directory -Force llvm-installer | Out-Null
     $release = "https://github.com/llvm/llvm-project/releases/download/llvmorg-$env:LLVM_VERSION"
-    Invoke-WebRequest "$release/$name" -OutFile "$exe.part"
+    # A server that refuses for the moment, or a connection that breaks, is asked again.
+    curl.exe --retry 5 --retry-all-errors -fsSL -o "$exe.part" "$release/$name"
+    if ($LASTEXITCODE -ne 0) { throw "$release/$name cannot be downloaded: curl ended with $LASTEXITCODE" }
     $digest = (Get-FileHash -Algorithm SHA256 "$exe.part").Hash
     if ($digest -ne $env:LLVM_SHA256) {
         Remove-Item "$exe.part"

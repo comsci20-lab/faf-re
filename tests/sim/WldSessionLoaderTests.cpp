@@ -3,6 +3,9 @@
 // The session loader's scenarios (src/moho/sim/CWldSessionLoaderImpl.cpp): one whose load stopped at an error, with no
 // map, isn't handed out again; the next request for that map loads it afresh, as its file may be there by then.
 
+#include <chrono>
+#include <thread>
+
 #include <gtest/gtest.h>
 
 #include "moho/sim/CWldSessionLoaderImpl.h"
@@ -11,6 +14,17 @@
 namespace
 {
   constexpr const char* kMap = "/maps/scmp_019/scmp_019.scmap";
+
+  int gLoadedValue = 0; // what the test's load leaves for the main thread, as the real one leaves the map
+
+  void LoadAValue(
+    moho::SWldScenarioInfo*,
+    moho::CBackgroundTaskControl*
+  )
+  {
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    gLoadedValue = 42;
+  }
 
   TEST(
     WldSessionLoader,
@@ -72,5 +86,46 @@ namespace
     moho::SWldScenarioInfo* const first = loader.GetScenarioInfo(kMap, &mods, true);
     EXPECT_EQ(loader.GetScenarioInfo(kMap, &mods, true), first);
     EXPECT_FALSE(first->mUnloadRequested);
+  }
+
+  // The game goes to another featured mod's files while it runs: a load that finished on the old ones is not taken.
+  TEST(
+    WldSessionLoader,
+    AScenarioOfOtherFilesIsForgotten
+  )
+  {
+    moho::CWldSessionLoaderImpl loader;
+    fa::string mods;
+    moho::SWldScenarioInfo* const old = loader.GetScenarioInfo(kMap, &mods, true);
+    loader.ForgetScenarios();
+    EXPECT_EQ(loader.mGameData, nullptr);
+    EXPECT_NE(loader.GetScenarioInfo(kMap, &mods, true), old);
+    EXPECT_TRUE(old->mUnloadRequested);
+
+    loader.ForgetScenarios();
+    loader.Update();
+    EXPECT_EQ(loader.mScenarioHead.mNext, &loader.mScenarioHead); // nothing kept
+  }
+
+  // The main thread asks for the load's state every frame while the worker changes it; once it says the load ended,
+  // what the worker loaded is the main thread's to read. Shows a fault only under the thread checker.
+  TEST(
+    WldSessionLoader,
+    WhatTheWorkerLoadedIsThereOnceTheScenarioCountsAsLoaded
+  )
+  {
+    gLoadedValue = 0;
+    moho::CWldSessionLoaderImpl loader;
+    fa::string mods;
+    moho::SWldScenarioInfo* const scenario = loader.GetScenarioInfo(kMap, &mods, true);
+    scenario->mLoadTask = moho::SWldScenarioLoadTask::Create("loader test", scenario, &LoadAValue);
+
+    const auto giveUp = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (!scenario->mLoaded && std::chrono::steady_clock::now() < giveUp) {
+      loader.Update();
+      std::this_thread::yield();
+    }
+    ASSERT_TRUE(scenario->mLoaded);
+    EXPECT_EQ(gLoadedValue, 42);
   }
 } // namespace

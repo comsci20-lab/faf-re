@@ -36,6 +36,7 @@ void moho::SIMULATE_SetOwnExeSimulates(
 #include "moho/app/ServerRoomUi.h"
 #include "moho/app/WinApp.h"
 #include "moho/client/Localization.h"
+#include "moho/core/ThreadPlacement.h"
 #include "moho/misc/SessionStartup.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/net/CMessage.h"
@@ -144,6 +145,7 @@ namespace
     void RunOnOwnThread()
     {
       mThread = std::thread([this] {
+        moho::PlaceNetworkThread(); // it hands on the beats of every PC of the game
         while (!mStop.load()) {
           PumpNow();
           std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -459,9 +461,11 @@ namespace
   [[nodiscard]] std::vector<std::string> EngineArgs()
   {
     std::vector<std::string> args;
+    // The init file whose files are mounted now: the featured mod can have changed since the start
+    // (DISK_SwitchGameData).
     if (std::string init; ReadArg("/init", init)) {
       args.emplace_back("/init");
-      args.push_back(std::move(init));
+      args.push_back(moho::DISK_PathText(moho::DISK_GetDataPathScriptFile()));
     }
     return args;
   }

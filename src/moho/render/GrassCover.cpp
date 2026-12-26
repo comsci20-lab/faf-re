@@ -162,8 +162,9 @@ namespace moho
       float shade[4];
       float stony[12];
       float hour[4];
+      float snowShade[4];
     };
-    static_assert(sizeof(GrassConstants) == 432, "GrassConstants matches the shader's cbuffer");
+    static_assert(sizeof(GrassConstants) == 448, "GrassConstants matches the shader's cbuffer");
 
     // Whether the mounted folders and archives have a file at the game path.
     bool FileIsThere(
@@ -729,9 +730,13 @@ namespace moho
       constants.sun[2] = sun.Z();
       const std::array<float, 3> left = GroundLightInShadow(*terrain);
       std::copy(left.begin(), left.end(), std::begin(constants.shade));
+      // lying snow is lit in its own way, whichever lighting the ground has
+      const std::array<float, 3> onSnow = Weather::Get().SnowCover() > 0.0f ? Weather::SnowInShadow(*terrain) : left;
+      std::copy(onSnow.begin(), onSnow.end(), std::begin(constants.snowShade));
     } else {
       constants.sun[1] = 1.0f;
       std::fill(std::begin(constants.shade), std::end(constants.shade), 0.5f);
+      std::fill(std::begin(constants.snowShade), std::end(constants.snowShade), 0.5f);
     }
     constants.shade[3] = sunOnGround != nullptr ? 1.0f : 0.0f;
     scfa::gal::GpuBuffer* const sunTerms = sunOnGround != nullptr ? sunOnGround : heights.Buffer();
@@ -786,6 +791,13 @@ namespace moho
       }
       // white ground hides the grass only where there can be snow: a bright light on a meadow is none
       constants.layers[11] = snowLayers || Weather::Get().SnowCover() > 0.0f ? 1.0f : 0.0f;
+      if (snowLayers) {
+        // The map's own snow is ground, lit as the ground is, until the weather's snow has covered it.
+        const float covered = std::clamp((Weather::Get().SnowCover() - 0.25f) / 0.35f, 0.0f, 1.0f);
+        for (std::size_t channel = 0U; channel < 3U; ++channel) {
+          constants.snowShade[channel] = std::lerp(constants.shade[channel], constants.snowShade[channel], covered);
+        }
+      }
       // where stones lie (the shader's Stony): thick on rock, sand and dirt, half that where the name doesn't tell,
       // none on what is green or snow
       float sandColour[3] = {0.0f, 0.0f, 0.0f};

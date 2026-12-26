@@ -14,8 +14,10 @@ Usage:
   faf_game_version.py --file BRANCH=PATH ...  a local mod_info.lua per branch instead (tests, offline)
 """
 import argparse
+import http.client
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -45,15 +47,26 @@ def read_mod_version(mod_info_text):
 
 
 def fetch_mod_info(branch):
-    """The branch's mod_info.lua from GitHub, or None when the branch or file doesn't exist."""
+    """The branch's mod_info.lua from GitHub, or None when the branch or file doesn't exist.
+
+    A server that refuses for the moment, or a connection that breaks, is asked again, with the waits of
+    cmake/ScfaNetwork.cmake.
+    """
     url = RAW_URL.format(repository=REPOSITORY, branch=branch)
-    try:
-        with urllib.request.urlopen(url, timeout=30) as response:
-            return response.read().decode("utf-8", errors="replace")
-    except urllib.error.HTTPError as error:
-        if error.code == 404:
-            return None
-        raise
+    for wait in (1, 2, 4, 8, 16, None):
+        try:
+            with urllib.request.urlopen(url, timeout=30) as response:  # noqa: S310 # RAW_URL is https
+                return response.read().decode("utf-8", errors="replace")
+        except urllib.error.HTTPError as error:
+            if error.code == 404:
+                return None
+            if wait is None or error.code not in (408, 429, 500, 502, 503, 504, 522, 524):
+                raise
+        except (OSError, http.client.HTTPException):
+            if wait is None:
+                raise
+        time.sleep(wait)
+    raise AssertionError("the last try returns or raises")
 
 
 def check(latest, versions):

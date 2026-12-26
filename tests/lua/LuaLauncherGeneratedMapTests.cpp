@@ -77,6 +77,16 @@ namespace
       assert(launcher:FetchReplayMap('51', map, nil, function() resumed = resumed + 1 end, function() return true end))
       assert(launcher:FetchReplayMap('replays/y.scfareplay', map, nil))
       assert(resumed == 0 and watched == nil, 'no map: resumed ' .. resumed .. ' watched ' .. tostring(watched))
+      -- The game went to another featured mod's files in place while the map or the mods came: nothing starts there.
+      function ScfaLibrary_HasMap(folder) return true end
+      FafLibrary_Api = function() return 1 end
+      function launcher:FetchMod() return true end
+      assert(launcher:FetchReplayMods('replays/z.scfareplay', { 'uid' }))
+      assert(watched == 'replays/z.scfareplay')
+      watched, launcher.left = nil, true
+      assert(launcher:FetchReplayMap('replays/y.scfareplay', map, nil))
+      assert(launcher:FetchReplayMods('replays/z.scfareplay', { 'uid' }))
+      assert(watched == nil, 'left: watched ' .. tostring(watched))
     )LUA");
   }
 } // namespace

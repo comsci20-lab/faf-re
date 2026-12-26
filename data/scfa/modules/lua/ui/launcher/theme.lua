@@ -1120,8 +1120,9 @@ function Paragraph(parent, size, color)
                 return probe:GetStringAdvance(piece)
             end)
         end
-        -- maxLines (optional): the lines there is room for; the last one ends in "..." when the text goes on.
-        if self.maxLines and table.getn(wrapped) > self.maxLines then
+        -- maxLines (optional): the lines there is room for; the last one ends in "..." when the text goes on (`cut`).
+        self.cut = self.maxLines and table.getn(wrapped) > self.maxLines or false
+        if self.cut then
             local last = wrapped[self.maxLines]
             while last ~= '' and probe:GetStringAdvance(last .. '...') > self.Width() do
                 last = string.gsub(last, '[%z\1-\127\192-\253][\128-\191]*$', '') -- a whole character
@@ -1161,7 +1162,7 @@ end
 --- hide it, not the pointer's hover. Without a width it is a name's: as wide as that, and above the anchor (under it
 --- when there is no room above), as under a small one the mouse's arrow would lie over so short a text.
 function Tip(parent, width, byTap)
-    local tip = Panel(parent, Look.Modern() and 'fa0c1318' or 'f604080a', Colors.lineStrong, 'pop')
+    local tip = Panel(parent, Look.Modern() and 'fa0c1318' or 'ff04080a', Colors.lineStrong, 'pop')
     tip.Depth:Set(function() return parent.Depth() + 400 end)
     LayoutHelpers.SetWidth(tip, width or 0)
     local text = Paragraph(tip, 12, Colors.text)

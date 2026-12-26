@@ -38,9 +38,11 @@ namespace moho
 
     /**
      * Adds the wide glow made from `glow` (the original bloom's result, `glowWidth` by `glowHeight`) onto `head`'s back
-     * buffer, and leaves that back buffer bound with the viewport it found.
+     * buffer, and leaves that back buffer bound with the viewport it found. `room` above 0: the glow fills at most that
+     * share of the room left up to white.
      */
-    void Render(int head, const std::shared_ptr<ID3DRenderTarget>& glow, int glowWidth, int glowHeight);
+    void
+    Render(int head, const std::shared_ptr<ID3DRenderTarget>& glow, int glowWidth, int glowHeight, float room = 0.0f);
 
   private:
     struct Level
@@ -56,6 +58,7 @@ namespace moho
     bool mSupported = false;
     std::shared_ptr<scfa::gal::GpuProgram> mDown;
     std::shared_ptr<scfa::gal::GpuProgram> mUp;
+    std::shared_ptr<scfa::gal::GpuProgram> mRoom;
     Level mLevels[kLevels];
     int mGlowWidth = 0;
     int mGlowHeight = 0;

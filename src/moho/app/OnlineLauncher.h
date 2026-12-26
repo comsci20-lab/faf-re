@@ -21,12 +21,6 @@ namespace moho
   void ONLINE_Frame();
 
   /**
-   * Whether the service runs (the launcher's Lua started it): then a minimized window with no game still gets frames
-   * (CScApp::Main), so a match found is answered and its alert plays.
-   */
-  [[nodiscard]] bool ONLINE_Running();
-
-  /**
    * For ExitApplication. While a match the in-game launcher started runs, quitting ends that match and brings the
    * player back to the launcher instead: in launcher mode a finished game never quits.
    */
@@ -113,4 +107,6 @@ namespace moho
   [[nodiscard]] bool LIBRARY_Downloading();
   /** Whether an update or FAF's game files are being downloaded. */
   [[nodiscard]] bool UPDATES_Downloading();
+  /** Whether an update of FAF's game files is being looked for or downloaded, or waits to go into place. */
+  [[nodiscard]] bool UPDATES_GameFilesPending();
 } // namespace moho

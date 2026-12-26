@@ -47,6 +47,7 @@
 #include "moho/task/CTask.h"
 #include "moho/task/CTaskThread.h"
 #include "moho/unit/core/Unit.h"
+#include "platform/NanSign.h"
 #include "moho/math/Segment3.h"
 #include "moho/misc/DiagnosticBudget.h"
 #include "moho/sim/SimBlockLane.h"
@@ -840,7 +841,11 @@ namespace moho
           mGroundDirection.z = damped.z - (normal.z * twoDot);
 
           // Nudge the impact position along the reflected (negated) velocity.
-          const moho::math::Vector3f awayDir{-mVelocity.x, -mVelocity.y, -mVelocity.z};
+          // Minus, as the vector is multiplied by its inverse length next: an endless velocity gives a NaN there, and
+          // `-` would let the compiler turn its sign.
+          const moho::math::Vector3f awayDir{
+            platform::Minus(mVelocity.x), platform::Minus(mVelocity.y), platform::Minus(mVelocity.z)
+          };
           moho::math::Vector3f awayNorm{};
           (void)moho::NormalizeVectorInto(&awayNorm, awayDir);
           mImpactPosition.x += awayNorm.x * kProjectileHalfTickBlend;

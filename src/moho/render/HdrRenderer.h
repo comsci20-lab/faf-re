@@ -4,6 +4,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <exception>
 #include <memory>
 #include <utility>
 
@@ -92,6 +93,9 @@ namespace moho
      */
     bool EndView(bool intoFrameCopy = false);
 
+    /** Restores the head and the frame copy without drawing, for a view whose frame is dropped by an error. */
+    void DropView() noexcept;
+
     /**
      * Brackets an interface pass drawn in the world (range rings; playable boundary and `RenUI`): `BeginInterface`
      * copies the float frame into the head (free while the view runs; `EndView` overwrites it).
@@ -118,12 +122,25 @@ namespace moho
       return mInView;
     }
 
-    /** Ends a view that `BeginView` started when the scope is left by any path (`EndView` is idempotent). */
+    /** Whether `EndView` mapped a frame with a tone curve since the last call; asked once per head and frame. */
+    [[nodiscard]] bool TakeMapped() noexcept
+    {
+      return std::exchange(mMapped, false);
+    }
+
+    /**
+     * Ends a view that `BeginView` started when the scope is left by any path (`EndView` is idempotent). An error on
+     * its way out only drops it: a draw could throw again, and a second error would end the program.
+     */
     struct ViewScope
     {
       ~ViewScope()
       {
-        HdrRenderer::Get().EndView();
+        if (std::uncaught_exceptions() > 0) {
+          HdrRenderer::Get().DropView();
+        } else {
+          HdrRenderer::Get().EndView();
+        }
       }
     };
 
@@ -184,5 +201,6 @@ namespace moho
     bool mMaskReady = false;            // this view's mask is written
     int mHead = -1;
     bool mInView = false;
+    bool mMapped = false; // TakeMapped
   };
 } // namespace moho

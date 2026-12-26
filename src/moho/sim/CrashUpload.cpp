@@ -17,6 +17,7 @@
 
 #include "scfa/core/diagnostics/CrashReport.h"
 #include "scfa/core/utils/Logging.h"
+#include "moho/misc/StartupHelpers.h"
 #include "moho/sim/DesyncTelemetry.h"
 
 namespace moho
@@ -395,7 +396,7 @@ namespace moho
     const auto now = std::filesystem::file_time_type::clock::now();
     for (std::filesystem::directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {
       const std::filesystem::path& path = it->path();
-      const std::string name = path.filename().string();
+      const std::string name = DISK_PathText(path.filename()); // path::string() throws on a foreign name
       if (CRASH_UploadName("local", name, 0).empty()) {
         continue;
       }

@@ -93,7 +93,7 @@ The first build also makes libraries from source. The times are those of `releas
    ```
 
 2. **Your part is right:** `scfa test release -R <name>`, as in [the daily loop](#the-daily-loop).
-3. **The replays:** a change to anything besides documents and GitHub's own files needs [at least 3 on x64 and 3 on x86](PR_REPLAY_CHECK.md#which-replays), more for the simulation. The x86 game runs on Windows.
+3. **The replays:** only a change to code that the simulation runs needs them, [on x64 and on x86](PR_REPLAY_CHECK.md#which-replays). The x86 game runs on Windows.
 4. **One commit** for one topic. Its title says what kind of change it is ([titles](../../CONTRIBUTING.md#commits-and-pull-request-titles)). `git status` shows first what goes in:
 
    ```sh
@@ -110,7 +110,7 @@ The first build also makes libraries from source. The times are those of `releas
    git push -u fork my-topic
    ```
 
-7. **Fill in the text** that the page shows: [evidence, sim impact, the replays you played](../../CONTRIBUTING.md#what-every-pull-request-needs). Save it to a file first, and `scfa check pr-sim-impact --body <file>` says what it lacks.
+7. **Fill in the text** that the page shows: [evidence, sim impact, and for simulation code the replays you played](../../CONTRIBUTING.md#what-every-pull-request-needs). Save it to a file first, and `scfa check pr-sim-impact --body <file>` says what it lacks.
 
 Each push to a pull request starts builds on Windows, Linux, Android and macOS, on computers that all contributors share. One that is not ready makes others wait, and tells you nothing that `check` did not know. What only GitHub can run, `check` names.
 

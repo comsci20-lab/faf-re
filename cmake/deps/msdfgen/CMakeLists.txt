@@ -1,14 +1,11 @@
-# msdfgen 1.13 (MIT, LICENSE.txt in the tree): generates MSDF glyphs for text (moho/render/font,
-# issue #306). dependencies/msdfgen is the tag's source archive, pinned by SHA256 in
-# cmake/ScfaDependencies.cmake. A static library of the generator and its font import, without the
+# msdfgen (MIT, LICENSE.txt in the tree): generates MSDF glyphs for text (moho/render/font,
+# issue #306). dependencies/msdfgen is the tag's source archive,
+# its row in cmake/settings/tools.cmake. A static library of the generator and its font import, without the
 # command line tool, the file writers or SVG and PNG support. SCFA_MSDFGEN_DIR, as a variable or in
 # the environment, is for a tree that can't write to its dependencies folder.
 
-if(DEFINED ENV{SCFA_MSDFGEN_DIR})
-  set(SCFA_MSDFGEN_DIR "$ENV{SCFA_MSDFGEN_DIR}" CACHE PATH "Where the msdfgen release is unpacked")
-else()
-  set(SCFA_MSDFGEN_DIR "${SCFA_DEPENDENCIES_DIR}/msdfgen" CACHE PATH "Where the msdfgen release is unpacked")
-endif()
+include("${CMAKE_CURRENT_LIST_DIR}/../../ScfaLibraryFolder.cmake")
+scfa_library_folder(SCFA_MSDFGEN_DIR _scfa_ours msdfgen SCFA_MSDFGEN_DIR)
 if(NOT EXISTS "${SCFA_MSDFGEN_DIR}/msdfgen.h")
   message(FATAL_ERROR "Dependencies: msdfgen not found in ${SCFA_MSDFGEN_DIR}")
 endif()

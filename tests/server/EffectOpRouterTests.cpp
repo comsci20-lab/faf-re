@@ -15,6 +15,7 @@
 #include <iterator>
 #include <map>
 #include <set>
+#include <string>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -613,7 +614,7 @@ TEST(
   EXPECT_EQ(beat[0][1].entity, 7);
   EXPECT_EQ(beat[0][2].entity, 7);
   ASSERT_EQ(Kinds(beat[1]), (std::vector{EEffectOp::CreateEmitterOnEntity}));
-  EXPECT_EQ(beat[1][0].id, 2u);
+  EXPECT_EQ(beat[1][0].id, 0u); // the first effect this client gets, the game's third
   EXPECT_EQ(beat[1][0].entity, 9);
   EXPECT_EQ(game.route[0].Translated(), 3u);
   EXPECT_EQ(game.route[1].Translated(), 1u);
@@ -661,11 +662,11 @@ TEST(
 
 TEST(
   EffectRoutes,
-  OpsAreCopiedWithTheirEntitiesTranslatedAndEverythingElseByteForByte
+  OpsAreCopiedWithTheirEntitiesEffectsAndNamesTranslatedAndEverythingElseByteForByte
 )
 {
-  // Every op kind through `AppendWithClientEntities`, entities + 1000: they read back as the same ops with only the
-  // entities changed. A cut op isn't copied.
+  // Every op kind through `AppendForClient`, entities + 1000, effects + 500 and each table's names swapped or moved
+  // on: they read back as the same ops with only those changed. A cut op isn't copied.
   CEffectOpEncoder encoder;
   const float five[5] = {1.0f, 2.0f, 3.0f, 4.0f, 5.0f};
   encoder.Record(
@@ -718,9 +719,17 @@ TEST(
   const SEffectBeat beat = encoder.EndBeat();
 
   Bytes out{0xAAu};
-  ASSERT_TRUE(scfa::server::AppendWithClientEntities(beat.ops, [](const std::int32_t entity) {
+  scfa::server::SEffectToClient toClient;
+  toClient.entity = [](const std::int32_t entity) {
     return entity + 1000;
-  }, out));
+  };
+  toClient.effect = [](const std::uint32_t effect) {
+    return effect + 500u;
+  };
+  toClient.name = [](const scfa::server::EEffectNameTable table, const std::uint32_t entry) {
+    return entry + (table == scfa::server::EEffectNameTable::Textures ? 7u : 30u);
+  };
+  ASSERT_TRUE(scfa::server::AppendForClient(beat.ops, toClient, out));
   EXPECT_EQ(out.front(), 0xAAu); // appended after what was there
 
   const auto readOps = [&beat](const std::span<const std::uint8_t> ops) {
@@ -743,16 +752,16 @@ TEST(
   for (std::size_t i = 0; i < before.size(); ++i) {
     SCOPED_TRACE(i);
     EXPECT_EQ(after[i].op, before[i].op);
-    EXPECT_EQ(after[i].id, before[i].id);
+    EXPECT_EQ(after[i].id, before[i].op == EEffectOp::CreateLightParticle ? before[i].id : before[i].id + 500u);
     EXPECT_EQ(after[i].entity, before[i].entity < 0 ? -1 : before[i].entity + 1000);
     EXPECT_EQ(after[i].entity2, before[i].entity2 < 0 ? -1 : before[i].entity2 + 1000);
     EXPECT_EQ(after[i].bone, before[i].bone);
     EXPECT_EQ(after[i].bone2, before[i].bone2);
     EXPECT_EQ(after[i].army, before[i].army);
     EXPECT_EQ(after[i].param, before[i].param);
-    EXPECT_EQ(after[i].blueprint, before[i].blueprint);
-    EXPECT_EQ(after[i].texture, before[i].texture);
-    EXPECT_EQ(after[i].texture2, before[i].texture2);
+    EXPECT_EQ(after[i].blueprint, before[i].blueprint == 0u ? 0u : before[i].blueprint + 30u);
+    EXPECT_EQ(after[i].texture, before[i].texture == 0u ? 0u : before[i].texture + 7u);
+    EXPECT_EQ(after[i].texture2, before[i].texture2 == 0u ? 0u : before[i].texture2 + 7u);
     EXPECT_EQ(after[i].values, before[i].values);
   }
   EXPECT_EQ(after[1].entity, 1010);
@@ -761,13 +770,136 @@ TEST(
 
   Bytes cut;
   EXPECT_FALSE(
-    scfa::server::AppendWithClientEntities(
-      std::span<const std::uint8_t>(beat.ops).first(beat.ops.size() - 1u), [](const std::int32_t entity) {
-    return entity;
-  }, cut
-    )
+    scfa::server::AppendForClient(std::span<const std::uint8_t>(beat.ops).first(beat.ops.size() - 1u), toClient, cut)
   );
   EXPECT_TRUE(cut.empty());
+}
+
+TEST(
+  EffectRoutes,
+  AViewsLaneIsTheSameWhateverElseHappensOutOfItsSight
+)
+{
+  // Two games that look alike to view 1. In the second an army out of its sight makes effects from names of its own,
+  // before and between: the numbers of effects and names in view 1's lanes mustn't tell.
+  SGame quiet;
+  SGame busy;
+  std::uintptr_t hidden = 100;
+  for (int beat = 0; beat < 40; ++beat) {
+    for (SGame* const game : {&quiet, &busy}) {
+      game->holds[1] = {200};
+      if (beat == 20) {
+        game->fresh[1] = true; // back from a lost connection
+      }
+    }
+    for (int i = 0; i < beat % 4; ++i) {
+      ++hidden;
+      const std::string name = "/hidden_" + std::to_string(hidden) + ".bp";
+      const std::string texture = "/hidden_" + std::to_string(hidden) + ".dds";
+      busy.encoder.Record(
+        EEffectOp::CreateEmitterOnEntity,
+        {.effect = Effect(hidden), .entity = 100, .army = 0, .blueprint = name.c_str()}
+      );
+      busy.encoder.Record(
+        EEffectOp::CreateBeam,
+        {.effect = Effect(hidden + 1000), .entity = 100, .bone = 0, .army = 0, .texture = texture.c_str()}
+      );
+    }
+    const auto seen = static_cast<std::uintptr_t>(beat) + 1u;
+    const std::string name = "/seen_" + std::to_string(beat % 5) + ".bp";
+    for (SGame* const game : {&quiet, &busy}) {
+      game->encoder.Record(
+        EEffectOp::CreateEmitterOnEntity, {.effect = Effect(seen), .entity = 200, .army = 1, .blueprint = name.c_str()}
+      );
+      if (beat > 3) {
+        game->encoder.Record(
+          EEffectOp::SetFloat, {.effect = Effect(seen - 2u), .param = 18, .values = &kTwo, .valueCount = 1}
+        );
+        game->encoder.Record(EEffectOp::DestroyByScript, {.effect = Effect(seen - 3u)});
+        game->encoder.Record(EEffectOp::Destroy, {.effect = Effect(seen - 3u)});
+      }
+      (void)game->Beat();
+    }
+    ASSERT_FALSE(quiet.lanes[1].empty()) << "beat " << beat;
+    ASSERT_EQ(quiet.lanes[1], busy.lanes[1]) << "beat " << beat;
+  }
+  EXPECT_EQ(busy.route[1].Unreadable(), 0u);
+  EXPECT_EQ(busy.reader[1].UnknownNames(), 0u);
+}
+
+TEST(
+  EffectRoutes,
+  TwoHostsNumberAClientsEffectsAlike
+)
+{
+  // A carried player goes on from another host's lanes without a whole view, so the numbers must be the same when one
+  // of them sent it a view whole meanwhile, on a beat with new effects and with effects that come back into sight.
+  SGame one;
+  SGame other;
+  std::uintptr_t next = 1;
+  std::vector<std::uintptr_t> live;
+  for (int beat = 0; beat < 60; ++beat) {
+    const std::set<std::int32_t> holds = beat % 7 < 3 ? std::set<std::int32_t>{200} : std::set<std::int32_t>{200, 300};
+    const std::uintptr_t first = next;
+    next += 4u;
+    for (SGame* const game : {&one, &other}) {
+      game->holds[1] = holds;
+      for (std::uintptr_t i = first; i < next; ++i) {
+        const std::string name = "/name_" + std::to_string(i % 23) + ".bp";
+        game->encoder.Record(
+          EEffectOp::CreateEmitterOnEntity,
+          {.effect = Effect(i), .entity = i % 2 == 0 ? 200 : 300, .army = 1, .blueprint = name.c_str()}
+        );
+      }
+      for (const std::uintptr_t id : live) {
+        if (id % 5 == static_cast<std::uintptr_t>(beat % 5)) {
+          game->encoder.Record(
+            EEffectOp::SetFloat, {.effect = Effect(id), .param = 18, .values = &kTwo, .valueCount = 1}
+          );
+        }
+      }
+      if (first > 40u) {
+        for (std::uintptr_t i = first - 40u; i < first - 36u; ++i) {
+          game->encoder.Record(EEffectOp::Destroy, {.effect = Effect(i)});
+        }
+      }
+    }
+    for (std::uintptr_t i = first; i < next; ++i) {
+      live.push_back(i);
+    }
+    std::erase_if(live, [first](const std::uintptr_t id) {
+      return id + 36u < first;
+    });
+    const bool whole = beat % 11 == 3;
+    one.fresh[1] = whole;
+    (void)one.Beat();
+    (void)other.Beat();
+    ASSERT_EQ(one.route[1].ClientEffects(), other.route[1].ClientEffects()) << "beat " << beat;
+    if (!whole) {
+      EXPECT_FALSE(one.lanes[1].empty()) << "beat " << beat;
+    }
+  }
+}
+
+TEST(
+  EffectRoutes,
+  EffectsThatComeBackTogetherAreNumberedInTheOrderTheGameMadeThem
+)
+{
+  // Not in the order a hash table has them, which another host's needn't share.
+  SGame game;
+  for (std::uintptr_t i = 1; i <= 50; ++i) {
+    game.encoder.Record(
+      EEffectOp::CreateEmitterOnEntity, {.effect = Effect(i), .entity = 300, .army = 1, .blueprint = "/a.bp"}
+    );
+  }
+  (void)game.Beat();
+  game.holds[1] = {300};
+  const auto beat = game.Beat();
+  ASSERT_EQ(beat[1].size(), 50u);
+  for (const auto& [id, number] : game.route[1].ClientEffects()) {
+    EXPECT_EQ(number, id);
+  }
 }
 
 TEST(

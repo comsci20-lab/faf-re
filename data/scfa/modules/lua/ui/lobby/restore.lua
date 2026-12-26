@@ -144,10 +144,11 @@ function Start(L, path)
     end
     -- FAF's SetGameOptions sends each option to the client (GpgNetSend takes numbers, strings and booleans). The
     -- tables FAF's launch adds to the options (ratings, clan tags, divisions) are made again at every launch, and
-    -- Check doesn't compare tables; only the unit restrictions, which FAF's lobby sends as a flag, go back.
+    -- Check doesn't compare tables; only the unit restrictions, which FAF's lobby sends as a flag, go back, and the
+    -- income bonuses, which our SetGameOptions keeps from FAF's (lobby.lua, player handicap).
     local options = {}
     for key, value in (launch.scenario and launch.scenario.Options) or {} do
-        if type(value) ~= 'table' or key == 'RestrictedCategories' then
+        if type(value) ~= 'table' or key == 'RestrictedCategories' or key == 'ScfaResourceBonus' then
             options[key] = value
         end
     end
@@ -156,6 +157,10 @@ function Start(L, path)
     end
     if ServerGame() then
         options.ScfaRestoreSave = launch.id
+    end
+    -- Bonuses given in this lobby before are none of the saved game's.
+    if L.GameInfo().GameOptions.ScfaResourceBonus and not options.ScfaResourceBonus then
+        options.ScfaResourceBonus = {}
     end
     state = { path = path, id = launch.id, launch = launch, slots = SlotsOf(launch), have = {} }
     L.SetGameOptions(options)
@@ -261,8 +266,9 @@ local function SeatProblem(L, message)
     local saved = (state.launch.scenario and state.launch.scenario.Options) or {}
     for key, value in saved do
         local now = gameInfo.GameOptions[key]
-        -- Who simulates is no part of the saved game (lobby.lua keeps the mode off in this lobby).
-        if key == 'ScfaCarriedPlayers' then
+        -- Who simulates is no part of the saved game (lobby.lua keeps the mode off in this lobby), nor is how far behind
+        -- it spectators watch.
+        if key == 'ScfaCarriedPlayers' or key == 'ScfaSpectatorDelay' then
             now = nil
         end
         if now ~= nil and type(value) ~= 'table' and type(now) ~= 'table' and tostring(now) ~= tostring(value) then

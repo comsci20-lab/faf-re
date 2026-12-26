@@ -1,12 +1,12 @@
-# dependencies/zlib-1.2.3 is the madler/zlib submodule at v1.2.3 with
-# dependencies/patches/zlib_1_2_3_scfa_required.patch applied (the FAF
+# dependencies/zlib-1.2.3 is the madler/zlib submodule with
+# dependencies/patches/zlib_scfa_required.patch applied (the FAF
 # HAVE_UNISTD_H change in zconf.h plus provenance comments); see
 # cmake/ScfaDependencies.cmake. The library is the same twelve objects the
 # original prebuilt zlib.lib contained.
 
 set(_zlib_src "${SCFA_DEPENDENCIES_DIR}/zlib-1.2.3")
 if(NOT EXISTS "${_zlib_src}/deflate.c")
-  message(FATAL_ERROR "zlib 1.2.3 sources not found in ${_zlib_src} (git submodule update --init)")
+  message(FATAL_ERROR "zlib sources not found in ${_zlib_src} (git submodule update --init)")
 endif()
 
 add_library(zlib123 STATIC

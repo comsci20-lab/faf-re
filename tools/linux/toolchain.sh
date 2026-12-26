@@ -21,7 +21,7 @@ tools=$(cd "$(dirname "$0")/../.." && pwd)/cmake/settings/tools.cmake
 tool() {
   awk -v row="scfa_tool($1 $2 " -v key="$3 " '
     { sub(/\r$/, "") }
-    index($0, "scfa_tool(") == 1 { inside = index($0, row) == 1; $0 = substr($0, length(row) + 1) }
+    /^scfa_[a-z_]+\(/ { inside = index($0, row) == 1; $0 = substr($0, length(row) + 1) }
     inside {
       sub(/^ +/, "")
       if (index($0, key) == 1) { value = substr($0, length(key) + 1); sub(/\)$/, "", value); print value; found = 1; exit }
@@ -84,7 +84,12 @@ $sudo apt-get update
 $sudo apt-get install -y --no-install-recommends \
   ca-certificates curl gnupg git make python3 binutils file xz-utils
 
-curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key -o "$downloads/llvm.asc"
+# fetch <file> <url>: a server that refuses for the moment, or a connection that breaks, is asked again.
+fetch() {
+  curl --retry 5 --retry-all-errors -fsSL -o "$1" "$2"
+}
+
+fetch "$downloads/llvm.asc" https://apt.llvm.org/llvm-snapshot.gpg.key
 keys=$(gpg --batch --with-colons --show-keys --with-fingerprint "$downloads/llvm.asc")
 if ! grep -q "^fpr:::::::::${llvm_key}:" <<< "$keys"; then
   echo "toolchain.sh: apt.llvm.org's key is not the expected one (${llvm_key})" >&2
@@ -105,7 +110,7 @@ $sudo apt-get install -y --no-install-recommends \
 # shellcheck disable=SC2312 # without a CMake there is no version, and sed has nothing to fail at
 installed=$(cmake --version 2> /dev/null | sed -n '1s/^cmake version \([0-9.]*\).*/\1/p' || true)
 if ! dpkg --compare-versions "${installed:-0}" ge "$cmake_oldest"; then
-  curl -fsSL -o "$downloads/cmake.tar.gz" \
+  fetch "$downloads/cmake.tar.gz" \
     "https://github.com/Kitware/CMake/releases/download/v${cmake}/cmake-${cmake}-linux-x86_64.tar.gz"
   echo "${cmake_sha256}  $downloads/cmake.tar.gz" | sha256sum -c -
   $sudo tar -xzf "$downloads/cmake.tar.gz" -C /opt
@@ -116,7 +121,7 @@ fi
 
 installed=$(ninja --version 2> /dev/null || true)
 if ! dpkg --compare-versions "${installed:-0}" ge "$ninja_oldest"; then
-  curl -fsSL -o "$downloads/ninja.zip" "https://github.com/ninja-build/ninja/releases/download/v${ninja}/ninja-linux.zip"
+  fetch "$downloads/ninja.zip" "https://github.com/ninja-build/ninja/releases/download/v${ninja}/ninja-linux.zip"
   echo "${ninja_sha256}  $downloads/ninja.zip" | sha256sum -c -
   (cd "$downloads" && cmake -E tar xf ninja.zip)
   $sudo install -m 0755 "$downloads/ninja" /usr/local/bin/ninja
@@ -131,7 +136,7 @@ if [ "$client" = 1 ]; then
   installed=$(ccache --version 2> /dev/null | sed -n '1s/^ccache version \([0-9.]*\).*/\1/p' || true)
   if ! dpkg --compare-versions "${installed:-0}" ge "$ccache_oldest"; then
     ccache="ccache-${CCACHE_VERSION}-linux-x86_64-musl-static"
-    curl -fsSL -o "$downloads/ccache.tar.xz" \
+    fetch "$downloads/ccache.tar.xz" \
       "https://github.com/ccache/ccache/releases/download/v${CCACHE_VERSION}/$ccache.tar.xz"
     echo "${CCACHE_SHA256}  $downloads/ccache.tar.xz" | sha256sum -c -
     tar -xJf "$downloads/ccache.tar.xz" -C "$downloads" "$ccache/ccache"

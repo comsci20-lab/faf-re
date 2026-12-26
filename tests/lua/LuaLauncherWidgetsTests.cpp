@@ -226,6 +226,59 @@ namespace
     EXPECT_TRUE(Bool("return first.item.key == 'new' and first.color == 'clear' and writes == 3"));
   }
 
+  // The rows of a ring move with their items, so each has to stand at its item's place, with the light at the mouse's.
+  TEST_F(
+    LuaLauncherWidgets,
+    ARingOfRowsShowsEachItemAtItsPlaceAndTheLightUnderTheMouse
+  )
+  {
+    Run(R"(
+      function ScrollMark() end
+      local function Name(item) return item.key end
+      local function Hover(item) hovered = item and item.key or false end
+      list = VirtualList({}, { { 'Title', 1, Name } }, function() end,
+                         { sort = false, onHover = Hover, ringBuffer = true })
+      list.body:Place(10, 0, 400, 84)
+      function Items(keys)
+        local items = {}
+        for i = 1, string.len(keys) do items[i] = { key = string.sub(keys, i, i) } end
+        return items
+      end
+      -- The keys from the top down, '-' for an empty row, and which of them are lit.
+      function Shown()
+        local byPlace, text, lit = {}, '', ''
+        for _, row in list.rows do byPlace[row.offsetPx / 28 + 1] = row end
+        for place = 1, table.getn(list.rows) do
+          local row = byPlace[place]
+          local key = row.item and row.item.key or '-'
+          text = text .. key
+          if row.color == 'hover' then lit = lit .. key end
+        end
+        return text .. ' ' .. lit
+      end
+      function Scroll(top) list.top = top list:Paint() return Shown() end
+      list.items = Items('abcdefghijkl')
+      list:Paint()
+    )");
+    EXPECT_EQ(Str("return Shown()"), "abcde ");
+    Run("entered = list.rows[2] entered:HandleEvent({ Type='MouseEnter' })");
+    EXPECT_EQ(Str("return Shown() .. ' ' .. hovered"), "abcde b b");
+    EXPECT_EQ(Str("return Scroll(2) .. ' ' .. hovered"), "bcdef c c");
+    EXPECT_EQ(Str("return Scroll(7) .. ' ' .. hovered"), "ghijk h h");
+    EXPECT_EQ(Str("return Scroll(4) .. ' ' .. hovered"), "defgh e e");
+    // The engine tells the row that the mouse came to, wherever that one is now.
+    Run("entered:HandleEvent({ Type='MouseExit' })");
+    EXPECT_EQ(Str("return Shown()"), "defgh ");
+    EXPECT_TRUE(Bool("return not hovered and not list.hoverRow"));
+    // Another height, and fewer items than rows while scrolled down.
+    Run("list.body.Height:Set(140)");
+    EXPECT_EQ(Str("return Scroll(3)"), "cdefghi ");
+    Run("list.body.Height:Set(56)");
+    EXPECT_EQ(Str("return Scroll(6)"), "fghi ");
+    Run("list:SetItems(Items('xy'))");
+    EXPECT_EQ(Str("return Shown()"), "xy-- ");
+  }
+
   TEST_F(
     LuaLauncherWidgets,
     PlayerTagReusesItsFlagButStillFollowsChangesAndLateFacts

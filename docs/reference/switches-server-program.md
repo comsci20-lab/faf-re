@@ -23,7 +23,7 @@ Each switch with the first sentence of its row. The whole row, with its measurem
 | `--join-seconds <n>` | With `--listen`: how long to wait for players<br><sub>Default: 120, or `--lobby-seconds` when longer</sub> |
 | `--lead-ms <n>` | How far ahead of its schedule the sim works, which a player's command waits for<br><sub>Default: 150</sub> |
 | `--listen <ip:port>` | Take players over UDP<br><sub>Default: off</sub> |
-| `--live-replay gpgnet://host[:port]/path` | The game's live replay to a replay service, as a game client sends its own (`'P'`, the path, then the replay; port 15000 without one), each byte `MatchRules.ObserverDelaySeconds` after the server wrote it<br><sub>Default: off</sub> |
+| `--live-replay gpgnet://host[:port]/path` | The game's live replay to a replay service, as a game client sends its own (`'P'`, the path, then the replay; port 15000 without one), each byte the spectators' delay (as `--observe`) after the server wrote it, and the ...<br><sub>Default: off</sub> |
 | `--lobby-away-seconds <n>` | In the lobby: a participant heard nothing from for this long counts as away<br><sub>Default: 6</sub> |
 | `--lobby-seconds <n>` | With `--listen`: a lobby before the game, open at most this long<br><sub>Default: 0</sub> |
 | `--match <file>` | The match to play<br><sub>Default: required</sub> |
@@ -31,7 +31,7 @@ Each switch with the first sentence of its row. The whole row, with its measurem
 | `--no-command-records` | With `--listen`, each player's view carries the command records of their army's units as its eighth lane (`src/remote/wire/CommandLane.h`): the records a lockstep client focused on that army gets in its beat (each ...<br><sub>Default: off (the lane goes)</sub> |
 | `--no-congestion-control`<br>`--congestion-delay-ms <ms>` | Each player's channel keeps a congestion window on its reliable stream (`ChannelConfig::congestionControl`) with a queue target (`congestionDelayTargetUs`): it grows fast while the round trip stays within the target (or ...<br><sub>Default: on, 50</sub> |
 | `--no-effect-ops` | With `--listen`, the sim's effect operations (`src/moho/effects/rendering/EffectOps.h`) are recorded and each beat's go in every player's view as its seventh lane, the effects lane (`src/remote/wire/EffectLane.h`), ...<br><sub>Default: off (the effects lane goes)</sub> |
-| `--observe <ip:port>` | Observers watch the game as a live replay: a game opened with `/replay gpgnet://<server>:<port>/<token>` gets the server's replay, each byte `MatchRules.ObserverDelaySeconds` after the server wrote it (0 without), the ...<br><sub>Default: off</sub> |
+| `--observe <ip:port>` | Observers watch the game as a live replay: a game opened with `/replay gpgnet://<server>:<port>/<token>` gets the server's replay, each byte the spectators' delay after the server wrote it: ...<br><sub>Default: off</sub> |
 | `--out <dir>` | Where `game.scfareplay`, `result.json` and `server.log` go<br><sub>Default: required</sub> |
 | `--per-player-views` | With `--listen`: every player gets a view of their own, even with `TeamLock` locked<br><sub>Default: off</sub> |
 | `--pose-budget-kbps <n>` | Each player's pose lane within n KB/s (n × 1024 / 10 bytes a beat)<br><sub>Default: 0 (none)</sub> |

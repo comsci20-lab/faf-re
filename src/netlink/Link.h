@@ -26,6 +26,7 @@
 #include "netlink/LinkKeys.h"
 #include "netlink/PathChoice.h"
 #include "netlink/Signal.h"
+#include "netlink/ThreadPlacer.h"
 
 #include <atomic>
 #include <chrono>
@@ -143,6 +144,9 @@ namespace scfa::netlink
     std::function<void(const std::string&)> onLog;
     // Issue #234: the peer answered our probe (once per connection).
     std::function<void()> onOurPeer;
+    // The engine's placer for this thread (netlink/ThreadPlacer.h): called once on each libjuice thread, at its
+    // first callback here, so packets arrive at the frame's class. Empty: nothing is placed.
+    ThreadPlacer placeThisThread;
     // Issue #239: a WebRTC signal for the peer, JSON text, through iceMsg
     // like onSignal's message.
     std::function<void(const std::string&)> onSignalText;

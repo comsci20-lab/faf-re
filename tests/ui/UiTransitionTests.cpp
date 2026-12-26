@@ -112,4 +112,33 @@ namespace
       EXPECT_NE(why.find("finite"), std::string::npos) << bad << ": " << why;
     }
   }
+
+  TEST(
+    UiTransition,
+    OneSideScalesAlone
+  )
+  {
+    moho::UiTransitionSpec spec;
+    std::string why;
+    EXPECT_TRUE(ReadSpec("return { scalex = { 0.03, 1 }, scaley = 0.5 }", spec, why)) << why;
+    EXPECT_FLOAT_EQ(spec.mScaleX.mFrom, 0.03f);
+    EXPECT_FLOAT_EQ(spec.mScaleX.mTo, 1.0f);
+    EXPECT_FLOAT_EQ(spec.mScaleY.mTo, 0.5f);
+    EXPECT_FALSE(ReadSpec("return { scalex = 0/0 }", spec, why));
+    EXPECT_FALSE(ReadSpec("return { scaley = { 1/0, 1 } }", spec, why));
+  }
+
+  TEST(
+    UiTransition,
+    AHitchDoesNotSwallowTheStart
+  )
+  {
+    // the first frame draws the start, however long building it took, and the second only knows that frame's time
+    EXPECT_FLOAT_EQ(moho::UiTransitionStep(0, 0.8f), 0.0f);
+    EXPECT_FLOAT_EQ(moho::UiTransitionStep(1, 0.8f), 1.0f / 60.0f);
+    EXPECT_FLOAT_EQ(moho::UiTransitionStep(1, 0.005f), 0.005f);
+    EXPECT_FLOAT_EQ(moho::UiTransitionStep(2, 0.05f), 0.05f);
+    EXPECT_FLOAT_EQ(moho::UiTransitionStep(9, 0.8f), 0.1f);
+    EXPECT_FLOAT_EQ(moho::UiTransitionStep(9, -1.0f), 0.0f);
+  }
 } // namespace

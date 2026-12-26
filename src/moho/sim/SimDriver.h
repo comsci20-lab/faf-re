@@ -550,7 +550,7 @@ namespace moho
     )
     {
       fa::mutex::scoped_lock lock(mLock);
-      fn(mNextIssueBeat, mDispatchBeat);
+      fn(mNextIssueBeat.load(), mDispatchBeat.load());
     }
 
   private:
@@ -605,11 +605,12 @@ namespace moho
     std::shared_ptr<LaunchInfoBase> mLaunchInfo;
     uint32_t mCommandSourceId = 0;
     int32_t mLastDequeuedBeat = -1;
-    int32_t mDispatchBeat = 1;
+    // `mDispatchBeat`, `mNextIssueBeat` and `mState` change only with `mLock` held; the Diag readouts take no lock.
+    std::atomic<int32_t> mDispatchBeat = 1;
     // The next beat the issue thread will hand to the marshaller. The command
     // methods hand this same number back to their caller as the "cookie" for
     // the command they just issued - it is the beat that command lands on.
-    int32_t mNextIssueBeat = 1;
+    std::atomic<int32_t> mNextIssueBeat = 1;
     std::unique_ptr<CMarshaller> mMarshaller;
     std::unique_ptr<CDecoder> mDecoder;
     // Constructed and destroyed in place: `boost::mutex::mutex`, `~mutex`.
@@ -629,7 +630,7 @@ namespace moho
     bool mStopCreateSimThread = false;
     // Compiler-inserted alignment before boost::condition.
     fa::condition mStateChanged;
-    EDriverState mState = EDriverState::Startup;
+    std::atomic<EDriverState> mState = EDriverState::Startup;
     SSyncDataQueue mSyncDataQueue;
     HANDLE mSyncDataAvailableEvent = nullptr;
     bool mInterlockedMode = false;

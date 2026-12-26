@@ -1141,9 +1141,8 @@ retentry: // resuming: the frame is already set up
       {
         const int upIndex = LuaGetArgB(i);
         if (upIndex >= static_cast<int>(cl->nupvalues) || cl->upvals[upIndex] == nullptr) {
-          static int sGetUpvalBudget = 0;
-          if (sGetUpvalBudget < 20) {
-            ++sGetUpvalBudget;
+          static std::atomic<int> sGetUpvalBudget{0};
+          if (sGetUpvalBudget.fetch_add(1, std::memory_order_relaxed) < 20) {
             const Proto* const proto = cl->p;
             const char* const source =
               (proto != nullptr && proto->source != nullptr) ? proto->source->str : "<no source>";
@@ -1222,9 +1221,8 @@ retentry: // resuming: the frame is already set up
       {
         const int upIndex = LuaGetArgB(i);
         if (upIndex >= static_cast<int>(cl->nupvalues) || cl->upvals[upIndex] == nullptr) {
-          static int sSetUpvalBudget = 0;
-          if (sSetUpvalBudget < 20) {
-            ++sSetUpvalBudget;
+          static std::atomic<int> sSetUpvalBudget{0};
+          if (sSetUpvalBudget.fetch_add(1, std::memory_order_relaxed) < 20) {
             const Proto* const proto = cl->p;
             const char* const source =
               (proto != nullptr && proto->source != nullptr) ? proto->source->str : "<no source>";
@@ -2688,6 +2686,8 @@ void luaC_collectgarbage(
   }
 
   lua::GcTimer timer(state->l_G, state->l_G->nblocks); // Added in our engine implementation: SCFA_LUAGC_TIMING
+  // Set here for the whole collection: a test of the thread where the flag is read costs this function its profile.
+  gc_verify::tEnabled = moho::lua_GcVerify & moho::IsSimThread();
   gc_reference::Begin(state);                          // Added in our engine implementation: lua_GcCheck
   const size_t deadmem = mark(state);
   timer.Lap(lua::GcTimer::kMark);

@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/app/AppPrivate.h"
+#include "moho/render/EffectCover.h"
 
 namespace moho
 {
@@ -92,11 +93,13 @@ void moho::CBloomRenderer::RenderToBlur(
 }
 
 void moho::CBloomRenderer::RenderToBackBuffer(
-  std::shared_ptr<ID3DRenderTarget> texture
+  std::shared_ptr<ID3DRenderTarget> texture,
+  const float room
 )
 {
   CRenFrame& frame = mExtractFrame;
-  frame.mName = "TFrameAdd";
+  // Added in our engine implementation (ren_HdrBloomRoom): the pass that stops short of white.
+  frame.mName = effectcover::BindBloomRoom(room) ? "TScfaFrameAddRoom" : "TFrameAdd";
   frame.SetTexture(0u, texture);
 
   scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
@@ -107,7 +110,8 @@ void moho::CBloomRenderer::RenderToBackBuffer(
 
 /** `amount` is the glow-copy bias. An earlier revision read those two slots as one and hard-wired GlowCopyAdd = 1.0. */
 void moho::CBloomRenderer::DoBloom(
-  const float amount
+  const float amount,
+  const float room
 )
 {
   // Both targets must be present.
@@ -165,5 +169,5 @@ void moho::CBloomRenderer::DoBloom(
   // target, and additively composite the accumulated glow onto it.
   deviceInstance->SetViewport(&savedViewport);
   D3D_GetDevice()->SetRenderTarget2(static_cast<int>(mHead), false, 0, 1.0f, 0);
-  RenderToBackBuffer(mRenderTargets[0]);
+  RenderToBackBuffer(mRenderTargets[0], room);
 }

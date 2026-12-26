@@ -8,6 +8,7 @@
 #include "scfa/core/utils/Logging.h"
 #include "lua/LuaObject.h"
 #include "moho/app/AppRuntimeTypes.h"
+#include "moho/app/FrameSpaces.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
 #include "platform/Window.h"
 #include "platform/shell/window.h"
@@ -18,14 +19,15 @@ namespace
   float sReportedScale = 0.0f;
 
   /// The scale of the display the main window is on; before that window exists (the menus' Lua
-  /// starts early), the primary display's.
+  /// starts early), the primary display's. The interface is a part of the picture, so a picture that is enlarged itself
+  /// (issue #879) leaves less of it to do.
   [[nodiscard]] float CurrentDisplayScale()
   {
     platform::window::Handle window = nullptr;
     if (moho::sMainWindow != nullptr) {
       window = platform::window::FromNativeHandle(reinterpret_cast<void*>(moho::sMainWindow->GetHandle()));
     }
-    return platform::window::DisplayScale(window);
+    return moho::APP_ScreenSpaces().ScaleInPicture(platform::window::DisplayScale(window));
   }
 } // namespace
 

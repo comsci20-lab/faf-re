@@ -201,6 +201,10 @@ namespace moho
       int armyIndex
     ) override;
 
+  protected:
+    /** Resets the `Render_ActiveEmitters` engine stat to 0 at the start of a tick walk. */
+    void ResetActiveEmittersStat();
+
   public:
     Sim* mSim;
     TDatList<IEffect, void> mActiveEffects;

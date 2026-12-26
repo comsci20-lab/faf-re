@@ -49,10 +49,11 @@ std::uint64_t moho::PeerBuildMask() noexcept
 #if SCFA_SERVER_MODE
   return PeerFeatureBit(EPeerFeature::ServerSession) | PeerFeatureBit(EPeerFeature::InstantAssist) |
     PeerFeatureBit(EPeerFeature::SimFixRecord) | PeerFeatureBit(EPeerFeature::QueueOverReclaim) |
-    PeerFeatureBit(EPeerFeature::QueueOverDying);
+    PeerFeatureBit(EPeerFeature::QueueOverDying) | PeerFeatureBit(EPeerFeature::ResourceBonus);
 #else
   return PeerFeatureBit(EPeerFeature::InstantAssist) | PeerFeatureBit(EPeerFeature::SimFixRecord) |
-    PeerFeatureBit(EPeerFeature::QueueOverReclaim) | PeerFeatureBit(EPeerFeature::QueueOverDying);
+    PeerFeatureBit(EPeerFeature::QueueOverReclaim) | PeerFeatureBit(EPeerFeature::QueueOverDying) |
+    PeerFeatureBit(EPeerFeature::ResourceBonus);
 #endif
 }
 
@@ -93,6 +94,8 @@ const char* moho::PeerFeatureName(
     return "CarriedPlayers";
   case EPeerFeature::QueueOverDying:
     return "QueueOverDying";
+  case EPeerFeature::ResourceBonus:
+    return "ResourceBonus";
   }
   return nullptr;
 }

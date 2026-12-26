@@ -1,6 +1,6 @@
 # Toolchains
 
-Every tool's version stands once, in [`cmake/settings/tools.cmake`](../../cmake/settings/tools.cmake): one row for each system and tool. Everything else reads it there.
+Every version stands once, in [`cmake/settings/tools.cmake`](../../cmake/settings/tools.cmake): one row for each tool and system (`scfa_tool`), each library (`scfa_library`) and each image of a server (`scfa_image`). Everything else reads it there ([the rule](../rules/every-version-stands-in-one-file.md)).
 
 **Why:** all players of a game have to compute the same simulation, so a release, its checks and a rebuilt commit need the same compiler and C library. Before, the versions stood in more than twenty files, and nothing compared the copies ([#825](https://github.com/Draiget/scfa-re/issues/825), [#872](https://github.com/Draiget/scfa-re/issues/872)).
 
@@ -13,13 +13,19 @@ Every tool's version stands once, in [`cmake/settings/tools.cmake`](../../cmake/
 | `NOFLOOR` | why no computer brings its own |
 | `NEWEST` | where the weekly look asks for the newest one |
 | `HELD` | why the row is not the newest, or why nobody asks |
-| `SHA256` | the digest of what is downloaded, for each platform; `pypi-<platform>` for a package of Python |
+| `SHA256` | the digest of what is downloaded, for each platform; `pypi-<platform>` for a package of Python; `any` or a name of its own for a library |
+| `LICENSE`, `FOR` | a library's licence, and what it does here |
+| `URL`, `MIRROR`, `FOLDER`, `FILE` | where a library comes from, with `<release>` in place of the version |
+| `PATCH` | a file of [`dependencies/patches`](../../dependencies/patches), applied in the order of the lines |
+| `SUBMODULE`, `COMMIT` | the folder and the commit that Git has for it, in place of an address |
 
 ## Who reads it
 
 | Reader | How | What it does with it |
 |---|---|---|
 | the toolchain files, `ccache`, the linters, `format` | `scfa_tool_of` in [`ScfaTools.cmake`](../../cmake/ScfaTools.cmake) | configure refuses a compiler, glibc or NDK that is older than `FLOOR` |
+| [`ScfaDependencies.cmake`](../../cmake/ScfaDependencies.cmake) and others that fetch a library | `scfa_library_of` in [`ScfaTools.cmake`](../../cmake/ScfaTools.cmake) | fetches, compares the digest, unpacks and patches |
+| [the Android app](../../android/app/build.gradle.kts), [`map_java.py`](../../android/map_java.py), [`website.py`](../../tools/docs/website.py) | read the row as text | the SDK, Java, and the library that draws diagrams |
 | [`tools/linux/toolchain.sh`](../../tools/linux/toolchain.sh) | read the row as text | installs what is missing or too old |
 | the workflows | the actions in [`.github/actions`](../../.github/actions) | install what a build needs and name the caches |
 | a script | `cmake "-DTOOL=LINUX llvm RELEASE" -P cmake/ScfaTools.cmake` | prints one value |
@@ -39,11 +45,11 @@ Every tool's version stands once, in [`cmake/settings/tools.cmake`](../../cmake/
 
 ## Changing a version
 
-1. Change the row, with its `SHA256`. A tool from a signed archive has the key in `SIGNED`; one that nobody here can compare has the reason in `UNCHECKED`. For `LINUX image` also `LINUX glibc`, and the copies that the tests then list.
+1. Change the row, with its `SHA256`: fetch the file twice and compare, or take the digest that its project signs. A tool from a signed archive has the key in `SIGNED`; one that nobody here can compare has the reason in `UNCHECKED`. For `LINUX image` also `LINUX glibc`, and the copies that the tests then list. An image has its copies in the folders of `tools`, and Go also in [`go.mod`](../../tools/go.mod). A submodule is moved in Git too.
 2. **A row under "What decides the simulation's bits"** is a pull request of its own. The golden math, the x87 tests and [recorded games](../../CONTRIBUTING.md#sim-parity-the-rule-that-decides-most-reviews) have to stay equal. A stored profile that the new compiler does not read is recorded again (`scfa profile`).
 3. **Any other row** takes the newest stable release. One that has to wait gets `HELD` with the reason.
 
-[`tool-updates.yml`](../../.github/workflows/tool-updates.yml) looks each week for newer releases and keeps one issue with them. It changes nothing by itself.
+[`tool-updates.yml`](../../.github/workflows/tool-updates.yml) looks each week for newer releases, and for images whose tag has another digest by now, and keeps one issue with them. It changes nothing by itself.
 
 ## What guards it
 
@@ -59,5 +65,11 @@ Every tool's version stands once, in [`cmake/settings/tools.cmake`](../../cmake/
 | `AVersionIsOnlyAMinimum` | something asks for one exact version, or has an upper end |
 | `EachRowIsKeptUpToDate` | a row lacks `FLOOR` or `NOFLOOR`, a digest, or both `NEWEST` and `HELD` |
 | `NobodyRunsTheFile` | something includes the file in place of reading it |
+
+| Test in [`VersionRules.cpp`](../../tests/launch/VersionRules.cpp) | Fails when |
+|---|---|
+| `EachVersionHasOneHome` | a download, an image, an installed package, an SDK, a digest or a text has a version that is neither in a row nor in a list that Dependabot raises. Also for a kind of list, or a place that downloads, which nobody has named there |
+| `OnlyTheChangeIsLookedAt` | a change of one file makes it read the others too; it reads all when the rows change, and on master |
+| `EachLibraryIsToldInFull` | a row lacks its licence, purpose, source or patch, a project has two rows, or a submodule is at another commit than its row |
 
 What a workflow has to write itself has a row `scfa_workflow_writes` at the end of the file, with the reason.

@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <set>
 #include <string>
 #include <system_error>
@@ -15,6 +16,7 @@
 #include <gtest/gtest.h>
 
 #include "lua/LuaObject.h"
+#include "moho/lua/CScrLuaObjectFactory.h"
 #include "moho/misc/FileWaitHandleSet.h"
 #include "moho/misc/StartupHelpers.h"
 #include "server/HostedLaunch.h"
@@ -294,3 +296,52 @@ namespace
     EXPECT_EQ(Slots(config), "2=1003 4=1001");
   }
 } // namespace
+
+// How far behind the game its spectators watch: the match's rule, else the lobby option, else 10 minutes.
+TEST(
+  SpectatorDelay,
+  TheRuleThenTheOptionThenTenMinutes
+)
+{
+  using scfa::server::SpectatorDelaySeconds;
+  LuaPlus::LuaState state(LuaPlus::LuaState::LIB_BASE);
+  LuaPlus::LuaObject options;
+  EXPECT_EQ(SpectatorDelaySeconds(options, std::nullopt), 600.0); // a match with no options
+  options.AssignNewTable(&state, 0, 1u);
+  EXPECT_EQ(SpectatorDelaySeconds(options, std::nullopt), 600.0);
+  options.SetString(scfa::server::kSpectatorDelayOption, "300");
+  EXPECT_EQ(SpectatorDelaySeconds(options, std::nullopt), 300.0);
+  EXPECT_EQ(SpectatorDelaySeconds(options, 45.0), 45.0);
+  EXPECT_EQ(SpectatorDelaySeconds(options, 0.0), 0.0);
+  options.SetString(scfa::server::kSpectatorDelayOption, "0");
+  EXPECT_EQ(SpectatorDelaySeconds(options, std::nullopt), 0.0);
+  options.SetNumber(scfa::server::kSpectatorDelayOption, 120.0f);
+  EXPECT_EQ(SpectatorDelaySeconds(options, std::nullopt), 120.0);
+  // Never live by mistake.
+  for (const char* const bad : {"", "live", "-1", "5 minutes", "nan", "inf", "86401"}) {
+    options.SetString(scfa::server::kSpectatorDelayOption, bad);
+    EXPECT_EQ(SpectatorDelaySeconds(options, std::nullopt), 600.0) << bad;
+  }
+}
+
+TEST(
+  SpectatorDelay,
+  ARecoveredGameKeepsTheDelayItsLobbyHad
+)
+{
+  using scfa::server::SpectatorDelaySeconds;
+  LuaPlus::LuaState state(LuaPlus::LuaState::LIB_BASE);
+  LuaPlus::LuaObject recorded;
+  recorded.AssignNewTable(&state, 0, 1u);
+  LuaPlus::LuaObject options = recorded.CreateTable("Options", 0, 1u);
+  options.SetString(scfa::server::kSpectatorDelayOption, "1800");
+  const fa::string written = moho::SCR_ToString(recorded);
+
+  LuaPlus::LuaObject match;
+  match.AssignNewTable(&state, 0, 1u);
+  match.SetString(scfa::server::kSpectatorDelayOption, "600");
+  scfa::server::TakeRecordedSpectatorDelay("no scenario", match);
+  EXPECT_EQ(SpectatorDelaySeconds(match, std::nullopt), 600.0);
+  scfa::server::TakeRecordedSpectatorDelay(std::string(written.data(), written.size()), match);
+  EXPECT_EQ(SpectatorDelaySeconds(match, std::nullopt), 1800.0);
+}

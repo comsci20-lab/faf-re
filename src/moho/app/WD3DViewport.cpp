@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/app/AppPrivate.h"
 #include "moho/app/CScApp.h"
+#include "moho/app/FrameSpaces.h"
 #include "moho/app/NetworkPanel.h"
 #include "moho/render/GeometryDebug.h"
 #include "platform/Window.h"
@@ -240,12 +241,17 @@ namespace
    * before the UI does.
    */
   bool ViewportEventFilter(
-    const platform::window::Event& event
+    platform::window::Event& event
   )
   {
     using platform::window::EventType;
     if (!IsGameWindowEvent(event)) {
       return false;
+    }
+
+    // Added in our engine implementation (issue #879): from here on a place counts in the picture's pixels.
+    if (!moho::APP_MouseToPicture(event)) {
+      return true;
     }
 
     // Added in our engine implementation (issue #322): Ctrl+Shift+F11 flips the network
@@ -299,13 +305,8 @@ namespace
     // to the panel, with the release that ends them; the game never sees them. Moves still
     // reach the game.
     if (const unsigned message = MouseMessageOf(event); message != 0) {
-      int clientWidth = 0;
-      int clientHeight = 0;
-      platform::window::GetBounds(event.window, nullptr, nullptr, &clientWidth, &clientHeight);
       const int wheel = event.type == EventType::MouseWheel ? static_cast<int>(std::lround(event.wheel * 120.0f)) : 0;
-      return moho::NETPANEL_OnMouse(
-        platform::window::NativeHandle(event.window), message, event.x, event.y, clientWidth, clientHeight, wheel
-      );
+      return moho::NETPANEL_OnMouse(platform::window::NativeHandle(event.window), message, event.x, event.y, wheel);
     }
     return false;
   }

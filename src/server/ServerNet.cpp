@@ -12,6 +12,7 @@
 #include <utility>
 
 #include "moho/console/CConCommand.h"
+#include "moho/core/ThreadPlacement.h"
 #include "moho/net/MatchLobbyMsg.h"
 #include "remote/SaveVoteMessages.h"
 #include "remote/ServerClient.h"
@@ -234,6 +235,7 @@ namespace scfa::server
 
   void CServerNet::Run()
   {
+    moho::PlaceNetworkThread();
     while (!mStop.load(std::memory_order_relaxed)) {
       mNowUs = NowUs();
       // Time since the start, as a cookie's period counts from 0.

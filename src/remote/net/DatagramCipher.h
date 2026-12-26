@@ -8,7 +8,7 @@
 
 // Added in our engine implementation, net channel (plan WP10.6, issue #145): authenticated
 // encryption of every datagram once the handshake (WP10.5) has given the channel its keys.
-// XChaCha20-Poly1305 from Monocypher 4.0.2 (BSD-2-Clause or CC0, cmake/deps/monocypher).
+// XChaCha20-Poly1305 from Monocypher (BSD-2-Clause or CC0, cmake/deps/monocypher).
 //
 // The 16-byte header stays readable and is the associated data, so the tag covers it too;
 // the payload is encrypted in place and the 16-byte tag follows it. The nonce is the

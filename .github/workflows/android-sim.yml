@@ -4,8 +4,9 @@ name: Android simulation
 # android-arm64-release presets, cmake/toolchains/android-*.cmake) and runs what runs without a
 # phone. A pull request gets what only this workflow can show: the arm64 build, whose toolchain
 # check, sim-math golden tests (tests/sim_math), software x87 tests (tests/x87_soft), the sim job
-# stream's tests (tests/sim/JobStreamTests.cpp) and those of the path search's four-lane distance
-# (tests/sim/PathReachedNodesTests.cpp) run on an arm64 runner, where the x87 routines are the software ones (legacy/math/x87). The whole
+# stream's tests (tests/sim/JobStreamTests.cpp), those of the path search's four-lane distance
+# (tests/sim/PathReachedNodesTests.cpp) and those of sleeping tasks (tests/sim/TaskStageTests.cpp,
+# SteeringSleepTests.cpp) run on an arm64 runner, where the x87 routines are the software ones (legacy/math/x87). The whole
 # x86_64 build and its tests run on master pushes and manual runs; on a pull request the Linux
 # client workflow already builds and tests the simulation for x86_64. The programs are linked
 # statically (SCFA_ANDROID_STATIC_EXECUTABLES), as a Linux runner has no Android dynamic linker. The
@@ -54,16 +55,16 @@ jobs:
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: dependencies/.downloads
-          key: deps-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
+          key: deps-${{ hashFiles('cmake/settings/tools.cmake') }}
           restore-keys: deps-
       - run: cmake --preset android-${{ matrix.abi }}-release -DSCFA_ANDROID_STATIC_EXECUTABLES=ON
       # The preset's targets: headless, which for arm64 also checks its machine code (cmake/ScfaCheckX87Shape.cmake,
       # ScfaCheckNanSign.cmake), scfa_sim_math_tests, the four scfa_x87_*_tests, scfa_jobstream_tests,
-      # scfa_nan_sign_tests, scfa_path_reached_nodes_tests, scfa_lua_tests,
+      # scfa_nan_sign_tests, scfa_path_reached_nodes_tests, scfa_task_stage_tests, scfa_lua_tests,
       # scfa-sim-link and the toolchain check.
       - run: cmake --build --preset android-${{ matrix.abi }}-release
       # Fails when the profile, which was recorded on macOS, fits too few functions here: docs/reference/SWITCHES.md, "Your own
-      # profile". Until one is stored it only says so.
+      # profile".
       - name: The stored profile fits
         if: matrix.abi == 'arm64'
         run: cmake -DBUILD=build/android-arm64-release -P cmake/ScfaPgoShare.cmake
@@ -78,6 +79,7 @@ jobs:
           build/android-x64-release/scfa_jobstream_tests
           build/android-x64-release/scfa_nan_sign_tests
           build/android-x64-release/scfa_path_reached_nodes_tests
+          build/android-x64-release/scfa_task_stage_tests
           sudo install -d -m 1777 /data/local/tmp # Android's folder for temporary files
           build/android-x64-release/scfa_lua_tests
       - if: matrix.abi == 'arm64'
@@ -93,6 +95,7 @@ jobs:
             build/android-arm64-release/scfa_jobstream_tests
             build/android-arm64-release/scfa_nan_sign_tests
             build/android-arm64-release/scfa_path_reached_nodes_tests
+            build/android-arm64-release/scfa_task_stage_tests
             build/android-arm64-release/scfa_lua_tests
             build/android-arm64-release/scfa-linux-toolchain-check
           retention-days: 7
@@ -123,4 +126,5 @@ jobs:
           bin/scfa_jobstream_tests --gtest_repeat=20
           bin/scfa_nan_sign_tests
           bin/scfa_path_reached_nodes_tests
-          bin/scfa_lua_tests --gtest_filter='*LuaNanSign*' # the others read the game's Lua files, which are not here
+          bin/scfa_task_stage_tests
+          bin/scfa_lua_tests --gtest_fail_if_no_test_selected --gtest_filter='*LuaNanSign*' # the others read the game's Lua files, which are not here

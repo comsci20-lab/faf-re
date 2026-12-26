@@ -1,7 +1,7 @@
-# XZ Utils 5.8.5's liblzma (0BSD, COPYING.0BSD in the tree): the LZMA and LZMA2 decoders a 7z
+# XZ Utils's liblzma (0BSD, COPYING.0BSD in the tree): the LZMA and LZMA2 decoders a 7z
 # archive needs, for the Android app's import of Forged Alliance's files (cmake/deps/libarchive,
-# src/update/FaArchiveAndroid.cpp). dependencies/xz is the release archive, pinned by SHA256 in
-# cmake/ScfaDependencies.cmake. Only the decoders, without threads, and with the sources and
+# src/update/FaArchiveAndroid.cpp). dependencies/xz is the release archive,
+# its row in cmake/settings/tools.cmake. Only the decoders, without threads, and with the sources and
 # definitions xz's own CMakeLists.txt gives them; the CRCs take their portable code.
 
 set(SCFA_XZ_DIR "${SCFA_DEPENDENCIES_DIR}/xz" CACHE PATH "Where the XZ Utils release is unpacked")

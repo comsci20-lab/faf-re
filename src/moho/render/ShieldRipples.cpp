@@ -19,6 +19,7 @@
 #include "moho/math/QuaternionMath.h"
 #include "moho/math/VMatrix4.h"
 #include "moho/mesh/Mesh.h"
+#include "moho/render/EffectCover.h"
 #include "moho/render/ShieldRippleMath.h"
 #include "moho/render/ShieldRipplesShader.h"
 #include "moho/render/camera/GeomCamera3.h"
@@ -274,7 +275,7 @@ namespace moho
         draw.name = "ShieldRipples";
         draw.vertexEntry = "RippleVS";
         draw.pixelEntry = "RipplePS";
-        draw.blend = scfa::gal::GpuBlend::Additive;
+        draw.blend = scfa::gal::GpuBlend::PremultipliedOver; // adds, less what the light covers (Grid.w)
         mProgram = device->CreateGpuProgram(draw);
       }
       mSupported = mProgram != nullptr;
@@ -636,6 +637,7 @@ namespace moho
     constants.grid[0] = static_cast<float>(kAround);
     constants.grid[1] = static_cast<float>(kDown);
     constants.grid[2] = std::clamp(ren_ShieldRipplesStrength, 0.0f, 8.0f);
+    constants.grid[3] = effectcover::Cover();
 
     scfa::gal::GpuDrawCall draw{};
     draw.bindings.constants = &constants;

@@ -18,6 +18,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <iterator>
+#include <string>
 
 #include "scfa/core/utils/SharedPtrUtils.h"
 #include "scfa/core/utils/Global.h"
@@ -849,12 +850,14 @@ namespace moho
 
   /**
    * Points the hardware cursor at the sheet's texture with the given hotspot and hands the context to the device (slot
-   * 31). The sheet's texture is fetched twice, once to test it and once to store it.
+   * 31). The sheet's texture is fetched twice, once to test it and once to store it. `enlargement`:
+   * scfa::gal::CursorContext::enlargement_.
    */
   bool CD3DDevice::SetCursor(
     const int hotspotX,
     const int hotspotY,
-    const std::shared_ptr<ID3DTextureSheet> cursorTexture
+    const std::shared_ptr<ID3DTextureSheet> cursorTexture,
+    const float enlargement
   )
   {
     bool isSet = false;
@@ -870,6 +873,7 @@ namespace moho
       scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
       mCursorContext.hotspotX_ = hotspotX;
       mCursorContext.hotspotY_ = hotspotY;
+      mCursorContext.enlargement_ = enlargement;
       ID3DTextureSheet::TextureHandle cursorPixels{};
       mCursorContext.texture_ = cursorTexture->GetTexture(cursorPixels);
       device->SetCursor(&mCursorContext);
@@ -1587,6 +1591,14 @@ namespace moho
       return;
     }
 
+    // Added in our engine implementation: an error drops its frame and the next one draws again. The same error in
+    // frame after frame is logged once and then every 1000 frames; one that comes back after drawn frames is logged
+    // for its first five runs and then for every 1000th.
+    static std::string sFrameError{};
+    static unsigned int sFramesDropped = 0U; // in a row, by sFrameError
+    static unsigned int sErrorRuns = 0U;     // runs of dropped frames sFrameError has caused
+    static bool sDrawingAgain = true;        // the line about it is written
+
     scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     try {
       const int coop = device->TestCooperativeLevel();
@@ -1613,8 +1625,29 @@ namespace moho
       } else {
         mViewport->D3DWindowOnDeviceRender();
       }
+      if (!sDrawingAgain) {
+        sDrawingAgain = true;
+        if (sErrorRuns <= 5U || sErrorRuns % 1000U == 0U) {
+          scfa::Logf("Render: %u frames dropped by that error, the picture is drawn again", sFramesDropped);
+        }
+        sFramesDropped = 0U;
+      }
     } catch (const scfa::gal::Error& error) {
-      scfa::Warnf("%s(%d) %s", error.GetFile(), error.GetLine(), error.what());
+      const bool same = sFrameError == error.what();
+      const bool repeated = sFramesDropped != 0U && same;
+      sFramesDropped = repeated ? sFramesDropped + 1U : 1U;
+      if (!repeated) {
+        sErrorRuns = same ? sErrorRuns + 1U : 1U;
+        sFrameError = error.what();
+        sDrawingAgain = false;
+        if (sErrorRuns <= 5U) {
+          scfa::Warnf("%s(%d) %s", error.GetFile(), error.GetLine(), error.what());
+        } else if (sErrorRuns % 1000U == 0U) {
+          scfa::Warnf("%s(%d) %s (%u times)", error.GetFile(), error.GetLine(), error.what(), sErrorRuns);
+        }
+      } else if (sFramesDropped % 1000U == 0U) {
+        scfa::Warnf("%s(%d) %s (%u frames)", error.GetFile(), error.GetLine(), error.what(), sFramesDropped);
+      }
       mSceneStarted = 0;
     }
   }

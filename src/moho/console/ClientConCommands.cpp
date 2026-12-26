@@ -492,8 +492,10 @@ namespace
   constexpr const char* kConsoleStartupWLDDecreaseSimRateDescription = "Decrease the game speed.";
   constexpr const char* kConsoleStartupWLDIncreaseSimRateDescription = "Increase the game speed.";
   constexpr const char* kConsoleStartupWLDResetSimRateDescription = "Increase the game speed.";
-  constexpr const char* kConsoleStartupWndDefaultCreateHeightDescription = "Minimum initial window height";
-  constexpr const char* kConsoleStartupWndDefaultCreateWidthDescription = "Minimum initial window width";
+  constexpr const char* kConsoleStartupWndDefaultCreateHeightDescription =
+    "Height of a new window, where the display has room for it";
+  constexpr const char* kConsoleStartupWndDefaultCreateWidthDescription =
+    "Width of a new window, where the display has room for it";
   constexpr const char* kConsoleStartupWndMinCmdLineHeightDescription = "Minimum command line height";
   constexpr const char* kConsoleStartupWndMinCmdLineWidthDescription = "Minimum command line width";
   constexpr const char* kConsoleStartupWndMinDragHeightDescription = "Minimum drag-resize height";
@@ -2203,10 +2205,13 @@ namespace moho
 
   extern bool ui_QueueOverReclaim;
   extern bool ui_QueueOverDying;
+  extern bool ui_SnapBlockedBuildings;
 
   extern bool ui_AssistConstructionOrders;
   extern bool ui_QueueReorder;
   extern bool ui_QueueTakeFirstKeepsRest;
+  extern bool ui_ShareFactoryAssist;
+  extern bool ui_ShareFactoryAssistDisableQueueCopy;
 
   extern int ui_CommandGraphMaxNodeUnits;
 
@@ -2423,6 +2428,13 @@ namespace moho
     &moho::ui_QueueOverDying
   );
 
+  TConVar<bool> gTConVar_ui_SnapBlockedBuildings(
+    "ui_SnapBlockedBuildings",
+    "Put a building whose place another one takes beside it: the nearest place without a gap, first one that gives "
+    "adjacency",
+    &moho::ui_SnapBlockedBuildings
+  );
+
   TConVar<bool> gTConVar_ui_AssistConstructionOrders(
     "ui_AssistConstructionOrders",
     "Allow engineers to assist queued construction blueprints by right-clicking or issuing Repair on them",
@@ -2440,6 +2452,18 @@ namespace moho
     "ui_QueueTakeFirstKeepsRest",
     "Doing a queued order first keeps the orders before it (1) or drops them for those units (0)",
     &moho::ui_QueueTakeFirstKeepsRest
+  );
+
+  TConVar<bool> gTConVar_ui_ShareFactoryAssist(
+    "ui_ShareFactoryAssist",
+    "Allow factories to issue assist orders for produced units (target assistance or ground rally point)",
+    &moho::ui_ShareFactoryAssist
+  );
+
+  TConVar<bool> gTConVar_ui_ShareFactoryAssistDisableQueueCopy(
+    "ui_ShareFactoryAssistDisableQueueCopy",
+    "Disable copying another factory's build queue on the first assist command when ui_ShareFactoryAssist is enabled",
+    &moho::ui_ShareFactoryAssistDisableQueueCopy
   );
 
   TConVar<int> gTConVar_ui_CommandGraphMaxNodeUnits(

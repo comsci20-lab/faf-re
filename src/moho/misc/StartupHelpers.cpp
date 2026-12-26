@@ -658,10 +658,11 @@ namespace
   }
 
   /**
-   * Registers every directory the script lists in the global `hook`.
+   * Appends every directory the script lists in the global `hook`.
    */
-  void ApplyHookDirectoriesFromLua(
-    LuaPlus::LuaState* const state
+  void CollectHookDirectoriesFromLua(
+    LuaPlus::LuaState* const state,
+    fa::vector<fa::string>& hookDirectories
   )
   {
     if (state == nullptr) {
@@ -677,7 +678,7 @@ namespace
     while (iter) {
       const char* const hookDirectory = iter.GetValue().GetString();
       if (hookDirectory != nullptr && hookDirectory[0] != '\0') {
-        moho::SCR_AddHookDirectory(hookDirectory);
+        hookDirectories.push_back(fa::string(hookDirectory));
       }
       iter.Next();
     }
@@ -720,7 +721,7 @@ namespace
    */
   void AppendEngineHookFolder(
     fa::vector<moho::SVFSMountPoint>& mountPoints,
-    const bool registerHook
+    fa::vector<fa::string>* const hookDirectories
   )
   {
     const std::filesystem::path executableDirectory = EngineExecutableDirectory();
@@ -744,8 +745,8 @@ namespace
     if (!embedded.empty()) {
       const fa::string archiveUtf8 = scfa::STR_WideToUtf8(embedded.c_str());
       mountPoints.push_back(moho::SVFSMountPoint(archiveUtf8.c_str(), "/scfa"));
-      if (registerHook) {
-        moho::SCR_AddHookDirectory("/scfa");
+      if (hookDirectories != nullptr) {
+        hookDirectories->push_back("/scfa");
         scfa::Logf("engine hooks: %s, carried in the exe, mounted at /scfa", archiveUtf8.c_str());
         if (hasFolder || hasTextures) {
           scfa::Warnf(
@@ -765,8 +766,8 @@ namespace
     }
     const fa::string folderUtf8 = scfa::STR_WideToUtf8(folder.wstring().c_str());
     mountPoints.push_back(moho::SVFSMountPoint(folderUtf8.c_str(), "/scfa"));
-    if (registerHook) {
-      moho::SCR_AddHookDirectory("/scfa");
+    if (hookDirectories != nullptr) {
+      hookDirectories->push_back("/scfa");
       scfa::Logf("engine hooks: %s mounted at /scfa", folderUtf8.c_str());
     }
   }
@@ -1144,14 +1145,15 @@ namespace
 
   /**
    * Runs the data-path script (init_faf.lua and the like) on a Lua state of its own and collects what it defines: the
-   * allowed protocols and the mount table, with the engine's own hook folder appended. False when the script fails.
+   * allowed protocols, the mount table with the engine's own hook folder appended, and the hook directories when
+   * `hookDirectories` is given. False when the script fails.
    */
   [[nodiscard]] bool RunDataPathScript(
     const std::filesystem::path& absoluteLaunchDirectory,
     const std::filesystem::path& absoluteScriptPath,
     std::vector<std::wstring>& allowedProtocols,
     fa::vector<moho::SVFSMountPoint>& mountPoints,
-    const bool registerHooks
+    fa::vector<fa::string>* const hookDirectories
   )
   {
     // Reaching for the UI manager's state instead was wrong twice over: nothing
@@ -1196,10 +1198,10 @@ namespace
 
       allowedProtocols = CollectAllowedProtocolsFromLua(startupState);
       mountPoints = CollectMountPointsFromLua(startupState);
-      if (registerHooks) {
-        ApplyHookDirectoriesFromLua(startupState);
+      if (hookDirectories != nullptr) {
+        CollectHookDirectoriesFromLua(startupState, *hookDirectories);
       }
-      AppendEngineHookFolder(mountPoints, registerHooks);
+      AppendEngineHookFolder(mountPoints, hookDirectories);
     }
     return true;
   }
@@ -3709,8 +3711,14 @@ bool moho::DISK_SetupDataAndSearchPaths(
   std::vector<std::wstring> allowedProtocols;
   fa::vector<moho::SVFSMountPoint> mountPoints;
 
-  if (!RunDataPathScript(absoluteLaunchDirectory, absoluteScriptPath, allowedProtocols, mountPoints, true)) {
+  fa::vector<fa::string> hookDirectories;
+  if (!RunDataPathScript(
+        absoluteLaunchDirectory, absoluteScriptPath, allowedProtocols, mountPoints, &hookDirectories
+      )) {
     return false;
+  }
+  for (const fa::string& hookDirectory : hookDirectories) {
+    SCR_AddHookDirectory(hookDirectory.c_str());
   }
 
   {
@@ -3805,7 +3813,7 @@ std::string moho::DISK_RemountGameData()
 
   std::vector<std::wstring> allowedProtocols;
   fa::vector<moho::SVFSMountPoint> mountPoints;
-  if (!RunDataPathScript(launchDirectory, script, allowedProtocols, mountPoints, false)) {
+  if (!RunDataPathScript(launchDirectory, script, allowedProtocols, mountPoints, nullptr)) {
     // The files are in place; the next start mounts them.
     return "the data-path script failed after the update; the next start mounts the new files";
   }
@@ -3822,6 +3830,54 @@ std::string moho::DISK_RemountGameData()
   // A new file system over the same table: the replaced archives are opened anew, the rest kept.
   const std::size_t changed = InstallFileSystem(mountPoints, launchDirectory);
   scfa::Logf("DISK: game data mounted again: %zu changed archive entries reloaded", changed);
+  return {};
+}
+
+std::string moho::DISK_SwitchGameData(
+  const std::filesystem::path& initScript
+)
+{
+  std::filesystem::path launchDirectory;
+  fa::vector<moho::SVFSMountPoint> late;
+  {
+    std::lock_guard<std::mutex> lock(gDiskPathStateLock);
+    if (!gMountTableKnown) {
+      return "the game data was never mounted";
+    }
+    launchDirectory = gLaunchDirectory;
+    // Folders mounted after start-up (DISK_MountDirectoriesNow) stay mounted.
+    for (std::size_t i = std::min(gStartupMountCount, gMountedPoints.size()); i < gMountedPoints.size(); ++i) {
+      late.push_back(gMountedPoints[i]);
+    }
+  }
+
+  // The script runs before anything changes: a broken one leaves the files that are mounted.
+  std::vector<std::wstring> allowedProtocols;
+  fa::vector<moho::SVFSMountPoint> mountPoints;
+  fa::vector<fa::string> hookDirectories;
+  if (!RunDataPathScript(launchDirectory, initScript, allowedProtocols, mountPoints, &hookDirectories)) {
+    return "the init file " + DISK_PathText(initScript.filename()) + " failed";
+  }
+  const std::size_t startupCount = mountPoints.size();
+  for (const moho::SVFSMountPoint& point : late) {
+    mountPoints.push_back(point);
+  }
+
+  {
+    std::lock_guard<std::mutex> lock(gDiskPathStateLock);
+    gDataPathScriptFile = initScript;
+    gAllowedProtocols = std::move(allowedProtocols);
+    gMountedPoints = mountPoints;
+    gStartupMountCount = startupCount;
+  }
+  SCR_SetHookDirectories(hookDirectories);
+  const std::size_t changed = InstallFileSystem(mountPoints, launchDirectory);
+  scfa::Logf(
+    "DISK: game data of %s mounted, %zu hook directories, %zu changed archive entries reloaded",
+    DISK_PathText(initScript.filename()).c_str(),
+    hookDirectories.size(),
+    changed
+  );
   return {};
 }
 

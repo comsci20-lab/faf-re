@@ -11,6 +11,7 @@ local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
 local T = Lang.T
 local N = Lang.N
 local Mark = Lang.Mark
+local SwitchMod = import('/scfa/modules/lua/ui/launcher/switchmod.lua')
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
@@ -434,7 +435,7 @@ function Build(launcher, page)
         end
         local status = launcher.lastStatus or {}
         local ok, why = launcher:HostRequest({ title = (status.login ~= '' and status.login or 'My') .. '\'s game on ' ..
-            map.name, map = map.folder, visibility = 'public' })
+            map.name, map = map.folder, mod = SwitchMod.ModForMaps(status), visibility = 'public' })
         self.statusText = ok and T('Hosting a game on %s...', map.name) or tostring(why)
         self:Paint()
     end

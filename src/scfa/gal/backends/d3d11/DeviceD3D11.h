@@ -32,7 +32,9 @@
 #include "scfa/core/streams/MemBufferStream.h"
 #include "scfa/gal/Device.hpp"
 #include "scfa/gal/DeviceContext.hpp"
+#include "scfa/gal/FitPass.h"
 #include "scfa/gal/OutputContext.hpp"
+#include "scfa/gal/backends/common/WindowsCursor.h"
 #include "scfa/gal/backends/dxgi/DxgiFactory.h"
 #include "scfa/gal/backends/dxgi/DxgiSwapChain.h"
 #include "legacy/containers/String.h"
@@ -322,7 +324,11 @@ namespace scfa::gal
     std::uint32_t mDumpSequence = 0U;
     std::int32_t mStreamFrequencies[16]{};
     std::vector<OutputContext> mHeadOutputContexts;
-    CursorD3D11 mCursor;
+    // Per head: the swap chain's image where the head draws into an image of its own, which mFit draws into it
+    // (dxgi::HasOwnImage), else null: it is the head's surface then.
+    std::vector<std::shared_ptr<RenderTarget>> mWindowImages;
+    FitPass mFit;
+    WindowsCursor mCursor;
     DWORD mFirstDumpTick = 0U;
     DWORD mLastDumpTick = 0U;
     Microsoft::WRL::ComPtr<ID3D11InfoQueue> mInfoQueue; // with /d3d11debug

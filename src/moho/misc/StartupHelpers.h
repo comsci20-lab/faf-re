@@ -965,6 +965,14 @@ namespace moho
   [[nodiscard]] std::string DISK_RemountGameData();
 
   /**
+   * Added in our engine implementation (a change of the featured mod while the game runs): mounts the game files of
+   * another init file (FAF's init_<featured mod>.lua) in place of the ones mounted now, with its hook directories.
+   * The caller sees to it that nothing loads or plays, and builds the front end's Lua anew. Returns why it couldn't,
+   * with everything as it was, or an empty text.
+   */
+  [[nodiscard]] std::string DISK_SwitchGameData(const std::filesystem::path& initScript);
+
+  /**
    * Added in our engine implementation (in-game launcher plan, WP6, removing a mod): takes every folder mounted at
    * `mountpoint` (as DISK_MountDirectoryNow or the init file mounted it; case and a trailing '/' aside) out of the.
    */

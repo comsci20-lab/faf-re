@@ -37,6 +37,11 @@ namespace platform::http
      * (a network that dropped away) fails and can go again instead of waiting for ever.
      */
     int idleTimeoutMs = 0;
+    /**
+     * Request only: with it the body goes out in pieces, each with its own time limit, so a large one also gets through
+     * a slow connection; once it is true the rest is given up. Null: the body goes in one piece.
+     */
+    const std::atomic<bool>* stop = nullptr;
   };
 
   /**

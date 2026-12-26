@@ -25,6 +25,8 @@
 
 namespace scfa::remote::wire
 {
+  class CClientTables; // wire/SessionTables.h
+
   /**
    * One item of a unit's stats tree (`Stats<StatItem>`, what `UserUnit::GetStat` reads: veterancy,
    * reclaimed mass, regeneration, toggles). `name` is the item's path ("Parent_Child") in the
@@ -239,8 +241,9 @@ namespace scfa::remote::wire
   /**
    * Plan WPR.30: a fingerprint of a whole record, the id and creation constants and motion included, so a server and
    * its client can tell whether they hold the same frame. A frame's is the sum of its records', in any order.
+   * `tables`: those the record was sent with, whose ids its client holds; null for a record with its own.
    */
-  [[nodiscard]] std::uint64_t HashRecord(const SEntityRecord& record) noexcept;
+  [[nodiscard]] std::uint64_t HashRecord(const SEntityRecord& record, const CClientTables* tables = nullptr) noexcept;
 
   /**
    * Change-mask bits, one per field after the id. On the wire the mask is a varint, so the
@@ -424,10 +427,16 @@ namespace scfa::remote::wire
 
   /**
    * Writes `frame` relative to `baseline` (null: a full frame). False, with nothing useful
-   * written, when a frame is not well formed or a value does not fit the codec.
+   * written, when a frame is not well formed or a value does not fit the codec. The sounds and
+   * names go by the client's ids of them, which `tables` gives; null writes the records' own.
    */
-  [[nodiscard]] bool
-  EncodeFrame(const SViewFrame& frame, const SViewFrame* baseline, const SFrameCodec& codec, BitWriter& writer);
+  [[nodiscard]] bool EncodeFrame(
+    const SViewFrame& frame,
+    const SViewFrame* baseline,
+    const SFrameCodec& codec,
+    BitWriter& writer,
+    CClientTables* tables = nullptr
+  );
 
   /** One changed record for `EncodeFrameChanges`: which fields, and the record before and after. */
   struct SFrameChange
@@ -456,9 +465,14 @@ namespace scfa::remote::wire
 
   /**
    * The bytes `EncodeFrame` writes for the same frame and baseline. Only the created and changed
-   * records are tested against the codec: the others passed when they were sent.
+   * records are tested against the codec: the others passed when they were sent. `tables`: as `EncodeFrame`'s.
    */
-  [[nodiscard]] bool EncodeFrameChanges(const SFrameChanges& changes, const SFrameCodec& codec, BitWriter& writer);
+  [[nodiscard]] bool EncodeFrameChanges(
+    const SFrameChanges& changes,
+    const SFrameCodec& codec,
+    BitWriter& writer,
+    CClientTables* tables = nullptr
+  );
 
   /**
    * The bits the encoder writes for a record's position (its far bit included, dead reckoning's fields not) and for its

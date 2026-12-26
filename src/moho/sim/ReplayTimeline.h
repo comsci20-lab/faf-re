@@ -3,12 +3,14 @@
 #pragma once
 
 #include <atomic>
+#include <memory>
 #include <cstdint>
 #include <string>
 #include <vector>
 
 #include "legacy/containers/AutoPtr.h"
 #include "legacy/containers/String.h"
+#include "scfa/core/streams/Stream.h"
 
 namespace moho
 {
@@ -32,7 +34,11 @@ namespace moho
   inline std::atomic<bool> gReplayFastForward{false};
 
   /** `VCR_SetupReplaySession` for a viewer: remembers the file and its length, for the bar and for restarts. */
-  [[nodiscard]] fa::auto_ptr<SWldSessionInfo> REPLAY_SetupViewerSession(const char* path, fa::string* failureReason);
+  [[nodiscard]] fa::auto_ptr<SWldSessionInfo> REPLAY_SetupViewerSession(
+    const char* path,
+    fa::string* failureReason,
+    std::unique_ptr<scfa::Stream> opened = nullptr // `path`, when it is open already (a live game's stream)
+  );
 
   [[nodiscard]] std::int32_t REPLAY_TotalTicks();
 

@@ -255,7 +255,8 @@ namespace difffuzz
     {
       double d;
       std::memcpy(&d, in, 8);
-      const double r = retail::Acos(d);
+      double r;
+      retail::Acos(d, &r);
       std::memcpy(out, &r, 8);
     }
     void AcosOurs(
@@ -292,7 +293,8 @@ namespace difffuzz
       double x, y;
       std::memcpy(&x, in, 8);
       std::memcpy(&y, in + 2, 8);
-      const double r = retail::Fmod(x, y);
+      double r;
+      retail::Fmod(x, y, &r);
       std::memcpy(out, &r, 8);
     }
     void FmodOurs(

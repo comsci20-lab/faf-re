@@ -203,6 +203,7 @@ namespace moho::geomdebug
     Settings settings;
     settings.autoLod = ren_MeshAutoLod;
     settings.autoLodPixels = ren_MeshAutoLodPixels;
+    settings.wreckLod = ren_WreckLod;
     settings.boneTextureWanted = meshbones::Wanted();
     settings.boneTextureInUse = HardwareMeshBatch::UsesBoneTexture();
     settings.groundNearDetail = ren_TerrainNearDetail;

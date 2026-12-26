@@ -1,24 +1,21 @@
-# FreeType 2.15.0 (FTL, docs/LICENSE.TXT in the tree): reads font outlines for MSDF text
-# (moho/render/font, issue #306). dependencies/freetype is the release archive, pinned by SHA256 in
-# cmake/ScfaDependencies.cmake. A static library with only the TrueType and CFF drivers: fonts can
+# FreeType (FTL, docs/LICENSE.TXT in the tree): reads font outlines for MSDF text
+# (moho/render/font, issue #306). dependencies/freetype is the release archive,
+# its row in cmake/settings/tools.cmake. A static library with only the TrueType and CFF drivers: fonts can
 # come from mods, so everything else a font can ask a parser to do stays out (config/, issue #305).
 # SCFA_FREETYPE_DIR, as a variable or in the environment, is for a tree that can't write to its
 # dependencies folder.
 
-if(DEFINED ENV{SCFA_FREETYPE_DIR})
-  set(SCFA_FREETYPE_DIR "$ENV{SCFA_FREETYPE_DIR}" CACHE PATH "Where the FreeType release is unpacked")
-else()
-  set(SCFA_FREETYPE_DIR "${SCFA_DEPENDENCIES_DIR}/freetype" CACHE PATH "Where the FreeType release is unpacked")
-endif()
+include("${CMAKE_CURRENT_LIST_DIR}/../../ScfaLibraryFolder.cmake")
+scfa_library_folder(SCFA_FREETYPE_DIR _scfa_ours freetype SCFA_FREETYPE_DIR)
 if(NOT EXISTS "${SCFA_FREETYPE_DIR}/include/ft2build.h")
   message(FATAL_ERROR "Dependencies: FreeType not found in ${SCFA_FREETYPE_DIR}")
 endif()
 # A tree from SCFA_FREETYPE_DIR isn't patched by cmake/ScfaDependencies.cmake, and without this patch a
-# mod's font that runs FreeType out of its capped memory crashes the game (dependencies/patches/freetype_2_15_0_scfa_oom.md).
+# mod's font that runs FreeType out of its capped memory crashes the game (dependencies/patches/freetype_scfa_oom.md).
 file(READ "${SCFA_FREETYPE_DIR}/src/base/fthash.c" _scfa_fthash)
 string(FIND "${_scfa_fthash}" "The free function walks `size` buckets" _scfa_fthash_patched)
 if(_scfa_fthash_patched EQUAL -1)
-  message(FATAL_ERROR "Dependencies: ${SCFA_FREETYPE_DIR} lacks dependencies/patches/freetype_2_15_0_scfa_oom.patch; "
+  message(FATAL_ERROR "Dependencies: ${SCFA_FREETYPE_DIR} lacks dependencies/patches/freetype_scfa_oom.patch; "
                       "apply it there with git -c core.autocrlf=false apply")
 endif()
 unset(_scfa_fthash)

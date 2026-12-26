@@ -1,4 +1,4 @@
-# Mbed TLS 3.6 (dependencies/mbedtls, cmake/ScfaDependencies.cmake) as scfa_mbedtls: libdatachannel's DTLS
+# Mbed TLS (dependencies/mbedtls, cmake/ScfaDependencies.cmake) as scfa_mbedtls: libdatachannel's DTLS
 # (cmake/deps/libdatachannel) and scfa_online's HTTPS and WebSocket on Linux and macOS (src/platform/posix/HttpPosix.cpp)
 # use it. Built only for what links it.
 

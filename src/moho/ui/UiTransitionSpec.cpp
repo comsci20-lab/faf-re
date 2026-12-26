@@ -87,6 +87,16 @@ namespace moho
     }
   } // namespace
 
+  float UiTransitionStep(
+    const int frames,
+    const float deltaSeconds
+  )
+  {
+    constexpr float kFirstSeconds = 1.0f / 60.0f;
+    constexpr float kMostSeconds = 0.1f;
+    return frames == 0 ? 0.0f : std::clamp(deltaSeconds, 0.0f, frames == 1 ? kFirstSeconds : kMostSeconds);
+  }
+
   bool UiTransitionSpecFromLua(
     lua_State* const L,
     const int index,
@@ -102,7 +112,8 @@ namespace moho
     spec = UiTransitionSpec{};
     if (
       !TrackField(L, t, "alpha", spec.mAlpha, why) || !TrackField(L, t, "x", spec.mX, why) ||
-      !TrackField(L, t, "y", spec.mY, why) || !TrackField(L, t, "scale", spec.mScale, why)
+      !TrackField(L, t, "y", spec.mY, why) || !TrackField(L, t, "scale", spec.mScale, why) ||
+      !TrackField(L, t, "scalex", spec.mScaleX, why) || !TrackField(L, t, "scaley", spec.mScaleY, why)
     ) {
       return false;
     }

@@ -420,6 +420,27 @@ TEST(
   EXPECT_TRUE(moho::UI_BackdropRects(broken, 200, 100, 2).empty());
 }
 
+// The blur behind a panel that opens from a line or slides moves with it.
+TEST(
+  UiArt,
+  BackdropFollowsAPanelsTransition
+)
+{
+  moho::UiBackdropArea area;
+  area.left = 10.0f;
+  area.top = 20.0f;
+  area.right = 110.0f;
+  area.bottom = 70.0f;
+  area.cut[0] = 8.0f;
+  // half as high about its middle (45), and 30 to the left
+  const moho::UiBackdropArea moved = moho::UI_MovedBackdropArea(area, 1.0f, 0.5f, -30.0f, 22.5f);
+  EXPECT_FLOAT_EQ(moved.left, -20.0f);
+  EXPECT_FLOAT_EQ(moved.right, 80.0f);
+  EXPECT_FLOAT_EQ(moved.top, 32.5f);
+  EXPECT_FLOAT_EQ(moved.bottom, 57.5f);
+  EXPECT_FLOAT_EQ(moved.cut[0], 4.0f);
+}
+
 // Kept pictures stay within their budget: the least recently used go first, one read keeps a picture.
 TEST(
   UiArt,

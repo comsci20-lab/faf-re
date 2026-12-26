@@ -56,6 +56,14 @@ namespace moho::lights
     "scene's brightness and the exposure instead of glowing toward white.",
     &ren_DynLightsRelative
   );
+  static float ren_DynLightsBright = 0.7f;
+  static TConVar<float> gTConVar_ren_DynLightsBright(
+    "ren_DynLightsBright",
+    "Dynamic Lights with ren_Hdr: the brightness of the lit ground (display value, 1 white) at which a light may add "
+    "half of what ren_DynLightsRelative allows, 0.2 to 4 (0.7 by default). Sand and snow in the sun take less light "
+    "than dark ground, so many lights at once don't burn them to white. 0 turns it off.",
+    &ren_DynLightsBright
+  );
 
   namespace
   {
@@ -77,6 +85,7 @@ namespace moho::lights
       ShaderVar shadowInv{};
       ShaderVar sunInfo{};
       ShaderVar ground{};
+      ShaderVar groundBright{};
 
       explicit EffectVars(
         const char* effectFile
@@ -96,6 +105,7 @@ namespace moho::lights
         RegisterShaderVar("dynShadowInv", &shadowInv, effectFile);
         RegisterShaderVar("dynSunInfo", &sunInfo, effectFile);
         RegisterShaderVar("dynGround", &ground, effectFile);
+        RegisterShaderVar("dynGroundBright", &groundBright, effectFile);
       }
     };
 
@@ -375,6 +385,17 @@ namespace moho::lights
     return std::clamp(ren_DynLightsRelative, 0.1f, 4.0f);
   }
 
+  float BrightFalloff(
+    const bool hdrCurve
+  ) noexcept
+  {
+    if (!hdrCurve || !(ren_DynLightsBright > 0.0f)) {
+      return 0.0f;
+    }
+    const float half = std::clamp(ren_DynLightsBright, 0.2f, 4.0f);
+    return 1.0f / (half * half);
+  }
+
   void BindGround(
     const bool hdrCurve
   )
@@ -388,6 +409,8 @@ namespace moho::lights
       RelativeLimit(),
     };
     (void)SetVec(GetState().terrain.ground, ground);
+    const float bright[4] = {BrightFalloff(hdrCurve), 0.0f, 0.0f, 0.0f};
+    (void)SetVec(GetState().terrain.groundBright, bright);
   }
 
   void SetSunShadowCamera(

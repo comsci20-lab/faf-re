@@ -10,7 +10,7 @@
 table ScfaNet_Graph()
 ```
 
-*Interface · since next release · [source](../../../src/moho/app/NetDetailsLua.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/app/NetDetailsLua.cpp)*
 
 The net graph's numbers now: net_Graph's level, and the lockstep driver's beats and waits or a server game's view buffer, lanes and prediction.
 
@@ -56,7 +56,7 @@ A lobby player's own name colour (rrggbb), or nil.
 boolean ScfaNet_ReconnectPeer( string id )
 ```
 
-*Interface · since next release · [source](../../../src/moho/ui/NetLinksLua.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/ui/NetLinksLua.cpp)*
 
 Request a reconnect for one native link using its text ID from ScfaNet_Links.
 

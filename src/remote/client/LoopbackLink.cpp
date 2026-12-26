@@ -201,7 +201,7 @@ namespace scfa::remote::client
       mReckoner->Apply(frame, mCodec);
     }
     wire::BitWriter writer;
-    if (!wire::EncodeFrame(frame, mHasSent ? &mLastSent : nullptr, mCodec, writer)) {
+    if (!wire::EncodeFrame(frame, mHasSent ? &mLastSent : nullptr, mCodec, writer, &mSentTables)) {
       // Nothing usable to send: the client keeps the packet as the sim made it this beat.
       ++mEncodeFailures;
       return;
@@ -209,9 +209,9 @@ namespace scfa::remote::client
     mLastSent = std::move(frame);
     mHasSent = true;
     // The session-table entries this beat's frame names go first (the reliable stream).
-    if (mServerTables.HasPending()) {
-      wire::BitWriter tables;
-      mServerTables.WritePending(tables);
+    wire::BitWriter edits;
+    (void)mServerTables.WriteEdits(edits);
+    if (wire::BitWriter tables; mSentTables.WriteRecord(mTablesHeld, edits, tables)) {
       mTableBytes += tables.Bytes().size();
       wire::BitReader reader(tables.Bytes());
       if (!mClientTables.Read(reader)) {

@@ -228,6 +228,10 @@ namespace scfa::remote::client
     {
       return mHosted.get();
     }
+    [[nodiscard]] CClientEffects* Hosted() noexcept
+    {
+      return mHosted.get();
+    }
     /** Where the hosted effects that follow an own unit place it (`CClientEffects::SetLead`). */
     void SetEffectLead(CClientEffects::LeadFn lead);
     /**

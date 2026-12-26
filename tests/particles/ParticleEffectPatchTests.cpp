@@ -371,6 +371,36 @@ TEST(
   EXPECT_EQ(Count(passes, "technique TRamp_ADD_XV"), 0U);
 }
 
+// An effect that does not build is tried again with one part less, then with two: a part that fails costs no other.
+TEST(
+  ParticleEffectPatch,
+  FallbacksLeaveOutAsLittleAsPossible
+)
+{
+  using moho::EffectAdditions;
+  const std::vector<EffectAdditions> all = moho::EffectAdditionFallbacks({true, true, true});
+  const std::vector<EffectAdditions> expected{
+    {true, true, false},
+    {true, false, true},
+    {false, true, true},
+    {true, false, false},
+    {false, true, false},
+    {false, false, true},
+    {false, false, false},
+  };
+  EXPECT_EQ(all, expected);
+
+  // Without the low-resolution patch: the vertices stay when the cover fails, and the cover when the vertices do.
+  const std::vector<EffectAdditions> two = moho::EffectAdditionFallbacks({false, true, true});
+  ASSERT_EQ(two.size(), 3U);
+  EXPECT_EQ(two[0], (EffectAdditions{false, true, false}));
+  EXPECT_EQ(two[1], (EffectAdditions{false, false, true}));
+  EXPECT_FALSE(two[2].Any());
+
+  EXPECT_EQ(moho::EffectAdditionFallbacks({false, false, true}).size(), 1U);
+  EXPECT_TRUE(moho::EffectAdditionFallbacks({}).empty());
+}
+
 TEST(
   ParticleEffectPatch,
   StockParticleFx

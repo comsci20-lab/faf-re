@@ -11,6 +11,7 @@
 #include <format>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <mutex>
 #include <string_view>
 
@@ -1152,17 +1153,19 @@ void moho::WWinLogWindow::ShowSaveLogDialog()
     {"Log file (*.log;*.txt)", "log;txt"},
     {"All files (*.*)", "*"},
   };
-  auto* const holder = new std::shared_ptr<PendingSave>(mPendingSave);
+  struct Asked
+  {
+    std::shared_ptr<PendingSave> save;
+    platform::window::OwnDialog open;
+  };
+  auto* const holder = new Asked{.save = mPendingSave, .open = {}};
   const SDL_DialogFileCallback callback =
     [](void* const userdata, const char* const* const fileList, const int filter) {
-    auto* const slot = static_cast<std::shared_ptr<PendingSave>*>(userdata);
-    {
-      std::lock_guard<std::mutex> guard((*slot)->lock);
-      (*slot)->path = (fileList != nullptr && fileList[0] != nullptr) ? fileList[0] : "";
-      (*slot)->filterIndex = filter;
-      (*slot)->answered = true;
-    }
-    delete slot;
+    const std::unique_ptr<Asked> asked(static_cast<Asked*>(userdata));
+    std::lock_guard<std::mutex> guard(asked->save->lock);
+    asked->save->path = (fileList != nullptr && fileList[0] != nullptr) ? fileList[0] : "";
+    asked->save->filterIndex = filter;
+    asked->save->answered = true;
   };
 
   const SDL_PropertiesID properties = SDL_CreateProperties();

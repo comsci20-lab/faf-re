@@ -48,6 +48,11 @@ Strings = {
     ['Search all options'] = 'Поиск по всем настройкам',
     ['Apply'] = 'Применить',
     ['Revert'] = 'Отменить',
+    ["Without Remastered UI look the game's own pings are shown (Options > Interface)."] =
+        'Без обновлённого оформления показываются оригинальные метки (Настройки > Интерфейс).',
+    ['As the battle interface'] = 'Как у интерфейса боя',
+    ['The battle panels have glass only with Remastered UI look on (Options > Interface).'] =
+        'У панелей боя стекло есть только с обновлённым оформлением (Настройки > Интерфейс).',
     ['Defaults'] = 'По умолчанию',
     ['Profiles: each has its own options'] = 'Профили: у каждого свои настройки',
     ['Create, rename or delete profiles'] = 'Создание, переименование и удаление профилей',
@@ -98,6 +103,7 @@ Strings = {
     ['Alternative hotbuild'] = 'Альтернативная Hotbuild',
     ['Preset'] = 'Раскладка',
     ['My presets'] = 'Мои раскладки',
+    ['Hotbuild sets'] = 'Наборы горячих клавиш строительства',
     ['My presets (%d)'] = 'Мои раскладки (%d)',
     ['Save as my preset'] = 'Сохранить как свою',
     ['Category'] = 'Категория',
@@ -254,6 +260,7 @@ Strings = {
     ['Joining the game on %s once the FAF lobby answers.'] = 'Вход в игру на %s, как только ответит лобби FAF.',
     ['Creating your game on %s once the FAF lobby answers.'] =
         'Создание вашей игры на %s, как только ответит лобби FAF.',
+    ['Searching for a match once the FAF lobby answers.'] = 'Поиск игры начнётся, как только ответит лобби FAF.',
     ['Connecting to the FAF lobby. Create game unlocks once it answers.'] =
         'Подключение к лобби FAF. Создать игру можно будет, когда оно ответит.',
     ['%s on %s, hosted by %s'] = '%s на карте %s, хост %s',
@@ -395,6 +402,7 @@ Strings = {
     ["Can't switch to %s: %s"] = 'Не удалось переключиться на %s: %s',
     ['Gave up waiting for the FAF lobby to join the game.'] = 'Лобби FAF так и не подключило к игре.',
     ['Gave up waiting for the FAF lobby to create the game.'] = 'Лобби FAF так и не создало игру.',
+    ['Gave up waiting for the FAF lobby to search for a match.'] = 'Лобби FAF так и не начало поиск игры.',
     ['Could not play the replay on its own game files: %s'] =
         'Не удалось воспроизвести запись на её игровых файлах: %s',
     ['Could not create the game on %s: %s'] = 'Не удалось создать игру на %s: %s',
@@ -509,6 +517,42 @@ Strings = {
     ['News'] = 'Новости',
     ['Changelog'] = 'Изменения',
     ['Share log'] = 'Отправить журнал',
+
+    -- A bug report (bugreport.lua)
+    ['Report a bug'] = 'Сообщить об ошибке',
+    ["Goes to this engine's developers, not to FAF's moderators. A few words are enough, in any language."] =
+        'Сообщение получат разработчики этого движка, а не модераторы FAF. Хватит пары слов на любом языке.',
+    ['The game crashed on %s. The crash report goes along, so you can send this as it is.'] =
+        'Игра аварийно завершилась %s. Отчёт о сбое уже приложен, можно отправлять как есть.',
+    ['What went wrong'] = 'Что пошло не так',
+    ['What you did, and what happened'] = 'Что вы делали и что произошло',
+    ['Write a few words about what went wrong.'] = 'Напишите пару слов о том, что пошло не так.',
+    ['Discord or e-mail, if you want an answer'] = 'Discord или почта, если нужен ответ',
+    ['Attach the logs and the last crashes'] = 'Приложить журналы и последние сбои',
+    ["The logs name the players, maps and mods of your last games; a crash file holds a piece of the game's memory. Your computer's user name is taken out."] =
+        'В журналах есть имена игроков, карты и моды ваших последних игр, в файле сбоя — часть памяти игры. Имя пользователя компьютера удаляется.',
+    ['%d crash files'] = { '%d файл сбоя', '%d файла сбоя', '%d файлов сбоя' },
+    ['%d logs'] = { '%d журнал', '%d журнала', '%d журналов' },
+    ['Send bug report'] = 'Отправить',
+    ['Save report'] = 'Сохранить',
+    ['Send again'] = 'Отправить ещё раз',
+    ['Show the file'] = 'Показать файл',
+    ['Copy number'] = 'Скопировать номер',
+    ['Number %s copied.'] = 'Номер %s скопирован.',
+    ['Sending...'] = 'Отправка...',
+    ['Saving...'] = 'Сохранение...',
+    ['Thank you! The report is sent. Its number is %s, should you want to ask about it.'] =
+        'Спасибо! Сообщение отправлено. Его номер — %s, если захотите о нём спросить.',
+    ['Saved, not sent: the game was started with sending turned off.'] =
+        'Сохранено, но не отправлено: игра запущена с отключённой отправкой.',
+    ['Not sent (%s). The report is saved: try again, or give the file to the developers.'] =
+        'Не отправлено (%s). Сообщение сохранено: попробуйте ещё раз или передайте файл разработчикам.',
+    ['The bug report is sent'] = 'Сообщение об ошибке отправлено',
+    ['The bug report wasn\'t sent'] = 'Сообщение не отправлено',
+    ['Its number is %s.'] = 'Его номер — %s.',
+    ['Click to try again.'] = 'Нажмите, чтобы попробовать ещё раз.',
+    ['The game crashed last time'] = 'В прошлый раз игра вылетела',
+    ['Send a report, so that it can be fixed.'] = 'Отправьте отчёт, чтобы это можно было исправить.',
     ['Settings'] = 'Настройки',
     ['Back to the lobby'] = 'Назад в лобби',
     ['Exit the game'] = 'Выйти из игры',
@@ -580,6 +624,7 @@ Strings = {
     ['%d h %02d'] = '%d ч %02d',
     ["This game can't be joined from here."] = 'В эту игру нельзя войти отсюда.',
     ['The game has started.'] = 'Игра уже началась.',
+    ['Stop the search for a match first, on the Matchmaking page.'] = 'Сначала остановите поиск игры на странице «Подбор».',
     ["This game was not started on FAF's game files (/init init_faf.lua)."] =
         'Эта игра запущена не на игровых файлах FAF (/init init_faf.lua).',
     ['It runs %s: %s.'] = 'Режим игры — %s: %s.',
@@ -667,6 +712,7 @@ Strings = {
     ['Type the name you want to play under first (at the top right).'] =
         'Сначала введите имя, под которым будете играть (вверху справа).',
     ['Host a LAN game'] = 'Создать игру по LAN',
+    ['Co-op mission'] = 'Кооперативная миссия',
     ['A name others see in their list'] = 'Название, которое увидят другие',
     ['Game name'] = 'Название игры',
     ['Port'] = 'Порт',
@@ -1219,6 +1265,9 @@ Strings = {
     ['Pick a faction at least.'] = 'Выберите хотя бы одну фракцию.',
     ['FAF kept your factions as they were: %s.'] = 'FAF оставил ваши фракции прежними: %s.',
     ["The search didn't change: %s."] = 'Поиск не изменился: %s.',
+    ['The search was stopped: %s'] = 'Поиск остановлен: %s',
+    ["The game started again on FAF's usual files, which matches play on, and that ended your party. Get together again, then search."] =
+        'Игра перезапущена на обычных файлах FAF, на которых идут игры подбора, и группа распалась. Соберитесь снова и начните поиск.',
     ['The invite stands: %s.'] = 'Приглашение остаётся в силе: %s.',
     ['Invite a friend'] = 'Пригласить друга',
     ['Not invited: %s.'] = 'Не приглашён: %s.',

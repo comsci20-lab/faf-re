@@ -3,12 +3,13 @@
 
 # ---- The switches ----
 # scfa_switch(<name> <variable of CMake> "<what for>"); the rows of the other files name them behind WHEN and UNLESS, so none is
-# called like a value of a dimension. The first four have no variable, since they follow from others.
+# called like a value of a dimension. The first five have no variable, since they follow from others.
 
 scfa_switch(OPTIMIZED "" "CMAKE_BUILD_TYPE is Release")
 scfa_switch(AS_WRITTEN "" "CMAKE_BUILD_TYPE is Debug, whose code a debugger follows line by line")
 scfa_switch(PROFILE_NAMES "" "PROFILE has a file, or PROFILE_COUNTS is on")
 scfa_switch(PROFILE_OF_APPLE "" "the profile was recorded on macOS and is used on another system")
+scfa_switch(STATIC_LIBC "" "SCFA_ANDROID_STATIC_EXECUTABLES (cmake/ScfaPosix.cmake) is on")
 scfa_switch(WARNINGS SCFA_WARNINGS_AS_ERRORS "A warning of the compiler in the engine's own code, or of the linker, stops the build. OFF is for a compiler newer than those of the workflows, whose warnings nobody settled yet")
 scfa_switch(PROFILE SCFA_PROFILE "Optimize for what recorded games ran, with the stored profile of the processor (cmake/pgo)")
 scfa_switch(THINLTO SCFA_THINLTO "Optimize across files, in the linker (ThinLTO)")

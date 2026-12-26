@@ -50,7 +50,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: dependencies/.downloads
-          key: deps-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
+          key: deps-${{ hashFiles('cmake/settings/tools.cmake') }}
       - if: matrix.system == 'Windows'
         id: windows
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -58,7 +58,7 @@ jobs:
           path: |
             dependencies/.downloads
             llvm-installer
-          key: windows-downloads-${{ steps.tools.outputs.windows-llvm }}-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
+          key: windows-downloads-${{ steps.tools.outputs.windows-llvm }}-${{ hashFiles('cmake/settings/tools.cmake') }}
       - if: matrix.system == 'Windows' && steps.windows.outputs.cache-hit != 'true'
         shell: pwsh
         env:
@@ -74,14 +74,14 @@ jobs:
         uses: $/.github/actions/save-cache
         with:
           path: dependencies/.downloads
-          key: deps-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
+          key: deps-${{ hashFiles('cmake/settings/tools.cmake') }}
       - if: matrix.system == 'Windows' && steps.windows.outputs.cache-hit != 'true'
         uses: $/.github/actions/save-cache
         with:
           path: |
             dependencies/.downloads
             llvm-installer
-          key: windows-downloads-${{ steps.tools.outputs.windows-llvm }}-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
+          key: windows-downloads-${{ steps.tools.outputs.windows-llvm }}-${{ hashFiles('cmake/settings/tools.cmake') }}
 
   # Each change of a version adds an entry, and the one before it stays until GitHub needs the room. It may then delete
   # what was not read for longest, such as the maps of the replay checks. An older entry goes only when the one that the
@@ -106,8 +106,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           # The keys as the steps that save them write them, each behind what all of its kind begin with.
           KEPT: |
-            deps- deps-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
-            windows-downloads- windows-downloads-${{ steps.tools.outputs.windows-llvm }}-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
+            deps- deps-${{ hashFiles('cmake/settings/tools.cmake') }}
+            windows-downloads- windows-downloads-${{ steps.tools.outputs.windows-llvm }}-${{ hashFiles('cmake/settings/tools.cmake') }}
             gradle- gradle-caches-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/wrapper/gradle-wrapper.properties', 'android/gradle.properties') }}
             android-gradle- android-gradle-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties') }}
         run: |-

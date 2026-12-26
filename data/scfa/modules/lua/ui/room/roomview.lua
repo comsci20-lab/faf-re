@@ -133,13 +133,18 @@ local function PlayerColor(index)
     return colors[index] or C.subtle
 end
 
---- A faction's picture, sharp at the rows' 24 units on a big screen: FAF's 64 px ones (its autolobby's
---- faction_icon-lg/<key>_med.dds), else the 60 px LargeIcon; FAF's small ones are 18 px and blur when stretched.
+--- A faction's sign (signs.lua). A mod's faction has only pictures, sharp at the rows' 24 units: FAF's 64 px ones (its
+--- autolobby's faction_icon-lg/<key>_med.dds), else the 60 px LargeIcon; FAF's small ones are 18 px and blur when
+--- stretched.
 --- Random is drawn (a question mark), as no large picture of it exists.
 local function FactionIcon(key)
     local fallback = UIUtil.UIFile('/faction_icon-sm/random_ico.dds')
     if key == 'random' then
         return Theme.IconTexture('circleHelp', 24, C.muted, 2) or fallback
+    end
+    local drawn = import('/scfa/modules/lua/ui/remaster/signs.lua').Badge(key, Scale(24))
+    if drawn then
+        return drawn
     end
     for _, faction in import('/lua/factions.lua').Factions do
         if faction.Key == key then
@@ -697,7 +702,11 @@ function LobbyView:PaintSlot(row)
     Theme.SetVisible(p.faction, player ~= nil)
     Theme.SetVisible(p.swatch, player ~= nil)
     local keys = api.SlotMenu(slot)
-    Theme.SetVisible(p.menu, (keys ~= nil and table.getn(keys) > 0) or CanFriend(api, player) and true or false)
+    Theme.SetVisible(p.menu, (keys ~= nil and table.getn(keys) > 0) or CanFriend(api, player)
+        or (api.CanSetResourceBonus and api.CanSetResourceBonus(slot)) and true or false)
+    -- The player's income bonus (lobby.lua, player handicap), after the name.
+    local bonus = api.ResourceBonus and api.ResourceBonus(player) or 0
+    local bonusText = bonus > 0 and ('  +' .. bonus .. '%') or ''
     -- A friend's name moves right for the mark before it; any other row's name sits at its place.
     local isFriend = human and not mine and IsFriend(player.OwnerID)
     local shift = isFriend and 22 or 0
@@ -708,7 +717,7 @@ function LobbyView:PaintSlot(row)
         if picture then
             -- only where the name stays whole beside it (the rating and the tag after the name as last painted)
             local clan = player.PlayerClan
-            local words = ((clan and clan ~= '') and ('[' .. clan .. '] ') or '') .. (player.PlayerName or '')
+            local words = ((clan and clan ~= '') and ('[' .. clan .. '] ') or '') .. (player.PlayerName or '') .. bonusText
             local room = row.firstLeft() - Scale(12) - (row.reserve or 0) - row.Left() - Scale(row.nameLeft + shift)
             if p.name:GetStringAdvance(words) + Scale(Avatars.Width + 6) > room then
                 picture = nil
@@ -807,6 +816,7 @@ function LobbyView:PaintSlot(row)
         if player.PlayerClan and player.PlayerClan ~= '' then
             label = '[' .. player.PlayerClan .. '] ' .. label
         end
+        label = label .. bonusText
         -- The player's own proven colour first, then the local player's accent, then a friend's green.
         local friend = human and not mine and IsFriend(player.OwnerID)
         Theme.SetColor(p.name, (human and NameStyle(player.OwnerID)) or (mine and C.accent) or
@@ -1010,7 +1020,13 @@ function LobbyView:OpenSlotMenu(slot, anchor)
         if key == 'remove_to_kik' then
             color = C.bad
         end
-        table.insert(items, { text, key = key, color = color })
+        -- FAF's screen lists the income bonuses in the menu itself; here one line opens them.
+        if string.sub(key, 1, 10) ~= 'scfa_bonus' then
+            table.insert(items, { text, key = key, color = color })
+        end
+    end
+    if self.api.CanSetResourceBonus and self.api.CanSetResourceBonus(slot) then
+        table.insert(items, { 'Income bonus...', key = 'scfa_income', color = C.text })
     end
     -- Ours after FAF's: the player into the FAF friends, or out of them.
     local player = self.api.GameInfo().PlayerOptions[slot]
@@ -1024,7 +1040,7 @@ function LobbyView:OpenSlotMenu(slot, anchor)
     end
     local api = self.api
     local view = self
-    Widgets.Dropdown(anchor, items, function(item)
+    self.slotMenu = Widgets.Dropdown(anchor, items, function(item)
         if item.key == 'scfa_friend' then
             local ok, why = FafOnline_SetFriend(friendId, not IsFriend(friendId))
             if not ok then
@@ -1032,6 +1048,17 @@ function LobbyView:OpenSlotMenu(slot, anchor)
             end
             socialCache = nil
             view:Refresh()
+            return
+        end
+        if item.key == 'scfa_income' then
+            local choices = {}
+            local bonusKeys, bonusStrings = api.ResourceBonusChoices(slot)
+            for i, key in bonusKeys do
+                table.insert(choices, { bonusStrings[i], key = key, color = C.text })
+            end
+            view.slotMenu = Widgets.Dropdown(anchor, choices, function(choice)
+                api.SlotAction(slot, choice.key, choice[1], player or false)
+            end, { width = 200 })
             return
         end
         api.SlotAction(slot, item.key, item[1], player or false)
@@ -1064,18 +1091,18 @@ function LobbyView:OpenPicker(kind, slot, anchor)
             table.insert(items, { free and ('Colour ' .. index) or ('Colour ' .. index .. ' (taken)'), key = index,
                 swatch = color, color = free and C.text or C.subtle })
         end
-        Widgets.Dropdown(anchor, items, Pick(fafSlot.color), { width = 200, maxRows = 12 })
+        self.slotMenu = Widgets.Dropdown(anchor, items, Pick(fafSlot.color), { width = 200, maxRows = 12 })
     elseif kind == 'faction' then
         for index, key in fafSlot.AvailableFactions or {} do
             table.insert(items, { FactionName(key), key = index, icon = FactionIcon(key) })
         end
-        Widgets.Dropdown(anchor, items, Pick(fafSlot.faction), { width = 200 })
+        self.slotMenu = Widgets.Dropdown(anchor, items, Pick(fafSlot.faction), { width = 200 })
     elseif kind == 'team' then
         table.insert(items, { 'No team', key = 1 })
         for team = 1, 8 do
             table.insert(items, { 'Team ' .. team, key = team + 1 })
         end
-        Widgets.Dropdown(anchor, items, Pick(fafSlot.team), { width = 160 })
+        self.slotMenu = Widgets.Dropdown(anchor, items, Pick(fafSlot.team), { width = 160 })
     end
 end
 
@@ -3051,6 +3078,7 @@ function LobbyView:BuildRows()
         row:Destroy()
     end
     self.rows = {}
+    self.placedSlots = nil
     local slots = math.max(2, self.api.NumSlots())
     self.builtSlots = self.api.NumSlots()
     local area = self.rowsArea
@@ -3162,8 +3190,7 @@ function LobbyView:PaintHover(row)
     end
 end
 
---- Puts the rows on screen from the first shown one on (a low or tight window's list is scrolled, elsewhere all show). A row is
---- a seat and stands in its place, whoever has it, as in FAF's own lobby.
+--- Place rows in display order, retaining the actual seat on each row.
 function LobbyView:PlaceRows()
     local area, pitch = self.rowsArea, self.rowPitch
     local scalePitch = Scale(pitch)
@@ -3437,7 +3464,8 @@ function LobbyView:Refresh()
             table.insert(tags, { 'Friends only', C.muted })
         end
         -- Only the host's own choice: whether FAF rates the game is decided by its server afterwards.
-        if not api.IsSinglePlayer() and (info.GameOptions.Unranked == 'Yes' or info.GameOptions.Unranked == true) then
+        if not api.IsSinglePlayer() and (info.GameOptions.Unranked == 'Yes' or info.GameOptions.Unranked == true
+            or info.GameOptions.ScfaPlayerHandicap == 'On') then
             table.insert(tags, { 'Unrated', C.bad })
         end
         local quality = info.GameOptions.Quality

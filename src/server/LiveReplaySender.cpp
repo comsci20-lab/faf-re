@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "server/LiveReplaySender.h"
 #include "remote/net/TcpSocket.h"
+#include "moho/core/ThreadPlacement.h"
 
 #include <algorithm>
 #include <chrono>
@@ -136,6 +137,7 @@ namespace scfa::server
 
   void CLiveReplaySender::Run()
   {
+    moho::PlaceNetworkThread();
     const std::string where = mTo.host + ":" + std::to_string(mTo.port) + mTo.path;
     std::vector<std::uint8_t> chunk;
     for (int attempt = 1; attempt <= kAttempts && !mStop.load(std::memory_order_relaxed); ++attempt) {
@@ -150,6 +152,7 @@ namespace scfa::server
         }
         continue;
       }
+      remote::net::tcp::KeepAlive(socket); // the first bytes go out only after the delay
       // The engine's write request: 'P', then the path with its NUL (`Stream::Write(const fa::string&)`).
       std::vector<std::uint8_t> request;
       request.push_back(static_cast<std::uint8_t>('P'));

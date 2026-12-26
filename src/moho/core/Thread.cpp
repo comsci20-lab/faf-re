@@ -60,7 +60,7 @@ void moho::THREAD_SetAffinity(
   [[maybe_unused]] const bool preferLowest
 ) noexcept
 {
-#if !SCFA_PLATFORM_LINUX // _LINUX: macOS has no CPU masks, its stand-in raises the thread's priority instead
+#if SCFA_PLATFORM_WINDOWS
   DWORD_PTR procMask = 0;
   DWORD_PTR sysMask = 0;
 

@@ -1790,9 +1790,12 @@ namespace
 
   namespace gc_verify
   {
+    /// Whether this thread's collection is checked: only the sim's are, as the reference below is one per process.
+    constinit thread_local bool tEnabled = false;
+
     [[nodiscard]] bool Enabled() noexcept
     {
-      return moho::lua_GcVerify;
+      return tEnabled;
     }
 
     std::atomic<long> sCollection{0};

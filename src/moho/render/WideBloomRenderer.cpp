@@ -82,10 +82,14 @@ namespace moho
         desc.name = "BloomWideUp";
         desc.pixelEntry = "UpPS";
         desc.blend = scfa::gal::GpuBlend::Additive; // src * weight + dst
-        desc.colorWriteMask = 0x07U;               // the head's alpha is the glow amount and the water mask
+        desc.colorWriteMask = 0x07U;                // the head's alpha is the glow amount and the water mask
         mUp = device->CreateGpuProgram(desc);
+        desc.name = "BloomWideRoom";
+        desc.pixelEntry = "RoomPS";
+        desc.blend = scfa::gal::GpuBlend::Screen;
+        mRoom = device->CreateGpuProgram(desc);
       }
-      mSupported = mDown != nullptr && mUp != nullptr;
+      mSupported = mDown != nullptr && mUp != nullptr && mRoom != nullptr;
       if (mSupported) {
         scfa::Logf("Bloom: wide glow available on this renderer (ren_BloomWide %.2f)", ren_BloomWide);
       }
@@ -130,7 +134,8 @@ namespace moho
     const int head,
     const std::shared_ptr<ID3DRenderTarget>& glow,
     const int glowWidth,
-    const int glowHeight
+    const int glowHeight,
+    const float room
   )
   {
     if (!mSupported || !glow || glowWidth <= 1 || glowHeight <= 1 || !EnsureLevels(glowWidth, glowHeight)) {
@@ -178,7 +183,7 @@ namespace moho
         static_cast<float>(height),
         weight,
         threshold,
-        0.0f,
+        room, // read by RoomPS only
         0.0f,
       };
       scfa::gal::GpuDrawCall draw{};
@@ -218,7 +223,7 @@ namespace moho
     const int headWidth = device->GetHeadWidth(static_cast<unsigned int>(head));
     const int headHeight = device->GetHeadHeight(static_cast<unsigned int>(head));
     pass(
-      mUp.get(),
+      room > 0.0f ? mRoom.get() : mUp.get(),
       mLevels[0].target,
       mLevels[0].width,
       mLevels[0].height,

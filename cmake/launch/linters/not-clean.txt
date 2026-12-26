@@ -49,7 +49,6 @@ actionlint .github/workflows/replay-parity.yml
 ruff .github/scripts/faf_game_version.py
 ruff .github/scripts/platform_macros.py
 ruff .github/scripts/shared_fields.py
-ruff android/map_java.py
 ruff docs/network/launcherlink/sync_doc.py
 ruff scripts/effects/dds_format_census.py
 ruff scripts/effects/fx_compat_check.py
@@ -72,7 +71,6 @@ ruff scripts/server/view_packets_compare.py
 ruff tests/featab/frames.py
 ruff tests/lights/ingame/analyze.py
 ruff tests/lights/ingame/probe.py
-ruff tests/linux/LibmGate.py
 ruff tests/particles/upload_host/bind_payload.py
 ruff tests/particles/upload_host/bind_production.py
 ruff tests/shadow/ingame/grid.py
@@ -227,7 +225,6 @@ ruff-format scripts/server/view_packets_compare.py
 ruff-format tests/featab/frames.py
 ruff-format tests/lights/ingame/analyze.py
 ruff-format tests/lights/ingame/probe.py
-ruff-format tests/linux/LibmGate.py
 ruff-format tests/particles/upload_host/bind_payload.py
 ruff-format tests/particles/upload_host/bind_production.py
 ruff-format tests/particles/upload_host/compare_states.py

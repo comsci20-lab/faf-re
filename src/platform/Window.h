@@ -17,6 +17,8 @@
 #include <string>
 #include <vector>
 
+#include "platform/PlatformDefines.h"
+
 namespace platform::window
 {
   // A native window: an SDL_Window*.
@@ -46,6 +48,7 @@ namespace platform::window
     DisplaysChanged,
     SystemCommand, // command: an item the engine added to the window's system menu (AddSystemMenuItem)
     Quit,          // the system asks the program to end (Windows' WM_QUIT, a terminal's Ctrl+C)
+    QuitRequested, // the player asks the program to end: Cmd+Q, or Quit in the menu or the Dock of macOS
   };
 
   // Mouse buttons, as the engine's mouse events number them (the 2.4.2 window library's numbers).
@@ -118,9 +121,55 @@ namespace platform::window
   void Maximize(Handle window);
   void Minimize(Handle window);
   void Restore(Handle window);
-  void SetFullscreen(Handle window, bool fullscreen);
+  /** @brief What became of a window that goes in or out of full screen. */
+  enum class FullscreenChange : std::uint8_t
+  {
+    Done,    ///< it is as asked
+    Pending, ///< the system still opens or closes the space: a size, place or mode set now is lost
+    Refused, ///< the system did not take it
+  };
+
+  /**
+   * @brief Puts a window in or out of full screen at the display's own mode.
+   *
+   * On macOS that opens or closes a space with an animation, which this waits for as long as SDL does. IsFullscreen
+   * does not tell a space that still closes from one that stays. After Pending a resize event follows once it is done.
+   */
+  FullscreenChange SetFullscreen(Handle window, bool fullscreen);
+
+  /**
+   * @brief Whether no full-screen space of the window is opening or closing, whoever asked for it.
+   *
+   * Waits for one as SetFullscreen does. Always true where full screen is no space (ChangesDisplayMode).
+   */
+  [[nodiscard]] bool FullscreenSettled(Handle window);
+  /**
+   * @brief Whether the window system shows the window full screen now.
+   *
+   * Not the mode the game asked for: a macOS player opens and closes a full-screen space with the green button too.
+   */
+  [[nodiscard]] bool IsFullscreen(Handle window);
+  /**
+   * @brief Whether full screen may switch the display to another mode (SetFullscreenMode).
+   *
+   * Never on macOS: the mode belongs to the player and to every other program, and a window with a mode of its own gets
+   * no full-screen space, so the desktop can't be reached beside it. Apple's guidelines say
+   * [not to change it in a game](https://developer.apple.com/design/human-interface-guidelines/going-full-screen). A
+   * resolution the player chose is there the size of the 3D picture (`moho::REN_SetPictureSize`); see
+   * [issue 876](https://github.com/Draiget/scfa-re/issues/876).
+   */
+  [[nodiscard]] constexpr bool ChangesDisplayMode() noexcept
+  {
+#if SCFA_PLATFORM_MACOS // a mode of one window is a mode of the whole display there, and closes the way to the desktop
+    return false;
+#else
+    return true;
+#endif
+  }
+
   // Full screen at a resolution other than the display's own, the display switches to it and the window covers it. The
   // desktop mode comes back when the window leaves it (SetFullscreen false, or this call with the desktop's size).
+  // Changes nothing and returns false where ChangesDisplayMode is false.
   bool SetFullscreenMode(Handle window, int width, int height, int refreshHz);
   void Raise(Handle window);
   // Screen position (of the client area) and client size in pixels.
@@ -162,14 +211,27 @@ namespace platform::window
   void NoteEventsTaken() noexcept;
   [[nodiscard]] bool PollEvent(Event& event);
 
-  // Sees every event before PollEvent returns it; true keeps it from the engine. One filter.
-  using EventFilter = bool (*)(const Event& event);
+  // Sees every event before PollEvent returns it, and may change it; true keeps it from the engine. One filter.
+  using EventFilter = bool (*)(Event& event);
   void SetEventFilter(EventFilter filter);
 
   // Asked when the system wants the cursor set over a window's client area (Windows'
   // WM_SETCURSOR): true when the engine has set it, false to leave it to the window system.
   using CursorRequestHandler = bool (*)(Handle window);
   void SetCursorRequestHandler(CursorRequestHandler handler);
+
+  // Held while a file dialog is open for the game (PickFolder, PickFile, a tool window's). Linux shows it from another
+  // program, so the keyboard leaves the game's windows for it as it does for somebody else's. From any thread.
+  class OwnDialog
+  {
+  public:
+    OwnDialog() noexcept;
+    ~OwnDialog();
+    OwnDialog(const OwnDialog&) = delete;
+    OwnDialog& operator=(const OwnDialog&) = delete;
+
+    [[nodiscard]] static bool IsOpen() noexcept;
+  };
 
   // The system's folder picker (SDL_ShowOpenFolderDialog), titled `utf8Title`, starting in `utf8Path`. Any thread may
   // ask.
@@ -214,9 +276,14 @@ namespace platform::window
   // head goes (its full-screen swap chain takes the display its window is on). False with one display.
   bool GetSecondaryDisplayBounds(int* x, int* y, int* width, int* height);
 
-  // The primary display's usable size in screen pixels (without the task bar or dock): where a new window has room.
-  // False when it isn't known (the window system not started yet).
-  bool GetPrimaryUsableSize(int* width, int* height);
+  /**
+   * @brief The usable size of a display, without the task bar or Dock: where a new window has room.
+   * @param number The display, as ListDisplays numbers them; the primary one for 0 or an unknown number.
+   * @param width,height The size in window units.
+   * @param pixelsPerUnit The pixels in one of them, as PixelsPerUnitAt says.
+   * @return False when it isn't known (the window system not started yet); the values are then left alone.
+   */
+  bool GetUsableSize(int number, int* width, int* height, float* pixelsPerUnit);
 
   // Issue #566: the displays, numbered from 1 in the window system's order (the order the Display option lists
   // them in). x, y, width, height: the bounds in screen coordinates (window positions); pixelWidth, pixelHeight
@@ -234,10 +301,21 @@ namespace platform::window
     bool primary = false;
   };
   [[nodiscard]] std::vector<DisplayInfo> ListDisplays();
+  /// Counts the changes of the displays while the program runs: one added, removed, moved or turned, or its own mode
+  /// changed. A mode the game sets for its window does not count.
+  [[nodiscard]] unsigned DisplaysVersion();
+  /// Counts the moves of any window of the program from one display to another.
+  [[nodiscard]] unsigned WindowDisplaysVersion();
   // `number` when that display exists, else the primary display's number; 0 when no display is known.
   [[nodiscard]] int ResolveDisplay(int number);
   // The display that holds the point (screen coordinates), or the nearest one; 0 when none is known.
   [[nodiscard]] int DisplayAtPoint(int x, int y);
+  /**
+   * @brief The pixels in one unit of screen coordinates on the display at a point, or nearest to it.
+   * @param x,y The point, in screen coordinates.
+   * @return 2 on a Retina display, where macOS places windows in points; 1 on Windows and X11, and when not known.
+   */
+  [[nodiscard]] float PixelsPerUnitAt(int x, int y);
   // The display most of the window is on; 0 when not known.
   [[nodiscard]] int DisplayOfWindow(Handle window);
 
@@ -247,6 +325,7 @@ namespace platform::window
     int width = 0;
     int height = 0;
     int refreshHz = 0;
+    float pixelsPerUnit = 1.0f; ///< above 1 for a mode in which macOS measures windows in points
   };
   // The full-screen modes of display `number` (0: the primary display), largest first. Empty when not known.
   [[nodiscard]] std::vector<DisplayMode> ListDisplayModes(int number);
@@ -254,8 +333,13 @@ namespace platform::window
   // where the window system places windows itself (Wayland), except that full screen then follows the display.
   void MoveToDisplay(Handle window, int number);
   // Borderless full screen: the window covers the display it is on, at the display's own mode (no mode change;
-  // a mode SetFullscreenMode set is left). True while it does.
-  bool SetDesktopFullscreen(Handle window);
+  // a mode SetFullscreenMode set is left). On macOS its space may still open: Pending, as with SetFullscreen.
+  FullscreenChange SetDesktopFullscreen(Handle window);
+  // Added in our engine implementation (issue #879): puts a window in that full screen over its display again, which
+  // has another size or place since another program changed a display's mode. Windows leaves that to the program, other
+  // systems do it themselves. The window stays behind the ones it is behind. False, with nothing done, for a window
+  // that is not in it, has the display in a mode of its own (SetFullscreenMode) or is minimized, and without a display.
+  bool CoverDisplay(Handle window);
 
   // How much larger than 96 DPI the system draws text and controls on the display the window is on (Windows' "Scale"
   // setting: 1.5 at 150 %, a Retina display's 2.0), as SDL_GetWindowDisplayScale gives it.

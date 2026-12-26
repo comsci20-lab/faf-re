@@ -569,14 +569,14 @@ TEST(
   );
   expect(
     ".github/workflows/replay-check.yml",
-    "key: deps-${{ hashFiles('cmake/ScfaDependencies.cmake') }}",
-    "key: deps-${{ hashFiles('cmake/ScfaDependencies.cmake', 'x') }}",
+    "key: deps-${{ hashFiles('cmake/settings/tools.cmake') }}",
+    "key: deps-${{ hashFiles('cmake/settings/tools.cmake', 'x') }}",
     "the key of deps- is "
   );
   expect(
     ".gitattributes",
-    "cmake/ScfaDependencies.cmake text eol=lf",
-    "cmake/ScfaDependencies.cmake text",
+    "cmake/settings/tools.cmake text eol=lf",
+    "cmake/settings/tools.cmake text",
     "has other line ends on Windows"
   );
   expect(kFills, "gradle-caches-${{ hashFiles(", "gradle-caches-${{ hashFiles('x', ", "it keeps gradle-caches-");

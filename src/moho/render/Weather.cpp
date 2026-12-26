@@ -24,6 +24,7 @@
 #include "moho/render/Shadow.h"
 #include "moho/render/SkyDome.h"
 #include "moho/render/WeatherShader.h"
+#include "moho/render/WeatherSnowTone.h"
 #include "moho/render/environment/Environment.h"
 #include "moho/render/camera/EyeRelative.h"
 #include "moho/render/camera/GeomCamera3.h"
@@ -40,6 +41,10 @@ namespace moho
   float ren_WeatherRampSeconds = 60.0f;
   float ren_WeatherAmount = 1.0f;
   int ren_WeatherSnowDebug = 0;
+  float ren_WeatherWetDark = 0.24f;
+  float ren_WeatherWetColour = 0.2f;
+  float ren_WeatherWetSheen = 1.0f;
+  float ren_WeatherPuddles = 1.0f;
 
   namespace
   {
@@ -69,6 +74,29 @@ namespace moho
       "ren_Weather: how many drops or flakes fall, 0.1 to 3 (1 the default).",
       &ren_WeatherAmount
     );
+    TConVar<float> gTConVar_ren_WeatherWetDark(
+      "ren_WeatherWetDark",
+      "ren_Weather rain: how much darker fully wet ground is, 0 (as dry) to 0.8; 0.24 the default. The wettest "
+      "stretches go half as far again, the driest half as far.",
+      &ren_WeatherWetDark
+    );
+    TConVar<float> gTConVar_ren_WeatherWetColour(
+      "ren_WeatherWetColour",
+      "ren_Weather rain, not on Direct3D 9: how much deeper the colour of wet ground is, 0 (as dry) to 1; 0.2 the "
+      "default.",
+      &ren_WeatherWetColour
+    );
+    TConVar<float> gTConVar_ren_WeatherWetSheen(
+      "ren_WeatherWetSheen",
+      "ren_Weather rain: the soft sheen of wet ground between the puddles, 0 (matte) to 3; 1 the default.",
+      &ren_WeatherWetSheen
+    );
+    TConVar<float> gTConVar_ren_WeatherPuddles(
+      "ren_WeatherPuddles",
+      "ren_Weather rain: how far puddles spread in hollows and on level ground, 0 (none) to 3; 1 the default. Only "
+      "puddles mirror the sky.",
+      &ren_WeatherPuddles
+    );
 
     struct WeatherConstants
     {
@@ -90,8 +118,21 @@ namespace moho
       float mapSun[4];
       float mapAmbience[4];
       float dayTint[4];
+      float wetLook[4];
     };
-    static_assert(sizeof(WeatherConstants) == 560, "WeatherConstants matches the shader's cbuffer");
+    static_assert(sizeof(WeatherConstants) == 576, "WeatherConstants matches the shader's cbuffer");
+
+    /** The strengths of wet ground's look, in the order the shaders read them; the colour's is -1 without the frame. */
+    void ReadWetLook(
+      float (&look)[4],
+      const bool frameKnown
+    )
+    {
+      look[0] = std::clamp(ren_WeatherWetDark, 0.0f, 0.8f);
+      look[1] = frameKnown ? std::clamp(ren_WeatherWetColour, 0.0f, 1.0f) : -1.0f;
+      look[2] = std::clamp(ren_WeatherWetSheen, 0.0f, 3.0f);
+      look[3] = std::clamp(ren_WeatherPuddles, 0.0f, 3.0f);
+    }
 
     constexpr int kRain = 1;
     constexpr int kSnow = 2;
@@ -148,13 +189,14 @@ namespace moho
     // terrain mesh, a patch of the water plane and indexed quads from the existing batcher.
     struct WeatherVariables
     {
-      ShaderVar ground{}, snowParams{}, snowTint{}, box{}, fall{}, pixels{}, color{}, water{};
+      ShaderVar ground{}, snowParams{}, snowTint{}, wetLook{}, box{}, fall{}, pixels{}, color{}, water{};
 
       WeatherVariables()
       {
         RegisterShaderVar("WeatherGround", &ground, "terrain");
         RegisterShaderVar("WeatherSnowParams", &snowParams, "terrain");
         RegisterShaderVar("WeatherSnowTint", &snowTint, "terrain");
+        RegisterShaderVar("WeatherWetLook", &wetLook, "terrain");
         RegisterShaderVar("WeatherBox", &box, "primbatcher");
         RegisterShaderVar("WeatherFall", &fall, "primbatcher");
         RegisterShaderVar("WeatherPixels", &pixels, "primbatcher");
@@ -235,7 +277,17 @@ namespace moho
       const float pixels[] = {c.viewRect[2] * 0.5f, c.viewRect[3] * 0.5f, c.grid[3], snow ? 1.0f : 0.0f};
       float color[4]{};
       for (int i = 0; i < 3; ++i) {
-        color[i] = c.ambient[i] * (snow ? 1.0f : 0.9f) + c.sunColor[i] * (snow ? 0.6f : 0.25f);
+        color[i] = c.ambient[i] + c.sunColor[i] * 0.6f;
+      }
+      if (!snow) {
+        // Drops show the overcast sky's grey, as on the other renderers (WeatherShader.h PrecipitationVS).
+        const auto grey = [](const float (&rgb)[4]) {
+          return rgb[0] * 0.3f + rgb[1] * 0.59f + rgb[2] * 0.11f;
+        };
+        const float sky = std::clamp(grey(c.skyTint), 0.35f, 0.7f) * (0.4f + 0.6f * grey(c.dayTint));
+        color[0] = sky * 0.95f;
+        color[1] = sky * 0.99f;
+        color[2] = sky * 1.05f;
       }
       if (snow) {
         // Flakes read white whatever the sun's tint, as on the other renderers (WeatherShader.h PrecipitationVS).
@@ -248,6 +300,19 @@ namespace moho
         color[i] = std::min(1.0f, color[i] + c.sun[3]); // then the lightning's flash
       }
       color[3] = c.particle[3] * c.eye[3] * (snow ? 1.0f : 1.3f);
+      if (!snow) {
+        // Looking along their fall the drops would cover the ground with long lines: they are fainter there.
+        float along = 0.0f;
+        float ahead = 0.0f;
+        float fall = 0.0f;
+        for (int i = 0; i < 3; ++i) {
+          const float forward = c.box[i] + 0.5f * c.box[3] - c.eye[i];
+          along += forward * c.fall[i];
+          ahead += forward * forward;
+          fall += c.fall[i] * c.fall[i];
+        }
+        color[3] *= 1.0f - 0.65f * along * along / std::max(ahead * fall, 1.0e-6f);
+      }
       batcher.Setup("TWeatherFall");
       batcher.SetViewProjMatrix(camera);
       vars.pixels.mEffectVariable->SetFloatArray(4U, pixels);
@@ -320,6 +385,27 @@ namespace moho
   {
     static Weather sWeather;
     return sWeather;
+  }
+
+  std::array<float, 3> Weather::SnowInShadow(
+    const IWldTerrainRes& terrain
+  )
+  {
+    moho::math::Vector3f sun = terrain.GetSunDirection();
+    sun.Normalize();
+    const auto rgb = [](const moho::math::Vector3f& colour) {
+      return std::array<float, 3>{colour.X(), colour.Y(), colour.Z()};
+    };
+    const float* const day = Environment::Get().DisplayTint();
+    SnowLight light{};
+    light.sunUp = std::max(sun.Y(), 0.0f);
+    light.multiplier = std::max(terrain.GetLightingMultiplier(), 0.0f);
+    light.sun = rgb(terrain.GetSunColor());
+    light.ambience = rgb(terrain.GetSunAmbience());
+    light.fill = rgb(terrain.GetShadowFillColor());
+    light.tint = {day[0], day[1], day[2]};
+    light.packedCurve = PackedHdrCurve();
+    return SnowShadowFactor(light);
   }
 
   bool Weather::IsSupported()
@@ -568,7 +654,8 @@ namespace moho
     const int width,
     const int height,
     TerrainCommon& terrainMesh,
-    const Shadow* const shadow
+    const Shadow* const shadow,
+    scfa::gal::RenderTarget* const frame
   )
   {
     if (!mSupported || width < 1 || height < 1) {
@@ -589,6 +676,11 @@ namespace moho
     }
     if (mUseQuads) {
       if (ground.Exists() && (mWetness > 0.0f || mFlash > 0.0f || dim > 0.0f)) {
+        if (ShaderVar& wetLook = Variables().wetLook; wetLook.Exists()) {
+          float look[4]{};
+          ReadWetLook(look, false);
+          wetLook.mEffectVariable->SetFloatArray(4U, look);
+        }
         terrainMesh.CondDrawTerrainTechnique({fa::string("TWeatherGround"), camera.projection, camera.view});
       }
       return;
@@ -641,6 +733,7 @@ namespace moho
     // how hard rain falls now: the streams down units' sides and the drops bursting on the ground go by it
     constants.mapAmbience[3] = kind == kStorm ? mFalling : kind == kRain ? 0.7f * mFalling : 0.0f;
     std::copy(light.shadowFill, light.shadowFill + 3, constants.shadowParams + 1);
+    ReadWetLook(constants.wetLook, frame != nullptr);
     // The sun's shadow texture, so a taller unit's shadow falls on the snow on units.
     ID3DRenderTarget::SurfaceHandle shadowSurface{};
     if (shadow != nullptr && shadow->mShadowCameraValid && mSnow > 0.0f) {
@@ -672,6 +765,9 @@ namespace moho
     if (shadowSurface) {
       dispatch.bindings.targets[0] = shadowSurface.get();
     }
+    // The colour of the ground under the water, read from the frame itself: this only fills a buffer, and the draws
+    // below bind the frame for drawing again. No copy of it is needed.
+    dispatch.bindings.targets[1] = frame;
     dispatch.bindings.readBoundDepth = true;
     dispatch.groupsX = (static_cast<std::uint32_t>(width) + 7U) / 8U;
     dispatch.groupsY = (static_cast<std::uint32_t>(height) + 7U) / 8U;
@@ -809,6 +905,7 @@ namespace moho
     std::copy(light.sunColor, light.sunColor + 3, constants.sunColor);
     std::copy(light.ambient, light.ambient + 3, constants.ambient);
     std::copy(light.sky, light.sky + 3, constants.skyTint);
+    std::copy(Environment::Get().DisplayTint(), Environment::Get().DisplayTint() + 3, constants.dayTint);
     const float amount = std::clamp(ren_WeatherAmount * Environment::Get().WeatherAmount(ren_Weather), 0.1f, 3.0f) *
       (kind == kStorm ? 1.5f : 1.0f);
     const auto count = static_cast<std::uint32_t>(static_cast<float>(snow ? kSnowParticles : kRainParticles) * amount);

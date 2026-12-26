@@ -1,6 +1,6 @@
-# lunasvg 3.5.0 and the plutovg 1.3.1 in its tree (both MIT, LICENSE in each): draws SVG for the interface's
-# vector panels (moho/ui/UiArt.cpp). dependencies/lunasvg is the tag's source archive, pinned by SHA256 in
-# cmake/ScfaDependencies.cmake. One static library of both, without their examples or install rules.
+# lunasvg and the plutovg in its tree (both MIT, LICENSE in each): draws SVG for the interface's
+# vector panels (moho/ui/UiArt.cpp). dependencies/lunasvg is the tag's source archive,
+# its row in cmake/settings/tools.cmake. One static library of both, without their examples or install rules.
 # SCFA_LUNASVG_DIR, as a variable or in the environment, is for a tree that can't write to its dependencies folder.
 
 if(DEFINED ENV{SCFA_LUNASVG_DIR})

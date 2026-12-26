@@ -1,6 +1,6 @@
-# meshoptimizer 1.3 (MIT, LICENSE.md in the tree): simplifies a model's triangles
+# meshoptimizer (MIT, LICENSE.md in the tree): simplifies a model's triangles
 # (moho/mesh/MeshAutoLod.cpp). dependencies/meshoptimizer is the tag's source archive,
-# pinned by SHA256 in cmake/ScfaDependencies.cmake. One static library of the parts used, without
+# its row in cmake/settings/tools.cmake. One static library of the parts used, without
 # its codecs, tools or install rules. SCFA_MESHOPTIMIZER_DIR, as a variable or in the environment,
 # is for a tree that can't write to its dependencies folder.
 

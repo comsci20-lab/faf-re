@@ -53,6 +53,7 @@ namespace moho::geomdebug
   {
     bool autoLod = false;
     float autoLodPixels = 1.0f;
+    bool wreckLod = false;
     bool boneTextureWanted = false;
     bool boneTextureInUse = false;
     float groundNearDetail = 1.0f;

@@ -11,6 +11,7 @@
 // compute, or depth-tested geometry on Direct3D 9. Off by default. `ren_Weather` 4 and 5 take the kind from the map
 // environment (Environment.h): the map's or its scripts' weather, or weather that changes by itself.
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <random>
@@ -21,11 +22,13 @@ namespace scfa::gal
   class Device;
   class GpuBuffer;
   class GpuProgram;
+  class RenderTarget;
 } // namespace scfa::gal
 
 namespace moho
 {
   struct GeomCamera3;
+  class IWldTerrainRes;
   class Shadow;
   class TerrainCommon;
   class CD3DPrimBatcher;
@@ -50,11 +53,23 @@ namespace moho
       return mSnow;
     }
 
+    /** Wet ground is drawn from the frame's own colours this frame: `RenderSurface` wants the frame. */
+    [[nodiscard]] bool WantsFrame() const noexcept
+    {
+      return mWetness > 0.0f && !mUseQuads;
+    }
+
     /** How much rain or snow is in the air now, 0 to 1, coming and going over a few seconds. */
     [[nodiscard]] float Falling() const noexcept
     {
       return mFalling;
     }
+
+    /**
+     * The factor the sun's shadow puts on the frame's colour of lying snow, per colour. The snow has its own light, so
+     * it is not the ground's (GroundLightInShadow).
+     */
+    [[nodiscard]] static std::array<float, 3> SnowInShadow(const IWldTerrainRes& terrain);
 
     // How far lying snow stands over the ground at most, in world units (WeatherSnowDepthAt in WeatherSnow.h).
     [[nodiscard]] float SnowHeight() const noexcept
@@ -72,7 +87,8 @@ namespace moho
     /**
      * Wet ground, puddles, snow cover, the flash and the dimmer light, over the bound colour target from the bound
      * depth. Call it with the view's viewport set, after the opaque meshes and before effects and water. With
-     * `shadow`, this frame's sun shadow falls on the snow on units.
+     * `shadow`, this frame's sun shadow falls on the snow on units. `frame` is the bound colour target, whose colour
+     * wet ground is worked out from before anything is drawn into it; null leaves the ground's colour as it is.
      */
     void RenderSurface(
       const GeomCamera3& camera,
@@ -81,7 +97,8 @@ namespace moho
       int width,
       int height,
       TerrainCommon& terrainMesh,
-      const Shadow* shadow
+      const Shadow* shadow,
+      scfa::gal::RenderTarget* frame
     );
 
     /**
@@ -118,7 +135,7 @@ namespace moho
     std::shared_ptr<scfa::gal::GpuProgram> mPrecipitation;
     std::shared_ptr<scfa::gal::GpuBuffer> mSurfaceBuffer;
     std::uint32_t mSurfaceCapacity = 0U;
-    alignas(16) std::uint8_t mLastSurface[560]{}; // this frame's surface constants, for RenderWaterRain
+    alignas(16) std::uint8_t mLastSurface[576]{}; // this frame's surface constants, for RenderWaterRain
     bool mLastSurfaceValid = false;
     bool mGroundSnowDrawn = false; // this frame's ground snow pass drew, so RenderSurface leaves the ground to it
     std::shared_ptr<scfa::gal::GpuBuffer> mHeights;

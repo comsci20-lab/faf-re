@@ -700,8 +700,23 @@ function(scfa_look_at_locks out dir)
   set(${out} "locks ${number}" PARENT_SCOPE)
 endfunction()
 
+# Sets <out> to the part of the shared cache that <entry> belongs to: downloads, linker, points, profiles or libraries.
+function(scfa_cache_part out entry)
+  set(part libraries)
+  if(entry MATCHES "^downloads/")
+    set(part downloads)
+  elseif(entry MATCHES "^built/thinlto-") # cmake/ScfaLinkCache.cmake
+    set(part linker)
+  elseif(entry MATCHES "^built/replay-point-") # cmake/launch/stretch.cmake
+    set(part points)
+  elseif(entry MATCHES "-profile-") # cmake/launch/profiles.cmake
+    set(part profiles)
+  endif()
+  set(${out} ${part} PARENT_SCOPE)
+endfunction()
+
 # Puts entries of the shared cache on the list: <which> is all, or unused for those that no checkout needs any more. The
-# unused ones get a line each.
+# unused ones get a line each. With names of parts after it, as scfa_cache_part has them, only entries of those.
 function(scfa_list_cache which)
   scfa_find_cache()
   scfa_cache_dir(dir)
@@ -723,6 +738,10 @@ function(scfa_list_cache which)
   endforeach()
   string(REPEAT "[0-9a-f]" 8 eight)
   foreach(entry IN LISTS ${which})
+    scfa_cache_part(part "${entry}")
+    if(ARGN AND NOT part IN_LIST ARGN)
+      continue()
+    endif()
     # Eight letters of a digest are enough to know it again.
     string(REGEX REPLACE "(${eight})${eight}[0-9a-f]+" "\\1" name "${entry}")
     scfa_cache_lock_file(lock "${entry}")
@@ -896,21 +915,53 @@ function(scfa_delete_entries)
   endforeach()
 endfunction()
 
+# For a list that other checkouts miss too, which costs <price> to fill again: scfa_clean_listed deletes it only when
+# <given> is the size that it shows, and else names the line that does, `scfa <word>... --delete <size>`. A person, a
+# script and an agent have the same rule, so nothing here has to find out who calls. The size is the rounded one of the
+# list: it proves that somebody means it, not that no entry changed since, which each entry's lock looks after.
+function(scfa_only_on_purpose price given)
+  set_property(GLOBAL PROPERTY SCFA_PURPOSE_PRICE "${price}")
+  set_property(GLOBAL PROPERTY SCFA_PURPOSE_LINE "${ARGN}")
+  set_property(GLOBAL PROPERTY SCFA_PURPOSE_GIVEN "${given}")
+endfunction()
+
+# Sets <out> to the size <shown> as a word that a shell takes: 3.2GB. "<1 MB" is 1MB.
+function(scfa_size_word out shown)
+  string(REGEX REPLACE "[ <]" "" word "${shown}")
+  string(TOUPPER "${word}" word)
+  set(${out} "${word}" PARENT_SCOPE)
+endfunction()
+
+# Ends the script with 2: says that nothing was deleted, and the line that deletes the list of the size <shown>.
+function(scfa_say_purpose shown)
+  get_property(words GLOBAL PROPERTY SCFA_PURPOSE_LINE)
+  get_property(given GLOBAL PROPERTY SCFA_PURPOSE_GIVEN)
+  scfa_size_word(size "${shown}")
+  set(why "")
+  if(NOT given STREQUAL "")
+    set(why " It is ${size} now, not ${given}.")
+  endif()
+  list(JOIN words " " words)
+  scfa_print("\nNothing was deleted.${why}\nTo delete it: ${SCFA_COMMAND} ${words} --delete ${size}")
+  scfa_exit(2)
+endfunction()
+
 # Shows the list and deletes what is on it, after a double click only when Return is pressed. This process has the locks
 # of the checkout's folders on it, and nothing else goes, whatever comes while it waits. Ends the script with 1 when
 # something that belongs to the list stays.
 function(scfa_clean_listed)
   get_property(lines GLOBAL PROPERTY SCFA_LISTED)
   get_property(kept GLOBAL PROPERTY SCFA_KEPT)
+  get_property(purpose GLOBAL PROPERTY SCFA_PURPOSE_LINE)
+  get_property(given GLOBAL PROPERTY SCFA_PURPOSE_GIVEN)
   set(ask OFF)
   if(lines AND NOT SCFA_DRY_RUN)
     set(ask "$ENV{SCFA_DOUBLE_CLICK}") # from launch/double-click.sh
   endif()
+  if(purpose AND NOT "${given}" STREQUAL "") # then the size decides, also when it is wrong
+    set(ask OFF)
+  endif()
   if(lines)
-    set(head "Deletes:")
-    if(SCFA_DRY_RUN OR ask)
-      set(head "Would delete:")
-    endif()
     get_property(paths GLOBAL PROPERTY SCFA_LISTED_PATHS)
     scfa_space_to_free(kib ${paths})
     get_property(compiled GLOBAL PROPERTY SCFA_LISTED_COMPILED)
@@ -919,7 +970,20 @@ function(scfa_clean_listed)
       math(EXPR kib "${kib} + ${compiled}")
     endif()
     scfa_size_text(size "${kib}")
-    scfa_print("${head}${lines}\nThat frees up to ${size}.")
+    scfa_size_word(word "${size}")
+    scfa_size_word(given "${given}")
+    if(ask OR SCFA_DRY_RUN OR given STREQUAL word)
+      set(purpose "")
+    endif()
+    set(head "Deletes:")
+    if(SCFA_DRY_RUN OR ask OR purpose)
+      set(head "Would delete:")
+    endif()
+    get_property(price GLOBAL PROPERTY SCFA_PURPOSE_PRICE)
+    if(price)
+      string(PREPEND price "\n")
+    endif()
+    scfa_print("${head}${lines}\nThat frees up to ${size}.${price}")
   else()
     scfa_print("There is nothing to delete.")
   endif()
@@ -932,6 +996,8 @@ function(scfa_clean_listed)
   endif()
   if(ask)
     scfa_confirm_list()
+  elseif(purpose AND lines)
+    scfa_say_purpose("${size}")
   endif()
 
   get_property(cache GLOBAL PROPERTY SCFA_LISTED_CACHE)

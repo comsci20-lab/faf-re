@@ -266,6 +266,7 @@ Lobbies are named `<host>/<id>` (`key`), for example `eu-1/l3`.
 - `region`: only hosts of this region when picking.
 - `placement`: `load` (the default) tries the least loaded host first; `ping` the one with the lowest worst player ping ("Placement by the players' ping" above). Only without `host`.
 - Observers carry their FAF id here; the host gets their names.
+- `observer_delay_seconds`: how far behind the game the observers watch, for this match whatever its options say; leave it out for the lobby option Spectator Delay (`ScfaSpectatorDelay` in `options`, 10 minutes by default).
 - `content_check` and `ui_mods`: the content policy, passed to the host (its `POST /api/v1/lobbies`, docs/servers/SERVER_DASHBOARD.md). Every viewer of the lobby sees them.
 - The lobby is always organised (`control` `organiser`, `kind` `tournament`): nobody hosts it, and it starts from the ops or by its countdown. `force` is for admins only; `queue` isn't taken.
 

@@ -355,10 +355,13 @@ namespace scfa::headless
       std::snprintf(
         text,
         sizeof(text),
-        "\n  spy: %llu records held, %llu outside the view, %llu orphans; %llu references, not held:",
+        "\n  spy: %llu records held, %llu outside the view, %llu orphans, %llu of contacts never seen, %llu that tell "
+        "what they mustn't; %llu references, not held:",
         static_cast<unsigned long long>(mSpyRecords),
         static_cast<unsigned long long>(mSpyOutside),
         static_cast<unsigned long long>(mSpyOrphans),
+        static_cast<unsigned long long>(mSpyUnknown),
+        static_cast<unsigned long long>(mSpyTold),
         static_cast<unsigned long long>(mSpyReferences)
       );
       summary += text;
@@ -372,6 +375,18 @@ namespace scfa::headless
           static_cast<unsigned long long>(mSpyUnheld[field])
         );
         summary += text;
+      }
+      for (std::size_t kind = 0; kind < mSpyOutsideKinds.size(); ++kind) {
+        if (mSpyOutsideKinds[kind] != 0u) {
+          std::snprintf(
+            text,
+            sizeof(text),
+            "\n    outside the view, ids 0x%zx.......: %llu",
+            kind,
+            static_cast<unsigned long long>(mSpyOutsideKinds[kind])
+          );
+          summary += text;
+        }
       }
       for (const std::string& example : mSpyExamples) {
         summary += "\n    " + example;
@@ -456,6 +471,11 @@ namespace scfa::headless
       }
     };
 
+    const moho::CArmyImpl* const own = army < sim.mArmiesList.size() ? sim.mArmiesList[army] : nullptr;
+    const auto allied = [army, own](const std::uint32_t source) {
+      return source == army || (own != nullptr && own->mVarDat.mAllies.Contains(source));
+    };
+
     // Every record must be one the oracle lets this view have.
     std::unordered_set<std::uint32_t> ids;
     ids.reserve(held.entities.size());
@@ -465,6 +485,7 @@ namespace scfa::headless
       std::uint32_t simId = record.id;
       if (map != nullptr && !map->EntityToSim(record.id, simId)) {
         ++mSpyOutside;
+        ++mSpyOutsideKinds[record.id >> 28u];
         example("record without a sim id", record.id, record.id);
         continue;
       }
@@ -481,7 +502,28 @@ namespace scfa::headless
         !remote::ResolveViewVisibility(sim, viewArmy, *entity).published || !remote::CanViewSee(sim, viewArmy, *entity)
       ) {
         ++mSpyOutside;
+        ++mSpyOutsideKinds[simId >> 28u];
         example("record outside the view", record.id, simId);
+      }
+      if (map != nullptr && record.isUnit && (simId >> 28u) == 3u && entity->BluePrint != nullptr) {
+        const std::uint32_t blueprint = mTables->blueprints.Ordinal(entity->BluePrint->mBlueprintId.c_str());
+        const std::uint32_t standIn = StandIns().For(blueprint);
+        constexpr std::uint32_t kNone = remote::wire::COrdinalTable::kNone;
+        if (remote::ViewMayKnow(record, 0u)) {
+          if (record.blueprint != blueprint) {
+            ++mSpyTold;
+            example("seen contact under another blueprint", record.id, simId);
+          }
+        } else if (!allied((simId >> 20u) & 0xFFu)) {
+          ++mSpyUnknown;
+          remote::wire::SEntityRecord hidden = record;
+          remote::HideUnknownContact(hidden, StandIns());
+          hidden.blueprint = standIn;
+          if (standIn == kNone || !(hidden == record)) {
+            ++mSpyTold;
+            example("unknown contact that tells", record.id, simId);
+          }
+        }
       }
     }
 

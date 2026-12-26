@@ -12,6 +12,7 @@
 #include <utility>
 
 #include "lua/LuaTableIterator.h"
+#include "moho/lua/SCR_String.h"
 #include "moho/misc/FileWaitHandleSet.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/net/LaunchInfoBuilder.h"
@@ -74,6 +75,53 @@ namespace scfa::server
                               : (owner.IsNumber() ? static_cast<std::int32_t>(owner.GetNumber()) : -1);
     }
   } // namespace
+
+  double SpectatorDelaySeconds(
+    const LuaPlus::LuaObject& gameOptions,
+    const std::optional<double> matchRule
+  )
+  {
+    if (matchRule) {
+      return *matchRule;
+    }
+    double seconds = -1.0;
+    if (gameOptions.IsTable()) {
+      const LuaPlus::LuaObject value = gameOptions[kSpectatorDelayOption];
+      if (value.IsNumber()) {
+        seconds = value.GetNumber();
+      } else if (value.IsString()) {
+        const char* const text = value.GetString();
+        char* end = nullptr;
+        seconds = std::strtod(text, &end);
+        if (end == text || *end != '\0') {
+          seconds = -1.0;
+        }
+      }
+    }
+    return seconds >= 0.0 && seconds <= 86400.0 ? seconds : kDefaultSpectatorDelaySeconds;
+  }
+
+  void TakeRecordedSpectatorDelay(
+    const std::string& scenarioInfo,
+    LuaPlus::LuaObject& gameOptions
+  )
+  {
+    if (!gameOptions.IsTable()) {
+      return;
+    }
+    try {
+      LuaPlus::LuaObject scenario;
+      (void)moho::SCR_FromString(
+        &scenario, fa::string(scenarioInfo.data(), scenarioInfo.size()), gameOptions.GetActiveState()
+      );
+      const LuaPlus::LuaObject options = scenario.IsTable() ? scenario["Options"] : LuaPlus::LuaObject{};
+      if (options.IsTable()) {
+        gameOptions.SetObject(kSpectatorDelayOption, options[kSpectatorDelayOption]);
+      }
+    } catch (const std::exception&) {
+      // Not a scenario: the match's own option stays.
+    }
+  }
 
   std::string ScenarioName(
     const LuaPlus::LuaObject& scenario,

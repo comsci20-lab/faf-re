@@ -692,6 +692,31 @@ technique LRComposite
     return count;
   }
 
+  std::vector<EffectAdditions> EffectAdditionFallbacks(
+    const EffectAdditions& wanted
+  )
+  {
+    std::vector<EffectAdditions> order;
+    for (int dropped = 1; dropped <= 3; ++dropped) {
+      for (int parts = 1; parts < 8; ++parts) { // bit 0 the cover, 1 the vertices, 2 the low resolution
+        const EffectAdditions out{(parts & 4) != 0, (parts & 2) != 0, (parts & 1) != 0};
+        if (
+          int{out.lowResolution} + int{out.vertices} + int{out.cover} != dropped ||
+          (out.lowResolution && !wanted.lowResolution) || (out.vertices && !wanted.vertices) ||
+          (out.cover && !wanted.cover)
+        ) {
+          continue; // drops another number of parts, or one that was not there
+        }
+        order.push_back(
+          EffectAdditions{
+            wanted.lowResolution && !out.lowResolution, wanted.vertices && !out.vertices, wanted.cover && !out.cover
+          }
+        );
+      }
+    }
+    return order;
+  }
+
   ParticleEffectPatchResult PatchParticleEffect(
     std::string& source
   )

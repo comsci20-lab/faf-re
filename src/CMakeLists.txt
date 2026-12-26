@@ -110,7 +110,7 @@ if(SCFA_TARGET_ARCH STREQUAL "x64")
 endif()
 
 # --- FFmpeg ---------------------------------------------------------------------------
-# FFmpeg 7.1.3 for the SFD movie player (moho/movie/sfd), compiled here from the
+# FFmpeg for the SFD movie player (moho/movie/sfd), compiled here from the
 # dependencies/ffmpeg submodule (Draiget/ffmpeg-mirror: the unmodified release plus its
 # faf/ CMake build) into static libraries and linked into the executable: no DLLs. Its
 # objects get the same code generation rules as every other library (scfa_codegen).
@@ -214,7 +214,7 @@ else()
 endif()
 set(_scfa_sdk_um_lib "${SCFA_WINSDK_DIR}/Lib/${SCFA_WINSDK_VERSION}/um/${_scfa_sdk_arch}")
 
-# zlib 1.2.3 on both architectures (cmake/deps/zlib, issue #406).
+# The same zlib on both architectures (cmake/deps/zlib, issue #406).
 set(_scfa_zlib zlib123)
 
 # The DirectX SDK libraries are searched before the Windows SDK's;

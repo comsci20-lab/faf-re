@@ -26,7 +26,7 @@
 //
 // Plan WP8.5 (stage B, Entities 14): after a unit's whole bit (before its bones), 1 bit saying its animation playback
 // follows. Playback: 1 bit
-// tracks; with it, varuint track count and per track varuint name (the session name table's id of the animation's
+// tracks; with it, varuint track count and per track varuint name (the client's name table id of the animation's
 // path), 1 bit looping, 1 bit overwrite, the animation time at its origin beat and its step a beat (exact floats), and
 // varuint beats from the origin beat back from this view's; then varuint count and the bone index steps (+1, the
 // first from 0) of `covered`. The client plays the tracks itself (remote/AnimationTracks.h) and takes a covered bone
@@ -38,6 +38,8 @@
 
 namespace scfa::remote::wire
 {
+  class CClientTables; // wire/SessionTables.h
+
   inline constexpr float kPosePositionSteps = 2048.0f;  // per unit of local position
   inline constexpr float kPoseRotationSteps = 16384.0f; // per unit of a quaternion component
 
@@ -61,7 +63,7 @@ namespace scfa::remote::wire
   /** Plan WP8.5: one animation a unit plays, as the client plays it (remote/AnimationTracks.h). */
   struct SPoseTrack
   {
-    std::uint32_t name = 0; // the session name table's id of the animation's path
+    std::uint32_t name = 0; // the session's id of the animation's path; a client reads its own (`CClientTables`)
     bool looping = false;
     bool overwrite = false;
     float time = 0.0f;          // the animation time at the origin beat
@@ -100,7 +102,10 @@ namespace scfa::remote::wire
 
   inline constexpr std::uint32_t kMaxPoseUnits = 1u << 16;
 
-  /** `units` in ascending id order; false (nothing to trust in `out`) on a malformed one. */
-  [[nodiscard]] bool EncodePoseLane(std::span<const SUnitPose> units, BitWriter& out);
+  /**
+   * `units` in ascending id order; false (nothing to trust in `out`) on a malformed one. The tracks' names go by the
+   * client's ids of them, which `tables` gives; null writes the tracks' own.
+   */
+  [[nodiscard]] bool EncodePoseLane(std::span<const SUnitPose> units, BitWriter& out, CClientTables* tables = nullptr);
   [[nodiscard]] bool DecodePoseLane(BitReader& in, std::vector<SUnitPose>& out);
 } // namespace scfa::remote::wire

@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <memory>
 #include <mutex>
 #include <string>
 
@@ -1144,17 +1145,19 @@ void moho::WEmitterEditor::ShowFileDialog(
   mPickInFlight = purpose;
 
   // The callback keeps the answer's slot alive even if the editor closes first.
-  auto* const holder = new std::shared_ptr<PendingPick>(mPendingPick);
+  struct Asked
+  {
+    std::shared_ptr<PendingPick> pick;
+    platform::window::OwnDialog open;
+  };
+  auto* const holder = new Asked{.pick = mPendingPick, .open = {}};
   const SDL_DialogFileCallback callback =
     [](void* const userdata, const char* const* const fileList, const int filter) {
     (void)filter;
-    auto* const slot = static_cast<std::shared_ptr<PendingPick>*>(userdata);
-    {
-      std::lock_guard<std::mutex> guard((*slot)->lock);
-      (*slot)->path = (fileList != nullptr && fileList[0] != nullptr) ? fileList[0] : "";
-      (*slot)->answered = true;
-    }
-    delete slot;
+    const std::unique_ptr<Asked> asked(static_cast<Asked*>(userdata));
+    std::lock_guard<std::mutex> guard(asked->pick->lock);
+    asked->pick->path = (fileList != nullptr && fileList[0] != nullptr) ? fileList[0] : "";
+    asked->pick->answered = true;
   };
 
   const SDL_PropertiesID properties = SDL_CreateProperties();

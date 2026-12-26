@@ -18,6 +18,7 @@
 // Added in our engine implementation.
 
 #include "netlink/Signal.h"
+#include "netlink/ThreadPlacer.h"
 
 #include <atomic>
 #include <cstddef>
@@ -45,10 +46,13 @@ namespace scfa::netlink
   class WebRtcChannel
   {
   public:
+    // `placeThisThread` is the engine's placer (netlink/ThreadPlacer.h), called once on each libdatachannel
+    // thread at its first callback here. Empty: nothing is placed.
     WebRtcChannel(
       WebRtcOptions options,
       std::function<void(const std::uint8_t*, std::size_t)> onData,
-      std::function<void(const std::string&)> onLog
+      std::function<void(const std::string&)> onLog,
+      ThreadPlacer placeThisThread = {}
     );
     ~WebRtcChannel();
     WebRtcChannel(const WebRtcChannel&) = delete;

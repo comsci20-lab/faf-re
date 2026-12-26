@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/unit/core/UnitLuaPrivate.h"
+#include "moho/ai/CAiSteeringImpl.h"
 #include "moho/entity/EntityDb.h"
 #include "moho/sim/SimSharedField.h"
 
@@ -1796,6 +1797,7 @@ int moho::cfunc_UnitSetImmobileL(
   } else {
     moho::SIM_SharedWrite(unit->mUnitVarDat.mUnitStates, unit->mUnitVarDat.mUnitStates & ~kImmobileMask);
   }
+  AI_WakeSteering(unit);
 
   return 0;
 }
@@ -1995,6 +1997,7 @@ int moho::cfunc_UnitSetStunnedL(
   // `fmul dword [10.0f]` on the float lua_Number, rounded to single precision
   // by the sim's `_PC_24` control word, then truncated by `_ftol2`.
   unit->mUnitVarDat.mStunTicks = static_cast<std::int32_t>(static_cast<float>(lua_tonumber(rawState, 2)) * 10.0f);
+  AI_WakeSteering(unit);
   return 0;
 }
 
@@ -2057,6 +2060,7 @@ int moho::cfunc_UnitSetUnitStateL(
       } else {
         moho::SIM_SharedWrite(unit->mUnitVarDat.mUnitStates, unit->mUnitVarDat.mUnitStates & ~mask);
       }
+      AI_WakeSteering(unit);
 #if SCFA_ARCH_64BIT
       if (unitState == UNITSTATE_NoCost) {
         SIM_NoteUnitCostState(unit); // Added in our engine implementation (sim_SubsetUnitCap)

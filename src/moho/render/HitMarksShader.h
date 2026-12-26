@@ -23,8 +23,8 @@ cbuffer HitMarksConstants : register(b0)
     float4 Eye;      // camera position, then pixels per world unit at distance 1
     float4 Field;    // the heightfield copy's samples across and down, world units between them
     float4 Sun;      // towards the sun; 1 when SunOnGround is there
-    float4 Late;     // 1 when units are drawn already, how high lying snow stands, how deep a bowl looks (0 plain),
-                     // 1 when the ground's colours follow the depths
+    float4 Late;     // 1 when units are drawn already (marks on snow), how high lying snow stands, how deep a bowl
+                     // looks (0 plain), 1 when the ground's colours follow the depths
 };
 
 struct Mark

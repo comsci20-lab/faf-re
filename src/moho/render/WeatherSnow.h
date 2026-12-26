@@ -213,8 +213,9 @@ float WeatherSnowCover(float3 p, float3 n, float sunlit, float amount, float ram
     float patchRaw = (drift * 0.85 + 0.3 - melt * 1.15 - sunlit * 0.12 * melt - shore * 1.3) / 0.2;
     float above = step(WaterElevation + 0.05, p.y);
     float cover = saturate(slopeRaw) * saturate(patchRaw) * above;
-    // Bare ground just outside the edge: 1 at the edge, 0 a short way out.
-    fringe = saturate(1.0 + min(slopeRaw, patchRaw) * 1.5) * (1.0 - cover) * above * step(0.02, amount);
+    // Bare ground just outside the edge: 1 at the edge, 0 a short way out. Any wider and it darkens spots where no snow
+    // lies yet, which from far away look like smoke.
+    fringe = saturate(1.0 + min(slopeRaw, patchRaw) * 4.0) * (1.0 - cover) * above * step(0.02, amount);
     return cover;
 }
 
@@ -244,7 +245,14 @@ float4 WeatherSnowPS(VS_OUTPUT input) : COLOR
     float shadow = (1 == ShadowsEnabled) ? ComputeShadow(input.mShadow) : 1;
     float drift;
     float fringe;
-    float cover = WeatherSnowCover(p, ground, saturate(dot(SunDirection, ground)) * shadow, WeatherGround.y, hasMap ? 0.1 : 0.25, drift, fringe);
+    // What the snow lies on is the land, not a decal's relief: a crater's rim painted on level ground whitens with the
+    // ground round it and does not stay bare as a ring. Only on ground whose mesh is near level, and only for more tilt
+    // than the layers' own ripples have, so slopes and rock keep their snow line and no triangle shows.
+    float relief = max(facet.y - ground.y, 0.0);
+    float3 laid = ground;
+    laid.y += relief * saturate((relief - 0.05) / 0.08) * saturate((facet.y - 0.92) / 0.06);
+    float cover = WeatherSnowCover(p, laid, saturate(dot(SunDirection, ground)) * shadow, WeatherGround.y,
+                                   hasMap ? 0.1 : 0.25, drift, fringe);
     clip(debugView ? 1.0 : max(cover, fringe) - 0.004);
     // The snow's surface, turned into a normal from its slope in world space, worked out with the height, so the normal
     // does not depend on the screen derivatives (they jump where a 2x2 pixel block straddles a triangle edge of the

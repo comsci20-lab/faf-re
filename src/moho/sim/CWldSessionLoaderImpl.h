@@ -104,6 +104,12 @@ namespace moho
 
     void Finalize() override;
 
+    /**
+     * Added in our engine implementation (a change of the featured mod while the game runs): what is loaded was read
+     * from other files than those mounted now, so no session takes it; the next Update frees it.
+     */
+    void ForgetScenarios();
+
   private:
     SWldScenarioInfo* FindOrCreateScenarioInfo(const char* mapName, const fa::string& gameMods);
 

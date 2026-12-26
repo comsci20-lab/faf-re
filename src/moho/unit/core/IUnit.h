@@ -23,7 +23,7 @@ namespace moho
   enum EUnitState : std::int32_t
   {
     UNITSTATE_None = 0,
-    UNITSTATE_Immobile = 1,
+    UNITSTATE_Immobile = 1, // whoever changes this bit on a sim unit calls AI_WakeSteering after it
     UNITSTATE_Moving = 2,
     UNITSTATE_Attacking = 3,
     UNITSTATE_Guarding = 4,

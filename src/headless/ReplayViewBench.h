@@ -2,8 +2,8 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-#include <mutex>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -136,6 +136,7 @@ namespace scfa::headless
     void OnViewsFinished() override;
     void OnLuaRouterMade(remote::CSyncRouter& router) override;
     void OnLuaRouterBeat(moho::Sim& sim, remote::CSyncRouter& router) override;
+    void OnTablesRecord(std::size_t army, const remote::wire::BitWriter& record) override;
     void OnLanesEncoded(std::size_t army, const SLanes& lanes) override;
     void OnCommandsPublished(moho::Sim& sim, const moho::SSyncData& packet) override;
 
@@ -164,8 +165,8 @@ namespace scfa::headless
 
     std::FILE* mFile = nullptr;
     remote::wire::CSessionTableWriters mSessionTables; // `EnableBenchTables`
-    std::uint64_t mTableBytes = 0;
-    std::uint64_t mTableRecords = 0;
+    std::atomic<std::uint64_t> mTableBytes{0};         // summed over the views, each written by its own job
+    std::atomic<std::uint64_t> mTableRecords{0};
     std::size_t mViews = 0; // views built on the last beat (civilian armies have none)
     std::vector<SBeat> mBeats;
     SBeat mBeat{};                               // this beat's, until `OnViewsFinished` adds it to them
@@ -270,8 +271,8 @@ namespace scfa::headless
     std::unique_ptr<server::CEffectOpRecorder> mEffectRecorder;
     std::unique_ptr<CReplayEffectDump> mEffectDump; // `EnableEffectDump`
     std::unique_ptr<CReplayPoseDump> mPoseDump;     // `EnablePoseDump`
-    std::mutex mPoseDumpTablesLock;
-    std::vector<std::vector<std::uint8_t>> mPoseDumpTables; // plan WP8.5: session records for the dump's next view
+    // Plan WP8.5: the dump army's session record for its next view (its view's own job only).
+    std::vector<std::vector<std::uint8_t>> mPoseDumpTables;
     moho::RRuleGameRules* mRules = nullptr;                 // the sim's, from the first beat (the pose dump's client)
     // Plan WP8.4, with poses: each view's pose lane bytes, one entry per beat, by army (each written by its view's
     // own job only).

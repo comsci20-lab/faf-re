@@ -90,23 +90,26 @@ namespace moho::geomdebug
       );
     }
     lines.push_back({"    a model counts once for every pass and shadow tile that draws it"});
-    if (settings.autoLod) {
+    if (settings.autoLod || settings.wreckLod) {
       const std::uint64_t saved =
         stats.trianglesFull > stats.trianglesDrawn ? stats.trianglesFull - stats.trianglesDrawn : 0;
       const unsigned percent = stats.trianglesFull != 0
         ? static_cast<unsigned>((saved * 100u + stats.trianglesFull / 2u) / stats.trianglesFull)
         : 0u;
       lines.push_back(
-        {"    ren_MeshAutoLod 1: a model far enough takes the coarsest level within " +
-         Decimal(settings.autoLodPixels) + " px (ren_MeshAutoLodPixels) of its surface"}
+        {std::string(settings.autoLod ? "    ren_MeshAutoLod 1: a model" : "    ren_WreckLod 1: a wreck") +
+         " far enough takes the coarsest level within " + Decimal(settings.autoLodPixels) +
+         " px (ren_MeshAutoLodPixels) of its surface"}
       );
       lines.push_back(
         {"    " + Amount(stats.trianglesDrawn) + " triangles drawn of " + Amount(stats.trianglesFull) + ", " +
          std::to_string(percent) + "% saved"}
       );
-    } else {
+    }
+    if (!settings.autoLod) {
       lines.push_back(
-        {"    ren_MeshAutoLod 0: every model draws all its triangles, " + Amount(stats.trianglesDrawn) +
+        {std::string("    ren_MeshAutoLod 0: every ") + (settings.wreckLod ? "other " : "") +
+         "model draws all its triangles" + (settings.wreckLod ? "" : ", " + Amount(stats.trianglesDrawn)) +
          "; set it to 1 to see the levels"}
       );
     }

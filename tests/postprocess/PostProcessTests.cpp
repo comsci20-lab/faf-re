@@ -740,6 +740,7 @@ TEST(
     {moho::kWideBloomShaderSource, sizeof(moho::kWideBloomShaderSource) - 1U, "DownPS", "ps_5_0"},
     {moho::kWideBloomShaderSource, sizeof(moho::kWideBloomShaderSource) - 1U, "DownHdrPS", "ps_5_0"},
     {moho::kWideBloomShaderSource, sizeof(moho::kWideBloomShaderSource) - 1U, "UpPS", "ps_5_0"},
+    {moho::kWideBloomShaderSource, sizeof(moho::kWideBloomShaderSource) - 1U, "RoomPS", "ps_5_0"},
     {moho::kSkySimShaderSource, sizeof(moho::kSkySimShaderSource) - 1U, "CloudShadowCS", "cs_5_0"},
     {moho::kSkySimShaderSource, sizeof(moho::kSkySimShaderSource) - 1U, "CloudShadowPS", "ps_5_0"},
     {moho::kSkySimShaderSource, sizeof(moho::kSkySimShaderSource) - 1U, "SkyPS", "ps_5_0"},
@@ -966,6 +967,24 @@ TEST(
   // a nuke's scorch, sixty across: its corner is some forty-two from where the missile fell
   const std::array<float, 2> wide = moho::DecalMiddle(0.0f, 0.0f, 60.0f, 60.0f, 0.7f);
   EXPECT_NEAR(std::hypot(wide[0], wide[1]), 42.4264f, 1.0e-3f);
+}
+
+// Falling snow covers a mark on the ground as it covers the ground, so such a mark isn't thinned; a hit on lying snow
+// shows at once and is buried by the snow that falls after it.
+TEST(
+  HitMarks,
+  SnowCoversThemAsItFalls
+)
+{
+  EXPECT_FALSE(moho::HitMarkOnSnow(0.0f));
+  EXPECT_FALSE(moho::HitMarkOnSnow(0.2f)); // too little to lie anywhere
+  EXPECT_TRUE(moho::HitMarkOnSnow(1.0f));
+  EXPECT_FLOAT_EQ(moho::HitMarkThroughSnow(1.0f, 0.0f, 5000.0f), 1.0f);
+  EXPECT_FLOAT_EQ(moho::HitMarkThroughSnow(1.0f, 1.0f, 0.0f), 1.0f);
+  EXPECT_NEAR(moho::HitMarkThroughSnow(1.0f, 1.0f, 900.0f), 0.15f, 1.0e-6f);
+  EXPECT_FLOAT_EQ(moho::HitMarkThroughSnow(0.4f, 0.4f, 0.0f), 1.0f);
+  EXPECT_LT(moho::HitMarkThroughSnow(0.7f, 0.4f, 0.0f), 0.5f);
+  EXPECT_FLOAT_EQ(moho::HitMarkThroughSnow(0.95f, 0.4f, 0.0f), 0.0f);
 }
 
 // A shell digs as wide as it burns; a nuke's scorch, sixty across, leaves a crater no wider than a large bomb's and

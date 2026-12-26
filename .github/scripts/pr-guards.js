@@ -269,7 +269,7 @@ if (require.main === module) {
     'cmake/ScfaCodegen.cmake', 'cmake/ScfaSettings.cmake', 'cmake/ScfaApplySettings.cmake', 'cmake/ScfaTools.cmake', '.github/actions/tools/action.yml', 'cmake/settings/exact.cmake', 'cmake/settings/a-new-one.cmake', 'cmake/toolchains/linux-clang-x64.cmake', 'cmake/pgo/headless-linux-x64.profdata',
     'cmake/launch/check-files.cmake', 'cmake/launch/checks/linux-client.cmake', 'cmake/launch/linters/shellcheck.cmake',
     'docs/rules/a-warning-stops-the-build.md',
-    'tests/launch/ScriptRules.cpp', 'tests/linux/LibmGate.py', 'tests/x87_reference/hard-cases.txt', '.clang-tidy', '.shellcheckrc']) {
+    'tests/launch/ScriptRules.cpp', 'cmake/gates/MathCalls.cpp', 'cmake/gates/Gates.cpp', 'cmake/ScfaGates.cmake', 'tests/x87_reference/hard-cases.txt', '.clang-tidy', '.shellcheckrc']) {
     expect(`${path} modified`, stranger([from(path, 'modified', 'x')]), true);
     expect(`${path} removed`, stranger([{ filename: path, status: 'removed', changes: 1, patch: '-x' }]), true);
     expect(`${path} renamed away`, stranger([{ filename: 'x.txt', previous_filename: path, status: 'renamed', changes: 0 }]), true);

@@ -354,7 +354,7 @@ namespace moho
     bool mIsBusy;
     float mFuelRatio;
     float mShieldRatio;
-    std::int32_t mStunTicks;
+    std::int32_t mStunTicks; // whoever starts a stun on a sim unit calls AI_WakeSteering after it
     bool mIsPaused;
     bool mIsValidTarget;
     bool mRepeatQueue;

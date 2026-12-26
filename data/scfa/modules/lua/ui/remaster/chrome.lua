@@ -8,6 +8,7 @@
 local Remaster = import('/scfa/modules/lua/ui/remaster/remaster.lua')
 local Vector = import('/scfa/modules/lua/ui/remaster/vector.lua')
 local Backdrop = import('/scfa/modules/lua/ui/remaster/backdrop.lua')
+local GlassLevel = import('/scfa/modules/lua/ui/remaster/glasslevel.lua')
 
 -- The plates by folder, or folder/file: the vector frame drawn for them, or false for a plate the design leaves out
 -- (its picture is part of a neighbour's frame).
@@ -262,15 +263,15 @@ local cellAsked = false
 
 -- One picture over a plate and its padding, drawn again when its size, scale or faction has changed and held for
 -- a moment (a dragged or animated panel isn't drawn every frame).
-local function Cell(anchor)
+local function Cell(anchor, parent)
     local Bitmap = import('/lua/maui/bitmap.lua').Bitmap
-    local cell = Bitmap(anchor:GetParent())
+    local cell = Bitmap(parent)
     cell:DisableHitTest()
     cell.Left:Set(0)
     cell.Top:Set(0)
     cell.Width:Set(1)
     cell.Height:Set(1)
-    local entry = { bitmap = cell, drawn = nil, pending = nil, still = 0, shown = true }
+    local entry = { bitmap = cell, parent = parent, drawn = nil, pending = nil, still = 0, shown = true }
     -- the renderer can't draw shape layers any more (renderer changed, GPU interface pass off): pictures again
     cell.OnShapesUnavailable = function(self)
         entry.noShapes = true
@@ -329,7 +330,8 @@ local function Place(group, cell, plate, delta, skin)
         local W, H = (plate.r - plate.l) / px, (plate.b - plate.t) / px
         -- compared field by field: no key string made every frame
         local follow = Vector.ShapesFollowWidth(group.kind)
-        if cell.drawn ~= 'shapes' or cell.shapePx ~= px or cell.shapeSkin ~= skin or
+        local glass = GlassLevel.Version()
+        if cell.drawn ~= 'shapes' or cell.shapePx ~= px or cell.shapeSkin ~= skin or cell.shapeGlass ~= glass or
             (follow and (cell.shapeW ~= W or cell.shapeH ~= H)) then
             local layers = Vector.ShapesOf(group.kind, skin, W, H)
             if layers then
@@ -337,14 +339,14 @@ local function Place(group, cell, plate, delta, skin)
                 draws[group.kind] = (draws[group.kind] or 0) + 1
             end
             cell.drawn, cell.pending = 'shapes', nil
-            cell.shapePx, cell.shapeSkin, cell.shapeW, cell.shapeH = px, skin, W, H
+            cell.shapePx, cell.shapeSkin, cell.shapeW, cell.shapeH, cell.shapeGlass = px, skin, W, H, glass
         end
         return
     elseif cell.drawn == 'shapes' then
         bitmap:SetShapes(nil) -- the renderer no longer draws them: back to the picture
         cell.drawn = nil
     end
-    local key = width .. 'x' .. height .. '|' .. px .. '|' .. skin
+    local key = width .. 'x' .. height .. '|' .. px .. '|' .. skin .. '|' .. GlassLevel.Version()
     cell.since = (cell.since or 1) + (delta or 0)
     if key == cell.drawn then
         cell.pending = nil
@@ -380,7 +382,7 @@ local function UpdateGroup(group, delta, skin, force)
     -- renderer, no picture waiting for its size to rest): they stay as placed. The time passes on to the next placing.
     local px, on, shapes = Px(), Remaster.Enabled(), Vector.HasShapes(group.kind)
     if not fresh and not force and not group.waiting and group.placedPx == px and group.placedSkin == skin and
-        group.placedOn == on and group.placedShapes == shapes then
+        group.placedOn == on and group.placedShapes == shapes and group.placedGlass == GlassLevel.Version() then
         group.idle = (group.idle or 0) + (delta or 0)
         return
     end
@@ -392,8 +394,14 @@ local function UpdateGroup(group, delta, skin, force)
         local plate = plates[i]
         if Holder(plate) then
             local cell = group.cells[plate.anchor]
+            -- beside the piece, or in it when the piece is a whole panel that glides (panelmotion.lua): with it then
+            local parent = rawget(plate.anchor, '_scfaGlides') and plate.anchor or plate.anchor:GetParent()
+            if cell and cell.parent ~= parent and not IsDestroyed(cell.bitmap) then
+                cell.bitmap:Destroy()
+                cell = nil
+            end
             if not cell or IsDestroyed(cell.bitmap) then
-                cell = Cell(plate.anchor)
+                cell = Cell(plate.anchor, parent)
                 group.cells[plate.anchor] = cell
                 local l, t, r, b = Vector.Pad(group.kind)
                 Backdrop.AddFrame(cell.bitmap, group.kind, l, t, r, b)
@@ -406,6 +414,7 @@ local function UpdateGroup(group, delta, skin, force)
     end
     group.waiting = waiting
     group.placedPx, group.placedSkin, group.placedOn, group.placedShapes = px, skin, on, shapes
+    group.placedGlass = GlassLevel.Version()
     for anchor, cell in group.cells do
         if cell.used ~= frameStamp then
             if not IsDestroyed(cell.bitmap) then
@@ -512,16 +521,21 @@ local function ControlPicture(texture)
     return ScfaUi_Svg(pw + 2, ph + 2, { { file = file, inset = 1 } }, w, h)
 end
 
--- A ping's picture (pingart.lua) at the pixels its texture covers, laid out at the texture's size; nil for others.
+-- A ping's picture (pingart.lua) or a small sign's (signs.lua) at the pixels its texture covers, laid out at the texture's size; nil for others.
 local pings = {}
 local function PingPicture(texture)
+    local Art = import('/scfa/modules/lua/ui/remaster/pingart.lua')
+    if not Remaster.MapPings() and Art.IsPing(texture) then
+        return nil
+    end
     local skin = import('/lua/ui/uiutil.lua').GetCurrentSkinName() or 'uef'
     local scale = import('/lua/maui/layouthelpers.lua').GetPixelScaleFactor()
     local key = texture .. '|' .. skin .. '|' .. scale
     if pings[key] ~= nil then
         return pings[key] or nil
     end
-    local body = import('/scfa/modules/lua/ui/remaster/pingart.lua').Drawing(texture, Vector.Palette(skin))
+    local T = Vector.Palette(skin)
+    local body = Art.Drawing(texture, T) or import('/scfa/modules/lua/ui/remaster/signs.lua').Drawing(texture, T)
     local w, h = GetTextureDimensions(texture)
     if not body or not w or not h or w < 1 or h < 1 then
         pings[key] = false

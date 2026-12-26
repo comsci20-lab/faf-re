@@ -29,6 +29,8 @@
 #include <set>
 
 #include "moho/core/FastCores.h"
+#endif
+#if SCFA_PLATFORM_POSIX
 #include "platform/posix/SystemPosix.h"
 #endif
 
@@ -439,13 +441,16 @@ namespace moho
     const unsigned int index
   )
   {
+    if (role == EThreadRole::SimCollector) {
+      return {.mRole = role};
+    }
     const int mode = ResolvePlacementMode();
     if (mode != 1 && mode != 2) {
-      return {};
+      return {.mRole = role};
     }
     std::call_once(sPlanOnce, BuildPlan);
     if (!sPlan.mValid) {
-      return {};
+      return {.mRole = role};
     }
 
     SLogicalCpu cpu;
@@ -465,16 +470,29 @@ namespace moho
     case EThreadRole::UserWorker:
       cpu = WorkerCpu(false, index);
       break;
+    case EThreadRole::SimCollector:
+      break; // returned above
     }
-    return {.mMode = mode, .mGroup = cpu.mGroup, .mNumber = cpu.mNumber};
+    return {.mRole = role, .mMode = mode, .mGroup = cpu.mGroup, .mNumber = cpu.mNumber};
   }
 
   void PlaceCurrentThread(
     const SThreadPlacement& placement
   )
   {
+    [[maybe_unused]] const EThreadRole role = placement.mRole;
 #if SCFA_PLATFORM_ANDROID // KeepToFastCores sets their cores
-    MarkGameThread();
+    if (role != EThreadRole::SimCollector) {
+      MarkGameThread();
+    }
+#endif
+#if SCFA_PLATFORM_POSIX
+    const bool simulates =
+      role == EThreadRole::Sim || role == EThreadRole::SimWorker || role == EThreadRole::SimCollector;
+    (void)platform::posix::SetThreadWork(
+      simulates ? platform::posix::ThreadWork::Sim : platform::posix::ThreadWork::Frame
+    );
+    scfa::Logf("Thread %s", platform::posix::ThreadWorkText().c_str());
 #endif
     if (placement.mMode == 2) {
       GROUP_AFFINITY affinity{};
@@ -499,5 +517,21 @@ namespace moho
   )
   {
     PlaceCurrentThread(PlacementFor(role, index));
+  }
+
+  void PlaceNetworkThread() noexcept
+  {
+#if SCFA_PLATFORM_POSIX // the one function every system is asked through
+    const bool placed = platform::posix::SetThreadWork(platform::posix::ThreadWork::Frame);
+#else // Windows holds the frame and the simulation equal at normal priority
+    const bool placed = ::SetThreadPriority(::GetCurrentThread(), THREAD_PRIORITY_NORMAL) != FALSE;
+#endif
+    static std::atomic<bool> sTold = false; // the reason is the system's rule for this process, so once says it all
+    if (!placed && !sTold.exchange(true)) {
+      try {
+        scfa::Warnf("The system refused a network thread the class of the frame: packets may wait behind other work");
+      } catch (...) { // without memory the line is left out: a library's C code called this
+      }
+    }
   }
 } // namespace moho

@@ -200,6 +200,60 @@ namespace
      "scfa_run(\"\" nice cmake)"},
   };
 
+  // The words of a script stand in one line here, so each program is asked for right before its options.
+  const std::vector<Never> kGivesUp{
+    {R"(.*\.(sh|ya?ml|psm?1))",
+     "sh",
+     // A call with an option, an address, a variable or a line's end after it; else `curl` is the name of a package.
+     // One of this computer's own servers has nothing to do with a network.
+     R"((^| |/)curl(\.exe)? (?!--retry [1-9][0-9]* --retry-all-errors )(?!.{0,80}//127\.0\.0\.1)(-|\\|"?(https?:|\$))\S*)",
+     "",
+     "one answer of an overloaded server, as GitHub's 504, stops a build that has nothing wrong",
+     "Write `curl --retry 5 --retry-all-errors` and the other options after it. There is no limit on the time",
+     "curl -fsSL -o x https://a.b/c"},
+    {R"(.*\.(ya?ml|psm?1))",
+     "sh",
+     R"((^| )([Ii]nvoke-([Ww]eb[Rr]equest|[Rr]est[Mm]ethod)|iwr|irm) \S+)",
+     "",
+     "it does not ask again when the connection breaks, and one break stops a build that has nothing wrong",
+     "Write `curl.exe --retry 5 --retry-all-errors -fsSL -o <file> <url>` and look at $LASTEXITCODE",
+     "Invoke-WebRequest https://a.b/c -OutFile x"},
+  };
+
+  TEST(
+    ScriptRules,
+    ARefusedDownloadIsAskedForAgain
+  )
+  {
+    ExpectKept([](const Texts& texts) {
+      return Found(texts, kGivesUp);
+    });
+  }
+
+  TEST(
+    ScriptRules,
+    ARefusedDownloadIsAskedForAgain_FindsEachThatGivesUp
+  )
+  {
+    ExpectEachIsFound(kGivesUp, ".github/workflows/parity-prewarm.yml");
+    ExpectFound(
+      [](const Texts& texts) {
+      return Found(texts, kGivesUp);
+    },
+      Planted(Checkout(), "tools/linux/toolchain.sh", " --retry 5 --retry-all-errors", ""),
+      "tools/linux/toolchain.sh",
+      "curl"
+    );
+    ExpectFound(
+      [](const Texts& texts) {
+      return Found(texts, kGivesUp);
+    },
+      Planted(Checkout(), ".github/actions/windows-build/get-llvm.ps1", " --retry 5 --retry-all-errors", ""),
+      ".github/actions/windows-build/get-llvm.ps1",
+      "curl"
+    );
+  }
+
   TEST(
     ScriptRules,
     NoTimeLimitAndNoFixedNumberOfJobs
@@ -836,23 +890,30 @@ namespace
       std::regex::icase
     );
     const std::regex root(R"([^/]+\.(bat|cmd|command|ps1|sh))");
+    // What is said and not done, and the one script that only fetches a program that is no part of the project.
+    const std::regex harmless(
+      R"(^ *(rem|echo) .*|where cmake\b|\bcmake -P "%~dp0cmake\\ScfaTracyProfiler\.cmake")", std::regex::icase
+    );
     Breaches breaches;
     for (const auto& [file, text] : texts) {
-      std::smatch found;
-      if (
-        file == "build.ps1" || file == "scfa.cmd" || !std::regex_match(file, root) ||
-        !std::regex_search(text, found, starts)
-      ) {
+      if (file == "build.ps1" || file == "scfa.cmd" || !std::regex_match(file, root)) {
         continue;
       }
-      breaches.push_back(
-        {file,
-         LineAt(text, static_cast<std::size_t>(found.position())),
-         "a file in the root that starts a build or the game: " + found.str(),
-         "it is a second way beside `scfa`, whose settings nobody keeps the same",
-         "Make it a command in cmake/launch/commands, or an option of build.ps1: docs/development/COMMANDS.md says "
-         "which may stay"}
-      );
+      for (const auto& [number, line] : Lines(text)) {
+        std::smatch found;
+        const std::string code = std::regex_replace(line, harmless, "");
+        if (!std::regex_search(code, found, starts)) {
+          continue;
+        }
+        breaches.push_back(
+          {file,
+           number,
+           "a file in the root that starts a build or the game: " + found.str(),
+           "it is a second way beside `scfa`, whose settings nobody keeps the same",
+           "Make it a command in cmake/launch/commands, or an option of build.ps1: docs/development/COMMANDS.md says "
+           "which may stay"}
+        );
+      }
     }
     return breaches;
   }

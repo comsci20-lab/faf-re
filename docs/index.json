@@ -71,7 +71,9 @@
     {"file": "graphics/RAY_TRACING.md", "title": "Ray tracing (ambient light, bounce light, water reflections)", "kind": "design", "about": "Ray-traced ambient light, bounce light and water reflections on cards that trace rays."},
     {"file": "graphics/WATER_SIMULATION.md", "title": "Water simulation", "kind": "design", "about": "Water that moves: waves, wakes, splashes, foam, and the reflection quality setting."},
     {"file": "graphics/WATER_REFLECTIONS.md", "title": "What the water shows of the scene around it", "kind": "design", "about": "What the water shows of the scene: terrain, buildings and trees in the reflection, depth, caustics."},
-    {"file": "graphics/SCFA_SFD_COMPATIBILITY.md", "title": "FAF SFD movies", "kind": "design", "about": "The engine's own player for the game's SFD movies, built on FFmpeg, and what it doesn't do yet."}
+    {"file": "graphics/SCFA_SFD_COMPATIBILITY.md", "title": "FAF SFD movies", "kind": "design", "about": "The engine's own player for the game's SFD movies, built on FFmpeg, and what it doesn't do yet."},
+    {"file": "graphics/ARCHITECTURE.md", "title": "How the graphics are put together", "kind": "plan", "about": "The core, the ports and the adapters of the drawing code: folders, who may include what, what each build binds and when, what a call costs, and how Metal, FSR, DLSS, XeSS and MetalFX come in."},
+    {"file": "graphics/RESOLUTION_AND_SIZE.md", "title": "Resolution and size", "kind": "plan", "about": "What Resolution, 3D resolution, Interface size and Interface resolution mean, how a frame is made from them, how a television is told from a monitor, and the parts in which it is to be built."}
    ]
   },
   {

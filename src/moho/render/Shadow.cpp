@@ -1102,7 +1102,9 @@ namespace moho
       const GeomCamera3 camera = viewCamera;
       {
         const scfa::gal::RenderProfileScope profileBatch("ShadowBatch");
-        meshRenderer->Batch(REN_GetGameTick(), REN_GetSimDeltaSeconds(), camera, camera.viewport.r[1]);
+        meshRenderer->Batch(
+          REN_GetGameTick(), REN_GetSimDeltaSeconds(), camera, camera.viewport.r[1], MeshAutoLodPixels(camera)
+        );
       }
       (void)scene.Submit(*meshRenderer, meshRenderer->meshes, RaySceneHeightField());
     }

@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "headless/LiveLockstep.h"
 #include "platform/EnvNames.h"
+#include "moho/core/ThreadPlacement.h"
 
 // The setup holds a unique_ptr to it, destroyed in both builds (with and without SCFA_HEADLESS_LIVE).
 #include "moho/sim/WldSessionInfo.h"
@@ -364,6 +365,7 @@ namespace scfa::headless
       using namespace scfa::remote::net;
       std::array<std::uint8_t, kCarryTunnelHead + kCarryTunnelMost> in;
       SEndpoint from;
+      moho::PlaceNetworkThread();
       while (!live->tickerStop.load()) {
         live->tunnelSocket.Wait(50);
         for (;;) {
@@ -395,6 +397,7 @@ namespace scfa::headless
       SLive* const live
     )
     {
+      moho::PlaceNetworkThread();
       while (!live->tickerStop.load()) {
         for (const auto& peer : live->peers) {
           if (peer->link) {
@@ -859,6 +862,9 @@ namespace scfa::headless
           moho::NET_DeliverFromPeerTransport(nullptr, address.addrHost, address.portHost, data, size);
         };
         const std::string prefix = "NETLINK: peer " + human.name + "(" + std::to_string(human.uid) + "): ";
+        callbacks.placeThisThread = [] {
+          moho::PlaceNetworkThread();
+        };
         callbacks.onLog = [prefix](const std::string& line) {
           scfa::Logf("%s%s", prefix.c_str(), line.c_str());
         };
@@ -1214,7 +1220,8 @@ namespace scfa::headless
     );
     // Every simulating player must build the same bytes for one army's view, so a carried player can change hosts and
     // check one host against another. Views built on the sim's workers number new names in the workers' order, which
-    // differs from host to host: one after another here, unless a test asks otherwise.
+    // differs from host to host, and a unit's stats go to a client in that order (`ReadUnitStats`): one after another
+    // here, unless a test asks otherwise.
     hosting->views->SetParallel(parallelViews);
     // Issue #723: a simulating player's army gets no view until that player has become a carried one. Its views start
     // two beats after the beat that made it one, which is the same beat on every simulating player, so they build the

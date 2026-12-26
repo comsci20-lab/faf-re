@@ -7,6 +7,7 @@
 #include "legacy/math/x87/common/HostFp.h"
 #include "legacy/math/x87/common/IeeeBits.h"
 #include "legacy/math/x87/common/WideInt.h"
+#include "platform/NanSign.h"
 
 #include <cstdint>
 
@@ -66,7 +67,7 @@ namespace fa::x87::fast
   ) noexcept
   {
     const double p = a * b;
-    return {p, Fma(a, b, -p)};
+    return {p, Fma(a, b, -platform::Product(p))};
   }
 
   /// a + b without error, for finite a and b of any order whose sum does not overflow

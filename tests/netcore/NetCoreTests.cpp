@@ -188,6 +188,9 @@ TEST(
   EXPECT_STREQ(moho::PeerFeatureName(EPeerFeature::Takeover), "Takeover");
   EXPECT_STREQ(moho::PeerFeatureName(EPeerFeature::CarriedPlayers), "CarriedPlayers");
   EXPECT_STREQ(moho::PeerFeatureName(EPeerFeature::QueueOverDying), "QueueOverDying");
+  EXPECT_STREQ(moho::PeerFeatureName(EPeerFeature::ResourceBonus), "ResourceBonus");
+  // Every build announces the player handicap, so a lobby can tell whose games can play with the option on.
+  EXPECT_NE(moho::PeerBuildMask() & moho::PeerFeatureBit(EPeerFeature::ResourceBonus), 0u);
   // Every build announces instant assist, so a lobby can tell whose games can play with the option on.
   EXPECT_NE(moho::PeerBuildMask() & moho::PeerFeatureBit(EPeerFeature::InstantAssist), 0u);
   // And that it records a game's sim fixes: a lobby game records them only when every player's build announces it.

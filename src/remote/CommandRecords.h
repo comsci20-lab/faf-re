@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <span>
 #include <unordered_map>
 #include <vector>
 
@@ -159,7 +160,8 @@ namespace scfa::remote
 
     /**
      * The view's lane for the book's beat. `army`: the view's army, whose units it is shown; `everything`: every unit
-     * (a player watching everything, as focus -1).
+     * (a player watching everything, as focus -1). `renumbered`: entities (sim ids) whose view ids changed this beat;
+     * what the client holds of a command that names one goes again.
      */
     void Write(
       const CCommandBook& book,
@@ -167,7 +169,8 @@ namespace scfa::remote
       bool everything,
       bool whole,
       const STranslate& translate,
-      wire::SCommandLane& lane
+      wire::SCommandLane& lane,
+      std::span<const std::uint32_t> renumbered = {}
     );
 
     /** Commands its client holds a helper of now. */

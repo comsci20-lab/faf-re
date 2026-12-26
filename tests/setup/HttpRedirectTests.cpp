@@ -1,10 +1,11 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // What a request takes along when a server sends it on (platform/Http.h): a sign-in stays with the server it was
-// meant for, on every system.
+// meant for, on every system. And how a large body goes out.
 
 #include <gtest/gtest.h>
 
+#include <atomic>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -153,4 +154,37 @@ TEST(
     "RANGE: bytes=5-\r\nIf-Range: \"e\"\r\n"
   );
   EXPECT_EQ(platform::http::HeadersForOtherServer(""), "");
+}
+
+// A caller that may give a large upload up (Call::stop, the launcher's bug report) sends the same bytes, in pieces.
+TEST(
+  HttpBody,
+  ALargeOneArrivesWholeOrIsGivenUp
+)
+{
+  Seen seen;
+  TestServer server([&](const Request& request) {
+    seen.Add(request);
+    return Response{201, "stored"};
+  });
+  platform::http::Call call;
+  call.method = "POST";
+  call.url = server.Url() + "/dumps";
+  while (call.body.size() < (3u << 20) + 7u) {
+    call.body += std::to_string(call.body.size()) + ",";
+  }
+  std::atomic<bool> stop{false};
+  call.stop = &stop;
+  long status = 0;
+  std::string body;
+  const auto sent = platform::http::Request(call, status, body);
+  ASSERT_TRUE(sent) << sent.error();
+  EXPECT_EQ(status, 201);
+  EXPECT_EQ(body, "stored");
+  ASSERT_EQ(seen.requests.size(), 1u);
+  EXPECT_TRUE(seen.requests[0].body == call.body) << seen.requests[0].body.size() << " of " << call.body.size();
+
+  stop = true;
+  EXPECT_FALSE(platform::http::Request(call, status, body));
+  EXPECT_EQ(status, 0);
 }

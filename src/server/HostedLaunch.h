@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -16,6 +17,16 @@
 
 namespace scfa::server
 {
+  /** The lobby option that says how far behind the game its spectators watch, in seconds ("600"; "0" is live). */
+  inline constexpr const char* kSpectatorDelayOption = "ScfaSpectatorDelay";
+  inline constexpr double kDefaultSpectatorDelaySeconds = 600.0;
+
+  /**
+   * How far behind the game its spectators watch: the match's own rule (`MatchRules.ObserverDelaySeconds`), else the
+   * lobby option, else the default. An option that isn't 0 to 86400 seconds is taken as the default, never as live.
+   */
+  [[nodiscard]] double SpectatorDelaySeconds(const LuaPlus::LuaObject& gameOptions, std::optional<double> matchRule);
+
   /** The name a scenario gives its map, without its `<LOC id>`; `otherwise` when it gives none. */
   [[nodiscard]] std::string ScenarioName(const LuaPlus::LuaObject& scenario, const std::string& otherwise);
 
@@ -44,4 +55,7 @@ namespace scfa::server
     const std::set<std::int32_t>& playing,
     bool firstSlots
   );
+
+  /** Puts a recorded game's Spectator Delay (`scenarioInfo`, its replay header's) into the match's `gameOptions`. */
+  void TakeRecordedSpectatorDelay(const std::string& scenarioInfo, LuaPlus::LuaObject& gameOptions);
 } // namespace scfa::server

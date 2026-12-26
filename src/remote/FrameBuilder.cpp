@@ -434,6 +434,19 @@ namespace scfa::remote
     }
   } // namespace
 
+  wire::SUnitFields BlankUnitFields(
+    const wire::SContentTables& tables
+  )
+  {
+    const moho::SSTIUnitVariableData none{};
+    wire::SUnitFields unit;
+    ApplyUnitData(unit, none);
+    wire::SUnitDetail detail;
+    ApplyUnitDetail(detail, none, 0, tables, nullptr);
+    (void)unit.detail.Assign(detail);
+    return unit;
+  }
+
   std::uint16_t PackEntityFlags(
     const moho::SSTIEntityVariableData& data
   ) noexcept

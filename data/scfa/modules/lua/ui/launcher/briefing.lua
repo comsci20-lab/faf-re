@@ -404,8 +404,9 @@ function Build(host, map, onBack, onLaunch)
             end)
         before.faction = faction
         before.off = not open[faction]
-        local icon = UIUtil.UIFile('/faction_icon-sm/' .. faction .. '_ico.dds')
-        if not low and icon and DiskGetFileInfo(icon) then
+        local drawn = import('/scfa/modules/lua/ui/remaster/signs.lua').Badge(faction, Scale(20))
+        local icon = drawn or UIUtil.UIFile('/faction_icon-sm/' .. faction .. '_ico.dds')
+        if not low and icon and (drawn or DiskGetFileInfo(icon)) then
             before.icon = Bitmap(before, icon)
             before.icon:DisableHitTest()
             LayoutHelpers.SetDimensions(before.icon, 20, 20)

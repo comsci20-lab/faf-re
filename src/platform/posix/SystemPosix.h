@@ -13,10 +13,13 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <functional>
 #include <optional>
 #include <string>
 #include <vector>
+
+#include <sys/types.h>
 
 namespace platform::posix
 {
@@ -73,6 +76,98 @@ namespace platform::posix
    */
   [[nodiscard]] std::uint64_t SetThreadCpuMask(std::uint64_t mask) noexcept;
 
+  /** What a thread works for: the frame and the simulation first, the loaders below both. LoaderLift raises one of them
+   * while somebody waits for it. */
+  enum class ThreadWork
+  {
+    Frame,  ///< the picture, the input and the network: someone waits for each millisecond
+    Sim,    ///< the simulation and its helpers; the same class as Frame on every system, kept as its own name
+            ///< because PlaceCurrentThread and SetThreadPriority(NORMAL) say which work a thread does
+    Loader, ///< files, shaders and glyphs ahead of their need; a frame may wait for the one it needs now
+  };
+
+  /** The urgency each work asks for, by ThreadWork: the frame and the simulation equal, loaders lower. */
+  inline constexpr int kThreadWorkUrgency[] = {1, 1, 0};
+
+  static_assert(
+    kThreadWorkUrgency[static_cast<int>(ThreadWork::Frame)] == kThreadWorkUrgency[static_cast<int>(ThreadWork::Sim)]
+  );
+  static_assert(
+    kThreadWorkUrgency[static_cast<int>(ThreadWork::Loader)] < kThreadWorkUrgency[static_cast<int>(ThreadWork::Sim)]
+  );
+
+  /**
+   * @brief Tells the system what the calling thread works for, so that threads nobody waits for give way when the
+   * processor is busy.
+   *
+   * It says which work goes first and leaves the choice of the core to the system. Results never depend on it. False
+   * when the system refused.
+   *
+   * | Work | macOS: quality-of-service class | Linux and Android: policy |
+   * |---|---|---|
+   * | Frame | user interactive | SCHED_OTHER |
+   * | Sim | user interactive | SCHED_OTHER |
+   * | Loader | default | SCHED_BATCH |
+   *
+   * Frame and Sim take the same class, as Windows, Linux and Android hold them equal: neither a late frame nor a
+   * late beat may hold the other up, and only a thread nobody waits for stays below both.
+   *
+   * platform::LoaderLift raises a loader while a frame waits for it. A normal Linux user could not take a lowered nice
+   * value back for that, so a loader keeps its nice value there and with it its full share of the processor.
+   * SCHED_BATCH only takes away its claim when it wakes: a loader back from a read does not push a running thread
+   * aside, but waits until that thread's turn is over. A loader that never sleeps still gets its turns beside the
+   * simulation when every core is busy. Measured with one loader on the same core as 20 ms of work: that work takes
+   * 27 ms instead of 35 when the loader sleeps now and then, and 40 ms with either policy when it does not.
+   *
+   * - https://developer.apple.com/videos/play/tech-talks/110147/
+   * - https://man7.org/linux/man-pages/man7/sched.7.html
+   */
+  bool SetThreadWork(ThreadWork work) noexcept;
+
+  /**
+   * @brief Starts `program`, whose threads all give way to this one's; its process id, or why it did not start.
+   *
+   * `arguments` begin with the name the program sees as its own; `folder` is the one it works in, empty for this one's.
+   * macOS caps every class that the program asks for at "utility"; Linux and Android give it a nice value 10 above this
+   * program's, 19 at most.
+   *
+   * It does not wait for the program, which a slow disk can hold up: on Linux and Android a refused priority, folder or
+   * program is told by EndOf. On macOS the system starts the program itself and the reason comes back here.
+   */
+  [[nodiscard]] std::expected<pid_t, std::string>
+  StartBehind(const std::string& program, const std::vector<std::string>& arguments, const std::string& folder);
+
+  struct End
+  {
+    bool began = true;
+    std::string what{}; ///< empty after a good end
+  };
+
+  /**
+   * @brief How a program of StartBehind has ended: nothing while it runs.
+   *
+   * It never waits. After an answer the id is free for another program: ask no more, and send it no signal.
+   */
+  [[nodiscard]] std::optional<End> EndOf(pid_t child);
+
+  /** @brief The calling thread's name and the priority the system gives it, for the log. */
+  [[nodiscard]] std::string ThreadWorkText();
+
+#if SCFA_PLATFORM_MACOS // the role of a process
+  /**
+   * @brief Tells the kernel that this process draws a window, unless the system has given it a role already;
+   * false when it has none afterwards.
+   *
+   * Without a role the kernel treats the two highest quality-of-service classes as the default one, and SetThreadWork
+   * would change nothing. An app opened from the Finder has its role; a program started from a terminal has none.
+   * https://github.com/apple-oss-distributions/xnu/blob/xnu-12377.121.6/osfmk/kern/task_policy.c#L829-L889
+   */
+  [[nodiscard]] bool TakeApplicationRole() noexcept;
+#endif
+
+  /** @brief Names the calling thread for debuggers, profilers and ThreadWorkText. */
+  void SetThreadName(const char* name) noexcept;
+
 #if SCFA_PLATFORM_LINUX // Linux keeps CPUs for each thread and rates their speed, macOS has neither
   /// The CPUs the calling thread may run on now.
   [[nodiscard]] std::uint64_t ThreadCpuMask() noexcept;
@@ -127,6 +222,9 @@ namespace platform::posix
 
   /// The absolute path of the running executable, empty when unknown.
   [[nodiscard]] std::string ExecutablePath();
+
+  /// The same into `out` as a C string, with no allocation, for a crash handler. Returns its length, 0 when unknown.
+  [[nodiscard]] std::size_t ReadExecutablePath(char* out, std::size_t bytes) noexcept;
 
 #if SCFA_PLATFORM_MACOS // Vulkan over Metal: macOS has no Vulkan of its own
   /**

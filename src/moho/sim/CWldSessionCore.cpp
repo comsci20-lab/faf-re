@@ -16,6 +16,9 @@
 #include "moho/render/WRenViewport.h"
 #include "moho/sim/PlannedFactoryProxy.h"
 #include "moho/terrain/water/Waterfall.h"
+#include "moho/render/UnitReadAhead.h"
+#include "scfa/gal/LongFrameLog.h"
+#include "scfa/gal/RenderProfiler.h"
 
 namespace moho
 {
@@ -353,6 +356,7 @@ namespace moho
 
   CWldSession::~CWldSession()
   {
+    unit_read_ahead::Clear();   // Added in our engine implementation (ren_UnitReadAhead)
     SIMSPEEDTRACE_SessionEnd(); // Added in our engine implementation (/simspeedtrace, issue #779)
     // Added in our engine implementation (`ui_FactoryPreOrders`): the planned factories' units sit in this
     // session's entity map like the sim's units and go with the session as they do; the manager only drops
@@ -1502,6 +1506,12 @@ namespace moho
   {
     const CTimeBarSection beatSection("Sync");
     const CPaceBeat pace; // Added in our engine implementation
+    // Added in our engine implementation (render profile): the beat's share of the frame, whole and by part.
+    const scfa::gal::CpuProfileScope profileBeat("Beat");
+    const scfa::gal::FramePartScope part(scfa::gal::FramePart::SimStep); // ren_LongFrameLog
+    if (scfa::gal::RenderProfiler::Enabled()) {
+      scfa::gal::RenderProfiler::Get().NoteBeat();
+    }
 
     RCamManager* const cameraManager = CAM_GetManager();
     CameraImpl* const worldCamera = cameraManager->GetCamera("WorldCamera");
@@ -1522,17 +1532,29 @@ namespace moho
       SetSelection(WeakSet<UserEntity>());
     }
 
-    ApplyBeatEffects(beat, worldCamera, terrainRes);
+    {
+      const scfa::gal::CpuProfileScope profileEffects("BeatEffects");
+      ApplyBeatEffects(beat, worldCamera, terrainRes);
+    }
 
     ApplyBeatArmies(beat);
 
-    CreateBeatEntities(beat);
+    {
+      const scfa::gal::CpuProfileScope profileCreate("BeatCreate");
+      CreateBeatEntities(beat);
+    }
 
     PublishBeatCommandDescriptors(beat);
 
-    UpdateBeatEntities(beat);
+    {
+      const scfa::gal::CpuProfileScope profileUpdate("BeatUpdate");
+      UpdateBeatEntities(beat);
+    }
 
-    ApplyBeatCommandPackets(beat);
+    {
+      const scfa::gal::CpuProfileScope profileCommands("BeatCommands");
+      ApplyBeatCommandPackets(beat);
+    }
 
     // The command graph only gets marked here (`DirtyCommandGraph`, inlined:
     // the `lock()` and the byte store); the mesh rebuild it implies runs back
@@ -1545,14 +1567,23 @@ namespace moho
       }
     }
 
-    HandSyncToUi(beat);
-    (void)SCR_LuaDoString("OnSync()", mState);
+    {
+      const scfa::gal::CpuProfileScope profileSyncTable("BeatSyncTable");
+      HandSyncToUi(beat);
+    }
+    {
+      const scfa::gal::CpuProfileScope profileOnSync("BeatOnSync");
+      (void)SCR_LuaDoString("OnSync()", mState);
+    }
 
     mSessionPauseStateA = static_cast<std::uint8_t>(beat.mPausedBy != -1);
     mDebugCanvas = beat.mTickDebugCanvas;
     mBeatDebugCanvas = beat.mBeatDebugCanvas;
     ren_FogOfWar = beat.mFogOfWar;
-    terrainRes->SyncTerrain(beat.mTerrainUpdate.get());
+    {
+      const scfa::gal::CpuProfileScope profileTerrain("BeatTerrain");
+      terrainRes->SyncTerrain(beat.mTerrainUpdate.get());
+    }
     mSimResources = beat.mSimResources;
 
     // `fa::vector<SExtraUnitData>::operator=` (`legacy/containers/Vector.h`).
@@ -1587,7 +1618,10 @@ namespace moho
       ApplyPendingSaveData();
     }
 
-    TickBeatUnits(beat);
+    {
+      const scfa::gal::CpuProfileScope profileUnits("BeatUnits");
+      TickBeatUnits(beat);
+    }
 
     // Added in our engine implementation (`ui_QueueOverDying`): building orders whose place is free now.
     UserUnit::SendHeldOrders(*this, UI_DraggedCommandId());
@@ -1596,14 +1630,20 @@ namespace moho
     // noted the new ones.
     PlannedFactoryManager::Get().Update(*this);
 
-    UpdateOrphansAndVisibility();
+    {
+      const scfa::gal::CpuProfileScope profileVisibility("BeatVisibility");
+      UpdateOrphansAndVisibility();
+    }
 #if SCFA_SERVER_MODE
     if (sBeatObserver != nullptr) {
       sBeatObserver(*this, beat.mCurBeat, sBeatObserverContext);
     }
 #endif
 
-    AdvanceCommandIssueHelpersToBeat(*mCommandManager, beat.mCurBeat);
+    {
+      const scfa::gal::CpuProfileScope profileOrders("BeatOrders");
+      AdvanceCommandIssueHelpersToBeat(*mCommandManager, beat.mCurBeat);
+    }
 
     if (mRequestingPauseState != 0u && beat.mCurBeat - mPauseRequester >= 0) {
       mRequestingPauseState = 0u;
@@ -1731,6 +1771,7 @@ namespace moho
   {
     for (const SSTICommandConstantData& commandConstantData : beat.mPublishedCommandDescriptors) {
       (void)FindOrCreateCommandIssueHelper(*mCommandManager, commandConstantData, 0u, 0);
+      unit_read_ahead::NoteOrder(*this, commandConstantData.blueprint); // Added in our engine implementation
     }
 
     // Added in our engine implementation (issue #275, and server games): orders
@@ -1999,6 +2040,7 @@ namespace moho
     // Added in our engine implementation: the frame does not wait while the sim holds the rules (a replay seek's new
     // sim copying every blueprint, up to most of a second); the sync it skips stays pending for the next frame.
     (void)mRules->TryUpdateLuaState(mState);
+    unit_read_ahead::OnFrame();                 // Added in our engine implementation (ren_UnitReadAhead)
     sWorldParticles.AddWaitingParticles(false); // Added in our engine implementation (ren_ParticlesPerFrame)
 
     ISTIDriver* const simDriver = sSimDriver.get();

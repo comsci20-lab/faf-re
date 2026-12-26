@@ -1,28 +1,54 @@
-"""Stage the Android OpenJDK 25 runtime for Neroxis. Called by android/app/build.gradle.kts."""
+"""Stage the Android OpenJDK runtime for Neroxis. Called by android/app/build.gradle.kts."""
 
 import hashlib
+import http.client
+import re
 import shutil
+import socket
+import ssl
 import sys
 import tarfile
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
 
-REVISION = "599cf8df6e7e23f029e9d038fded0d25765aca42"
-BASE = f"https://raw.githubusercontent.com/FCL-Team/FoldCraftLauncher/{REVISION}/FCL/src/main/jreAssets/app_runtime/java/jre25/"
-SHA256 = {
-    "universal": "812ba03f24873b4ca566f6dfda611e3133088188f96efc9d4b49d7f63ede5b0a",
-    "bin-arm64": "b2b4355226ce51c9e2328c5e5329bf45765410a1fd8f97fb3ba7b716680cabda",
-    "bin-x86_64": "ca55e166844cd307a390be3d1ba03db2fedc4da43c16a7797d9089f88f807855",
-}
+def source(name):
+    """The address without https:// and the digest of an archive: LIBRARY map-java in cmake/settings/tools.cmake."""
+    text = (Path(__file__).resolve().parents[1] / "cmake/settings/tools.cmake").read_text(encoding="utf-8")
+    row = re.search(r"^scfa_library\(map-java RELEASE (\S+)\n(?:  .*\n)+", text, re.MULTILINE)
+    url = re.search(rf"^  URL {name} https://([^\s)]+)", row[0], re.MULTILINE)[1]
+    return url.replace("<release>", row[1]), re.search(rf"^  SHA256 {name} ([0-9a-f]{{64}})", row[0], re.MULTILINE)[1]
+
+
+def passes(error):
+    """Whether another try can succeed, as cmake/ScfaNetwork.cmake decides it."""
+    if isinstance(error, urllib.error.HTTPError):
+        return error.code in (408, 429, 500, 502, 503, 504, 522, 524)
+    reason = getattr(error, "reason", error)  # URLError has the error of the connection in it
+    return not isinstance(reason, (ssl.SSLCertVerificationError, socket.gaierror, ConnectionRefusedError))
+
+
+def fetch(url):
+    """What is at <url>. A server that refuses for the moment, or a connection that breaks, is asked again."""
+    for wait in (1, 2, 4, 8, 16, None):
+        try:
+            with urllib.request.urlopen(url, timeout=90) as response:  # noqa: S310 # archive() gives it https alone
+                return response.read()
+        except (OSError, http.client.HTTPException) as error:
+            if wait is None or not passes(error):
+                raise
+        time.sleep(wait)
+    raise AssertionError("the last try returns or raises")
 
 
 def archive(name, cache):
     file = cache / (name + ".tar.xz")
-    if not file.exists() or hashlib.sha256(file.read_bytes()).hexdigest() != SHA256[name]:
-        with urllib.request.urlopen(BASE + file.name, timeout=90) as response:
-            data = response.read()
-        if hashlib.sha256(data).hexdigest() != SHA256[name]:
+    url, sha256 = source(name)
+    if not file.exists() or hashlib.sha256(file.read_bytes()).hexdigest() != sha256:
+        data = fetch(f"https://{url}")
+        if hashlib.sha256(data).hexdigest() != sha256:
             raise ValueError(f"Android OpenJDK SHA-256 mismatch for {file.name}")
         file.write_bytes(data)
     return file

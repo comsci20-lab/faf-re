@@ -92,6 +92,12 @@ namespace moho
      */
     bool SaveToArchive(scfa::Stream* stream, bool writeSizeHeader) override;
 
+    /** Added in our engine implementation: whether the texture is made; until then it is the file's bytes. */
+    [[nodiscard]] bool IsOnCard() const noexcept
+    {
+      return mBaseTex != nullptr;
+    }
+
   private:
     /**
      * Builds retained base texture from context data on first use and clears source bytes.

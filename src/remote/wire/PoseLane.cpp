@@ -5,6 +5,8 @@
 #include <cmath>
 #include <limits>
 
+#include "remote/wire/SessionTables.h"
+
 // Added in our engine implementation, server mode: see PoseLane.h.
 
 namespace scfa::remote::wire
@@ -72,7 +74,8 @@ namespace scfa::remote::wire
     /** Plan WP8.5: a unit's playback after its bones (PoseLane.h); false on a malformed one. */
     [[nodiscard]] bool WritePlayback(
       const SUnitPose& unit,
-      BitWriter& out
+      BitWriter& out,
+      CClientTables* const tables
     )
     {
       if (unit.tracks.size() > SUnitPose::kMaxTracks || (!unit.hasTracks && !unit.tracks.empty())) {
@@ -92,7 +95,7 @@ namespace scfa::remote::wire
         out.WriteVarUint(static_cast<std::uint32_t>(unit.tracks.size()));
         for (const SPoseTrack& track : unit.tracks) {
           if (!unit.timingOnly) {
-            out.WriteVarUint(track.name);
+            out.WriteVarUint(tables != nullptr ? tables->Name(track.name) : track.name);
             out.WriteBool(track.looping);
             out.WriteBool(track.overwrite);
           }
@@ -217,7 +220,8 @@ namespace scfa::remote::wire
 
   bool EncodePoseLane(
     const std::span<const SUnitPose> units,
-    BitWriter& out
+    BitWriter& out,
+    CClientTables* const tables
   )
   {
     if (units.size() > kMaxPoseUnits) {
@@ -237,7 +241,7 @@ namespace scfa::remote::wire
       lastId = unit.id;
       first = false;
       out.WriteBool(unit.whole);
-      if (!WritePlayback(unit, out)) {
+      if (!WritePlayback(unit, out, tables)) {
         return false;
       }
       out.WriteVarUint(static_cast<std::uint32_t>(unit.bones.size()));

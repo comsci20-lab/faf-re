@@ -11,10 +11,10 @@
  * GUARDED(sim-parity): an object is kept only when the compiler read the very files whose digest names it.
  *   Why: in the simulation an object of other code is a desync. A second digest alone is not enough: a file that was
  *     changed for a moment (`git stash`, `git stash pop`) has its old text again when it is read the second time. So
- * the state of each file is compared too, and the compiler may have opened no other one. Evidence:
- * https://github.com/Draiget/scfa-re/blob/master/docs/reference/SWITCHES.md#a-file-that-is-saved-during-a-compile Guard:
- * https://github.com/Draiget/scfa-re/blob/master/tests/launch/CompileProgramTests.cpp To change it: every case of
- * tests/launch/compile-cases.txt must end as it says, here and in ScfaCompile.sh.
+ * the state of each file is compared too, and the compiler must have found the same files. Evidence:
+ * https://github.com/Draiget/scfa-re/blob/master/docs/reference/SWITCHES.md#a-file-that-is-saved-during-a-compile
+ * Guard: https://github.com/Draiget/scfa-re/blob/master/tests/launch/CompileProgramTests.cpp To change it: every case
+ * of tests/launch/compile-cases.txt must end as it says, here and in ScfaCompile.sh.
  *
  * The launcher of the compilers:
  *   scfa-compile <build folder> <checkout> <checkout seen from the build folder> <ccache> <setting>=<value>...
@@ -32,6 +32,7 @@
 #include <cstdlib>
 #include <functional>
 #include <iterator>
+#include <map>
 #include <optional>
 #include <set>
 #include <string>
@@ -66,6 +67,8 @@ namespace scfa::compile
     /** Whether the compiler is clang-cl and paths are those of Windows. */
     [[nodiscard]] virtual bool IsWindows() const = 0;
     virtual FileState StateOf(const std::string& path) = 0;
+    /** The same of a folder: its times move when it is renamed, and when a file in it comes or goes. */
+    virtual FileState FolderStateOf(const std::string& path) = 0;
     /** A variable of the environment, "" when there is none. */
     virtual std::string Variable(const std::string& name) = 0;
     virtual void SetVariable(const std::string& name, const std::string& value) = 0;
@@ -210,7 +213,8 @@ namespace scfa::compile
     std::string digest; ///< "" until the files were read
     Words given;        ///< the command of the build
     Words reading;      ///< the command that read the files
-    Words files;        ///< those that it read
+    Words files;        ///< those that the text names
+    Words list;         ///< those that clang listed for it: also what __has_include found, which the text does not name
   };
 
   inline bool Save(
@@ -219,7 +223,7 @@ namespace scfa::compile
   )
   {
     std::string bytes = note.digest + '\0';
-    for (const Words* const words : {&note.given, &note.reading, &note.files}) {
+    for (const Words* const words : {&note.given, &note.reading, &note.files, &note.list}) {
       bytes += std::to_string(words->size()) + '\0';
       for (const std::string& word : *words) {
         bytes += word + '\0';
@@ -249,7 +253,7 @@ namespace scfa::compile
       return {};
     }
     note.digest = *digest;
-    for (Words* const words : {&note.given, &note.reading, &note.files}) {
+    for (Words* const words : {&note.given, &note.reading, &note.files, &note.list}) {
       const std::optional<std::string> count = next();
       for (std::size_t left = count ? std::strtoul(count->c_str(), nullptr, 10) : 0; left > 0; --left) {
         const std::optional<std::string> word = next();
@@ -265,6 +269,129 @@ namespace scfa::compile
     return note;
   }
 
+  /** The file that <command> has the compiler write its list of all files to: "" when it asks for none, and nothing
+   * when it asks in another way than CMake does, so that nobody here knows for certain which list there will be. */
+  inline std::optional<std::string> ListOf(
+    const Words& command,
+    bool windows
+  )
+  {
+    // CMake writes these words for clang-cl since 4.3. An older one has it show the files (/showIncludes).
+    const std::string_view own = windows ? "clang:-" : "";
+    std::optional<std::string> file;
+    bool all = false;
+    bool other = false;
+    for (std::size_t at = 0; at < command.size(); ++at) {
+      const std::string& word = command[at];
+      if (!(word.starts_with('-') || (windows && word.starts_with('/'))) || !word.substr(1).starts_with(own)) {
+        continue;
+      }
+      const std::string option = word.substr(1 + own.size());
+      if (option == "MD") {
+        all = true;
+      } else if (option.starts_with("MF") && !file) {
+        file = windows ? option.substr(2) : option == "MF" && at + 1 < command.size() ? command[at + 1] : "";
+      } else if (option.starts_with("MF") || option == "MMD" || option == "MM" || option == "M") {
+        other = true;
+      }
+    }
+    if (!file && !all && !other) {
+      return "";
+    }
+    const bool certain = file && !file->empty() && *file != "-" && all && !other; // "-" is the standard output
+    return certain ? file : std::nullopt;
+  }
+
+  /** <command> with a list of its files, also when the build has them shown: that leaves out what __has_include found.
+   */
+  inline Words WithList(
+    System& system,
+    Words command
+  )
+  {
+    if (ListOf(command, system.IsWindows()) == "") {
+      const std::string list = system.Variable("SCFA_COMPILE_TEXT") + ".list";
+      const Words option = system.IsWindows() ? Words{"/clang:-MD", "/clang:-MF" + list} : Words{"-MD", "-MF", list};
+      command.insert(command.begin() + 1, option.begin(), option.end());
+    }
+    return command;
+  }
+
+  /** Takes an earlier list away, so that the one that is there after <command> is its own. */
+  inline bool EmptyList(
+    System& system,
+    const Words& command
+  )
+  {
+    const std::optional<std::string> list = ListOf(command, system.IsWindows());
+    return list && system.Save(*list, "");
+  }
+
+  /** <path> as clang writes it into a list. In the text it has the strokes of the options and of the source. */
+  inline std::string AsListed(
+    const System& system,
+    std::string path
+  )
+  {
+    if (system.IsWindows()) {
+      std::ranges::replace(path, '/', '\\');
+    }
+    return path;
+  }
+
+  /** The files in the list that <command> made the compiler write for <source>, each once. Nothing when there is no
+   * list or not the whole one: Ninja would build with what is left of it. */
+  inline std::optional<std::set<std::string>> Listed(
+    System& system,
+    const Words& command,
+    const std::string& source
+  )
+  {
+    std::string all = system.Load(ListOf(command, system.IsWindows()).value_or(""));
+    std::erase(all, '\r'); // clang-cl ends the lines of its list as Windows does
+    const std::size_t colon = all.find(": ");
+    if (colon == std::string::npos || !all.ends_with('\n') || all.ends_with("\\\n")) {
+      return {};
+    }
+    std::set<std::string> files;
+    std::string file;
+    for (std::size_t at = colon + 1; at <= all.size(); ++at) {
+      const char letter = at < all.size() ? all[at] : '\n';
+      const char next = at + 1 < all.size() ? all[at + 1] : '\n';
+      if ((letter == '\\' && (next == ' ' || next == '#')) || (letter == '$' && next == '$')) {
+        file += next;
+        ++at;
+      } else if (letter == ' ' || letter == '\n' || (letter == '\\' && next == '\n')) {
+        if (!file.empty()) {
+          files.insert(std::exchange(file, ""));
+        }
+      } else {
+        file += letter;
+      }
+    }
+    if (!files.contains(AsListed(system, source))) {
+      return {};
+    }
+    return files;
+  }
+
+  /** Takes the lines of /showIncludes out of <messages>. */
+  inline std::string TakeShown(
+    std::string& messages
+  )
+  {
+    std::string shown;
+    std::string others;
+    for (std::size_t from = 0; from < messages.size();) {
+      const std::size_t end = std::min(messages.find('\n', from), messages.size() - 1) + 1;
+      const std::string line = messages.substr(from, end - from);
+      from = end;
+      (line.starts_with("Note: including file:") ? shown : others) += line;
+    }
+    messages = others;
+    return shown;
+  }
+
   /** Prints the digest in the place of the text, which so reaches no file: ccache writes what this prints into its
    * cache and reads it there, also when it then finds the object, and the text of an average source has 15 MB. */
   inline int Read(
@@ -278,76 +405,85 @@ namespace scfa::compile
     if (!note) {
       return 1;
     }
+    command = WithList(system, std::move(command));
+    if (!EmptyList(system, command)) {
+      return 1;
+    }
     const Text text = ReadText(system, note->given, command);
     // With another status than 0 ccache keeps nothing. So it never gets half a digest or none: that would be the same
     // one for many sources.
     if (text.status != 0) {
       return text.status;
     }
+    const std::optional<std::set<std::string>> list = Listed(system, command, note->given.back());
+    if (!list) {
+      return 1;
+    }
     note->digest = text.digest;
     note->reading = std::move(command);
-    note->files.assign(text.files.begin(), text.files.end());
+    std::set<std::string> files;
+    std::ranges::transform(text.files, std::inserter(files, files.end()), [&](const std::string& file) {
+      return AsListed(system, file);
+    });
+    note->files.assign(files.begin(), files.end());
+    note->list.assign(list->begin(), list->end());
     return Save(system, *note) && system.Print(false, text.digest + "\n") ? 0 : 1;
   }
 
-  /** The files that the compiler opened for <command>: from its messages, which lose these lines to <list>, or from the
-   * file that it was told to write. Nothing when neither is there. */
-  inline std::optional<Words> Opened(
+  /** The folders on the way from the checkout or the build folder to <names>, each with its state. A name leads there
+   * also by its whole path or in a roundabout way, so the two are known by their number and not by their name. Nothing
+   * when a look fails: then nobody can say where a name leads. */
+  inline std::optional<std::map<std::string, FileState>> FoldersOf(
     System& system,
-    const Words& command,
-    std::string& messages,
-    std::string& list
+    const Words& names
   )
   {
-    constexpr std::string_view note = "Note: including file:";
-    Words files;
-    if (system.IsWindows()) {
-      if (std::ranges::none_of(command, [](const std::string& word) {
-        return word.ends_with("showIncludes");
-      })) {
-        return {};
-      }
-      std::string others;
-      for (std::size_t from = 0; from < messages.size();) {
-        const std::size_t end = std::min(messages.find('\n', from), messages.size() - 1) + 1;
-        const std::string line = messages.substr(from, end - from);
-        from = end;
-        if (!line.starts_with(note)) {
-          others += line;
-          continue;
-        }
-        list += line;
-        const std::size_t name = line.find_first_not_of(' ', note.size());
-        files.push_back(line.substr(name, line.find_last_not_of("\r\n") + 1 - name));
-      }
-      messages = others;
-      return files;
-    }
-    const auto option = std::ranges::find(command, "-MF");
-    if (option == command.end() || option + 1 == command.end()) {
+    const FileState build = system.FolderStateOf(".");
+    const FileState checkout = system.FolderStateOf(system.Variable("SCFA_COMPILE_CHECKOUT"));
+    if (build == FileState{} || checkout == FileState{}) {
       return {};
     }
-    const std::string all = system.Load(option[1]);
-    const std::size_t colon = all.find(": ");
-    if (colon == std::string::npos) {
-      return {};
-    }
-    std::string file;
-    for (std::size_t at = colon + 1; at <= all.size(); ++at) {
-      const char letter = at < all.size() ? all[at] : '\n';
-      const char next = at + 1 < all.size() ? all[at + 1] : '\n';
-      if ((letter == '\\' && (next == ' ' || next == '#')) || (letter == '$' && next == '$')) {
-        file += next;
-        ++at;
-      } else if (letter == ' ' || letter == '\n' || (letter == '\\' && next == '\n')) {
-        if (!file.empty()) {
-          files.push_back(std::exchange(file, ""));
+    std::map<std::string, FileState> inside;
+    std::set<std::string> outside; // folders of the system, which change at any time
+    for (const std::string& name : names) {
+      std::map<std::string, FileState> above;
+      std::string folder = name;
+      bool isInside = false;
+      for (;;) {
+        const std::size_t end = folder.find_last_of("/\\");
+        if (end == std::string::npos) { // a name from the build folder on
+          isInside = folder != "..";
+          break;
         }
-      } else {
-        file += letter;
+        folder.erase(end);
+        const bool isRoot = folder.empty() || folder.ends_with(':') ||
+          (end > 1 && folder.find_last_of("/\\") == 1 && folder[0] == folder[1]);
+        if (isRoot || outside.contains(folder)) {
+          break;
+        }
+        if (inside.contains(folder)) {
+          isInside = true;
+          break;
+        }
+        const FileState state = system.FolderStateOf(folder);
+        if (state == FileState{}) {
+          return {};
+        }
+        if (state.file == build.file || state.file == checkout.file) {
+          isInside = true;
+          break;
+        }
+        above.emplace(folder, state);
+      }
+      for (auto& [path, state] : above) {
+        if (isInside) {
+          inside.emplace(path, state);
+        } else {
+          outside.insert(path);
+        }
       }
     }
-    return files;
+    return inside;
   }
 
   inline int Compile(
@@ -359,37 +495,63 @@ namespace scfa::compile
     if (!note || note->digest.empty()) {
       return 1;
     }
-    const auto states = [&] {
-      std::vector<FileState> found;
-      found.reserve(note->files.size());
-      std::ranges::transform(note->files, std::back_inserter(found), [&](const std::string& file) {
-        return system.StateOf(file);
+    // The files that the text names and those that clang listed for it, which are nearly the same, and the folders on
+    // the way to them: a folder that was swapped for another one and put back brings its files back as they were, and
+    // only its own times have moved.
+    const std::optional<std::map<std::string, FileState>> folders = FoldersOf(system, note->list);
+    std::map<std::string, FileState> files;
+    for (const Words* const names : {&note->files, &note->list}) {
+      for (const std::string& name : *names) {
+        if (!files.contains(name)) {
+          files.emplace(name, system.StateOf(name));
+        }
+      }
+    }
+    // Some volumes have no number for a file. Without its state nobody can tell that it was another one for a moment.
+    const bool withoutState = std::ranges::any_of(note->list, [&](const std::string& name) {
+      return files.at(name) == FileState{};
+    });
+    if (!folders || withoutState) {
+      return 1;
+    }
+    const auto areAsBefore = [&] {
+      return std::ranges::all_of(
+               files,
+               [&](const auto& file) {
+        return system.StateOf(file.first) == file.second;
+      }
+             ) &&
+        std::ranges::all_of(*folders, [&](const auto& folder) {
+        return system.FolderStateOf(folder.first) == folder.second;
       });
-      return found;
     };
 
-    const std::vector<FileState> before = states();
+    const Words withList = WithList(system, command);
+    if (!EmptyList(system, withList)) {
+      return 1;
+    }
     std::string messages;
-    const int status = system.Run(command, true, [&](std::string_view piece) {
+    const int status = system.Run(withList, true, [&](std::string_view piece) {
       messages += piece;
     });
     if (status != 0) {
       return status; // without a word: the compiler runs once more, past the cache, and says what is wrong
     }
-    std::string list;
-    const std::optional<Words> opened = Opened(system, command, messages, list);
-    const bool onlyThese = opened && std::ranges::all_of(*opened, [&](const std::string& name) {
-      const FileState state = system.StateOf(name);
-      return state != FileState{} && std::ranges::find(before, state) != before.end();
-    });
-    if (!onlyThese) {
+    // It found the same files as the reading did: no other one, and none less. So does the last reading, whose list is
+    // the one that Ninja gets.
+    const auto isTheSame = [&](const Words& run) {
+      const std::optional<std::set<std::string>> list = Listed(system, run, note->given.back());
+      return list && std::ranges::equal(*list, note->list);
+    };
+    if (!isTheSame(withList) || !EmptyList(system, note->reading)) {
       return 1;
     }
     const Text again = ReadText(system, note->given, note->reading);
-    if (again.status != 0 || again.digest != note->digest || states() != before) {
+    if (again.status != 0 || again.digest != note->digest || !isTheSame(note->reading) || !areAsBefore()) {
       return 1;
     }
-    return system.Print(false, list) && system.Print(true, messages) ? 0 : 1;
+    const std::string shown = TakeShown(messages);
+    return system.Print(false, shown) && system.Print(true, messages) ? 0 : 1;
   }
 
   // ---- The launcher ----
@@ -492,14 +654,15 @@ namespace scfa::compile
     Words words;
     bool object = false;
     bool compile = false;
-    bool lists = false;
+    bool shows = false;
+    const std::optional<std::string> list = ListOf(command, windows);
     for (const std::string& word : command) {
       if (word.starts_with('@')) { // ccache and the compiler may take such a file apart in two ways
         return {};
       }
       compile = compile || word == "-c" || word == "/c";
       object = object || word == "-o" || (windows && IsClOption(word, "Fo"));
-      lists = lists || word == "-MF" || (windows && IsClOption(word, "showIncludes"));
+      shows = shows || (windows && IsClOption(word, "showIncludes"));
       // The bytes of the first would not count, and with the second the processor of this computer would not.
       if (word.contains("-fprofile-remapping-file=") || word.ends_with("=native")) {
         return {};
@@ -532,7 +695,7 @@ namespace scfa::compile
       }
       words.push_back(word);
     }
-    return object && compile && lists ? std::optional(words) : std::nullopt;
+    return object && compile && (list == "" ? shows : list.has_value()) ? std::optional(words) : std::nullopt;
   }
 
   inline std::string ObjectOf(
@@ -572,6 +735,7 @@ namespace scfa::compile
     if (const std::optional<Words> cached = ForTheCache(system, command)) {
       system.SetVariable("SCFA_COMPILE_TEXT", ObjectOf(command, system.IsWindows()) + ".text");
       system.SetVariable("SCFA_COMPILE_CCACHE", ccache);
+      system.SetVariable("SCFA_COMPILE_CHECKOUT", folders.checkoutFromBuild);
       // ccache cuts these commands at each space, so it looks for the program in `path`.
       const std::string own = system.OwnPath();
       const std::size_t name = own.find_last_of(system.IsWindows() ? "/\\" : "/") + 1;
@@ -585,7 +749,10 @@ namespace scfa::compile
       }
       through.insert(through.end(), cached->begin(), cached->end());
       // This also takes away the digest of an earlier compile.
-      if (Save(system, Note{.digest = "", .given = command, .reading = {}, .files = {}}) && system.Run(through) == 0) {
+      if (
+        Save(system, Note{.digest = "", .given = command, .reading = {}, .files = {}, .list = {}}) &&
+        system.Run(through) == 0
+      ) {
         return 0;
       }
     }

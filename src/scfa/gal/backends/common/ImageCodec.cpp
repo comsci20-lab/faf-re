@@ -23,9 +23,8 @@
 #if SCFA_PLATFORM_WINDOWS
 #include <d3d11.h>
 #include <wrl/client.h>
-// D3DX11 (DirectX SDK, June 2010): only the declarations come from the
-// header; the exports are linked at run time from d3dx11_43.dll.
-#include <d3dx11tex.h>
+
+#include "D3dx11Texture.h"
 #endif
 // The Linux client (issue #255) has no D3DX11: DirectXTex decodes and encodes, as on a Windows
 // machine without d3dx11_43.dll.
@@ -1074,33 +1073,6 @@ namespace scfa::gal::imaging
     return E_NOTIMPL;
   }
 #else
-  namespace
-  {
-    constexpr auto kD3dxFaulted = static_cast<HRESULT>(EXCEPTION_ACCESS_VIOLATION);
-
-    /**
-     * D3DX11's own faults come back as kD3dxFaulted: the 64-bit d3dx11_43.dll reads through a wild pointer when it
-     * compresses the mip levels of a few pictures, among them the original game's EnvCube_Scx1Proto02.dds.
-     */
-    HRESULT GuardedCreateTexture(
-      const decltype(&::D3DX11CreateTextureFromMemory) createTexture,
-      ID3D11Device* const device,
-      const void* const data,
-      const std::size_t bytes,
-      D3DX11_IMAGE_LOAD_INFO& loadInfo,
-      ID3D11Resource** const outResource
-    )
-    {
-      __try {
-        return createTexture(device, data, bytes, &loadInfo, nullptr, outResource, nullptr);
-      } __except (
-        GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH
-      ) {
-        return kD3dxFaulted;
-      }
-    }
-  } // namespace
-
   HRESULT ImageCodec::DecodeWithD3dx(
     const void* const data,
     const std::size_t bytes,
@@ -1138,17 +1110,13 @@ namespace scfa::gal::imaging
       loadInfo.BindFlags = 0U;
       loadInfo.CpuAccessFlags = D3D11_CPU_ACCESS_READ;
       loadInfo.MiscFlags = 0U; // a staging resource carries no cube flag; the faces come as six slices
-      return GuardedCreateTexture(state.createTexture, state.device.Get(), data, bytes, loadInfo, &resource);
+      return CreateTextureFromMemory(state.createTexture, state.device.Get(), data, bytes, &loadInfo, &resource);
     };
 
     // The quality skip is not D3DX11's FirstMipLevel: that scales the skipped-to level back up to
     // the file's size. The file loads whole and the top levels are dropped below, as D3DX9 does.
     ComPtr<ID3D11Resource> resource;
     result = load(resource);
-    if (result == kD3dxFaulted) {
-      scfa::Logf("imaging: d3dx11_43.dll can't decode a texture of %ux%u, DirectXTex does", info.Width, info.Height);
-      return DecodeWithDirectXTex(data, bytes, options, outImage);
-    }
     if (FAILED(result)) {
       return result;
     }

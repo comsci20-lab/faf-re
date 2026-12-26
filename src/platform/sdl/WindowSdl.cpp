@@ -25,6 +25,7 @@
 #include <Windows.h>
 
 #include "scfa/core/utils/Logging.h"
+#include "platform/DisplayModes.h"
 #include "platform/sdl/MouseButtonState.h"
 #include "platform/sdl/TestInput.h"
 #include "platform/sdl/TouchSdl.h"
@@ -33,6 +34,10 @@
 namespace
 {
   bool gInitialized = false;
+  unsigned gDisplaysVersion = 0u;       // DisplaysVersion
+  unsigned gWindowDisplaysVersion = 0u; // WindowDisplaysVersion
+  // The display of the window in full screen (NoteFullscreenDisplay, CoverDisplay).
+  SDL_DisplayID gFullscreenDisplay = 0;
   // The windows made here, the first being the main one.
   std::vector<SDL_Window*> gWindows;
   // Events PollEvent returns before SDL's: typed text, one character each, and what the system
@@ -42,6 +47,7 @@ namespace
   platform::window::sdl::ToolEventHook gToolEventHook = nullptr;
   // Added in our engine implementation: platform::window::EventsTakenCount.
   std::atomic<std::uint64_t> gEventsTaken{0U};
+  std::atomic<int> gOwnDialogs{0}; // platform::window::OwnDialog
   platform::window::CursorRequestHandler gCursorRequestHandler = nullptr;
 
   struct RelativeMouse
@@ -349,6 +355,24 @@ namespace
     float y = 0.0f;
   } gFinger;
 
+  // The type of a player's quit in SDL's queue (QueueQuitRequest).
+  [[nodiscard]] Uint32 QuitRequestType()
+  {
+    static const Uint32 type = SDL_RegisterEvents(1);
+    return type;
+  }
+
+  // A window in full screen belongs to the display it went to or was moved to. Its place doesn't tell that once the
+  // displays have changed: one that gets larger pushes the ones beside it away, and has the place where the window is.
+  void NoteFullscreenDisplay(
+    SDL_Window* const window
+  )
+  {
+    if ((SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0) {
+      gFullscreenDisplay = SDL_GetDisplayForWindow(window);
+    }
+  }
+
   [[nodiscard]] bool Translate(
     const SDL_Event& source,
     platform::window::Event& out
@@ -370,6 +394,7 @@ namespace
       out.window = SDL_GetWindowFromID(source.window.windowID);
       out.x = source.window.data1;
       out.y = source.window.data2;
+      NoteFullscreenDisplay(AsWindow(out.window));
       system::OnWindowRectChanged(AsWindow(out.window));
       return true;
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
@@ -380,6 +405,18 @@ namespace
       out.window = SDL_GetWindowFromID(source.window.windowID);
       out.width = source.window.data1;
       out.height = source.window.data2;
+      system::OnWindowRectChanged(AsWindow(out.window));
+      return true;
+    case SDL_EVENT_WINDOW_ENTER_FULLSCREEN:
+    case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN:
+      // A window as large as the display goes in and out of a space without another size. As a resize it reaches what
+      // compares the frame with the game's mode (moho/app/FrameFollow.h).
+      out.window = SDL_GetWindowFromID(source.window.windowID);
+      if (platform::window::ChangesDisplayMode() || out.window == nullptr) {
+        return false;
+      }
+      out.type = EventType::Resized;
+      (void)SDL_GetWindowSizeInPixels(AsWindow(out.window), &out.width, &out.height);
       system::OnWindowRectChanged(AsWindow(out.window));
       return true;
     case SDL_EVENT_WINDOW_MINIMIZED:
@@ -419,10 +456,15 @@ namespace
       out.type = EventType::MouseLeave;
       out.window = SDL_GetWindowFromID(source.window.windowID);
       return true;
+    case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
+      ++gWindowDisplaysVersion;
+      return false;
     case SDL_EVENT_DISPLAY_ADDED:
     case SDL_EVENT_DISPLAY_REMOVED:
     case SDL_EVENT_DISPLAY_MOVED:
     case SDL_EVENT_DISPLAY_ORIENTATION:
+    case SDL_EVENT_DISPLAY_DESKTOP_MODE_CHANGED:
+      ++gDisplaysVersion;
       system::OnDisplaysChanged();
       out.type = EventType::DisplaysChanged;
       return true;
@@ -522,6 +564,10 @@ namespace
       return true;
     }
     default:
+      if (source.type == QuitRequestType()) {
+        out.type = EventType::QuitRequested;
+        return true;
+      }
       return false;
     }
   }
@@ -722,6 +768,17 @@ namespace platform::window::sdl
       }
     }
     return false;
+  }
+
+  void QueueQuitRequest()
+  {
+    SDL_Event event{};
+    event.type = QuitRequestType();
+    if (!SDL_PushEvent(&event)) { // full, or a filter took it: the question must not get lost
+      platform::window::Event request{};
+      request.type = EventType::QuitRequested;
+      gQueued.push_back(request);
+    }
   }
 } // namespace platform::window::sdl
 
@@ -1115,14 +1172,34 @@ namespace platform::window
     sdl::OnWindowRectChanged(AsWindow(window));
   }
 
-  void SetFullscreen(
+  FullscreenChange SetFullscreen(
     const Handle window,
     const bool fullscreen
   )
   {
-    if (window != nullptr) {
-      (void)SDL_SetWindowFullscreen(AsWindow(window), fullscreen);
+    if (window == nullptr || !SDL_SetWindowFullscreen(AsWindow(window), fullscreen)) {
+      return FullscreenChange::Refused;
     }
+    const bool settled = FullscreenSettled(window);
+    if (IsFullscreen(window) == fullscreen) {
+      return settled ? FullscreenChange::Done : FullscreenChange::Pending;
+    }
+    // Wayland takes the request first and changes the window later.
+    return settled && !ChangesDisplayMode() ? FullscreenChange::Refused : FullscreenChange::Pending;
+  }
+
+  bool FullscreenSettled(
+    const Handle window
+  )
+  {
+    return ChangesDisplayMode() || window == nullptr || SDL_SyncWindow(AsWindow(window));
+  }
+
+  bool IsFullscreen(
+    const Handle window
+  )
+  {
+    return window != nullptr && (SDL_GetWindowFlags(AsWindow(window)) & SDL_WINDOW_FULLSCREEN) != 0;
   }
 
   bool SetFullscreenMode(
@@ -1132,7 +1209,7 @@ namespace platform::window
     const int refreshHz
   )
   {
-    if (window == nullptr || sdl::IsChild(AsWindow(window))) {
+    if (!ChangesDisplayMode() || window == nullptr || sdl::IsChild(AsWindow(window))) {
       return false;
     }
     SDL_Window* const sdlWindow = AsWindow(window);
@@ -1143,14 +1220,16 @@ namespace platform::window
     const SDL_DisplayID display = SDL_GetDisplayForWindow(sdlWindow);
     const SDL_DisplayMode* const desktop = display != 0 ? SDL_GetDesktopDisplayMode(display) : nullptr;
     SDL_DisplayMode mode{};
-    const bool found = desktop != nullptr && width > 0 && height > 0 &&
+    // The display's own size needs no mode, listed or not.
+    const bool desktopSize = desktop != nullptr && width == desktop->w && height == desktop->h;
+    const bool found = desktop != nullptr && !desktopSize && width > 0 && height > 0 &&
       SDL_GetClosestFullscreenDisplayMode(
                          display, width, height, refreshHz > 0 ? static_cast<float>(refreshHz) : 0.0f, false, &mode
       );
     // Only a size of its own changes the mode: at the desktop's size the window covers the display
     // as it is, so a refresh rate alone never costs the player a mode switch on every Alt+Tab.
     const bool ownMode = found && (mode.w != desktop->w || mode.h != desktop->h);
-    if (width > 0 && height > 0 && !found) {
+    if (width > 0 && height > 0 && !found && !desktopSize) {
       scfa::Warnf("display: no mode near %dx%d on the window's display (%s)", width, height, SDL_GetError());
     }
 
@@ -1316,6 +1395,21 @@ namespace platform::window
     return false;
   }
 
+  OwnDialog::OwnDialog() noexcept
+  {
+    gOwnDialogs.fetch_add(1, std::memory_order_relaxed);
+  }
+
+  OwnDialog::~OwnDialog()
+  {
+    gOwnDialogs.fetch_sub(1, std::memory_order_relaxed);
+  }
+
+  bool OwnDialog::IsOpen() noexcept
+  {
+    return gOwnDialogs.load(std::memory_order_relaxed) > 0;
+  }
+
   void SetEventFilter(
     const EventFilter filter
   )
@@ -1335,6 +1429,7 @@ namespace platform::window
     // One folder pick in flight: what SDL's dialog is given and what its callback answers.
     struct FolderPick
     {
+      OwnDialog open;
       std::string title;
       std::string location;
       std::mutex mutex;
@@ -1426,6 +1521,7 @@ namespace platform::window
     // One file dialog in flight: SDL reads the filter until it answers.
     struct FilePick
     {
+      OwnDialog open;
       std::string filterName;
       std::string extension;
       SDL_DialogFileFilter filter{};
@@ -1675,21 +1771,6 @@ namespace platform::window
     return found;
   }
 
-  bool GetPrimaryUsableSize(
-    int* const width,
-    int* const height
-  )
-  {
-    SDL_Rect bounds{};
-    const SDL_DisplayID primary = SDL_GetPrimaryDisplay();
-    if (primary == 0 || !SDL_GetDisplayUsableBounds(primary, &bounds) || bounds.w <= 0 || bounds.h <= 0) {
-      return false;
-    }
-    *width = bounds.w;
-    *height = bounds.h;
-    return true;
-  }
-
   bool GetDesktopSize(
     int* const width,
     int* const height
@@ -1785,6 +1866,35 @@ namespace platform::window
     }
   } // namespace
 
+  bool GetUsableSize(
+    const int number,
+    int* const width,
+    int* const height,
+    float* const pixelsPerUnit
+  )
+  {
+    SDL_Rect bounds{};
+    const SDL_DisplayID display = DisplayIdOf(number);
+    if (display == 0 || !SDL_GetDisplayUsableBounds(display, &bounds) || bounds.w <= 0 || bounds.h <= 0) {
+      return false;
+    }
+    *width = bounds.w;
+    *height = bounds.h;
+    const SDL_DisplayMode* const desktop = SDL_GetDesktopDisplayMode(display);
+    *pixelsPerUnit = desktop != nullptr && desktop->pixel_density > 0.0f ? desktop->pixel_density : 1.0f;
+    return true;
+  }
+
+  unsigned DisplaysVersion()
+  {
+    return gDisplaysVersion;
+  }
+
+  unsigned WindowDisplaysVersion()
+  {
+    return gWindowDisplaysVersion;
+  }
+
   int ResolveDisplay(
     const int number
   )
@@ -1805,6 +1915,19 @@ namespace platform::window
     return NumberOfDisplay(id != 0 ? id : SDL_GetPrimaryDisplay());
   }
 
+  float PixelsPerUnitAt(
+    const int x,
+    const int y
+  )
+  {
+    if (!gInitialized) {
+      return 1.0f;
+    }
+    const SDL_Point point{x, y};
+    const SDL_DisplayMode* const desktop = SDL_GetDesktopDisplayMode(SDL_GetDisplayForPoint(&point));
+    return desktop != nullptr && desktop->pixel_density > 0.0f ? desktop->pixel_density : 1.0f;
+  }
+
   int DisplayOfWindow(
     const Handle window
   )
@@ -1823,15 +1946,24 @@ namespace platform::window
     if (!gInitialized) {
       return result;
     }
+    const auto entry = [](const SDL_DisplayMode& mode) {
+      return DisplayMode{
+        mode.w,
+        mode.h,
+        static_cast<int>(std::lround(mode.refresh_rate)),
+        mode.pixel_density > 0.0f ? mode.pixel_density : 1.0f
+      };
+    };
     int count = 0;
-    SDL_DisplayMode** const modes = SDL_GetFullscreenDisplayModes(DisplayIdOf(number), &count);
+    const SDL_DisplayID display = DisplayIdOf(number);
+    SDL_DisplayMode** const modes = SDL_GetFullscreenDisplayModes(display, &count);
     for (int index = 0; modes != nullptr && index < count; ++index) {
-      result.push_back(
-        DisplayMode{modes[index]->w, modes[index]->h, static_cast<int>(std::lround(modes[index]->refresh_rate))}
-      );
+      result.push_back(entry(*modes[index]));
     }
     SDL_free(modes);
-    return result;
+    // SDL reads the mode in use from the system anew at each change; the list it reads once and keeps.
+    const SDL_DisplayMode* const desktop = SDL_GetDesktopDisplayMode(display);
+    return WithModeInUse(std::move(result), desktop != nullptr ? entry(*desktop) : DisplayMode{});
   }
 
   void MoveToDisplay(
@@ -1855,21 +1987,29 @@ namespace platform::window
     sdl::OnWindowRectChanged(AsWindow(window));
   }
 
-  bool SetDesktopFullscreen(
+  FullscreenChange SetDesktopFullscreen(
     const Handle window
   )
   {
     if (!gInitialized || window == nullptr || sdl::IsChild(AsWindow(window))) {
-      return false;
+      return FullscreenChange::Refused;
     }
     SDL_Window* const sdlWindow = AsWindow(window);
+    // GUARDED(speed): the window covers the display, for which macOS turns Game Mode on; in a window it stays off.
+    //   Evidence: https://github.com/Draiget/scfa-re/blob/master/docs/playing/DISPLAY.md#game-mode-on-macos
+    //   Guard: https://github.com/Draiget/scfa-re/blob/master/tests/shell/MacGameModeTests.cpp
     // A null mode is SDL's borderless full screen at the desktop mode; it also gives back a mode of the game's own.
     if (!SDL_SetWindowFullscreenMode(sdlWindow, nullptr) || !SDL_SetWindowFullscreen(sdlWindow, true)) {
       scfa::Warnf("display: borderless full screen refused (%s)", SDL_GetError());
-      return false;
+      return FullscreenChange::Refused;
     }
-    (void)SDL_SyncWindow(sdlWindow);
+    const bool settled = SDL_SyncWindow(sdlWindow);
+    if (!settled && !ChangesDisplayMode()) {
+      scfa::Logf("display: the full-screen space is still opening");
+      return FullscreenChange::Pending;
+    }
     sdl::OnWindowRectChanged(sdlWindow);
+    NoteFullscreenDisplay(sdlWindow);
     const bool holds = (SDL_GetWindowFlags(sdlWindow) & SDL_WINDOW_FULLSCREEN) != 0;
     int pixelWidth = 0;
     int pixelHeight = 0;
@@ -1881,7 +2021,29 @@ namespace platform::window
       pixelHeight,
       holds ? "" : ", not taken"
     );
-    return holds;
+    return holds ? FullscreenChange::Done : FullscreenChange::Refused;
+  }
+
+  bool CoverDisplay(
+    const Handle window
+  )
+  {
+    SDL_Window* const sdlWindow = AsWindow(window);
+    if (
+      (SDL_GetWindowFlags(sdlWindow) & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MINIMIZED)) != SDL_WINDOW_FULLSCREEN ||
+      SDL_GetWindowFullscreenMode(sdlWindow) != nullptr
+    ) {
+      return false;
+    }
+    SDL_Rect area{};
+    if (!SDL_GetDisplayBounds(gFullscreenDisplay, &area)) { // it went
+      gFullscreenDisplay = SDL_GetDisplayForWindow(sdlWindow);
+      if (!SDL_GetDisplayBounds(gFullscreenDisplay, &area)) {
+        return false; // no display is left
+      }
+    }
+    sdl::CoverDisplay(sdlWindow, area);
+    return true;
   }
 
   float DisplayScale(

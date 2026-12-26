@@ -19,6 +19,7 @@ add_executable(scfa_core_tests EXCLUDE_FROM_ALL
   CrashReportTests.cpp
   CommandLineRedactTests.cpp
   CrashUploadTests.cpp
+  BugReportTests.cpp
   TelemetryTests.cpp
   LoggingTests.cpp
   PaceLogTests.cpp
@@ -32,8 +33,18 @@ add_executable(scfa_core_tests EXCLUDE_FROM_ALL
   BackgroundRuleTests.cpp
   FirstUseSettingsTests.cpp
   HitMarkOverlapsTests.cpp
+  ListReadAheadTests.cpp
+  ThreadWorkTests.cpp
 )
 target_link_libraries(scfa_core_tests PRIVATE scfa_engine gtest_main)
 set_target_properties(scfa_core_tests PROPERTIES FOLDER "Tests/Core")
 add_test(NAME core COMMAND scfa_core_tests)
-set_tests_properties(core PROPERTIES LABELS "Core")
+# A first use is over once another test had it: these start a program of their own.
+add_test(NAME core_first_log_name COMMAND scfa_core_tests
+  --gtest_filter=FirstUseSettings.EveryThreadGetsTheWholeDiagnosticsLogName --gtest_fail_if_no_test_selected)
+add_test(NAME core_first_wait_handles COMMAND scfa_core_tests
+  --gtest_filter=FirstUseSettings.EveryThreadGetsTheSameWaitHandleSet --gtest_fail_if_no_test_selected)
+add_test(NAME core_first_report_name COMMAND scfa_core_tests
+  --gtest_filter=FirstUseSettings.EveryThreadGetsTheWholeNewestReportName --gtest_fail_if_no_test_selected)
+set_tests_properties(core core_first_log_name core_first_wait_handles core_first_report_name
+  PROPERTIES LABELS "Core")

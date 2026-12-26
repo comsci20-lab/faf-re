@@ -6,7 +6,7 @@ second historical checkout. Both switch values run the same compiled code.
 
 ## Build and run
 
-Requirements: CMake 3.25+, Python 3, a C++20 compiler, and this repository's
+Requirements: CMake, Python 3, a C++20 compiler, and this repository's
 GoogleTest dependency. On a fresh checkout, prepare only
 the two needed dependencies with the existing repository helper. `scfa-re`
 does not build this project, because it is configured without the engine:
@@ -18,7 +18,7 @@ cmake --build build/particle-upload-host --parallel 2
 ctest --test-dir build/particle-upload-host -L ParticlesHost --output-on-failure
 ```
 
-`SCFA_GTEST_DIR` can select an existing official GoogleTest 1.15.2 source tree.
+`SCFA_GTEST_DIR` can select an existing official GoogleTest source tree.
 `SCFA_GTEST_LIBRARY_DIR` optionally selects matching prebuilt `libgtest.a` and
 `libgtest_main.a` archives, avoiding a duplicate framework build. Omit it to build
 GoogleTest normally. No dependency is downloaded by this standalone target.

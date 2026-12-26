@@ -18,6 +18,7 @@ local Scale = Theme.Scale
 local Remaster = import('/scfa/modules/lua/ui/remaster/remaster.lua')
 local Frame = import('/scfa/modules/lua/ui/remaster/frame.lua')
 local Backdrop = import('/scfa/modules/lua/ui/remaster/backdrop.lua')
+local Opening = import('/scfa/modules/lua/ui/remaster/opening.lua')
 local UIUtil = import('/lua/ui/uiutil.lua')
 local Bitmap = import('/lua/maui/bitmap.lua').Bitmap
 
@@ -140,6 +141,10 @@ local function OpenRemastered(entries, actions, onClose, gameOver)
     current = menu
     local skin = UIUtil.GetCurrentSkinName and UIUtil.GetCurrentSkinName() or 'uef'
     Frame.Attach(panel, 'menuwin', skin, 0)
+    if rawget(_G, 'ScfaUi_Svg') then
+        local Glass = import('/scfa/modules/lua/ui/remaster/glass.lua')
+        Glass.Canvas(panel, Frame.Faction(skin)).Open(panel.Width() / Glass.Px(), panel.Height() / Glass.Px())
+    end
 
     local title = UIUtil.CreateText(panel, LOC('<LOC _Game_Menu>Game Menu'), 20, kTitleFont)
     title:SetColor('fff4fbfc')
@@ -147,6 +152,7 @@ local function OpenRemastered(entries, actions, onClose, gameOver)
     LayoutHelpers.AtHorizontalCenterIn(title, panel)
     title.Top:Set(function() return panel.Top() + math.floor((44 - 25 * kTitleRise) * Px()) end)
     title.Depth:Set(function() return panel.Depth() + 5 end)
+    Opening.Unfold(title, 0.1)
     -- The lines beside the title (holoTitle), one vector picture 330 design pixels wide.
     if rawget(_G, 'ScfaUi_Svg') then
         local Vector = import('/scfa/modules/lua/ui/remaster/vector.lua')
@@ -163,6 +169,7 @@ local function OpenRemastered(entries, actions, onClose, gameOver)
             lines.Left:Set(function() return panel.Left() + math.floor((panel.Width() - w) / 2) end)
             lines.Top:Set(function() return panel.Top() + math.floor((44 - 25 * 0.34 - 9) * px) end)
             lines.Depth:Set(function() return panel.Depth() + 4 end)
+            Opening.Unfold(lines, 0.1)
         end
     end
 
@@ -183,6 +190,7 @@ local function OpenRemastered(entries, actions, onClose, gameOver)
         button.onClick = function() Run(action) end -- what a click runs (tests press it)
         LayoutHelpers.AtHorizontalCenterIn(button, panel)
         LayoutHelpers.AtTopIn(button, panel, kGlass.top + (i - 1) * kGlass.pitch)
+        Opening.Unfold(button, 0.2 + 0.04 * (i - 1))
         button:SetEnabled(not (gameOver and entry.disableOnGameOver))
         table.insert(menu.buttons, button)
     end
@@ -193,6 +201,7 @@ local function OpenRemastered(entries, actions, onClose, gameOver)
         -- its baseline 41 design pixels above the window's bottom
         text.Top:Set(function() return panel.Bottom() - math.floor((41 + 16 * kTitleRise) * Px()) end)
         text.Depth:Set(function() return panel.Depth() + 5 end)
+        Opening.Unfold(text, 0.2 + 0.04 * table.getn(listed))
         text.action = 'Return'
         text.HandleEvent = function(self, event)
             if event.Type == 'MouseEnter' then
@@ -528,6 +537,9 @@ function OpenOptions(tab)
             return
         end
         self.closed = true
+        if view and view.Revert then
+            pcall(view.Revert, view) -- live previews (volumes, the glass) go back; what was applied stays
+        end
         Anim.Leave(root)
     end
 

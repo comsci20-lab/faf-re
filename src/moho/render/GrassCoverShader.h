@@ -58,6 +58,7 @@ cbuffer GrassConstants : register(b0)
     float4 Stony[3];   // how thick stones lie on each layer (as Layers: 0 none, 2 the most), 4 more on sand, by the
                        // layer's name and its texture's own colour; Stony[2].yzw: the sand layers' colour, brightest 1
     float4 Hour;       // level ground's light at this hour of the day against the map's own, per colour (1 by day)
+    float4 SnowShade;  // as Shade, for the weather's snow, which is lit in its own way
 };
 
 struct GrassTuft
@@ -170,14 +171,21 @@ float2 GrassSunAt(int2 pixel)
 }
 
 // The sky's part of the light the ground at a pixel has, per colour: all of it in a shadow, more of it under a cloud,
-// where the sun's part (the rest) is weaker. A shadow that falls there leaves just this.
-float3 GrassSkyPart(int2 pixel)
+// where the sun's part (the rest) is weaker. A shadow that falls there leaves just this. `snow`: how much of the ground
+// there is the weather's snow.
+float3 GrassSkyPart(int2 pixel, float snow)
 {
     const float2 sun = GrassSunAt(pixel);
+    const float3 shade = lerp(Shade.rgb, SnowShade.rgb, snow);
     // fainter under a cloud, as the shadows of units and trees (SkySim::CloudsOverShadowMap)
-    const float share = 1.0 - dot(Shade.rgb, float3(0.3, 0.59, 0.11));
-    const float3 dark = lerp(Shade.rgb, 1.0, 0.7 * saturate(sun.x / max(0.22 * share, 1.0e-3)));
+    const float share = 1.0 - dot(shade, float3(0.3, 0.59, 0.11));
+    const float3 dark = lerp(shade, 1.0, 0.7 * saturate(sun.x / max(0.22 * share, 1.0e-3)));
     return lerp(1.0, dark, sun.y);
+}
+
+float3 GrassSkyPart(int2 pixel)
+{
+    return GrassSkyPart(pixel, 0.0);
 }
 
 // How much the lit ground colour reads as grass: green to yellow-green, not grey, white (snow), black or blue.

@@ -1477,11 +1477,22 @@ void OutputDebugStringW(
 }
 
 BOOL SetThreadPriority(
-  HANDLE,
-  int
+  const HANDLE thread,
+  const int priority
 )
 {
-  // A scheduling hint; the server keeps the default policy.
+  using platform::posix::ThreadWork;
+  if (thread != kCurrentThreadPseudoHandle) {
+    tLastError = ERROR_INVALID_PARAMETER;
+    return FALSE;
+  }
+  const ThreadWork work = priority > THREAD_PRIORITY_NORMAL ? ThreadWork::Frame
+    : priority == THREAD_PRIORITY_NORMAL                    ? ThreadWork::Sim
+                                                            : ThreadWork::Loader;
+  if (!platform::posix::SetThreadWork(work)) {
+    tLastError = ERROR_ACCESS_DENIED;
+    return FALSE;
+  }
   return TRUE;
 }
 

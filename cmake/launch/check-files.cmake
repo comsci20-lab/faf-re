@@ -765,7 +765,7 @@ cmake/launch/workflows.cmake does it, so that `check` and this check see the sam
   look_at_guard("this check" "cmake -P cmake/launch/check-files[.]cmake")
   look_at_guard("the proof of this check" "cmake -DPROVE=ON -P cmake/launch/check-files[.]cmake")
   look_at_guard("the tests of tests/launch"
-    "ctest --test-dir build/[a-z0-9-]+ --output-on-failure --no-tests=error -R \\^launch[$]")
+    "ctest --test-dir build/[a-z0-9-]+ --output-on-failure --no-tests=error( --?[jt][a-z]* [0-9]+)* -R \\^launch_")
   # A pull request that takes the workflow of these guards away starts none of them. Another one with the same tests has
   # to start for that file.
   get_property(guards GLOBAL PROPERTY GUARDS)
@@ -789,7 +789,7 @@ request that takes it away. CONTRIBUTING.md, \"How to connect a check\", says ho
       OR NOT TESTS_OF_POSIX MATCHES "\n *add_subdirectory[(][^)\n]*/tests/launch\"")
     wrong("The tests of tests/launch are no longer part of every build with tests, and they guard this check.")
   endif()
-  if(NOT TESTS MATCHES "\nadd_test[(]NAME [a-z_]+ COMMAND scfa_launch_tests( [^)\n]*)?[)]")
+  if(NOT TESTS MATCHES "\n *add_test[(]NAME [a-z_]+[$]{_scfa_part} COMMAND scfa_launch_tests( [^)\n]*)?[)]")
     wrong("tests/launch/CMakeLists.txt no longer gives its program to ctest.")
   endif()
   foreach(source IN LISTS TEST_SOURCES)
@@ -1009,7 +1009,7 @@ foreach(source IN LISTS TEST_SOURCES)
   endblock()
 endforeach()
 block()
-  string(REGEX REPLACE "\nadd_test[^\n]*" "" TESTS "${TESTS}")
+  string(REGEX REPLACE "\n *add_test[^\n]*" "" TESTS "${TESTS}")
   expect("the program is not given to ctest" look_at_the_whole "no longer gives its program to ctest")
 endblock()
 block()

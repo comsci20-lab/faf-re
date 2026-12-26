@@ -1238,12 +1238,22 @@ function TextView(parent)
     return view
 end
 
+local flagPaths = {} -- positive FlagPath cache (code -> path); misses are not cached so late mounts still resolve
+
 --- A country's flag as FAF ships them (/countries/<code>.dds, lower case), or nil for none (or FAF's "world").
 function FlagPath(country)
-    if country and country ~= '' and string.lower(country) ~= 'world' then
-        local path = UIUtil.UIFile('/countries/' .. string.lower(country) .. '.dds')
-        if DiskGetFileInfo(path) then
-            return path
+    if country and country ~= '' then
+        local code = string.lower(country)
+        if code ~= 'world' then
+            local cached = flagPaths[code]
+            if cached then
+                return cached
+            end
+            local path = UIUtil.UIFile('/countries/' .. code .. '.dds')
+            if DiskGetFileInfo(path) then
+                flagPaths[code] = path
+                return path
+            end
         end
     end
     return nil
@@ -1333,15 +1343,25 @@ function PlayerTag(parent, size, onClick)
     tag.avatar:DisableHitTest()
     LayoutHelpers.SetDimensions(tag.avatar, avatarHigh * 2, avatarHigh)
     LayoutHelpers.AtVerticalCenterIn(tag.avatar, tag)
-    tag.avatar.Left:Set(function() return tag.Left() end)
     Theme.SetVisible(tag.avatar, false)
     tag.clan = Theme.Text(tag, '', size or 13, C.accent)
     LayoutHelpers.AtVerticalCenterIn(tag.clan, tag)
     tag.name = Theme.Text(tag, '', size or 13, C.text)
     LayoutHelpers.AtVerticalCenterIn(tag.name, tag)
-    -- Placed from the start (no flag, no clan) so a tag a list makes before its first :Set has edges to draw with.
-    tag.clan.Left:Set(tag.Left)
-    tag.name.Left:Set(function() return tag.clan.Right() end)
+    local afterFlagVar = NewLazyVar(0)
+    local afterAvatarVar = NewLazyVar(0)
+    local clanGapVar = NewLazyVar(0)
+    -- Placed from the start (no flag, no clan) so a tag a list makes before its first :Set has edges to draw with;
+    -- LazyVar inputs avoid reallocating layout closures on every row change.
+    if afterFlagVar and afterAvatarVar and clanGapVar then
+        tag.avatar.Left:Set(function() return tag.Left() + afterFlagVar() end)
+        tag.clan.Left:Set(function() return tag.Left() + afterAvatarVar() end)
+        tag.name.Left:Set(function() return tag.clan.Right() + clanGapVar() end)
+    else
+        tag.avatar.Left:Set(function() return tag.Left() end)
+        tag.clan.Left:Set(tag.Left)
+        tag.name.Left:Set(function() return tag.clan.Right() end)
+    end
     LayoutHelpers.SetHeight(tag, (size or 13) + 8)
     tag.Width:Set(function() return tag.name.Right() - tag.Left() end)
     local flagCountry, flagPath, hasClan = nil, nil, false
@@ -1350,8 +1370,13 @@ function PlayerTag(parent, size, onClick)
     local function Place()
         local afterFlag = flagPath and Scale(26) or 0
         local afterAvatar = afterFlag + (avatarPath and Scale(avatarHigh * 2 + 6) or 0)
-        tag.avatar.Left:Set(function() return tag.Left() + afterFlag end)
-        tag.clan.Left:Set(function() return tag.Left() + afterAvatar end)
+        if afterFlagVar and afterAvatarVar then
+            afterFlagVar:Set(afterFlag)
+            afterAvatarVar:Set(afterAvatar)
+        else
+            tag.avatar.Left:Set(function() return tag.Left() + afterFlag end)
+            tag.clan.Left:Set(function() return tag.Left() + afterAvatar end)
+        end
     end
     -- In a column or a row with something after the name (tag.roomRight, the edge the tag may reach): whether flag,
     -- picture, clan and name fit before it. The picture gives way first, the name never.
@@ -1364,7 +1389,15 @@ function PlayerTag(parent, size, onClick)
         return tag.Left() + need <= tag.roomRight()
     end
     local function ShowAvatar(self)
-        local path = self.avatarUrl and Avatars.Get(self.avatarUrl, self) or nil
+        if not self.avatarUrl then
+            if avatarPath ~= nil then
+                avatarPath = nil
+                Place()
+                Theme.SetVisible(self.avatar, false)
+            end
+            return
+        end
+        local path = Avatars.Get(self.avatarUrl, self)
         if path and not Fits() then
             path = nil
         end
@@ -1409,9 +1442,14 @@ function PlayerTag(parent, size, onClick)
         self.avatarUrl = avatar or nil
         clan = clan or ''
         Theme.SetText(self.clan, clan ~= '' and ('[' .. clan .. ']') or '')
-        if hasClan ~= (clan ~= '') then
-            hasClan = clan ~= ''
-            self.name.Left:Set(function() return self.clan.Right() + (hasClan and Scale(5) or 0) end)
+        local nowHasClan = clan ~= ''
+        if hasClan ~= nowHasClan then
+            hasClan = nowHasClan
+            if clanGapVar then
+                clanGapVar:Set(hasClan and Scale(5) or 0)
+            else
+                self.name.Left:Set(function() return self.clan.Right() + (hasClan and Scale(5) or 0) end)
+            end
         end
         Theme.SetText(self.name, self.login or '')
         Theme.SetColor(self.name, self.color)
@@ -2218,13 +2256,27 @@ function VirtualList(parent, columns, onPick, opts)
         end
     end
 
+    local ringBuffer = opts.ringBuffer == true
     local function MakeRow(index)
         local row = Theme.Rect(content, C.clear)
         row.rowColor = C.clear
         local function CellDepth() return row.Depth() + 1 end
         row.Left:Set(content.Left)
         row.Right:Set(content.Right)
-        row.Top:Set(function() return content.Top() + (index - 1) * Scale(rowHeight) end)
+        if ringBuffer then
+            local offsetPx = (index - 1) * Scale(rowHeight)
+            local offsetVar = NewLazyVar(offsetPx)
+            row.offsetVar = offsetVar
+            row.offsetPx = offsetPx
+            row.place = index
+            if offsetVar then
+                row.Top:Set(function() return content.Top() + offsetVar() end)
+            else
+                row.Top:Set(function() return content.Top() + row.offsetPx end)
+            end
+        else
+            row.Top:Set(function() return content.Top() + (index - 1) * Scale(rowHeight) end)
+        end
         LayoutHelpers.SetHeight(row, rowHeight)
         row.Width:Set(function() return row.Right() - row.Left() end)
         row.cells = {}
@@ -2267,9 +2319,11 @@ function VirtualList(parent, columns, onPick, opts)
             end
             -- A row the mouse leaves after its item went (a game that closed) still stops being the one under it.
             if event.Type == 'MouseExit' then
-                if list.hoverRow == self then
+                local over = list.hoverRow
+                -- In a ring the rows may have moved on since the mouse came: another one is lit in this one's place.
+                if over and (ringBuffer or over == self) then
                     list.hoverRow = false
-                    PaintRowColor(self)
+                    PaintRowColor(over)
                     UpdateHover()
                 end
                 return false
@@ -2314,6 +2368,11 @@ function VirtualList(parent, columns, onPick, opts)
         end
         for i = count + 1, wanted do
             table.insert(self.rows, MakeRow(i))
+        end
+        if ringBuffer and table.getn(self.rows) ~= count then
+            for _, row in self.rows do
+                row.boundKey = nil
+            end
         end
     end
 
@@ -2391,6 +2450,52 @@ function VirtualList(parent, columns, onPick, opts)
         return rowScroller:Scrolled()
     end
 
+    local function BindRow(row, item, selected)
+        if row.mapFrame then
+            local visible = item ~= nil and row.mapFrame.Right() <= row.cells[mapColumn].Right()
+            Theme.SetVisible(row.mapFrame, visible)
+            row.mapFrame:SetMap(visible and columns[mapColumn].mapThumbnail(item) or nil)
+        end
+        if item then
+            for c, column in columns do
+                if column.kind == 'player' then
+                    local player = column[3](item)
+                    if player then
+                        player.color = selected and C.accent or (player.color or item.color or column[4] or C.text)
+                    end
+                    row.cells[c]:Set(player)
+                    Theme.SetVisible(row.cells[c], player ~= nil)
+                elseif column.kind == 'badge' then
+                    local badge = column[3](item)
+                    local cell = row.cells[c]
+                    local room = cell.roomRight() - cell.Left()
+                    if badge and room > 0 then
+                        cell:SetTag(badge[1] or badge.text or '', badge[2] or badge.color or C.muted, room)
+                    end
+                    -- Not in a column left out for want of room.
+                    Theme.SetVisible(cell, badge ~= nil and room > 0)
+                else
+                    if column.thumbnail then
+                        row.thumbnail:ShowPath(column.thumbnail(item))
+                    end
+                    Theme.SetText(row.cells[c], column[3](item) or '')
+                    Theme.SetColor(row.cells[c], selected and C.accent or (item.color or column[4] or C.text))
+                end
+            end
+        else
+            for c, column in columns do
+                if column.kind == 'player' or column.kind == 'badge' then
+                    Theme.SetVisible(row.cells[c], false)
+                else
+                    if column.thumbnail then
+                        row.thumbnail:ShowPath(nil)
+                    end
+                    Theme.SetText(row.cells[c], '')
+                end
+            end
+        end
+    end
+
     function list:Paint(fromScroller)
         self:EnsureRows()
         self:Arrange()
@@ -2398,54 +2503,43 @@ function VirtualList(parent, columns, onPick, opts)
         for _, paint in sortPaints do
             paint()
         end
-        for i, row in self.rows do
-            local item = self.shown[self.top + i - 1]
-            row.item = item
-            if row.mapFrame then
-                local visible = item ~= nil and row.mapFrame.Right() <= row.cells[mapColumn].Right()
-                Theme.SetVisible(row.mapFrame, visible)
-                row.mapFrame:SetMap(visible and columns[mapColumn].mapThumbnail(item) or nil)
+        if ringBuffer then
+            local rowCount = table.getn(self.rows)
+            local pitch = Scale(rowHeight)
+            -- The mouse rests on a place of the list, and the engine says nothing when another row moves under it.
+            local over = self.hoverRow and self.hoverRow.place
+            if over then
+                self.hoverRow = over <= rowCount and self.rows[math.mod(self.top + over - 2, rowCount) + 1] or false
             end
-            if item then
-                local selected = item.key == self.selectedKey
-                for c, column in columns do
-                    if column.kind == 'player' then
-                        local player = column[3](item)
-                        if player then
-                            player.color = selected and C.accent or (player.color or item.color or column[4] or C.text)
-                        end
-                        row.cells[c]:Set(player)
-                        Theme.SetVisible(row.cells[c], player ~= nil)
-                    elseif column.kind == 'badge' then
-                        local badge = column[3](item)
-                        local cell = row.cells[c]
-                        local room = cell.roomRight() - cell.Left()
-                        if badge and room > 0 then
-                            cell:SetTag(badge[1] or badge.text or '', badge[2] or badge.color or C.muted, room)
-                        end
-                        -- Not in a column left out for want of room.
-                        Theme.SetVisible(cell, badge ~= nil and room > 0)
-                    else
-                        if column.thumbnail then
-                            row.thumbnail:ShowPath(column.thumbnail(item))
-                        end
-                        Theme.SetText(row.cells[c], column[3](item) or '')
-                        Theme.SetColor(row.cells[c], selected and C.accent or (item.color or column[4] or C.text))
+            for i = 1, rowCount do
+                local itemIndex = self.top + i - 1
+                local row = self.rows[math.mod(itemIndex - 1, rowCount) + 1]
+                row.place = i
+                local item = self.shown[itemIndex]
+                local wantPx = (i - 1) * pitch
+                if row.offsetPx ~= wantPx then
+                    row.offsetPx = wantPx
+                    if row.offsetVar then
+                        row.offsetVar:Set(wantPx)
                     end
                 end
-            else
-                for c, column in columns do
-                    if column.kind == 'player' or column.kind == 'badge' then
-                        Theme.SetVisible(row.cells[c], false)
-                    else
-                        if column.thumbnail then
-                            row.thumbnail:ShowPath(nil)
-                        end
-                        Theme.SetText(row.cells[c], '')
-                    end
+                local key = item and item.key or false
+                local selected = item ~= nil and key == self.selectedKey
+                if not (fromScroller and row.item == item and row.boundKey == key and row.boundSelected == selected) then
+                    row.item = item
+                    row.boundKey = key
+                    row.boundSelected = selected
+                    BindRow(row, item, selected)
                 end
+                PaintRowColor(row)
             end
-            PaintRowColor(row)
+        else
+            for i, row in self.rows do
+                local item = self.shown[self.top + i - 1]
+                row.item = item
+                BindRow(row, item, item ~= nil and item.key == self.selectedKey)
+                PaintRowColor(row)
+            end
         end
         -- The item under the mouse changes with the mouse, and also when the list moves under it.
         UpdateHover()

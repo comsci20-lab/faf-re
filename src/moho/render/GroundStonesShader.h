@@ -19,7 +19,8 @@
 //
 // `StoneShadowVS`/`StoneShadowPS` darken the ground first: where the way to the sun runs through the stone (taken as an
 // ellipsoid), down to the light the map leaves in its shadows, softer the further it falls; under a cloud there is less
-// sun to take away, in another shadow none. A dark foot goes with it.
+// sun to take away, in another shadow none. A dark foot goes with it. On lying snow a stone and its shadow take what
+// the snow's own light leaves in the shade, not the ground's: under the modern lighting that is a bright blue on white.
 
 namespace moho
 {
@@ -359,7 +360,7 @@ float4 StonePS(StoneVertex input) : SV_Target
     if (!ice || cover > 0.05) {
         // what falls on a slope against what falls on the level ground: the sky, the sun, and the ground's own light
         // thrown back on the sides; ice under its snow keeps its own
-        const float3 skyPart = GrassSkyPart(int2(input.position.xy));
+        const float3 skyPart = GrassSkyPart(int2(input.position.xy), cover);
         const float3 sky = max(skyPart, 0.22) * (0.72 + 0.28 * normal.y + 0.25 * saturate(0.4 - normal.y) * (1.0 + 1.5 * cover));
         const float3 sun = (1.0 - skyPart) * saturate(dot(normal, toSun)) / max(toSun.y, 0.35);
         const float3 lit = min(sky + sun, 1.7);
@@ -376,6 +377,7 @@ struct StoneShadowVertex
     float3 at : TEXCOORD0;                      // from the ellipsoid's middle, in stone sizes
     nointerpolation float3 reach : TEXCOORD1;   // the ellipsoid's radii, in stone sizes
     nointerpolation float3 turn : TEXCOORD2;    // its turn about the vertical, sine and cosine; how much shadow
+    nointerpolation float snow : TEXCOORD3;     // how much of the ground it falls on is snow
 };
 
 // The ground a body's shadow can fall on, from its near side to where the shadow of its top ends; the quad follows the
@@ -404,6 +406,7 @@ StoneShadowVertex StoneShadowOf(uint vertex, GrassTuft body, float3 radii, float
     result.reach = radii;
     sincos(turn, result.turn.x, result.turn.y);
     result.turn.z = 1.0;
+    result.snow = 0.0;
     return result;
 }
 
@@ -432,6 +435,7 @@ StoneShadowVertex StoneShadowCorner(uint vertex, uint index)
     const float middle = StoneRest(squash, ice, stone.height, shown);
     StoneShadowVertex result = StoneShadowOf(vertex, stone, radii, middle, seed * 6.2831853);
     result.turn.z = shown;
+    result.snow = floor(fmod(stone.seed, 1024.0) / 64.0) / 15.0;
     return result;
 }
 
@@ -457,9 +461,10 @@ StoneShadowVertex StoneShadowNearVS(uint vertex : SV_VertexID, uint instance : S
 
 float4 StoneShadowPS(StoneShadowVertex input) : SV_Target
 {
-    const float3 skyPart = GrassSkyPart(int2(input.position.xy));
-    // close round its foot a stone also hides some of the sky
-    const float under = 0.35 * (1.0 - smoothstep(0.75, 1.3, length(input.at.xz / max(input.reach.x, input.reach.z))));
+    const float3 skyPart = GrassSkyPart(int2(input.position.xy), input.snow);
+    // close round its foot a stone also hides some of the sky; snow throws most of that light back
+    const float foot = length(input.at.xz / max(input.reach.x, input.reach.z));
+    const float under = 0.35 * (1.0 - 0.85 * input.snow) * (1.0 - smoothstep(0.75, 1.3, foot));
     return float4(lerp(1.0, skyPart, StoneShadowAt(input) * input.turn.z) * (1.0 - under * input.turn.z), 1.0);
 }
 )hlsl";

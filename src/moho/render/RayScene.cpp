@@ -271,7 +271,7 @@ namespace moho
   {
     (void)meshRenderer;
     for (const MeshBatchBucket& bucket : meshes) {
-      if (bucket.second.empty()) {
+      if (bucket.second.empty() || bucket.first.mFarWreck) {
         continue;
       }
       MeshLOD* const lod = bucket.first.mLod;

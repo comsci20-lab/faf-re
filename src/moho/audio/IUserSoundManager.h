@@ -66,5 +66,8 @@ namespace moho
    */
   void USER_WithSound(std::function<void(IUserSoundManager*)> work);
 
+  /** After a change of the mounted files while the game runs: opens the sound and voice banks that came with them. */
+  void USER_OpenNewSoundBanks();
+
   static_assert(std::is_polymorphic<IUserSoundManager>::value, "IUserSoundManager must remain polymorphic");
 } // namespace moho

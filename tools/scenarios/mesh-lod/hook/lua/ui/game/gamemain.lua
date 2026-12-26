@@ -20,6 +20,20 @@ local MeshLodSettings = {
     { 'debug', { 'ren_MeshBoneTexture 1', 'ren_MeshAutoLod 1', 'ren_GeometryDebug 1', 'ren_TerrainNearDetail 2', 'ren_TerrainFarDetail 0.5' } },
 }
 
+-- "/meshlodwrecks" on the command line runs these instead, with the game option MeshLodWrecks: wrecks dropped at
+-- their blueprint's distance, then drawn for as long as they can be seen: with all their triangles,
+-- then with fewer the smaller they are. Icons are hidden so the wrecks show.
+if HasCommandLineArg('/meshlodwrecks') then
+    MeshLodSettings = {
+        { 'off', { 'ui_RenderIcons 0', 'ren_GeometryDebug 0', 'ren_WreckLod 0', 'ren_MeshAutoLodPixels 1' } },
+        { 'full', { 'ui_RenderIcons 0', 'ren_GeometryDebug 0', 'ren_WreckLod 1', 'ren_MeshAutoLodPixels 0' } },
+        { 'on', { 'ui_RenderIcons 0', 'ren_GeometryDebug 0', 'ren_WreckLod 1', 'ren_MeshAutoLodPixels 1' } },
+        { 'debug', { 'ui_RenderIcons 0', 'ren_GeometryDebug 1', 'ren_WreckLod 1', 'ren_MeshAutoLodPixels 1' } },
+        -- The panel's model count with the wrecks dropped, to see how many the switch draws.
+        { 'debugoff', { 'ui_RenderIcons 0', 'ren_GeometryDebug 1', 'ren_WreckLod 0', 'ren_MeshAutoLodPixels 1' } },
+    }
+end
+
 local BattleIds = {
     uel0201 = true, uel0202 = true, uel0303 = true, uel0106 = true, uel0103 = true, uel0111 = true, uel0205 = true,
     url0107 = true, url0202 = true, url0303 = true, url0106 = true, url0103 = true, url0111 = true, url0205 = true,
@@ -36,7 +50,7 @@ function OnFirstUpdate()
 
     ForkThread(function()
         -- The packs are up when the unit count stops growing.
-        local packs = { battle = {}, base = {}, experimentals = {} }
+        local packs = { battle = {}, base = {}, experimentals = {}, sea = {}, props = {} }
         local last, stable = -1, 0
         for _ = 1, 180 do
             WaitSeconds(1)
@@ -56,6 +70,10 @@ function OnFirstUpdate()
                         table.insert(packs.battle, unit)
                     elseif ExperimentalIds[id] then
                         table.insert(packs.experimentals, unit)
+                    elseif id == 'ues0103' and HasCommandLineArg('/meshlodwrecks') then
+                        table.insert(packs.sea, unit)
+                    elseif id == 'uel0105' then
+                        table.insert(packs.props, unit)
                     elseif id ~= 'uel0001' then
                         table.insert(packs.base, unit)
                     end
@@ -119,11 +137,38 @@ function OnFirstUpdate()
             { 'exp-z40', packs.experimentals, 40 },
             { 'exp-z140', packs.experimentals, 140 },
         }
+        if HasCommandLineArg('/meshlodwrecks') then
+            scenes = {
+                { 'battle-z30', packs.battle, 30 },
+                { 'battle-z90', packs.battle, 90 },
+                { 'battle-z160', packs.battle, 160 },
+                { 'battle-z260', packs.battle, 260 },
+                { 'battle-z450', packs.battle, 450 },
+                { 'battle-z900', packs.battle, 900 },
+            }
+            -- The topographic view, which batches its models on its own.
+            table.insert(scenes, { 'topo-z260', packs.battle, 260 })
+            if packs.sea[1] then
+                table.insert(scenes, { 'sea-z150', packs.sea, 150 })
+                table.insert(scenes, { 'sea-z300', packs.sea, 300 })
+            end
+            if packs.props[1] then
+                table.insert(scenes, { 'props-z50', packs.props, 50 })
+                table.insert(scenes, { 'props-z120', packs.props, 120 })
+            end
+        end
         local rounds = 2
         -- "/meshlodrounds 1" on the command line: one round, for a look at the pictures.
         local roundsArg = GetCommandLineArg('/meshlodrounds', 1)
         if roundsArg and tonumber(roundsArg[1]) then
             rounds = math.max(1, tonumber(roundsArg[1]))
+        end
+        -- "/meshlodwindow 0.4 1" on the command line: seconds to settle and to measure. Many rounds of short windows
+        -- keep load from anything else on the machine apart from what a setting costs.
+        local settle, measure = 2.5, 4
+        local windowArg = GetCommandLineArg('/meshlodwindow', 2)
+        if windowArg and tonumber(windowArg[1]) and tonumber(windowArg[2]) then
+            settle, measure = tonumber(windowArg[1]), tonumber(windowArg[2])
         end
         -- "/meshlodscenes exp" on the command line runs only the scenes whose name begins with it.
         local only = GetCommandLineArg('/meshlodscenes', 1)
@@ -164,6 +209,7 @@ function OnFirstUpdate()
         end
 
         for _, scene in scenes do
+            import('/lua/ui/game/worldview.lua').viewLeft:SetCartographic(string.sub(scene[1], 1, 4) == 'topo')
             local settings = camera:SaveSettings()
             camera:SnapTo(Centre(scene[2]), { settings.Heading, settings.Pitch, 0 }, scene[3])
             if camera2 then
@@ -179,14 +225,14 @@ function OnFirstUpdate()
                     end
                     local tag = scene[1] .. '-' .. setting[1]
                     -- long enough for an effect a switch rebuilds
-                    WaitSeconds(2.5)
+                    WaitSeconds(settle)
                     if round == 1 then
                         LOG('MESHLOD SHOT ' .. tag)
                         WaitSeconds(1)
                     end
                     LOG('MESHLOD perf ' .. tag)
                     local firstFrame, firstTime = frameCount, GetSystemTimeSeconds()
-                    WaitSeconds(4)
+                    WaitSeconds(measure)
                     LOG(string.format('MESHLOD frames %s %d %.3f', tag, frameCount - firstFrame,
                         GetSystemTimeSeconds() - firstTime))
                     LOG('MESHLOD perf end')

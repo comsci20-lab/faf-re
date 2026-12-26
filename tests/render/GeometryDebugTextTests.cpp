@@ -91,6 +91,13 @@ TEST(
   lines = BuildLines(stats, settings);
   EXPECT_TRUE(AnyLineHas(lines, "ren_MeshAutoLod 0: every model draws all its triangles, 4.31M"));
   EXPECT_FALSE(AnyLineHas(lines, "saved"));
+
+  settings.wreckLod = true;
+  stats.trianglesDrawn = 1994454U;
+  lines = BuildLines(stats, settings);
+  EXPECT_TRUE(AnyLineHas(lines, "ren_WreckLod 1: a wreck far enough takes the coarsest level within 1 px"));
+  EXPECT_TRUE(AnyLineHas(lines, "54% saved"));
+  EXPECT_TRUE(AnyLineHas(lines, "ren_MeshAutoLod 0: every other model draws all its triangles;"));
 }
 
 TEST(

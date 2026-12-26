@@ -189,6 +189,11 @@ namespace
       return -1.0f;
     }
 
+    // Added in our engine implementation (ren_WreckLod): the view decides by size how far a wreck is drawn.
+    if (mesh->isWreck) {
+      return -1.0f;
+    }
+
     return lastLod->cutoff + moho::ren_MeshDissolve;
   }
 } // namespace

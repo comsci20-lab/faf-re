@@ -3,6 +3,8 @@
 -- the size of the control it frames, and the engine draws it at that pixel size (ScfaUi_Svg), so it is sharp at any
 -- size and UI scale and nothing of a neighbour comes with it. frame.lua uses this when the engine has ScfaUi_Svg.
 
+local GlassLevel = import('/scfa/modules/lua/ui/remaster/glasslevel.lua')
+
 local Palettes = {
     uef = { core = 'f2fdff', glow = '8ed3de', dim = '6a98a2', tint = '0a161b', tint2 = '05090c', soft = '8fb4bc',
         text = 'cfe6ea', arrow = 'c9f6ff' },
@@ -55,19 +57,38 @@ local function Tube(T, d, w, k)
         '"/></g>'
 end
 
+-- How solid the player has the glass of what is being drawn (glasslevel.lua): set by Draw, Paint and ShapesOf. A
+-- drawing that asks for glass sets `glassDrawn`, so its owner knows to draw it again when the level changes.
+local level, glassDrawn = 70, false
+
+-- What makes glass more solid than the design's: dark under it, so both together have the level's opacity.
+local function Backing(d)
+    local more = GlassLevel.Scaled(0, level)
+    return more > 0 and '<path d="' .. d .. '" fill="#05090b" opacity="' .. string.format('%.3f', more) .. '"/>' or ''
+end
+
+-- A dark coat over a panel's glass, part of it: `a` as in the design, less when the player has clearer glass.
+local function Coat(d, a, color)
+    glassDrawn = true
+    return '<path d="' .. d .. '" fill="#' .. (color or '05090b') .. '" opacity="' .. N(GlassLevel.Under(a, level)) .. '"/>'
+end
+
 -- Smoked glass inside `d`, with its shadow under it. The design lays it on a blurred copy of the world, which the
 -- game does not draw, so the frames that use it add a darker fill of their own.
 local function Glass(d, a, shadow, soft)
     local id = Id('g')
     local under = ''
-    if (shadow or 0.55) > 0 then
-        under = '<path d="' .. d .. '" fill="#000" opacity="' .. N(shadow or 0.55) .. '" filter="blur(7)"/>'
+    glassDrawn = true
+    shadow = GlassLevel.Under(shadow or 0.55, level)
+    if shadow > 0 then
+        under = '<path d="' .. d .. '" fill="#000" opacity="' .. N(shadow) .. '" filter="blur(7)"/>'
     end
+    local edge = GlassLevel.Under(soft and 0.1 or 0.28, level)
     return under ..
         '<clipPath id="' .. id .. '"><path d="' .. d .. '"/></clipPath><g clip-path="url(#' .. id .. ')">' ..
-        '<path d="' .. d .. '" fill="url(#glass)" opacity="' .. N(a or 1) .. '"/>' ..
-        '<path d="' .. d .. '" fill="url(#scan)" opacity=".5"/>' ..
-        '<path d="' .. d .. '" fill="none" stroke="#000" stroke-width="9" opacity="' .. (soft and '.1' or '.28') .. '"/></g>'
+        Backing(d) .. '<path d="' .. d .. '" fill="url(#glass)" opacity="' .. N(GlassLevel.Under(a or 1, level)) .. '"/>' ..
+        '<path d="' .. d .. '" fill="url(#scan)" opacity="' .. N(GlassLevel.Under(0.5, level)) .. '"/>' ..
+        '<path d="' .. d .. '" fill="none" stroke="#000" stroke-width="9" opacity="' .. N(edge) .. '"/></g>'
 end
 
 -- Light washing in from the edge of `d`, kept inside it.
@@ -208,7 +229,7 @@ local function Build(T, X, Y, W, H)
     end
     -- lighter than the other plates, near FAF's own (its plate is black at 33 % fading to 6 %)
     return Glass(d, 0.6, 0.2) .. Clip(d, (tabs and Rect(X + 101, Y + 4, 200, 34, '#' .. T.glow, 0.15) or '') ..
-            Rect(X + 5, B + 101, W - 9, Y + H - 1 - (B + 101), '#000', 0.18)) ..
+            Rect(X + 5, B + 101, W - 9, Y + H - 1 - (B + 101), '#000', GlassLevel.Under(0.18, level))) ..
         Hair(T, X + 107, B + 100.5, X + W - 64, B + 100.5, 0.5) .. Tube(T, d, 1.5, 1) ..
         Bracket(T, X - 63, B + 35, 138, -1, 10)
 end
@@ -236,9 +257,7 @@ local function Minimap(T, X, Y, W, H)
     local v = Box(X + 13, Y + 39, W - 28, H - 54, 9)
     local ring = Id('r')
     local s = '<clipPath id="' .. ring .. '"><path d="' .. o .. v .. '" clip-rule="evenodd"/></clipPath>' ..
-        '<g clip-path="url(#' .. ring .. ')"><path d="' .. o .. '" fill="#000" opacity=".55" filter="blur(7)"/>' ..
-        '<path d="' .. o .. '" fill="url(#glass)" opacity=".92"/><path d="' .. o .. '" fill="url(#scan)" opacity=".5"/>' ..
-        '<path d="' .. o .. '" fill="none" stroke="#000" stroke-width="9" opacity=".28"/></g>' ..
+        '<g clip-path="url(#' .. ring .. ')">' .. Glass(o, 0.92) .. '</g>' ..
         '<path d="' .. v .. '" fill="none" stroke="#000" stroke-width="4" opacity=".5"/>' .. Tube(T, v, 1.2, 0.6) ..
         Clip(o, Rect(ox, oy, ow, 27, '#' .. T.glow, 0.1) .. Rect(ox, oy, ow, 27, 'url(#scan)', 0.6)) ..
         Hair(T, ox + 4, oy + 27, ox + ow - 4, oy + 27, 0.7) ..
@@ -271,7 +290,8 @@ end
 
 local function Window(T, X, Y, W, H, nt)
     local d = Notched(X, Y, W, H, 23, nt, 7)
-    return '<path d="' .. d .. '" fill="#000" opacity=".6" filter="blur(7)"/>' .. Glass(d, 0.82, 0) ..
+    return '<path d="' .. d .. '" fill="#000" opacity="' .. N(GlassLevel.Under(0.6, level)) ..
+        '" filter="blur(7)"/>' .. Glass(d, 0.82, 0) ..
         Wash(T, d, 30, T.glow == Palettes.uef.glow and 0.36 or 0.24) .. Tube(T, d, 1.5, 0.9) ..
         Bracket(T, X - 7, Y + 30, H - 60, -1, 16) .. Bracket(T, X + W + 7, Y + 30, H - 60, 1, 16)
 end
@@ -304,12 +324,12 @@ local Kinds = {
         local ends = 'M' .. N(X + 14) .. ' ' .. N(Y) .. 'L' .. N(X) .. ' ' .. N(Y + 14) .. 'V' .. N(Y + H - 14) .. 'L' ..
             N(X + 14) .. ' ' .. N(Y + H) .. 'M' .. N(X + W - 14) .. ' ' .. N(Y) .. 'L' .. N(X + W) .. ' ' .. N(Y + 14) ..
             'V' .. N(Y + H - 14) .. 'L' .. N(X + W - 14) .. ' ' .. N(Y + H)
-        return Glass(d, 1, 0.5) .. '<path d="' .. d .. '" fill="#05090b" opacity=".38"/>' .. Wash(T, d, 18, 0.2) ..
+        return Glass(d, 1, 0.5) .. Coat(d, 0.38) .. Wash(T, d, 18, 0.2) ..
             Tube(T, d, 1.4, 0.85) .. Tube(T, ends, 2.6, 1)
     end },
     card = { pad = 24, draw = function(T, X, Y, W, H)
         local d = Box(X, Y, W, H, 9)
-        return Glass(d, 1, 0.7) .. '<path d="' .. d .. '" fill="#05090b" opacity=".55"/>' .. Tube(T, d, 1.3, 0.9)
+        return Glass(d, 1, 0.7) .. Coat(d, 0.55) .. Tube(T, d, 1.3, 0.9)
     end },
     btn_off = { pad = 2, draw = function(T, X, Y, W, H)
         return '<path d="' .. Box(X, Y, W, H, 5) .. '" fill="#04080a" fill-opacity=".6" stroke="#' .. T.dim ..
@@ -330,6 +350,11 @@ local Kinds = {
         return '<path d="' .. Box(X, Y, W, H, 5) .. '" fill="#' .. T.glow .. '" fill-opacity=".2" stroke="#' .. T.glow ..
             '" stroke-opacity=".9"/>'
     end },
+    -- a map marker's name plate (social.js pings())
+    marker = { pad = 2, draw = function(T, X, Y, W, H)
+        return '<path d="' .. Box(X, Y, W, H, 7.5) .. '" fill="#05090b" fill-opacity=".82" stroke="#' .. T.glow ..
+            '" stroke-width="1.7"/>'
+    end },
     groove = { pad = 1, draw = function(T, X, Y, W, H)
         return '<rect x="' .. N(X) .. '" y="' .. N(Y) .. '" width="' .. N(W) .. '" height="' .. N(H) ..
             '" fill="url(#ky)" stroke="#020303"/><rect x="' .. N(X + 6) .. '" y="' .. N(Y + H / 2 - 1.8) .. '" width="' ..
@@ -348,7 +373,7 @@ local Kinds = {
     hbtn_red_over = { pad = 16, draw = function(T, X, Y, W, H) return HButton(T, X, Y, W, H, 'ff5a4a', true) end },
     menuwin = { pad = 30, draw = function(T, X, Y, W, H)
         local d = Notched(X, Y, W, H, 18, 110, 6)
-        return Glass(d, 1, 0.5) .. '<path d="' .. d .. '" fill="#05090b" opacity=".3"/>' .. Wash(T, d, 34, 0.2) ..
+        return Glass(d, 1, 0.5) .. Coat(d, 0.3) .. Wash(T, d, 34, 0.2) ..
             Tube(T, d, 1.2, 0.7) .. Bracket(T, X - 7, Y + 28, H - 56, -1, 13) .. Bracket(T, X + W + 7, Y + 28, H - 56, 1, 13)
     end },
     c_economy = { pad = { 8, 14, 22, 20 }, draw = Economy },
@@ -366,8 +391,7 @@ local Kinds = {
     c_clamp_r = { pad = { 4, 10, 4, 10 }, draw = function(T, X, Y, W, H) return Clamp(T, X + W, Y + 5, H - 8, -1) end },
     holo = { pad = 30, draw = function(T, X, Y, W, H)
         local nt = math.min(260, W * 0.22) -- the notch grows with the window (190 at the design's 864)
-        return Window(T, X, Y, W, H, nt) .. '<path d="' .. Notched(X, Y, W, H, 23, nt, 7) ..
-            '" fill="#05090b" opacity=".3"/>'
+        return Window(T, X, Y, W, H, nt) .. Coat(Notched(X, Y, W, H, 23, nt, 7), 0.3)
     end },
 }
 
@@ -409,6 +433,9 @@ local GlassShapes = {
 --- The glass of frame `name` around a control W x H design pixels: a list of { x, y, w, h, cut }, or nil.
 function GlassOf(name, W, H)
     local shapes = GlassShapes[name]
+    if GlassLevel.OfFrame(name) <= 0 then
+        return nil -- clear glass has nothing to blur
+    end
     return shapes and shapes(W, H) or nil
 end
 
@@ -442,6 +469,7 @@ function Draw(name, skin, width, height, px)
     local vw, vh = width / px, height / px
     local l, t, r, b = Pad(name)
     uid = 0
+    level = GlassLevel.OfFrame(name)
     -- The engine takes a UI picture's outer pixel as its border and draws only what is inside it: the picture is
     -- drawn one pixel larger on each side, so the drawing lands on the screen pixel for pixel.
     local function F(v) return string.format('%.4f', v) end
@@ -483,27 +511,35 @@ Glyphs = {
 }
 
 --- The design's parts, for pictures drawn elsewhere (the game's options window, optionsglass.lua).
-Parts = { N = N, Box = Box, Notched = Notched, Tube = Tube, Glass = Glass, Wash = Wash, Bracket = Bracket,
+Parts = { N = N, Box = Box, Notched = Notched, Tube = Tube, Glass = Glass, Coat = Coat, Wash = Wash, Bracket = Bracket,
     HButton = HButton, Node = Node, Hair = Hair, Clip = Clip, Rect = Rect, Bolt = Bolt, Window = Window,
     HoloTitle = HoloTitle }
 
 --- `body` (SVG in design pixels, 0 0 at the picture's top left) drawn for faction `skin` as a picture `width` x `height`
 --- pixels with `px` screen pixels to a design pixel; or nil and why. Drawn one pixel larger on each side, as Draw.
 --- `layoutWidth`, `layoutHeight`: the size the game lays the picture out at (a texture's own), when it does.
+--- `body` can be a function that makes it: it is drawn with the windows' glass level then. The second result is true
+--- when the drawing has glass in it.
 function Paint(skin, width, height, px, body, layoutWidth, layoutHeight)
     local svg = rawget(_G, 'ScfaUi_Svg')
     if not svg or width < 1 or height < 1 then
         return nil, 'no drawing'
     end
     local function F(v) return string.format('%.4f', v) end
-    uid = 0
+    if type(body) == 'function' then
+        uid = 0
+        level, glassDrawn = GlassLevel.Level('windows'), false
+        body = body()
+    end
+    local glass = glassDrawn
+    glassDrawn = false
     local doc = '<svg xmlns="http://www.w3.org/2000/svg" width="' .. (width + 2) .. '" height="' .. (height + 2) ..
         '" viewBox="' .. F(-1 / px) .. ' ' .. F(-1 / px) .. ' ' .. F((width + 2) / px) .. ' ' .. F((height + 2) / px) ..
         '">' .. Defs(Palette(skin)) .. body .. '</svg>'
     if layoutWidth and layoutHeight then
-        return svg(width + 2, height + 2, { doc }, layoutWidth, layoutHeight)
+        return svg(width + 2, height + 2, { doc }, layoutWidth, layoutHeight), glass
     end
-    return svg(width + 2, height + 2, { doc })
+    return svg(width + 2, height + 2, { doc }), glass
 end
 
 -- The same frames as GPU vector shapes (Bitmap:SetShapes, where ScfaUi_ShapesActive says the renderer draws them):
@@ -537,16 +573,18 @@ local function Builder(T, l, t, r, b, W, H)
         local a = o.glass or 1
         local layer = On(ins, { cut = cut, notch = o.notch })
         if a > 0 then
-            layer.fill = { A(T.tint, 0.62 * a), A(T.tint2, 0.74 * a), A(T.tint, 0.8 * a) }
-            layer.scan = A('ffffff', 0.0175 * a)
+            local function Fill(alpha) return GlassLevel.Scaled(alpha * a, level) end
+            layer.fill = { A(T.tint, Fill(0.62)), A(T.tint2, Fill(0.74)), A(T.tint, Fill(0.8)) }
+            layer.scan = A('ffffff', GlassLevel.Under(0.0175 * a, level))
             layer.scanPeriod = 3
             if o.rim ~= false then
                 layer.edge = 9
-                layer.edgeColor = A('000000', o.soft and 0.1 or 0.28)
+                layer.edgeColor = A('000000', GlassLevel.Under(o.soft and 0.1 or 0.28, level))
             end
         end
         local shadow = o.shadow
         if shadow == nil then shadow = 0.55 end
+        shadow = GlassLevel.Under(shadow, level)
         if shadow > 0 then
             layer.shadow = 7
             layer.shadowAlpha = shadow
@@ -567,6 +605,10 @@ local function Builder(T, l, t, r, b, W, H)
     -- a flat fill on an outline: a coat over a panel's glass, or a band inside it
     function S.Fill(ins, cut, color, alpha, notch)
         return On(ins, { cut = cut, notch = notch, fill = A(color, alpha) })
+    end
+    -- a dark coat over the glass, part of it (Coat)
+    function S.Coat(ins, cut, color, alpha, notch)
+        return S.Fill(ins, cut, color, GlassLevel.Under(alpha, level), notch)
     end
     -- a plain box with a one-pixel outline (the design's small buttons and chips)
     function S.Plain(cut, fill, fillAlpha, line, lineAlpha)
@@ -615,13 +657,13 @@ end
 local ShapeKinds = {
     tl = function(T, S, W, H)
         local ins = S.In(0, 0, 0, 0)
-        return { S.Panel(ins, 14, { shadow = 0.5 }), S.Fill(ins, 14, '05090b', 0.38),
+        return { S.Panel(ins, 14, { shadow = 0.5 }), S.Coat(ins, 14, '05090b', 0.38),
             S.Panel(ins, 14, { glass = 0, shadow = 0, wash = 18, washAlpha = 0.2, tube = 1.4, k = 0.85 }),
             S.Bracket(false, 14, 0, 0, -1, 14), S.Bracket(true, -14, 0, 0, 1, 14) }
     end,
     card = function(T, S, W, H)
         local ins = S.In(0, 0, 0, 0)
-        return { S.Panel(ins, 9, { shadow = 0.7 }), S.Fill(ins, 9, '05090b', 0.55),
+        return { S.Panel(ins, 9, { shadow = 0.7 }), S.Coat(ins, 9, '05090b', 0.55),
             S.Panel(ins, 9, { glass = 0, shadow = 0, tube = 1.3, k = 0.9 }) }
     end,
     btn_off = function(T, S) return { S.Plain(5, '04080a', 0.6, T.dim, 0.6) } end,
@@ -629,6 +671,11 @@ local ShapeKinds = {
     btn_on = function(T, S) return { S.Plain(5, T.glow, 0.3, T.core, 0.9) } end,
     chip_off = function(T, S) return { S.Plain(5, '04080a', 0.5, T.dim, 0.5) } end,
     chip_on = function(T, S) return { S.Plain(5, T.glow, 0.2, T.glow, 0.9) } end,
+    marker = function(T, S)
+        local plate = S.Plain(7.5, '05090b', 0.82, T.glow, 1)
+        plate.line = 1.7
+        return { plate }
+    end,
     c_economy = function(T, S, W, H)
         return { S.Panel(S.In(2, 6, 8, 13), 10, { tube = 1.5 }), S.Hair(4, 8, 45, 0.85), S.VLine(276, 13, 73, 0.35),
             S.Bracket(true, -14, 5, 6, 1, 9) }
@@ -674,7 +721,7 @@ local ShapeKinds = {
         else
             table.insert(out, S.Panel(S.In(5, B + 38, 9, B + 39), { 11, 12, 12, 0 }, glass))
         end
-        table.insert(out, S.Fill(S.In(5, B + 101, 9, B + 102), { 0, 0, 12, 0 }, '000000', 0.18))
+        table.insert(out, S.Coat(S.In(5, B + 101, 9, B + 102), { 0, 0, 12, 0 }, '000000', 0.18))
         table.insert(out, S.Hair(107, 64, B + 100.5, 0.5))
         if tabs then
             table.insert(out, S.Tube({ S.P(16, 4), S.P(289, 4), S.P(301, 16), S.P(301, 38) }, 1.5))
@@ -699,7 +746,7 @@ local ShapeKinds = {
             S.Panel(S.In(0, 39, W - 13, 44), { 0, 0, 0, 26 }, glass),
             S.Panel(S.In(W - 15, 39, W - 14, 44), { 0, 0, 26, 0 }, glass),
             S.Panel(S.In(13, H - 15, 28, H - 10), { 0, 0, 12, 12 }, glass),
-            { l = o.l, t = o.t, r = o.r, b = o.b, cut = oc, edge = 9, edgeColor = A('000000', 0.28) },
+            { l = o.l, t = o.t, r = o.r, b = o.b, cut = oc, edge = 9, edgeColor = A('000000', GlassLevel.Under(0.28, level)) },
             S.Fill(S.Top(0, 3, 1, 27), { 4, 26, 0, 0 }, T.glow, 0.1),
             S.Hair(4, 5, 30, 0.7), S.Panel(o, oc, { glass = 0, shadow = 0, tube = 1.5, k = 0.9 }),
             { l = v.l, t = v.t, r = v.r, b = v.b, cut = 9, line = 4, core = A('000000', 0.5) },
@@ -752,7 +799,7 @@ local ShapeKinds = {
     menuwin = function(T, S, W, H)
         local ins = S.In(0, 0, 0, 0)
         local notch = { 110, 6 }
-        return { S.Panel(ins, 18, { notch = notch, shadow = 0.5 }), S.Fill(ins, 18, '05090b', 0.3, notch),
+        return { S.Panel(ins, 18, { notch = notch, shadow = 0.5 }), S.Coat(ins, 18, '05090b', 0.3, notch),
             S.Panel(ins, 18, { notch = notch, glass = 0, shadow = 0, wash = 34, washAlpha = 0.2, tube = 1.2, k = 0.7 }),
             S.Bracket(false, -7, 28, 28, -1, 13), S.Bracket(true, 7, 28, 28, 1, 13) }
     end,
@@ -764,7 +811,7 @@ local ShapeKinds = {
         return { S.Panel(ins, 23, { notch = notch, glass = 0.82, shadow = 0.6 }),
             S.Panel(ins, 23, { notch = notch, glass = 0, shadow = 0, wash = 30, washAlpha = uef and 0.36 or 0.24,
                 tube = 1.5, k = 0.9 }),
-            S.Fill(ins, 23, '05090b', 0.3, notch),
+            S.Coat(ins, 23, '05090b', 0.3, notch),
             S.Bracket(false, -7, 30, 30, -1, 16), S.Bracket(true, 7, 30, 30, 1, 16) }
     end,
 }
@@ -823,5 +870,6 @@ function ShapesOf(name, skin, W, H)
     end
     local T = Palette(skin)
     local l, t, r, b = Pad(name)
+    level = GlassLevel.OfFrame(name)
     return kind(T, Builder(T, l, t, r, b, W, H), W, H)
 end

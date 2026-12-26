@@ -166,8 +166,7 @@ namespace moho
   extern int net_Graph;
   void NETGRAPH_Step();
 
-  // A mouse message for the game window (WD3DViewport::MSWWindowProc): `x`, `y` in client pixels of a `clientWidth` x
-  // `clientHeight` client area, `wheel` the WM_MOUSEWHEEL delta.
-  [[nodiscard]] bool
-  NETPANEL_OnMouse(void* window, unsigned message, int x, int y, int clientWidth, int clientHeight, int wheel);
+  // A mouse message for the game window (WD3DViewport::MSWWindowProc): `x`, `y` in the picture's pixels, `wheel` the
+  // WM_MOUSEWHEEL delta.
+  [[nodiscard]] bool NETPANEL_OnMouse(void* window, unsigned message, int x, int y, int wheel);
 } // namespace moho

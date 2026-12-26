@@ -747,7 +747,7 @@
   },
   "user||ScfaSimSpeed_NoteGame": {
    "arguments": [
-    {"name": "game", "type": "table", "text": "`players`, `ai` and `mapSize` of the game that starts"}
+    {"name": "game", "type": "table", "text": "`players`, `ai`, `mapSize`, `map` (the map's file) and `simMods` (how many active mods change the sim) of the game that starts"}
    ]
   },
   "user||ScfaSimSpeed_Predict": {
@@ -1136,6 +1136,15 @@
     {"name": "why", "type": "string", "text": "the reason when it did not"}
    ]
   },
+  "user||FafOnline_SwitchTo": {
+   "arguments": [
+    {"name": "mod", "type": "string", "text": "the featured mod's name"}
+   ],
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when it worked"},
+    {"name": "why", "type": "string", "text": "the reason when it did not"}
+   ]
+  },
   "user||FafOnline_Search": {
    "arguments": [
     {"name": "queue", "type": "string", "text": "the matchmaker queue's name"},
@@ -1299,6 +1308,26 @@
    "returns": [
     {"name": "id", "type": "number", "text": "the job's number for `FafLibrary_Job`; nil when the request can't be made"},
     {"name": "why", "type": "string", "text": "the reason when `id` is nil"}
+   ]
+  },
+  "user||FafLibrary_BugReportInfo": {
+   "text": "What a bug report would attach. The first call also starts keeping this run's log for one.",
+   "returns": [
+    {"name": "info", "type": "table", "text": "`files` (a list of `{name=, size=}`), `sends` (false when reports are only saved), `crash` (the time of the newest crash that wasn't sent, or an empty string) and `offer` (whether to ask about that crash)"}
+   ]
+  },
+  "user||FafLibrary_SendBugReport": {
+   "arguments": [
+    {"name": "report", "type": "table", "text": "`what`, `contact`, `player` and `attach` (whether the logs and crashes go along)"}
+   ],
+   "returns": [
+    {"name": "id", "type": "number", "text": "the job's number for `FafLibrary_Job`, whose data is `{number=, sent=}` and whose path is the packed report; nil when the request can't be made"},
+    {"name": "why", "type": "string", "text": "the reason when `id` is nil"}
+   ]
+  },
+  "user||FafLibrary_ShowBugReports": {
+   "returns": [
+    {"name": "opened", "type": "boolean", "text": "whether the folder opened; always false on Android"}
    ]
   },
   "user||FafLibrary_SaveReview": {

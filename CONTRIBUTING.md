@@ -43,7 +43,7 @@ One file in [`docs/rules`](docs/rules) for each, and **its name is the rule**, s
 - [Every possible optimization is on by default](docs/rules/every-possible-optimization-is-on-by-default.md)
 - [Every program fails early, loudly and never stalls](docs/rules/every-program-fails-early-loudly-and-never-stalls.md)
 - [Every script passes its linter](docs/rules/every-script-passes-its-linter.md)
-- [Every tool version stands in one file](docs/rules/every-tool-version-stands-in-one-file.md)
+- **[Every version stands in one file](docs/rules/every-version-stands-in-one-file.md)**: `cmake/settings/tools.cmake`, for tools, libraries, images and SDKs.
 - [No compiler option may change simulation results](docs/rules/no-compiler-option-may-change-simulation-results.md)
 - **[One command does each task](docs/rules/one-command-does-each-task.md)**: where a new command goes, and what refuses a second way.
 - [Released games are built by the package command](docs/rules/released-games-are-built-by-the-package-command.md)
@@ -55,13 +55,13 @@ One file in [`docs/rules`](docs/rules) for each, and **its name is the rule**, s
 Reviewing a change means checking it, and the maintainers can't test every pull request from scratch. So every pull request brings its own proof:
 
 1. **Evidence for every change.** The template's **Evidence** section says, for each change, what shows the problem and what shows the change fixes it: a replay ID and the beat it goes wrong at, log lines, a crash stack, before/after screenshots or a video for UI and rendering, the test that covers it. A change with no evidence behind it is taken out of the PR or the PR is closed. "Should work" is not evidence.
-2. **Replays on x64 and x86.** Every pull request that changes anything besides documentation and CI plays replays from [docs/development/PR_REPLAY_CHECK.md](docs/development/PR_REPLAY_CHECK.md) on both architectures and lists them in the **Testing** table, failures included: at least 3 different core-set replays on x64 and 3 on x86, and the whole core set on both for sim, replay and network changes ([Sim parity](#sim-parity-the-rule-that-decides-most-reviews), rule 5). The `PR sim impact` check fails without them, and the PR is not merged until it passes.
+2. **Replays on x64 and x86, for sim code only.** A pull request that touches code the sim runs, shared containers included, plays the core set from [docs/development/PR_REPLAY_CHECK.md](docs/development/PR_REPLAY_CHECK.md) on both architectures and lists every replay in the **Testing** table, failures included ([Sim parity](#sim-parity-the-rule-that-decides-most-reviews), rule 5). The `PR sim impact` check fails with fewer than 3 different replays on x64 or on x86. Everything else needs no replays: UI and its Lua, rendering, audio, movies, lobby and network, replay controls, tools, build files, documentation. Its proof is the Evidence section. One build change does need them: another compiler version or other optimisation, floating-point or CPU options, as they change the machine code of the simulation.
 
 ## Sim parity: the rule that decides most reviews
 
 Supreme Commander runs in lockstep. Every player's machine runs the whole simulation and only the players' commands travel over the network. If one machine computes anything differently, even one bit, that game desyncs. A replay is the same thing: the recorded commands are played into the sim again, and it must reach the same checksums.
 
-Code under `src/moho/{sim,unit,ai,entity,command,collision,path,projectile,vision,script,math}/`, `src/lua/` and `src/legacy/math/` runs in the sim, and so do fixes to shared containers it uses. For that code:
+Code under `src/moho/{sim,unit,ai,entity,command,collision,path,projectile,vision,script,math}/`, `src/lua/` and `src/legacy/math/` runs in the sim, and so do the shared containers and the sim Lua under `data/scfa/`. For that code:
 
 1. **Same behaviour as retail, unless it is gated.** A refactor, a crash fix or a performance change must leave every checksum identical. A deliberate gameplay change must be off for retail games and replays, gated on `sim_FafGameVersion`, and the PR says how.
 2. **A switch never changes what the sim computes.** Every performance switch gives the same checksums whether it is on or off ([docs/reference/SWITCHES.md](docs/reference/SWITCHES.md)). A setting that changes the result is a gameplay change, not a switch: rule 1 applies.
@@ -220,7 +220,7 @@ feat(lua): GetDepositsAroundPoint in the UI state
 docs(switches): sim_Workers takes effect on the next dispatch
 ```
 
-The body says why, and for a fix to match the original game, what shows the difference: a replay and the beat, a log, a side-by-side comparison. Check your titles before pushing (Node 18 or later):
+The body says why, and for a fix to match the original game, what shows the difference: a replay and the beat, a log, a side-by-side comparison. Check your titles before pushing (with Node.js):
 
 ```powershell
 node .github/scripts/commit-lint.js --range origin/master..HEAD
@@ -247,7 +247,7 @@ The [changelog](docs/changelog/README.md) lists each note with a type: **new** f
 
 ## Pull requests
 
-- Fill in the template ([.github/pull_request_template.md](.github/pull_request_template.md)), especially **Evidence**, **Sim impact** (tick exactly one box) and **Testing** (the replays you played on x64 and x86). The `PR sim impact` check fails without them ([What every pull request needs](#what-every-pull-request-needs)).
+- Fill in the template ([.github/pull_request_template.md](.github/pull_request_template.md)), especially **Evidence**, **Sim impact** (tick exactly one box) and **Testing** (for sim code, the replays you played on x64 and x86). The `PR sim impact` check fails without them ([What every pull request needs](#what-every-pull-request-needs)).
 - Most labels are set automatically from the template, the changed files and the diff: `sim: ...`, `area: ...`, `parity: at risk`, `recovery`, `needs template`, `needs replay check`, `merge conflict`. A label a maintainer sets or removes by hand is left alone.
 - Say what you could not test. "Not tested on x86" is useful; silence is not.
 - Keep the PR up to date with `master` and resolve conflicts yourself.

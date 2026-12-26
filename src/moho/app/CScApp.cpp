@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "CScApp.h"
+#include "moho/app/FrameSpaces.h"
 #include "moho/sim/ReplayTimeline.h"
 #include "scfa/core/profiling/Profiler.h"
 
@@ -8,6 +9,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <ranges>
 #include <string_view>
 #include <array>
@@ -18,10 +20,12 @@
 #include <exception>
 #include <filesystem>
 #include <limits>
+#include <memory>
 #include <mutex>
 #include <sstream>
 #include <stdexcept>
 #include <system_error>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -32,6 +36,7 @@
 #include "scfa/gal/Device.hpp"
 #include "scfa/gal/DeviceContext.hpp"
 #include "scfa/gal/Error.hpp"
+#include "scfa/gal/LongFrameLog.h"
 #if SCFA_PLATFORM_WINDOWS // the Direct3D 12 backend: Windows only (issue #255)
 #include "scfa/gal/backends/d3d12/DeviceD3D12.h"
 #endif
@@ -49,6 +54,7 @@
 #include "moho/misc/StatItem.h"
 #include "moho/misc/Stats.h"
 #include "moho/sim/DesyncTelemetry.h"
+#include "moho/sim/FafGameVersion.h"
 #include "moho/sim/SimWorkerPool.h"
 #include "moho/misc/TimeBar.h"
 #include "moho/misc/CDiskWatch.h"
@@ -56,6 +62,7 @@
 #include "moho/net/LauncherLink.h"
 #include "moho/net/Common.h"
 #include "moho/app/BackgroundRule.h"
+#include "moho/app/BugReport.h"
 #include "moho/app/CWaitHandleSet.h"
 #include "moho/app/OnlineLauncher.h"
 #include "moho/app/SteamStatus.h"
@@ -419,10 +426,15 @@ namespace
   void ApplyEarlyStartupConvars()
   {
     // ren_VulkanScaledPresent is read when the device makes its head targets, ren_RayTracing -1 when the
-    // device is made, ren_TerrainTessellation when the terrain effect loads: all before the usual pass.
+    // device is made, ren_TerrainTessellation when the terrain effect loads, wnd_SwitchDisplayMode when the window goes
+    // full screen: all before the usual pass.
     // lua_IncrementalGC is read when the front end's Lua state is made, which userInit.lua below needs.
-    static constexpr std::array<std::string_view, 4> kEarlyNames{
-      "ren_VulkanScaledPresent", "ren_TerrainTessellation", "ren_RayTracing", "lua_IncrementalGC"
+    static constexpr std::array<std::string_view, 5> kEarlyNames{
+      "ren_VulkanScaledPresent",
+      "ren_TerrainTessellation",
+      "ren_RayTracing",
+      "lua_IncrementalGC",
+      "wnd_SwitchDisplayMode"
     };
     const auto sameName = [](const std::string_view a, const std::string_view b) {
       return std::ranges::equal(a, b, [](const unsigned char x, const unsigned char y) {
@@ -474,6 +486,37 @@ namespace
 
   bool gEarlyCommandLineSession = false; // the /map session began in CScApp::Init
 
+  // Added in our engine implementation: the stream of a live game that `/replay gpgnet://` opened, until its session
+  // has it, and the line it is from while the player waits for its first bytes, which come the spectators' delay late.
+  std::unique_ptr<scfa::Stream> sLiveReplay;
+  fa::string sLiveReplayWaits;
+
+  /// Opens a live game's stream when it isn't open yet. False: its first bytes aren't here after `wait`.
+  [[nodiscard]] bool LiveReplayReady(
+    const fa::string& line,
+    const std::chrono::milliseconds wait
+  )
+  {
+    if (!sLiveReplay) {
+      try {
+        sLiveReplay = moho::VCR_OpenLinkStreamURI(line.c_str(), moho::ELinkStreamMode::Read);
+      } catch (const std::exception& error) {
+        scfa::Warnf("Live game %s: %s", line.c_str(), error.what());
+      }
+      if (!sLiveReplay) {
+        return true; // the session's start says that it can't be opened
+      }
+    }
+    const auto until = std::chrono::steady_clock::now() + wait;
+    while (!moho::VCR_LiveStreamReady(*sLiveReplay)) {
+      if (std::chrono::steady_clock::now() >= until) {
+        return false;
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return true;
+  }
+
   /// Added in our engine implementation: `/replay` with FAF's .fafreplay plays the replay stream inside it (decoded as
   /// the launcher's Replays page decodes it; its map and mods must already be installed).
   [[nodiscard]] fa::auto_ptr<moho::SWldSessionInfo> SetupCommandLineReplay(
@@ -487,7 +530,7 @@ namespace
       *failureReason = play.error().c_str();
       return fa::auto_ptr<moho::SWldSessionInfo>();
     }
-    return moho::REPLAY_SetupViewerSession(play->c_str(), failureReason);
+    return moho::REPLAY_SetupViewerSession(play->c_str(), failureReason, std::move(sLiveReplay));
   }
 
   /**
@@ -520,7 +563,13 @@ namespace
         return;
       }
     } else {
-      // The /replay branch of InitializeSessionFromCommandLine; a replay it refuses is left to it.
+      // The /replay branch of InitializeSessionFromCommandLine; a replay it refuses is left to it, as is a live game
+      // whose first bytes take longer: that one waits on a screen (StartReplayFromCommandLine).
+      if (
+        moho::SCFA_IsLiveReplayStream(replayArgs[0].c_str()) && !LiveReplayReady(replayArgs[0], std::chrono::seconds(1))
+      ) {
+        return;
+      }
       fa::string failureReason;
       fa::auto_ptr<moho::SWldSessionInfo> sessionInfo = SetupCommandLineReplay(replayArgs[0], &failureReason);
       if (sessionInfo.get() == nullptr) {
@@ -554,6 +603,27 @@ namespace
     (void)moho::UI_StartSplashScreens();
   }
 
+  /// The session of the replay `given` begins; one that is refused leaves the player at the main menu, told why.
+  void BeginCommandLineReplay(
+    const fa::string& given
+  )
+  {
+    fa::string failureReason;
+    fa::auto_ptr<moho::SWldSessionInfo> sessionInfo = SetupCommandLineReplay(given, &failureReason);
+    if (sessionInfo.get() != nullptr) {
+      moho::WLD_BeginSession(sessionInfo);
+      return;
+    }
+
+    // Added in our engine implementation: the second line says why the replay
+    // was refused.
+    const fa::string message = failureReason.empty()
+      ? scfa::STR_Printf("Could not load the replay from %s", given.c_str())
+      : scfa::STR_Printf("Unable to load game replay from %s\n\n%s", given.c_str(), failureReason.c_str());
+    moho::WIN_OkBox("Ack!", message.c_str());
+    (void)moho::UI_StartSplashScreens();
+  }
+
   /**
    * Part of InitializeSessionFromCommandLine, `/replay <file>`: open the replay viewer, or say why the replay was
    * refused. Every path ends startup handling; the caller returns after it.
@@ -565,24 +635,34 @@ namespace
     if (gEarlyCommandLineSession) {
       return; // Added in our engine implementation (wld_EarlyCommandLineSession): begun in CScApp::Init
     }
-    if (!args.empty()) {
-      fa::string failureReason;
-      fa::auto_ptr<moho::SWldSessionInfo> sessionInfo = SetupCommandLineReplay(args[0], &failureReason);
-      if (sessionInfo.get() != nullptr) {
-        moho::WLD_BeginSession(sessionInfo);
-        return;
-      }
-
-      // Added in our engine implementation: the second line says why the replay
-      // was refused.
-      const fa::string message = failureReason.empty()
-        ? scfa::STR_Printf("Could not load the replay from %s", args[0].c_str())
-        : scfa::STR_Printf("Unable to load game replay from %s\n\n%s", args[0].c_str(), failureReason.c_str());
-      moho::WIN_OkBox("Ack!", message.c_str());
-    } else {
+    if (args.empty()) {
       scfa::Warnf("InitializeSession: /replay specified without a replay path.");
+      (void)moho::UI_StartSplashScreens();
+      return;
     }
-    (void)moho::UI_StartSplashScreens();
+    if (moho::SCFA_IsLiveReplayStream(args[0].c_str()) && !LiveReplayReady(args[0], std::chrono::milliseconds(0))) {
+      scfa::Logf("Live game %s: waiting for its first bytes", args[0].c_str());
+      sLiveReplayWaits = args[0];
+      (void)moho::UI_StartRejoinScreen();
+      moho::UI_UpdateRejoinScreen("spectating", -1.0f);
+      return;
+    }
+    BeginCommandLineReplay(args[0]);
+  }
+
+  /// Added in our engine implementation: a frame of the wait StartReplayFromCommandLine began, if it did.
+  void WaitForLiveReplay()
+  {
+    if (sLiveReplayWaits.empty()) {
+      return;
+    }
+    if (!LiveReplayReady(sLiveReplayWaits, std::chrono::milliseconds(0))) {
+      moho::UI_UpdateRejoinScreen("spectating", -1.0f);
+      return;
+    }
+    const fa::string line = std::exchange(sLiveReplayWaits, fa::string{});
+    moho::UI_UpdateRejoinScreen("", -1.0f);
+    BeginCommandLineReplay(line);
   }
 
   /**
@@ -927,32 +1007,6 @@ namespace
       IsPositiveIntegerArg((*outArgs)[0]) && IsPositiveIntegerArg((*outArgs)[1]);
   }
 
-  /**
-   * Added in our engine implementation: the size of the game's window before the player has one saved
-   * (Windows.Main.width/height). A size the player saved, or one on the command line (/windowed), stays as it is.
-   */
-  void FirstWindowSize(
-    int* const width,
-    int* const height
-  )
-  {
-    constexpr int kWidth = 1600;
-    constexpr int kHeight = 900;
-    constexpr int kFrame = 80; // the window's border and title, and some room around it
-    int usableWidth = 0;
-    int usableHeight = 0;
-    if (
-      platform::window::GetPrimaryUsableSize(&usableWidth, &usableHeight) && usableWidth >= kWidth + kFrame &&
-      usableHeight >= kHeight + kFrame
-    ) {
-      *width = kWidth;
-      *height = kHeight;
-      return;
-    }
-    *width = moho::wnd_DefaultCreateWidth;
-    *height = moho::wnd_DefaultCreateHeight;
-  }
-
   [[nodiscard]] bool IsDisabledAdapterToken(
     const fa::string& value
   )
@@ -1025,6 +1079,51 @@ namespace
       head.framesPerSecond = static_cast<std::uint32_t>(std::max(0, display.refreshHz));
     }
     sStartBorderless = true;
+  }
+
+  /**
+   * @brief The display a new window opens on, from 1, or 0 for the primary one: `/position`, else `/monitor`, else the
+   * saved place, in the order CScApp::CreateDevice takes them.
+   */
+  [[nodiscard]] int DisplayOfNewWindow(
+    moho::IUserPrefs* const preferences
+  )
+  {
+    fa::vector<fa::string> args;
+    if (moho::CFG_GetArgOption("/position", 2, &args) && args.size() >= 2) {
+      return platform::window::DisplayAtPoint(ParseIntegerArg(args[0]), ParseIntegerArg(args[1]));
+    }
+    if (const int display = CommandLineDisplay(); display != 0) {
+      return display;
+    }
+    constexpr int kNoPlace = std::numeric_limits<int>::min();
+    const int x = preferences != nullptr ? preferences->GetInteger(fa::string("Windows.Main.x"), kNoPlace) : kNoPlace;
+    const int y = preferences != nullptr ? preferences->GetInteger(fa::string("Windows.Main.y"), kNoPlace) : kNoPlace;
+    return x != kNoPlace && y != kNoPlace ? platform::window::DisplayAtPoint(x, y) : 0;
+  }
+
+  /**
+   * @brief Full screen at a size the player chose (`primary_adapter`, `/fullscreen`).
+   *
+   * The display switches to it, or keeps its mode and only the 3D picture has that size
+   * (`platform::window::ChangesDisplayMode`).
+   */
+  void SetUpFullscreenHead(
+    scfa::gal::Head& head,
+    const int width,
+    const int height,
+    const int refreshHz
+  )
+  {
+    if (!platform::window::ChangesDisplayMode()) {
+      moho::REN_SetPictureSize(width, height);
+      SetUpBorderlessHead(head);
+      return;
+    }
+    head.mWindowed = true;
+    head.mWidth = static_cast<std::uint32_t>(width);
+    head.mHeight = static_cast<std::uint32_t>(height);
+    head.framesPerSecond = static_cast<std::uint32_t>(refreshHz);
   }
 
   void ApplyPackedAntiAliasing(
@@ -1171,10 +1270,15 @@ namespace moho
       return;
     }
 
+    // The size is in pixels, the monitor and the position in window units.
+    const float pixelsPerUnit = platform::window::PixelsPerUnitAt(inOutPosition->x, inOutPosition->y);
+    const auto inUnits = [pixelsPerUnit](const std::uint32_t pixels) {
+      return static_cast<LONG>(std::lround(static_cast<float>(pixels) / pixelsPerUnit));
+    };
     // A window wider or taller than the monitor cannot fit; the max() then
     // wins and the origin sits on the near edge, which is the best available.
-    const LONG rightBound = monitorInfo.rcMonitor.right - static_cast<LONG>(width);
-    const LONG bottomBound = monitorInfo.rcMonitor.bottom - static_cast<LONG>(height);
+    const LONG rightBound = monitorInfo.rcMonitor.right - inUnits(width);
+    const LONG bottomBound = monitorInfo.rcMonitor.bottom - inUnits(height);
 
     const LONG clampedX =
       (std::max)(monitorInfo.rcMonitor.left, (std::min)(static_cast<LONG>(inOutPosition->x), rightBound));
@@ -1183,6 +1287,50 @@ namespace moho
 
     inOutPosition->x = static_cast<std::int32_t>(clampedX);
     inOutPosition->y = static_cast<std::int32_t>(clampedY);
+  }
+
+  ScreenExtent APP_FirstWindowSize(
+    const int display
+  )
+  {
+    ScreenExtent usable;
+    float pixelsPerUnit = 1.0f;
+    if (!platform::window::GetUsableSize(display, &usable.width, &usable.height, &pixelsPerUnit)) {
+      usable = {};
+    }
+    return DefaultWindowSize({wnd_DefaultCreateWidth, wnd_DefaultCreateHeight}, usable, pixelsPerUnit);
+  }
+
+  ScreenExtent APP_SavedWindowSize(
+    const int display,
+    const ScreenExtent saved
+  )
+  {
+    ScreenExtent usable;
+    float pixelsPerUnit = 1.0f;
+    if (
+      saved.Known() && !platform::window::ChangesDisplayMode() &&
+      platform::window::GetUsableSize(display, &usable.width, &usable.height, &pixelsPerUnit)
+    ) {
+      return CutToDisplay(saved, usable, pixelsPerUnit);
+    }
+    ScreenExtent desktop;
+    if (
+      saved.Known() &&
+      (!platform::window::GetDesktopSize(&desktop.width, &desktop.height) ||
+       IsWindowSizeOnDesktop(saved.width, saved.height, desktop.width, desktop.height))
+    ) {
+      return saved;
+    }
+    const ScreenExtent first = APP_FirstWindowSize(display);
+    scfa::Warnf(
+      "display: the profile's window of %dx%d is no size for this desktop; the window starts at %dx%d",
+      saved.width,
+      saved.height,
+      first.width,
+      first.height
+    );
+    return first;
   }
 } // namespace moho
 
@@ -1368,6 +1516,7 @@ bool CScApp::Init()
     moho::WINX_InitSplash(splashImagePath.c_str());
   }
 
+  moho::BUGREPORT_KeepPreviousLog(moho::BUGREPORT_LogFile());
   if (!AppInitCommonServices()) {
     return false;
   }
@@ -1461,11 +1610,7 @@ bool CScApp::Init()
   // Single windowed head only: optionally pin the cursor to the client area.
   if (context->GetHeadCount() == 1 && context->GetHead(0).mWindowed) {
     if (moho::OPTIONS_GetInt("lock_fullscreen_cursor_to_window") == 1) {
-      const auto frameHandle = reinterpret_cast<HWND>(static_cast<std::uintptr_t>(supcomFrame->GetHandle()));
-      RECT windowRect{};
-      if (::GetWindowRect(frameHandle, &windowRect)) {
-        ::ClipCursor(&windowRect);
-      }
+      moho::APP_LockCursor();
     }
   }
 
@@ -1642,6 +1787,8 @@ void CScApp::Main()
     }
   }
 
+  WaitForLiveReplay();
+
 #if SCFA_PLATFORM_ANDROID // a phone stops an app the player leaves (platform/Background.h)
   TellWhatGoesOn(); // before the session's step, which loads for seconds with the window system's events read in it
   if (platform::background::TakeGraphicsReset()) {
@@ -1689,12 +1836,8 @@ void CScApp::Main()
   }
 
   if (minimizedNow) {
-    if (ServerSessionStarted()) {
-      // Added in our engine implementation: a game that draws from a server's views takes them in this loop, so a
-      // minimised one that waited for a window message took none: its server counted the player as gone after half
-      // a minute, and a simulating program left the game. It keeps running, with nothing drawn.
-      moho::WIN_SetWakeupTimer(10.0f);
-    } else if (activeSession != nullptr) {
+    scfa::gal::RestartLongFrame(); // Added in our engine implementation (ren_LongFrameLog)
+    if (activeSession != nullptr && !ServerSessionStarted()) {
       const float delayToNextBeatSeconds = activeSession->GetDelayToNextBeat();
       if (delayToNextBeatSeconds > 0.0f) {
         moho::WIN_SetWakeupTimer(delayToNextBeatSeconds * 1000.0f);
@@ -1703,19 +1846,16 @@ void CScApp::Main()
           waitHandleSet->AddHandle(simDriver->GetSyncDataAvailableEvent());
         }
       }
-    } else if (
-      const moho::EWldFrameAction action = moho::WLD_GetFrameAction(); action != moho::EWldFrameAction::Inactive &&
-      action != moho::EWldFrameAction::Playing && action != moho::EWldFrameAction::Exit
-    ) {
-      // Fixed in our engine implementation: a game being loaded while minimized has no active session yet, so
-      // nothing above woke the loop and each loading step waited for the next window message (an 8,000-unit
-      // replay took 362.7 s to its first tick minimized, 3.7 s shown). Keep stepping the load every 10 ms.
+    } else {
+      // Changed in our engine implementation: without a session of its own whose next beat it waits for, a minimized
+      // game keeps running every 10 ms, with nothing drawn. When it waited for a window message
+      // - a game that draws from a server's views took none: its server counted the player as gone after half a minute,
+      //   and a simulating program left the game;
+      // - each step of a load waited too (an 8,000-unit replay took 362.7 s to its first tick, 3.7 s shown);
+      // - a match found in the in-game launcher was not answered (issue #556);
+      // - a lobby stood still (issue #879), as its Lua runs in this loop. A few frames a second are not enough for it:
+      //   FAF's WaitSeconds waits for as many frames as the time had before, up to 200 a second.
       moho::WIN_SetWakeupTimer(10.0f);
-    } else if (moho::ONLINE_Running()) {
-      // Added in our engine implementation (issue #556): the in-game launcher, minimized, keeps running ten times a
-      // second (nothing is drawn) instead of waiting for a window message: a match found is answered and its alert
-      // plays.
-      moho::WIN_SetWakeupTimer(100.0f);
     }
   } else if (moho::CD3DDevice* const device = moho::D3D_GetDevice(); device != nullptr) {
     device->Refresh();
@@ -1759,7 +1899,8 @@ void CScApp::Destroy()
   if (moho::gStopBackgroundSim != nullptr) {
     moho::gStopBackgroundSim();
   }
-  moho::REN_SaveGlyphCache(true);          // Added in our engine implementation (ren_GlyphCache)
+  sLiveReplay.reset();            // Added in our engine implementation: the player left while it waited for a live game
+  moho::REN_SaveGlyphCache(true); // Added in our engine implementation (ren_GlyphCache)
   moho::SCR_FlushUiScriptChunkCache(true); // Added in our engine implementation (res_UiScriptChunkCache)
   moho::WLD_Teardown();
   moho::ONLINE_Shutdown(); // Added in our engine implementation (in-game launcher), before launcher link goes
@@ -1963,6 +2104,20 @@ namespace
     }
   }
   /**
+   * The rate for a full screen of a size from the command line: the display's own at the display's size, else 0,
+   * which leaves it to the system. The display's rate may not exist at another size.
+   * @param display The head as set up for the display itself.
+   */
+  std::uint32_t RateForSize(
+    const scfa::gal::Head& display,
+    const std::uint32_t width,
+    const std::uint32_t height
+  )
+  {
+    return width == display.mWidth && height == display.mHeight ? display.framesPerSecond : 0U;
+  }
+
+  /**
    * Part of CScApp::CreateDevice: the heads and their sizes, from `/window`,
    * `/fullscreen` or `/windowed` on the command line, else from the adapter options.
    */
@@ -1990,12 +2145,15 @@ namespace
 
       primaryHead->mWindowed = true;
       secondaryHead.mWindowed = true;
-      primaryHead->mWidth = ClampAtLeast(moho::wnd_DefaultCreateWidth, ParseIntegerArg(options[0]));
-      primaryHead->mHeight = ClampAtLeast(moho::wnd_DefaultCreateHeight, ParseIntegerArg(options[1]));
+      const std::uint32_t width = ClampAtLeast(moho::kSmallestScreen.width, ParseIntegerArg(options[0]));
+      const std::uint32_t height = ClampAtLeast(moho::kSmallestScreen.height, ParseIntegerArg(options[1]));
+      primaryHead->framesPerSecond = RateForSize(*primaryHead, width, height);
+      primaryHead->mWidth = width;
+      primaryHead->mHeight = height;
 
       if (options.size() == 4) {
-        secondaryHead.mWidth = ClampAtLeast(moho::wnd_DefaultCreateWidth, ParseIntegerArg(options[2]));
-        secondaryHead.mHeight = ClampAtLeast(moho::wnd_DefaultCreateHeight, ParseIntegerArg(options[3]));
+        secondaryHead.mWidth = ClampAtLeast(moho::kSmallestScreen.width, ParseIntegerArg(options[2]));
+        secondaryHead.mHeight = ClampAtLeast(moho::kSmallestScreen.height, ParseIntegerArg(options[3]));
       } else {
         secondaryHead.mWidth = primaryHead->mWidth;
         secondaryHead.mHeight = primaryHead->mHeight;
@@ -2003,9 +2161,14 @@ namespace
 
       moho::sAdapterNotCLOverridden = 0;
     } else if (TryGetFullscreenOptionArgs(&options)) {
-      primaryHead->mWindowed = true;
-      primaryHead->mWidth = ClampAtLeast(moho::wnd_DefaultCreateWidth, ParseIntegerArg(options[0]));
-      primaryHead->mHeight = ClampAtLeast(moho::wnd_DefaultCreateHeight, ParseIntegerArg(options[1]));
+      const std::uint32_t width = ClampAtLeast(moho::kSmallestScreen.width, ParseIntegerArg(options[0]));
+      const std::uint32_t height = ClampAtLeast(moho::kSmallestScreen.height, ParseIntegerArg(options[1]));
+      SetUpFullscreenHead(
+        *primaryHead,
+        static_cast<int>(width),
+        static_cast<int>(height),
+        static_cast<int>(RateForSize(*primaryHead, width, height))
+      );
       moho::sAdapterNotCLOverridden = 0;
     } else if (TryGetWindowedOptionArgs(&options)) {
       primaryHead->mWindowed = false;
@@ -2024,15 +2187,37 @@ namespace
 
       const fa::string secondaryAdapter = moho::OPTIONS_GetString("secondary_adapter");
       const fa::string configuredPrimaryAdapter = moho::OPTIONS_GetString("primary_adapter");
+      // How many heads this start makes (moho::HeadsMadeAtStartup): the one count startup, SC_PrimaryAdapter and
+      // the options list all read as "one head" — the kept second adapter decides it only here, where the heads
+      // are made; afterwards the live head count is that same number.
+      const bool secondAdapterKept = !IsDisabledAdapterToken(secondaryAdapter);
+      const bool secondDisplayThere = platform::window::ListDisplays().size() >= 2;
+      // Where the display keeps its mode with one head, the kept old default (`1024,768,60`) is borderless at
+      // the display's own size (moho::EffectivePrimaryAdapter, as in SC_PrimaryAdapter); the profile keeps
+      // holding the key. With two heads it stands as that size, as it always did.
+      fa::string effectivePrimaryAdapter = configuredPrimaryAdapter;
+      if (
+        moho::EffectivePrimaryAdapter(
+          configuredPrimaryAdapter.view(),
+          moho::OneHeadAtStartup(
+            moho::ClassifyPrimaryAdapter(configuredPrimaryAdapter.view()), secondAdapterKept, secondDisplayThere
+          ),
+          !platform::window::ChangesDisplayMode()
+        ) == moho::kBorderlessModeKey
+      ) {
+        effectivePrimaryAdapter.assign_owned(moho::kBorderlessModeKey);
+      }
       // Added in our engine implementation: Windowed Menu & Lobby starts in a window. Not with a second monitor's
       // head, which SC_PrimaryAdapter can't add back when the match starts.
       const bool secondHead =
-        !IsBorderlessAdapterToken(configuredPrimaryAdapter) && !IsDisabledAdapterToken(secondaryAdapter);
-      const bool startWindowedForMenu = configuredPrimaryAdapter != "overridden" &&
-        !IsWindowedAdapterToken(configuredPrimaryAdapter) && !secondHead &&
+        moho::HeadsMadeAtStartup(
+          moho::ClassifyPrimaryAdapter(effectivePrimaryAdapter.view()), secondAdapterKept, secondDisplayThere
+        ) > 1;
+      const bool startWindowedForMenu = effectivePrimaryAdapter != "overridden" &&
+        !IsWindowedAdapterToken(effectivePrimaryAdapter) && !secondHead &&
         !moho::CFG_GetArgOption("/load", 0, nullptr) && !moho::CFG_GetArgOption("/replay", 0, nullptr) &&
         moho::OPTIONS_GetInt("windowed_menu") == 1;
-      const fa::string primaryAdapter = startWindowedForMenu ? fa::string("windowed") : configuredPrimaryAdapter;
+      const fa::string primaryAdapter = startWindowedForMenu ? fa::string("windowed") : effectivePrimaryAdapter;
       if (preferences != nullptr) {
         // Tells windowedmenu.lua whether the window is in the menu's window already, so it doesn't switch again.
         preferences->SetBoolean(fa::string("scfa_windowed_menu_active"), startWindowedForMenu);
@@ -2065,54 +2250,30 @@ namespace
       } else if (!IsWindowedAdapterToken(primaryAdapter)) {
         moho::ResolutionTriple primaryResolution{};
         if (moho::CFG_ParseResolutionTriple(primaryAdapter.c_str(), &primaryResolution)) {
-          primaryHead->mWindowed = true;
-          primaryHead->mWidth = static_cast<std::uint32_t>(primaryResolution.width);
-          primaryHead->mHeight = static_cast<std::uint32_t>(primaryResolution.height);
-          primaryHead->framesPerSecond = static_cast<std::uint32_t>(primaryResolution.framesPerSecond);
+          SetUpFullscreenHead(
+            *primaryHead, primaryResolution.width, primaryResolution.height, primaryResolution.framesPerSecond
+          );
+        } else {
+          // No size to go by, as with the `overridden` a start with /borderless leaves in a new profile: the default.
+          SetUpBorderlessHead(*primaryHead);
         }
       } else {
         primaryHead->mWindowed = false;
         const fa::string widthKey("Windows.Main.width");
         const fa::string heightKey("Windows.Main.height");
-        int firstWidth = 0;
-        int firstHeight = 0;
-        FirstWindowSize(&firstWidth, &firstHeight);
-        int width = preferences != nullptr ? preferences->GetInteger(widthKey, firstWidth) : firstWidth;
-        int height = preferences != nullptr ? preferences->GetInteger(heightKey, firstHeight) : firstHeight;
-        moho::APP_CheckProfileWindowSize(&width, &height);
-        primaryHead->mWidth = static_cast<std::uint32_t>(width);
-        primaryHead->mHeight = static_cast<std::uint32_t>(height);
+        const int display = DisplayOfNewWindow(preferences);
+        moho::ScreenExtent size = moho::APP_FirstWindowSize(display);
+        if (preferences != nullptr) {
+          size = moho::APP_SavedWindowSize(
+            display, {preferences->GetInteger(widthKey, size.width), preferences->GetInteger(heightKey, size.height)}
+          );
+        }
+        primaryHead->mWidth = static_cast<std::uint32_t>(size.width);
+        primaryHead->mHeight = static_cast<std::uint32_t>(size.height);
       }
     }
   }
 } // namespace
-
-void moho::APP_CheckProfileWindowSize(
-  int* const width,
-  int* const height
-)
-{
-  int desktopWidth = 0;
-  int desktopHeight = 0;
-  if (
-    !platform::window::GetDesktopSize(&desktopWidth, &desktopHeight) ||
-    moho::IsWindowSizeOnDesktop(*width, *height, desktopWidth, desktopHeight)
-  ) {
-    return;
-  }
-  const int profileWidth = *width;
-  const int profileHeight = *height;
-  FirstWindowSize(width, height);
-  scfa::Warnf(
-    "display: the profile's window of %dx%d is no size for a desktop of %dx%d; the window starts at %dx%d",
-    profileWidth,
-    profileHeight,
-    desktopWidth,
-    desktopHeight,
-    *width,
-    *height
-  );
-}
 
 /**
  * Builds gal::DeviceContext heads from command-line/preferences and
@@ -2149,9 +2310,13 @@ bool CScApp::CreateDevice()
   {
     scfa::gal::Head& defaults = context.GetHead(0);
     defaults.mWindowed = true;
-    defaults.mWidth = static_cast<std::uint32_t>(moho::wnd_DefaultCreateWidth);
-    defaults.mHeight = static_cast<std::uint32_t>(moho::wnd_DefaultCreateHeight);
-    defaults.framesPerSecond = 60;
+    platform::window::DisplayInfo display;
+    const moho::ScreenExtent size = moho::DefaultFullscreenSize(
+      ChosenDisplayInfo(&display) ? moho::ScreenExtent{display.pixelWidth, display.pixelHeight} : moho::ScreenExtent{}
+    );
+    defaults.mWidth = static_cast<std::uint32_t>(size.width);
+    defaults.mHeight = static_cast<std::uint32_t>(size.height);
+    defaults.framesPerSecond = static_cast<std::uint32_t>(std::max(0, display.refreshHz)); // 0: the display's own
   }
 
   ShellPoint position = kShellDefaultPosition;
@@ -2164,8 +2329,8 @@ bool CScApp::CreateDevice()
   if (moho::gAppWindowed) {
     scfa::gal::Head& editorHead = context.GetHead(0);
     editorHead.mWindowed = false;
-    editorHead.mWidth = static_cast<std::uint32_t>(std::max(moho::wnd_DefaultCreateWidth, 1600));
-    editorHead.mHeight = static_cast<std::uint32_t>(std::max(moho::wnd_DefaultCreateHeight, 1000));
+    editorHead.mWidth = 1600U;
+    editorHead.mHeight = 1000U;
   } else {
     SetUpHeads(context, options, preferences, windowedByCommandLine, secondarySetupMode);
   }
@@ -2208,8 +2373,13 @@ bool CScApp::CreateDevice()
     } else if (CommandLineDisplay() != 0 && ChosenDisplayInfo(&chosenDisplay)) {
       // Added in our engine implementation (issue #566): `/monitor N` without `/position` centres the
       // window on display N.
-      position.x = chosenDisplay.x + (chosenDisplay.width - static_cast<int>(primaryHead.mWidth)) / 2;
-      position.y = chosenDisplay.y + (chosenDisplay.height - static_cast<int>(primaryHead.mHeight)) / 2;
+      const float pixelsPerUnit = platform::window::PixelsPerUnitAt(
+        chosenDisplay.x + chosenDisplay.width / 2, chosenDisplay.y + chosenDisplay.height / 2
+      );
+      position.x =
+        moho::CentredStart(chosenDisplay.x, chosenDisplay.width, static_cast<int>(primaryHead.mWidth), pixelsPerUnit);
+      position.y =
+        moho::CentredStart(chosenDisplay.y, chosenDisplay.height, static_cast<int>(primaryHead.mHeight), pixelsPerUnit);
     } else if (preferences != nullptr) {
       position.x = preferences->GetInteger(fa::string("Windows.Main.x"), position.x);
       position.y = preferences->GetInteger(fa::string("Windows.Main.y"), position.y);
@@ -2278,8 +2448,9 @@ bool CScApp::CreateDevice()
 
     scfa::gal::Head fallbackHead{};
     fallbackHead.mWindowed = true;
-    fallbackHead.mWidth = static_cast<std::uint32_t>(moho::wnd_DefaultCreateWidth);
-    fallbackHead.mHeight = static_cast<std::uint32_t>(moho::wnd_DefaultCreateHeight);
+    // Direct3D 9 and 10 take only a mode their adapter lists; this one every display has.
+    fallbackHead.mWidth = static_cast<std::uint32_t>(moho::kSmallestScreen.width);
+    fallbackHead.mHeight = static_cast<std::uint32_t>(moho::kSmallestScreen.height);
     context.AddHead(fallbackHead);
 
     if (!CreateAppFrame(title, false, position, context)) {
@@ -2335,7 +2506,10 @@ bool CScApp::CreateAppFrame(
 
   try {
     scfa::gal::Head& primaryHead = context.GetHead(0);
-    const std::int32_t frameStyle = primaryHead.mWindowed ? kFullscreenFrameStyle : kWindowedFrameStyle;
+    // Where full screen is a space, the frame stays a window with a border that can be resized: without one the
+    // system refuses its own ways out (Ctrl+Cmd+F).
+    const bool plainFrame = platform::window::ChangesDisplayMode() || context.GetHeadCount() > 1;
+    const std::int32_t frameStyle = primaryHead.mWindowed && plainFrame ? kFullscreenFrameStyle : kWindowedFrameStyle;
 
     const ShellSize primarySize{
       static_cast<std::int32_t>(primaryHead.mWidth),
@@ -2347,6 +2521,16 @@ bool CScApp::CreateAppFrame(
 
     if (primaryHead.mWindowed) {
       supcomFrame->Show(false);
+      if (!plainFrame) {
+        // The space opens from the window once it is shown, so it is a window that fits on the display.
+        const moho::ScreenExtent first =
+          moho::APP_FirstWindowSize(platform::window::DisplayAtPoint(position.x, position.y));
+        supcomFrame->SetClientSize(first.width, first.height);
+      } else if (!platform::window::ChangesDisplayMode()) {
+        supcomFrame->SetClientSize(
+          primarySize.x, primarySize.y
+        ); // the size is in pixels, and it was made in window units
+      }
     } else {
       if (maximized) {
         supcomFrame->Maximize(true);
@@ -2408,6 +2592,9 @@ bool CScApp::CreateAppFrame(
         secondaryPosition = ShellPoint{displayX, displayY};
       }
       frame = new WSupComFrame(title.c_str(), secondaryPosition, secondarySize, frameStyle);
+      if (!platform::window::ChangesDisplayMode()) {
+        frame->SetClientSize(secondarySize.x, secondarySize.y); // as the first head's frame
+      }
       frame->Show(!secondaryHead.mWindowed);
       secondaryHead.mHandle = primaryHead.mHandle;
       secondaryHead.mWindow = reinterpret_cast<void*>(static_cast<std::uintptr_t>(frame->GetHandle()));
@@ -2438,23 +2625,25 @@ bool CScApp::CreateAppFrame(
     if (frame != nullptr) {
       frame->Show(true);
     }
-    // Changed in our engine implementation (issue #505): full screen below the display's own resolution
+    // Changed in our engine implementation (issue #505): full screen at a resolution that isn't the display's own
     // switches the display to it, so that the frame covers the display (SC_PrimaryAdapter does the same on a
-    // switch). Two heads keep their borderless frames. Changed in our engine implementation (issue #566):
-    // without a mode of its own (borderless, or the display's own size) the frame goes borderless full screen
-    // through the window system, which covers the display on Wayland too, where a program can't place its
-    // windows. Direct3D 9 keeps its exclusive full screen.
+    // switch), but where the device fits the picture into the window (issue #879). Two heads keep their borderless
+    // frames. Changed in our engine implementation (issue #566): without a mode of its own (borderless, the display's
+    // own size, or a fitted picture) the frame goes borderless full screen through the window system, which covers the
+    // display on Wayland too, where a program can't place its windows. Direct3D 9 keeps its exclusive full screen.
     bool borderless = false;
     if (primaryHead.mWindowed && !hasSecondHead) {
-      const bool ownMode = !sStartBorderless &&
-        platform::window::SetFullscreenMode(
-          supcomFrame->GetPlatformWindow(),
-          static_cast<int>(primaryHead.mWidth),
-          static_cast<int>(primaryHead.mHeight),
-          static_cast<int>(primaryHead.framesPerSecond)
-        );
-      borderless = !ownMode && context.mDeviceType != scfa::gal::DeviceApi::Direct3D9 &&
-        platform::window::SetDesktopFullscreen(supcomFrame->GetPlatformWindow());
+      const moho::ScreenExtent resolution{primarySize.x, primarySize.y};
+      const bool ownMode = moho::APP_TakeResolution(
+        sStartBorderless ? moho::ScreenExtent{} : resolution, static_cast<int>(primaryHead.framesPerSecond)
+      );
+      if (!ownMode && context.mDeviceType != scfa::gal::DeviceApi::Direct3D9) {
+        const auto entered = platform::window::SetDesktopFullscreen(supcomFrame->GetPlatformWindow());
+        borderless = entered == platform::window::FullscreenChange::Done;
+        if (!borderless && !platform::window::ChangesDisplayMode()) {
+          moho::APP_WaitForFullscreenStart(entered == platform::window::FullscreenChange::Refused);
+        }
+      }
     }
 
     moho::ren_Viewport = static_cast<moho::WRenViewport*>(viewport);

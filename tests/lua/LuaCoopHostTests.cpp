@@ -37,6 +37,8 @@ namespace
             return { Colors = { bad = 'bad', accent = 'accent' }, Scale = function(n) return n end }
           elseif path == '/scfa/modules/lua/ui/launcher/widgets.lua' then
             return Widgets
+          elseif path == '/scfa/modules/lua/ui/launcher/launcher.lua' then
+            return { Current = function() return current end }
           end
           return {}
         end
@@ -80,6 +82,7 @@ namespace
               if key == 'statusText' then table.insert(said, value) end
               data[key] = value
             end })
+          current = rebuilt and { coopView = {} } or { coopView = view }
           local after = alone and function(m) table.insert(hosted, 'alone ' .. m.folder) end or nil
           FetchMap(view, mission, after)
           return table.concat(said, ' / ') .. ' | hosted ' .. table.concat(hosted, ',') .. ' | downloading ' ..
@@ -154,6 +157,20 @@ namespace
       "Downloading the map of Landing... / Downloading the map of Landing... 50 % / The map of Landing is installed; "
       "not hosted, as a game started meanwhile. | hosted  | downloading false"
     );
+  }
+
+  // The menus were built anew while the map came, as on another featured mod's files: this page asked for it no more.
+  TEST_F(
+    LuaCoopHost,
+    ADownloadOfAPageThatIsGoneHostsNothing
+  )
+  {
+    Run("zips['https://content/a.zip'] = true rebuilt = true");
+    EXPECT_EQ(
+      Str("return Host({ name = 'Landing', folder = 'coop_a.v0003', mapUrl = 'https://content/a.zip' })"),
+      "Downloading the map of Landing... / Downloading the map of Landing... 50 % | hosted  | downloading false"
+    );
+    EXPECT_TRUE(Bool("return installed['coop_a.v0003'] == true"));
   }
 
   TEST_F(

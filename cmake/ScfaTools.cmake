@@ -1,7 +1,8 @@
 # Added in our engine implementation (https://github.com/Draiget/scfa-re/issues/610): reads the versions of the tools,
-# which stand in cmake/settings/tools.cmake and nowhere else.
+# libraries and images, which stand in cmake/settings/tools.cmake and nowhere else.
 #
-# The build and the commands include this file and ask with scfa_tool_of. Scripts run it:
+# The build and the commands include this file and ask with scfa_tool_of, or with scfa_library_of for a library. Scripts
+# run it:
 #
 #   cmake "-DTOOL=LINUX llvm RELEASE" -P cmake/ScfaTools.cmake             prints one value
 #   cmake -DOUTPUTS=<file> [-DCOMMIT=<commit>] -P cmake/ScfaTools.cmake    for .github/actions/tools: writes every
@@ -11,6 +12,7 @@
 cmake_policy(VERSION 3.25) # `cmake -P` has no project that says so
 
 # Sets <names> to the rows of <text>, a tools.cmake, as "<SYSTEM> <name>", and <out>_<SYSTEM>_<name>_<KEY> to each value.
+# A library's system is LIBRARY, that of a server's image IMAGE.
 #
 # GUARDED(security): the file is read as text and never included.
 #   Why: Replay check and Nightly release take the versions of the commit that they build, with rights that the commit's
@@ -19,7 +21,10 @@ cmake_policy(VERSION 3.25) # `cmake -P` has no project that says so
 function(scfa_read_tools text names out)
   string(REGEX REPLACE "\n *#[^\n]*" "" text "\n${text}") # a comment between the words of a row too
   string(REPLACE ";" "," text "${text}")
+  string(REGEX REPLACE "\nscfa_library\\(" "\nscfa_tool(LIBRARY " text "${text}")
+  string(REGEX REPLACE "\nscfa_image\\(" "\nscfa_tool(IMAGE " text "${text}")
   string(REGEX MATCHALL "(^|\n)scfa_tool\\([^\n]+(\n  [A-Z0-9]+ [^\n]+)*" rows "${text}")
+  set(several SHA256 URL MIRROR FOLDER FILE PATCH) # words that a row can have more than once
   set(all "")
   foreach(row IN LISTS rows)
     if(NOT row MATCHES "scfa_tool\\(([A-Z]+) ([A-Za-z0-9-]+) (RELEASE [^\n]+.*)\\)[ \n]*$")
@@ -28,32 +33,68 @@ function(scfa_read_tools text names out)
     set(name "${CMAKE_MATCH_1} ${CMAKE_MATCH_2}")
     set(place "${out}_${CMAKE_MATCH_1}_${CMAKE_MATCH_2}")
     string(REGEX REPLACE "\n *" ";" words "${CMAKE_MATCH_3}")
-    set(sums "")
+    foreach(key IN LISTS several)
+      set(all_${key} "")
+    endforeach()
     foreach(word IN LISTS words)
       string(REGEX MATCH "^([A-Z0-9]+) \"?([^\"]*)" _ "${word}")
       set(key "${CMAKE_MATCH_1}")
       set(value "${CMAKE_MATCH_2}")
-      if(key STREQUAL "SHA256")
-        list(APPEND sums "${value}")
-      elseif(key MATCHES "^(RELEASE|FLOOR|NOFLOOR|NEWEST|HELD|PACKAGE|SIGNED|UNCHECKED)$")
+      if(key IN_LIST several)
+        list(APPEND all_${key} "${value}")
+      elseif(key MATCHES "^(RELEASE|FLOOR|NOFLOOR|NEWEST|HELD|PACKAGE|SIGNED|UNCHECKED|LICENSE|FOR|SUBMODULE|COMMIT)$")
         set("${place}_${key}" "${value}" PARENT_SCOPE)
       else()
         message(FATAL_ERROR "cmake/settings/tools.cmake, ${name}: no such word as in `${word}`")
       endif()
     endforeach()
-    set("${place}_SHA256" "${sums}" PARENT_SCOPE)
+    foreach(key IN LISTS several)
+      set("${place}_${key}" "${all_${key}}" PARENT_SCOPE)
+    endforeach()
     list(APPEND all "${name}")
   endforeach()
   set(${names} "${all}" PARENT_SCOPE)
 endfunction()
 
+# Reads the file once in a run of CMake, into the properties SCFA_TOOL_<SYSTEM>_<name>_<KEY>, and into
+# SCFA_LIBRARY_OF_<folder> the library that each folder of dependencies/ belongs to.
+function(_scfa_load_tools)
+  set(file "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/settings/tools.cmake")
+  if(NOT CMAKE_SCRIPT_MODE_FILE)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${file}")
+  endif()
+  get_property(names GLOBAL PROPERTY SCFA_TOOL_NAMES)
+  if(names)
+    return()
+  endif()
+  file(READ "${file}" text)
+  scfa_read_tools("${text}" names tool)
+  foreach(name IN LISTS names)
+    string(REPLACE " " "_" place "${name}")
+    foreach(key IN ITEMS RELEASE FLOOR NOFLOOR NEWEST HELD PACKAGE SIGNED UNCHECKED LICENSE FOR SUBMODULE COMMIT SHA256
+        URL MIRROR FOLDER FILE PATCH)
+      set_property(GLOBAL PROPERTY "SCFA_TOOL_${place}_${key}" "${tool_${place}_${key}}")
+    endforeach()
+    if(name MATCHES "^LIBRARY (.*)$")
+      set(library "${CMAKE_MATCH_1}")
+      set_property(GLOBAL PROPERTY "SCFA_LIBRARY_OF_${library}" "${library}")
+      get_filename_component(folder "${tool_${place}_SUBMODULE}" NAME)
+      set_property(GLOBAL PROPERTY "SCFA_LIBRARY_OF_${folder}" "${library}")
+      foreach(url IN LISTS tool_${place}_URL)
+        if(url MATCHES "^([^ ]+) ")
+          set_property(GLOBAL PROPERTY "SCFA_LIBRARY_OF_${CMAKE_MATCH_1}" "${library}")
+        endif()
+      endforeach()
+    endif()
+  endforeach()
+  set_property(GLOBAL PROPERTY SCFA_TOOL_NAMES "${names}")
+endfunction()
+
 # Sets <out> to the <key> of a row, SHA256 with the platform behind it: scfa_tool_of(version WINDOWS llvm RELEASE),
 # scfa_tool_of(sum ALL ninja SHA256 linux-x64). Stops when there is none, so that a misspelt name is no empty version.
 function(scfa_tool_of out system name key)
-  set(file "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/settings/tools.cmake")
-  file(READ "${file}" text)
-  scfa_read_tools("${text}" names tool)
-  set(value "${tool_${system}_${name}_${key}}")
+  _scfa_load_tools()
+  get_property(value GLOBAL PROPERTY "SCFA_TOOL_${system}_${name}_${key}")
   if(ARGC EQUAL 5)
     list(FILTER value INCLUDE REGEX "^${ARGV4} ")
     string(REGEX REPLACE "^[^ ]+ " "" value "${value}")
@@ -61,10 +102,60 @@ function(scfa_tool_of out system name key)
   if(value STREQUAL "")
     message(FATAL_ERROR "cmake/settings/tools.cmake has no ${key} ${ARGN} for ${system} ${name}")
   endif()
-  if(NOT CMAKE_SCRIPT_MODE_FILE)
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${file}")
-  endif()
   set(${out} "${value}" PARENT_SCOPE)
+endfunction()
+
+# What fetches the library whose place is dependencies/<folder>, from its row; of a submodule, which git fetches, only the
+# release and the patches. Sets
+#   <out>_RELEASE   its release
+#   <out>_URLS      its address, then those of the same file elsewhere
+#   <out>_SHA256    the digest of the archive
+#   <out>_FILE      the archive's name in the cache
+#   <out>_FOLDER    the folder inside the archive, or ""
+#   <out>_PATCHES   the files of dependencies/patches, in their order
+function(scfa_library_of out folder)
+  _scfa_load_tools()
+  get_property(library GLOBAL PROPERTY "SCFA_LIBRARY_OF_${folder}")
+  if(NOT library)
+    message(FATAL_ERROR "cmake/settings/tools.cmake has no library ${folder}")
+  endif()
+  foreach(key IN ITEMS RELEASE URL MIRROR SHA256 FILE FOLDER PATCH)
+    get_property(${key} GLOBAL PROPERTY "SCFA_TOOL_LIBRARY_${library}_${key}")
+  endforeach()
+  string(SUBSTRING "${RELEASE}" 0 8 short)
+  foreach(key IN ITEMS URL MIRROR SHA256 FILE FOLDER)
+    set(own "")
+    foreach(value IN LISTS ${key})
+      # A library with one download names no folder; SHA256 always has a word before the digest.
+      if(value MATCHES "^([^ ]+) (.+)$")
+        if(CMAKE_MATCH_1 STREQUAL folder OR (key STREQUAL "SHA256" AND CMAKE_MATCH_1 STREQUAL "any"))
+          list(APPEND own "${CMAKE_MATCH_2}")
+        endif()
+      else()
+        list(APPEND own "${value}")
+      endif()
+    endforeach()
+    string(REPLACE "<release>" "${RELEASE}" own "${own}")
+    string(REPLACE "<short>" "${short}" own "${own}")
+    set(${key} "${own}")
+  endforeach()
+  get_property(submodule GLOBAL PROPERTY "SCFA_TOOL_LIBRARY_${library}_SUBMODULE")
+  if(NOT submodule AND (URL STREQUAL "" OR NOT SHA256 MATCHES "^[0-9a-f]+$"))
+    message(FATAL_ERROR "cmake/settings/tools.cmake, LIBRARY ${library}: no URL or no SHA256 for ${folder}")
+  endif()
+  if(FILE STREQUAL "")
+    get_filename_component(FILE "${URL}" NAME)
+  endif()
+  list(TRANSFORM PATCH APPEND ".patch")
+  set(${out}_RELEASE "${RELEASE}" PARENT_SCOPE)
+  set(${out}_URLS "${URL};${MIRROR}" PARENT_SCOPE)
+  if(MIRROR STREQUAL "")
+    set(${out}_URLS "${URL}" PARENT_SCOPE)
+  endif()
+  set(${out}_SHA256 "${SHA256}" PARENT_SCOPE)
+  set(${out}_FILE "${FILE}" PARENT_SCOPE)
+  set(${out}_FOLDER "${FOLDER}" PARENT_SCOPE)
+  set(${out}_PATCHES "${PATCH}" PARENT_SCOPE)
 endfunction()
 
 # Sets <number> to the numbers of the version <found>, and <early> to ON when it is a state before that release, as
@@ -223,6 +314,7 @@ function(_scfa_tools_for_workflow file commit)
   endif()
   scfa_read_tools("${text}" names tool)
   set(outputs "")
+  list(FILTER names EXCLUDE REGEX "^(LIBRARY|IMAGE) ") # no workflow takes one of these
   foreach(name IN LISTS names)
     string(REPLACE " " "_" place "${name}")
     set(value "${tool_${place}_RELEASE}")

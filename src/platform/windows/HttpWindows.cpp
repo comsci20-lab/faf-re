@@ -217,6 +217,28 @@ namespace platform::http
   }
 
   /** One request to one server; `redirect` (when given) hears where its answer sends it on to, without the body. */
+  /** The rest of a request whose headers are out: `call.body` in pieces, until `call.stop`. */
+  static bool SendInPieces(
+    const HINTERNET request,
+    const Call& call
+  )
+  {
+    constexpr std::size_t kPiece = 64u << 10;
+    for (std::size_t at = 0; at < call.body.size();) {
+      if (*call.stop) {
+        ::SetLastError(ERROR_WINHTTP_OPERATION_CANCELLED);
+        return false;
+      }
+      DWORD wrote = 0;
+      const auto size = static_cast<DWORD>((std::min)(kPiece, call.body.size() - at));
+      if (!::WinHttpWriteData(request, call.body.data() + at, size, &wrote) || wrote == 0) {
+        return false;
+      }
+      at += wrote;
+    }
+    return true;
+  }
+
   static std::expected<void, std::string> RequestOnce(
     const Call& call,
     Target& target,
@@ -251,17 +273,18 @@ namespace platform::http
                                                 )
                                               : nullptr;
     const std::wstring headers = Widen(call.headers);
+    const bool pieces = call.stop != nullptr && !call.body.empty();
     bool ok = request != nullptr && KeepRedirects(request) &&
       ::WinHttpSendRequest(
                 request,
                 headers.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : headers.c_str(),
                 headers.empty() ? 0 : static_cast<DWORD>(-1L),
-                call.body.empty() ? WINHTTP_NO_REQUEST_DATA : const_cast<char*>(call.body.data()),
-                static_cast<DWORD>(call.body.size()),
+                call.body.empty() || pieces ? WINHTTP_NO_REQUEST_DATA : const_cast<char*>(call.body.data()),
+                pieces ? 0 : static_cast<DWORD>(call.body.size()),
                 static_cast<DWORD>(call.body.size()),
                 0
       ) &&
-      ::WinHttpReceiveResponse(request, nullptr);
+      (!pieces || SendInPieces(request, call)) && ::WinHttpReceiveResponse(request, nullptr);
     std::string error;
     if (ok) {
       DWORD code = 0;

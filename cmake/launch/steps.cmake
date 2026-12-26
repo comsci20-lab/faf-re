@@ -8,6 +8,7 @@ include("${SCFA_ROOT}/cmake/ScfaTools.cmake")
 include("${SCFA_ROOT}/cmake/launch/failures.cmake")
 include("${SCFA_ROOT}/cmake/launch/parts.cmake")
 include("${SCFA_ROOT}/cmake/launch/profiles.cmake")
+include("${SCFA_ROOT}/cmake/launch/configured.cmake")
 
 # ---- Arguments ----
 
@@ -574,11 +575,17 @@ endfunction()
 # toolchain file reads, such as another compiler, and the folders of the dependencies and of the shared cache. Given
 # once to `build release`, they are true for every profile, also what is off or empty: that takes an earlier value back.
 function(scfa_machine_settings out)
-  set(settings "")
   scfa_build_folder(play folder)
+  scfa_build_preset_field(play configurePreset configure)
+  scfa_configure_preset_field("${configure}" toolchainFile toolchain)
+  scfa_settings_of(settings "${folder}" "${toolchain}")
+  set(${out} "${settings}" PARENT_SCOPE)
+endfunction()
+
+# The same for the build folder <folder>, whose toolchain file is <toolchain>.
+function(scfa_settings_of out folder toolchain)
+  set(settings "")
   if(EXISTS "${SCFA_ROOT}/${folder}/CMakeCache.txt")
-    scfa_build_preset_field(play configurePreset configure)
-    scfa_configure_preset_field("${configure}" toolchainFile toolchain)
     file(READ "${SCFA_ROOT}/${toolchain}" text)
     string(REGEX MATCHALL "SCFA_[A-Za-z0-9_]+" names "${text}")
     list(APPEND names SCFA_DEPENDENCIES_DIR SCFA_CACHE_DIR)
@@ -627,7 +634,9 @@ function(scfa_refuse_unread out)
 endfunction()
 
 # Configures <profile> with the other arguments and sets <out> to the command that builds it. Configure runs every time,
-# so a preset that changed reaches a folder made before the change. The folder stays locked.
+# so a preset that changed reaches a folder made before the change; only a dev or debug folder is left as it is when
+# nothing that configure reads changed (cmake/launch/configured.cmake), unless SCFA_CONFIGURE_ANYWAY. The folder stays
+# locked.
 function(scfa_configure profile out)
   scfa_space_in_path(why)
   if(why) # else FFmpeg fails after many minutes, with other words
@@ -667,7 +676,30 @@ function(scfa_configure profile out)
     endif()
     list(APPEND settings "-DSCFA_PROCESSOR=${processor}")
   endif()
-  set(fits FALSE)
+  set(keyed OFF)
+  set(configured FALSE)
+  if(configure MATCHES "-(dev|debug)$" AND NOT SCFA_DRY_RUN)
+    set(keyed ON)
+    scfa_checkout_digest(checkout)
+    if(NOT SCFA_CONFIGURE_ANYWAY)
+      scfa_configure_key(key "${folder}" "${configure}" "${checkout}" ${settings} ${ARGN})
+      scfa_is_configured(configured "${folder}" "${key}")
+    endif()
+    # A configure that fails or is stopped leaves no key. Emptied, as only `clean` deletes.
+    if(NOT configured AND EXISTS "${SCFA_ROOT}/${folder}/scfa-configured.txt")
+      file(WRITE "${SCFA_ROOT}/${folder}/scfa-configured.txt" "")
+    endif()
+  endif()
+  if(configured)
+    # "dev" or "debug": `test` comes here with a profile such as dev-tests, which `build` does not have.
+    string(REGEX REPLACE "^.*-" "" how "${configure}")
+    if(SCFA_SHORT)
+      set_property(GLOBAL APPEND PROPERTY SCFA_DONE "${how}-configure (nothing changed)")
+    else()
+      scfa_print("CMake left out: nothing that it reads has changed. To run it: ${SCFA_COMMAND} build ${how} --configure")
+    endif()
+  endif()
+  set(fits ${configured})
   while(NOT fits)
     set(fits TRUE)
     set(by_profile "")
@@ -680,6 +712,11 @@ function(scfa_configure profile out)
       scfa_profile_fits(fits "${folder}" "${used}")
     endif()
   endwhile()
+  if(keyed AND NOT configured)
+    # With the digest from before: a file edited while CMake ran counts the next time.
+    scfa_configure_key(key "${folder}" "${configure}" "${checkout}" ${settings} ${ARGN})
+    scfa_note_configured("${folder}" "${key}")
+  endif()
   scfa_unlock(dependencies)
   scfa_build_command(build "${SCFA_HOST}-${profile}")
   set(${out} "${build}" PARENT_SCOPE)

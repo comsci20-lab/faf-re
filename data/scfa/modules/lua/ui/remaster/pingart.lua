@@ -1,8 +1,8 @@
 -- Remastered UI look (Options > Interface): the pings' pictures and the pause frame's edges from the design (social.js
 -- pingRing(), pingEdge(), pingPin(), plate, pauseEdge()), drawn on the game's own texture squares so the game sizes,
 -- turns and moves them as before: the ring that grows where a ping was put (alert, move, attack, nuke), the arrows at
--- the screen's edge toward one out of sight, a marker's pin and its name plate, the light along the screen's edges
--- while the game is paused. Called from chrome.lua's Swap for these textures.
+-- the screen's edge toward one out of sight, a marker's pin, the light along the screen's edges while the game is
+-- paused. Called from chrome.lua's Swap for these textures. A marker's name plate is a frame of vector.lua (markerlook.lua).
 
 local Vector = import('/scfa/modules/lua/ui/remaster/vector.lua')
 local N = Vector.Parts.N
@@ -65,25 +65,6 @@ local function Pin(T)
     return '<path d="' .. d .. '" fill="none" stroke="#04080a" stroke-width="3"/><path d="' .. d ..
         '" fill="none" stroke="#' .. T.core .. '" stroke-width="1.6"/>'
 end
-
-local Plate = {
-    left = function(T)
-        return '<path d="M24 6H9L3 12V24L9 30H24Z" fill="#05090b" fill-opacity=".82"/><path d="M24 6H9L3 12V24L9 30H24" ' ..
-            'fill="none" stroke="#' .. T.glow .. '" stroke-width="1.4"/>'
-    end,
-    mid = function(T)
-        return '<path d="M0 8H32V32H0Z" fill="#05090b" fill-opacity=".82"/><path d="M0 8H11L13 5H19L21 8H32M0 32H32" ' ..
-            'fill="none" stroke="#' .. T.glow .. '" stroke-width="1.4"/>'
-    end,
-    stretch = function(T)
-        return '<path d="M0 6H8V30H0Z" fill="#05090b" fill-opacity=".82"/><path d="M0 6H8M0 30H8" fill="none" stroke="#' ..
-            T.glow .. '" stroke-width="1.4"/>'
-    end,
-    right = function(T)
-        return '<path d="M0 6H15L21 12V24L15 30H0Z" fill="#05090b" fill-opacity=".82"/><path d="M0 6H15L21 12V24L15 30H0" ' ..
-            'fill="none" stroke="#' .. T.glow .. '" stroke-width="1.4"/>'
-    end,
-}
 
 -- The pause frame's edge (social.js pauseEdge()): the game's 20-pixel strip, stretched along its edge, the faction's
 -- light strongest at the screen's edge, with its line there, and fading inward.
@@ -182,6 +163,14 @@ local function PageArrow(texture, name, on, T)
         '</g></g>'
 end
 
+--- Whether `texture` is a picture of the map's pings: a ring, an arrow at the screen's edge or a marker's pin. Those keep
+--- the game's own pictures with Updated map pings off (Options > Interface).
+function IsPing(texture)
+    local lower = string.lower(texture)
+    return string.find(lower, '/game/marker/ring_') ~= nil or string.find(lower, '/game/ping_edge/') ~= nil or
+        string.find(lower, '/game/ping_marker/') ~= nil
+end
+
 --- The drawing for a ping texture (or a unit view stat icon): SVG on the texture's own square, from `T` (the faction's
 --- palette); or nil when `texture` is none of those.
 function Drawing(texture, T)
@@ -221,10 +210,6 @@ function Drawing(texture, T)
     local _, _, edge = string.find(lower, '/game/pause%-indicator/(%a+)%.dds$')
     if edge and kPauseEdges[edge] then
         return PauseEdge(edge, T)
-    end
-    local _, _, piece = string.find(lower, '/game/ping%-info%-panel/bg%-(%a+)%.dds$')
-    if piece and Plate[piece] then
-        return Plate[piece](T)
     end
     return nil
 end

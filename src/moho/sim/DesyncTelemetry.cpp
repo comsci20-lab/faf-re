@@ -3,6 +3,7 @@
 #include "moho/sim/DesyncTelemetry.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <condition_variable>
@@ -89,8 +90,23 @@ namespace moho
     &telemetry_DumpEndpoint
   );
 
+  bool telemetry_SimSpeed = false;
+
+  TConVar<bool> gTConVar_telemetry_SimSpeed(
+    "telemetry_SimSpeed",
+    "After a played game, send this PC's sim-speed curve and how the game's beats ran to telemetry_Endpoint (one "
+    "record: the online game's id and the CPU model, no player names or paths). Off by default; /telemetrysimspeed "
+    "turns it on, /notelemetry off.",
+    &telemetry_SimSpeed
+  );
+
   namespace
   {
+    /// `/notelemetry`, read at startup.
+    bool gRefused = false;
+    /// The run sends no desync or crash record, not even an earlier run's (`/nobugreport` without `/telemetry`).
+    std::atomic<bool> gSimSpeedOnly{false};
+
     /// A record is posted when queued, with the next record (the game end), and at the next start.
     constexpr int kMaxAttempts = 3;
     /// A dump upload, posted the same way, gets up to four more starts: a receiver that is down
@@ -410,7 +426,7 @@ namespace moho
       std::vector<std::filesystem::path> files;
       std::error_code error;
       for (std::filesystem::directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {
-        const std::string name = it->path().filename().string();
+        const std::string name = DISK_PathText(it->path().filename()); // path::string() throws on a foreign name
         if (
           name.compare(0, sizeof(kOutboxPrefix) - 1u, kOutboxPrefix) == 0 ||
           name.compare(0, sizeof(kOldOutboxPrefix) - 1u, kOldOutboxPrefix) == 0
@@ -428,7 +444,7 @@ namespace moho
       const unsigned long self
     )
     {
-      const std::string name = file.filename().string();
+      const std::string name = DISK_PathText(file.filename());
       const std::size_t prefix = name.compare(0, sizeof(kOldOutboxPrefix) - 1u, kOldOutboxPrefix) == 0
         ? sizeof(kOldOutboxPrefix) - 1u
         : sizeof(kOutboxPrefix) - 1u;
@@ -612,6 +628,10 @@ namespace moho
             kept.push_back(std::move(entry));
             continue;
           }
+          if (!TELEMETRY_MayPost(entry.mBody, gSimSpeedOnly.load(std::memory_order_relaxed))) {
+            kept.push_back(std::move(entry));
+            continue;
+          }
           const std::string file = UploadFile(entry);
           if (!file.empty()) {
             std::string data;
@@ -759,12 +779,53 @@ namespace moho
     }
   } // namespace
 
+  namespace
+  {
+    /// The bytes of the UTF-8 character that starts at `at`, a byte of 0x80 or more; 0 when it isn't one.
+    [[nodiscard]] std::size_t Utf8Length(
+      const std::string& text,
+      const std::size_t at
+    )
+    {
+      const auto byte = [&text](const std::size_t index) -> std::uint32_t {
+        return index < text.size() ? static_cast<unsigned char>(text[index]) : 0u;
+      };
+      const std::uint32_t lead = byte(at);
+      const std::size_t length = lead >= 0xF0u ? 4 : lead >= 0xE0u ? 3 : 2;
+      if (lead < 0xC2u || lead > 0xF4u) {
+        return 0;
+      }
+      std::uint32_t code = lead & (0x7Fu >> length);
+      for (std::size_t i = 1; i < length; ++i) {
+        const std::uint32_t next = byte(at + i);
+        if ((next & 0xC0u) != 0x80u) {
+          return 0;
+        }
+        code = (code << 6) | (next & 0x3Fu);
+      }
+      const bool overlong = (length == 3 && code < 0x800u) || (length == 4 && code < 0x10000u);
+      const bool surrogate = code >= 0xD800u && code <= 0xDFFFu;
+      return overlong || surrogate || code > 0x10FFFFu ? 0 : length;
+    }
+  } // namespace
+
   std::string TELEMETRY_JsonString(
     const std::string& text
   )
   {
     std::string out = "\"";
-    for (const char c : text) {
+    for (std::size_t at = 0; at < text.size(); ++at) {
+      const char c = text[at];
+      if (static_cast<unsigned char>(c) >= 0x80u) {
+        const std::size_t length = Utf8Length(text, at);
+        if (length == 0) {
+          out += "\xEF\xBF\xBD"; // a byte that is no UTF-8, as in an old map's name: U+FFFD keeps the JSON valid
+        } else {
+          out.append(text, at, length);
+          at += length - 1;
+        }
+        continue;
+      }
       switch (c) {
       case '"':
         out += "\\\"";
@@ -855,6 +916,9 @@ namespace moho
     if (CFG_GetArgOption("/telemetry", 0u, nullptr)) {
       telemetry_Enabled = true;
     }
+    if (CFG_GetArgOption("/telemetrysimspeed", 0u, nullptr)) {
+      telemetry_SimSpeed = true;
+    }
     const bool refused = CFG_GetArgOption("/notelemetry", 0u, nullptr);
     if (refused) {
       telemetry_Enabled = false;
@@ -875,17 +939,21 @@ namespace moho
     const bool noBugReport = CFG_GetArgOption("/nobugreport", 0u, nullptr);
     scfa::diag::sCrashReportSending = TELEMETRY_CrashReportSending(telemetry_Enabled, refused, noBugReport);
     const bool sendsNothing = scfa::diag::sCrashReportSending == scfa::diag::ECrashReportSending::Never;
+    gRefused = refused;
+    gSimSpeedOnly.store(sendsNothing, std::memory_order_relaxed);
+    TELEMETRY_RemoveSimSpeedFile(); // an earlier run's report is not this run's
     // Crash reports from earlier runs: the ones the player chose to send, or all of them under /telemetry.
     CRASH_SendPendingReports(TELEMETRY_IsOn(), sendsNothing);
     // What an earlier run queued was agreed to then (/telemetry, or a crash report's "Send report"), so it goes out
-    // now too, unless this run sends nothing: a report sent while offline isn't lost.
-    if (!sendsNothing && !OutboxFiles(OutboxFolder()).empty()) {
+    // now too, unless this run sends nothing: a report sent while offline isn't lost. A run that sends sim-speed
+    // reports only leaves the other records where they are (TELEMETRY_MayPost).
+    if ((!sendsNothing || TELEMETRY_SimSpeedOn()) && !OutboxFiles(OutboxFolder()).empty()) {
       CSender::Get().RetryOutbox();
     }
     if (sendsNothing && !refused) {
       scfa::Logf(
-        "Telemetry: started with /nobugreport and without /telemetry, so nothing is sent and no crash report "
-        "is offered for sending"
+        "Telemetry: started with /nobugreport and without /telemetry, so no desync or crash record is sent and no "
+        "crash report is offered for sending"
       );
     }
     if (TELEMETRY_IsOn()) {
@@ -898,6 +966,9 @@ namespace moho
         "Telemetry: off, nothing new is sent (%s)",
         telemetry_Enabled ? "no endpoint" : "no /telemetry on the command line"
       );
+    }
+    if (TELEMETRY_SimSpeedOn()) {
+      scfa::Logf("Telemetry: sim-speed reports go to %s", telemetry_Endpoint.c_str());
     }
   }
 
@@ -927,6 +998,28 @@ namespace moho
   bool TELEMETRY_IsOn()
   {
     return telemetry_Enabled && !telemetry_Endpoint.empty();
+  }
+
+  bool TELEMETRY_SimSpeedOn()
+  {
+    return telemetry_SimSpeed && !gRefused && !telemetry_Endpoint.empty();
+  }
+
+  bool TELEMETRY_MayPost(
+    const std::string& body,
+    const bool simSpeedOnly
+  )
+  {
+    return !simSpeedOnly || body.find("\"eventName\":\"faf.simspeed\"") != std::string::npos;
+  }
+
+  void TELEMETRY_RemoveSimSpeedFile()
+  {
+    const std::filesystem::path path = CFG_GetArgPath("/simspeedreport");
+    std::error_code error;
+    if (!path.empty() && std::filesystem::is_regular_file(path, error)) {
+      std::filesystem::remove(path, error);
+    }
   }
 
   bool TELEMETRY_DumpUploadOn()

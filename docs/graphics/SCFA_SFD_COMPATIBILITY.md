@@ -77,7 +77,7 @@ The parser scans at most the first 64 KiB (including, but not limited to, bases 
 
 ## FFmpeg dependency and build
 
-- **Source**: `dependencies/ffmpeg` is a Git submodule of [Draiget/ffmpeg-mirror](https://github.com/Draiget/ffmpeg-mirror): the official FFmpeg 7.1.3 release tarball, unmodified, plus a `faf/` folder with a CMake build. `cmake/ScfaDependencies.cmake` initialises it with the other submodules.
+- **Source**: `dependencies/ffmpeg` is a Git submodule of [Draiget/ffmpeg-mirror](https://github.com/Draiget/ffmpeg-mirror): the official FFmpeg release tarball (`LIBRARY ffmpeg` of [`tools.cmake`](../../cmake/settings/tools.cmake)), unmodified, plus a `faf/` folder with a CMake build. `cmake/ScfaDependencies.cmake` initialises it with the other submodules.
 - **Build**: `src/CMakeLists.txt` adds `dependencies/ffmpeg/faf` and links `FFmpeg::FFmpeg`. avutil, swresample, swscale, avcodec and avformat are compiled with clang-cl for the target architecture as static libraries, with FFmpeg's own flags, the engine's `scfa_codegen` rules and the static C runtime, and linked into `main_x64.exe` / `main.exe`.
 - **No binaries**: there are no FFmpeg DLLs, import libraries or prebuilt packages; nothing is downloaded or staged next to the executable, and the executables import no FFmpeg DLL.
 - **Generated configuration**: `faf/x64/` and `faf/x86/` hold what FFmpeg's `configure` generated for the configuration below (`config.h`, `config_components.h`, `libavutil/avconfig.h`, the component lists) and `sources.cmake`, the per-library source lists evaluated from FFmpeg's own Makefiles. `faf/generate.sh` in the submodule regenerates them; the mirror's README explains how.
@@ -109,7 +109,7 @@ The diagnostic and test project is [tools/sfd-inspect](../../tools/sfd-inspect/R
 
 ### Builds
 
-Full engine builds with the VS 2022 developer shell and locally built LGPL FFmpeg 7.1.3 shared libraries:
+Full engine builds with the VS 2022 developer shell and locally built LGPL FFmpeg shared libraries:
 
 | Configuration | Result |
 |---|---|
@@ -135,7 +135,7 @@ The CMake/CTest suites passed 7/7 in Debug/Win32 and Release/x64, covering:
 
 Timed playback checks bound clock drift to 250 ms at the sampled point and freeze video PTS during pause. Consumed DirectSound ring slots are cleared to silence, so an underrun cannot replay PCM from an earlier wrap. Standalone Win32 and x64 diagnostics both passed normal embedded DirectSound playback.
 
-Timed playback also keeps the process under 96 MiB above the open while it plays, three quarters of the player's 128 MiB queue limit, sampled, as an earlier file of the same run may have set the process's own peak. `large-playback` checks this on main_menu.sfd, whose 1824x1024 pictures are the game's largest. With these two checks the suite passed 7/7 in Debug/Win32, Release/Win32 and Release/x64 on 15/11/2026, and an x64 Release ASan build (MSVC 14.44) passed 6/6 with the DirectSound test excluded, which crashes as below. ASan builds skip the bound: ASan keeps freed memory committed for a while (its quarantine), so that the process grows with every picture decoded, 353 MiB above the open on main_menu.sfd, not with the queue.
+Timed playback also keeps the process under 96 MiB above the open while it plays, three quarters of the player's 128 MiB queue limit, sampled, as an earlier file of the same run may have set the process's own peak. `large-playback` checks this on main_menu.sfd, whose 1824x1024 pictures are the game's largest. With these two checks the suite passed 7/7 in Debug/Win32, Release/Win32 and Release/x64 on 15/11/2026, and an x64 Release ASan build (MSVC) passed 6/6 with the DirectSound test excluded, which crashes as below. ASan builds skip the bound: ASan keeps freed memory committed for a while (its quarantine), so that the process grows with every picture decoded, 353 MiB above the open on main_menu.sfd, not with the queue.
 
 **ASan**: parser ASan tests passed. The x64 Debug ASan suite passed parser, full video/audio decode and no-sound playback, and the final rerun passed 6/6 with the physical DirectSound test excluded. That test crashes inside Windows `DSOUND.dll` under ASan: a minimal program using only DirectSound creation, a silent secondary buffer and Play hits the same null read at `DSOUND.dll+0x69362` without FAF or FFmpeg, and disabling the optional RTL heap hook did not help. This is an environment/sanitizer limitation, not a passing sanitized audio test; ordinary x64 DirectSound tests pass. FFmpeg DLLs were not sanitizer-instrumented.
 

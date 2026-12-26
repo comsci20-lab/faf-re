@@ -585,11 +585,7 @@ namespace moho
     return (fidelities & (1 << graphics_Fidelity)) != 0;
   }
 
-  /**
-   * Zeroes `Render_ActiveEmitters` (`SetInt` inlined), then ticks every active
-   * effect.
-   */
-  void CEffectManagerImpl::Tick()
+  void CEffectManagerImpl::ResetActiveEmittersStat()
   {
     if (sEngineStatRenderActiveEmitters == nullptr) {
       sEngineStatRenderActiveEmitters = GetEngineStats()->GetItem("Render_ActiveEmitters", true);
@@ -597,6 +593,15 @@ namespace moho
     }
     constexpr std::int32_t kNoEmitters = 0;
     (void)sEngineStatRenderActiveEmitters->SetInt(&kNoEmitters);
+  }
+
+  /**
+   * Zeroes `Render_ActiveEmitters` (`SetInt` inlined), then ticks every active
+   * effect.
+   */
+  void CEffectManagerImpl::Tick()
+  {
+    ResetActiveEmittersStat();
 
 #if SCFA_ARCH_64BIT
     if (mSim != nullptr && sim_EffectSteps) {

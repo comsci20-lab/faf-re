@@ -33,6 +33,23 @@ namespace lua
   /** How many full collections the sim thread has run since the process started. */
   [[nodiscard]] std::uint64_t GcSimCollections() noexcept;
 
+  /** What the sim thread's full collections took while they were measured, added up. */
+  struct SGcSimTimes
+  {
+    std::uint64_t markNanoseconds = 0;
+    std::uint64_t sweepNanoseconds = 0; // checkSizes and the finalizers included
+    std::uint64_t blocks = 0;           // the accounted bytes each collection started from
+  };
+
+  /**
+   * Added in our engine implementation (issue #779): while on, GcTimer adds the times of every full collection the sim
+   * thread runs to GcSimTimes, with or without `SCFA_LUAGC_TIMING`. It only reads clocks: when a collection runs and
+   * what it does stay the same.
+   */
+  void GcMeasureSimCollections(bool on) noexcept;
+
+  [[nodiscard]] SGcSimTimes GcSimTimes() noexcept;
+
   /**
    * Added in our engine implementation, measurement only: with `SCFA_LUAGC_TIMING=1` every collection the sim
    * thread runs logs the wall time of its phases,
@@ -40,8 +57,8 @@ namespace lua
    *   [LUAGC-T] n=<count> nblocks=<accounted> mark=<ms> sweep=<ms> final=<ms> total mark=<ms> sweep=<ms> final=<ms>
    *
    * (`final` is checkSizes plus the finalizers; the totals are since the process started). It is
-   * how `lua_ParallelMark` and `lua_ParallelSweep` are measured. Without the variable a timer is
-   * one cached flag test.
+   * how `lua_ParallelMark` and `lua_ParallelSweep` are measured. Without the variable a timer takes the phases' times
+   * only while GcMeasureSimCollections is on; without both it is two flag tests.
    */
   class GcTimer
   {
@@ -62,7 +79,7 @@ namespace lua
     /** Charges the time since the previous lap (or the start) to `phase`. */
     void Lap(EPhase phase) noexcept;
 
-    /** The timer of the collection running on this thread, if it is being timed. */
+    /** The timer of the collection running on this thread, if `SCFA_LUAGC_TIMING` times it. */
     [[nodiscard]] static GcTimer* Current() noexcept;
 
     /** QueryPerformanceCounter now. */
@@ -86,6 +103,7 @@ namespace lua
   private:
     std::size_t mBlocks = 0;
     long long mLast = 0; // QueryPerformanceCounter ticks; 0: not timing
+    bool mLogs = false;  // SCFA_LUAGC_TIMING: a log line and the phases' details
     long long mPhaseTicks[kPhaseCount]{};
     long long mSweepTicks[3]{}; // NoteSweep: classify, clear, replay
     std::size_t mLive = 0;

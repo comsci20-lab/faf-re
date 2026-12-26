@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -114,13 +115,35 @@ func convert(raw []rawOption, group string) []Setting {
 	return out
 }
 
+// withSpectatorDelay adds the option Spectator Delay when the server didn't describe it: a server program without the
+// scfa folder next to it knows FAF's options alone, but follows this one all the same.
+func withSpectatorDelay(rules []Setting) []Setting {
+	for _, s := range rules {
+		if s.Key == spectatorDelayOption {
+			return rules
+		}
+	}
+	s := Setting{Key: spectatorDelayOption, Label: "Spectator Delay", Group: "rules", Default: "600",
+		Help:   "How far behind the game spectators watch, so that nobody can tell a player what the enemy is doing now. Referees watch live.",
+		Values: []SettingValue{{Key: "0", Text: "Off", Help: "Spectators watch the game live."}}}
+	for _, minutes := range []int{1, 2, 5, 10, 15, 20, 30, 60} {
+		text := fmt.Sprintf("%d minutes", minutes)
+		if minutes == 1 {
+			text = "1 minute"
+		}
+		s.Values = append(s.Values, SettingValue{Key: strconv.Itoa(minutes * 60), Text: text,
+			Help: "Spectators see the game " + text + " late. When it is over, they get the rest at once."})
+	}
+	return append(rules, s)
+}
+
 func parseSettings(data []byte) (Settings, error) {
 	var raw rawSettings
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return Settings{}, err
 	}
 	s := Settings{AI: []AIType{}, MapOptions: convert(raw.Map, "map")}
-	s.Options = append(convert(raw.Lobby.Global, "rules"), convert(raw.Lobby.Team, "teams")...)
+	s.Options = append(withSpectatorDelay(convert(raw.Lobby.Global, "rules")), convert(raw.Lobby.Team, "teams")...)
 	s.Options = append(s.Options, convert(raw.Lobby.AI, "ai")...)
 	for _, a := range raw.AI {
 		key, _ := a["key"].(string)

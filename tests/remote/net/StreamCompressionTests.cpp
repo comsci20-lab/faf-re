@@ -131,7 +131,7 @@ TEST(
       decompressor.MemoryBytes() / 1024u
     );
     // Plan WP10.13: what one player's channel holds, bounded by the window and the tables (StreamCompression.cpp):
-    // 1081 KB at level 1, 1529 KB at level 3, the decoder 733 KB (Linux, zstd 1.5.7).
+    // 1081 KB at level 1, 1529 KB at level 3, the decoder 733 KB (Linux).
     if (level <= 3) {
       EXPECT_LT(compressor.MemoryBytes(), 2048u * 1024u);
     }

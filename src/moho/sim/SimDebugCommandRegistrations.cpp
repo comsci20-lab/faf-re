@@ -9,7 +9,12 @@
 
 namespace
 {
-  moho::TConVar<bool> gTConVar_ren_Steering("ren_Steering", "", &moho::ren_Steering);
+  moho::TConVar<bool> gTConVar_ren_Steering(
+    "ren_Steering",
+    "Draws each unit's steering path and collision lines. A unit whose steering sleeps (sim_SteeringSleep) draws none "
+    "until it is woken; sim_TaskSleep 0 brings them all back.",
+    &moho::ren_Steering
+  );
 } // namespace
 
 namespace moho

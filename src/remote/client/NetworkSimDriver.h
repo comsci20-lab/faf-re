@@ -18,7 +18,6 @@
 #include <utility>
 #include <vector>
 
-#include <memory>
 #include "moho/net/CClientManagerImpl.h"
 #include "moho/render/camera/VTransform.h"
 #include "moho/sim/ISTIDriver.h"
@@ -69,6 +68,8 @@ namespace LuaPlus
 
 namespace scfa::remote::client
 {
+  struct SHostedEffectSpan;
+
   class CNetworkSimDriver final : public moho::ISTIDriver
   {
   public:
@@ -207,7 +208,11 @@ namespace scfa::remote::client
       std::vector<std::array<float, 2>>& corners
     );
     /** The packet the session takes now: the player's own units at the predictor's places. */
-    void PredictOwnUnits(moho::SSyncData& packet, const SBeatStamp& stamp);
+    void PredictOwnUnits(
+      moho::SSyncData& packet,
+      const SBeatStamp& stamp,
+      const std::vector<SHostedEffectSpan>& effectSpans
+    );
     /** Issue #793: the units the beat erases or deletes leave the session's ids, with what was kept of them. */
     void ForgetSessionUnits(const moho::SSyncData& packet);
     /**
@@ -316,7 +321,9 @@ namespace scfa::remote::client
     std::uint64_t mWalkLookupsEarly = 0; // walk clip lookups before the UI's Lua had the blueprints
     std::uint64_t mPredictLogged = 0;    // views when the predictor's counts last went to the log
     std::deque<SBeatStamp> mStamps;
+    std::deque<std::vector<SHostedEffectSpan>> mEffectSpans; // parallel to `mPackets` / `mStamps`
     std::shared_ptr<const moho::SParticleBuffer> mLastBeams; // the newest view's beams (`KeepBeams`)
+    std::int32_t mLastBeamsBeat = -1;                        // beat of `mLastBeams`, for keeping rebased beams in sync
     struct SCarried;
     std::unique_ptr<SCarried> mCarried;
     std::uint64_t mRealTaken = 0;    // real beats the session took

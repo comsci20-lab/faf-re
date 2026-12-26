@@ -19,6 +19,7 @@
 #include "scfa/core/utils/SharedPtrUtils.h"
 #include "scfa/core/utils/Logging.h"
 #include "moho/app/NetworkTray.h"
+#include "moho/core/ThreadPlacement.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/net/LauncherLink.h"
 #include "moho/net/NetConVars.h"
@@ -348,6 +349,10 @@ namespace moho
           SNetCommandArg body(fa::string(text.c_str()));
           Write(nl::kCmdNativeIceMsg, &remote, &body);
         };
+        // The placer netlink calls once on each libjuice/libdatachannel thread (netlink/ThreadPlacer.h).
+        cb.placeThisThread = [] {
+          PlaceNetworkThread();
+        };
         cb.onState = [this, id](const nl::LinkState) {
           ReportState(id);
         };
@@ -535,6 +540,7 @@ namespace moho
       // Link timers, restarts and every callback but onData run here.
       void TickLoop()
       {
+        PlaceNetworkThread();
         std::unique_lock lock(mMutex);
         while (!mStop) {
           std::vector<std::shared_ptr<nl::Link>> links;

@@ -49,6 +49,7 @@
 #include "lua/LuaTableIterator.h"
 #include "moho/app/WinApp.h"
 #include "moho/app/AppRuntimeTypes.h"
+#include "moho/app/FrameSpaces.h"
 #include "moho/client/Localization.h"
 #include "moho/collision/CGeomSolid3.h"
 #include "moho/command/CommandIssueHelper.h"
@@ -973,14 +974,17 @@ static IMauiDragger* func_GetCurrentDragger2()
     }
   }
 
+  // Changed in our engine implementation (issue #879): the control is laid out in the picture's pixels, and the cursor
+  // moves in the window's.
   const float top = control->Layout(moho::CMauiControl::kLayoutTop);
   const float height = control->Layout(moho::CMauiControl::kLayoutHeight);
-  const LONG scrubY = static_cast<LONG>(top + static_cast<float>(viewportRect.top) + (height * 0.5f));
-
   const float left = control->Layout(moho::CMauiControl::kLayoutLeft);
   const float width = control->Layout(moho::CMauiControl::kLayoutWidth);
-  sMouseScrubAnchor.x = static_cast<LONG>(left + static_cast<float>(viewportRect.left) + (width * 0.5f));
-  sMouseScrubAnchor.y = scrubY;
+  const scfa::view::Point middle = moho::APP_ScreenSpaces().ToWindow(
+    {static_cast<int>(left + (width * 0.5f)), static_cast<int>(top + (height * 0.5f))}
+  );
+  sMouseScrubAnchor.x = viewportRect.left + middle.x;
+  sMouseScrubAnchor.y = viewportRect.top + middle.y;
   ::SetCursorPos(sMouseScrubAnchor.x, sMouseScrubAnchor.y);
   ::GetCursorPos(&sMouseScrubLanded);
 #endif

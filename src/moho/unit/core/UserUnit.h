@@ -58,6 +58,11 @@ namespace moho
   struct SFootprint;
   struct SOccupationResult;
   struct SOCellPos;
+
+  namespace build_snap
+  {
+    struct Neighbour;
+  }
 } // namespace moho
 
 namespace moho
@@ -710,6 +715,18 @@ namespace moho
     const SOCellPos& cellPosition,
     bool allowCommandOverlap,
     SOccupationResult* buildInfo
+  );
+
+  /**
+   * Added in our engine implementation (`ui_SnapBlockedBuildings`): what keeps a building off its place in `area`, as
+   * `USERUNIT_CanBeBuiltAt` has it: the structures the player sees and the queued buildings. Each with whether it and
+   * `buildBlueprint` gain adjacency from each other, which only the player's own do.
+   */
+  void USERUNIT_CollectBuildNeighbours(
+    CWldSession& session,
+    const RUnitBlueprint& buildBlueprint,
+    const scfa::Rect2f& area,
+    std::vector<build_snap::Neighbour>& neighbours
   );
 
   /**

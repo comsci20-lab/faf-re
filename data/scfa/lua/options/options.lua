@@ -103,6 +103,12 @@ do
         for _, item in video.items do
             if item.key == 'primary_adapter' then
                 item.default = 'borderless'
+                -- What FAF saves in place of 'overridden', the default while the command line sets the mode: 1024x768.
+                item.ignore = function(value)
+                    if value == 'overridden' then
+                        return 'borderless'
+                    end
+                end
                 local states = item.custom and item.custom.states
                 local listed = false
                 for _, state in states or {} do
@@ -312,7 +318,8 @@ do
 end
 
 -- Queue over reclaim and over dying structures (ui_QueueOverReclaim, ui_QueueOverDying): client-only placement checks,
--- off unless the player turns them on.
+-- assist orders from factories to the units they make (ui_ShareFactoryAssist), and where a building goes whose place is
+-- taken (ui_SnapBlockedBuildings): off unless the player turns them on.
 do
     local function Supported(command)
         local kind = type(ConTextMatches)
@@ -368,6 +375,28 @@ do
                 "Allow placing a building over a destroyed structure while it is still collapsing. "
                 .. "The engineer goes there and builds as soon as the structure is gone."
                 .. " Only in games where every player runs this engine."))
+        end
+        if Supported('ui_ShareFactoryAssist') and not HasOptionKey(gameplay.items, 'share_factory_assist') then
+            table.insert(entries, Toggle('ui_ShareFactoryAssist', 'share_factory_assist',
+                "Factory Assist Orders",
+                "Allow factories to issue assist orders for produced units (target assistance or ground rally point). " ..
+                "Assisting another factory as the first command copies its build queue; queuing with Shift makes " ..
+                "produced units assist it."))
+        end
+        if Supported('ui_ShareFactoryAssistDisableQueueCopy') and not HasOptionKey(gameplay.items, 'share_factory_assist_disable_queue_copy') then
+            table.insert(entries, Toggle('ui_ShareFactoryAssistDisableQueueCopy', 'share_factory_assist_disable_queue_copy',
+                "Factory Assist: Skip Build Queue Copy",
+                "With Factory Assist Orders enabled, assisting another factory as the first command makes produced " ..
+                "units assist it instead of copying its build queue."))
+        end
+        -- Not where the game takes a touch screen's fingers: a building stays where it is tapped.
+        local touch = rawget(_G, 'Touch_Screen') and Touch_Screen()
+        if not touch and Supported('ui_SnapBlockedBuildings')
+            and not HasOptionKey(gameplay.items, 'snap_blocked_buildings') then
+            table.insert(entries, Toggle('ui_SnapBlockedBuildings', 'snap_blocked_buildings', "Snap Blocked Buildings",
+                "A building that can't be placed because another one is in the way moves beside it, to the nearest place "
+                .. "without a gap. Places that give an adjacency bonus come first, and the cursor decides the side. "
+                .. "A place that is free is never changed."))
         end
 
         local position = table.getn(gameplay.items) + 1
@@ -1324,6 +1353,46 @@ do
     end
 end
 
+-- Updated map pings (/scfa/modules/lua/ui/remaster/remaster.lua MapPings): the pings, their arrows and the named markers
+-- in the updated look, or the game's own. Under the look it belongs to, which has to be on.
+do
+    for _, tab in options do
+        local items = type(tab) == 'table' and tab.items
+        if items and not HasOptionKey(items, 'scfa_ui_map_pings') then
+            local at = nil
+            for index, item in items do
+                if item.key == 'scfa_ui_remaster' then
+                    at = index
+                end
+            end
+            if at then
+                table.insert(items, at + 1, {
+                    title = "Updated map pings",
+                    key = 'scfa_ui_map_pings',
+                    type = 'toggle',
+                    default = true,
+                    set = function(key, value, startup)
+                        import('/scfa/modules/lua/ui/remaster/remaster.lua').OnPingsChosen(value, startup)
+                    end,
+                    locked = function(pending)
+                        if pending and pending.scfa_ui_remaster == false then
+                            return "Without Remastered UI look the game's own pings are shown (Options > Interface).", false
+                        end
+                        return nil
+                    end,
+                    custom = {
+                        states = {
+                            { text = "<LOC _Off>", key = false },
+                            { text = "<LOC _On>", key = true },
+                        },
+                    },
+                })
+                break
+            end
+        end
+    end
+end
+
 -- Replay results (/scfa/modules/lua/ui/launcher/replays.lua): who won, the rating changes and the game's length stay
 -- hidden in the launcher's replay lists until asked for, so a replay can be watched (or streamed) without knowing
 -- the end. After the replay bar's time.
@@ -1783,6 +1852,71 @@ do
                     },
                 },
             })
+        end
+    end
+end
+
+-- Glass (/scfa/modules/lua/ui/remaster/glasslevel.lua): how solid the glass of the updated look is, for the windows and
+-- menus and for the battle's panels, and for each group of battle panels in place of that. A group of its own, after
+-- the rows that follow Remastered UI look. The battle's rows wait for that look; a change shows while it is made.
+do
+    local items = options.ui and options.ui.items
+    if items and HasOptionKey(items, 'scfa_ui_remaster') and not HasOptionKey(items, 'scfa_glass_windows') then
+        local at, passed = nil, false
+        for index, item in items do
+            if item.key == 'scfa_ui_remaster' then
+                passed = true
+            elseif passed and not at and item.type == 'header' then
+                at = index
+            end
+        end
+        at = at or table.getn(items) + 1
+        local function Add(row)
+            table.insert(items, at, row)
+            at = at + 1
+        end
+        local function Row(part, title, type, default, custom)
+            local function Level()
+                return import('/scfa/modules/lua/ui/remaster/glasslevel.lua')
+            end
+            Add({
+                title = title,
+                key = 'scfa_glass_' .. part,
+                type = type,
+                default = default,
+                custom = custom,
+                update = function(control, value)
+                    Level().Choose(part, value)
+                end,
+                set = function(key, value, startup)
+                    Level().Choose(part, value)
+                end,
+                cancel = function()
+                    Level().Restore(part)
+                end,
+                locked = part ~= 'windows' and function(pending)
+                    if pending.scfa_ui_remaster == false then
+                        return 'The battle panels have glass only with Remastered UI look on (Options > Interface).'
+                    end
+                    return nil
+                end or nil,
+            })
+        end
+        Add({ title = 'Glass', type = 'header', key = '', default = '', scfaAdvancedHeader = true, scfaGroup = 'glass' })
+        Row('windows', 'Glass opacity: windows and menus', 'slider', 70, { min = 0, max = 100, inc = 5 })
+        Row('hud', 'Glass opacity: battle interface', 'slider', 70, { min = 0, max = 100, inc = 5 })
+        for _, group in {
+            { 'bar', 'Glass: bottom bar' },
+            { 'resources', 'Glass: mass and energy' },
+            { 'map', 'Glass: map buttons and minimap' },
+            { 'unit', 'Glass: unit info' },
+            { 'score', 'Glass: score and top menu' },
+        } do
+            local states = { { text = 'As the battle interface', key = 'hud' } }
+            for _, level in { 0, 15, 30, 50, 70, 85, 100 } do
+                table.insert(states, { text = level .. ' %', key = level })
+            end
+            Row(group[1], group[2], 'toggle', 'hud', { states = states })
         end
     end
 end

@@ -18,7 +18,8 @@ cbuffer WideBloomConstants : register(b0)
 {
     float4 Source; // 1 / width, 1 / height, width, height of the texture read
     float4 Target; // 1 / width, 1 / height, width, height of the target drawn
-    float4 Params; // x: weight of the added glow; y: threshold of the first halving (0 on the others)
+    float4 Params; // x: weight of the added glow; y: threshold of the first halving (0 on the others); z: RoomPS,
+                   // the most of the room up to white the glow fills
 };
 
 Texture2D<float4> Glow : register(t4);
@@ -75,14 +76,30 @@ float4 DownHdrPS(float4 position : SV_Position) : SV_Target
     // a few bright pixels must not flood the screen
     return float4(min(sum / weights, 16.0), 1.0);
 }
-float4 UpPS(float4 position : SV_Position) : SV_Target
+
+float3 Tent(float2 position)
 {
-    const float2 uv = position.xy * Target.xy;
+    const float2 uv = position * Target.xy;
     const float2 d = Source.xy;
     float3 sum = Tap(uv) * 4.0;
     sum += (Tap(uv + float2(-d.x, 0.0)) + Tap(uv + float2(d.x, 0.0)) + Tap(uv + float2(0.0, -d.y)) + Tap(uv + float2(0.0, d.y))) * 2.0;
     sum += Tap(uv + float2(-d.x, -d.y)) + Tap(uv + float2(d.x, -d.y)) + Tap(uv + float2(-d.x, d.y)) + Tap(uv + float2(d.x, d.y));
-    return float4(sum / 16.0, Params.x);
+    return sum / 16.0;
+}
+
+float4 UpPS(float4 position : SV_Position) : SV_Target
+{
+    return float4(Tent(position.xy), Params.x);
+}
+
+// The last step over a frame the HDR pass mapped (GpuBlend::Screen): the glow, held to Params.z with its hue kept, fills
+// that much of the room between the pixel and white.
+float4 RoomPS(float4 position : SV_Position) : SV_Target
+{
+    const float3 glow = Tent(position.xy) * Params.x;
+    const float top = max(glow.r, max(glow.g, glow.b));
+    const float room = max(Params.z, 1.0e-3);
+    return float4(glow * (room * (1.0 - exp(-top / room)) / max(top, 1.0e-4)), 1.0);
 }
 )hlsl";
 } // namespace moho

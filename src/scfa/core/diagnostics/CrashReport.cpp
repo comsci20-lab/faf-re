@@ -25,6 +25,8 @@
 #include "scfa/core/diagnostics/CommandLineRedact.h"
 #include "scfa/core/diagnostics/CrashHooks.h"
 #include "scfa/core/diagnostics/CrashReport.h"
+#include "scfa/core/diagnostics/FirstUseText.h"
+#include "scfa/core/diagnostics/ReportNames.h"
 #include "scfa/core/containers/String.h"
 #include "scfa/core/utils/Global.h"
 #include "scfa/core/utils/Logging.h"
@@ -47,7 +49,7 @@ namespace scfa::diag
 
     SectionRegistry& SectionRegistryInstance()
     {
-      static SectionRegistry registry;
+      constinit static SectionRegistry registry;
       return registry;
     }
 
@@ -64,10 +66,11 @@ namespace scfa::diag
     volatile LONG sReportState = kReportIdle;
     thread_local bool tWritingReport = false; // this thread writes the report now (a nested fault)
 
-    // This report's paths (CrashReportPath, CrashDumpPath), named when a
-    // report starts (NameReport), or on first use.
-    char sReportPath[MAX_PATH * 2] = {};
-    char sDumpPath[MAX_PATH * 2] = {};
+    // The paths that CrashReportPath, CrashDumpPath and CrashLatestReportPath
+    // give. Any thread may ask, and so may a crash in the middle of making them.
+    constexpr std::size_t kPathBytes = MAX_PATH * 2;
+    constinit ReportNames<kPathBytes> gReportNames;
+    constinit FirstUseText<kPathBytes> gLatestReportPath;
 
     // One fprintf + flush per line. If the process dies mid-report, every completed line is already on disk.
     // Format-checked by the compiler, as a mismatched argument would fault inside the crash handler.
@@ -114,7 +117,8 @@ namespace scfa::diag
 
     // `<exe dir>\scfa_crash_YYYYMMDD_HHMMSS.txt`, `_assert.txt` for a failed assertion's report (the game goes on after
     // one, so the crash after it keeps it), and the dump beside it with the same stem.
-    void NameReport(
+    void WriteReportNames(
+      ReportNames<kPathBytes>::Names& names,
       const bool assertion
     )
     {
@@ -138,41 +142,38 @@ namespace scfa::diag
           extension
         );
       };
-      name(sReportPath, sizeof(sReportPath), ".txt");
-      name(sDumpPath, sizeof(sDumpPath), ".dmp");
+      name(names.report, sizeof(names.report), ".txt");
+      name(names.dump, sizeof(names.dump), ".dmp");
+    }
+
+    const ReportNames<kPathBytes>::Names& NewestReportNames()
+    {
+      return gReportNames.Newest([](ReportNames<kPathBytes>::Names& names) {
+        WriteReportNames(names, false);
+      });
     }
 
   } // namespace
 
-  // The newest report's timestamped path (NameReport).
+  // The newest report's timestamped path.
   const char* CrashReportPath()
   {
-    if (sReportPath[0] == '\0') {
-      NameReport(false);
-    }
-    return sReportPath;
+    return NewestReportNames().report;
   }
 
   // Dump path pairs with the newest report: same timestamp stem, `.dmp`.
   const char* CrashDumpPath()
   {
-    if (sDumpPath[0] == '\0') {
-      NameReport(false);
-    }
-    return sDumpPath;
+    return NewestReportNames().dump;
   }
 
   const char* CrashLatestReportPath()
   {
-    static char sPath[MAX_PATH * 2] = {};
-    static bool sResolved = false;
-    if (!sResolved) {
-      sResolved = true;
+    return gLatestReportPath.Get([](char* const out, const std::size_t bytes) {
       char exeDir[MAX_PATH * 2] = {};
       ResolveExeDir(exeDir, sizeof(exeDir));
-      (void)::sprintf_s(sPath, sizeof(sPath), "%sscfa_crash_latest.txt", exeDir);
-    }
-    return sPath;
+      (void)::sprintf_s(out, bytes, "%sscfa_crash_latest.txt", exeDir);
+    });
   }
 
   namespace
@@ -879,9 +880,12 @@ namespace scfa::diag
         (void)::InterlockedExchange(&sReportState, next);
       }
     } const stateOnExit{assertion ? kReportIdle : kReportFatalWritten};
-    NameReport(assertion);
+    const char* const reportPath = gReportNames
+                                     .Name([assertion](ReportNames<kPathBytes>::Names& names) {
+      WriteReportNames(names, assertion);
+    }).report;
 
-    std::FILE* sink = std::fopen(CrashReportPath(), "w");
+    std::FILE* sink = std::fopen(reportPath, "w");
     if (sink == nullptr) {
       return false;
     }

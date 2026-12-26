@@ -37,6 +37,7 @@
 #include "moho/app/LauncherPaths.h"
 #include "moho/app/NetworkTray.h"
 #include "moho/audio/AudioEngine.h"
+#include "moho/audio/IUserSoundManager.h"
 #include "moho/console/CConCommand.h"
 #include "moho/net/SessionSave.h"
 #include "moho/lua/CScrLuaBinder.h"
@@ -46,6 +47,8 @@
 #include "moho/net/LauncherLink.h"
 #include "moho/net/Common.h"
 #include "moho/sim/CWldSession.h"
+#include "moho/sim/CWldSessionLoaderImpl.h"
+#include "moho/sim/SimDriver.h"
 #include "moho/ui/IUIManager.h"
 #if SCFA_SERVER_MODE
 #include "moho/app/ServerRoomUi.h"
@@ -1574,7 +1577,8 @@ namespace
 
   /**
    * table FafOnline_Status(): signIn, message, code, url, pageOpen, secondsLeft, login; lobby, lobbyMessage, notice;
-   * match, matchMessage; loadedMod; servers, serversMessage, serverCount (our control services); serviceList.
+   * match, matchMessage; matchmaking; loadedMod; servers, serversMessage, serverCount (our control services);
+   * serviceList.
    */
   int StatusBody(
     lua_State* const L
@@ -1616,6 +1620,7 @@ namespace
     SetField(L, "matchGame", s.match == MatchState::Idle ? std::string() : s.launch.uid);
     SetField(L, "matchMessage", s.matchMessage);
     SetBool(L, "serverGame", s.serverGame && s.match != MatchState::Idle);
+    SetField(L, "matchmaking", s.matchmaking); // the state in FafOnline_Queues
     SetField(L, "loadedMod", LoadedFeaturedMod(s));
     // Our control services: how many, and the worst state among them (off, connecting, failed, live).
     // A quiet one not reached yet counts as none (ShownControls).
@@ -2754,6 +2759,24 @@ namespace
     return {};
   }
 
+  /**
+   * Whether the game may leave its files for those of `mod` now: not while a match starts or runs, and during a search
+   * for one only to FAF's usual files, which every match plays on.
+   */
+  std::expected<void, std::string> MayLeaveFiles(
+    const Service& s,
+    const std::string& mod
+  )
+  {
+    if (s.match != MatchState::Idle && s.match != MatchState::Failed) {
+      return std::unexpected(std::string("a match is starting or running"));
+    }
+    if (mod != "faf" && (s.matchmaking == "searching" || s.matchmaking == "found")) {
+      return std::unexpected(std::string("a search for a match is running"));
+    }
+    return {};
+  }
+
   /** ok, why = FafOnline_FeaturedModFiles(mod): whether the game can play on that featured mod (a restart, or none). */
   int FeaturedModFilesBody(
     lua_State* const L
@@ -2761,6 +2784,60 @@ namespace
   {
     const std::string mod = lua_isstring(L, 1) ? lua_tostring(L, 1) : "";
     PushResult(L, FeaturedModFiles(TheService(), mod));
+    return 2;
+  }
+
+  /**
+   * ok, why = FafOnline_SwitchTo(mod): mounts the game files of that featured mod in place of the ones this game runs
+   * on, with no new start (DISK_SwitchGameData). The caller then builds the menus' Lua anew. Refused, with nothing
+   * changed, while a game or a map loads or runs, a search for a match runs (but not to FAF's usual files, which
+   * every match plays on), or an update of the files waits.
+   */
+  int SwitchToBody(
+    lua_State* const L
+  )
+  {
+    Service& s = TheService();
+    const std::string mod = lua_isstring(L, 1) ? Lower(lua_tostring(L, 1)) : std::string();
+    if (const auto files = FeaturedModFiles(s, mod); !files) {
+      PushResult(L, files);
+      return 2;
+    }
+    if (!ReturnInit().empty()) {
+      // This start was made for one replay on its own files and ends with a new one on the player's (kReturnInitArg).
+      PushResult(L, std::unexpected(std::string("the game runs on a replay's own files")));
+      return 2;
+    }
+    if (const auto may = MayLeaveFiles(s, mod); !may) {
+      PushResult(L, may);
+      return 2;
+    }
+    if (moho::UPDATES_GameFilesPending()) {
+      // It is for the files this game runs on: the launcher would try to put it in place on the others.
+      PushResult(L, std::unexpected(std::string("an update of these game files waits or is downloading")));
+      return 2;
+    }
+    moho::CWldSessionLoaderImpl* const loader = moho::GetWldSessionLoader();
+    if (
+      moho::WLD_GetActiveSession() != nullptr || moho::WLD_GetFrameAction() != moho::EWldFrameAction::Inactive ||
+      loader->mActiveLoadScenario != nullptr
+    ) {
+      PushResult(L, std::unexpected(std::string("a game is running or loading")));
+      return 2;
+    }
+    if (moho::gStopBackgroundSim != nullptr) {
+      moho::gStopBackgroundSim(); // the sim-speed probe reads the game's files too
+    }
+    const std::filesystem::path init = FeaturedModInit(s, mod);
+    if (const std::string why = moho::DISK_SwitchGameData(init); !why.empty()) {
+      PushResult(L, std::unexpected(why));
+      return 2;
+    }
+    loader->ForgetScenarios();
+    moho::USER_OpenNewSoundBanks();
+    s.realInit = moho::PathToUtf8(init);
+    LogLine(("on " + mod + "'s files now (" + s.realInit + "), without a new start").c_str());
+    PushResult(L, {});
     return 2;
   }
 
@@ -2785,8 +2862,9 @@ namespace
       PushResult(L, files);
       return 2;
     }
-    if (s.match != MatchState::Idle && s.match != MatchState::Failed) {
-      PushResult(L, std::unexpected(std::string("a match is starting or running")));
+    // Any other new start would end the search, and the party with it, without a word.
+    if (const auto may = MayLeaveFiles(s, mod); !may) {
+      PushResult(L, may);
       return 2;
     }
     std::vector<std::pair<std::string, JsonNode>> fields;
@@ -2906,8 +2984,8 @@ namespace
       PushResult(L, std::unexpected("no replay at " + replay));
       return 2;
     }
-    if (s.match != MatchState::Idle && s.match != MatchState::Failed) {
-      PushResult(L, std::unexpected(std::string("a match is starting or running")));
+    if (const auto may = MayLeaveFiles(s, {}); !may) { // a match never plays on a replay's own files
+      PushResult(L, may);
       return 2;
     }
     // Back to the files the game was first started on, also after a second replay on other files.
@@ -4249,6 +4327,15 @@ namespace
       "bool, string FafOnline_RestartOn(mod, action) - starts the game again on that featured mod's files, with "
       "the action for the new start; quit this one after."
     );
+    static CScrLuaBinder switchTo(
+      moho::SCR_UserLuaInitSet(),
+      "FafOnline_SwitchTo",
+      &Binding<&SwitchToBody>,
+      nullptr,
+      "<global>",
+      "bool, string FafOnline_SwitchTo(mod) - mounts that featured mod's game files in place of the current ones, with "
+      "no new start; the menus' Lua has to be built anew after."
+    );
     static CScrLuaBinder playReplayOn(
       moho::SCR_UserLuaInitSet(),
       "FafOnline_PlayReplayOn",
@@ -5000,11 +5087,6 @@ void moho::ONLINE_HostedMapChanged(
 #else
   (void)scenario;
 #endif
-}
-
-bool moho::ONLINE_Running()
-{
-  return static_cast<bool>(gService);
 }
 
 bool moho::ONLINE_Asking()

@@ -241,6 +241,10 @@ function FetchMap(view, mission, after)
             failure = T("the map %s downloaded, but the game can't read it", mission.folder)
         end
         view.mapFetch = nil
+        local launcher = import('/scfa/modules/lua/ui/launcher/launcher.lua').Current()
+        if not launcher or launcher.coopView ~= view then
+            return -- the menus were built anew meanwhile, as on another featured mod's files: the map stays
+        end
         if failure then
             WARN('LAUNCHER: co-op: ' .. failure)
             Say(after and T("Can't start %s: %s.", mission.name, failure) or T("Can't host %s: %s.", mission.name, failure),
@@ -904,8 +908,9 @@ function Build(launcher, page)
                 view:PaintPlay()
             end)
         button.faction = faction
-        local icon = UIUtil.UIFile('/faction_icon-sm/' .. faction.key .. '_ico.dds')
-        if icon and DiskGetFileInfo(icon) then
+        local drawn = import('/scfa/modules/lua/ui/remaster/signs.lua').Badge(faction.key, Scale(20))
+        local icon = drawn or UIUtil.UIFile('/faction_icon-sm/' .. faction.key .. '_ico.dds')
+        if icon and (drawn or DiskGetFileInfo(icon)) then
             button.icon = Bitmap(button, icon)
             button.icon:DisableHitTest()
             LayoutHelpers.SetDimensions(button.icon, 20, 20)

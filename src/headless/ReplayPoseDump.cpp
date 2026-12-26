@@ -4,11 +4,15 @@
 
 #include <algorithm>
 #include <cmath>
+#include <format>
 #include <print>
+#include <span>
 #include <utility>
 
+#include "moho/ai/IAiReconDB.h"
 #include "moho/animation/CAniPose.h"
 #include "moho/entity/REntityBlueprint.h"
+#include "moho/resource/blueprints/RUnitBlueprint.h"
 #include "moho/sim/SimDriver.h"
 #include "moho/unit/core/Unit.h"
 #include "remote/ContentTables.h"
@@ -23,6 +27,9 @@ namespace scfa::headless
   {
     constexpr double kOverDistance = 0.05; // world units: a drawn bone this far off is a visible difference
     constexpr double kOverDegrees = 2.0;
+    // A pose kept out of sight: its played bones stop at the quantised value of what was drawn, no further apart.
+    constexpr double kKeptDistance = 0.01;
+    constexpr double kKeptDegrees = 0.5;
     // The poses' world transforms this far apart: the cause is where they stand (above the position quantiser's
     // 1/64 a side, up to 0.027 across).
     constexpr double kWorldCause = 0.03;
@@ -33,6 +40,13 @@ namespace scfa::headless
     ) noexcept
     {
       return (id >> 28u) == 0u; // entity family 0: units (they keep their sim ids in every view)
+    }
+
+    [[nodiscard]] bool IsBlipId(
+      const std::uint32_t id
+    ) noexcept
+    {
+      return (id >> 28u) == 3u;
     }
 
     [[nodiscard]] double Distance(
@@ -94,6 +108,33 @@ namespace scfa::headless
       out.rot[3] = transform.orient_.z;
     }
 
+    /** The bones of the pose `unit` ends its beat with, under the pose's world transform. */
+    [[nodiscard]] std::span<const CReplayPoseDump::SDrawnBone> EndPose(
+      const CReplayPoseDump::SDrawnUnit& unit
+    ) noexcept
+    {
+      return std::span(unit.local).subspan(unit.hasPose ? unit.bones : 0u);
+    }
+
+    /** How far two poses of as many bones are apart at most. */
+    struct SApart
+    {
+      double distance = 0.0;
+      double degrees = 0.0;
+    };
+    [[nodiscard]] SApart Apart(
+      const std::span<const CReplayPoseDump::SDrawnBone> a,
+      const std::span<const CReplayPoseDump::SDrawnBone> b
+    ) noexcept
+    {
+      SApart apart;
+      for (std::size_t i = 0; i < a.size(); ++i) {
+        apart.distance = std::max(apart.distance, Distance(a[i].pos, b[i].pos));
+        apart.degrees = std::max(apart.degrees, Degrees(a[i].rot, b[i].rot));
+      }
+      return apart;
+    }
+
     [[nodiscard]] std::size_t BoneCount(
       const moho::CAniPose& pose
     ) noexcept
@@ -132,11 +173,20 @@ namespace scfa::headless
     const moho::SSyncData& packet
   )
   {
+    for (const moho::SCreateUnitParams& created : packet.mNewUnits) {
+      if (IsBlipId(static_cast<std::uint32_t>(created.mEntityId))) {
+        const moho::RUnitBlueprint* const blueprint =
+          created.mBlueprint != nullptr ? created.mBlueprint->IsUnitBlueprint() : nullptr;
+        SHeldUnit& unit = units[static_cast<std::uint32_t>(created.mEntityId)];
+        unit.blueprint = blueprint != nullptr ? blueprint->mBlueprintId.c_str() : nullptr;
+        unit.mobile = blueprint != nullptr && blueprint->IsMobile();
+      }
+    }
     // As `CWldSession` takes a beat: entity updates move the transforms, unit updates replace the two poses (a user
     // unit keeps the last pair it was given until the next unit update).
     for (const moho::SEntityVariableUpdateEntry& update : packet.mEntityUpdates) {
       const auto id = static_cast<std::uint32_t>(update.mEntityId);
-      if (!IsUnitId(id)) {
+      if (!IsUnitId(id) && !IsBlipId(id)) {
         continue;
       }
       SHeldUnit& unit = units[id];
@@ -146,10 +196,11 @@ namespace scfa::headless
     }
     for (const moho::SUnitVariableUpdateEntry& update : packet.mUnitUpdates) {
       const auto id = static_cast<std::uint32_t>(update.mEntityId);
-      if (!IsUnitId(id)) {
+      if (!IsUnitId(id) && !IsBlipId(id)) {
         continue;
       }
       SHeldUnit& unit = units[id];
+      unit.reconFlags = update.mReconFlags;
       unit.prior = update.mVariableData.mPriorSharedPose;
       unit.pose = update.mVariableData.mSharedPose;
       ++unit.updates;
@@ -169,10 +220,12 @@ namespace scfa::headless
     const std::span<const std::uint8_t> team,
     const std::span<const std::uint8_t> poses,
     const bool hasPoses,
+    std::vector<remote::CPoseTracker::SHeldPose> held,
     std::vector<std::vector<std::uint8_t>> tables
   )
   {
     SQueuedView view;
+    view.held = std::move(held);
     view.tables = std::move(tables);
     view.beat = beat;
     view.own.assign(own.begin(), own.end());
@@ -252,10 +305,18 @@ namespace scfa::headless
       return;
     }
     mClientSession.Apply(packet);
+    client.blips.clear();
+    for (const remote::CPoseTracker::SHeldPose& pose : view.held) {
+      if (IsBlipId(pose.id)) {
+        client.blips.emplace(pose.id, pose.simId);
+      }
+    }
 
-    std::vector<SDrawnUnit> drawn = Snapshot(mClientSession, true);
+    SDrawnBeat drawn = Snapshot(mClientSession, true);
+    CheckMobilesOutOfSight(view.beat, drawn.blips);
     if (const auto found = mLockstepBeats.find(view.beat); found != mLockstepBeats.end()) {
-      Compare(view.beat, found->second, drawn);
+      Compare(view.beat, found->second.units, drawn.units);
+      CompareBlips(view.beat, found->second.blips, drawn.blips);
       mLockstepBeats.erase(found);
     } else {
       mClientBeats[view.beat] = std::move(drawn);
@@ -272,11 +333,12 @@ namespace scfa::headless
     }
     mLockstep.Apply(packet);
     const auto beat = static_cast<std::uint32_t>(packet.mCurBeat);
-    std::vector<SDrawnUnit> drawn = Snapshot(mLockstep, false);
+    SDrawnBeat drawn = Snapshot(mLockstep, false);
     // The client's views up to this beat (the sim made them before it published this packet).
     ApplyQueued();
     if (const auto found = mClientBeats.find(beat); found != mClientBeats.end()) {
-      Compare(beat, drawn, found->second);
+      Compare(beat, drawn.units, found->second.units);
+      CompareBlips(beat, drawn.blips, found->second.blips);
       mClientBeats.erase(found);
     } else {
       mLockstepBeats[beat] = std::move(drawn);
@@ -290,19 +352,36 @@ namespace scfa::headless
     }
   }
 
-  std::vector<CReplayPoseDump::SDrawnUnit> CReplayPoseDump::Snapshot(
+  CReplayPoseDump::SDrawnBeat CReplayPoseDump::Snapshot(
     const SSession& session,
     const bool client
   ) const
   {
-    std::vector<SDrawnUnit> out;
-    out.reserve(session.units.size());
+    SDrawnBeat out;
+    out.units.reserve(session.units.size());
     for (const auto& [id, unit] : session.units) {
       if (!unit.hasTransforms) {
         continue;
       }
-      SDrawnUnit& drawn = out.emplace_back();
-      drawn.id = id;
+      std::uint32_t simId = id;
+      if (IsBlipId(id)) {
+        if (!unit.pose || !unit.prior) {
+          continue;
+        }
+        if (client) {
+          // The client renumbers them. One without a pose from the server holds its model's rest pose.
+          const auto blip = mClient->blips.find(id);
+          if (blip == mClient->blips.end()) {
+            continue;
+          }
+          simId = blip->second;
+        }
+      }
+      SDrawnUnit& drawn = (IsBlipId(id) ? out.blips : out.units).emplace_back();
+      drawn.id = simId;
+      drawn.reconFlags = unit.reconFlags;
+      drawn.blueprint = unit.blueprint;
+      drawn.mobile = unit.mobile;
       drawn.last = unit.last;
       drawn.cur = unit.cur;
       drawn.hasTransforms = true;
@@ -351,10 +430,106 @@ namespace scfa::headless
         drawn.visible[bone] = endBones[bone].mVisible;
       }
     }
-    std::sort(out.begin(), out.end(), [](const SDrawnUnit& a, const SDrawnUnit& b) {
-      return a.id < b.id;
-    });
+    std::ranges::sort(out.units, {}, &SDrawnUnit::id);
+    std::ranges::sort(out.blips, {}, &SDrawnUnit::id);
     return out;
+  }
+
+  void CReplayPoseDump::CompareBlips(
+    const std::uint32_t beat,
+    const std::vector<SDrawnUnit>& lockstep,
+    const std::vector<SDrawnUnit>& client
+  )
+  {
+    auto c = client.begin();
+    for (const SDrawnUnit& s : lockstep) {
+      for (; c != client.end() && c->id < s.id; ++c) {
+        ++mBlipsNeverSeen;
+      }
+      const SDrawnUnit* const held = c != client.end() && c->id == s.id ? &*c++ : nullptr;
+      const bool seen = (s.reconFlags & moho::RECON_LOSNow) != 0;
+      if (!seen && s.mobile) {
+        continue; // not drawn
+      }
+      SBlipTotals& t = seen ? mSeenBlips : mLastSeenStructures;
+      ++t.unitBeats;
+      const char* what = nullptr;
+      if (held == nullptr) {
+        ++t.noPose;
+        what = "the client has no pose";
+      } else if (held->bones != s.bones) {
+        ++t.boneCountDiffers;
+        what = "another bone count";
+      } else {
+        const SApart apart = Apart(EndPose(*held), EndPose(s));
+        t.maxError = std::max(t.maxError, apart.distance);
+        t.maxAngle = std::max(t.maxAngle, apart.degrees);
+        if (apart.distance > kOverDistance || apart.degrees > kOverDegrees) {
+          ++t.over;
+          what = "a bone is off";
+        }
+        if (held->visible != s.visible) {
+          ++t.visibleDiffers;
+          what = "a visible flag differs";
+        }
+      }
+      if (what != nullptr && mBlipSamples.size() < 12u) {
+        char sample[200];
+        std::snprintf(
+          sample,
+          sizeof(sample),
+          "beat %u 0x%08x %s, %s: %s",
+          beat,
+          s.id,
+          s.blueprint != nullptr ? s.blueprint : "?",
+          seen ? "seen now" : "seen before",
+          what
+        );
+        mBlipSamples.emplace_back(sample);
+      }
+    }
+    mBlipsNeverSeen += static_cast<std::uint64_t>(client.end() - c);
+  }
+
+  void CReplayPoseDump::CheckMobilesOutOfSight(
+    const std::uint32_t beat,
+    const std::vector<SDrawnUnit>& client
+  )
+  {
+    std::map<std::uint32_t, SLastSeenPose> lastSeen; // less the blips that are gone
+    for (const SDrawnUnit& unit : client) {
+      if (!unit.mobile) {
+        continue;
+      }
+      const std::span<const SDrawnBone> bones = EndPose(unit);
+      if ((unit.reconFlags & moho::RECON_LOSNow) != 0) {
+        lastSeen.emplace_hint(lastSeen.end(), unit.id, SLastSeenPose{{bones.begin(), bones.end()}, unit.visible});
+        continue;
+      }
+      const auto found = mLastSeenMobiles.find(unit.id);
+      if (found == mLastSeenMobiles.end()) {
+        continue;
+      }
+      ++mMobilesOutOfSight;
+      const SLastSeenPose& last = found->second;
+      bool moved = last.bones.size() != bones.size() || last.visible != unit.visible;
+      if (!moved) {
+        const SApart apart = Apart(bones, last.bones);
+        moved = apart.distance > kKeptDistance || apart.degrees > kKeptDegrees;
+      }
+      if (moved && mMobilesMovedOutOfSight++ < 4u) {
+        mBlipSamples.push_back(
+          std::format(
+            "beat {} 0x{:08x} {}, mobile, out of sight: not the pose seen last",
+            beat,
+            unit.id,
+            unit.blueprint != nullptr ? unit.blueprint : "?"
+          )
+        );
+      }
+      lastSeen.insert(mLastSeenMobiles.extract(found));
+    }
+    mLastSeenMobiles.swap(lastSeen);
   }
 
   void CReplayPoseDump::Compare(
@@ -815,6 +990,39 @@ namespace scfa::headless
     return text;
   }
 
+  std::string CReplayPoseDump::BlipReport() const
+  {
+    std::string text;
+    const auto add = [&text](const char* const what, const SBlipTotals& t) {
+      text += std::format(
+        "  {}: {} unit-beats, the client without a pose {}, another bone count {}, a visible flag differs {}, "
+        "a bone off by more than {:.2f} units or {:.0f} deg {} (max {:.4f}, {:.2f} deg)\n",
+        what,
+        t.unitBeats,
+        t.noPose,
+        t.boneCountDiffers,
+        t.visibleDiffers,
+        kOverDistance,
+        kOverDegrees,
+        t.over,
+        t.maxError,
+        t.maxAngle
+      );
+    };
+    add("other armies' units in sight", mSeenBlips);
+    add("their structures out of sight, as last seen", mLastSeenStructures);
+    text += std::format("  a pose of one that lockstep has none of: {} unit-beats\n", mBlipsNeverSeen);
+    text += std::format(
+      "  their mobile units out of sight: {} unit-beats, {} of them not in the pose the client saw last\n",
+      mMobilesOutOfSight,
+      mMobilesMovedOutOfSight
+    );
+    for (const std::string& sample : mBlipSamples) {
+      text += "    " + sample + "\n";
+    }
+    return text;
+  }
+
   std::string CReplayPoseDump::Finish()
   {
     {
@@ -824,7 +1032,7 @@ namespace scfa::headless
       }
       ApplyQueued();
       mFinished = true;
-      mResult = Report();
+      mResult = Report() + BlipReport();
     }
     if (mBeatsFile != nullptr) {
       std::fclose(mBeatsFile);

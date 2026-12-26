@@ -39,6 +39,7 @@ namespace
   constexpr float kEye[3] = {500.0f, 60.0f, 460.0f};
   constexpr float kBoxLow[3] = {495.0f, 0.0f, 500.0f};
   constexpr float kBoxHigh[3] = {503.0f, 5.0f, 508.0f};
+  constexpr float kFalloff = 6.25f; // ren_DynLightsBright 0.4: well seen on a frame of 0 to 1
 
   // cbuffer LayerConstants, as LightLayer.cpp fills it.
   struct LayerConstants
@@ -48,9 +49,9 @@ namespace
     float bufferSize[4]{};
     float params[4]{};
     float rayGrid[4]{};
-    float lamps[4]{4.0f, 0.7f, 1.0f, 1.0f};
+    float lamps[8]{4.0f, 0.7f, 1.0f, 1.0f, 0.0f}; // the fifth: the falloff on bright pixels
   };
-  static_assert(sizeof(LayerConstants) == 144);
+  static_assert(sizeof(LayerConstants) == 160);
 
   // cbuffer LightConstants, as DynamicLights.cpp fills it.
   struct LightConstants
@@ -443,12 +444,14 @@ namespace
   /** The lamps' curve as LightsOverPS has it. */
   [[nodiscard]] std::array<float, 3> Over(
     const std::array<float, 3>& lit,
-    const std::array<float, 3>& light
+    const std::array<float, 3>& light,
+    const float falloff
   )
   {
     const float litTop = std::max({lit[0], lit[1], lit[2]});
     const float top = std::max({lit[0] * light[0], lit[1] * light[1], lit[2] * light[2]});
-    const float room = std::min(0.7f * std::max(1.0f - litTop, 0.0f), std::max(litTop, 0.2f));
+    const float share = 1.0f / (1.0f + falloff * litTop * litTop);
+    const float room = std::min(0.7f * std::max(1.0f - litTop, 0.0f), share * std::max(litTop, 0.2f));
     const float fill = room * (1.0f - std::exp(-top / std::max(room, 0.001f)));
     std::array<float, 3> out{};
     for (std::size_t channel = 0; channel < 3U; ++channel) {
@@ -548,7 +551,8 @@ TEST(
     for (const bool lit : {false, true}) {
       const std::uint32_t across = moho::RayPointsAlong(kWidth, step);
       const std::uint32_t down = moho::RayPointsAlong(kHeight, step);
-      const LayerConstants constants = LayerFor(scene, step);
+      LayerConstants constants = LayerFor(scene, step);
+      constants.lamps[4] = step > 2U ? kFalloff : 0.0f; // with and without the falloff
       const Buffer points = Surfaces(runner, scene, step);
       runner.Dispatch(
         FillSource("0.6", lit ? "float3(0.75, 0.5, 0.25)" : "float3(0, 0, 0)", "float3(0.125, 0.25, 1.5)"),
@@ -575,7 +579,7 @@ TEST(
               channel *= ambient; // GpuBlend::Multiply
             }
             if (lit) {
-              expected = Over(expected, lamps);
+              expected = Over(expected, lamps, constants.lamps[4]);
             }
             for (std::size_t channel = 0; channel < 3U; ++channel) { // GpuBlend::Brighten into 8 bits
               expected[channel] = std::min(expected[channel] * (1.0f + std::min(bounce[channel], 1.0f)), 1.0f);
@@ -616,53 +620,70 @@ TEST(
   const Buffer samples = runner.MakeBuffer(16U, half[0] * half[1]);
   const std::string ownSource = moho::kDynamicLightsShaderSource;
   runner.Dispatch(ownSource, "LightsCS", own, samples, &scene, half[0], half[1]);
-  const Picture before = runner.Composite(ownSource, "LightsCompositeVS", "LightsOverPS", own, samples, scene, false);
+  const Picture full = runner.Composite(ownSource, "LightsCompositeVS", "LightsOverPS", own, samples, scene, false);
+  own.limits[3] = kFalloff;
+  const Picture less = runner.Composite(ownSource, "LightsCompositeVS", "LightsOverPS", own, samples, scene, false);
+  double fullAdded = 0.0;
+  double lessAdded = 0.0;
+  for (std::size_t pixel = 0; pixel < full.size(); ++pixel) {
+    const std::size_t at = (pixel / kWidth + kTop) * (kWidth + kLeft) + pixel % kWidth + kLeft;
+    ASSERT_LE(less[pixel][1], full[pixel][1]);
+    fullAdded += static_cast<double>(full[pixel][1]) - scene.frame[at][1];
+    lessAdded += static_cast<double>(less[pixel][1]) - scene.frame[at][1];
+  }
+  std::printf("the falloff leaves %.3f of the light\n", lessAdded / fullAdded);
+  EXPECT_LT(lessAdded, fullAdded * 0.97);
   const std::string layerLamps = std::string("#define SCFA_RAY_POINTS 1\n#define SCFA_LIGHT_LAYER 1\n") +
     moho::kRayPointsShaderHelpers + moho::kLightLayerShaderHelpers + moho::kDynamicLightsShaderSource;
   for (const std::uint32_t step : {2U, 3U, 4U}) {
-    const std::uint32_t across = moho::RayPointsAlong(kWidth, step);
-    const std::uint32_t down = moho::RayPointsAlong(kHeight, step);
-    const LayerConstants layer = LayerFor(scene, step);
-    const Buffer points = Surfaces(runner, scene, step);
-    LightConstants constants = own;
-    constants.bufferSize[0] = layer.bufferSize[0];
-    constants.bufferSize[1] = layer.bufferSize[1];
-    std::copy(std::begin(layer.rayGrid), std::end(layer.rayGrid), constants.rayGrid);
-    runner.Dispatch(layerLamps, "LightsCS", constants, points, &scene, across, down);
-    const Picture after = runner.Composite(LayerSource(), "LayerVS", "LayerOverPS", layer, points, scene, false);
-    ASSERT_EQ(after.size(), before.size());
-    double mean = 0.0;
-    double added = 0.0;
-    int off = 0;
-    for (std::size_t pixel = 0; pixel < after.size(); ++pixel) {
-      const auto x = static_cast<int>(pixel) % kWidth;
-      const auto y = static_cast<int>(pixel) / kWidth;
-      const std::array<float, 4>& plain =
-        scene.frame[static_cast<std::size_t>((y + kTop) * (kWidth + kLeft) + x + kLeft)];
-      float worst = 0.0f;
-      for (std::size_t channel = 0; channel < 3U; ++channel) {
-        const float apart = std::abs(after[pixel][channel] - before[pixel][channel]);
-        worst = std::max(worst, apart);
-        mean += apart;
-        added += static_cast<double>(before[pixel][channel]) - plain[channel];
+    for (const bool falls : {false, true}) {
+      const Picture& before = falls ? less : full;
+      const std::uint32_t across = moho::RayPointsAlong(kWidth, step);
+      const std::uint32_t down = moho::RayPointsAlong(kHeight, step);
+      LayerConstants layer = LayerFor(scene, step);
+      layer.lamps[4] = falls ? kFalloff : 0.0f;
+      const Buffer points = Surfaces(runner, scene, step);
+      LightConstants constants = own;
+      constants.bufferSize[0] = layer.bufferSize[0];
+      constants.bufferSize[1] = layer.bufferSize[1];
+      std::copy(std::begin(layer.rayGrid), std::end(layer.rayGrid), constants.rayGrid);
+      runner.Dispatch(layerLamps, "LightsCS", constants, points, &scene, across, down);
+      const Picture after = runner.Composite(LayerSource(), "LayerVS", "LayerOverPS", layer, points, scene, false);
+      ASSERT_EQ(after.size(), before.size());
+      double mean = 0.0;
+      double added = 0.0;
+      int off = 0;
+      for (std::size_t pixel = 0; pixel < after.size(); ++pixel) {
+        const auto x = static_cast<int>(pixel) % kWidth;
+        const auto y = static_cast<int>(pixel) / kWidth;
+        const std::array<float, 4>& plain =
+          scene.frame[static_cast<std::size_t>((y + kTop) * (kWidth + kLeft) + x + kLeft)];
+        float worst = 0.0f;
+        for (std::size_t channel = 0; channel < 3U; ++channel) {
+          const float apart = std::abs(after[pixel][channel] - before[pixel][channel]);
+          worst = std::max(worst, apart);
+          mean += apart;
+          added += static_cast<double>(before[pixel][channel]) - plain[channel];
+        }
+        off += worst > 8.0f / 255.0f ? 1 : 0;
+        if (scene.box[pixel] == 2U) {
+          ASSERT_EQ(after[pixel][0], plain[0]); // no light on the sky
+        }
       }
-      off += worst > 8.0f / 255.0f ? 1 : 0;
-      if (scene.box[pixel] == 2U) {
-        ASSERT_EQ(after[pixel][0], plain[0]); // no light on the sky
-      }
+      mean /= static_cast<double>(after.size()) * 3.0;
+      added /= static_cast<double>(after.size()) * 3.0;
+      std::printf(
+        "step %u, falloff %s: lamps add %.5f a channel, the layer's differ by %.5f, %d of %d pixels by over 8/255\n",
+        step,
+        falls ? "on" : "off",
+        added,
+        mean,
+        off,
+        static_cast<int>(after.size())
+      );
+      EXPECT_GT(added, 0.005);
+      EXPECT_LT(mean, added * 0.03); // 0.04 to 0.05 in a layer without the falloff
+      EXPECT_LT(off, static_cast<int>(after.size()) / 100);
     }
-    mean /= static_cast<double>(after.size()) * 3.0;
-    added /= static_cast<double>(after.size()) * 3.0;
-    std::printf(
-      "step %u: lamps add %.5f a channel, the layer's differ by %.5f, %d of %d pixels by over 8/255\n",
-      step,
-      added,
-      mean,
-      off,
-      static_cast<int>(after.size())
-    );
-    EXPECT_GT(added, 0.005);
-    EXPECT_LT(mean, added * 0.1);
-    EXPECT_LT(off, static_cast<int>(after.size()) / 100);
   }
 }

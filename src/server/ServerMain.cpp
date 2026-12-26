@@ -57,6 +57,7 @@
 #include <ranges>
 #include "scfa/core/containers/String.h"
 #include "scfa/core/diagnostics/BuildInfo.h"
+#include "scfa/core/diagnostics/CrashHooks.h"
 #include "scfa/core/utils/Logging.h"
 #include "scfa/core/algorithms/MD5.h"
 #include "headless/ReplayLuaState.h"
@@ -730,7 +731,7 @@ namespace
     std::optional<double> reconnectSeconds;     // the reconnect window (`--reconnect-seconds`)
     std::optional<double> awayPauseSeconds;     // each player's pause while away (`--away-pause-seconds`)
     std::optional<double> lobbyAwaySeconds;     // the logical host's succession (`--lobby-away-seconds`)
-    std::optional<double> observerDelaySeconds; // plan WP13.1: how far behind the game observers watch
+    std::optional<double> observerDelaySeconds; // plan WP13.1: how far behind observers watch; unset, the lobby option
     std::optional<double>
       startWhenReadySeconds;        // plan WP17.12: once every player is ready, start after this (`--start-when-ready`)
     bool fixedSpeed = false;        // nobody changes the game speed
@@ -915,7 +916,7 @@ namespace
   [[nodiscard]] std::vector<STakenOption> TakeHostOptions(
     LuaPlus::LuaObject& config,
     LuaPlus::LuaObject& requested,
-    const bool noCheats,
+    const SMatchRules& matchRules,
     const bool hostPicksMap
   )
   {
@@ -934,7 +935,8 @@ namespace
       const std::string name = key.GetString();
       if (
         (name == "ScenarioFile" && !hostPicksMap) || name == "GameSpeed" || name == "TeamLock" ||
-        (noCheats && name == "CheatsEnabled")
+        (matchRules.noCheats && name == "CheatsEnabled") ||
+        (matchRules.observerDelaySeconds && name == scfa::server::kSpectatorDelayOption)
       ) {
         continue;
       }
@@ -1539,6 +1541,15 @@ namespace
         options.SetString("CheatsEnabled", "false");
       }
     }
+    if (matchRules.observerDelaySeconds) {
+      // The players' lobby screens show the delay the match has.
+      LuaPlus::LuaObject options = config["GameOptions"];
+      if (options.IsTable()) {
+        char seconds[32];
+        std::snprintf(seconds, sizeof(seconds), "%.0f", *matchRules.observerDelaySeconds);
+        options.SetString(scfa::server::kSpectatorDelayOption, seconds);
+      }
+    }
     {
       std::string said;
       const auto add = [&said](const std::string& part) {
@@ -1731,6 +1742,8 @@ namespace
         launch.mCheatsEnabled = recorded->cheatsEnabled;
         Say("Recovering a game whose lobby changed its options: they are taken from its replay");
       }
+      LuaPlus::LuaObject options = config["GameOptions"];
+      scfa::server::TakeRecordedSpectatorDelay(recorded->scenarioInfo, options);
     }
     end.title = ReadMatchTitle(config, state);
     end.map = build.mapName.c_str();
@@ -2162,7 +2175,7 @@ namespace
           const LuaPlus::LuaObject keptObservers = config["Observers"];
           std::vector<STakenOption> taken;
           if (hostLaunch != nullptr) {
-            taken = TakeHostOptions(config, *hostLaunch, matchRules.noCheats, hostMaps.has_value());
+            taken = TakeHostOptions(config, *hostLaunch, matchRules, hostMaps.has_value());
           } else if (!scfa::server::SameMap(lobbyMap, matchFacts.scenario)) {
             taken.push_back(STakenOption{"ScenarioFile", gameOptions["ScenarioFile"]});
             gameOptions.SetString("ScenarioFile", lobbyMap.c_str());
@@ -2413,7 +2426,8 @@ namespace
                 const std::vector<std::pair<std::string, std::string>> pairs = OptionPairs(request.options);
                 const auto fixed = std::find_if(pairs.begin(), pairs.end(), [&matchRules](const auto& pair) {
                   return pair.first == "ScenarioFile" || pair.first == "GameSpeed" || pair.first == "TeamLock" ||
-                    (matchRules.noCheats && pair.first == "CheatsEnabled");
+                    (matchRules.noCheats && pair.first == "CheatsEnabled") ||
+                    (matchRules.observerDelaySeconds && pair.first == scfa::server::kSpectatorDelayOption);
                 });
                 if (netConfig.lobbyControl == scfa::server::ERoomControl::Player) {
                   control->Refuse(request.id, "a player-hosted lobby's options are its host's");
@@ -2978,7 +2992,9 @@ namespace
       return kExitBadInput;
     }
     // Plan WP13.1, WP15.3: with observers or a live replay, the replay goes through a tee into a log they're both
-    // served from, header included, each byte `ObserverDelaySeconds` late.
+    // served from, header included, each byte the spectators' delay late.
+    const double spectatorDelay =
+      scfa::server::SpectatorDelaySeconds(config["GameOptions"], matchRules.observerDelaySeconds);
     std::string observeText;
     std::string liveText;
     const bool observeGiven = ReadOption("--observe", observeText);
@@ -2997,16 +3013,14 @@ namespace
         Say("Can't host: %s", end.error.c_str());
         return kExitBadInput;
       } else {
-        liveReplay = std::make_unique<scfa::server::CLiveReplaySender>(
-          replayLog, &ControlNowUs, matchRules.observerDelaySeconds.value_or(0.0), *to
-        );
+        liveReplay = std::make_unique<scfa::server::CLiveReplaySender>(replayLog, &ControlNowUs, spectatorDelay, *to);
         liveReplay->Start();
         Say(
           "Live replay to %s:%d%s, %.0f s behind the game",
           to->host.c_str(),
           static_cast<int>(to->port),
           to->path.c_str(),
-          matchRules.observerDelaySeconds.value_or(0.0)
+          spectatorDelay
         );
       }
     }
@@ -3025,9 +3039,7 @@ namespace
       ) {
         end.error = read.error();
       } else {
-        observers = std::make_unique<scfa::server::CObserverListener>(
-          replayLog, &ControlNowUs, matchRules.observerDelaySeconds.value_or(0.0)
-        );
+        observers = std::make_unique<scfa::server::CObserverListener>(replayLog, &ControlNowUs, spectatorDelay);
         if (control) {
           observers->HoldUnknownTokens(); // plan WP17.9: the organiser approves on the web
         }
@@ -3044,7 +3056,7 @@ namespace
             "Observers on %s: %d tokens, %.0f s behind the game; %d referees, no delay",
             observeAt.Text().c_str(),
             static_cast<int>(tokens.size()),
-            matchRules.observerDelaySeconds.value_or(0.0),
+            spectatorDelay,
             static_cast<int>(referees.size())
           );
         }
@@ -3658,9 +3670,10 @@ namespace
             }
             control->Reply(
               request.id,
-              "\"phase\":\"game\",\"started\":" + std::string(started ? "true" : "false") +
-                ",\"beat\":" + std::to_string(end.lastBeat) +
-                ",\"paused\":" + std::string(pausedBy != -1 ? "true" : "false") + waiting + "," + controlSeats()
+              "\"phase\":\"game\",\"started\":" + std::string(started ? "true" : "false") + ",\"beat\":" +
+                std::to_string(end.lastBeat) + ",\"paused\":" + std::string(pausedBy != -1 ? "true" : "false") +
+                ",\"observer_delay_seconds\":" + std::to_string(static_cast<int>(spectatorDelay)) + waiting + "," +
+                controlSeats()
             );
           } else if (request.op == "save") {
             // Issue #577: the game as it is a few beats from now, into --out.
@@ -4319,26 +4332,6 @@ namespace
     rules.reset();
     wldMap.reset();
     driver.reset(); // the replay closes: the observers' log is finished
-    if (observers || liveReplay) {
-      // Observers and the live replay are behind the game: they get its last moments before the server goes, for the
-      // delay and a little more.
-      const auto waitEnd = Clock::now() +
-        std::chrono::duration_cast<Clock::duration>(
-                             std::chrono::duration<double>(matchRules.observerDelaySeconds.value_or(0.0) + 10.0)
-        );
-      while (((observers && !observers->AllSent()) || (liveReplay && !liveReplay->Done())) && Clock::now() < waitEnd &&
-             gStopSignal == 0) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
-        sayNetNews();
-      }
-      sayNetNews();
-      if (observers) {
-        observers->Stop();
-      }
-      if (liveReplay) {
-        liveReplay->Stop();
-      }
-    }
 
     WriteResult(resultPath, end);
     controlEvent(
@@ -4369,6 +4362,23 @@ namespace
       );
     }
     Say("Replay %s, result %s, %lu warnings in the log", replayPath.c_str(), resultPath.c_str(), warnings.Count());
+    if (observers || liveReplay) {
+      // Observers and the live replay are behind the game, whose result is out by now: they get the rest of it before
+      // the server goes, at once as the game is over; one that takes it slowly, within 30 s.
+      const auto waitEnd = Clock::now() + std::chrono::seconds(30);
+      while (((observers && !observers->AllSent()) || (liveReplay && !liveReplay->Done())) && Clock::now() < waitEnd &&
+             gStopSignal == 0) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        sayNetNews();
+      }
+      sayNetNews();
+      if (observers) {
+        observers->Stop();
+      }
+      if (liveReplay) {
+        liveReplay->Stop();
+      }
+    }
     if (!end.error.empty()) {
       return kExitCrash;
     }
@@ -4391,6 +4401,7 @@ int main(
   char**
 )
 {
+  (void)scfa::diag::DiagLogPath(); // made before there are other threads or a crash handler
 #if SCFA_PLATFORM_WINDOWS
   for (const int signalNumber : {SIGSEGV, SIGFPE, SIGILL, SIGABRT}) {
     (void)std::signal(signalNumber, &CrashSignal);

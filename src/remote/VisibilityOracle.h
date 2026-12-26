@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 
 #include "moho/entity/SSTIEntityVariableData.h"
 #include "moho/math/Vector3.h"
@@ -41,6 +42,7 @@ namespace moho
   class Entity;
   class ReconBlip;
   class Sim;
+  struct SPerArmyReconInfo;
 } // namespace moho
 
 namespace scfa::remote
@@ -80,6 +82,36 @@ namespace scfa::remote
     bool destroyed = false;  // `mOnDestroyDispatched`
     bool underwater = false; // `mVarDat.UsesUnderwaterReconGrid()`
   };
+
+  /**
+   * The views that see a unit now, by its real blip (a decoy never shows a unit), as of a beat that changed it. As
+   * `CAiReconDBImpl::RefreshBlip` keeps an army's recon record: the unit's own look while its recon flags say "seen
+   * now" and the unit lives, the last one seen after that.
+   */
+  struct SBlipSight
+  {
+    std::uint32_t blip = 0; // the sim's ids
+    std::uint32_t unit = 0;
+    std::uint32_t views = 0; // a bit per view slot
+    bool mobile = false;     // the unit, which nobody draws out of sight then (`UserUnit::UpdateVisibility`)
+    bool gone = false;       // the blip leaves the sim
+  };
+
+  /** A view that shows blips: its slot, and the armies whose intel it shows (its own, or a team's). */
+  struct SBlipViewer
+  {
+    std::uint32_t slot = 0;
+    std::uint32_t armies = 0; // a bit each
+  };
+  /** The army whose recon record a view with the intel of `armies` shows the blip of `facts` by: -1, none holds it. */
+  [[nodiscard]] std::int32_t BlipRecordArmy(const SEntityFacts& facts, std::uint32_t armies) noexcept;
+  /** `SBlipSight::views` among `viewers`, from the blip's facts and its recon record for each army (`mReconDat`). */
+  [[nodiscard]] std::uint32_t ViewsSeeingUnit(
+    const SEntityFacts& facts,
+    bool decoy,
+    std::span<const moho::SPerArmyReconInfo> records,
+    std::span<const SBlipViewer> viewers
+  ) noexcept;
 
   /** Reads `entity`'s facts for this beat. */
   [[nodiscard]] SEntityFacts ReadEntityFacts(moho::Entity& entity);

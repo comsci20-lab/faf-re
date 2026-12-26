@@ -27,7 +27,7 @@ A command builds with a preset of [`CMakePresets.json`](../../CMakePresets.json)
 | Package | Made on | What it looks for in the finished package |
 |---|---|---|
 | `windows-x64`, `windows-x86` | Windows | every file; no library that a player's Windows may lack; the same data in the game as in `data/scfa` |
-| `linux-x64` | Linux, as in the `ubuntu:22.04` container of the workflow | nothing that needs a newer glibc than [`linux.cmake`](../../cmake/launch/release/linux.cmake) names |
+| `linux-x64` | Linux, as in the container of the workflow, the row `LINUX image` of [`tools.cmake`](../../cmake/settings/tools.cmake) | nothing that needs a newer glibc than [`linux.cmake`](../../cmake/launch/release/linux.cmake) names |
 | `macos-arm64` | macOS | the app as it comes out of the archive: a whole signature; only arm64; no program that needs a newer macOS than the app is for, nor a library that other Macs lack; the server and the installer start |
 | `android-arm64` | macOS, Linux or Windows, with the NDK and Java | the engine, the shader compiler and both archives. It has this computer's debug key; the workflow signs it with the project's |
 

@@ -9,7 +9,7 @@ The prediction model of [issue #779](https://github.com/Draiget/scfa-re/issues/7
 | `mkprobe.py` | writes the probe replay (6.1) for headless; `--vault <dir>` copies the probe's map folder into a vault |
 | `probe.py` | turns one or more probe runs of one PC into its curve file: mean regular dispatch per unit step, the collections and G(H) |
 | `predict.py` | predicts each PC's dispatch times on a replay from another PC's run and the two curves (7.2), and compares them with the PC's own run |
-| `lobby.py` | the lobby's prediction (2, 7.2) and its reference file: `mkref` writes `data/scfa/simspeed/reference.txt` from Replay parity results, `check` prints what the lobby would show for some curves |
+| `lobby.py` | the lobby's prediction (2, 7.2) and its reference file: `mkref` writes `data/scfa/simspeed/reference.txt` from Replay parity results, `check` prints what the lobby would show for some curves, `validate` predicts each reference game from the others |
 | `lobby_vectors.py` | the values `tests/sim/SimSpeedPredictTests.cpp` expects, so the engine's copy of the prediction stays this model |
 | `test_simspeed.py`, `test_probe.py`, `test_lobby.py` | unit tests: `python -m unittest discover -s tools/simspeed -p "test_*.py"` |
 
@@ -38,19 +38,27 @@ python probe.py p [more runs of the same PC] --out pc.json
 
 The game runs the same workload in the background with the console command `sim_Probe [curve file]` (or `/con "sim_Probe <file>"` at startup; `src/headless/SimProbe.h`). It reads the map from `/scfa/maps/scfa_probe`, loads it with a session loader of its own, stores its curve as the `SimProbeCurve` preference and the regular beat at 5,000 probe units, in tenths of a millisecond, as `CPUBenchmark`, and stops when a game session begins, the lobby prefetches a map or the dedicated server loads its map. It doesn't start while a game's session or map load runs: the two loaders share process-wide load state. A run that measured no step (the script missing, for one) logs `simprobe: failed` and writes nothing.
 
+The game's probe takes at most 60 seconds. When they are up, the steps passed by then are the curve, with a step cut short counting from 40 regular beats on; fewer than three steps are a failure. When a whole run is over and a step of 2 ms or more was uneven (below), it plays the whole workload again from the empty map, if another run of the same length still fits, and takes every step from the run where it was faster. The second run can't start at the uneven step: a step's cost depends on the fighting before it. It counts for even steps too, because work that lasts through a step slows both its halves alike.
+
 In the Replay parity workflow with `perf` and `load_trace`, each job plays the probe three times before its replays and keeps the runs in `results/probe/` with the runner's CPU model. `report.py` merges them into one curve per CPU model, lists it, and for each pair of CPU models in section 7.3 puts the probe's ratio next to the games' ratio: at the 5,000-unit step (the value the game stores) and over all steps.
 
-`probe.py --reference <curve>` checks each step against a reference run of the same probe: the workload is the same on every PC, so the ratio of a run's beat to the reference's same beat stays level through a step unless something else took the core.
+A step is uneven when the means of its two halves differ by more than 15 %, which another program taking the core causes. The workload changes through a step too, by up to 18 % on an idle PC, so the second half is first divided by the change every PC has, `HALVES_TREND` in `probe.py` and `kHalvesTrend` in `SimProbeMeasure.cpp`: the median over 60 runs on 20 CI machines. After a change of the probe's map script or of the game data it runs with, measure it again with `probe.py --trend <runs>`. `probe.py --reference <curve>` compares beat by beat with another run of the same probe instead.
+
+The game times its collections as the log does: while a load trace is on, the sim thread adds up each full collection's mark and sweep time (`lua::GcMeasureSimCollections`), and the dispatch's record holds them with the heap the collection started from.
 
 ## Timing a real game
 
 The game's `/simspeedtrace <file>` (docs/reference/SWITCHES.md) writes a game's pacing: every dispatch with the time it ended and every beat the display took with the game's rate then.
 
+## Reports from players
+
+A player who turns on `telemetry_SimSpeed` sends a report after each played game (`src/headless/SimSpeedReport.h`, fields in docs/reference/SWITCHES.md "Sim-speed reports"): the curve, the kind of game, and the same outcome the prediction names. The prediction isn't in the report: `lobby.py` makes it from the report's curve, correction and game.
+
 ## The lobby
 
 The lobby's value replaces FAF's CPU score in both lobby screens (`data/scfa/modules/lua/ui/lobby/simspeed.lua`). The game measures the PC in the background when it has no fresh curve: on first launch, with another build, CPU or CPU count, after 30 days, or when the player clicks the benchmark button (or their own sim-speed cell in our lobby screen). FAF's `CPUBenchmark` lobby message carries the value as `Result` and the curve as `Curve`; the host passes the curves on as `Curves`.
 
-From every player's curve, `ScfaSimSpeed_Predict` (`src/headless/SimSpeedPredict.h`) plays the ten reference games most like the lobby's (map size, armies, AI) through 7.2 and the engine's speed rules, and the slot shows the range the speed runs through, from the lowest speed any of them holds for 10 game seconds to the speed the game settles on ("-1..+0"), over a bar that fills with the share of them that keep +0. The tooltip adds the chance of dropping below +0 (how many of the ten do), when the slowdown starts and how much of the game stays below +0, game time per real time under the network pacing, the p99 beat, and a note that all of it is a model's estimate. The whole game takes, beat by beat, its slowest player's dispatch time and lowest advertised speed.
+From every player's curve, `ScfaSimSpeed_Predict` (`src/headless/SimSpeedPredict.h`) plays the ten reference games most like the lobby's (map size, armies, AI) through 7.2 and the engine's speed rules. Games as far from the lobby's as the tenth share the places left for them, each with the same part of a weight, so more than ten can take part and the file's order decides nothing. The slot shows the range the speed runs through, from the lowest speed any of them holds for 10 game seconds (a game that shares its place counts from half a place on) to the speed the game settles on ("-1..+0"), over a bar that fills with the share of them that keep +0. The tooltip adds the chance of dropping below +0 (how many of the ten do), when the slowdown starts and how much of the game stays below +0, game time per real time under the network pacing, the p99 beat, and a note that all of it is a model's estimate. The whole game takes, beat by beat, its slowest player's dispatch time, paced by the lowest speed any player advertises. `simspeed.game_throughput` runs every client's issue thread, sim and display separately, with the commands' delivery between them, and is what that shortcut is checked against.
 
 The reference file holds, per reference replay and dispatched beat, the regular part of the dispatch time over the runner's own probe curve at that beat's units, two characters a beat; which beats ran a collection; and units and Lua heap every 10 dispatched beats. A Replay parity run with `perf` and `load_trace` makes it:
 
@@ -58,3 +66,5 @@ The reference file holds, per reference replay and dispatched beat, the regular 
 gh run download <run> -p "results-*" -D runs/<run>
 python tools/simspeed/lobby.py mkref runs/<run>/results-* --out data/scfa/simspeed/reference.txt --note "Replay parity run <run>"
 ```
+
+`mkref` keeps every replay played to its last beat and draws 65 of them by a hash of their id. The draw looks at nothing about the games on purpose: a set that favours the games with the most units promises slowdowns too often. Armies and AI come from the replay's header, civilians left out, as the lobby counts them. A run older than those fields needs its replay files (`--replays <dir>`).

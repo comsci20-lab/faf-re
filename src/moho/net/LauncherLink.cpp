@@ -39,6 +39,7 @@
 #include "moho/misc/StartupHelpers.h"
 
 #include "moho/net/INetNATTraversalProviderWeakPtrReflection.h"
+#include "moho/core/ThreadPlacement.h"
 #include "moho/net/NetlinkPeers.h"
 #include "moho/net/PeerFeatures.h"
 #include "scfa/core/diagnostics/BuildInfo.h"
@@ -793,6 +794,7 @@ void CLauncherLink::SocketThread(
   const u_short port
 )
 {
+  PlaceNetworkThread(); // this thread hands the launcher's game commands over
   INetTCPSocket* const connected = NET_TCPConnect(address, port);
   if (connected == nullptr) {
     const fa::string ip = NET_GetDottedOctetFromUInt32(address);

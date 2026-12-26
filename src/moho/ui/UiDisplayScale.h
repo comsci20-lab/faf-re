@@ -11,7 +11,7 @@ namespace moho
 {
   /**
    * Added in our engine implementation (UI scaling and DPI, issues #455 and #409): the scale of the display the game's
-   * main window is on.
+   * main window is on, less what a picture of another resolution is enlarged by (ScreenSpaces::ScaleInPicture).
    */
   [[nodiscard]] float UI_GetDisplayScale();
 

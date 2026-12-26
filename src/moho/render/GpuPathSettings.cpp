@@ -47,14 +47,24 @@ namespace moho
      */
     TConVar<bool> gTConVar_ren_CursorIconCache(
       "ren_CursorIconCache",
-      "Direct3D 12 and Vulkan: each mouse cursor image is read from the GPU once and kept (1, the default), or read "
+      "Direct3D 11, 12 and Vulkan: each mouse cursor image is read from the GPU once and kept (1, the default), or "
+      "read "
       "again at every cursor change, which waits for the GPU to finish its queued frames (0). Read at each cursor "
       "change.",
       &scfa::gal::gCursorIconCache
     );
 
-    // The Direct3D 12 backend's switches; it is Windows-only (the Linux client, issue #255).
 #if SCFA_PLATFORM_WINDOWS
+    /** Added in our engine implementation: `ui_CursorSize` (see scfa/gal/backends/common/WindowsCursor.h). */
+    TConVar<int> gTConVar_ui_CursorSize(
+      "ui_CursorSize",
+      "The mouse pointer's size in pixels, 32 (the original size) to 256; 0 (the default) follows the pointer size of "
+      "the Windows settings, and the display's scale once that size is raised. Read at each cursor change; Direct3D 9 "
+      "always shows 32.",
+      &scfa::gal::gCursorSize
+    );
+
+    // The Direct3D 12 backend's switches; it is Windows-only (the Linux client, issue #255).
 
     /** Added in our engine implementation: `d3d_PlacedResources` (see scfa/gal/PlacedResources.h). */
     TConVar<bool> gTConVar_d3d_PlacedResources(

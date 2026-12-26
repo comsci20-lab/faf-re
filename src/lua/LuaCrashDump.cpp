@@ -4,11 +4,14 @@
 
 #include <Windows.h>
 
+#include <atomic>
+#include <chrono>
 #include <cinttypes>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <mutex>
 
 #include "scfa/core/diagnostics/CrashReport.h"
 #include "scfa/core/diagnostics/CrashHooks.h"
@@ -18,23 +21,67 @@
 namespace
 {
 
-  // The registry is written from any thread (lua_open/lua_close) but only
-  // appended/nulled under an interlocked swap, and read only on the crash
-  // path. A torn entry (a state being destroyed mid-crash) is caught by the
-  // sanity checks in DescribeVm.
+  // Guards the registry and the error ring: states are opened, closed, named and fail on several threads at once.
+  // Never destroyed, as other statics close their states at exit.
+  std::timed_mutex& RegistryLock()
+  {
+    [[clang::no_destroy]] static std::timed_mutex lock;
+    return lock;
+  }
+  std::atomic<DWORD> gRegistryLockOwner = 0;
+
+  constexpr std::chrono::milliseconds kReportLockWait{200};
+
+  // Holds the registry's lock for a scope. A report goes on without it when its own thread holds it already (it crashed
+  // in here, or a report is being written) or when the wait runs out, as the holder may be stopped.
+  class RegistryGuard
+  {
+  public:
+    RegistryGuard()
+      : mHeld(true)
+    {
+      RegistryLock().lock();
+      gRegistryLockOwner = ::GetCurrentThreadId();
+    }
+
+    explicit RegistryGuard(
+      const std::chrono::milliseconds wait
+    )
+      : mHeld(gRegistryLockOwner != ::GetCurrentThreadId() && RegistryLock().try_lock_for(wait))
+    {
+      if (mHeld) {
+        gRegistryLockOwner = ::GetCurrentThreadId();
+      }
+    }
+
+    ~RegistryGuard()
+    {
+      if (mHeld) {
+        gRegistryLockOwner = 0;
+        RegistryLock().unlock();
+      }
+    }
+
+    RegistryGuard(const RegistryGuard&) = delete;
+    RegistryGuard& operator=(const RegistryGuard&) = delete;
+
+  private:
+    bool mHeld;
+  };
+
   constexpr int kMaxLuaVms = 16;
 
   struct VmRegistry
   {
-    void* volatile states[kMaxLuaVms] = {};
+    std::atomic<lua_State*> states[kMaxLuaVms] = {};
     DWORD threadIds[kMaxLuaVms] = {};
     char names[kMaxLuaVms][24] = {}; // diagnostics-only display name
-    volatile LONG activeCount = 0;
+    std::atomic<int> activeCount = 0;
   };
 
   // Bounded ring of recent Lua error records for the crash report. Each
   // entry: vm name (stripped to 23 chars), first line of the message.
-  // Written only when an error raises, read only on the crash path.
+  // Written only when an error raises, read only by the report writer.
   constexpr int kMaxErrorRecords = 32;
   struct ErrorRing
   {
@@ -42,8 +89,8 @@ namespace
     char message[240] = {};
   };
   ErrorRing gErrorRing[kMaxErrorRecords];
-  volatile LONG gErrorRingCount = 0;
-  volatile LONG gErrorRingHead = 0;
+  std::atomic<int> gErrorRingCount = 0;
+  std::atomic<int> gErrorRingHead = 0;
 
   VmRegistry& VmRegistryInstance()
   {
@@ -391,7 +438,7 @@ namespace
   {
     if (IsPlausiblePointer(state)) {
       VmRegistry& registry = VmRegistryInstance();
-      if (index >= 0 && index < kMaxLuaVms && registry.states[index] == static_cast<void*>(state)) {
+      if (index >= 0 && index < kMaxLuaVms && registry.states[index] == state) {
         // lstate==root only says the root thread was this VM's last active
         // one - it is left set after luaV_execute returns - so this is a
         // hint, not a claim that Lua is executing right now.
@@ -615,19 +662,23 @@ namespace lua
     if (state == nullptr) {
       return;
     }
-    VmRegistry& registry = VmRegistryInstance();
-    const LONG count = registry.activeCount;
-    for (LONG i = 0; i < count; ++i) {
-      if (registry.states[i] == static_cast<void*>(state)) {
-        return; // already registered
+    int count = 0;
+    {
+      const RegistryGuard guard;
+      VmRegistry& registry = VmRegistryInstance();
+      count = registry.activeCount;
+      for (int i = 0; i < count; ++i) {
+        if (registry.states[i] == state) {
+          return; // already registered
+        }
       }
+      if (count >= kMaxLuaVms) {
+        return;
+      }
+      registry.states[count] = state;
+      registry.threadIds[count] = ::GetCurrentThreadId();
+      registry.activeCount = count + 1;
     }
-    if (count >= kMaxLuaVms) {
-      return;
-    }
-    registry.states[count] = state;
-    registry.threadIds[count] = ::GetCurrentThreadId();
-    ::InterlockedIncrement(&registry.activeCount);
     // Field-useful: a crash report with "registered VMs: 0" then becomes
     // checkable against this line - either no VM ever opened on this run
     // (early crash) or the registry is broken.
@@ -635,7 +686,7 @@ namespace lua
       "[LUA] VM opened: %p (tid %lu, total %d)",
       static_cast<const void*>(state),
       static_cast<unsigned long>(::GetCurrentThreadId()),
-      static_cast<int>(count + 1)
+      count + 1
     );
   }
 
@@ -647,10 +698,11 @@ namespace lua
     if (state == nullptr || name == nullptr) {
       return;
     }
+    const RegistryGuard guard;
     VmRegistry& registry = VmRegistryInstance();
-    const LONG count = registry.activeCount;
-    for (LONG i = 0; i < count && i < kMaxLuaVms; ++i) {
-      if (registry.states[i] == static_cast<void*>(state)) {
+    const int count = registry.activeCount;
+    for (int i = 0; i < count; ++i) {
+      if (registry.states[i] == state) {
         (void)::strncpy_s(registry.names[i], sizeof(registry.names[i]), name, _TRUNCATE);
         return;
       }
@@ -666,21 +718,23 @@ namespace lua
       return;
     }
 
-    // Resolve the owning root VM's name (thread states share l_G).
+    // Resolve the owning root VM's name (thread states share l_G). A registered state can be read under the lock: it
+    // is unregistered before it is freed.
+    const RegistryGuard guard;
     const char* vmName = "unknown";
     VmRegistry& registry = VmRegistryInstance();
-    const LONG count = registry.activeCount;
-    for (LONG i = 0; i < count && i < kMaxLuaVms; ++i) {
-      const lua_State* const registered = static_cast<lua_State*>(registry.states[i]);
+    const int count = registry.activeCount;
+    for (int i = 0; i < count; ++i) {
+      const lua_State* const registered = registry.states[i];
       if (
         registered != nullptr && IsPlausiblePointer(state) && state->l_G != nullptr && state->l_G == registered->l_G
       ) {
-        vmName = VmNameAt(static_cast<int>(i));
+        vmName = VmNameAt(i);
         break;
       }
     }
 
-    const LONG slot = gErrorRingHead % kMaxErrorRecords;
+    const int slot = gErrorRingHead % kMaxErrorRecords;
     (void)::strncpy_s(gErrorRing[slot].vm, sizeof(gErrorRing[slot].vm), vmName, _TRUNCATE);
     // First line only - tracebacks run long and the ring is for shape, not
     // full text (the engine log already carries the whole thing).
@@ -691,9 +745,9 @@ namespace lua
       gErrorRing[slot].message, sizeof(gErrorRing[slot].message), message, (length < 239) ? length : 239
     );
     gErrorRing[slot].message[(length < 239) ? length : 239] = '\0';
-    (void)::InterlockedIncrement(&gErrorRingHead);
+    ++gErrorRingHead;
     if (gErrorRingCount < kMaxErrorRecords) {
-      (void)::InterlockedIncrement(&gErrorRingCount);
+      ++gErrorRingCount;
     }
   }
 
@@ -704,18 +758,19 @@ namespace lua
     if (state == nullptr) {
       return;
     }
+    const RegistryGuard guard;
     VmRegistry& registry = VmRegistryInstance();
-    const LONG count = registry.activeCount;
-    for (LONG i = 0; i < count; ++i) {
-      if (registry.states[i] == static_cast<void*>(state)) {
+    const int count = registry.activeCount;
+    for (int i = 0; i < count; ++i) {
+      if (registry.states[i] == state) {
         // Swap-with-last keeps the live prefix dense (name travels with it).
-        registry.states[i] = registry.states[count - 1];
+        registry.states[i] = registry.states[count - 1].load();
         registry.threadIds[i] = registry.threadIds[count - 1];
         (void)::strcpy_s(registry.names[i], sizeof(registry.names[i]), registry.names[count - 1]);
         registry.states[count - 1] = nullptr;
         registry.threadIds[count - 1] = 0;
         registry.names[count - 1][0] = '\0';
-        ::InterlockedDecrement(&registry.activeCount);
+        registry.activeCount = count - 1;
         return;
       }
     }
@@ -727,27 +782,28 @@ namespace lua
     const void* const accessTarget
   )
   {
+    const RegistryGuard guard(kReportLockWait);
     VmRegistry& registry = VmRegistryInstance();
-    const LONG count = registry.activeCount;
-    DumpLine(sink, "registered VMs: %d", static_cast<int>(count));
+    const int count = registry.activeCount;
+    DumpLine(sink, "registered VMs: %d", count);
 
     // Recent Lua errors first: the crash is often the tail of a running
     // script failure, and these records connect them.
-    const LONG errorCount = (gErrorRingCount < kMaxErrorRecords) ? gErrorRingCount : kMaxErrorRecords;
+    const int errorCount = gErrorRingCount;
     if (errorCount > 0) {
-      DumpLine(sink, "recent Lua errors (%d, oldest first):", static_cast<int>(errorCount));
-      const LONG start = gErrorRingHead - errorCount;
-      for (LONG e = 0; e < errorCount; ++e) {
-        const LONG slot = ((start + e) % kMaxErrorRecords + kMaxErrorRecords) % kMaxErrorRecords;
+      DumpLine(sink, "recent Lua errors (%d, oldest first):", errorCount);
+      const int start = gErrorRingHead - errorCount;
+      for (int e = 0; e < errorCount; ++e) {
+        const int slot = ((start + e) % kMaxErrorRecords + kMaxErrorRecords) % kMaxErrorRecords;
         DumpLine(sink, "  [%s] %s", gErrorRing[slot].vm, gErrorRing[slot].message);
       }
     }
 
-    for (LONG i = 0; i < count && i < kMaxLuaVms; ++i) {
-      if (registry.states[i] == nullptr) {
-        continue;
+    for (int i = 0; i < count; ++i) {
+      lua_State* const state = registry.states[i];
+      if (state != nullptr) {
+        DescribeVm(sink, state, i);
       }
-      DescribeVm(sink, static_cast<lua_State*>(registry.states[i]), static_cast<int>(i));
     }
     if (faultAddress != nullptr) {
       AnnotateLuaAddress(sink, faultAddress);
@@ -765,11 +821,12 @@ namespace lua
     if (sink == nullptr || address == nullptr) {
       return;
     }
+    const RegistryGuard guard(kReportLockWait);
     VmRegistry& registry = VmRegistryInstance();
-    const LONG count = registry.activeCount;
+    const int count = registry.activeCount;
     const auto target = reinterpret_cast<std::uintptr_t>(address);
-    for (LONG i = 0; i < count && i < kMaxLuaVms; ++i) {
-      const lua_State* const state = static_cast<const lua_State*>(registry.states[i]);
+    for (int i = 0; i < count; ++i) {
+      const lua_State* const state = registry.states[i];
       if (state == nullptr || !IsPlausiblePointer(state->stack) || state->stacksize <= 0) {
         continue;
       }
@@ -777,13 +834,7 @@ namespace lua
       const auto stackEnd = stackBegin + static_cast<std::uintptr_t>(state->stacksize) * sizeof(LuaPlus::TObject);
       if (target >= stackBegin && target < stackEnd) {
         const std::size_t slot = (target - stackBegin) / sizeof(LuaPlus::TObject);
-        DumpLine(
-          sink,
-          "address %p is VM %d stack slot %llu",
-          address,
-          static_cast<int>(i),
-          static_cast<unsigned long long>(slot)
-        );
+        DumpLine(sink, "address %p is VM %d stack slot %llu", address, i, static_cast<unsigned long long>(slot));
         return;
       }
     }

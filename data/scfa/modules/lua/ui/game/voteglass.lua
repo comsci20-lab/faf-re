@@ -94,6 +94,7 @@ function Show(kind, spec)
     end
     entry.Place()
     if not old then
+        canvas.Open(W, H)
         import('/scfa/modules/lua/ui/launcher/anim.lua').PanelIn(panel)
     end
     if kind == 'recall' and shown.save then
@@ -105,7 +106,7 @@ function Show(kind, spec)
         { 'glass', w = W, h = H, cut = 10 },
         { 'picture', key = 'vframe', depth = 1, at = { x = -12, y = -12, w = W + 24, h = H + 24 }, body = function()
             local d = P.Box(0, 0, W, H, 10)
-            return P.Glass(d, 0.92) .. '<path d="' .. d .. '" fill="#05090b" opacity=".42"/>' .. P.Wash(T, d, 18, 0.18) ..
+            return P.Glass(d, 0.92) .. P.Coat(d, 0.42) .. P.Wash(T, d, 18, 0.18) ..
                 P.Tube(T, d, 1.3, 0.8)
         end },
         { 'area', depth = 2, at = { x = 0, y = 0, w = W, h = H }, on = function(event) return event.Type == 'ButtonPress' end },

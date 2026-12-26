@@ -28,12 +28,14 @@
 #include <fcntl.h>
 #include <pthread.h>
 #include <sched.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #if SCFA_PLATFORM_LINUX // /proc, malloc_usable_size, sched_*affinity, gettid, prctl
 #include <dirent.h>
 #include <malloc.h>
 #include <sys/prctl.h>
+#include <sys/resource.h>
 #include <sys/syscall.h>
 
 extern "C" char __executable_start; // the GNU linkers' symbol for the image's first byte
@@ -46,8 +48,11 @@ extern "C" char __executable_start; // the GNU linkers' symbol for the image's f
 #include <mach-o/ldsyms.h>
 #include <mach/mach.h>
 #include <mach/mach_vm.h>
+#include <mach/task_policy.h>
 #include <malloc/malloc.h>
 #include <pthread/qos.h>
+#include <pthread/spawn.h>
+#include <spawn.h>
 #include <sys/mount.h>
 #include <sys/sysctl.h>
 #endif
@@ -475,16 +480,28 @@ namespace platform::posix
   }
 #endif
 
-  std::string ExecutablePath()
+  std::size_t ReadExecutablePath(
+    char* const out,
+    const std::size_t bytes
+  ) noexcept
   {
 #if SCFA_PLATFORM_ANDROID // in the client's process /proc/self/exe is the app runtime, app_process64
     if (!gExecutablePath.empty()) {
-      return gExecutablePath;
+      const std::size_t length = std::min(gExecutablePath.size(), bytes - 1);
+      std::memcpy(out, gExecutablePath.data(), length);
+      out[length] = '\0';
+      return length;
     }
 #endif
-    char exe[4096]{};
-    const ssize_t length = ::readlink("/proc/self/exe", exe, sizeof(exe) - 1);
-    return length > 0 ? std::string(exe, static_cast<std::size_t>(length)) : std::string();
+    const ssize_t length = ::readlink("/proc/self/exe", out, bytes - 1);
+    out[length > 0 ? length : 0] = '\0';
+    return length > 0 ? static_cast<std::size_t>(length) : 0u;
+  }
+
+  std::string ExecutablePath()
+  {
+    char path[4096];
+    return std::string(path, ReadExecutablePath(path, sizeof(path)));
   }
 
   std::vector<std::string> MountPoints()
@@ -670,7 +687,6 @@ namespace platform::posix
   {
     const std::uint64_t previous = tThreadMask != 0 ? tThreadMask : ProcessCpuMask(OnlineCpuMask());
     tThreadMask = mask;
-    (void)::pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
     return previous;
   }
 
@@ -729,19 +745,26 @@ namespace platform::posix
     return const_cast<mach_header_64*>(&_mh_execute_header);
   }
 
+  std::size_t ReadExecutablePath(
+    char* const out,
+    const std::size_t bytes
+  ) noexcept
+  {
+    char path[4096];
+    std::uint32_t size = sizeof(path);
+    if (::_NSGetExecutablePath(path, &size) != 0) {
+      out[0] = '\0';
+      return 0u;
+    }
+    char resolved[PATH_MAX]; // where realpath puts its answer: it allocates one only when given none
+    const int length = std::snprintf(out, bytes, "%s", ::realpath(path, resolved) != nullptr ? resolved : path);
+    return std::min(static_cast<std::size_t>(std::max(length, 0)), bytes - 1);
+  }
+
   std::string ExecutablePath()
   {
-    std::uint32_t size = 0;
-    (void)::_NSGetExecutablePath(nullptr, &size);
-    std::string path(size, '\0');
-    if (::_NSGetExecutablePath(path.data(), &size) != 0) {
-      return {};
-    }
-    char resolved[PATH_MAX]{};
-    if (::realpath(path.c_str(), resolved) == nullptr) {
-      return path.c_str();
-    }
-    return resolved;
+    char path[4096];
+    return std::string(path, ReadExecutablePath(path, sizeof(path)));
   }
 
   const std::string& VulkanLibrary()
@@ -838,6 +861,201 @@ namespace platform::posix
     return to;
   }
 #endif
+
+  namespace
+  {
+    /// The calling thread's name, kept here as Linux cuts one after 15 characters.
+    thread_local char tThreadName[64] = "";
+  } // namespace
+
+#if SCFA_PLATFORM_MACOS // the role of a process
+  bool TakeApplicationRole() noexcept
+  {
+    task_category_policy_data_t policy{};
+    mach_msg_type_number_t count = TASK_CATEGORY_POLICY_COUNT;
+    boolean_t isDefault = FALSE;
+    if (
+      ::task_policy_get(
+        ::mach_task_self(), TASK_CATEGORY_POLICY, reinterpret_cast<task_policy_t>(&policy), &count, &isDefault
+      ) != KERN_SUCCESS
+    ) {
+      return false;
+    }
+    if (policy.role != TASK_UNSPECIFIED) {
+      return true;
+    }
+    policy.role = TASK_DEFAULT_APPLICATION;
+    return ::task_policy_set(
+             ::mach_task_self(), TASK_CATEGORY_POLICY, reinterpret_cast<task_policy_t>(&policy), count
+           ) == KERN_SUCCESS;
+  }
+#endif
+
+  void SetThreadName(
+    const char* const name
+  ) noexcept
+  {
+    std::snprintf(tThreadName, sizeof(tThreadName), "%s", name);
+#if SCFA_PLATFORM_MACOS // names the calling thread alone
+    (void)::pthread_setname_np(tThreadName);
+#else
+    if (::gettid() != ::getpid()) { // the first thread's name is the program's, by which others look for it
+      char cut[16];
+      std::snprintf(cut, sizeof(cut), "%s", name);
+      (void)::pthread_setname_np(::pthread_self(), cut);
+    }
+#endif
+  }
+
+  bool SetThreadWork(
+    const ThreadWork work
+  ) noexcept
+  {
+    const int urgency = kThreadWorkUrgency[static_cast<int>(work)];
+#if SCFA_PLATFORM_MACOS // quality-of-service classes
+    const qos_class_t asked = urgency == 0 ? QOS_CLASS_DEFAULT : QOS_CLASS_USER_INTERACTIVE;
+    return ::pthread_set_qos_class_self_np(asked, 0) == 0;
+#else
+    // Only what was set here is taken back: a program may be started as a batch job on purpose (`chrt --batch`).
+    // The process's start policy is asked once, at the first call in the process, and kept apart from this
+    // thread's: a thread starts with its creator's policy, so a child of a lowered thread is batch at its
+    // first call though nothing here lowered it. When the process did not start batch, that inherited batch
+    // is this function's to take back; when it did, the batch stays the baseline and a Frame ask leaves it.
+    // Invariant: a thread that LoaderLift raises must not call this while it is lifted. The lift restores SCHED_BATCH
+    // behind this flag's back, so a Frame ask made while lifted would leave the flag saying SCHED_OTHER while the
+    // thread is put back to SCHED_BATCH. No current thread does both: recorded loaders (LoaderId::Current) set
+    // their priority once at their entry, and frame and simulation threads ask once at theirs.
+    static std::atomic<int> sStartsBatch{-1}; // the process's policy at its first call here: 1 batch, 0 not
+    int startsBatch = sStartsBatch.load(std::memory_order_relaxed);
+    if (startsBatch < 0) {
+      const int now = ::sched_getscheduler(0) == SCHED_BATCH ? 1 : 0;
+      if (sStartsBatch.compare_exchange_strong(startsBatch, now)) {
+        startsBatch = now;
+      } // lost the race: startsBatch now holds the winner's value
+    }
+    thread_local int batch = -1; // -1: not asked yet; 1: batch of ours (set here, or inherited from a lowered creator)
+    if (batch < 0) {
+      batch = ::sched_getscheduler(0) == SCHED_BATCH && startsBatch == 0 ? 1 : 0;
+    }
+    if (urgency != 0 && batch == 0) {
+      return true;
+    }
+    const sched_param none{};
+    if (::sched_setscheduler(0, urgency == 0 ? SCHED_BATCH : SCHED_OTHER, &none) != 0) {
+      return false;
+    }
+    batch = urgency == 0 ? 1 : 0;
+    return true;
+#endif
+  }
+
+  namespace
+  {
+    // What a child of StartBehind ends with when its program did not start, as a shell's 126 and 127.
+    constexpr int kNotLowered = 125;
+    constexpr int kNoFolder = 126;
+    constexpr int kNoProgram = 127;
+  } // namespace
+
+  std::optional<End> EndOf(
+    const pid_t child
+  )
+  {
+    int status = 0;
+    const pid_t ended = ::waitpid(child, &status, WNOHANG);
+    if (ended == 0) {
+      return std::nullopt;
+    }
+    if (ended < 0 || status == 0) { // below 0: the system took it away without a word, as when SIGCHLD is ignored
+      return End{};
+    }
+    if (WIFSIGNALED(status)) {
+      return End{.what = "it was ended by signal " + std::to_string(WTERMSIG(status))};
+    }
+    switch (WEXITSTATUS(status)) {
+    case kNotLowered:
+      return End{.began = false, .what = "it did not start: the system refused it a lower priority"};
+    case kNoFolder:
+      return End{.began = false, .what = "it did not start: its folder could not be opened"};
+    case kNoProgram:
+      return End{.began = false, .what = "it did not start: the program could not be run"};
+    default:
+      return End{.what = "it ended with status " + std::to_string(WEXITSTATUS(status))};
+    }
+  }
+
+  std::expected<pid_t, std::string> StartBehind(
+    const std::string& program,
+    const std::vector<std::string>& arguments,
+    const std::string& folder
+  )
+  {
+    std::vector<char*> argv;
+    for (const std::string& argument : arguments) {
+      argv.push_back(const_cast<char*>(argument.c_str()));
+    }
+    argv.push_back(nullptr);
+    pid_t child = -1;
+#if SCFA_PLATFORM_MACOS // posix_spawnattr_set_qos_class_np; a thread's class would outrank a nice value
+    posix_spawnattr_t attributes;
+    int error = ::posix_spawnattr_init(&attributes);
+    if (error == 0) {
+      posix_spawn_file_actions_t actions;
+      error = ::posix_spawn_file_actions_init(&actions);
+      if (error == 0) {
+        error = ::posix_spawnattr_set_qos_class_np(&attributes, QOS_CLASS_UTILITY);
+        if (error == 0 && !folder.empty()) {
+          error = ::posix_spawn_file_actions_addchdir_np(&actions, folder.c_str());
+        }
+        if (error == 0) {
+          error = ::posix_spawn(&child, program.c_str(), &actions, &attributes, argv.data(), *_NSGetEnviron());
+        }
+        (void)::posix_spawn_file_actions_destroy(&actions);
+      }
+      (void)::posix_spawnattr_destroy(&attributes);
+    }
+#else
+    child = ::fork();
+    if (child == 0) { // only calls that are safe after a fork: another thread may have held any lock
+      errno = 0;
+      (void)::nice(10); // a step down from this program's own value; -1 is also a value, so errno tells a refusal
+      if (errno != 0) {
+        ::_exit(kNotLowered);
+      }
+      if (!folder.empty() && ::chdir(folder.c_str()) != 0) {
+        ::_exit(kNoFolder);
+      }
+      ::execv(program.c_str(), argv.data());
+      ::_exit(kNoProgram);
+    }
+    const int error = child < 0 ? errno : 0; // the child's own reasons come with its end (EndOf): nobody waits for it
+#endif
+    if (error != 0) {
+      return std::unexpected("couldn't start " + program + " (" + std::strerror(error) + ")");
+    }
+    return child;
+  }
+
+  std::string ThreadWorkText()
+  {
+#if SCFA_PLATFORM_MACOS // quality-of-service classes
+    const qos_class_t has = ::qos_class_self();
+    const char* const shown = has == QOS_CLASS_USER_INTERACTIVE ? "class user interactive"
+      : has == QOS_CLASS_USER_INITIATED                         ? "class user initiated"
+      : has == QOS_CLASS_DEFAULT                                ? "class default"
+                                                                : "a lower class";
+#else
+    char shown[32];
+    std::snprintf(
+      shown,
+      sizeof(shown),
+      "%snice %d",
+      ::sched_getscheduler(0) == SCHED_BATCH ? "batch, " : "",
+      ::getpriority(PRIO_PROCESS, static_cast<id_t>(::gettid()))
+    );
+#endif
+    return std::string(tThreadName[0] != '\0' ? tThreadName : "without a name") + ": " + shown;
+  }
 } // namespace platform::posix
 
 #endif // SCFA_PLATFORM_POSIX

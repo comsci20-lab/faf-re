@@ -71,7 +71,7 @@ namespace scfa::headless
         unheld += count;
       }
       return mEncodeFailures + mRoundTripFailures + mGridFailures + mIdFailures + mChannelFailures + mSpyOutside +
-        unheld;
+        mSpyTold + unheld;
     }
 
     /** The spy client's checks (`--spy`). */
@@ -140,7 +140,10 @@ namespace scfa::headless
     bool mSpyOn = false;
     std::uint64_t mSpyRecords = 0;
     std::uint64_t mSpyOutside = 0; // records the oracle does not let the view have
+    std::array<std::uint64_t, 16> mSpyOutsideKinds{}; // by the id's family
     std::uint64_t mSpyOrphans = 0; // records the sim no longer has
+    std::uint64_t mSpyUnknown = 0; // records of contacts the view's army never saw
+    std::uint64_t mSpyTold = 0;    // of those, that tell what the unit is; and seen ones that don't
     std::uint64_t mSpyReferences = 0;
     std::array<std::uint64_t, 7> mSpyUnheld{}; // by field: names an entity the client does not hold
     std::vector<std::string> mSpyExamples;

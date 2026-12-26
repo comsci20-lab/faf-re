@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "moho/sim/FafGameVersionNumber.h"
 
@@ -61,7 +62,14 @@ namespace moho
     /// instead of the unit's busy state, so one weapon's firing cycle no longer holds its siblings. In no release yet:
     /// on only by `sim_FixPerWeaponBusy`.
     PerWeaponBusy = 10,
-    Count = 11,
+    /// A fix of our own: a paused missile launcher loads the missile that units assisting it have finished
+    /// (`CAiSiloBuildImpl::SiloTick`). In the original it stays at 100 % until the launcher goes on. In every new game
+    /// that records its fixes.
+    SiloLoadsWhilePaused = 11,
+    /// Engine feature: the units of a player the lobby host gave an income bonus produce that much more mass and energy
+    /// (`SCFA_SessionResourceBonus`). On for a session whose launch says so (`kScfaHandicapOption`).
+    ResourceBonus = 12,
+    Count = 13,
   };
 
   /// `SScfaSimFixInfo::mFirstGameVersion` of a fix no FAF release carries yet: on only by its switch.
@@ -103,6 +111,14 @@ namespace moho
    */
   void SCFA_SetReplayGameVersion(int gameVersion) noexcept;
 
+  /// Added in our engine implementation (player handicap): one player's income bonus in the current session, in
+  /// percent.
+  struct SScfaResourceBonus
+  {
+    std::string player;
+    int percent = 0;
+  };
+
   /// Added in our engine implementation (issue #779): what a session's begin and a replay's setup set, for a sim run
   /// beside the game's (the sim-speed probe) to put back after it.
   struct SScfaSessionState
@@ -110,10 +126,11 @@ namespace moho
     int sessionGameVersion;
     int replayGameVersion;
     std::uint32_t simFixes;
+    std::vector<SScfaResourceBonus> resourceBonuses;
   };
 
-  [[nodiscard]] SScfaSessionState SCFA_SaveSessionState() noexcept;
-  void SCFA_RestoreSessionState(const SScfaSessionState& state) noexcept;
+  [[nodiscard]] SScfaSessionState SCFA_SaveSessionState();
+  void SCFA_RestoreSessionState(const SScfaSessionState& state);
 
   /**
    * Fixes the game version and the active simulation fixes for a session that is about to create its sim: the recorded
@@ -159,6 +176,25 @@ namespace moho
    * feature (`EPeerFeature::InstantAssist`).
    */
   inline constexpr const char* kScfaInstantAssistOption = "FafInstantAssist";
+
+  /**
+   * Added in our engine implementation (player handicap): the lobby option in a launch's `ScenarioInfo.Options` that
+   * turns `EScfaSimFix::ResourceBonus` on ('On'). The lobby starts such a game only when every player announces the
+   * feature (`EPeerFeature::ResourceBonus`).
+   */
+  inline constexpr const char* kScfaHandicapOption = "ScfaPlayerHandicap";
+
+  /// The income bonuses of such a game, in the same options: a table of player name to percent.
+  inline constexpr const char* kScfaResourceBonusOption = "ScfaResourceBonus";
+
+  /// The largest income bonus a launch can give, in percent; a larger one counts as this.
+  inline constexpr int kScfaResourceBonusMax = 100;
+
+  /**
+   * The income bonus in percent the current session's launch gives the player of that name; 0 for everyone else, and
+   * for everyone in a session without `EScfaSimFix::ResourceBonus`. Set by `SCFA_BeginSession`.
+   */
+  [[nodiscard]] int SCFA_SessionResourceBonus(std::string_view playerName) noexcept;
 
   /**
    * Whether the serialized `ScenarioInfo` of a launch has `Options[key]` on: true, or the text "On" / "true" (any

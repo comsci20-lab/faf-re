@@ -28,6 +28,7 @@
 #include <string>
 #include <system_error>
 
+#include "scfa/core/diagnostics/CrashHooks.h"
 #include "scfa/core/utils/Global.h"
 #include "moho/app/IWinApp.h"
 #include "moho/app/WinApp.h"
@@ -280,8 +281,8 @@ namespace
       "compared\n  --effect-dump <prefix>    with --view-effects --view-poses --keep-client-data --focus <army>: each "
       "effect of\n                            that army, lockstep against its server-mode client hosting its view's "
       "lane\n                            (<prefix>.lockstep.csv, .client.csv, .join.txt)\n  --pose-dump <prefix>      "
-      "with --view-poses --keep-client-data --focus <army> (serial views): every unit that\n                           "
-      " army sees, drawn by lockstep and by its server-mode client applying its view's pose\n                          "
+      "with --view-poses --keep-client-data --focus <army>: every unit that\n                            "
+      "army sees, drawn by lockstep and by its server-mode client applying its view's pose\n                          "
       "  lane, bone by bone (<prefix>.beats.csv, .worst.csv, .summary.txt)\n  --pose-camera <x,z,half>  with "
       "--view-bench --focus <army>: that army's client reports a top-down camera over\n                            "
       "this square (the pose budget's order; --pose-dump also compares the units in it)\n  --effect-dump-centred     "
@@ -401,6 +402,7 @@ int HEADLESS_Main(
 {
   (void)argc;
   (void)argv;
+  (void)scfa::diag::DiagLogPath(); // made before there are other threads or a crash handler
 #if SCFA_PLATFORM_WINDOWS
   ::SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
   ::SetUnhandledExceptionFilter(&ReplayCrashFilter);

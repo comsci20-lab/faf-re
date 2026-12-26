@@ -54,14 +54,44 @@ function(scfa_x87_codegen_guards)
     "-DPLATFORM=${_platform}" "-DARCH=${_arch}" "-DCONFIG=$<CONFIG>" "-DMULTI_CONFIG=${_multi_config}"
     -P "${PROJECT_SOURCE_DIR}/cmake/ScfaCheckX87Commands.cmake")
   add_test(NAME x87_compile_commands COMMAND ${_commands})
-  # Which files may include which, and the marks in the sources.
+  # The marks in the sources.
   set(_layers "${CMAKE_COMMAND}" "-DROOT=${PROJECT_SOURCE_DIR}"
     -P "${PROJECT_SOURCE_DIR}/cmake/ScfaCheckX87Layers.cmake")
   add_test(NAME x87_layers COMMAND ${_layers})
+  # Which files may include which: every source counts.
+  scfa_glob_pattern(_root "${PROJECT_SOURCE_DIR}")
+  # One pattern for each folder: a build walks through the folder once more for each.
+  file(GLOB_RECURSE _sources CONFIGURE_DEPENDS RELATIVE "${PROJECT_SOURCE_DIR}"
+    "${_root}/src/*.[hicm]*" "${_root}/tests/*.[hicm]*" "${_root}/tools/*.[hicm]*")
+  list(FILTER _sources INCLUDE REGEX "\\.(h|hpp|inl|inc|cpp|mm)$")
+  set(_list "${CMAKE_BINARY_DIR}/gates/sources.txt")
+  list(JOIN _sources "\n" _lines)
+  file(CONFIGURE OUTPUT "${_list}" CONTENT "${_lines}\nend\n" @ONLY)
+  set(_includes "${SCFA_GATES_PROGRAM}" x87-includes "root=${PROJECT_SOURCE_DIR}" "files=${_list}")
+  add_test(NAME x87_includes COMMAND ${_includes})
+
   # Before the simulation and the software compile, so every program that contains one is checked, whichever is built.
-  add_custom_target(scfa_x87_settings_gate COMMAND ${_commands} COMMAND ${_layers}
+  file(GLOB_RECURSE _x87 CONFIGURE_DEPENDS "${_root}/src/legacy/math/x87/*.h" "${_root}/src/legacy/math/x87/*.cpp")
+  file(STRINGS "${CMAKE_BINARY_DIR}/x87-inputs.txt" _settings REGEX "\\.cmake$")
+  scfa_gate(scfa_x87_commands_gate
     COMMENT "Checking the settings of the software x87"
-    VERBATIM)
+    COMMAND ${_commands}
+    DEPENDS "${PROJECT_SOURCE_DIR}/cmake/ScfaCheckX87Commands.cmake" "${SCFA_COMPILE_COMMANDS}"
+      "${CMAKE_BINARY_DIR}/codegen-CXX.txt" "${CMAKE_BINARY_DIR}/codegen-x87.txt" "${CMAKE_BINARY_DIR}/x87-inputs.txt"
+      ${_settings})
+  scfa_gate(scfa_x87_layers_gate
+    COMMENT "Checking the marks in the software x87"
+    COMMAND ${_layers}
+    DEPENDS "${PROJECT_SOURCE_DIR}/cmake/ScfaCheckX87Layers.cmake" "${PROJECT_SOURCE_DIR}/cmake/ScfaGlob.cmake" ${_x87}
+      "${PROJECT_SOURCE_DIR}/src/legacy/math/X87Math.h" "${PROJECT_SOURCE_DIR}/src/legacy/math/X87MathSoft.h"
+      "${PROJECT_SOURCE_DIR}/src/legacy/math/X87Soft.h")
+  list(TRANSFORM _sources PREPEND "${PROJECT_SOURCE_DIR}/")
+  scfa_gate(scfa_x87_includes_gate
+    COMMENT "Checking who includes the software x87"
+    COMMAND ${_includes}
+    DEPENDS ${SCFA_GATES_NEEDS} "${_list}" ${_sources})
+  add_custom_target(scfa_x87_settings_gate
+    DEPENDS scfa_x87_commands_gate scfa_x87_layers_gate scfa_x87_includes_gate)
   add_dependencies(scfa_sim scfa_x87_settings_gate)
   add_dependencies(scfa_x87_soft scfa_x87_settings_gate)
 
@@ -83,16 +113,17 @@ function(scfa_x87_codegen_guards)
       AND NOT "${CMAKE_CXX_FLAGS} ${CMAKE_CXX_FLAGS_${_config}} ${_directory_options}" MATCHES
         "-fsanitize|-f(cs-)?profile-generate|-fprofile-instr|-fcoverage")
     set(_shape "${CMAKE_COMMAND}" "-DOBJDUMP=${CMAKE_OBJDUMP}" "-DNM=${CMAKE_NM}" "-DAPPLE_NAMES=$<BOOL:${APPLE}>"
-      "-DCOMPILER=${CMAKE_CXX_COMPILER}" "-DTARGET=${CMAKE_CXX_COMPILER_TARGET}")
+      "-DCOMPILER=${CMAKE_CXX_COMPILER}" "-DTARGET=${CMAKE_CXX_COMPILER_TARGET}"
+      "-DPROFILE=$<BOOL:${SCFA_PGO_PROFILE_USED}>")
     set(_shape_script -P "${PROJECT_SOURCE_DIR}/cmake/ScfaCheckX87Shape.cmake")
     set(_shape_arguments
       "-DOBJECTS=$<JOIN:$<TARGET_OBJECTS:scfa_x87_soft>,|>" ${_shape_script})
     add_test(NAME x87_codegen_shape COMMAND ${_shape} ${_shape_arguments})
-    add_custom_target(scfa_x87_codegen_gate COMMAND ${_shape} ${_shape_arguments}
-      DEPENDS scfa_x87_soft
-      COMMAND_EXPAND_LISTS
+    scfa_gate(scfa_x87_codegen_gate
       COMMENT "Checking the machine code of the software x87"
-      VERBATIM)
+      COMMAND ${_shape} ${_shape_arguments}
+      DEPENDS "${PROJECT_SOURCE_DIR}/cmake/ScfaCheckX87Shape.cmake" "${CMAKE_OBJDUMP}" "${CMAKE_NM}"
+        "${CMAKE_CXX_COMPILER}" "$<TARGET_OBJECTS:scfa_x87_soft>")
     add_dependencies(headless scfa_x87_codegen_gate)
     if(TARGET scfa_client)
       add_dependencies(scfa_client scfa_x87_codegen_gate)

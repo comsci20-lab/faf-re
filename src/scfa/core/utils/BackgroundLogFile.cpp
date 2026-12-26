@@ -28,6 +28,7 @@ namespace scfa
       )
         : mFile(file)
       {
+        (void)std::setvbuf(mFile, mFileBuffer, _IOFBF, sizeof(mFileBuffer)); // else the first write allocates one
         mWriter = std::thread([this] {
           WriterLoop();
         });
@@ -162,6 +163,7 @@ namespace scfa
         }
       }
 
+      char mFileBuffer[8192]; // mFile's, which the destructor closes first
       std::FILE* mFile = nullptr;
       std::mutex mTextLock; // mPending, mFlushWanted, mStop
       std::mutex mFileLock; // the writes to mFile, so they keep their order

@@ -6,6 +6,7 @@
 local Bitmap = import('/lua/maui/bitmap.lua').Bitmap
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local UIUtil = import('/lua/ui/uiutil.lua')
+local GlassLevel = import('/scfa/modules/lua/ui/remaster/glasslevel.lua')
 local Vector = import('/scfa/modules/lua/ui/remaster/vector.lua')
 
 local N = Vector.Parts.N
@@ -22,7 +23,7 @@ function Px()
 end
 
 --- A faction's sign in `color` (the game's 'ffrrggbb'), `size` screen pixels square, as the design draws it (the sign's
---- shape filled with the player's colour): a texture path, or nil for a faction without the game's large sign
+--- shape filled with the player's colour): a texture path, or nil for a mod's faction without the game's large sign
 --- (`faction` is FAF's 1-based index into /lua/factions.lua).
 --- FAF's /lua/ui/game/replay_timeline.lua calls this too (issue #712): keep its arguments and result.
 function Sign(faction, color, size)
@@ -30,12 +31,17 @@ function Sign(faction, color, size)
     if not data or not data.Key then
         return nil
     end
+    size = math.max(4, math.floor(size or 16))
+    local rgb = string.sub(color or 'ffffffff', -6)
+    local Signs = import('/scfa/modules/lua/ui/remaster/signs.lua')
+    if Signs.Has(string.lower(data.Key)) then
+        return Signs.Faction(string.lower(data.Key), rgb, size)
+    end
+    -- a mod's faction has its sign only as a picture
     local file = '/textures/ui/common/faction_icon-lg/' .. string.lower(data.Key) .. '_ico.dds'
     if not DiskGetFileInfo(file) then
         return nil
     end
-    size = math.max(4, math.floor(size or 16))
-    local rgb = string.sub(color or 'ffffffff', -6)
     local s = size + 2
     return ScfaUi_Svg(s, s, { '<svg xmlns="http://www.w3.org/2000/svg" width="' .. s .. '" height="' .. s ..
         '"><mask id="m" mask-type="alpha"><image href="' .. file .. '" x="1" y="1" width="' .. size .. '" height="' ..
@@ -176,6 +182,8 @@ function Canvas(panel, skin, opts)
         import('/scfa/modules/lua/ui/remaster/backdrop.lua').Add(panel, function()
             if type(cut) == 'string' then
                 return Vector.GlassOf(cut, w, h)
+            elseif GlassLevel.Level('windows') <= 0 then
+                return nil -- clear glass has nothing to blur
             end
             return { { 0, 0, w, h, cut } }
         end)
@@ -199,6 +207,18 @@ function Canvas(panel, skin, opts)
         end
     end
 
+    --- The window, `w` x `h` design pixels, opens now (opening.lua): its rim lights up, and its title and its buttons,
+    --- drawn next, unfold. A title is a middle-aligned text in the title face from size 20, and a picture whose key has
+    --- "title" in it (the lines beside one).
+    canvas.Open = function(w, h)
+        import('/scfa/modules/lua/ui/remaster/opening.lua').Play(canvas, w, h)
+    end
+    local function Unfold(part, ...)
+        if canvas.opening then
+            import('/scfa/modules/lua/ui/remaster/opening.lua')[part](canvas, unpack(arg))
+        end
+    end
+
     -- A picture of the rectangle x, y, w, h (design pixels in the window) drawn from `body`, SVG in the window's
     -- design pixels; drawn again only when `key` or its pixel size changes.
     local function Picture(list, x, y, w, h, d, key, body)
@@ -211,14 +231,29 @@ function Canvas(panel, skin, opts)
         local ox, oy = math.floor(lx * px), math.floor(ly * px)
         local pw, ph = math.max(1, math.floor((lx + w) * px) - ox), math.max(1, math.floor((ly + h) * px) - oy)
         local tx, ty = -(ox0 + ox / px), -(oy0 + oy / px)
-        local path = Vector.Paint(skin, pw, ph, px, '<g transform="translate(' .. N(tx) .. ' ' .. N(ty) ..
-            ')">' .. body() .. '</g>')
+        local function Draw()
+            return Vector.Paint(skin, pw, ph, px, function()
+                return '<g transform="translate(' .. N(tx) .. ' ' .. N(ty) .. ')">' .. body() .. '</g>'
+            end)
+        end
+        local path, glass = Draw()
         if path then
             b:SetTexture(path)
+            if glass then
+                GlassLevel.Watch(b, function()
+                    local again = Draw()
+                    if again then
+                        b:SetTexture(again)
+                    end
+                end)
+            end
         else
             b:SetSolidColor('00000000')
         end
         table.insert(list, b)
+        if canvas.opening and string.find(key, 'title', 1, true) then
+            Unfold('Title', b)
+        end
         return b
     end
 
@@ -263,6 +298,9 @@ function Canvas(panel, skin, opts)
             t.Left:Set(function() return panel.Left() + ox end)
         end
         table.insert(list, t)
+        if face == 'title' and align == 'middle' and size >= 20 then
+            Unfold('Title', t)
+        end
         return t
     end
 
@@ -404,6 +442,7 @@ function Canvas(panel, skin, opts)
         local Light = Lights(looks[1], looks[2], hiddenBase)
         local color = o.color or 'ffeef8fa'
         local text = Text(list, x + w / 2, y + h / 2 + size * 0.35, label, size, color, 'title', 'middle')
+        Unfold('Button', looks[1], text)
         local hit = Area(list, x, y, w, h, 20, function(event)
             if event.Type == 'MouseEnter' and not hiddenBase:IsHidden() then
                 Light(true)

@@ -117,9 +117,9 @@ namespace moho
     if (TemporalAA::Get().IsActive()) {
       return 1.0f;
     }
-    return scfa::gal::RenderScaleFactorFor(
-      REN_RequestedRenderScale(static_cast<float>(windowWidth), static_cast<float>(windowHeight))
-    );
+    return scfa::gal::RenderScaleFactorFor(REN_RequestedRenderScale(
+      static_cast<float>(windowWidth), static_cast<float>(windowHeight), windowWidth, windowHeight
+    ));
   }
 
   namespace

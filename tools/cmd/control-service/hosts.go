@@ -220,6 +220,7 @@ type hostLobby struct {
 		Watch   string `json:"watch"`
 	} `json:"observers"`
 	ObserverDelay float64   `json:"observer_delay_seconds"`
+	DelayFixed    bool      `json:"observer_delay_fixed"`
 	Exit          string    `json:"exit"`
 	ContentCheck  string    `json:"content_check"`
 	UIMods        *[]string `json:"ui_mods"`

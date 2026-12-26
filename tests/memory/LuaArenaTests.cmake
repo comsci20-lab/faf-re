@@ -1,16 +1,18 @@
 # Compile the actual allocator in isolation, not scfa_engine; these are host tests.
 # Each filter runs in a fresh process because the allocator owns global state.
 if(CMAKE_SIZEOF_VOID_P EQUAL 8)
-  # The engine build has gtest_main; the standalone lua_arena/ project fetches the release
-  # cmake/ScfaDependencies.cmake pins (same archive, same SHA256).
+  # The engine build has gtest_main; the standalone lua_arena/ project fetches the same release, LIBRARY googletest of
+  # cmake/settings/tools.cmake.
   if(NOT TARGET gtest_main)
     include(FetchContent)
+    include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/ScfaTools.cmake")
+    scfa_library_of(_library googletest)
     set(BUILD_GMOCK OFF CACHE BOOL "" FORCE)
     set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
     set(gtest_force_shared_crt OFF CACHE BOOL "" FORCE)
     FetchContent_Declare(googletest
-      URL https://codeload.github.com/google/googletest/tar.gz/refs/tags/v1.15.2
-      URL_HASH SHA256=7b42b4d6ed48810c5362c265a17faebe90dc2373c885e5216439d37927f02926)
+      URL ${_library_URLS}
+      URL_HASH SHA256=${_library_SHA256})
     FetchContent_MakeAvailable(googletest)
     if(MSVC)
       target_compile_options(gtest PRIVATE /EHsc)

@@ -54,7 +54,6 @@ jobs:
           cmake --build --preset clang-x64-release --target scfa_netlink_tests
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: netlink tests
-        run: |-
-          & "build/clang-x64-release/tests/scfa_netlink_tests.exe"
-          Write-Host "scfa_netlink_tests: exit $LASTEXITCODE"
-          exit $LASTEXITCODE
+        # By ctest, which starts the tests of the thread for delayed copies each in a program of its own: in one program
+        # with the others they skip (tests/CMakeLists.txt).
+        run: ctest --test-dir build/clang-x64-release --output-on-failure --no-tests=error -R "^netlink"

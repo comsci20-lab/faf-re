@@ -606,6 +606,9 @@ namespace moho
     QueueCommandIssueDecreaseCountEvent(*helper, resultCookie, count);
   }
 
+  bool ui_ShareFactoryAssist = false;
+  bool ui_ShareFactoryAssistDisableQueueCopy = false;
+
   /**
    * Client/UI-side command-issue keystone. Allocates a packed command id from the active session command manager,
    * early-outs when the id's source byte is the 0xFF overflow marker.
@@ -649,6 +652,54 @@ namespace moho
       !PlannedFactoryManager::Get().RetargetFromPlannedFactory(*session, data)
     ) {
       return nullptr;
+    }
+
+    // Added in our engine implementation (`ui_ShareFactoryAssist`): route factory guard/assist orders to
+    // `ISSUE_FactoryCommand` so produced units inherit them. First factory-to-factory assist preserves retail
+    // build-queue copying for compatible completed factories unless `ui_ShareFactoryAssistDisableQueueCopy` is enabled.
+    if (notifyUi && ui_ShareFactoryAssist && data.mCommandType == EUnitCommandType::UNITCOMMAND_Guard) {
+      const RUnitBlueprint* targetFactoryBlueprint = nullptr;
+      if (
+        !ui_ShareFactoryAssistDisableQueueCopy && clearQueue && data.mTarget.mType == EAiTargetType::AITARGET_Entity
+      ) {
+        UserEntity* const targetEntity = session->LookupEntityId(static_cast<EntId>(data.mTarget.mEnt));
+        UserUnit* const targetUnit = targetEntity != nullptr ? targetEntity->IsUserUnit() : nullptr;
+        if (targetUnit != nullptr && targetUnit->mIsFactory && !targetUnit->IsBeingBuilt()) {
+          targetFactoryBlueprint =
+            targetUnit->mParams.mBlueprint != nullptr ? targetUnit->mParams.mBlueprint->IsUnitBlueprint() : nullptr;
+        }
+      }
+
+      static const fa::string rallyPointCategory("RALLYPOINT");
+      scfa::fastvector_n<UserUnit*, 2> normalUnits{};
+      scfa::fastvector_n<UserUnit*, 2> factoryUnits{};
+      for (UserUnit* const unit : units) {
+        if (unit != nullptr && unit->mIsFactory && unit->IsInCategory(rallyPointCategory)) {
+          bool canCopyQueue = false;
+          if (targetFactoryBlueprint != nullptr) {
+            const RUnitBlueprint* const unitBlueprint =
+              unit->mParams.mBlueprint != nullptr ? unit->mParams.mBlueprint->IsUnitBlueprint() : nullptr;
+            if (unitBlueprint != nullptr) {
+              BVIntSet intersection{};
+              (void)unitBlueprint->Economy.CategoryCache.mBits.Intersect(
+                &intersection, &targetFactoryBlueprint->Economy.CategoryCache.mBits
+              );
+              canCopyQueue = intersection.Count() != 0u;
+            }
+          }
+          (canCopyQueue ? normalUnits : factoryUnits).push_back(unit);
+        } else {
+          normalUnits.push_back(unit);
+        }
+      }
+
+      if (!factoryUnits.empty()) {
+        ISSUE_FactoryCommand(factoryUnits, data, clearQueue);
+        if (!normalUnits.empty()) {
+          return ISSUE_Command(normalUnits, data, clearQueue, notifyUi);
+        }
+        return nullptr;
+      }
     }
 
     CommandManager* const commandManager = session->mCommandManager;

@@ -1336,6 +1336,11 @@ namespace moho
     gWldFrameAction = EWldFrameAction::Preload;
   }
 
+  const SWldSessionInfo* WLD_GetPendingSessionInfo()
+  {
+    return gPendingWldSessionInfo.get();
+  }
+
   void WLD_StartPendingSessionLoad()
   {
     CWldSessionLoaderImpl* const loader = GetWldSessionLoader();

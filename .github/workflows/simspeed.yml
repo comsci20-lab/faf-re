@@ -12,6 +12,7 @@ on:
       - "tools/simspeed/**"
       - "data/scfa/maps/scfa_probe/**"
       - "tools/replay-parity/replayfile.py" # the tests import it
+      - "src/headless/SimProbeMeasure.cpp" # a test compares its numbers with probe.py's
       - ".github/workflows/simspeed.yml"
   pull_request:
     paths: *paths

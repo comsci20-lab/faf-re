@@ -8,6 +8,8 @@
 #include "scfa/core/utils/Logging.h"
 #include "scfa/core/utils/Unreachable.h"
 #include "scfa/gal/Head.hpp"
+#include "scfa/gal/RenderTarget.hpp"
+#include "scfa/gal/RenderTargetContext.hpp"
 
 namespace scfa::gal::dxgi
 {
@@ -39,18 +41,41 @@ namespace scfa::gal::dxgi
     desc.width = head.mWidth;
     desc.height = head.mHeight;
     desc.format = DXGI_FORMAT_B8G8R8A8_UNORM;
-    desc.fullscreen = head.mWindowed;
+    desc.fullscreen = head.mWindowed && !head.mFitted;
     desc.refreshHz = head.framesPerSecond;
     desc.usage = DXGI_USAGE_RENDER_TARGET_OUTPUT | DXGI_USAGE_SHADER_INPUT;
     desc.bufferCount = bufferCount;
     desc.allowFlipModel = allowFlipModel;
-    if (desc.width == 0U || desc.height == 0U) {
+    if (head.mFitted || desc.width == 0U || desc.height == 0U) {
       RECT client{};
       ::GetClientRect(desc.window, &client);
       desc.width = static_cast<std::uint32_t>(std::max<LONG>(client.right - client.left, 1));
       desc.height = static_cast<std::uint32_t>(std::max<LONG>(client.bottom - client.top, 1));
     }
     return desc;
+  }
+
+  bool HasOwnImage(
+    const Head& head,
+    const std::uint32_t chainWidth,
+    const std::uint32_t chainHeight
+  ) noexcept
+  {
+    return head.mFitted && (head.mWidth != chainWidth || head.mHeight != chainHeight);
+  }
+
+  bool HasTheImageItAsksFor(
+    const Head& head,
+    const SwapChainDesc& chain,
+    RenderTarget* const drawn,
+    const bool own
+  )
+  {
+    if (drawn == nullptr || own != HasOwnImage(head, chain.width, chain.height)) {
+      return false;
+    }
+    const RenderTargetContext& image = *drawn->GetContext();
+    return !own || (image.width_ == head.mWidth && image.height_ == head.mHeight);
   }
 
   bool IsWindowMinimized(
@@ -73,6 +98,7 @@ namespace scfa::gal::dxgi
   {
     Release();
     mDesc = desc;
+    mAskedImages = desc.bufferCount;
 
     HRESULT result = E_FAIL;
     IDXGIFactory2* const factory2 = factory.Get2();

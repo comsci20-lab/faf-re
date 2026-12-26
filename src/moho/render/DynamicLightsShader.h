@@ -30,7 +30,7 @@ cbuffer LightConstants : register(b0)
     float4 BufferSize; // samples across and down, then their reciprocals
     float4 Eye;        // camera position, then the number of lights
     float4 Params;     // the brightest a pixel gets (1 + this), a test light's radius at the view's centre (0: none), the share of the room up to white a light may fill, white (LightsOverPS)
-    float4 Limits;     // how much brighter than itself a light may make a pixel (LightsOverPS); the side of a screen tile in pixels (0: no tiles); above 0 for the tiles' check picture; unused
+    float4 Limits;     // how much brighter than itself a light may make a pixel (LightsOverPS); the side of a screen tile in pixels (0: no tiles); above 0 for the tiles' check picture; how fast that first share falls on bright pixels
     float4 Lights[192]; // per light: position and radius; colour times intensity, unused
     uint4 DrawTiles[20];    // one bit per tile of the view (64 across, a row in two words): a light can change its pixels
     uint4 ComputeTiles[20]; // those tiles and the ones around them: their samples are computed
@@ -241,7 +241,8 @@ float4 LightsOverPS(float4 position : SV_Position) : SV_Target
     const float3 added = lit * light;
     const float top = max(added.x, max(added.y, added.z));
     const float litTop = max(lit.x, max(lit.y, lit.z));
-    const float room = min(Params.z * max(Params.w - litTop, 0.0), Limits.x * max(litTop, 0.2));
+    const float share = Limits.x / (1.0 + Limits.w * litTop * litTop);
+    const float room = min(Params.z * max(Params.w - litTop, 0.0), share * max(litTop, 0.2));
     const float fill = room * (1.0 - exp(-top / max(room, 0.001)));
     return float4(lit + added * (fill / max(top, 0.0001)), 1.0);
 }

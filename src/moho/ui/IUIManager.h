@@ -157,6 +157,7 @@ namespace moho
 
   /**
    * Invokes `/lua/ui/uimain.lua:ShowEscapeDialog(showDialog)`.
+   * @return False when nothing could ask: the interface has no Lua state, or its script failed (the log says how).
    */
   [[nodiscard]] bool ShowEscapeDialog(bool showDialog);
 

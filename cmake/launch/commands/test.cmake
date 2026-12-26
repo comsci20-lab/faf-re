@@ -7,7 +7,9 @@
 #            as many at a time as this computer has threads and memory for; the
 #            scripts and the recorded games follow, each also after one that
 #            failed. When something does not build, the build goes on with
-#            the rest, and the tests that need it count as failed.
+#            the rest, and the tests that need it count as failed. Before a build
+#            `cmake --preset` configures its folder; only `dev` and `debug` leave
+#            it out when nothing that it reads has changed.
 # Arguments: dev      optimized, in the build folder of the game that `play dev`
 #                     starts: while you work
 #            release  optimized: what a change has to pass

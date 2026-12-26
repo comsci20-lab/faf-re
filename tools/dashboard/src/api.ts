@@ -298,7 +298,7 @@ export interface Lobby {
   /** The player request it came from (a pool game), or null. */
   request?: string | null;
   map?: LobbyMapRef | null;
-  /** The game and map options it started with (`set_options` changes later aren't in it). */
+  /** The game and map options it started with (and what `set_options` changed through its host). */
   options?: Record<string, SettingKey> | null;
   cpus?: number[] | null;
   port?: number | null;
@@ -322,6 +322,8 @@ export interface Lobby {
   observers?: LobbyObserver[] | null;
   /** How far behind the game non-referee observers watch. */
   observer_delay_seconds?: number | null;
+  /** Its request fixed the delay: the lobby option Spectator Delay can't change it. */
+  observer_delay_fixed?: boolean;
   /** The second port observers watch from; only with observers. */
   observe_port?: number | null;
   /** The NUMA nodes its CPUs are on. */

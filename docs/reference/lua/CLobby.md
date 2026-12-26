@@ -10,7 +10,7 @@
 table CLobby:GetCarryPlan()
 ```
 
-*Interface · since next release · [source](../../../src/moho/net/MatchLobbyCarry.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/net/MatchLobbyCarry.cpp)*
 
 Who simulates and who is carried in the game this lobby would launch.
 
@@ -36,7 +36,7 @@ end
 CLobby:SetCarriedPlayers( boolean on )
 ```
 
-*Interface · since next release · [source](../../../src/moho/net/MatchLobbyCarry.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/net/MatchLobbyCarry.cpp)*
 
 The lobby host's choice of a game in which only the fastest PCs simulate.
 

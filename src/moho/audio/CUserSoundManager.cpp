@@ -739,6 +739,27 @@ namespace moho
     work(USER_GetSound());
   }
 
+  void USER_OpenNewSoundBanks()
+  {
+    USER_WithSound([](IUserSoundManager* const sound) {
+      auto* const userSound = static_cast<CUserSoundManager*>(sound);
+      if (userSound == nullptr) {
+        return;
+      }
+      if (AudioEngine* const engine = userSound->mVoiceEngine.get(); engine != nullptr) {
+        engine->LoadNewBanks("/sounds");
+      }
+      // The voices, as AudioSetLanguage opened them; it does nothing when it is asked for the same language again.
+      const fa::string voices = scfa::STR_Printf("/sounds/voice/%s", userSound->mLanguageTag.c_str());
+      if (AudioEngine* const engine = userSound->mTutorialEngine.get(); engine != nullptr) {
+        engine->LoadNewBanks(voices.c_str());
+      }
+      if (AudioEngine* const engine = userSound->mAmbientEngine.get(); engine != nullptr) {
+        engine->LoadNewBanks((voices + "/tutorials").c_str());
+      }
+    });
+  }
+
   /**
    * Returns the process-global user sound manager and lazily creates it.
    */

@@ -2,7 +2,7 @@
 
 # Lua: `FafOnline_` functions
 
-49 functions this engine adds or changes. [All of them](../lua-added.md) · [the reference](../README.md)
+50 functions this engine adds or changes. [All of them](../lua-added.md) · [the reference](../README.md)
 
 ## FafOnline_Avatar
 
@@ -10,7 +10,7 @@
 string, string FafOnline_Avatar( string login )
 ```
 
-*Interface · since next release · [source](../../../src/moho/app/OnlineLauncher.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/app/OnlineLauncher.cpp)*
 
 The address of the picture FAF gave a player and its tip; nothing without.
 
@@ -112,7 +112,7 @@ Drops a finished request once shown.
 boolean FafOnline_GameListReady()
 ```
 
-*Interface · since next release · [source](../../../src/moho/app/OnlineLauncher.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/app/OnlineLauncher.cpp)*
 
 Whether FAF's lobby has supplied the first game list, even an empty one.
 
@@ -250,7 +250,7 @@ Joins a game on our servers or a player's, or says why not.
 boolean, string FafOnline_LiveReplay( [string uid], [boolean checkOnly] )
 ```
 
-*Interface · since next release · [source](../../../src/moho/app/OnlineLauncher.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/app/OnlineLauncher.cpp)*
 
 Check, start, poll or cancel a live replay.
 
@@ -511,7 +511,7 @@ Asks our control service for a game the player hosts.
 boolean, string FafOnline_RestartGame( [boolean check] )
 ```
 
-*Interface · since next release · [source](../../../src/moho/app/OnlineLauncher.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/app/OnlineLauncher.cpp)*
 
 Starts the game again on the files it was started on (options that take effect at a start), or with check only says whether it could; quit this one after.
 
@@ -793,6 +793,25 @@ FafOnline_StopHostedGame()
 *Interface · since 2026.12.004 · [source](../../../src/moho/app/OnlineLauncher.cpp)*
 
 Takes the hosted game off the list and ends its server.
+
+## FafOnline_SwitchTo
+
+```lua
+boolean, string FafOnline_SwitchTo( string mod )
+```
+
+*Interface · since 2026.12.005 · [source](../../../src/moho/app/OnlineLauncher.cpp)*
+
+Mounts that featured mod's game files in place of the current ones, with no new start; the menus' Lua has to be built anew after.
+
+**Arguments**
+
+1. `string` **mod**: the featured mod's name
+
+**Returns**
+
+1. `boolean` **ok**: true when it worked
+2. `string` **why**: the reason when it did not
 
 ## FafOnline_TakeDiscordJoin
 

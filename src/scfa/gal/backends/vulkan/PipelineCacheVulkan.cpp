@@ -12,7 +12,6 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
-#include <memory>
 #include <mutex>
 #include <system_error>
 #include <thread>
@@ -119,6 +118,7 @@ namespace scfa::gal::vulkan
     const std::string& directory
   )
   {
+    mWorker.Stop();
     mPath.clear();
     mSchedule.Start(0U, std::chrono::steady_clock::now());
     if (!gPipelineDiskCache || StartupFlagDisables()) {
@@ -166,16 +166,26 @@ namespace scfa::gal::vulkan
       return;
     }
     const auto now = std::chrono::steady_clock::now();
-    if (now - mLastCheck < kCheckEvery) {
+    if (now - mLastCheck < kCheckEvery || !mWorker.Idle()) {
       return;
     }
     mLastCheck = now;
+    mWorker.Give([this, device, cache] {
+      SaveIfDue(device, cache);
+    });
+  }
+
+  void PipelineCacheFile::SaveIfDue(
+    const VkDevice device,
+    const VkPipelineCache cache
+  ) noexcept
+  {
     std::size_t size = 0U;
-    if (Vk().vkGetPipelineCacheData(device, cache, &size, nullptr) != VK_SUCCESS) {
-      return;
-    }
-    if (mSchedule.Due(size, now)) {
-      Save(device, cache, true);
+    if (
+      Vk().vkGetPipelineCacheData(device, cache, &size, nullptr) == VK_SUCCESS &&
+      mSchedule.Due(size, std::chrono::steady_clock::now())
+    ) {
+      Save(device, cache);
     }
   }
 
@@ -184,19 +194,19 @@ namespace scfa::gal::vulkan
     const VkPipelineCache cache
   ) noexcept
   {
+    mWorker.Stop(); // the cache is destroyed next
     if (mPath.empty() || cache == VK_NULL_HANDLE || !gPipelineDiskCache) {
       return;
     }
     std::size_t size = 0U;
     if (Vk().vkGetPipelineCacheData(device, cache, &size, nullptr) == VK_SUCCESS && size != mSchedule.SavedSize()) {
-      Save(device, cache, false); // the process may exit right after; write before returning
+      Save(device, cache); // the process may exit right after; write before returning
     }
   }
 
   void PipelineCacheFile::Save(
     const VkDevice device,
-    const VkPipelineCache cache,
-    const bool inBackground
+    const VkPipelineCache cache
   ) noexcept
   {
     try {
@@ -206,28 +216,21 @@ namespace scfa::gal::vulkan
         if (Vk().vkGetPipelineCacheData(device, cache, &size, nullptr) != VK_SUCCESS || size == 0U) {
           return;
         }
-        auto bytes = std::make_shared<std::vector<std::uint8_t>>(size);
-        const VkResult result = Vk().vkGetPipelineCacheData(device, cache, &size, bytes->data());
+        std::vector<std::uint8_t> bytes(size);
+        const VkResult result = Vk().vkGetPipelineCacheData(device, cache, &size, bytes.data());
         if (result == VK_INCOMPLETE) {
           continue;
         }
         if (result != VK_SUCCESS) {
           return;
         }
-        bytes->resize(size);
+        bytes.resize(size);
         mSchedule.Saved(size);
-        const std::uint64_t snapshot = ++gNextSnapshot;
-        if (inBackground) {
-          std::thread([path = mPath, bytes, snapshot] {
-            WriteFileBytes(path, *bytes, snapshot);
-          }).detach();
-        } else {
-          WriteFileBytes(mPath, *bytes, snapshot);
-        }
+        WriteFileBytes(mPath, bytes, ++gNextSnapshot);
         return;
       }
     } catch (...) {
-      // Out of memory or no thread for the write: skipped; the next quiet frame or the close saves again.
+      // Out of memory: skipped; the next quiet frame or the close saves again.
     }
   }
 } // namespace scfa::gal::vulkan

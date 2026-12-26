@@ -56,9 +56,9 @@ namespace moho
       float bufferSize[4];
       float params[4];
       float rayGrid[4];
-      float lamps[4];
+      float lamps[8];
     };
-    static_assert(sizeof(LayerConstants) == 144, "LayerConstants matches the shader's cbuffer");
+    static_assert(sizeof(LayerConstants) == 160, "LayerConstants matches the shader's cbuffer");
 
     [[nodiscard]] LayerConstants ConstantsFor(
       const GeomCamera3& camera,

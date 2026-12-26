@@ -2,11 +2,12 @@
 
 The question: would a Nanite-like system (automatic levels of detail, clusters of triangles chosen per frame, drawing driven from the GPU) give Forged Alliance more detail up close and a higher frame rate in large battles, on Direct3D 12 and Vulkan?
 
-The short answer for this game's models: triangles are not what a large battle's frame is spent on. With 8,000 units in view the frame is CPU-bound in the code that prepares each model for each draw, and cutting triangles by 90 % does not shorten it. What does is doing that per-model work once a frame instead of once per pass. So the parts that were built are small and separate, each behind its own switch, and the cluster system was not built. The one that shortens the frame, `ren_MeshBoneTexture`, is on by default on Windows; the others are off. Everything here is render only: nothing the sim reads or writes changed, and models, blueprints and replays are used as they are.
+The short answer for this game's models: triangles are not what a large battle's frame is spent on. With 8,000 units in view the frame is CPU-bound in the code that prepares each model for each draw, and cutting triangles by 90 % does not shorten it. What does is doing that per-model work once a frame instead of once per pass. So the parts that were built are small and separate, each behind its own switch, and the cluster system was not built. The one that shortens the frame, `ren_MeshBoneTexture`, is on by default on Windows, and so are the coarser lists for wrecks (`ren_WreckLod`); the others are off. Everything here is render only: nothing the sim reads or writes changed, and models, blueprints and replays are used as they are.
 
 | Part | Switch | Result | State |
 |---|---|---|---|
 | Coarser triangle lists made from each model at its first draw | `ren_MeshAutoLod`, `ren_MeshAutoLodPixels` | up to 91 % fewer triangles drawn (2.34 M to 0.22 M at the widest zoom); the frame is as long as before at every zoom; tangent space is not fully kept | built, off by default |
+| Wrecks drawn at every zoom, with those lists | `ren_WreckLod`, `ren_WreckLodPixels` | wrecks no longer end along a line when the camera is far out; 4,000 wrecks in view at zoom 450 add about 6 ms to a 28 ms frame, and 39 % of the models' triangles are saved there | built, on by default |
 | Bones once a frame, in a texture the shaders read | `ren_MeshBoneTexture` | the 8,000-unit battle's frame on Direct3D 12: 24.3 to 16.9 ms at zoom 90, 57.9 to 35.7 ms at zoom 160, 35.6 to 26.6 ms at zoom 260; on Vulkan 27.4 to 19.5, 53.5 to 33.1 and 30.3 to 24.9 ms; same picture | built, on by default on Windows |
 | Ground mesh finer near, coarser far | `ren_TerrainNearDetail`, `ren_TerrainFarDetail` | at 2 near and 0.5 far: 74 % more ground triangles at zoom 160, 12 % fewer at zoom 450; the ground's passes stay under half a millisecond | built, defaults keep the original mesh |
 | Debug view | `ren_GeometryDebug`, Ctrl+Shift+F10 | shows the above at work | built |
@@ -48,15 +49,15 @@ Every unit is drawn through the skinned path (its turret, legs and barrels are b
 
 ## Coarser triangle lists (`ren_MeshAutoLod`)
 
-When a model file is first drawn with the switch on, up to four coarser index lists are made from its own vertices with meshoptimizer 1.3 (`meshopt_simplifyWithAttributes`). Each has about half the triangles of the one before. Both texture coordinate sets and the normal weigh into the error, vertices on a texture seam or hard edge stay doubled, and a vertex where triangles of two bones meet is locked so no triangle changes bone. The vertex buffer is reused; the lists are appended to the model's index buffer. A model draws the coarsest list whose error, projected at its distance, stays under `ren_MeshAutoLodPixels` pixels of the view's width. The blueprint's own files are chosen as before; each gets lists of its own. Shadow maps use the view camera's choice.
+When a model file is first drawn with the switch on, up to six coarser index lists are made from its own vertices with meshoptimizer 1.3 (`meshopt_simplifyWithAttributes`). Each has about half the triangles of the one before. Both texture coordinate sets and the normal weigh into the error, vertices on a texture seam or hard edge stay doubled, and a vertex where triangles of two bones meet is locked so no triangle changes bone. The vertex buffer is reused; the lists are appended to the model's index buffer. A model draws the coarsest list whose error, projected at its distance, stays under `ren_MeshAutoLodPixels` pixels of the view's width. The blueprint's own files are chosen as before; each gets lists of its own. Shadow maps use the view camera's choice.
 
 Offline, over every model file: 604 of 672 units' most detailed files get at least one list, no triangle changed bone, no degenerate triangle was produced, and generation took 0.27 ms for the median model and 47 ms for the slowest. That is why there is no disk cache.
 
-In the game a model's lists are made in the frame that first draws it with the switch on. The profile of the test run shows 0.2 to 6.5 ms a model averaged over a window of frames and 30.5 ms for the slowest single model (an experimental). So the frame that first shows a large model is one or two frames late, once a session per model file.
+The lists are made on another thread since the wrecks use them (next section): a model is drawn with its own triangles until its lists are ready, a few frames later. Before that they were made in the frame that first drew the model, which is what the next numbers are from. The profile of the test run showed 0.2 to 6.5 ms a model averaged over a window of frames and 30.5 ms for the slowest single model (an experimental). So the frame that first showed a large model was one or two frames late, once a session per model file.
 
 The profile sums 30 frames at a time, so the longest single frame is not known: the worst 30 frames, right after the switch was turned on in the battle at zoom 30, held 45 builds and 132 ms of them. Over the whole test run (nine scenes: 28 kinds of unit, 16 of building, 6 of experimental, with their own lower levels of detail) the lists were made 146 times and that took 0.36 s in all. They are made for each loaded mesh level, so a file two meshes share is processed twice.
 
-Making the lists when the file loads, or a cache on disk, would move that out of the frame; neither is built. The lists of the first four levels add 0.61 times a model's own triangles in 16-bit indices: 5.1 MB if every one of the game's 2,305 model files were loaded at once. Video memory in the game was not measured.
+The lists of the first four levels add 0.61 times a model's own triangles in 16-bit indices: 5.1 MB if every one of the game's 2,305 model files were loaded at once. Video memory in the game was not measured.
 
 Tangent space is not fully kept, and neither are the edges of mirrored texture islands. Tangent and binormal do not weigh into the error.
 
@@ -79,6 +80,18 @@ In the engine, Direct3D 12, `ren_MeshAutoLodPixels 1`:
 | Battle, zoom 450 | 2.34 M | 0.22 M | 16.2 | 17.2 |
 
 Triangles fall by 6 % to 91 %, the frame does not get shorter: the differences are inside the spread between two measurements of the same setting. The mesh pass's GPU time at zoom 450 falls from 0.61 to 0.11 ms, which a frame capped at 16 ms does not show. Against the same camera without the switch, 0.4 % to 1.3 % of the screenshot's pixels differ by more than 8 of 255 at the battle's zooms up to 260 (small models' outlines and shading): not visible at a glance, but not the same picture. With 48 experimentals at zoom 140, 34 model draws took a coarser list and 2 % of the pixels differ: one experimental's outline, and the shield domes, whose moving pattern is drawn over fewer triangles. Off by default for both reasons. Vulkan gives the same triangle counts and the same answer: 27.4 against 27.4 ms at zoom 90, 53.5 against 52.7 ms at zoom 160, 30.3 against 31.9 ms at zoom 260.
+
+## Wrecks at every zoom (`ren_WreckLod`)
+
+A blueprint gives each level of detail the distance up to which it is drawn, and past the last one the model is dropped. For a unit that is right: its strategic icon has taken over by then. A wreck has no icon, and FAF's `Wreckage` shader does not read the value that fades a model out, so wrecks ended along a line across the ground that moved with the zoom (#1109). Of FAF's 599 unit blueprints with such distances, 245 stop at 215, and the wreckage that maps place stops at 70; the camera goes much farther out than either. Big wrecks end the same way, only later: a CZAR's at 1500, where it is still about 27 pixels across on a view 1920 wide. On Seton's Clutch a row of CZAR wrecks lost its far end at zoom 1500 and was gone at 1700. With the switch on the whole row stays at both.
+
+With the switch on (the default) a wreck keeps its last level of detail past that distance until it is less than `ren_WreckLodPixels` pixels across (1), and it is drawn with the coarser lists of `ren_MeshAutoLod`, chosen the same way. A model counts as a wreck by its `Wreckage` shader, by a blueprint name that ends in `_wreck`, or by coming from `/env/wreckage/`. Everything else is drawn as before. `ren_WreckLod 0` brings the old distance back.
+
+With 4,000 units and 4,000 wrecks at zoom 450 on Direct3D 12, 21 rounds of one-second windows gave a median of 27.9 ms with the switch off and 31.8 ms with it on. Compared round by round the difference is 5.8 ms, give or take 3.2, on a machine that ran other work too. That is about 1.5 microseconds a wreck, nearly all of it preparing the models on the CPU, so the coarser lists do not make up for it. They save triangles for the GPU: 0.79 of 3.02 million at zoom 260 and 0.23 of 0.59 million at zoom 450. At zoom 30 and 90 the pictures with and without them look the same side by side.
+
+The scene that ray-traced effects see leaves out those wrecks that only this switch keeps in view and that are under 16 pixels across; bigger ones stay in it. Before the switch it held no wreck past that distance; with all of them in it the same comparison came to about 20 ms. At zoom 260, where shadow maps are drawn too, the difference was smaller than the noise of a busy machine (8 ms, give or take 18), so it is not known. The topographic view and the minimap follow the switch too, but FAF turns models off in both (`cam_DefaultMiniLOD 0`), so it shows only when that is set back to 1.
+
+The coarser lists do not thin the wrecks out. Counting the pixels that differ from the picture without far wrecks, zoom 450 shows with coarser lists 99 % of what the wrecks cover with all their triangles on Direct3D 12, 100 % on Vulkan and 104 % on Direct3D 11.
 
 ## Bones once a frame (`ren_MeshBoneTexture`)
 
@@ -162,7 +175,7 @@ With the bone switch on, zoom 160 still spends about 11 ms a frame copying the r
 
 It is the next step these numbers point to and it was not built. The vertex shaders of mesh.fx would have to fetch a model's record by index instead of receiving it with the vertices (a second patch of the kind `ren_MeshBoneTexture` applies), and the sorted order would have to last across frames. `ren_MeshBoneTexture` is the first part of that design, kept within the existing effect files so that FAF's own mesh.fx and every mod's shaders keep working.
 
-**A disk cache for generated lists.** Not justified by what was measured: 0.27 ms for the median model offline, and 0.36 s for all the lists of the test run made in the game. The slowest single model took 30 ms in the frame that first drew it, which a cache would remove.
+**A disk cache for generated lists.** Not justified by what was measured: 0.27 ms for the median model offline, and 0.36 s for all the lists of the test run made in the game. The slowest single model took 30 ms, which no longer holds up a frame because the lists are made on another thread.
 
 ## Also checked, and not checked
 

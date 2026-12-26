@@ -39,7 +39,8 @@ namespace scfa::gal::vulkan
     /** Throws a gal Error when no memory type fits or the device is out of memory. */
     [[nodiscard]] Allocation
     Allocate(const VkMemoryRequirements& requirements, VkMemoryPropertyFlags required, bool linear);
-    void Free(const Allocation& allocation) noexcept;
+    /** `emptied`: takes a block that isn't kept, for the caller to free; null: it is freed here. */
+    void Free(const Allocation& allocation, std::vector<VkDeviceMemory>* emptied = nullptr) noexcept;
     /** Bytes in device memory blocks (memory diagnostics). */
     [[nodiscard]] std::uint64_t BlockBytes() const noexcept;
 

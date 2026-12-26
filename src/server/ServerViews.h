@@ -196,7 +196,8 @@ namespace scfa::server
      */
     void OnLuaRouterMade(remote::CSyncRouter& router) override;
     void OnLuaRouterBeat(moho::Sim& sim, remote::CSyncRouter& router) override;
-    /** Plan WP11 step 4: the beat's new session-table entries go to every player before the beat's views. */
+    /** Plan WP11 step 4: a player's new session-table entries go before the beat's view that names them. */
+    void OnTablesRecord(std::size_t army, const remote::wire::BitWriter& record) override;
     void OnViewFrames(moho::Sim& sim) override;
     void OnViewsFinished() override;
 
@@ -231,9 +232,9 @@ namespace scfa::server
     std::atomic<std::uint64_t> mCommandLanes{0}; // lanes with any record
     std::atomic<int> mFrameSimRate{0};
     std::chrono::steady_clock::time_point mStart = std::chrono::steady_clock::now();
-    std::atomic<std::uint64_t> mTableBytes{0}; // one player's share
+    std::atomic<std::uint64_t> mTableBytes{0}; // summed over the players
     std::atomic<std::uint64_t> mTableRecords{0};
-    remote::wire::CSessionTableWriters mSessionTables; // one for every view (`EnableSessionTables`)
+    remote::wire::CSessionTableWriters mSessionTables; // what every view's records name (`EnableSessionTables`)
     // Plan WP9.1 step 3 (`EnableEffectOps`). `mEffectBeat` is written on the sim thread in `OnViewFrames`, before the
     // beat's views start, and only read by them; each player's names and lane are its own job's.
     struct SEffectReceiver

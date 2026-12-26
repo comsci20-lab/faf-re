@@ -8,6 +8,11 @@
 
 #include "platform/shell/event.h"
 
+namespace platform::window
+{
+  struct Event;
+}
+
 class ShellApp : public ShellEvtHandler
 {
 public:
@@ -23,6 +28,13 @@ public:
   virtual bool Pending();
   // Delivers one queued event.
   virtual void Dispatch();
+  /**
+   * Delivers an event of the window system to the window it names, or a quit request to the running application.
+   *
+   * `Dispatch` calls it for each event it takes. Without a window or an application that it belongs to, nothing
+   * happens. On the thread of the windows.
+   */
+  static void Deliver(const platform::window::Event& event);
   // The window library's idle pass: true while more idle work is wanted. Nothing here waits for idle time (the
   // stand-in's windows are deleted by Destroy at once), so it returns false.
   virtual bool ProcessIdle()
@@ -31,6 +43,15 @@ public:
   }
   // Asks the main loop to return: clears m_keepGoing, as the 2.4.2 window library does.
   virtual void ExitMainLoop();
+  /**
+   * The player asks the program to end (platform/shell/QuitRequest.h, QuitBy::Program).
+   *
+   * A program may ask back first, or go on. By default the main loop ends.
+   */
+  virtual void OnQuitRequested()
+  {
+    ExitMainLoop();
+  }
   // Called by the main loop once it has ended.
   virtual int OnExit()
   {

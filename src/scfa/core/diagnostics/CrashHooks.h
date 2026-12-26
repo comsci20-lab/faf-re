@@ -29,7 +29,10 @@ namespace scfa::diag
    */
   void InstallCrtDiagnosticHooks(const CrtDiagOptions& options = {});
 
-  /** Log file path beside the executable (scfa_diag.log). */
+  /**
+   * Log file path beside the executable (scfa_diag.log). Any thread and a crash handler may ask; every program's
+   * entry asks first, so that they only read it.
+   */
   const char* DiagLogPath();
 
   /** Appends one line to scfa_diag.log; open/write/close, crash-safe. Format-checked by the compiler. */

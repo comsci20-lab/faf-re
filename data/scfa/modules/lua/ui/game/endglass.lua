@@ -166,6 +166,7 @@ function Open(victory, scoreData, onExit, onClassic, replay)
     local T = canvas.T
     local px = Glass.Px()
     local W, H = panel.Width() / px, panel.Height() / px
+    canvas.Open(W, H)
     local screen = { root = root, panel = panel, page = 1, table = 1, type = 1, sort = 1, down = true, fixed = {},
         body = {}, stat = 5, dd = false, hov = nil, chart = 1 }
     current = screen

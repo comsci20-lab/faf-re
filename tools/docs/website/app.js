@@ -348,12 +348,14 @@
   // --- diagrams: only a page that has one loads the library that draws them ------------------------------------
   if (document.querySelector("pre.mermaid")) {
     var script = document.createElement("script");
-    script.type = "module";
-    script.textContent =
-      'import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs";' +
-      'var dark = getComputedStyle(document.documentElement).colorScheme === "dark";' +
-      'mermaid.initialize({ startOnLoad: false, theme: dark ? "dark" : "default" });' +
-      'mermaid.run({ querySelector: "pre.mermaid" });';
+    script.src = "<mermaid>"; // website.py writes the address and the digest there
+    script.integrity = "<mermaid digest>"; // the browser runs no other bytes
+    script.crossOrigin = "anonymous"; // without it a browser cannot compare
+    script.onload = function () {
+      var dark = getComputedStyle(document.documentElement).colorScheme === "dark";
+      window.mermaid.initialize({ startOnLoad: false, theme: dark ? "dark" : "default" });
+      window.mermaid.run({ querySelector: "pre.mermaid" });
+    };
     document.head.appendChild(script);
   }
 })();

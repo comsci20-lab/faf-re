@@ -153,7 +153,7 @@ TEST(
   ACacheThatAnotherAccountCanChangeIsNotUsed
 )
 {
-  const std::string work = (std::filesystem::path(testing::TempDir()) / "scfa-cache-rights").generic_string();
+  const std::string work = rules::WorkFolder("cache-rights").generic_string();
   const std::string group =
     "  it can be written by each user of its group, which `chmod -R go-w <work>/above/cache` ends\n";
   const std::string above =
@@ -431,7 +431,7 @@ TEST(
   FormattingAPartKeepsTheRest
 )
 {
-  const std::filesystem::path work = std::filesystem::path(testing::TempDir()) / "scfa-format";
+  const std::filesystem::path work = rules::WorkFolder("format");
   std::filesystem::create_directories(work);
   const auto write = [&](const char* name, const std::string& text) {
     std::ofstream(work / name, std::ios::binary) << text;
@@ -1398,7 +1398,7 @@ TEST(
   AWorkflowTellsAStepThatStandsFromOneThatWorks
 )
 {
-  const std::string work = (std::filesystem::path(testing::TempDir()) / "scfa-progress").generic_string();
+  const std::string work = rules::WorkFolder("progress").generic_string();
   const auto log = [&](const std::string& works) {
     return rules::Prints(
       "\"-DWORK=" + work + "\" -DWORKS=" + works + " -P \"" +
@@ -1412,4 +1412,37 @@ TEST(
   const std::string standing = log("OFF");
   EXPECT_TRUE(standing.contains("step: 1 of 9, the same for ")) << standing;
   EXPECT_TRUE(standing.contains("what runs: a_test_that_waits") && standing.contains("status 1")) << standing;
+}
+
+// GitHub answers 504 for a while now and then. What is not there, or is another file, is not there the next time
+// either.
+TEST(
+  Programs,
+  AskAServerAgainThatRefusesForTheMoment
+)
+{
+  EXPECT_EQ(
+    Case("refused"),
+    " a 200, failure:\n"
+    " a 504, 1 s, a 200, failure:\n"
+    " a 504, b 404, 1 s, a broken, 2 s, a 200, failure:\n"
+    " a 404, b 404, failure:  a: HTTP response code said error  b: HTTP response code said error\n"
+    " a other, b 404, failure:  a: SHA256 other, expected 200  b: HTTP response code said error\n"
+    " a 504, b 404, 1 s, a 504, 2 s, a 504, 4 s, a 504, 8 s, a 504, 16 s, a 504, failure:"
+    "  b: HTTP response code said error  a: HTTP response code said error\n"
+    " 503 without a reason: ON\n"
+    " 404 with 503 in a header: OFF\n"
+    " a proxy's 403, which curl calls a broken connection: OFF\n"
+    " half a file: ON\n"
+    " silence: ON\n"
+    " no such server: OFF\n"
+    " no connection: OFF\n"
+    " git, error: 504: ON\n"
+    " git, error: 404: OFF\n"
+    " git, error: 5040: OFF\n"
+    " git, RPC failed; HTTP 403 The requested URL returned error: 403: OFF\n"
+    " git, RPC failed; curl 56 reset by peer: ON\n"
+    " git, Could not connect to server: OFF\n"
+    " git, repository 'x' not found: OFF\n"
+  );
 }

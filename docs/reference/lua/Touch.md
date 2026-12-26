@@ -10,7 +10,7 @@
 boolean Touch_ReadsRightButton( function handler )
 ```
 
-*Interface · since next release · [source](../../../src/moho/ui/TouchLayer.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/ui/TouchLayer.cpp)*
 
 Whether a control's handler of a click reads the right button (event.Modifiers.Right), so that a finger's rest on the control is a right click also while its tip shows. False for what is no script function. Engine addition (issue #480).
 
@@ -92,7 +92,7 @@ end
 Touch_TipShown( boolean shown, boolean rightClicks )
 ```
 
-*Interface · since next release · [source](../../../src/moho/ui/TouchLayer.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/ui/TouchLayer.cpp)*
 
 Whether a hover tip shows, FAF's tooltip or the launcher's tip: one that a finger held on the screen stays after the lift until the next finger comes, and the rest that read it clicks nothing, unless the right click of the tip's control does something of its own (rightClicks). Engine addition (issue #480).
 

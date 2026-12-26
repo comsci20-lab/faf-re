@@ -42,7 +42,7 @@ namespace scfa::editor
       if (deflateInit2(&stream, Z_BEST_COMPRESSION, Z_DEFLATED, -MAX_WBITS, 8, Z_DEFAULT_STRATEGY) != Z_OK) {
         return {};
       }
-      // Both architectures link zlib 1.2.3 (issue #406), which has deflateBound.
+      // Both architectures link the same zlib (issue #406), which has deflateBound.
       std::string out(deflateBound(&stream, static_cast<uLong>(data.size())), '\0');
       stream.next_in = reinterpret_cast<Bytef*>(const_cast<char*>(data.data()));
       stream.avail_in = static_cast<uInt>(data.size());

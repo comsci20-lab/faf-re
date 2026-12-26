@@ -59,7 +59,7 @@ function ModName(id)
 end
 
 -- Whether the game can play on a featured mod: the one loaded, or one whose game files are on this computer (the game
--- starts again on them). Kept 10 s per mod, as the list asks for every game on each refresh.
+-- goes to them first). Kept 10 s per mod, as the list asks for every game on each refresh.
 local modFilesCache = {}
 function ModFiles(id, status)
     if id == '' or id == status.loadedMod then
@@ -217,6 +217,15 @@ function JoinAsObserver(game)
         and (game.maxPlayers or 0) > 0 and Seats(game) >= game.maxPlayers
 end
 
+--- What has to happen first while a search for a match runs, or nil when none does: FAF's lobby lets a player who
+--- searches join no game, and a new start of this one would end the search and the party.
+function SearchFirst(status)
+    if status.matchmaking == 'searching' or status.matchmaking == 'found' then
+        return T('Stop the search for a match first, on the Matchmaking page.')
+    end
+    return nil
+end
+
 --- Why this build can't play a game right now, or nil. `asObserver`: the Observe button's join. A full co-op game
 --- takes no one, as co-op needs a player slot; a game on our servers has no FAF lobby room to observe from.
 function WhyNotJoinable(game, status, asObserver)
@@ -231,6 +240,10 @@ function WhyNotJoinable(game, status, asObserver)
     end
     if game.state ~= 'open' then
         return T('The game has started.')
+    end
+    local first = SearchFirst(status)
+    if first then
+        return first
     end
     if status.loadedMod == '' then
         return T("This game was not started on FAF's game files (/init init_faf.lua).")

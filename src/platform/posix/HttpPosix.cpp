@@ -847,8 +847,15 @@ namespace platform::http
         return std::unexpected(opened.error());
       }
       const std::string request = RequestText(current, target, {}) + current.body;
-      if (!connection.WriteAll(request.data(), request.size())) {
-        return std::unexpected("sending to " + target.host + " failed");
+      // In pieces, so that a caller can give up a large body on its way (Call::stop).
+      constexpr std::size_t kPiece = 64u << 10;
+      for (std::size_t at = 0; at < request.size(); at += kPiece) {
+        if (current.stop != nullptr && *current.stop) {
+          return std::unexpected(std::string("given up"));
+        }
+        if (!connection.WriteAll(request.data() + at, std::min(kPiece, request.size() - at))) {
+          return std::unexpected("sending to " + target.host + " failed");
+        }
       }
       auto head = ReadHead(connection, target.host);
       if (!head) {

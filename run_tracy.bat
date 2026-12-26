@@ -1,7 +1,9 @@
 @echo off
-rem Launches the Tracy Profiler GUI.
-if not exist "%~dp0tools\tracy\tracy-profiler.exe" (
-  echo Downloading Tracy Profiler v0.14.1...
-  powershell -NoProfile -ExecutionPolicy Bypass -Command "Invoke-WebRequest -Uri 'https://github.com/wolfpld/tracy/releases/download/v0.14.1/windows-0.14.1.zip' -OutFile '%~dp0tracy.zip'; Expand-Archive -Path '%~dp0tracy.zip' -DestinationPath '%~dp0tools\tracy' -Force; Remove-Item '%~dp0tracy.zip' -Force"
+rem Starts the Tracy profiler, in the release that the game is built with: the row `tracy` of cmake/settings/tools.cmake.
+rem What is not in tools\tracy yet, or is of another release, is fetched and compared with its digest.
+where cmake >nul 2>&1 || (
+  echo This needs CMake in PATH, which docs/development/BUILDING.md says how to get.
+  exit /b 1
 )
+cmake -P "%~dp0cmake\ScfaTracyProfiler.cmake" || exit /b 1
 start "" "%~dp0tools\tracy\tracy-profiler.exe" %*

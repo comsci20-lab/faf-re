@@ -35,7 +35,8 @@ namespace fa::x87
   //   Why: the routines then lie together in .text.hot, away from the exact model they rarely need, and the
   //     compiler never weighs a routine's size against its speed. No difference measured on an Apple M4.
   //   Evidence: https://github.com/Draiget/scfa-re/blob/master/docs/development/X87_MATH.md#compiler-settings
-  //   Guard: x87_layers fails when the marks are gone, x87_codegen_shape when a fallback leaves the cold section:
+  //   Guard: x87_layers fails when the marks are gone, x87_codegen_shape when a fallback leaves the cold section and no
+  //     recorded profile put it elsewhere:
   //     https://github.com/Draiget/scfa-re/blob/master/cmake/ScfaCheckX87Shape.cmake
   //   To change it: update this block, its doc entry and its guards together.
 #pragma clang attribute push(__attribute__((hot)), apply_to = function)

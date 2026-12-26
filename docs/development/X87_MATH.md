@@ -34,7 +34,7 @@ Inside the software routines:
 | | The routines in a few operations of the processor. Each gives the model's bits or declines | `TrigAttempt.h`, `AnglesAttempt.h`, `LogExpAttempt.h`, `ArithmeticAttempt.h` |
 | [`x87`](https://github.com/Draiget/scfa-re/tree/master/src/legacy/math/x87) | The entry points: the fast routine first, then the model | `X87SoftTrig.cpp`, `X87SoftAngles.cpp`, `X87SoftLogExp.cpp`, `X87SoftArithmetic.cpp` |
 
-`fast` and the two folders of the model never include each other, so an error in one side cannot hide in the other, which it is compared with. [`ScfaCheckX87Layers.cmake`](https://github.com/Draiget/scfa-re/blob/master/cmake/ScfaCheckX87Layers.cmake) checks it, and that each file is included only where it belongs. The tests also compile each header alone.
+`fast` and the two folders of the model never include each other, so an error in one side cannot hide in the other, which it is compared with. [`X87Includes.h`](https://github.com/Draiget/scfa-re/blob/master/cmake/gates/X87Includes.h) checks it, and that each file is included only where it belongs. The tests also compile each header alone.
 
 ## Reference: Intel
 
@@ -336,12 +336,13 @@ Settings that keep the bits, not the speed:
 | No fast-math option | The kernels split numbers into exact sums, which such an option cancels | `#error` in `HostFp.h`, commands |
 | No kernel reads the processor's floating-point flags | The compiler may fold the operation that sets a flag: with its body visible, a `VectorLengthZYX` that read the flags gave infinity for {2^65, 0, 0} | layers, `x87_visible`, `x87_thinlto` |
 | A fused multiply-add on every ARM64 build | Without its macro the results stay right and every call takes the exact model | `static_assert` in `HostFp.h`, `X87Fast.UndecidedCallsStayWithinBudget` |
+| A product that a minus follows goes through `platform::Product` ([`NanSign.h`](https://github.com/Draiget/scfa-re/blob/master/src/platform/NanSign.h)) | On ARM64 the compiler would else make one `fnmul` of both. With a recorded profile it copies `Atan2f` and `Acosf` into their callers, and there [the check for a NaN's sign](https://github.com/Draiget/scfa-re/blob/master/cmake/ScfaCheckNanSign.cmake) cannot tell it from a wrong minus. The bits and the count of instructions stay | that check, with every optimized ARM64 build of `headless`, the server and the game client |
 
 The guards run with the other tests. **commands** and **layers** also run before the simulation is compiled, so with every program that contains it. **shape** also runs with every optimized ARM64 build of `headless` and of the game client.
 
 - **commands**: `x87_compile_commands` ([`ScfaCheckX87Commands.cmake`](https://github.com/Draiget/scfa-re/blob/master/cmake/ScfaCheckX87Commands.cmake)) reads the final command of every target that compiles the kernels. A missing option fails, and so does a later one that cancels it, any other option in the command of a file the simulation links, a processor option for these files alone, and an option set in a file whose change does not start [the workflow](#the-workflow).
-- **layers**: `x87_layers` ([`ScfaCheckX87Layers.cmake`](https://github.com/Draiget/scfa-re/blob/master/cmake/ScfaCheckX87Layers.cmake)) checks which files include the kernels, and the marks in the sources.
-- **shape**: `x87_codegen_shape` ([`ScfaCheckX87Shape.cmake`](https://github.com/Draiget/scfa-re/blob/master/cmake/ScfaCheckX87Shape.cmake), ARM64, optimized builds) reads the machine code. Each routine has a budget of instructions and of constants built from integers, calls nothing but cold functions, and has no stack frame unless it is listed. The exact logarithm calls no division of the compiler's runtime. With link-time optimization it compiles the bitcode of each file as the linker does. `x87_codegen_shape_thinlto` does the same with the files of `x87_thinlto`, so a build without link-time optimization checks that code too. A routine with fewer than half of its budget fails too: its common path has moved into the function for rare inputs.
+- **layers**: `x87_includes` ([`X87Includes.h`](https://github.com/Draiget/scfa-re/blob/master/cmake/gates/X87Includes.h)) checks which files include the kernels, and `x87_layers` ([`ScfaCheckX87Layers.cmake`](https://github.com/Draiget/scfa-re/blob/master/cmake/ScfaCheckX87Layers.cmake)) the marks in the sources.
+- **shape**: `x87_codegen_shape` ([`ScfaCheckX87Shape.cmake`](https://github.com/Draiget/scfa-re/blob/master/cmake/ScfaCheckX87Shape.cmake), ARM64, optimized builds) reads the machine code. Each routine has a budget of instructions and of constants built from integers, calls nothing but cold functions, and has no stack frame unless it is listed. With a recorded profile an ELF compiler lays a fallback that a game runs often enough beside the hot code, so there its mark in the sources counts: `RedoBoxRadii` runs once in 500 calls of `BoxRadiiOnAxes`, and still 8.5 million times in the six games of the profile. The exact logarithm calls no division of the compiler's runtime. With link-time optimization it compiles the bitcode of each file as the linker does. `x87_codegen_shape_thinlto` does the same with the files of `x87_thinlto`, so a build without link-time optimization checks that code too. A routine with fewer than half of its budget fails too: its common path has moved into the function for rare inputs.
 - **bits**: `x87_visible` and `x87_thinlto` compare the routines with the exact model where the compiler sees their bodies and constant operands.
 
 ### Left out
@@ -398,11 +399,55 @@ The checks compare the software with stored results of an Intel processor, so th
 | `scfa_x87_workflow_tests` | The workflow with what it must do: [The workflow](#the-workflow) | at the start of that workflow, and with the build's other tests |
 | `scfa_x87_fast_tests` | The fast paths against the exact routines, each helper against exact integer arithmetic, and the entry points in `X87Math.cpp` | with the simulation's other tests |
 | `x87_visible`, `x87_thinlto` | The fast paths against the exact routines where the compiler sees bodies and constants together | with the simulation's other tests |
-| `x87_compile_commands`, `x87_layers`, `x87_codegen_shape`, `x87_codegen_shape_thinlto` | How the software is compiled: [Compiler settings](#compiler-settings) | with those tests, and when the engine is built |
-| `scfa_x87_soft_calls_gate` | The software routines' object calls no math library | at each build of the engine |
+| `x87_compile_commands`, `x87_layers`, `x87_includes`, `x87_codegen_shape`, `x87_codegen_shape_thinlto` | How the software is compiled: [Compiler settings](#compiler-settings) | with those tests, and when the engine is built |
+| `scfa_x87_soft_calls_gate` | The software routines' object calls no math library | at each build of the engine in which that object changed |
+| `scfa_sim_libm_gate` ([`MathCalls.h`](https://github.com/Draiget/scfa-re/blob/master/cmake/gates/MathCalls.h)) | The simulation's object files call no `sin`, `cos`, `pow` and the like of the system, neither in a function, in code that runs at start-up, nor by an address in data. Reviewed calls stand in [`libm_allowlist.txt`](../../tests/linux/libm_allowlist.txt). It first has to refuse the calls of [`LibmGatePlanted.cpp`](../../tests/linux/LibmGatePlanted.cpp), so a check that sees nothing stops the build too | before each program with the simulation is linked, but in a debug build and one that records a profile |
 | `scfa_x87_fast_proof` | Fast paths against exact routines: all 2^32 floats for one-argument routines; for the rest random operands and operands close to a rounding midpoint | by hand, after a change of a fast path or a margin |
 | `scfa_x87_helper_sweep` | The helpers of `scfa_x87_fast_tests` over their whole domain | by hand, after a change of one |
 | `scfa_math_dump --check tests/math_dump/golden.txt` | Block hashes of the simulation's math against retail's | with `ctest`, where it is built; a shorter check with each build of `scfa_math_dump` |
+
+### How the gates run
+
+A gate is a check that stops the build. It runs when something that it reads has changed, and looks at what has changed alone. It must never let a build pass because of an answer that belongs to other files, another list or other tools.
+
+```mermaid
+flowchart LR
+  O[objects] --> G
+  L[reviewed calls] --> G
+  T[compiler, nm, objdump] --> G
+  F[(facts: what each object calls)] <--> G[scfa_gates]
+  G --> S[stamp]
+  S --> P[the program is linked]
+```
+
+| Part | What it alone answers for |
+|---|---|
+| [`ScfaGates.cmake`](../../cmake/ScfaGates.cmake), `scfa_gate()` | When a gate runs: its inputs, its command, its stamp |
+| [`MathCalls.cpp`](../../cmake/gates/MathCalls.cpp) | What an object calls, and what it may |
+| [`X87Includes.cpp`](../../cmake/gates/X87Includes.cpp) | Which source includes the software |
+| [`Gates.cpp`](../../cmake/gates/Gates.cpp) | Files, processes and threads. On Android's builds it is compiled for the machine that builds |
+
+| Case | What happens | Shown by |
+|---|---|---|
+| Nothing changed | No gate starts | the build itself: Ninja has no work |
+| One object changed, or is new | That one is looked at | `MathGate.LooksAtTheChangedObjectAloneAndRefusesItsCall` |
+| An object has other bytes, but the size of the old one | It is looked at: the digest of its bytes says what it is | `MathGate.SeesOtherBytesOfTheSameSize` |
+| An object is replaced by hand and keeps the time of the old one | Not seen: Ninja starts a gate, as every step, by the times of its files. A compile, also one out of the cache, starts it | known hole |
+| An object changes while a tool reads it | The build stops, and nothing is kept | `MathGate.StopsWhenAnObjectChangesWhileItIsRead` |
+| The list of objects is cut | The build stops: its last line is missing | `MathGate.TheListOfObjectsIsWholeOrNothing` |
+| An object is renamed or deleted | The first needs no look, the second is forgotten | `MathGate.ANewARenamedAndADeletedObject` |
+| The list of reviewed calls changes | It is compared with the facts of every object | `MathGate.AChangedListIsComparedWithEveryObjectAndReadsNone` |
+| The program, a tool or the target changes | Every object is looked at again | `MathGate.AnotherProgramToolOrTargetLooksAtEverythingAgain` |
+| A gate refuses | It refuses at each build until the cause is gone: its stamp is deleted before it looks | `MathGate.RefusesAgainWhatNobodyCured` |
+| A build ends half way, or two write at once | A file of facts is replaced whole or not at all. Its last line has the digest of the rest, and facts that do not fit it count for nothing | `MathGate.ACheckThatEndedHalfWayLeavesNothingThatCounts`, `FactsThatSomethingElseChangedCountForNothing` |
+| A gate no longer sees what is planted | The build stops, and nothing is kept | `MathGate.StopsWhenItNoLongerSeesWhatIsPlanted` |
+
+| Decision | Why | Refused |
+|---|---|---|
+| One step for all objects, with facts for each | To start a tool takes longer than to read an object: 856 objects take one `llvm-nm` 0.07 s, and 856 steps 0.92 s, on an Apple M4 | a Ninja step for each object |
+| Facts are kept, not verdicts | The verdict is made anew of all facts each time, so a list or a refusal needs no second look | a mark "passed" for each object |
+| A digest names an object | Ninja also starts a gate because a compile ran, whatever time its object has. A look that finds nothing new, digests included, takes 0.05 s | size and time |
+| Every source is read for the includes | All of them take less time than to keep what each one says | facts for each source |
 
 ### Steps of `fpatan`
 

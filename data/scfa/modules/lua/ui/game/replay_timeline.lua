@@ -1582,8 +1582,13 @@ function Create(keepMoments)
         ConExecute("replay_PrepareKeyframes " .. tostring(prepare))
     end
 
-    IN_AddKeyMapTable({[K.ToggleKey] = {action = "UI_Lua import('/scfa/modules/lua/ui/game/replay_timeline.lua').Toggle()"}})
+    AddKey()
     return bar
+end
+
+--- Gives the bar its key: as it is made, and after the game's keys were cleared and set again.
+function AddKey()
+    IN_AddKeyMapTable({[K.ToggleKey] = {action = "UI_Lua import('/scfa/modules/lua/ui/game/replay_timeline.lua').Toggle()"}})
 end
 
 --- The events view kept open (as Events does) or closed, and with the army graph or without: for tests and keys.

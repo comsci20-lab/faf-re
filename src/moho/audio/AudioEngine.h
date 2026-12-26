@@ -418,6 +418,12 @@ namespace moho
     void Shutdown();
 
     /**
+     * Added in our engine implementation (a change of the featured mod while the game runs): opens the banks below
+     * `voicePath` that this engine doesn't have yet, by their names. The open ones stay, as sounds may play from them.
+     */
+    void LoadNewBanks(scfa::StrArg voicePath);
+
+    /**
      * std::uint16_t bankId, IXACTCue**, AudioEngine*, std::uint16_t cueId, std::int32_t preloadOnly
      *
      * Dispatches cue playback through the current engine/bank selection.

@@ -4,58 +4,16 @@
 // A version of a tool stands in cmake/settings/tools.cmake, and an option of a build in the other files of
 // cmake/settings. These rules find each second place. docs/development/TOOLCHAINS.md says why there is none and how a
 // version is raised.
-#include "Rules.h"
+#include "Versions.h"
 
 namespace
 {
   using namespace rules;
 
-  constexpr const char* kTools = "cmake/settings/tools.cmake";
-  constexpr const char* kOneFile = ". See docs/rules/every-tool-version-stands-in-one-file.md";
+  constexpr const char* kOneFile = ". See docs/rules/every-version-stands-in-one-file.md";
   constexpr const char* kTheirSource = ". See docs/rules/workflows-take-versions-and-settings-from-their-source.md";
   constexpr const char* kCheck = ".github/workflows/net-compat.yml"; // one of the workflows, to plant defects in
   constexpr const char* kReplays = ".github/workflows/replay-check.yml";
-
-  /** The rows of tools.cmake, such as "LINUX llvm", with what stands behind each word of the row. */
-  using Tools = std::map<std::string, std::map<std::string, std::vector<std::string>>>;
-
-  Tools ToolsOf(
-    const Texts& texts
-  )
-  {
-    static const std::regex keys("RELEASE|FLOOR|NOFLOOR|NEWEST|HELD|PACKAGE|SHA256|SIGNED|UNCHECKED");
-    Tools tools;
-    for (const Command& row : CommandsOf(texts, R"(cmake/settings/tools\.cmake)")) {
-      if (row.name != "scfa_tool") {
-        continue;
-      }
-      auto& tool = tools[row.At(0) + " " + row.At(1)];
-      std::string key;
-      for (std::size_t i = 2; i < row.words.size(); ++i) {
-        const std::string& word = row.words[i].text;
-        if (std::regex_match(word, keys)) {
-          key = word;
-          tool[key];
-        } else {
-          tool[key].push_back(word);
-        }
-      }
-    }
-    return tools;
-  }
-
-  std::string ValueOf(
-    const Tools& tools,
-    const std::string& name,
-    const std::string& key = "RELEASE"
-  )
-  {
-    const auto tool = tools.find(name);
-    if (tool == tools.end() || !tool->second.contains(key) || tool->second.at(key).empty()) {
-      return "";
-    }
-    return tool->second.at(key).front();
-  }
 
   /** What tools.cmake lets a workflow write itself, with the reason. */
   bool IsAllowed(
@@ -70,6 +28,21 @@ namespace
     });
   }
 
+  using NumberedLines = std::vector<std::pair<int, std::string>>;
+
+  /** The lines of a file of GitHub's actions, without comments. */
+  NumberedLines CodeOf(
+    const std::string& text
+  )
+  {
+    NumberedLines all;
+    for (const auto& [number, line] : Lines(text)) {
+      const std::string code = line.substr(0, line.starts_with("#") ? 0 : line.find(" #"));
+      all.emplace_back(number, code.substr(0, code.find_last_not_of(' ') + 1));
+    }
+    return all;
+  }
+
   /** The lines of the workflows and of the actions that they share, without comments. */
   void ForEachLineOfWorkflows(
     const Texts& texts,
@@ -80,9 +53,11 @@ namespace
       if (!file.starts_with(".github/workflows/") && !file.starts_with(".github/actions/")) {
         continue;
       }
-      for (const auto& [number, line] : Lines(text)) {
-        const std::string code = line.substr(0, line.starts_with("#") ? 0 : line.find(" #"));
-        look(file, number, code.substr(0, code.find_last_not_of(' ') + 1));
+      const NumberedLines& lines = OfFile(file, text, [](const std::string&, const std::string& content) {
+        return CodeOf(content);
+      });
+      for (const auto& [number, line] : lines) {
+        look(file, number, line);
       }
     }
   }
@@ -168,79 +143,52 @@ namespace
     return kinds;
   }
 
+  template <const std::vector<Kind>& (*Kinds)()>
   Breaches HandWritten(
-    const Texts& texts,
-    const std::vector<Kind>& kinds
+    const Texts& texts
   )
   {
     Breaches breaches;
-    ForEachLineOfWorkflows(texts, [&](const std::string& file, const int number, const std::string& line) {
-      for (const Kind& kind : kinds) {
-        const bool here = kind.inActions || file.starts_with(".github/workflows/");
-        if (here && std::regex_search(line, kind.pattern) && !IsAllowed(texts, file, line)) {
+    for (const auto& [file, text] : texts) {
+      const bool workflow = file.starts_with(".github/workflows/");
+      if (!workflow && !file.starts_with(".github/actions/")) {
+        continue;
+      }
+      // The lines that a kind finds. Whether one of them is allowed is asked each time: another file says it.
+      using Hit = std::pair<const Kind*, std::pair<int, std::string>>;
+      const auto& hits = OfFile(file, text, [](const std::string&, const std::string& content) {
+        std::vector<Hit> found;
+        for (const auto& line : CodeOf(content)) {
+          for (const Kind& kind : Kinds()) {
+            if (std::regex_search(line.second, kind.pattern)) {
+              found.emplace_back(&kind, line);
+            }
+          }
+        }
+        return found;
+      });
+      for (const auto& [kind, numbered] : hits) {
+        const auto& [number, line] = numbered;
+        if ((kind->inActions || workflow) && !IsAllowed(texts, file, line)) {
           breaches.push_back(
             {file,
              number,
-             kind.name + ": " + line.substr(line.find_first_not_of(' ')),
+             kind->name + ": " + line.substr(line.find_first_not_of(' ')),
              "the next change of it reaches one place and not this one",
-             "Take it from " + kind.source + kTheirSource +
+             "Take it from " + kind->source + kTheirSource +
                ". What a workflow has to write itself has a row scfa_workflow_writes with "
                "the reason in " +
                kTools}
           );
         }
       }
-    });
+    }
     return breaches;
   }
 
-  /** The releases and digests of tools.cmake that also stand in another file. */
-  Breaches SecondPlaces(
-    const Texts& texts
-  )
-  {
-    std::map<std::string, std::string> values;
-    for (const auto& [name, tool] : ToolsOf(texts)) {
-      for (const auto& [key, words] : tool) {
-        for (const std::string& word : words) { // a shorter version can be a number of anything
-          if (
-            (key == "RELEASE" || key == "SHA256") && std::regex_match(word, std::regex(R"(\d+\.\d+\.\d+|[0-9a-f]{64})"))
-          ) {
-            values[word] = name;
-          }
-        }
-      }
-    }
-    Breaches breaches;
-    static const std::regex places(R"((\.github|cmake|launch|tools/linux|android)/.*|scfa(\.cmd)?|README\.md)");
-    for (const auto& [file, text] : texts) {
-      // The lock file of Python's packages has its own digests, and Dependabot raises it.
-      if (file == kTools || !std::regex_match(file, places) || file.ends_with("requirements.txt")) {
-        continue;
-      }
-      for (const auto& [value, name] : values) {
-        for (std::size_t at = text.find(value); at != std::string::npos; at = text.find(value, at + 1)) {
-          const auto isDigit = [&](const std::size_t place) {
-            return place < text.size() && std::isdigit(static_cast<unsigned char>(text[place])) != 0;
-          };
-          const bool partOfAnother = isDigit(at + value.size()) ||
-            (at > 0 && (isDigit(at - 1) || (text[at - 1] == '.' && at > 1 && isDigit(at - 2))));
-          // The address of a source at the release that somebody read is a fact about that release.
-          const std::size_t line = text.rfind('\n', at) + 1;
-          if (!partOfAnother && !text.substr(line, at - line).contains("/blob/")) {
-            breaches.push_back(
-              {file,
-               LineAt(text, at),
-               value + ", the version of " + name,
-               "one of two places is forgotten when the version is raised, and then a check and the release, or two "
-               "players' games, are built with different tools",
-               std::string("Read it from ") + kTools + ", or name its row there" + kOneFile}
-            );
-          }
-        }
-      }
-    }
-    // A compiler's version in any other form too: one that differs from the file is the one that does harm.
+  /** The lines that name a compiler's version, in any form: one that differs from tools.cmake is the one that does
+   * harm. */
+  constexpr auto CompilersNamed = [](const std::string& file, const std::string& text) {
     static const std::regex compilers(
       R"re((^|[^a-z])(((llvm(org)?|clang(-cl|\+\+)?|lld(-link)?|libc\+\+|ndk)([_ -]?version)?[^a-z0-9]{1,6}\d+\.\d)|)re"
       R"re(((clang|llvm|lld|libc\+\+|libunwind)[a-z0-9+]*(-[a-z]+)*-\d\d($|[^0-9.]))))re",
@@ -248,10 +196,58 @@ namespace
     );
     // A guide may name neither a compiler's major version: it is raised without one of the forms above.
     static const std::regex majors(R"re((clang(-cl)?|LLVM|lld|libc\+\+) \d\d(?!\.?\d))re", std::regex::icase);
+    NumberedLines found;
+    for (const auto& numbered : Lines(text)) {
+      const std::string& line = numbered.second;
+      if (
+        !line.contains("/blob/") && !line.contains("clang-format") &&
+        (std::regex_search(line, compilers) || (file.ends_with(".md") && std::regex_search(line, majors)))
+      ) {
+        found.push_back(numbered);
+      }
+    }
+    return found;
+  };
+
+  /** The releases and digests of tools.cmake that also stand in another file. */
+  Breaches SecondPlaces(
+    const Texts& texts
+  )
+  {
+    const Tools tools = ToolsOf(texts);
+    std::map<std::string, std::string> values = ValuesOf(tools);
+    std::erase_if(values, [&](const auto& value) {
+      // Docker reads no other file, and VersionRules compares its copies. A submodule's folder may have its version.
+      return ValueOf(tools, value.second).contains("@sha256:") ||
+        ValueOf(tools, value.second, "SUBMODULE").ends_with("-" + value.first);
+    });
+    Breaches breaches;
+    static const std::regex places(R"((\.github|cmake|launch|tools/linux|android)/.*|scfa(\.cmd)?|README\.md)");
+    for (const auto& [file, text] : texts) {
+      // The lock file of Python's packages has its own digests, and Dependabot raises it.
+      if (file == kTools || !std::regex_match(file, places) || file.ends_with("requirements.txt")) {
+        continue;
+      }
+      const auto& versions = OfFile(file, text, [](const std::string& path, const std::string& content) {
+        return LongVersionsOf(path, content);
+      });
+      for (const auto& [number, version] : versions) {
+        if (const auto value = values.find(version); value != values.end()) {
+          breaches.push_back(
+            {file,
+             number,
+             version + ", the version of " + value->second,
+             "one of two places is forgotten when the version is raised, and then a check and the release, or two "
+             "players' games, are built with different tools",
+             std::string("Read it from ") + kTools + ", or name its row there" + kOneFile}
+          );
+        }
+      }
+    }
     static const std::regex scripts(
       R"((\.github|cmake|launch|tools|scripts|android)/.*|scfa(\.cmd)?|README\.md|CONTRIBUTING\.md)"
     );
-    const std::string glibc = ValueOf(ToolsOf(texts), "LINUX oldest-glibc");
+    const std::string glibc = ValueOf(tools, "LINUX oldest-glibc");
     const std::regex oldest(
       "(^|[^0-9.])" + std::regex_replace(glibc, std::regex(R"(\.)"), "\\.") + "($|[^0-9.]|\\.($|[^0-9]))"
     );
@@ -259,23 +255,23 @@ namespace
       if (file == kTools || !std::regex_match(file, scripts) || file.ends_with("requirements.txt")) {
         continue;
       }
+      for (const auto& [number, line] : OfFile(file, text, CompilersNamed)) {
+        breaches.push_back(
+          {file,
+           number,
+           "a compiler's version: " + line.substr(0, 100),
+           "it stays behind when the row in " + std::string(kTools) + " is raised",
+           std::string("Read it from there, or name the row") + kOneFile}
+        );
+      }
+      if (glibc.empty() || !text.contains(glibc)) {
+        continue;
+      }
       for (const auto& [number, line] : Lines(text)) {
-        if (
-          !line.contains("/blob/") && !line.contains("clang-format") &&
-          (std::regex_search(line, compilers) || (file.ends_with(".md") && std::regex_search(line, majors)))
-        ) {
-          breaches.push_back(
-            {file,
-             number,
-             "a compiler's version: " + line.substr(0, 100),
-             "it stays behind when the row in " + std::string(kTools) + " is raised",
-             std::string("Read it from there, or name the row") + kOneFile}
-          );
-        }
         // What a comment says of a version of glibc is a fact about that one.
         const std::string code =
           file.ends_with(".md") ? line : line.substr(0, line.starts_with("#") ? 0 : line.find(" #"));
-        if (!glibc.empty() && std::regex_search(code, oldest)) {
+        if (std::regex_search(code, oldest)) {
           breaches.push_back(
             {file,
              number,
@@ -294,7 +290,7 @@ namespace
   )
   {
     Breaches breaches = SecondPlaces(texts);
-    const Breaches written = HandWritten(texts, VersionKinds());
+    const Breaches written = HandWritten<VersionKinds>(texts);
     breaches.insert(breaches.end(), written.begin(), written.end());
 
     std::map<std::string, std::string> commits; // of each action, wherever it is used
@@ -319,7 +315,7 @@ namespace
     const Texts& texts
   )
   {
-    Breaches breaches = HandWritten(texts, OptionKinds());
+    Breaches breaches = HandWritten<OptionKinds>(texts);
     std::set<std::string> switches;
     for (const Command& row : CommandsOf(texts, R"(cmake/settings/modes\.cmake)")) {
       if (row.name == "scfa_switch" && !row.At(1).empty()) {
@@ -532,7 +528,7 @@ namespace
     const Tools tools = ToolsOf(texts);
     static const std::regex digests("[0-9a-f]{64}|(pypi-)?(windows|linux|macos)-(x64|arm64)|any");
     for (const Command& row : CommandsOf(texts, R"(cmake/settings/tools\.cmake)")) {
-      if (row.name != "scfa_tool") {
+      if (row.name != "scfa_tool") { // the others: VersionRules.cpp
         continue;
       }
       const std::string name = row.At(0) + " " + row.At(1);

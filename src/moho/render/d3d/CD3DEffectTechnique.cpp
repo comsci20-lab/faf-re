@@ -31,6 +31,8 @@
 #include "scfa/gal/TextureContext.h"
 #include "moho/console/CConCommand.h"
 #include "moho/mesh/MeshBoneEffectPatch.h"
+#include "moho/render/EffectCover.h"
+#include "moho/render/EffectCoverPatch.h"
 #include "moho/render/lights/LightEffectPatch.h"
 #include "moho/render/lights/LightFeeds.h"
 #include "moho/render/shadow/ShadowEffectPatch.h"
@@ -1311,7 +1313,9 @@ technique EditorMeshFill
         const bool glowWanted = patchable && lights::ren_WreckGlow != 0; // WreckGlowPatch.h
         lights::SetPropsGgxBuilt(lights::PropsGgxWanted());
         lights::SetWreckGlowBuilt(lights::ren_WreckGlow != 0);
-        if (propsWanted || glowWanted) {
+        // EffectCoverPatch.h: shields that keep their colour in the floating-point frame
+        const bool shieldsWanted = patchable && effectcover::Wanted();
+        if (propsWanted || glowWanted || shieldsWanted) {
           std::string text(effectSourceBuffer.GetPtr(0U, 0U), effectByteCount);
           if (propsWanted) {
             const lights::PropsPatchResult patch = lights::PatchPropsMaterial(text);
@@ -1329,6 +1333,20 @@ technique EditorMeshFill
               scfa::Logf("Wreck glow: %s patched", effectBaseName.c_str());
             } else {
               scfa::Warnf("Wreck glow: %s not patched: %s", effectBaseName.c_str(), error.c_str());
+            }
+          }
+          if (shieldsWanted) {
+            const effectcover::PatchResult patch = effectcover::PatchShieldCover(text);
+            if (patch.patched) {
+              terrainLevelVariant += ".shieldhdr1";
+              scfa::Logf(
+                "Bright effects: %s patched, %d shield shaders in %d techniques",
+                effectBaseName.c_str(),
+                patch.shaders,
+                patch.techniques
+              );
+            } else {
+              scfa::Warnf("Bright effects: %s not patched: %s", effectBaseName.c_str(), patch.error.c_str());
             }
           }
           if (!terrainLevelVariant.empty()) {
@@ -1562,63 +1580,87 @@ technique EditorMeshFill
           std::copy_n(compatStateBuffer.GetPtr(0U, 0U), compatByteCount, mergedBuffer.GetPtr(0U, 0U));
         }
         std::copy_n(text.data(), text.size(), mergedBuffer.GetPtr(compatByteCount, 0U));
-        lightVariant = ".dynlights5";
+        lightVariant = ".dynlights6";
       };
       assembleLit();
 
-      // Added in our engine implementation (ParticleEffectPatch.h): particle.fx gets the low-resolution twins of its
-      // large-particle techniques and the soft-particle pixel shaders on the Direct3D 10 dialect backends, while the
-      // soft particles, the large-particle quality or ren_ParticleDiscard above 0 are on (particlelowres::PatchWanted;
-      // the live switch builds it again when that changes). With all off, with a viewport too small for the
-      // low-resolution path, with /noparticlelowres or SCFA_NO_RENDER_ADDITIONS=1 the effect is the file's own; if the
-      // patched effect does not build, the original does (below).
-      bool patchedParticles = false;
-      const scfa::MemBuffer<char> unpatchedBuffer = mergedBuffer;
-      if (
-        deviceContext != nullptr && scfa::gal::UsesD3D10EffectDialect(deviceContext->mDeviceType) &&
-        effectByteCount > 0U && std::strcmp(effectBaseName.c_str(), "particle") == 0 && particlelowres::PatchWanted()
-      ) {
-        std::string text(effectSourceBuffer.GetPtr(0U, 0U), effectByteCount);
-        const ParticleEffectPatchResult patch = PatchParticleEffect(text);
-        if (patch.patched) {
+      // Added in our engine implementation: what the engine adds to particle.fx and frame.fx on the Direct3D 10 dialect
+      // backends. `built` is what the text to build has; a build that fails is tried again with less (below).
+      //   - ParticleEffectPatch.h: the low-resolution twins of the large-particle techniques and the soft-particle
+      //     pixel shaders, while the soft particles, the large-particle quality or ren_ParticleDiscard above 0 are on
+      //     (particlelowres::PatchWanted; the live switch builds the effect again when that changes). Off with a
+      //     viewport too small for the low-resolution path, /noparticlelowres or SCFA_NO_RENDER_ADDITIONS=1.
+      //   - `ren_ParticleVertices`: the techniques that draw particles as plain vertices.
+      //   - EffectCoverPatch.h: the techniques that cover the ground they shine on, last, so those of the two parts
+      //     above have theirs too; frame.fx gets the bloom pass that stops short of white. Used while ren_Hdr draws.
+      EffectAdditions built;
+      scfa::MemBuffer<char> bareBuffer = mergedBuffer; // with none of them
+      const bool particleEffect = std::strcmp(effectBaseName.c_str(), "particle") == 0;
+      const bool frameEffect = std::strcmp(effectBaseName.c_str(), "frame") == 0;
+      const auto noteAdditions = [&]() {
+        if (particleEffect) {
+          SetParticleEffectPatched(built.lowResolution);
+          SetParticleVerticesReady(built.vertices);
+          effectcover::SetTwinsBuilt(built.cover);
+        } else if (frameEffect) {
+          effectcover::SetBloomRoomBuilt(built.cover);
+        }
+      };
+      const auto assembleAdditions = [&](const EffectAdditions& wanted) {
+        built = {};
+        mergedBuffer = bareBuffer;
+        std::string text(bareBuffer.GetPtr(compatByteCount, 0U), bareBuffer.Size() - compatByteCount);
+        if (wanted.lowResolution) {
+          const ParticleEffectPatchResult patch = PatchParticleEffect(text);
+          built.lowResolution = patch.patched;
+          if (patch.patched) {
+            scfa::Logf(
+              "ParticleLowRes: %s patched, %d low-resolution techniques, %d soft",
+              effectBaseName.c_str(),
+              patch.techniques,
+              patch.softened
+            );
+          } else {
+            scfa::Warnf("ParticleLowRes: %s not patched: %s", effectBaseName.c_str(), patch.error.c_str());
+          }
+        }
+        if (wanted.vertices) {
+          const int techniques = AddParticleVertices(text);
+          built.vertices = techniques != 0;
+          scfa::Logf("ParticleVertices: %s built with %d techniques", effectBaseName.c_str(), techniques);
+        }
+        if (wanted.cover) {
+          const effectcover::PatchResult patch =
+            particleEffect ? effectcover::PatchParticleCover(text) : effectcover::PatchBloomRoom(text);
+          built.cover = patch.patched;
+          if (patch.patched) {
+            scfa::Logf("Bright effects: %s patched, %d techniques", effectBaseName.c_str(), patch.techniques);
+          } else {
+            scfa::Warnf("Bright effects: %s not patched: %s", effectBaseName.c_str(), patch.error.c_str());
+          }
+        }
+        if (built.Any()) {
           mergedBuffer = scfa::AllocMemBuffer(compatByteCount + text.size());
           if (compatByteCount > 0U) {
             std::copy_n(compatStateBuffer.GetPtr(0U, 0U), compatByteCount, mergedBuffer.GetPtr(0U, 0U));
           }
           std::copy_n(text.data(), text.size(), mergedBuffer.GetPtr(compatByteCount, 0U));
-          patchedParticles = true;
-          scfa::Logf(
-            "ParticleLowRes: %s patched, %d low-resolution techniques, %d soft",
-            effectBaseName.c_str(),
-            patch.techniques,
-            patch.softened
-          );
-        } else {
-          scfa::Warnf("ParticleLowRes: %s not patched: %s", effectBaseName.c_str(), patch.error.c_str());
         }
-      }
-      // Added in our engine implementation (`ren_ParticleVertices`): on top of either text the techniques that draw
-      // particles as plain vertices. An effect that does not build with them is built again without.
-      const scfa::MemBuffer<char> bufferWithoutVertices = mergedBuffer;
-      int particleVertices = 0;
-      if (std::strcmp(effectBaseName.c_str(), "particle") == 0) {
-        SetParticleEffectPatched(patchedParticles);
-        if (
-          deviceContext != nullptr && scfa::gal::UsesD3D10EffectDialect(deviceContext->mDeviceType) &&
-          effectByteCount > 0U && particlelowres::VerticesWanted()
-        ) {
-          std::string text(mergedBuffer.GetPtr(compatByteCount, 0U), mergedBuffer.Size() - compatByteCount);
-          particleVertices = AddParticleVertices(text);
-          if (particleVertices != 0) {
-            mergedBuffer = scfa::AllocMemBuffer(compatByteCount + text.size());
-            if (compatByteCount > 0U) {
-              std::copy_n(compatStateBuffer.GetPtr(0U, 0U), compatByteCount, mergedBuffer.GetPtr(0U, 0U));
-            }
-            std::copy_n(text.data(), text.size(), mergedBuffer.GetPtr(compatByteCount, 0U));
+        noteAdditions();
+      };
+      if (
+        (particleEffect || frameEffect) && deviceContext != nullptr &&
+        scfa::gal::UsesD3D10EffectDialect(deviceContext->mDeviceType) && effectByteCount > 0U
+      ) {
+        assembleAdditions(
+          EffectAdditions{
+            particleEffect && particlelowres::PatchWanted(),
+            particleEffect && particlelowres::VerticesWanted(),
+            effectcover::Wanted()
           }
-          scfa::Logf("ParticleVertices: %s built with %d techniques", effectBaseName.c_str(), particleVertices);
-        }
-        SetParticleVerticesReady(particleVertices != 0);
+        );
+      } else {
+        noteAdditions();
       }
 
       // Builds the effect, from its compiled copy in the cache when that is at
@@ -1747,9 +1789,9 @@ technique EditorMeshFill
         // `extraVariant` goes into the cache's name.
         const auto buildFrom = [&](const scfa::MemBuffer<char>& text, const char* const extraVariant) {
           const fa::string cachePath = cacheDirectory + "/" + mName + terrainLevelVariant.c_str() +
-            shadowVariant.c_str() + lightVariant.c_str() + (patchedParticles ? ".lowres" : "") +
-            (particleVertices != 0 ? ".vertices" : "") + waterVariant.c_str() + weatherVariant + snowVariant +
-            extraVariant + variant + engineVersion;
+            shadowVariant.c_str() + lightVariant.c_str() + (built.lowResolution ? ".lowres" : "") +
+            (built.vertices ? ".vertices" : "") + (built.cover ? (frameEffect ? ".bloomroom1" : ".cover1") : "") +
+            waterVariant.c_str() + weatherVariant + snowVariant + extraVariant + variant + engineVersion;
           SDiskFileInfo cacheInfo{};
           bool useCachePayload = false;
           if (waitHandleSet->GetFileInfo(cachePath.c_str(), &cacheInfo, false)) {
@@ -2349,33 +2391,32 @@ technique EditorMeshFill
           }
         }
       }
-      if (!mEffect && particleVertices != 0) {
-        try {
-          createEffect(false);
-        } catch (const std::exception& exception) {
-          scfa::Warnf("%s: %s; building it without particles as plain vertices", effectFilePath, exception.what());
-          mEffect.reset();
-          particleVertices = 0;
-          SetParticleVerticesReady(false);
-          mergedBuffer = bufferWithoutVertices;
-        }
-      }
       if (!mEffect) {
-        if (patchedParticles) {
+        // Each retry leaves out as little as it can: a part that fails takes no other with it.
+        const EffectAdditions wanted = built;
+        const std::vector<EffectAdditions> fallbacks = EffectAdditionFallbacks(wanted);
+        for (std::size_t next = 0U; !mEffect; ++next) {
           try {
             createEffect(false);
           } catch (const std::exception& exception) {
-            scfa::Warnf(
-              "%s: %s; building it without the low-resolution particle techniques", effectFilePath, exception.what()
-            );
+            if (next == fallbacks.size()) {
+              throw;
+            }
             mEffect.reset();
-            patchedParticles = false;
-            SetParticleEffectPatched(false);
-            mergedBuffer = unpatchedBuffer;
-            createEffect(false);
+            const EffectAdditions& less = fallbacks[next];
+            const auto dropped = [](const bool had, const bool has, const char* const what) {
+              return had && !has ? what : "";
+            };
+            scfa::Warnf(
+              "%s: %s; building it without%s%s%s",
+              effectFilePath,
+              exception.what(),
+              dropped(wanted.lowResolution, less.lowResolution, " [low-resolution and soft particles]"),
+              dropped(wanted.vertices, less.vertices, " [particles as plain vertices]"),
+              dropped(wanted.cover, less.cover, " [effects that cover bright ground]")
+            );
+            assembleAdditions(less);
           }
-        } else {
-          createEffect(false);
         }
       }
 

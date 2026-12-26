@@ -44,6 +44,13 @@ namespace moho
   bool ren_MeshAutoLod = false;
   float ren_MeshAutoLodPixels = 1.0f;
   /**
+   * Added in our engine implementation: `ren_WreckLod`. A wreck has no strategic icon to take its place, so past its
+   * blueprint's last cutoff it stays, until it is under `ren_WreckLodPixels` pixels across. At every distance it is
+   * drawn with the coarser levels `ren_MeshAutoLod` gives other models.
+   */
+  bool ren_WreckLod = true;
+  float ren_WreckLodPixels = 1.0f;
+  /**
    * Added in our engine implementation: `ren_MeshParallelBucket`. What MeshRenderer::Batch decides for each
    * gathered mesh alone (its place between ticks, detail level, fade, the frustum and shadow-caster tests) runs
    * on the user worker pool; the buckets are then filled in the gathered order, as the serial walk fills them.
@@ -65,6 +72,18 @@ namespace moho
     "ren_MeshAutoLodPixels",
     "With ren_MeshAutoLod: how many pixels a coarser model's surface may be from the original's (default 1).",
     &ren_MeshAutoLodPixels
+  );
+
+  TConVar<bool> gTConVar_ren_WreckLod(
+    "ren_WreckLod",
+    "Draw wrecks for as long as they can be seen, with fewer triangles the smaller they are (1, the default), or drop "
+    "them at their blueprint's distance (0).",
+    &ren_WreckLod
+  );
+  TConVar<float> gTConVar_ren_WreckLodPixels(
+    "ren_WreckLodPixels",
+    "With ren_WreckLod: a wreck past its blueprint's distance is left out when it is fewer pixels across (default 1).",
+    &ren_WreckLodPixels
   );
 
   TConVar<bool> gTConVar_ren_MeshParallelInterp(
@@ -1420,6 +1439,9 @@ namespace moho
 
   namespace
   {
+    /// Under this many pixels across, a wreck past its blueprint's distance stays out of the ray-traced scene.
+    constexpr float kFarWreckPixels = 16.0f;
+
     /**
      * What a pass decides for one gathered mesh alone: the LOD it draws with at its view distance, or null when the
      * pass leaves it out. Writes only the instance's own fields, so a pass may ask for many instances at once.
@@ -1428,6 +1450,7 @@ namespace moho
       MeshInstance& instance,
       const GeomCamera3& camera,
       const Vector4f& fadePlane,
+      const float autoLodPixels,
       float& distanceOut
     )
     {
@@ -1457,15 +1480,23 @@ namespace moho
       // Changed in our engine implementation: the instance holds its mesh, so this walk needs no
       // counted copy per instance.
       const Mesh* const mesh = instance.mesh.get();
-      const MeshLOD* const lod = mesh->ComputeLOD(distance);
+      const float lastCutoff = mesh->GetMaxCutoff();
+      // Added in our engine implementation (ren_WreckLod): a wreck too far for its blueprint keeps its last LOD.
+      const bool farWreck =
+        ren_WreckLod && mesh->isWreck && autoLodPixels > 0.0f && lastCutoff > 0.0f && distance > lastCutoff;
+      if (farWreck && !(autolod::PixelsAcross(instance.sphere.Radius, distance, autoLodPixels) >= ren_WreckLodPixels)) {
+        return nullptr;
+      }
+      const float lodDistance = farWreck ? lastCutoff : distance;
+      const MeshLOD* const lod = mesh->ComputeLOD(lodDistance);
 
-      if (lod == nullptr || distance > (mesh->GetMaxCutoff() + ren_MeshDissolve)) {
+      if (lod == nullptr || lodDistance > (lastCutoff + ren_MeshDissolve)) {
         return nullptr;
       }
 
       // Dissolve fade for LODs that fade out past their cutoff.
-      if (lod->useDissolve != 0u && lod->cutoff > 0.0f && distance > lod->cutoff) {
-        instance.SetDissolve(1.0f - ((distance - lod->cutoff) / ren_MeshDissolve));
+      if (lod->useDissolve != 0u && lod->cutoff > 0.0f && lodDistance > lod->cutoff) {
+        instance.SetDissolve(1.0f - ((lodDistance - lod->cutoff) / ren_MeshDissolve));
       } else {
         instance.dissolve = 1.0f;
       }
@@ -1572,9 +1603,14 @@ namespace moho
       key.mIsStaticPose = instance->isStaticPose;
       key.mLod = const_cast<MeshLOD*>(lod);
       key.mSortKey = instance->mesh->GetSortOrder();
+      // Added in our engine implementation (ren_WreckLod): of the wrecks only the switch keeps in view, the small ones.
+      // A big one, a CZAR for example, is still 50 pixels across there, and its ray-traced shadow must not end.
+      key.mFarWreck = instance->mesh->isWreck && instance->mesh->GetMaxCutoff() > 0.0f &&
+        distance > instance->mesh->GetMaxCutoff() + ren_MeshDissolve &&
+        autolod::PixelsAcross(instance->sphere.Radius, distance, autoLodPixels) < kFarWreckPixels;
       // Added in our engine implementation (ren_MeshAutoLod). `distance` is the width of the view at the
       // instance, so the pixels a unit of error covers there fall with it.
-      if (ren_MeshAutoLod && autoLodPixels > 0.0f) {
+      if ((ren_MeshAutoLod || (ren_WreckLod && instance->mesh->isWreck)) && autoLodPixels > 0.0f) {
         if (const autolod::LevelSet* const levels = key.mLod->AutoLevels(); levels != nullptr) {
           const float scale = std::max({instance->scale.x, instance->scale.y, instance->scale.z});
           key.mAutoLevel = static_cast<std::uint8_t>(
@@ -1586,7 +1622,7 @@ namespace moho
 
       const bool sameBucket = lastBucket != nullptr && key.mLod == lastKey.mLod &&
         key.mIsStaticPose == lastKey.mIsStaticPose && key.mAutoLevel == lastKey.mAutoLevel &&
-        key.mSortKey == lastKey.mSortKey;
+        key.mFarWreck == lastKey.mFarWreck && key.mSortKey == lastKey.mSortKey;
       MeshBatchInstanceVector* const bucket =
         sameBucket ? lastBucket : MeshBatchBucketTreeFindOrCreateInstances(key, meshes);
       if (bucket != nullptr) {
@@ -1616,7 +1652,7 @@ namespace moho
       CUserWorkerPool::Get().ParallelFor(
         gatheredCount, kParallelBucketGrain, [&](const std::size_t begin, const std::size_t end) {
         for (std::size_t index = begin; index < end; ++index) {
-          picked[index].lod = PickBatchLod(*gathered[index], camera, fadePlane, picked[index].distance);
+          picked[index].lod = PickBatchLod(*gathered[index], camera, fadePlane, autoLodPixels, picked[index].distance);
         }
       }
       );
@@ -1628,7 +1664,9 @@ namespace moho
     } else {
       for (MeshInstance* const instance : collected) {
         float distance = 0.0f;
-        if (const MeshLOD* const lod = PickBatchLod(*instance, camera, fadePlane, distance); lod != nullptr) {
+        if (
+          const MeshLOD* const lod = PickBatchLod(*instance, camera, fadePlane, autoLodPixels, distance); lod != nullptr
+        ) {
           append(instance, lod, distance);
         }
       }

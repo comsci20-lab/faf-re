@@ -65,6 +65,7 @@ function Open(beat, lines, onClosed, replay)
     current = dialog
     Frame.Attach(panel, 'holo', skin, 0)
     local canvas = Glass.Canvas(panel, skin)
+    canvas.Open(W, H)
     local T = canvas.T
     local Picture, Text, Area = canvas.Picture, canvas.Text, canvas.Area
     local list = {}

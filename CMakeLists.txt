@@ -168,12 +168,9 @@ add_subdirectory(cmake/deps/sdl3)
 # --- Profiler (optional Tracy integration) --------------------------------------------
 if(SCFA_ENABLE_TRACY)
   include(FetchContent)
-  FetchContent_Declare(
-    tracy
-    GIT_REPOSITORY https://github.com/wolfpld/tracy.git
-    GIT_TAG        v0.14.1
-    GIT_SHALLOW    TRUE
-  )
+  include(ScfaTools)
+  scfa_library_of(_scfa_tracy tracy)
+  FetchContent_Declare(tracy URL ${_scfa_tracy_URLS} URL_HASH SHA256=${_scfa_tracy_SHA256})
   # Tracy's own CMake builds the TracyClient target. A static client that only
   # collects while a profiler is connected.
   set(TRACY_ENABLE ON)

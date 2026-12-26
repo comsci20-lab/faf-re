@@ -161,33 +161,52 @@ namespace difffuzz
       const u32 base = next() & 0x7FFFu;
       const u32 levels[4] = {next() & 0xFFFFu, next() & 0xFFFFu, next() & 0xFFFFu, next() & 0xFFFFu};
       const u32 antiDiagonal = next() & 1u;
-      for (int z = 0; z < sampleH; ++z) {
-        for (int x = 0; x < sampleW; ++x) {
-          u32 value = 0;
-          switch (shape % kShapeCount) {
-          case kShapeFlat:
-            value = base;
-            break;
-          case kShapeRandom:
-            value = next() & 0xFFFFu;
-            break;
-          case kShapeRolling:
-            value = base + static_cast<u32>(x) * 97u + static_cast<u32>(z) * 61u + (next() & 0xFFu);
-            break;
-          case kShapeTerraced:
-            value = levels[((static_cast<u32>(x) / 3u) + (static_cast<u32>(z) / 2u)) & 3u];
-            break;
-          case kShapeExtremes:
-            value = ((x + z) & 1) != 0 ? 0xFFFFu : 0u;
-            break;
-          default: {
-            const int d = antiDiagonal != 0 ? x - z + sampleH : x + z;
-            value = base + static_cast<u32>(d) * 211u;
-            break;
+      // The shape is chosen once, not per sample: each loop is then simple enough for the compiler to widen.
+      const auto fill = [samples, sampleW, sampleH](const auto& valueAt) {
+        for (int z = 0; z < sampleH; ++z) {
+          std::uint16_t* const row = samples + z * sampleW;
+          for (int x = 0; x < sampleW; ++x) {
+            row[x] = static_cast<std::uint16_t>(valueAt(static_cast<u32>(x), static_cast<u32>(z)));
           }
-          }
-          samples[z * sampleW + x] = static_cast<std::uint16_t>(value);
         }
+      };
+      switch (shape % kShapeCount) {
+      case kShapeFlat:
+        fill([base](u32, u32) {
+          return base;
+        });
+        break;
+      case kShapeRandom:
+        fill([&next](u32, u32) {
+          return next();
+        });
+        break;
+      case kShapeRolling:
+        fill([&next, base](const u32 x, const u32 z) {
+          return base + x * 97u + z * 61u + (next() & 0xFFu);
+        });
+        break;
+      case kShapeTerraced:
+        fill([&levels](const u32 x, const u32 z) {
+          return levels[(x / 3u + z / 2u) & 3u];
+        });
+        break;
+      case kShapeExtremes:
+        fill([](const u32 x, const u32 z) {
+          return ((x + z) & 1u) != 0u ? 0xFFFFu : 0u;
+        });
+        break;
+      default:
+        if (antiDiagonal != 0) {
+          fill([base, sampleH](const u32 x, const u32 z) {
+            return base + (x - z + static_cast<u32>(sampleH)) * 211u;
+          });
+        } else {
+          fill([base](const u32 x, const u32 z) {
+            return base + (x + z) * 211u;
+          });
+        }
+        break;
       }
     }
 
@@ -1510,25 +1529,37 @@ namespace difffuzz
     // caps of 0x000000FF is left out (ours reads it as OC_ANY).
     // in = the OccupancyCapsOfFootprintAt words, then fpFlags caps gridSeed
     // terrainPct waterPct gridW gridH; out = the caps byte.
+    // The two grids are filled side by side, without a branch per bit: most of
+    // these rows' time is spent here.
     void FillOccupationWords(
-      u32 seed,
-      const u32 percent,
+      const u32* in,
       const u32 count,
-      u32* words
+      u32* terrain,
+      u32* water
     )
     {
-      u32 s = seed != 0u ? seed : 0x2545F491u;
+      const auto start = [](const u32 seed) {
+        return seed != 0u ? seed : 0x2545F491u;
+      };
+      const auto step = [](u32& s, const u32 percent, const int bit) {
+        s ^= s << 13;
+        s ^= s >> 17;
+        s ^= s << 5;
+        return static_cast<u32>(s % 100u < percent) << bit;
+      };
+      u32 terrainState = start(in[14]);
+      u32 waterState = start(in[14] ^ 0xA5A5A5A5u);
+      const u32 terrainPercent = in[15];
+      const u32 waterPercent = in[16];
       for (u32 i = 0; i < count; ++i) {
-        u32 word = 0;
+        u32 terrainWord = 0;
+        u32 waterWord = 0;
         for (int bit = 0; bit < 32; ++bit) {
-          s ^= s << 13;
-          s ^= s >> 17;
-          s ^= s << 5;
-          if (s % 100u < percent) {
-            word |= 1u << bit;
-          }
+          terrainWord |= step(terrainState, terrainPercent, bit);
+          waterWord |= step(waterState, waterPercent, bit);
         }
-        words[i] = word;
+        terrain[i] = terrainWord;
+        water[i] = waterWord;
       }
     }
     [[nodiscard]] u32 OccupationWordCount(
@@ -1580,8 +1611,7 @@ namespace difffuzz
 
       const u32 wordCount = OccupationWordCount(in);
       std::vector<u32> terrain(wordCount + 1u), water(wordCount + 1u);
-      FillOccupationWords(in[14], in[15], wordCount, terrain.data());
-      FillOccupationWords(in[14] ^ 0xA5A5A5A5u, in[16], wordCount, water.data());
+      FillOccupationWords(in, wordCount, terrain.data(), water.data());
       std::vector<std::uint8_t> sim(0x900, 0);
       const void* const mapPtr = map.data();
       std::memcpy(sim.data() + 0x8CC, &mapPtr, 4);
@@ -1620,8 +1650,7 @@ namespace difffuzz
 
       const u32 wordCount = OccupationWordCount(in);
       std::vector<u32> terrain(wordCount + 1u), water(wordCount + 1u);
-      FillOccupationWords(in[14], in[15], wordCount, terrain.data());
-      FillOccupationWords(in[14] ^ 0xA5A5A5A5u, in[16], wordCount, water.data());
+      FillOccupationWords(in, wordCount, terrain.data(), water.data());
       std::vector<std::max_align_t> simStore(sizeof(moho::Sim) / sizeof(std::max_align_t) + 1u);
       auto* const sim = reinterpret_cast<moho::Sim*>(simStore.data());
       sim->mMapData = &map;
@@ -1702,8 +1731,7 @@ namespace difffuzz
         const u32 wordCount = OccupationWordCount(in);
         terrain.assign(wordCount + 1u, 0u);
         water.assign(wordCount + 1u, 0u);
-        FillOccupationWords(in[14], in[15], wordCount, terrain.data());
-        FillOccupationWords(in[14] ^ 0xA5A5A5A5u, in[16], wordCount, water.data());
+        FillOccupationWords(in, wordCount, terrain.data(), water.data());
         const void* const mapPtr = map.data();
         std::memcpy(sim.data() + 0x8CC, &mapPtr, 4);
         const void* const simPtr = sim.data();
@@ -1776,8 +1804,7 @@ namespace difffuzz
         const u32 wordCount = OccupationWordCount(in);
         terrain.assign(wordCount + 1u, 0u);
         water.assign(wordCount + 1u, 0u);
-        FillOccupationWords(in[14], in[15], wordCount, terrain.data());
-        FillOccupationWords(in[14] ^ 0xA5A5A5A5u, in[16], wordCount, water.data());
+        FillOccupationWords(in, wordCount, terrain.data(), water.data());
         auto* const sim = reinterpret_cast<moho::Sim*>(simStore.data());
         sim->mMapData = &map;
         grid = reinterpret_cast<moho::COGrid*>(gridStore.data());
@@ -2436,6 +2463,20 @@ namespace difffuzz
         d.arrayNil[i] = values.Chance(20) ? 1u : 0u;
       }
     }
+    /// The table of in[0..4]. Most generators build it to choose a key, and the row builds it again: it is kept until
+    /// another one is asked for. There is one place for it, so an older reference shows the newest table.
+    [[nodiscard]] const LuaTableDesc& LuaTableOf(
+      const u32* in
+    )
+    {
+      static LuaTableDesc table;
+      static u32 builtFrom[5];
+      if (table.keyTt.empty() || std::memcmp(builtFrom, in, sizeof(builtFrom)) != 0) {
+        BuildLuaTable(in, table);
+        std::memcpy(builtFrom, in, sizeof(builtFrom));
+      }
+      return table;
+    }
     void GenLuaTableBase(
       Rng& rng,
       u32* in
@@ -2571,8 +2612,7 @@ namespace difffuzz
       u32* out
     )
     {
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       const RetailLuaTable t(d);
       out[0] = t.Slot(retail::LuaHGetStr(t.table.data(), t.strings.data() + in[5] * 0x20u));
     }
@@ -2581,8 +2621,7 @@ namespace difffuzz
       u32* out
     )
     {
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       const RetailLuaTable t(d);
       out[0] = t.Slot(retail::LuaHGetNum(t.table.data(), static_cast<int>(in[5])));
     }
@@ -2591,8 +2630,7 @@ namespace difffuzz
       u32* out
     )
     {
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       const RetailLuaTable t(d);
       const u32 key[2] = {in[5], in[5] == kLuaString ? t.Addr(t.strings, in[6] * 0x20u) : in[6]};
       out[0] = t.Slot(retail::LuaHGet(t.table.data(), key));
@@ -2623,8 +2661,7 @@ namespace difffuzz
       u32* out
     )
     {
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       const RetailLuaTable t(d);
       const u32 key[2] = {in[5], in[5] == kLuaString ? t.Addr(t.strings, in[6] * 0x20u) : in[6]};
       out[0] = (retail::LuaHMainPosition(t.table.data(), key) - t.Addr(t.nodes, 0)) / 0x14u;
@@ -2750,8 +2787,7 @@ namespace difffuzz
     )
     {
       GenLuaTableBase(rng, in);
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       PickPresentKey(rng, d, in + 5);
     }
     void LuaIndexRetail(
@@ -2759,8 +2795,7 @@ namespace difffuzz
       u32* out
     )
     {
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       const RetailLuaTable t(d);
       const u32 key[2] = {in[5], in[5] == kLuaString ? t.Addr(t.strings, in[6] * 0x20u) : in[6]};
       out[0] = retail::LuaHIndex(nullptr, t.table.data(), key);
@@ -2770,8 +2805,7 @@ namespace difffuzz
       u32* out
     )
     {
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       const RetailLuaTable t(d);
       u32 key[4] = {in[5], in[5] == kLuaString ? t.Addr(t.strings, in[6] * 0x20u) : in[6], 0u, 0u};
       out[0] = retail::LuaHNext(nullptr, t.table.data(), key);
@@ -2793,8 +2827,7 @@ namespace difffuzz
     )
     {
       GenLuaTableBase(rng, in);
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       for (int tries = 0; tries < 8 && (tries == 0 || in[5] == kLuaNil); ++tries) {
         PickPresentKey(rng, d, in + 5);
       }
@@ -2809,8 +2842,7 @@ namespace difffuzz
       u32* out
     )
     {
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       RetailLuaTable t(d);
       const u32 key[2] = {in[5], in[5] == kLuaString ? t.Addr(t.strings, in[6] * 0x20u) : in[6]};
       out[0] = t.Slot(retail::LuaHSet(nullptr, t.table.data(), key));
@@ -2837,8 +2869,7 @@ namespace difffuzz
       u32* in
     )
     {
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       std::vector<u32> held;
       for (u32 i = 0; i < d.keyTt.size(); ++i) {
         float n = 0.0f;
@@ -2864,8 +2895,7 @@ namespace difffuzz
       u32* out
     )
     {
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       RetailLuaTable t(d);
       out[0] = t.Slot(retail::LuaHSetNum(nullptr, t.table.data(), static_cast<int>(in[5])));
       out[1] = t.table[0x08];
@@ -3004,7 +3034,7 @@ namespace difffuzz
 
     struct RetailLuaStack
     {
-      LuaTableDesc tableDesc;
+      const LuaTableDesc& tableDesc;
       RetailLuaTable registry;
       std::vector<std::uint8_t> state, global, frame, stack, closure;
 
@@ -3015,18 +3045,10 @@ namespace difffuzz
       {
         return static_cast<u32>(reinterpret_cast<std::uintptr_t>(v.data()) + at);
       }
-      [[nodiscard]] static LuaTableDesc Table(
-        const u32* in
-      )
-      {
-        LuaTableDesc d;
-        BuildLuaTable(in, d);
-        return d;
-      }
       explicit RetailLuaStack(
         const u32* in
       )
-        : tableDesc(Table(in))
+        : tableDesc(LuaTableOf(in))
         , registry(tableDesc)
         , state(0x48, 0)
         , global(0x160, 0)
@@ -3224,8 +3246,7 @@ namespace difffuzz
       u32* out
     )
     {
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       RetailLuaTable t(d);
       t.table[0x08] = static_cast<std::uint8_t>(in[7]);
       const u32 slot = retail::LuaTGetTm(t.table.data(), static_cast<int>(in[5]), t.strings.data() + in[6] * 0x20u);
@@ -3279,8 +3300,7 @@ namespace difffuzz
       GenLuaStackBase(rng, in);
       in[7] = in[7] > 0u ? in[7] : 1u; // the key slot sits at top - 1
       in[9] = static_cast<u32>(-10000);
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       PickPresentKey(rng, d, in + 10);
     }
     void LuaToNumberRetail(
@@ -3328,8 +3348,7 @@ namespace difffuzz
     )
     {
       GenLuaStackBase(rng, in);
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       const u32 mode = rng.Below(100);
       if (mode < 60) {
         PickPresentKey(rng, d, in + 9);
@@ -3388,8 +3407,7 @@ namespace difffuzz
     )
     {
       GenLuaStackBase(rng, in);
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       for (int tries = 0; tries < 8 && (tries == 0 || in[9] == kLuaNil); ++tries) {
         PickPresentKey(rng, d, in + 9);
       }
@@ -3397,7 +3415,7 @@ namespace difffuzz
         in[1] = in[1] > 0u ? in[1] : 1u; // array slot 1 is always held
         in[9] = kLuaNumber;
         in[10] = Bits(1.0f);
-        BuildLuaTable(in, d);
+        (void)LuaTableOf(in); // d is this table now
       }
       in[11] = rng.Below(4);
       in[12] = in[11] == kLuaNumber ? Bits(static_cast<float>(static_cast<int>(rng.Below(200)) - 100) * 0.25f)
@@ -3495,8 +3513,7 @@ namespace difffuzz
       GenLuaStackBase(rng, in);
       in[7] = in[7] > 0u ? in[7] : 1u;
       in[9] = static_cast<u32>(-10000);
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       if (rng.Chance(70)) {
         PickPresentKey(rng, d, in + 10);
       } else {
@@ -3525,8 +3542,7 @@ namespace difffuzz
       GenLuaStackBase(rng, in);
       in[7] = in[7] > 1u ? in[7] : 2u;
       in[9] = static_cast<u32>(-10000);
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       for (int tries = 0; tries < 8 && (tries == 0 || in[10] == kLuaNil); ++tries) {
         PickPresentKey(rng, d, in + 10);
       }
@@ -3671,7 +3687,8 @@ namespace difffuzz
       LuaFixtureStore tableStore;
       LuaFixtureVector<Node> nodes;
       LuaFixtureVector<LuaPlus::TObject> array;
-      std::vector<LuaFixtureStore> strings;
+      static constexpr std::size_t kStringBlocks = sizeof(TString) / sizeof(std::uint64_t) + 1u;
+      LuaFixtureStore strings; // kStringBlocks for each
       Table* table = nullptr;
 
       explicit OursLuaTable(
@@ -3680,9 +3697,9 @@ namespace difffuzz
         : tableStore(sizeof(Table) / sizeof(std::uint64_t) + 1u)
         , nodes(d.keyTt.size())
         , array(d.sizearray + 1u)
+        , strings(d.poolHash.size() * kStringBlocks)
       {
         for (std::size_t i = 0; i < d.poolHash.size(); ++i) {
-          strings.emplace_back(sizeof(TString) / sizeof(std::uint64_t) + 1u);
           String(i)->tt = static_cast<lu_byte>(kLuaString);
           String(i)->hash = d.poolHash[i];
         }
@@ -3716,7 +3733,7 @@ namespace difffuzz
         const std::size_t i
       )
       {
-        return reinterpret_cast<TString*>(strings[i].data());
+        return reinterpret_cast<TString*>(strings.data() + i * kStringBlocks);
       }
       [[nodiscard]] u32 Slot(
         const LuaPlus::TObject* const result
@@ -3739,8 +3756,7 @@ namespace difffuzz
       u32* out
     )
     {
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       OursLuaTable t(d);
       out[0] = t.Slot(luaH_getstr(t.table, t.String(in[5])));
     }
@@ -3749,8 +3765,7 @@ namespace difffuzz
       u32* out
     )
     {
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       OursLuaTable t(d);
       out[0] = t.Slot(luaH_getnum(t.table, static_cast<int>(in[5])));
     }
@@ -3759,8 +3774,7 @@ namespace difffuzz
       u32* out
     )
     {
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       OursLuaTable t(d);
       LuaPlus::TObject key;
       key.tt = static_cast<int>(in[5]);
@@ -3778,8 +3792,7 @@ namespace difffuzz
       u32* out
     )
     {
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       OursLuaTable t(d);
       LuaPlus::TObject key;
       key.tt = static_cast<int>(in[5]);
@@ -3836,8 +3849,7 @@ namespace difffuzz
       u32* out
     )
     {
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       OursLuaTable t(d);
       LuaPlus::TObject key;
       SetLuaKey(t, in[5], in[6], key);
@@ -3848,8 +3860,7 @@ namespace difffuzz
       u32* out
     )
     {
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       OursLuaTable t(d);
       LuaPlus::TObject key[2];
       SetLuaKey(t, in[5], in[6], key[0]);
@@ -3874,8 +3885,7 @@ namespace difffuzz
       u32* out
     )
     {
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       OursLuaTable t(d);
       LuaPlus::TObject key;
       SetLuaKey(t, in[5], in[6], key);
@@ -3887,8 +3897,7 @@ namespace difffuzz
       u32* out
     )
     {
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       OursLuaTable t(d);
       out[0] = t.Slot(luaH_setnum(nullptr, t.table, static_cast<int>(in[5])));
       out[1] = static_cast<std::uint8_t>(t.table->flags);
@@ -3896,7 +3905,7 @@ namespace difffuzz
 
     struct OursLuaStack
     {
-      LuaTableDesc tableDesc;
+      const LuaTableDesc& tableDesc;
       OursLuaTable registry;
       LuaFixtureStore stateStore, globalStore, frameStore, closureStore;
       std::vector<LuaPlus::TObject> stack;
@@ -3904,14 +3913,6 @@ namespace difffuzz
       global_State* global = nullptr;
       CClosure* closure = nullptr;
 
-      [[nodiscard]] static LuaTableDesc Table(
-        const u32* in
-      )
-      {
-        LuaTableDesc d;
-        BuildLuaTable(in, d);
-        return d;
-      }
       [[nodiscard]] static std::size_t Blocks(
         const std::size_t bytes
       )
@@ -3930,7 +3931,7 @@ namespace difffuzz
       explicit OursLuaStack(
         const u32* in
       )
-        : tableDesc(Table(in))
+        : tableDesc(LuaTableOf(in))
         , registry(tableDesc)
         , stateStore(Blocks(sizeof(lua_State)))
         , globalStore(Blocks(sizeof(global_State)))
@@ -4024,7 +4025,7 @@ namespace difffuzz
         out[0] = static_cast<u32>(o.tt);
         out[1] = LuaPlus::ValuePointerBits(o.value);
         if (o.tt == static_cast<int>(kLuaString)) {
-          for (std::size_t i = 0; i < registry.strings.size(); ++i) {
+          for (std::size_t i = 0; i < tableDesc.poolHash.size(); ++i) {
             if (o.value.p == registry.String(i)) {
               out[1] = static_cast<u32>(i);
             }
@@ -4039,8 +4040,7 @@ namespace difffuzz
       u32* out
     )
     {
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       OursLuaTable t(d);
       t.table->flags = static_cast<std::int8_t>(in[7]);
       const LuaPlus::TObject* const slot = luaT_gettm(t.table, static_cast<int>(in[5]), t.String(in[6]));

@@ -93,6 +93,8 @@ Folder: [`graphics/`](graphics/). How the renderers and each graphics feature wo
 | [Water simulation](graphics/WATER_SIMULATION.md) | `WATER_SIMULATION.md` | Water that moves: waves, wakes, splashes, foam, and the reflection quality setting. <sub>design</sub> |
 | [What the water shows of the scene around it](graphics/WATER_REFLECTIONS.md) | `WATER_REFLECTIONS.md` | What the water shows of the scene: terrain, buildings and trees in the reflection, depth, caustics. <sub>design</sub> |
 | [FAF SFD movies](graphics/SCFA_SFD_COMPATIBILITY.md) | `SCFA_SFD_COMPATIBILITY.md` | The engine's own player for the game's SFD movies, built on FFmpeg, and what it doesn't do yet. <sub>design</sub> |
+| [How the graphics are put together](graphics/ARCHITECTURE.md) | `ARCHITECTURE.md` | The core, the ports and the adapters of the drawing code: folders, who may include what, what each build binds and when, what a call costs, and how Metal, FSR, DLSS, XeSS and MetalFX come in. <sub>plan</sub> |
+| [Resolution and size](graphics/RESOLUTION_AND_SIZE.md) | `RESOLUTION_AND_SIZE.md` | What Resolution, 3D resolution, Interface size and Interface resolution mean, how a frame is made from them, how a television is told from a monitor, and the parts in which it is to be built. <sub>plan</sub> |
 
 ## Multiplayer network
 

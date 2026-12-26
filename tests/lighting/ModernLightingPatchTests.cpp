@@ -20,6 +20,7 @@
 #include "moho/render/lighting/ModernLighting.h"
 #include "moho/render/TemporalAAShader.h"
 #include "moho/render/WideBloomShader.h"
+#include "moho/render/WeatherD3D9.h"
 #include "moho/render/WeatherShader.h"
 #include "moho/render/WeatherSnow.h"
 #include "moho/render/lighting/ModernLightingPatch.h"
@@ -248,7 +249,7 @@ TEST(
         "StructuredBuffer<float4> Exposure : register(t0)",
         "clamp(Auto.x / max(average, 1.0e-4), Auto.y, Auto.z)",
         "lerp(last.x, target, target > last.x ? Auto.w : Mask.w)",
-        "light *= Mask.y > 0.5 ? Exposure[0].x : 1.0;",
+        "const float metered = Mask.y > 0.5 ? Exposure[0].x : 1.0;",
         "lerp(mapped, saturate(plain),"}) {
     EXPECT_NE(hdr.find(need), std::string_view::npos) << need;
   }
@@ -263,11 +264,13 @@ TEST(
 {
   const std::string_view hdr(moho::kHdrShaderSource);
   EXPECT_NE(
-    hdr.find("light += Bloom.SampleLevel(Linear, position.xy * Auto.yz, 0).rgb * (Auto.x * Params.x);"),
+    hdr.find("glow = Bloom.SampleLevel(Linear, position.xy * Auto.yz, 0).rgb * (Auto.x * Params.x * metered);"),
     std::string_view::npos
   );
+  // With a share set, it fills that much of the room the exposed pixel leaves up to white, and no more.
+  EXPECT_NE(hdr.find("room = Auto.w * max(1.0 - max(light.r, max(light.g, light.b)), 0.0);"), std::string_view::npos);
   // Bloom goes into the light before the curve, but the interface blends towards the picture without it.
-  EXPECT_LT(hdr.find("light += Bloom.SampleLevel("), hdr.find("mapped = AcesFit(light * 1.1)"));
+  EXPECT_LT(hdr.find("light += glow;"), hdr.find("mapped = AcesFit(light * 1.1)"));
   EXPECT_NE(hdr.find("const float3 plain = pow(display, 2.2) * Params.x;"), std::string_view::npos);
   EXPECT_NE(hdr.find("mapped = lerp(mapped, saturate(plain), Second.Load("), std::string_view::npos);
   EXPECT_EQ(hdr.find("plain +="), std::string_view::npos);
@@ -496,6 +499,109 @@ TEST(
       }
     }
   }
+}
+
+// A stone's shadow on lying snow is as dark as any other shadow there: the factor takes open snow to what the snow pass
+// lights shaded snow with, also through the curves the HDR pass puts after it. The light is a warm low sun's.
+TEST(
+  WeatherSnowFits,
+  ShadowOnSnowIsTheSnowsOwn
+)
+{
+  moho::SnowLight light{};
+  light.sunUp = 0.64f;
+  light.multiplier = 1.35f;
+  light.sun = {1.0f, 0.8f, 0.45f};
+  light.ambience = {0.05f, 0.07f, 0.1f};
+  light.fill = {0.082f, 0.0f, 0.0f};
+  const std::array<float, 3> plain = moho::SnowShadowFactor(light);
+  EXPECT_NEAR(plain[0], 0.131f, 2.0e-3f);
+  EXPECT_NEAR(plain[1], 0.103f, 2.0e-3f);
+  EXPECT_NEAR(plain[2], 0.250f, 2.0e-3f);
+  const std::array<float, 3> snow{0.9f, 0.92f, 0.95f};
+  for (const float curve : {2100.6f, 2100.2f, 1100.6f}) {
+    light.packedCurve = curve;
+    const std::array<float, 3> factor = moho::SnowShadowFactor(light);
+    const std::array<float, 3> open = moho::WeatherSnowDisplay(snow, curve);
+    const std::array<float, 3> shaded =
+      moho::WeatherSnowDisplay({snow[0] * plain[0], snow[1] * plain[1], snow[2] * plain[2]}, curve);
+    for (std::size_t i = 0U; i < 3U; ++i) {
+      EXPECT_NEAR(open[i] * factor[i], shaded[i], 2.0e-3f) << "curve " << curve << " channel " << i;
+      EXPECT_LT(factor[i], 0.35f) << "curve " << curve << " channel " << i;
+    }
+  }
+  // no sun at all: nothing for a shadow to take away
+  light.packedCurve = 0.0f;
+  light.sun = {0.0f, 0.0f, 0.0f};
+  for (const float share : moho::SnowShadowFactor(light)) {
+    EXPECT_FLOAT_EQ(share, 1.0f);
+  }
+}
+
+// Wet ground is matte: the mirror of the sky and the sharp glint of the sun belong to puddles alone, on every renderer,
+// and puddles stand only on level ground. The highlight between them is broad and capped.
+TEST(
+  WeatherWetGround,
+  OnlyPuddlesMirror
+)
+{
+  const std::string_view surface(moho::kWeatherShaderSource);
+  const std::size_t begin = surface.find("void WetGround(");
+  ASSERT_NE(begin, std::string_view::npos);
+  const std::string_view ground = surface.substr(begin, surface.find("\n}\n", begin) - begin);
+  const std::size_t puddles = ground.find("[branch] if (puddle > 0.0) {");
+  ASSERT_NE(puddles, std::string_view::npos);
+  const std::string_view matte = ground.substr(0, puddles);
+  EXPECT_EQ(matte.find("reflect("), std::string_view::npos);
+  EXPECT_EQ(matte.find("RainyWaterNormal("), std::string_view::npos);
+  EXPECT_NE(matte.find("const float a2 = 0.5 * 0.5 * 0.5 * 0.5;"), std::string_view::npos);
+  EXPECT_NE(matte.find("(4.0 * nv), 0.16)"), std::string_view::npos);
+  EXPECT_NE(matte.find("puddle = smoothstep(0.0, rim, level - bar) * flat;"), std::string_view::npos);
+  const std::string_view water = ground.substr(puddles);
+  EXPECT_NE(water.find("reflect(-view, water)"), std::string_view::npos);
+  EXPECT_NE(water.find("* puddle * wet;"), std::string_view::npos);
+  // what is mirrored is the sky at the map's hour: a puddle at night does not shine like one at noon
+  EXPECT_NE(water.find("SkyTint.rgb * DayTint.rgb"), std::string_view::npos);
+  // the sun in it levels off (at 2.5 / 6 of the sun's colour), so after the rain no puddle has hard white shapes
+  EXPECT_NE(water.find("max(roughness, 0.25)"), std::string_view::npos);
+  EXPECT_NE(water.find("sun * bright / (1.0 + 6.0 * bright)"), std::string_view::npos);
+
+  const std::string_view old(moho::kWeatherGroundSource);
+  EXPECT_NE(old.find("* 0.35 * pool;"), std::string_view::npos);
+  EXPECT_NE(old.find("* 0.03 * WeatherWetLook.z * (1.0 - pool)"), std::string_view::npos);
+}
+
+// While it rains the sun in a lake is a broad soft patch behind clouds: a narrow, bright highlight on the tilted water
+// breaks up into hard white shapes. Only what the rain adds is drawn, and it comes and goes with the wetness.
+TEST(
+  WeatherRainOnWater,
+  SunIsASoftPatch
+)
+{
+  const std::string_view surface(moho::kWeatherShaderSource);
+  const std::size_t begin = surface.find("float3 WaterReflection(");
+  ASSERT_NE(begin, std::string_view::npos);
+  const std::string_view mirror = surface.substr(begin, surface.find("\n}\n", begin) - begin);
+  EXPECT_NE(mirror.find("const float a2 = 0.3 * 0.3 * 0.3 * 0.3;"), std::string_view::npos);
+  EXPECT_NE(mirror.find("sun * (bright / (1.0 + 6.0 * bright))"), std::string_view::npos);
+  EXPECT_NE(mirror.find("(1.0 - 0.6 * saturate(MapAmbience.w * 1.4))"), std::string_view::npos);
+  EXPECT_EQ(mirror.find("SceneColour"), std::string_view::npos);
+  const std::size_t pass = surface.find("void WaterRainCS(");
+  ASSERT_NE(pass, std::string_view::npos);
+  EXPECT_NE(
+    surface.find("max(WaterReflection(n, -dir) - flat, 0.0) * SunColor.w * saturate(", pass), std::string_view::npos
+  );
+}
+
+// Snow lies by the land's slope: a decal's relief on level ground leaves no bare ring in it.
+TEST(
+  WeatherSnowFits,
+  DecalReliefKeepsNoSnowOff
+)
+{
+  const std::string_view snow(moho::kWeatherSnowSource);
+  EXPECT_NE(snow.find("float relief = max(facet.y - ground.y, 0.0);"), std::string_view::npos);
+  EXPECT_NE(snow.find("WeatherSnowCover(p, laid, "), std::string_view::npos);
 }
 
 // The snow's tessellated twin reads every name on its list, and the list holds every outside name the twin reads, so

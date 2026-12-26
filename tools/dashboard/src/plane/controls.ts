@@ -95,6 +95,7 @@ const FIXED = new Set(["ScenarioFile", "GameSpeed", "TeamLock"]);
 const REQUEST_MS = 5000;
 
 let optionsLobby: string | null = null;
+let delayFixed = false; // the lobby's request fixed its Spectator Delay
 let catalogMap: string | null = null;
 let catalog: Settings | null = null;
 /** "missing": the host has no settings catalog (404); "failed": it didn't load. Both fall back to the text box. */
@@ -110,7 +111,7 @@ let applying = false;
 
 function shownSettings(): Settings | null {
   if (catalog === null) return null;
-  return { ...catalog, options: catalog.options.filter((option) => !FIXED.has(option.key)) };
+  return { ...catalog, options: catalog.options.filter((option) => !FIXED.has(option.key) && !(delayFixed && option.key === "ScfaSpectatorDelay")) };
 }
 
 function allOptions(): SettingOption[] {
@@ -230,6 +231,7 @@ async function loadCatalog(mapId: string): Promise<void> {
 
 /** The form follows the lobby open in the page: its starting options, and the catalog for its map. */
 export function followLobby(id: string | null, lobby: Lobby | undefined): void {
+  delayFixed = lobby?.observer_delay_fixed === true;
   if (id !== optionsLobby) {
     optionsLobby = id;
     catalogMap = null;

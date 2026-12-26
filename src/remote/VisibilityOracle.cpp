@@ -3,7 +3,9 @@
 #include "remote/VisibilityOracle.h"
 
 #include <algorithm>
+#include <bit>
 
+#include "moho/ai/IAiReconDB.h"
 #include "moho/entity/EVisibilityModeTypeInfo.h"
 #include "moho/entity/Entity.h"
 #include "moho/entity/EntityDb.h"
@@ -157,6 +159,38 @@ namespace scfa::remote
       }
     }
     return false;
+  }
+
+  std::int32_t BlipRecordArmy(
+    const SEntityFacts& facts,
+    const std::uint32_t armies
+  ) noexcept
+  {
+    const std::uint32_t holders = armies & static_cast<std::uint32_t>(facts.blipNeedsFlush);
+    return holders != 0u ? std::countr_zero(holders) : -1;
+  }
+
+  std::uint32_t ViewsSeeingUnit(
+    const SEntityFacts& facts,
+    const bool decoy,
+    const std::span<const moho::SPerArmyReconInfo> records,
+    const std::span<const SBlipViewer> viewers
+  ) noexcept
+  {
+    std::uint32_t seeing = 0u;
+    if (decoy || facts.destroyed) {
+      return seeing;
+    }
+    for (const SBlipViewer& viewer : viewers) {
+      const std::int32_t army = BlipRecordArmy(facts, viewer.armies);
+      if (
+        army >= 0 &&
+        (records[static_cast<std::size_t>(army)].mReconFlags & static_cast<std::uint32_t>(moho::RECON_LOSNow)) != 0u
+      ) {
+        seeing |= std::uint32_t{1} << viewer.slot;
+      }
+    }
+    return seeing;
   }
 
   SEntityFacts ReadEntityFacts(

@@ -21,6 +21,7 @@
 #include "moho/resource/blueprints/RUnitBlueprint.h"
 #include "moho/sim/CArmyImpl.h"
 #include "moho/sim/CEconomy.h"
+#include "moho/sim/FafGameVersion.h"
 #include "moho/unit/core/Unit.h"
 #include "moho/unit/core/UnitWeapon.h"
 #include "scfa/core/reflection/Reflection.h"
@@ -492,7 +493,10 @@ void CAiSiloBuildImpl::SiloTick()
     return;
   }
 
-  if (mUnit->mUnitVarDat.mIsPaused) {
+  // The original stops here for a missile that is finished too: units that assist a paused launcher bring its missile
+  // to 100 % (SiloAssistWithResource), and it was never loaded. It begins no other one before the launcher goes on.
+  const bool finished = mState == SBS_Finish && moho::SCFA_IsSimFixActive(moho::EScfaSimFix::SiloLoadsWhilePaused);
+  if (mUnit->mUnitVarDat.mIsPaused && !finished) {
     return;
   }
 

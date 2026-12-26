@@ -3,8 +3,8 @@
 //   - the "Evidence" section says what shows the problem and the fix;
 //   - exactly one sim impact box is ticked;
 //   - "None" is not ticked while the PR changes code that runs in the sim;
-//   - a PR that changes anything but documentation and CI lists played replays
-//     on both x64 and x86 (MIN_REPLAYS_PER_ARCH each).
+//   - a PR that touches sim code, or whose box says it does or may, lists
+//     played replays on both x64 and x86 (MIN_REPLAYS_PER_ARCH each).
 // Run by .github/workflows/pr-sim-impact.yml through actions/github-script.
 
 // Paths whose code runs in the sim (see the hint in the template).
@@ -12,11 +12,10 @@ const SIM_PATHS = [
   /^src\/moho\/(sim|unit|ai|entity|command|collision|path|projectile|vision|script|math)\//,
   /^src\/lua\//,
   /^src\/legacy\/math\//,
+  /^src\/(.*\/)?containers\//,
+  /^data\/scfa\/lua\/(simInit|SimCallbacks)\.lua/,
+  /^data\/scfa\/modules\/lua\/sim\//,
 ];
-
-// Files that change neither the game nor its build: a PR that only touches
-// these needs no replays.
-const NO_REPLAY_PATHS = [/^docs\//, /\.md$/i, /^\.github\//, /^LICENSE/];
 
 // Sim impact options, by the bold label in the template.
 const OPTIONS = {
@@ -26,8 +25,9 @@ const OPTIONS = {
   simChanged: /^Sim behaviour changes\b/i,
   unsure: /^Not sure\b/i,
 };
-// Options that need replays even when every changed file is documentation.
-const NEEDS_REPLAYS = ['replayNet', 'simSame', 'simChanged'];
+// Options that need replays even when no changed file is in SIM_PATHS: the sim
+// also runs shared code outside them, which only the author names.
+const NEEDS_REPLAYS = ['simSame', 'simChanged', 'unsure'];
 
 // Played replays each architecture needs in the Testing table.
 const ARCHES = ['x64', 'x86'];
@@ -88,10 +88,11 @@ function replayRows(testing) {
     });
 }
 
-// Whether the PR must list played replays: its box says so, or it changes
-// something besides documentation and CI.
+// Whether the PR must list played replays: its box says so, or it changes code
+// that runs in the sim. Everything else (UI, Lua UI, rendering, audio, network,
+// tools, build) needs none.
 function needsReplays(choice, files) {
-  return NEEDS_REPLAYS.includes(choice) || files.some((f) => !NO_REPLAY_PATHS.some((p) => p.test(f)));
+  return NEEDS_REPLAYS.includes(choice) || files.some((f) => SIM_PATHS.some((p) => p.test(f)));
 }
 
 // What the Testing table lacks, as messages; empty when it has enough.
@@ -103,9 +104,10 @@ function replayProblems(body, files, choice) {
     const played = new Set(rows.filter((r) => r.arch === arch).map((r) => r.id)).size;
     if (played < MIN_REPLAYS_PER_ARCH) {
       problems.push(
-        `The "Testing" table lists ${played} replay(s) played on ${arch}; every PR that changes more than ` +
-          `documentation and CI needs at least ${MIN_REPLAYS_PER_ARCH} different replays on x64 and on x86 ` +
-          '(replay ID, Arch and result in each row). See docs/development/PR_REPLAY_CHECK.md.',
+        `The "Testing" table lists ${played} replay(s) played on ${arch}; a PR that touches sim code, or ` +
+          `may, needs at least ${MIN_REPLAYS_PER_ARCH} different replays on x64 and on x86 (replay ID, Arch and ` +
+          'result in each row). If nothing the sim runs changes, tick "None" or "Replay or network only" instead. ' +
+          'See docs/development/PR_REPLAY_CHECK.md.',
       );
     }
   }

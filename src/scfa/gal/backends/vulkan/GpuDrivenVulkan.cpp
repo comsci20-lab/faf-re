@@ -682,11 +682,13 @@ namespace scfa::gal
     const bool premultiplied = state.blend == GpuBlend::PremultipliedOver;
     attachment.srcColorBlendFactor = (state.blend == GpuBlend::Opaque || premultiplied) ? VK_BLEND_FACTOR_ONE
       : (state.blend == GpuBlend::Multiply)                                             ? VK_BLEND_FACTOR_ZERO
-      : (state.blend == GpuBlend::Brighten || state.blend == GpuBlend::MultiplyDouble)  ? VK_BLEND_FACTOR_DST_COLOR
-                                                                                        : VK_BLEND_FACTOR_SRC_ALPHA;
+      : (state.blend == GpuBlend::Screen) ? VK_BLEND_FACTOR_ONE_MINUS_DST_COLOR
+      : (state.blend == GpuBlend::Brighten || state.blend == GpuBlend::MultiplyDouble) ? VK_BLEND_FACTOR_DST_COLOR
+                                                                                       : VK_BLEND_FACTOR_SRC_ALPHA;
     attachment.dstColorBlendFactor = (state.blend == GpuBlend::AlphaBlend || premultiplied)
       ? VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA
       : (state.blend == GpuBlend::Additive || state.blend == GpuBlend::Brighten)       ? VK_BLEND_FACTOR_ONE
+      : (state.blend == GpuBlend::Screen)                                              ? VK_BLEND_FACTOR_ONE
       : (state.blend == GpuBlend::Multiply || state.blend == GpuBlend::MultiplyDouble) ? VK_BLEND_FACTOR_SRC_COLOR
                                                                                        : VK_BLEND_FACTOR_ZERO;
     attachment.colorBlendOp = state.blend == GpuBlend::Darken ? VK_BLEND_OP_MIN : VK_BLEND_OP_ADD;

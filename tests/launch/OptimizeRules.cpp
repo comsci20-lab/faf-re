@@ -693,9 +693,12 @@ namespace
     static const std::regex cast(
       R"((static|reinterpret)(_pointer)?_cast<[^<>]*\b(CD3DDynamicTextureSheet|RD3DTextureResource)\b[^<>]*>)"
     );
-    // The first makes that resource itself; the second is for masks, which `Finalize` has replaced by dynamic ones.
+    // The first two get it from the resource manager by its own type, whose factory makes no other class; the third is
+    // for masks, which `Finalize` has replaced by dynamic ones.
     static const std::map<std::string, std::size_t> right{
-      {"src/moho/render/d3d/CD3DDeviceResources.cpp", 1}, {"src/moho/terrain/CWldTerrainRes.cpp", 1}
+      {"src/moho/render/d3d/CD3DDeviceResources.cpp", 1},
+      {"src/moho/render/UnitReadAhead.cpp", 1},
+      {"src/moho/terrain/CWldTerrainRes.cpp", 1}
     };
     Breaches breaches;
     for (const auto& [file, text] : texts) {
@@ -746,7 +749,7 @@ namespace
     "it warns about LLVM 18's library that writes the counts, stripped like the C++ one, and a warning stops the link",
     "lld-link sees it in the objects",
     "none is recorded, and the 64-bit one does not fit",
-    "not recorded yet",
+    "only Android's programs for the checks have a static C library",
     "only emulators run it",
     "part of -O3",
     "the 64-bit profile does not know its functions",
@@ -811,8 +814,10 @@ namespace
     const auto finds = [](const std::string& file, const std::string& from, const std::string& to) {
       ExpectFound(FaultsWithoutAnIssue, Planted(Checkout(), file, from, to), file, "no issue is named");
     };
-    finds(released, "\"-- not recorded yet\"", "\"-- recorded games go out of step\"");
-    finds(released, "\"-- not recorded yet\"", "\"-- it crashes (docs/reference/SWITCHES.md)\"");
+    const std::string unrecorded =
+      "\"-- none is recorded, and the 64-bit one does not fit (cmake/settings/fast.cmake)\"";
+    finds(released, unrecorded, "\"-- recorded games go out of step\"");
+    finds(released, unrecorded, "\"-- it crashes (docs/reference/SWITCHES.md)\"");
     finds(
       released,
       "THINLTO \"optimized across files\"\n",
@@ -820,10 +825,7 @@ namespace
     );
     finds(fast, "  WINDOWS -flto=thin\n", "  WINDOWS+X86 \"-- other results\"\n  WINDOWS -flto=thin\n");
     const Texts named = Planted(
-      Checkout(),
-      released,
-      "\"-- not recorded yet\"",
-      "\"-- its games go out of step (https://github.com/Draiget/scfa-re/issues/1)\""
+      Checkout(), released, unrecorded, "\"-- its games go out of step (https://github.com/Draiget/scfa-re/issues/1)\""
     );
     EXPECT_TRUE(FaultsWithoutAnIssue(named).empty());
   }
@@ -1556,8 +1558,8 @@ namespace
   {
     constexpr const char* kList = "tests/launch/CMakeLists.txt";
     constexpr const char* kUnseen = "the memory job no longer runs it, and stays green";
-    static const std::regex native(R"(/(CompileProgramTests|X87RegistersTests)\.cpp$)");
-    static const std::regex test(R"(\bTEST\(\s*(\w+),\s*(\w+)\s*\))");
+    static const std::regex native(R"(/(CompileProgramTests|GateTests|X87RegistersTests)\.cpp$)");
+    static const std::regex test(R"(\bTEST(?:_F)?\(\s*(\w+),\s*(\w+)\s*\))");
     static const std::regex name(R"(\n  (\w+\.\w+)(?=\n))");
     Breaches breaches;
     std::set<std::string> wanted{"OptimizeRules.EachPresetStopsAtAWarningOfCMake"}; // it reads CMakePresets.json

@@ -35,6 +35,7 @@
 #include "moho/ui/UiPrivate.h"
 #include "moho/ui/UiShape.h"
 #include "moho/ui/UiShownList.h"
+#include "moho/ui/UiTransition.h"
 #include "moho/ui/UiArt.h"
 #include "moho/ui/UiVecLuaPictures.h"
 #include "moho/ui/UiVecRaster.h"
@@ -589,13 +590,52 @@ namespace
     });
   }
 
-  /** world = ScfaUi_Backdrop(areas): the glass panels whose world is blurred, each { left, top, right, bottom,
-   *  cutTopLeft, cutTopRight, cutBottomRight, cutBottomLeft } in screen pixels; nil or an empty table for none. */
+  // Added in our engine implementation: the glass as Lua told it last, at rest, with the control each piece belongs
+  // to; UI_MoveBackdropAreas gives it the transitions of that control.
+  struct RestingGlass
+  {
+    moho::UiBackdropArea area;
+    moho::WeakPtr<moho::CMauiControl> control;
+    bool owned = false;
+  };
+  [[clang::no_destroy]] std::vector<RestingGlass> gRestingGlass;
+  bool gGlassMoved = false; // the renderer has it somewhere else than at rest
+
+  /** Tells the renderer where the glass is now, with the transitions that run. */
+  void SendGlass()
+  {
+    const bool moving = moho::UI_TransitionsRunning();
+    std::vector<moho::UiBackdropArea> areas;
+    areas.reserve(gRestingGlass.size());
+    for (const RestingGlass& glass : gRestingGlass) {
+      const moho::CMauiControl* const control = glass.control.GetObjectPtr();
+      if (glass.owned && (control == nullptr || !moho::UI_ShowsOrLeaves(control))) {
+        continue;
+      }
+      if (!moving || control == nullptr) {
+        areas.push_back(glass.area);
+        continue;
+      }
+      // the blur can't be translucent: it comes and goes when its panel is half there
+      const moho::UiDrawEffect effect = moho::UI_TransitionEffect(control);
+      if (effect.mAlpha >= 0.5f) {
+        areas.push_back(moho::UI_MovedBackdropArea(glass.area, effect.mScaleX, effect.mScaleY, effect.mX, effect.mY));
+      }
+    }
+    gGlassMoved = moving;
+    moho::UI_SetBackdropAreas(std::move(areas));
+  }
+
+  /** world = ScfaUi_Backdrop(areas[, controls]): the glass panels whose world is blurred, each { left, top, right,
+   *  bottom, cutTopLeft, cutTopRight, cutBottomRight, cutBottomLeft } in screen pixels at rest; nil or an empty table
+   *  for none. `controls` has the control of each, whose transitions the blur follows. */
   int BackdropBody(
     lua_State* const L
   )
   {
-    std::vector<moho::UiBackdropArea> areas;
+    std::vector<RestingGlass> resting;
+    const bool controls = lua_istable(L, 2);
+    LuaPlus::LuaState* const state = moho::SCR_ResolveBindingState(L);
     if (lua_istable(L, 1)) {
       for (int i = 1;; ++i) {
         lua_rawgeti(L, 1, i);
@@ -610,7 +650,8 @@ namespace
           lua_pop(L, 1);
         }
         lua_pop(L, 1);
-        moho::UiBackdropArea area;
+        RestingGlass& glass = resting.emplace_back();
+        moho::UiBackdropArea& area = glass.area;
         area.left = values[0];
         area.top = values[1];
         area.right = values[2];
@@ -618,10 +659,21 @@ namespace
         for (int k = 0; k < 4; ++k) {
           area.cut[k] = values[4 + k];
         }
-        areas.push_back(area);
+        if (controls) {
+          lua_rawgeti(L, 2, i);
+          if (lua_istable(L, -1)) {
+            LuaPlus::LuaObject object(LuaPlus::LuaStackObject(state, lua_gettop(L)));
+            if (moho::CScriptObject** const slot = moho::SCR_ScriptObjectSlot(object); slot && *slot) {
+              glass.control.ResetFromObject(moho::SCR_FromLua_CMauiControl(object, state));
+              glass.owned = true;
+            }
+          }
+          lua_pop(L, 1);
+        }
       }
     }
-    moho::UI_SetBackdropAreas(std::move(areas));
+    gRestingGlass = std::move(resting);
+    SendGlass();
     // Added in our engine implementation: whether the last frame drew a world behind the interface; without one the
     // caller can stop reporting its glass until a world comes back.
     lua_pushboolean(L, moho::UI_WorldDrawn() ? 1 : 0);
@@ -826,13 +878,8 @@ namespace
           memo->controls[i - 1].ResetFromObject(control);
         }
       }
-      bool hidden = false;
-      for (moho::CMauiControl* at = control; at != nullptr; at = at->GetParent()) {
-        if (at->IsHidden()) {
-          hidden = true;
-          break;
-        }
-      }
+      // one that leaves the screen (its hide transition runs) shows until it has gone
+      const bool hidden = !moho::UI_ShowsOrLeaves(control);
       if (moho::ui_QuietFrames) {
         control->mWatched = true;
         if (!hidden) {
@@ -1122,10 +1169,10 @@ namespace
       &Binding<&BackdropBody>,
       nullptr,
       "<global>",
-      "ScfaUi_Backdrop(areas) - the glass panels whose world is drawn blurred, each { left, top, right, bottom, "
-      "cutTopLeft, cutTopRight, cutBottomRight, cutBottomLeft } in screen pixels; returns whether the last frame drew "
-      "a "
-      "world behind the interface."
+      "ScfaUi_Backdrop(areas[, controls]) - the glass panels whose world is drawn blurred, each { left, top, right, "
+      "bottom, "
+      "cutTopLeft, cutTopRight, cutBottomRight, cutBottomLeft } in screen pixels, and the control of each, whose "
+      "transitions the blur follows; returns whether the last frame drew a world behind the interface."
     );
   }
 
@@ -1139,3 +1186,11 @@ namespace
 
   UiArtLuaFuncDefBootstrap gUiArtLuaFuncDefBootstrap;
 } // namespace
+
+// Added in our engine implementation: see UiBackdrop.h.
+void moho::UI_MoveBackdropAreas()
+{
+  if (gGlassMoved || (!gRestingGlass.empty() && UI_TransitionsRunning())) {
+    SendGlass();
+  }
+}

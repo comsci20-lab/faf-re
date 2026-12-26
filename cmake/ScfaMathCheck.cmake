@@ -1,4 +1,4 @@
-# Which builds need the check of the math functions that the simulation calls (tests/linux/LibmGate.py).
+# Which builds need the check of the math functions that the simulation calls (cmake/gates/MathCalls.h).
 #
 # GUARDED(sim-parity): every build but a Debug one and one that records a profile stops when its
 #   simulation calls the system's sin, cos and the like.

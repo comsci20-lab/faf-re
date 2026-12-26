@@ -3,6 +3,7 @@
 #pragma once
 
 #include <cstddef>
+#include "moho/containers/SCoordsVec2.h"
 #include "moho/misc/StartupHelpers.h"
 #include <cstdint>
 #include <string>
@@ -258,6 +259,11 @@ namespace moho
    * `CUIWorldView::UpdateSelection`. Byte-verified shipped default is 90.0.
    */
   extern float ui_MaxExtractSnapPixels;
+  /**
+   * Added in our engine implementation: a building whose place another one takes goes to the nearest place beside it
+   * (moho/ui/BuildSnap.h). Off as shipped; an option turns it on.
+   */
+  extern bool ui_SnapBlockedBuildings;
   /**
    * Minimum on-screen thickness (in the prim batcher's post-perspective units)
    * of the footprint outline `DrawUnitSkirt` emits, so a skirt stays visible
@@ -582,6 +588,8 @@ namespace moho
     CameraImpl* mCam = nullptr;
     moho::math::Vector3f mStart{};
     moho::math::Vector3f mEnd{};
+    /// Added in our engine implementation (`ui_SnapBlockedBuildings`): how far `mStart` is from the cursor's own place.
+    SCoordsVec2 mSnapShift{};
   };
 
   /**
@@ -1172,6 +1180,9 @@ namespace moho
      */
     void SetRenderPass(std::int32_t renderPass);
 
+    /** Added in our engine implementation: a new draw begins with this control, for one that changes often. */
+    void SetDrawApart(bool apart) noexcept;
+
     /**
      * Returns integer render-pass lane.
      */
@@ -1250,6 +1261,8 @@ namespace moho
     bool mLeaving = false;
     /// Added in our engine implementation: clips descendant rendering and hit testing to this control's bounds.
     bool mClipChildren = false;
+    /// Added in our engine implementation: a new draw begins with this control (SetDrawApart).
+    bool mDrawApart = false;
 
     /// Added in our engine implementation: the layout values in the order Layout() takes them.
     enum LayoutField : int
@@ -3126,6 +3139,10 @@ namespace moho
    * stores it into the control runtime view.
    */
   int cfunc_CMauiControlSetRenderPassL(LuaPlus::LuaState* state);
+
+  /** Added in our engine implementation: `CMauiControl:SetDrawApart(apart)`. */
+  int cfunc_CMauiControlSetDrawApart(lua_State* luaContext);
+  CScrLuaInitForm* func_CMauiControlSetDrawApart_LuaFuncDef();
 
   /**
    * FAF community binary-patch addition (FA-Binary-Patches section/DrawFunc.cpp `SetCustomRender`). Unwraps raw Lua

@@ -508,14 +508,19 @@ namespace scfa::remote::net
 
   void CClientLink::StartPumpThread(
     std::function<std::uint64_t()> now,
-    const std::uint64_t ownerSilenceUs
+    const std::uint64_t ownerSilenceUs,
+    std::function<void()> placeThisThread
   )
   {
     if (mPumpThread.joinable()) {
       return;
     }
     mStopPump.store(false);
-    mPumpThread = std::thread([this, now = std::move(now), ownerSilenceUs] {
+    mPumpThread =
+      std::thread([this, now = std::move(now), ownerSilenceUs, placeThisThread = std::move(placeThisThread)] {
+      if (placeThisThread) {
+        placeThisThread();
+      }
       while (!mStopPump.load(std::memory_order_relaxed)) {
         mSocket.Wait(1);
         const std::uint64_t nowUs = now();

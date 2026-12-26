@@ -136,6 +136,12 @@ namespace
     EXPECT_EQ(Str("return Why(full, true)"), "The game has started.");
     EXPECT_NE(Str("return Why({ source = 'server', joinable = true }, true)"), "nil");
     EXPECT_EQ(Str("return Why({ source = 'server', joinable = true })"), "nil");
+    // FAF's lobby lets a player who searches for a match join none of its games.
+    Run("full.state = 'open'; status.loadedMod = 'faf'; status.matchmaking = 'searching'");
+    EXPECT_EQ(Str("return Why(full)"), "Stop the search for a match first, on the Matchmaking page.");
+    EXPECT_EQ(Str("return Why({ source = 'server', joinable = true })"), "nil");
+    Run("status.matchmaking = 'cancelled'");
+    EXPECT_EQ(Str("return Why(full)"), "nil");
   }
 
   class LuaRoomObserveWish : public LuaLauncherObserve

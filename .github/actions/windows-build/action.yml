@@ -36,7 +36,7 @@ runs:
         path: |
           dependencies/.downloads
           llvm-installer
-        key: windows-downloads-${{ steps.tools.outputs.windows-llvm }}-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
+        key: windows-downloads-${{ steps.tools.outputs.windows-llvm }}-${{ hashFiles('cmake/settings/tools.cmake') }}
         restore-keys: windows-downloads-${{ steps.tools.outputs.windows-llvm }}-
     - uses: $/.github/actions/python
       with:

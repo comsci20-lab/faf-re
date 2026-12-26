@@ -609,6 +609,16 @@ namespace moho
     &ui_KeptWho
   );
 
+  bool ui_DrawApart = true;
+
+  TConVar<bool> gTConVar_ui_DrawApart(
+    "ui_DrawApart",
+    "Interface: 1 (default) begins a new draw at a control that asks for it (Control:SetDrawApart; the net graph's "
+    "bars do), so what is drawn before it is still the last frame's and comes from its layer (ui_DrawLayers); 0 draws "
+    "them together, and all of it is drawn anew each time the control changes. The same pixels.",
+    &ui_DrawApart
+  );
+
   bool ui_RenderSites = false;
 
   TConVar<bool> gTConVar_ui_RenderSites(
@@ -992,6 +1002,7 @@ void moho::CMauiFrame::RenderChildControls(
       const UiKeptKey key{
         UI_ShownListGeneration(this),
         MsdfTextGpuRenderer::KeptSwitches() ^ (ui_CoverCull ? 1u : 0u) ^ (ui_PassLists ? 2u : 0u) ^
+          (ui_DrawApart ? 8u : 0u) ^
           (anyClipped ? 4u : 0u), // a running transition makes hidden clipping controls count
         firstShown,
         UI_KeptEpoch()
@@ -1127,6 +1138,11 @@ void moho::CMauiFrame::RenderChildControls(
       }
     }
 
+    const bool apart = ui_DrawApart && childControl->mDrawApart;
+    if (apart) {
+      MSDF_FlushPendingText();
+    }
+
     SCFA_PROFILE_COUNT("ui.rendered", 1);
     const std::size_t batchedBefore = primBatcher != nullptr ? primBatcher->mVertices.size() : 0uz;
     const std::uint32_t flushesBefore = gPrimBatcherFlushes;
@@ -1183,14 +1199,14 @@ void moho::CMauiFrame::RenderChildControls(
     const bool empty = records && DrawsNothing(*childControl);
     const bool fromState = records && !empty && DrawsFromItsState(*childControl);
     const bool pieceKept = fromState && renderer.PieceKept();
-    const bool keepable = (empty || pieceKept) && !underTransition;
+    const bool keepable = (empty || pieceKept) && !underTransition && !apart;
     renderer.EndPiece();
     kept->Visited(
       childIndex,
       // a control that draws nothing has no drawing a block could hold, yet a transition starting on it must end the
       // block it lies in (UI_MarkTransitionSubtrees), so it remembers that block apart
       empty ? childControl->mSpanBlock : childControl->mKeptBlock,
-      empty ? 0u : childControl->mLookFrame,
+      apart ? kept->Frame() : (empty ? 0u : childControl->mLookFrame), // a block never reaches over its draw's start
       keepable,
       *keptClient
     );

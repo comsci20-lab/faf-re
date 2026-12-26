@@ -206,6 +206,13 @@ namespace moho
     std::int32_t PathCapacityBoth;
     fa::string ArmyPlans;
     std::shared_ptr<void> UnknownShared220;
+    /// Added in our engine implementation (player handicap): what the army's units' production is multiplied by. Not
+    /// saved: the session's launch says it, when the army is made and when it is loaded.
+    float ProductionScale = 1.0f;
+
+  private:
+    /// Sets `ProductionScale` from the session's income bonus for this army's player.
+    void ReadProductionScale();
   };
 
   /**

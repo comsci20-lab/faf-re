@@ -1024,15 +1024,18 @@ bool CMatchLobby::FlowFieldLaunchAllowed(
   return false;
 }
 
-bool CMatchLobby::InstantAssistLaunchAllowed(
+bool CMatchLobby::SimOptionLaunchAllowed(
   const LuaPlus::LuaObject& gameOptions,
+  const char* const option,
+  const EPeerFeature feature,
+  const char* const label,
   std::string& reason
 ) const
 {
   if (!gameOptions.IsTable()) {
     return true;
   }
-  const LuaPlus::LuaObject value = gameOptions[kScfaInstantAssistOption];
+  const LuaPlus::LuaObject value = gameOptions[option];
   const bool on = value.IsBoolean() ? value.GetBoolean()
                                     : value.IsString() &&
       (scfa::STR_CompareNoCase(value.GetString(), "On") == 0 ||
@@ -1042,7 +1045,7 @@ bool CMatchLobby::InstantAssistLaunchAllowed(
     return true;
   }
   if (net_LobbyPeerFeatures == 0) {
-    reason = "Instant assist needs the lobby's announcements (net_LobbyPeerFeatures 1) to check the players.";
+    reason = std::string(label) + " needs the lobby's announcements (net_LobbyPeerFeatures 1) to check the players.";
     return false;
   }
   std::string names;
@@ -1050,7 +1053,7 @@ bool CMatchLobby::InstantAssistLaunchAllowed(
     if (peer->state != ENetworkPlayerState::kEstablished || peer->uid == localUid) {
       continue;
     }
-    if ((mPeerFeatures->AnnouncedMask(peer->uid) & PeerFeatureBit(EPeerFeature::InstantAssist)) == 0u) {
+    if ((mPeerFeatures->AnnouncedMask(peer->uid) & PeerFeatureBit(feature)) == 0u) {
       names += names.empty() ? "" : ", ";
       names += peer->playerName.c_str();
     }
@@ -1058,7 +1061,8 @@ bool CMatchLobby::InstantAssistLaunchAllowed(
   if (names.empty()) {
     return true;
   }
-  reason = "Instant assist is on, and these players' games don't have it (turn it off to play with them): " + names;
+  reason =
+    std::string(label) + " is on, and these players' games don't have it (turn it off to play with them): " + names;
   return false;
 }
 
@@ -3004,7 +3008,15 @@ void CMatchLobby::LaunchGame(
     CallbackStr("LaunchFailed", &reasonText);
     return;
   }
-  if (std::string reason; !InstantAssistLaunchAllowed(dat["GameOptions"], reason)) {
+  if (
+    std::string reason;
+    !SimOptionLaunchAllowed(
+      dat["GameOptions"], kScfaInstantAssistOption, EPeerFeature::InstantAssist, "Instant assist", reason
+    ) ||
+    !SimOptionLaunchAllowed(
+      dat["GameOptions"], kScfaHandicapOption, EPeerFeature::ResourceBonus, "Player handicap", reason
+    )
+  ) {
     scfa::Logf("LOBBY: launch refused: %s", reason.c_str());
     Msg(reason.c_str());
     const char* reasonText = reason.c_str();

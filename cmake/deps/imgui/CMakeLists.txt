@@ -1,5 +1,5 @@
-# Dear ImGui 1.92.4, docking branch (MIT, LICENSE.txt in the tree). dependencies/imgui is the tag's
-# source archive, pinned by SHA256 in cmake/ScfaDependencies.cmake.
+# Dear ImGui, docking branch (MIT, LICENSE.txt in the tree). dependencies/imgui is the tag's
+# source archive, its row in cmake/settings/tools.cmake.
 #
 #   scfa_imgui_core  the core, shared by both users below
 #   scfa_imgui       + the Win32 platform backend: the map editor's panels (src/editor), which it

@@ -1535,12 +1535,14 @@ void moho::SIM_LoadTraceStart()
   gLoadTraceIndex.store(0u, std::memory_order_relaxed);
   gLoadTraceOwnNs.store(0u, std::memory_order_relaxed);
   gLoadTraceOn.store(true, std::memory_order_relaxed);
+  lua::GcMeasureSimCollections(true);
 }
 
 std::vector<moho::SSimLoadRecord> moho::SIM_LoadTraceTake()
 {
   const std::lock_guard<std::mutex> lock(gLoadTraceLock);
   gLoadTraceOn.store(false, std::memory_order_relaxed);
+  lua::GcMeasureSimCollections(false);
   return std::move(gLoadTrace);
 }
 

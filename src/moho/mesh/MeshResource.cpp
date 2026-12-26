@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/mesh/MeshPrivate.h"
 
+#include "scfa/gal/LongFrameLog.h"
 #include "scfa/gal/RenderProfiler.h"
 
 namespace moho
@@ -266,6 +267,7 @@ namespace moho
   void MeshLOD::Clear()
   {
     autoLevels.reset();
+    comingLevels.reset();
     autoLevelsTried = false;
     res.reset();
     lodBlueprintCopy.reset();
@@ -349,19 +351,23 @@ namespace moho
       autoLevelsTried = true;
       const SScmFile* const file = res ? res->mFile.get() : nullptr;
       if (file != nullptr) {
-        const scfa::gal::CpuProfileScope profile("MeshAutoLodBuild");
-        auto made = std::make_shared<autolod::LevelSet>(autolod::Generate(
+        comingLevels = autolod::GenerateInBackground(
           scm_file::GetVertices(*file),
           file->mVertexCount,
           scm_file::GetIndices(*file),
           file->mIndexCount,
           autolod::Options{}
-        ));
-        if (!made->levels.empty()) {
-          autoLevels = std::move(made);
+        );
+      }
+    } else if (comingLevels != nullptr) {
+      autolod::TendBackground();
+      if (comingLevels->ready.load(std::memory_order_acquire)) {
+        if (!comingLevels->levels.levels.empty()) {
+          autoLevels = std::shared_ptr<const autolod::LevelSet>(comingLevels, &comingLevels->levels);
           // Batches made before hold only the model's own indices.
           ResetBatches();
         }
+        comingLevels.reset();
       }
     }
     return autoLevels.get();
@@ -387,6 +393,7 @@ namespace moho
     CResourceWatcher* const ownerWatcher
   )
   {
+    const scfa::gal::FramePartScope part(scfa::gal::FramePart::ModelLoad); // Added in our engine implementation
     Clear();
 
     lodBlueprintCopy.reset(new RMeshBlueprintLOD(blueprintLod));
@@ -454,6 +461,7 @@ namespace moho
     lods.clear();
     material.reset();
     bp = nullptr;
+    isWreck = false;
   }
 
   /**
@@ -493,6 +501,7 @@ namespace moho
 
     for (const RMeshBlueprintLOD* lod = begin; lod != bp->mLods.end(); ++lod) {
       CreateLOD(*lod, materialArg);
+      isWreck = isWreck || autolod::IsWreckModel(lod->mShaderName.c_str(), bp->mBlueprintId.c_str());
     }
 
     if (!lods.empty() && lods.back()) {

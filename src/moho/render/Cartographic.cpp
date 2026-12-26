@@ -1507,7 +1507,7 @@ namespace moho
     (void)device->SetCurEffect(meshEffect);
 
     MeshRenderer* const meshRenderer = MeshRenderer::GetInstance();
-    meshRenderer->Batch(gameTick, deltaFrame, camera, camera.viewport.r[1]);
+    meshRenderer->Batch(gameTick, deltaFrame, camera, camera.viewport.r[1], MeshAutoLodPixels(camera));
     meshRenderer->RenderCartographic(mSurfaceElevation, mElevMinimum, mElevMaximum, camera, meshRenderer->meshes);
   }
 

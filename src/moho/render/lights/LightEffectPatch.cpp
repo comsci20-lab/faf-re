@@ -670,17 +670,20 @@ float3 DynLightTerrainFew(float3 worldPos, float3 normal)
 }
 
 float4 dynGround = float4(2.0, 0.7, 1.0, 0.8);   // x: a light's brightness on the ground's colour; y: the share of the room up to white it may fill; z: white (above 1 when the HDR pass maps the frame); w: how much brighter than its lit colour a light may make the ground
+float4 dynGroundBright = float4(0, 0, 0, 0);   // x: how fast that share falls on ground that is bright already (0: not), times the square of its brightness
 
 // The lit ground with the lights over it: the light shines on the ground's own colour whatever the map's sun, and fills
 // the room between the lit colour and white smoothly, never more than dynGround.y of it, so bright ground does not turn
 // white under a flash and the effect's own particle stays visible over it. The room is also held to dynGround.w of the
-// lit colour (a floor in deep shadow): a light reads against the scene's own brightness, whatever the exposure.
+// lit colour (a floor in deep shadow): a light reads against the scene's own brightness, whatever the exposure. That
+// share falls on bright ground, which a light adds little to: sand in the sun stays sand under a fight.
 float3 DynLightsOver(float3 lit, float3 albedo, float3 light)
 {
     float3 added = albedo * light * dynGround.x;
     float top = max(added.x, max(added.y, added.z));
     float litTop = max(lit.x, max(lit.y, lit.z));
-    float room = min(dynGround.y * max(dynGround.z - litTop, 0.0), dynGround.w * max(litTop, 0.2));
+    float share = dynGround.w / (1.0 + dynGroundBright.x * litTop * litTop);
+    float room = min(dynGround.y * max(dynGround.z - litTop, 0.0), share * max(litTop, 0.2));
     float fill = room * (1.0 - exp(-top / max(room, 0.001)));
     return lit + added * (fill / max(top, 0.0001));
 }

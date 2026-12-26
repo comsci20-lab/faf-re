@@ -249,6 +249,22 @@ namespace scfa::remote::net::tcp
     }
   } // namespace
 
+  void KeepAlive(
+    const Socket socket
+  ) noexcept
+  {
+    const auto set = [socket](const int level, const int option, const int setting) {
+      (void)::setsockopt(ToNative(socket), level, option, reinterpret_cast<const char*>(&setting), sizeof(setting));
+    };
+    set(SOL_SOCKET, SO_KEEPALIVE, 1);
+#ifdef TCP_KEEPIDLE
+    set(IPPROTO_TCP, TCP_KEEPIDLE, 60);
+#else
+    set(IPPROTO_TCP, TCP_KEEPALIVE, 60);
+#endif
+    set(IPPROTO_TCP, TCP_KEEPINTVL, 60);
+  }
+
   Socket Listen(
     const std::uint32_t ipv4,
     const std::uint16_t port,

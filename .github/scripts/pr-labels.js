@@ -13,8 +13,8 @@
 //   recovery            the diff adds an "Address: 0x..." anchor.
 //   documentation       every changed file is documentation.
 //   needs template      no "## Sim impact" section, not exactly one box ticked, or no "## Evidence".
-//   needs replay check  the PR needs played replays (it changes more than documentation and CI,
-//                       or its box says so) and the Testing table lacks enough on x64 or x86.
+//   needs replay check  the PR needs played replays (it touches sim code, or its box says it does
+//                       or may) and the Testing table lacks enough on x64 or x86.
 //   merge conflict      GitHub reports the PR no longer merges into its base.
 //
 // Reviewers win. A label whose last add or remove was done by a person is left

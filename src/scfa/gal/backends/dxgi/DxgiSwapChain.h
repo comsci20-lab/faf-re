@@ -20,6 +20,7 @@
 namespace scfa::gal
 {
   class Head;
+  class RenderTarget;
 }
 
 namespace scfa::gal::dxgi
@@ -51,9 +52,23 @@ namespace scfa::gal::dxgi
 
   /**
    * The swap chain one head asks for. `Head::mWindowed` is a full-screen flag (the D3D10 backend writes DXGI's Windowed
-   * as its negation); a size of 0 stands for the window's client area.
+   * as its negation); a size of 0 stands for the window's client area. A fitted head (Head::mFitted) leaves the display
+   * to the desktop, and its chain has the size of that area too.
    */
   [[nodiscard]] SwapChainDesc DescribeHeadChain(const Head& head, std::uint32_t bufferCount, bool allowFlipModel);
+
+  /**
+   * Added in our engine implementation (issue #879): whether a head draws into an image of its own, which FitPass draws
+   * into the chain's (`chainWidth` x `chainHeight`) at the end of the frame: a fitted one of another size.
+   */
+  [[nodiscard]] bool HasOwnImage(const Head& head, std::uint32_t chainWidth, std::uint32_t chainHeight) noexcept;
+
+  /**
+   * Added in our engine implementation (issue #879): whether the image a head draws into stays with a chain of `chain`:
+   * `drawn` is what it has now (null after a Reset that failed), `own` whether that is one of its own. Its size can
+   * change while the chain keeps its.
+   */
+  [[nodiscard]] bool HasTheImageItAsksFor(const Head& head, const SwapChainDesc& chain, RenderTarget* drawn, bool own);
 
   /** True while the window is minimised (no client area to resize to). */
   [[nodiscard]] bool IsWindowMinimized(HWND window) noexcept;
@@ -160,6 +175,12 @@ namespace scfa::gal::dxgi
     /** The buffer the next frame draws into (IDXGISwapChain3); 0 before DXGI 1.4. */
     [[nodiscard]] std::uint32_t CurrentBufferIndex() const;
 
+    /** The images the chain was asked for; the old model, where flip is refused, has two whatever was asked. */
+    [[nodiscard]] std::uint32_t AskedImages() const noexcept
+    {
+      return mAskedImages;
+    }
+
     /** How many buffers the chain has. */
     [[nodiscard]] std::uint32_t BufferCount() const;
 
@@ -170,6 +191,7 @@ namespace scfa::gal::dxgi
     bool mAllowTearing = false;
     bool mTearingDisabled = false; // the driver refused a tearing present: not tried again
     bool mExclusive = false;       // DXGI granted exclusive full screen
+    std::uint32_t mAskedImages = 0;
     UINT mFlags = 0U;
     PresentStatus mLastPresent = PresentStatus::Presented;
     std::uint32_t mSkippedPresents = 0U;

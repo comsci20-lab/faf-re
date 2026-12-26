@@ -7,6 +7,7 @@
 
 #include "legacy/math/x87/fast/AtanTables.h"
 #include "legacy/math/x87/fast/Binary64.h"
+#include "platform/NanSign.h"
 
 #include <bit>
 #include <cstdint>
@@ -114,7 +115,7 @@ namespace fa::x87::fast
     const double ax = Abs(static_cast<double>(x));
     const u64 xSize = xBits & 0x7FFFFFFF;
     const Turn& g = TurnFor<21>(static_cast<i64>(yBits & 0x7FFFFFFF) - static_cast<i64>(xSize));
-    const double t = Fma(ay, g.cosine, -(ax * g.sine)) / Fma(ax, g.cosine, ay * g.sine);
+    const double t = Fma(ay, g.cosine, -platform::Product(ax * g.sine)) / Fma(ax, g.cosine, ay * g.sine);
     const double z = t * t;
     double p;
     if constexpr (kFor == AngleFor::Store) {
@@ -151,7 +152,7 @@ namespace fa::x87::fast
       static_cast<i64>(std::bit_cast<std::uint32_t>(bb)) - static_cast<i64>(std::bit_cast<std::uint32_t>(aa))
     );
     const double half = Fma(b, b, Fma(a, a, -1.0)) * k->half;
-    const double t = Fma(Fma(-b, half, b), g.cosine, -(Fma(-a, half, a) * g.sine));
+    const double t = Fma(Fma(-b, half, b), g.cosine, -platform::Product(Fma(-a, half, a) * g.sine));
     const double z = t * t;
     const double p = Fma(z * z, k->asin3[2], Fma(k->asin3[1], z, k->asin3[0]));
     return g.angle + Fma(t * z, p, t);

@@ -26,6 +26,7 @@ namespace moho
 {
   class CScrLuaInitForm;
   struct SSTICommandSource;
+  enum class EPeerFeature : std::uint8_t;
 
   class CMatchLobbyPeerFeatures;
   class CMatchLobbyCarry;
@@ -110,9 +111,15 @@ namespace moho
     /// `reason` says who not.
     [[nodiscard]] bool FlowFieldLaunchAllowed(std::string& reason) const;
 
-    /// Added in our engine implementation: a game with the instant assist option on starts only when every player
-    /// announced the feature (`EPeerFeature::InstantAssist`); `reason` says who didn't.
-    [[nodiscard]] bool InstantAssistLaunchAllowed(const LuaPlus::LuaObject& gameOptions, std::string& reason) const;
+    /// Added in our engine implementation: a game with a lobby option on that changes what the sim computes (`option`,
+    /// called `label` in `reason`) starts only when every player announced `feature`; `reason` says who didn't.
+    [[nodiscard]] bool SimOptionLaunchAllowed(
+      const LuaPlus::LuaObject& gameOptions,
+      const char* option,
+      EPeerFeature feature,
+      const char* label,
+      std::string& reason
+    ) const;
 
     void OnConnectionFailed(CMessage* message, INetConnection* connection);
 

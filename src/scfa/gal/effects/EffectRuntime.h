@@ -29,6 +29,7 @@
 #include "ShaderJobQueue.h"
 #include <memory>
 #include "scfa/gal/Effect.hpp"
+#include "platform/LoaderLift.h"
 #include "scfa/gal/EffectContext.hpp"
 #include "scfa/gal/EffectTechnique.hpp"
 #include "scfa/gal/EffectVariable.hpp"
@@ -41,8 +42,9 @@ namespace scfa::gal::effects
   struct CompiledEntry
   {
     bool attempted = false;
-    bool preparing = false; // a thread is reading or compiling it (EffectProgram::Prepare)
-    bool awaited = false;   // EffectProgram::PrepareSoon has asked for it
+    bool preparing = false;      // a thread is reading or compiling it (EffectProgram::Prepare)
+    platform::LoaderId preparer; // that thread
+    bool awaited = false;        // EffectProgram::PrepareSoon has asked for it
     bool succeeded = false;
     std::vector<std::uint8_t> code;
     std::vector<ShaderInput> inputs; // vertex shaders, DXIL only

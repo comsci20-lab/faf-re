@@ -16,6 +16,7 @@ macro(_scfa_ask_ccache)
       set(_said "${_status}")
     endif()
     set(${why} "ccache fails: ${_said}" PARENT_SCOPE)
+    set(SCFA_CCACHE_FAILED ON CACHE INTERNAL "ccache was there and failed in the last configure")
     return()
   endif()
 endmacro()
@@ -25,6 +26,8 @@ endmacro()
 #   is still there. With a compiler, an empty source in <folder> is compiled through it: only that shows whether its
 #   cache can be written.
 function(scfa_find_ccache out why)
+  # cmake/launch/configured.cmake runs CMake again while it is ON: a full disk or a lock passes.
+  set(SCFA_CCACHE_FAILED OFF CACHE INTERNAL "ccache was there and failed in the last configure")
   set(_ccache "${${out}}")
   set(${out} "" PARENT_SCOPE)
   if(NOT CMAKE_HOST_WIN32 AND CMAKE_CURRENT_FUNCTION_LIST_DIR MATCHES ":") # ccache divides its lists there
