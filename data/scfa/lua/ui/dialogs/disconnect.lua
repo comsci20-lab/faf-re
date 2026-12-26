@@ -435,6 +435,9 @@ if not rawget(getfenv(1), 'GetSessionClients') then
     end
 end
 
+-- FAF errors on missing module fields, including reads before the first GameEnded sync.
+ScfaMatchEnded = false
+
 -- Late disconnects must not reopen either connectivity dialog over the results.
 do
     local update = Update

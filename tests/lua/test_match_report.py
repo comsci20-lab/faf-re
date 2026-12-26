@@ -142,7 +142,13 @@ class MatchReport(unittest.TestCase):
             now, requests, warnings, opened = 0, 0, 0, 0
             ScfaUi_Svg = true
             scoreData = {}
-            function import() return _G end
+            function GetSessionClients() return {} end
+            function import(path)
+                if path == '/lua/ui/dialogs/disconnect.lua' then
+                    assert(rawget(_G, 'ScfaMatchEnded') ~= nil, 'FAF rejects undeclared module fields')
+                end
+                return _G
+            end
             function GetSystemTimeSeconds() return now end
             function GetFrame() return {GetTopmostDepth = function() return 1 end} end
             function LOG() end
@@ -160,6 +166,7 @@ class MatchReport(unittest.TestCase):
             function CreateDialog2(won) assert(won) opened = opened + 1 end
             function CreateDialog() original = true end
         """)
+        self.run_lua((ROOT / "lua/ui/dialogs/disconnect.lua").read_text(encoding="utf8").replace("!=", "~="))
         self.run_lua((ROOT / "lua/ui/dialogs/score.lua").read_text(encoding="utf8"))
         self.run_lua("""
             CreateDialog(true, true)
@@ -202,6 +209,7 @@ class MatchReport(unittest.TestCase):
         self.run_lua((hooks / "ui/dialogs/disconnect.lua").read_text(encoding="utf8").replace("!=", "~="))
         self.run_lua((hooks / "UserSync.lua").read_text(encoding="utf8"))
         self.run_lua("""
+            assert(ScfaMatchEnded == false)
             multiplayer = true
             Sync = {GameResult = {{1, "defeat -10"}}}
             OnSync()
