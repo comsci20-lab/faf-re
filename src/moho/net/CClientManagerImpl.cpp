@@ -2242,9 +2242,17 @@ void CClientManagerImpl::Debug()
 void CClientManagerImpl::Disconnect()
 {
   std::scoped_lock lock(mLock);
+  const bool leaving = dynamic_cast<CLocalClient*>(mLocalClient) != nullptr && !mLocalClient->mEjectPending &&
+                       !mLocalClient->mEjected;
   for (CClientBase* const client : mClients) {
     if (client != nullptr && client != mLocalClient) {
       client->Open();
+      // Show Score ends only our local session. Once the link is closed, this peer can never acknowledge the
+      // beat carrying EndGame. Drain its queued orders up to the last complete beat, then stop waiting for it.
+      // Set this after Open: Eject() would record a seat loss for rejoin and send an eject request.
+      if (leaving && dynamic_cast<CNetClient*>(client) != nullptr) {
+        client->mEjectPending = true;
+      }
     }
   }
 

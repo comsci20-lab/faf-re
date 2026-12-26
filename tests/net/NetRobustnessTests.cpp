@@ -1261,6 +1261,36 @@ namespace
     EXPECT_TRUE(f->remote->mPipe.GetLength() > before);
   }
 
+  // Show Score closes the peer links. The local end command still needs a beat to reach the sim.
+  void TestScoreAfterDisconnect()
+  {
+    auto* const f = new ClientFixture();
+    auto* const manager = f->manager;
+    auto* const local = manager->mLocalClient;
+    CMessage advance = MakeMessage(ECmdStreamOp::CMDST_Advance, Bytes{}.I32(1).data);
+    local->Process(advance);
+    manager->DoBeat();
+    EXPECT_EQ(manager->mAvailableBeat, 0);
+    manager->Disconnect();
+    local->Process(advance);
+    manager->DoBeat();
+    EXPECT_EQ(manager->mAvailableBeat, 2);
+    EXPECT_EQ(manager->mFullyQueuedBeat, 2);
+
+    CommandSourceId last = 0u;
+    scfa::PipeStream merged;
+    local->UpdateState(2, &last, &merged);
+    merged.VirtFlush();
+    (void)merged.Close(scfa::Stream::ModeSend);
+    CMessage message{};
+    bool ended = false;
+    while (message.ReadMessage(&merged)) {
+      ended = ended || message.GetType().raw() == std::to_underlying(ECmdStreamOp::CMDST_EndGame);
+      message.Clear();
+    }
+    EXPECT_TRUE(ended);
+  }
+
   // A replay's viewer has no command source (0xFF): of what its UI sends only leaving the game (`SessionEndGame`, the
   // manager's Disconnect) reaches the sim, so the sim ends the game and the score screen can show (issue #651).
   void TestViewerEndGameReachesTheSim()
@@ -2859,6 +2889,13 @@ TEST(
 )
 {
   TestClientEndGameFromPeerIgnored();
+}
+TEST(
+  Existing_NetRobustness,
+  ScoreAfterDisconnect
+)
+{
+  TestScoreAfterDisconnect();
 }
 TEST(
   Existing_NetRobustness,
