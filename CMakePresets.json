@@ -16,14 +16,14 @@
       "displayName": "clang-cl x64 Release, profile-guided (main_x64.exe)",
       "inherits": "clang-base",
       "toolchainFile": "${sourceDir}/cmake/toolchains/clang-cl-x64.cmake",
-      "cacheVariables": { "SCFA_MODE": "RELEASE" }
+      "cacheVariables": { "SCFA_MODE": "RELEASE", "SCFA_COMPILER_CACHE": "ON" }
     },
     {
       "name": "clang-x86-release",
       "displayName": "clang-cl x86 Release (main.exe)",
       "inherits": "clang-base",
       "toolchainFile": "${sourceDir}/cmake/toolchains/clang-cl-x86.cmake",
-      "cacheVariables": { "SCFA_MODE": "RELEASE" }
+      "cacheVariables": { "SCFA_MODE": "RELEASE", "SCFA_COMPILER_CACHE": "ON" }
     },
     {
       "name": "clang-x86-release-plain",
