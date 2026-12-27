@@ -1,5 +1,6 @@
 """Send only explicitly submitted DJ speech to a Windows virtual cable."""
 import argparse
+from contextlib import ExitStack
 import ctypes as c
 from ctypes import wintypes as w
 import json
@@ -62,16 +63,37 @@ def checked(code):
         raise RuntimeError(error.value or f'Audio error {code}')
 
 
+def speaker_device():
+    # DRVM_MAPPER_PREFERRED_GET resolves the current default playback endpoint.
+    index, flags = w.UINT(), w.DWORD()
+    checked(mm.waveOutMessage(c.c_void_p(0xffffffff), 0x2015, c.byref(index), c.byref(flags)))
+    caps = Caps()
+    checked(mm.waveOutGetDevCapsW(index.value, c.byref(caps), c.sizeof(caps)))
+    if 'vb-audio' in caps.name.casefold() or index.value == cable():
+        raise RuntimeError('Select headphones or speakers as your Windows default output.')
+    return index.value
+
+
+def monitor_switch(parent):
+    enabled = tk.BooleanVar(master=parent)
+    tk.Checkbutton(parent, text='Hear my voice on this PC', variable=enabled,
+                   bg=BG, fg=INK, activebackground=BG, activeforeground=AQUA,
+                   selectcolor=PANEL, font=('Segoe UI', 10), bd=0).pack(anchor='w', pady=4)
+    return enabled
+
+
 class CableStream:
     """Keep each submitted buffer alive until the driver returns it."""
-    def __init__(self, cancelled):
+    def __init__(self, cancelled, monitor=False):
+        self.monitor = monitor
         self.handle = w.HANDLE()
         self.pending = []
         self.cancelled = cancelled
 
     def __enter__(self):
         fmt = Format(1, 1, 24000, 48000, 2, 16, 0)
-        checked(mm.waveOutOpen(c.byref(self.handle), cable(), c.byref(fmt), 0, 0, 0))
+        device = speaker_device() if self.monitor else cable()
+        checked(mm.waveOutOpen(c.byref(self.handle), device, c.byref(fmt), 0, 0, 0))
         return self
 
     def wait(self, limit):
@@ -152,12 +174,13 @@ def game_chat(events):
             if kernel.ReadFile(handle, data, len(data), c.byref(size), None):
                 line = data.raw[:size.value].decode('utf8', errors='replace').strip()
                 if line:
-                    events.put(('chat', line))
+                    prefix = '\x01DJM\x01'
+                    events.put(('chat', (line.removeprefix(prefix), line.startswith(prefix))))
         finally:
             kernel.DisconnectNamedPipe(handle)
 
 
-class Mic:
+class SpeechSession:
     def __init__(self, root, model):
         self.root = root
         self.model = model
@@ -165,6 +188,73 @@ class Mic:
         self.jobs = queue.Queue(maxsize=1)
         self.cancel = threading.Event()
         self.backlog = []
+
+    def stop(self):
+        self.backlog.clear()
+        self.cancel.set()
+
+    def quit(self):
+        self.stop()
+        self.root.destroy()
+
+    def worker(self):
+        voice = None
+        while True:
+            job = self.jobs.get()
+            notice = ''
+            try:
+                if job is None:
+                    with CableStream(self.cancel):
+                        pass
+                    if voice is None:
+                        self.events.put(('loading', 'Loading DJ v2 on the GPUâ€¦'))
+                        path, transcript = json.loads(CONFIG.read_text(encoding='utf8'))['DJ v2']['default']
+                        import torch
+                        from fast_qwen import Voice
+                        torch.set_num_threads(4)
+                        voice = Voice(self.model, path, transcript)
+                else:
+                    line, monitor = job
+                    with ExitStack() as stack:
+                        stream = stack.enter_context(CableStream(self.cancel))
+                        speakers = None
+                        if monitor:
+                            try:
+                                speakers = stack.enter_context(CableStream(self.cancel, monitor=True))
+                            except RuntimeError as exc:
+                                notice = f'Mic only. {exc}'
+
+                        def play(block):
+                            nonlocal speakers, notice
+                            stream.write(block)
+                            if speakers is not None:
+                                try:
+                                    speakers.write(block)
+                                except RuntimeError as exc:
+                                    notice = f'Mic only. {exc}'
+                                    speakers = None
+
+                        # One natural take. No expression parser or pitch/tempo changes.
+                        torch.manual_seed(124)
+                        # Bound generated frames for long game messages without changing normal takes.
+                        while line:
+                            part = ' '.join(line.split()[:40])[:220]
+                            voice.speak(part, play)
+                            line = ' '.join(line.split())[len(part):].strip()
+                        stream.wait(1)
+                        if speakers is not None:
+                            speakers.wait(1)
+            except InterruptedError:
+                pass
+            except Exception as exc:
+                self.events.put(('error', str(exc)[:300] or type(exc).__name__))
+                continue
+            self.events.put(('ready', notice or 'Ready  â€¢  Discord input: CABLE Output (VB-Audio Virtual Cable)'))
+
+
+class Mic(SpeechSession):
+    def __init__(self, root, model):
+        super().__init__(root, model)
         self.listening = False
         self.previous = None
         self.ready = False
@@ -176,7 +266,7 @@ class Mic:
         root.attributes('-topmost', True)
         tk.Label(root, text='DJ v2    /    DISCORD MIC', bg=BG, fg=AQUA,
                  font=('Segoe UI', 11, 'bold')).pack(anchor='w')
-        self.status = tk.Label(root, text='Checking VB-CABLE…', fg=INK, bg=BG, wraplength=500,
+        self.status = tk.Label(root, text='Checking VB-CABLEâ€¦', fg=INK, bg=BG, wraplength=500,
                                font=('Segoe UI', 10), justify='left')
         self.status.pack(anchor='w', pady=6)
         self.entry = tk.Entry(root, width=45, font=('Segoe UI', 14), bg=PANEL, fg=INK,
@@ -184,7 +274,8 @@ class Mic:
         self.entry.pack(fill='x', ipady=8)
         self.entry.bind('<Return>', self.send)
         root.bind('<Escape>', self.hide)
-        self.hint = tk.Label(root, text='Ctrl+Alt+D  Type     •     Enter  Speak     •     Ctrl+Alt+X  Stop',
+        self.monitor = monitor_switch(root)
+        self.hint = tk.Label(root, text='Ctrl+Alt+D  Type     â€¢     Enter  Speak     â€¢     Ctrl+Alt+X  Stop',
                              bg=BG, fg=MUTED, font=('Segoe UI', 10))
         self.hint.pack(anchor='w', pady=8)
         bar = tk.Frame(root, bg=BG)
@@ -224,7 +315,7 @@ class Mic:
 
     def retry(self):
         if not self.busy:
-            self.status.config(text="Checking VB-CABLE…")
+            self.status.config(text="Checking VB-CABLEâ€¦")
             self.ready = False
             self.busy = True
             self.jobs.put_nowait(None)
@@ -236,22 +327,14 @@ class Mic:
         if len(line) > 220 or len(line.split()) > 40:
             self.status.config(text='Use up to 220 characters and 40 words at a time.')
             return
-        self.submit(line)
+        self.submit((line, self.monitor.get()))
         self.hide()
 
-    def submit(self, line):
+    def submit(self, job):
         self.busy = True
         self.cancel.clear()
-        self.status.config(text='Speaking to VB-CABLE…')
-        self.jobs.put_nowait(line)
-
-    def stop(self):
-        self.backlog.clear()
-        self.cancel.set()
-
-    def quit(self):
-        self.stop()
-        self.root.destroy()
+        self.status.config(text='Speaking to VB-CABLEâ€¦')
+        self.jobs.put_nowait(job)
 
     def poll(self):
         while not self.events.empty():
@@ -286,40 +369,7 @@ class Mic:
                     self.submit(self.backlog.pop(0))
         self.root.after(40, self.poll)
 
-    def worker(self):
-        voice = None
-        while True:
-            line = self.jobs.get()
-            try:
-                if line is None:
-                    with CableStream(self.cancel):
-                        pass
-                    if voice is None:
-                        self.events.put(('loading', 'Loading DJ v2 on the GPU…'))
-                        path, transcript = json.loads(CONFIG.read_text(encoding='utf8'))['DJ v2']['default']
-                        import torch
-                        from fast_qwen import Voice
-                        torch.set_num_threads(4)
-                        voice = Voice(self.model, path, transcript)
-                else:
-                    with CableStream(self.cancel) as stream:
-                        # One natural take. No expression parser or pitch/tempo changes.
-                        torch.manual_seed(124)
-                        # Bound generated frames for long game messages without changing normal takes.
-                        while line:
-                            part = ' '.join(line.split()[:40])[:220]
-                            voice.speak(part, stream.write)
-                            line = ' '.join(line.split())[len(part):].strip()
-                        stream.wait(1)
-            except InterruptedError:
-                pass
-            except Exception as exc:
-                self.events.put(('error', str(exc)[:300] or type(exc).__name__))
-                continue
-            self.events.put(('ready', 'Ready  •  Discord input: CABLE Output (VB-Audio Virtual Cable)'))
-
-
-if __name__ == '__main__':
+def launch(app, title):
     if sys.stdout is None:
         sys.stdout = sys.stderr = open(os.devnull, 'w')
     os.environ.update(HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', HF_HUB_DISABLE_TELEMETRY='1')
@@ -327,6 +377,10 @@ if __name__ == '__main__':
     parser.add_argument('--model', required=True)
     args = parser.parse_args()
     window = tk.Tk()
-    window.report_callback_exception = lambda kind, err, tb: messagebox.showerror('DJ Discord Mic', str(err))
-    Mic(window, args.model)
+    window.report_callback_exception = lambda kind, err, tb: messagebox.showerror(title, str(err))
+    app(window, args.model)
     window.mainloop()
+
+
+if __name__ == '__main__':
+    launch(Mic, 'DJ Discord Mic')
