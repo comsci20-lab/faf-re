@@ -114,6 +114,49 @@ def hotkeys(events):
             events.put(('open' if msg.wParam == ord('D') else 'stop', None))
 
 
+def game_chat(events):
+    """Accept one small local message per connection. Keep chat out of logs and files."""
+    kernel = c.WinDLL('kernel32', use_last_error=True)
+    kernel.CreateNamedPipeW.restype = w.HANDLE
+    kernel.OpenProcess.restype = w.HANDLE
+    # Inbound only, first instance, reject remote connections, message mode.
+    pipe = kernel.CreateNamedPipeW(r'\\.\pipe\MicrochipDJMic.v1', 0x80001, 0xE,
+                                   1, 0, 1024, 0, None)
+    if pipe == w.HANDLE(-1).value:
+        events.put(('pipe_error', 'Game chat unavailable. Close any other DJ Discord Mic instance.'))
+        return
+    handle = w.HANDLE(pipe)
+    data = c.create_string_buffer(1024)
+    size = w.DWORD()
+    pid = w.DWORD()
+    while True:
+        if not kernel.ConnectNamedPipe(handle, None) and c.get_last_error() != 535:  # already connected
+            kernel.DisconnectNamedPipe(handle)
+            time.sleep(.02)
+            continue
+        try:
+            if not kernel.GetNamedPipeClientProcessId(handle, c.byref(pid)):
+                continue
+            process = w.HANDLE(kernel.OpenProcess(0x1000, False, pid))
+            if not process:
+                continue
+            try:
+                path = c.create_unicode_buffer(32768)
+                length = w.DWORD(len(path))
+                if not kernel.QueryFullProcessImageNameW(process, 0, path, c.byref(length)):
+                    continue
+                if Path(path.value).name.lower() not in ('main_x64.exe', 'main.exe'):
+                    continue
+            finally:
+                kernel.CloseHandle(process)
+            if kernel.ReadFile(handle, data, len(data), c.byref(size), None):
+                line = data.raw[:size.value].decode('utf8', errors='replace').strip()
+                if line:
+                    events.put(('chat', line))
+        finally:
+            kernel.DisconnectNamedPipe(handle)
+
+
 class Mic:
     def __init__(self, root, model):
         self.root = root
@@ -121,6 +164,8 @@ class Mic:
         self.events = queue.Queue()
         self.jobs = queue.Queue(maxsize=1)
         self.cancel = threading.Event()
+        self.backlog = []
+        self.listening = False
         self.previous = None
         self.ready = False
         self.busy = True
@@ -191,13 +236,17 @@ class Mic:
         if len(line) > 220 or len(line.split()) > 40:
             self.status.config(text='Use up to 220 characters and 40 words at a time.')
             return
+        self.submit(line)
+        self.hide()
+
+    def submit(self, line):
         self.busy = True
         self.cancel.clear()
         self.status.config(text='Speaking to VB-CABLE…')
         self.jobs.put_nowait(line)
-        self.hide()
 
     def stop(self):
+        self.backlog.clear()
         self.cancel.set()
 
     def quit(self):
@@ -211,6 +260,13 @@ class Mic:
                 self.show()
             elif kind == 'stop':
                 self.stop()
+            elif kind == 'pipe_error':
+                self.hint.config(text=text)
+            elif kind == 'chat':
+                if self.ready and not self.busy:
+                    self.submit(text)
+                elif self.ready and len(self.backlog) < 4:
+                    self.backlog.append(text)
             elif kind == 'hotkey_error':
                 self.keys = False
                 self.hint.config(text=f'Ctrl+Alt+{text} unavailable. Use the buttons or close the other instance.')
@@ -221,7 +277,13 @@ class Mic:
                 self.ready = kind == 'ready'
                 self.status.config(text=text)
                 if not self.ready:
+                    self.backlog.clear()
                     self.show()
+                elif not self.listening:
+                    self.listening = True
+                    threading.Thread(target=game_chat, args=(self.events,), daemon=True).start()
+                elif self.backlog:
+                    self.submit(self.backlog.pop(0))
         self.root.after(40, self.poll)
 
     def worker(self):
@@ -243,7 +305,11 @@ class Mic:
                     with CableStream(self.cancel) as stream:
                         # One natural take. No expression parser or pitch/tempo changes.
                         torch.manual_seed(124)
-                        voice.speak(line, stream.write)
+                        # Bound generated frames for long game messages without changing normal takes.
+                        while line:
+                            part = ' '.join(line.split()[:40])[:220]
+                            voice.speak(part, stream.write)
+                            line = ' '.join(line.split())[len(part):].strip()
                         stream.wait(1)
             except InterruptedError:
                 pass

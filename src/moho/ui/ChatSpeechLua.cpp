@@ -373,6 +373,37 @@ namespace
     return 1;
   }
 
+  // The optional companion listens only while running. Never launch a helper,
+  // log the text or fall back to local playback for a Discord message.
+  int DiscordMic(lua_State* L)
+  {
+    if (lua_gettop(L) != 1 || lua_type(L, 1) != LUA_TSTRING)
+      return 0;
+    const std::string_view text(lua_tostring(L, 1), lua_strlen(L, 1));
+    if (text.empty() || text.size() > 1024 || text.find_first_of("\r\n\0", 0, 3) != std::string_view::npos)
+      return 0;
+    const HANDLE pipe = CreateFileW(
+      LR"(\\.\pipe\MicrochipDJMic.v1)", GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
+      SECURITY_SQOS_PRESENT | SECURITY_ANONYMOUS, nullptr
+    );
+    DWORD written = 0;
+    if (pipe != INVALID_HANDLE_VALUE) {
+      WriteFile(pipe, text.data(), static_cast<DWORD>(text.size()), &written, nullptr);
+      CloseHandle(pipe);
+    }
+    lua_pushboolean(L, written == text.size());
+    return 1;
+  }
+
+  moho::CScrLuaBinder discordMic(
+    moho::SCR_UserLuaInitSet(),
+    "MicrochipDiscordMic",
+    &Binding<DiscordMic>,
+    nullptr,
+    "<global>",
+    "MicrochipDiscordMic(text) - submit outgoing chat to the running local DJ Discord Mic."
+  );
+
   moho::CScrLuaBinder dictation(
     moho::SCR_UserLuaInitSet(),
     "MicrochipDictation",

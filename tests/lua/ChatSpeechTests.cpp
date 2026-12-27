@@ -61,7 +61,8 @@ namespace
           const std::string_view name = form->mName;
           if (
             name == "MicrochipSpeak" || name == "MicrochipSpeechVoices" || name == "MicrochipStopSpeech" ||
-            name == "MicrochipKokoroSpeak" || name == "MicrochipKokoroAvailable" || name == "MicrochipKokoroVoices"
+            name == "MicrochipKokoroSpeak" || name == "MicrochipKokoroAvailable" || name == "MicrochipKokoroVoices" ||
+            name == "MicrochipDiscordMic"
           ) {
             ASSERT_EQ(set, &moho::SCR_UserLuaInitSet());
             form->Run(&state);
@@ -71,6 +72,19 @@ namespace
     }
   };
 } // namespace
+
+TEST_F(
+  ChatSpeech,
+  RejectsInvalidDiscordMicMessages
+)
+{
+  Run(R"(
+    assert(MicrochipDiscordMic(nil) == nil)
+    assert(MicrochipDiscordMic('') == nil)
+    assert(MicrochipDiscordMic('first\nsecond') == nil)
+    assert(MicrochipDiscordMic(string.rep('a', 1025)) == nil)
+  )");
+}
 
 TEST_F(
   ChatSpeech,
