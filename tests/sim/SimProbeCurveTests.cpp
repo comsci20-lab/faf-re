@@ -13,6 +13,23 @@
 
 #include "headless/SimProbe.h"
 
+TEST(
+  SimProbeWorkers,
+  CountsDispatcherAndRestoresMatchSetting
+)
+{
+  for (const int previous : {-1, 0, 4, 8}) {
+    int setting = previous;
+    for (const unsigned int cpus : {0u, 1u, 2u, 16u}) {
+      {
+        const scfa::headless::SProbeWorkers budget(setting, cpus);
+        EXPECT_EQ(setting, std::max(0, static_cast<int>(cpus) - 1));
+      }
+      EXPECT_EQ(setting, previous);
+    }
+  }
+}
+
 namespace
 {
   scfa::headless::SProbeCurve Sample()

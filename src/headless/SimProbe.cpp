@@ -5,6 +5,7 @@
 #include "headless/ReplayRunner.h"
 #include "headless/SimProbeMeasure.h"
 #include "moho/console/CConFunc.h"
+#include "moho/core/CpuBudget.h"
 #include "moho/misc/SessionStartup.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/sim/FafGameVersion.h"
@@ -13,6 +14,7 @@
 #include "moho/sim/SimBeatTimes.h"
 #include "moho/sim/SimBlockLane.h"
 #include "moho/sim/SimDriver.h"
+#include "moho/sim/SimWorkerPool.h"
 #include "moho/sim/WldSessionState.h"
 #include "platform/PlatformDefines.h"
 #include "scfa/core/utils/Logging.h"
@@ -413,7 +415,8 @@ namespace
     const double c,
     const double k,
     const std::vector<int>& repeated,
-    const double seconds
+    const double seconds,
+    const unsigned int workers
   )
   {
     std::FILE* const file = std::fopen(path.c_str(), "w");
@@ -422,7 +425,10 @@ namespace
       return;
     }
     std::fprintf(
-      file, "{\"format\": 1, \"cpu\": null, \"workers\": 0, \"source\": \"game\", \"seconds\": %.2f,\n", seconds
+      file,
+      "{\"format\": 1, \"cpu\": null, \"workers\": %u, \"source\": \"game\", \"seconds\": %.2f,\n",
+      workers,
+      seconds
     );
     std::fprintf(file, " \"steps\": [");
     for (std::size_t i = 0; i < steps.size(); ++i) {
@@ -482,9 +488,11 @@ namespace
   ERunEnd PlayProbe(
     const std::filesystem::path& replay,
     const std::chrono::steady_clock::time_point started,
-    SProbeParts& out
+    SProbeParts& out,
+    unsigned int& workers
   )
   {
+    const scfa::headless::SProbeWorkers budget(moho::sim_Workers, moho::ProcessCpusNow());
     ProbeLogWatch watch;
     moho::CWldSessionLoaderImpl loader;
     loader.mBackground = true; // the UI and the game's next session run beside it
@@ -525,6 +533,7 @@ namespace
     std::vector<void*> freeBlocks = moho::SimBlockLane::TakeFreeBlocks();
 #endif
     const scfa::headless::SReplayResult result = scfa::headless::RunReplay(options);
+    workers = moho::CSimWorkerPool::Get().WorkerCount();
 #if SCFA_ARCH_64BIT
     moho::SimBlockLane::SetFreeBlocks(std::move(freeBlocks));
 #endif
@@ -575,7 +584,8 @@ namespace
     scfa::Logf("simprobe: started (%d beats)", ScheduleTicks());
 
     SProbeParts parts;
-    ERunEnd end = PlayProbe(replay, start, parts);
+    unsigned int workers = 0;
+    ERunEnd end = PlayProbe(replay, start, parts, workers);
     const double firstRun = secondsSince();
     std::vector<int> disturbed;
     if (end == ERunEnd::Done) {
@@ -591,7 +601,7 @@ namespace
       scfa::Logf("simprobe: %zu steps were uneven after %.1f s, measuring again", disturbed.size(), firstRun);
       gStep.store(-1);
       SProbeParts second;
-      const ERunEnd secondEnd = PlayProbe(replay, start, second);
+      const ERunEnd secondEnd = PlayProbe(replay, start, second, workers);
       if (secondEnd == ERunEnd::Done || secondEnd == ERunEnd::Limit) {
         parts = scfa::headless::PROBE_Repaired(std::move(parts), second);
         if (const std::size_t left = scfa::headless::PROBE_DisturbedSteps(parts).size(); left > 0) {
@@ -641,10 +651,12 @@ namespace
       sweep += x.sweepMs;
     }
     scfa::Logf(
-      "simprobe: done in %.1f s%s, %zu collections (mark %.1f ms, sweep %.1f ms), G(H) = %.3f + %.3e H ms, %.3f ms at "
+      "simprobe: done in %.1f s%s, %u workers, %zu collections (mark %.1f ms, sweep %.1f ms), G(H) = %.3f + %.3e H ms, "
+      "%.3f ms at "
       "%d units: CPUBenchmark %d",
       seconds,
       end == ERunEnd::Limit ? " (the time limit)" : "",
+      workers,
       collections.size(),
       mark,
       sweep,
@@ -655,7 +667,7 @@ namespace
       score
     );
     if (!curvePath.empty()) {
-      WriteCurve(curvePath, steps, collections, c, k, disturbed, seconds);
+      WriteCurve(curvePath, steps, collections, c, k, disturbed, seconds, workers);
     }
     scfa::headless::SProbeCurve curve;
     curve.build = scfa::headless::PROBE_Build();

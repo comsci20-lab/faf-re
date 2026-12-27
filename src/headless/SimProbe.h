@@ -25,6 +25,34 @@
 
 namespace scfa::headless
 {
+  // The dispatching thread also runs chunks. Let the pool cap the remaining CPUs at its own limit.
+  // The probe owns the sim until it exits, including cancellation and the optional second pass.
+  class SProbeWorkers
+  {
+  public:
+    SProbeWorkers(
+      int& setting,
+      unsigned int cpus
+    )
+      : mSetting(setting)
+      , mPrevious(setting)
+    {
+      mSetting = cpus > 1u ? static_cast<int>(cpus - 1u) : 0;
+    }
+
+    ~SProbeWorkers()
+    {
+      mSetting = mPrevious;
+    }
+
+    SProbeWorkers(const SProbeWorkers&) = delete;
+    SProbeWorkers& operator=(const SProbeWorkers&) = delete;
+
+  private:
+    int& mSetting;
+    int mPrevious;
+  };
+
   /** One measured step of a probe curve. */
   struct SProbeCurveStep
   {
