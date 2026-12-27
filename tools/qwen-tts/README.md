@@ -1,0 +1,24 @@
+# Local Qwen3-TTS chat preview
+
+This optional Windows tool reads short English messages using an authorised voice reference. It runs independently of FAF. No changes to the client, chat transport or simulation are required.
+
+Use Python 3.12, an NVIDIA GPU with BF16 support, and a local copy of [Qwen3-TTS 12Hz 0.6B Base](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-Base) including its speech_tokenizer directory. The runner depends on the internal generation layout of qwen-tts 0.1.1 and Transformers 4.57.3. In an isolated environment, the tested installation commands are
+
+```powershell
+python -m pip install torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cu124
+python -m pip install qwen-tts==0.1.1 transformers==4.57.3 'numpy<2' 'setuptools<81'
+```
+
+For playback, put ffplay on PATH. For file output it is unnecessary. Run the following from this directory after replacing the paths with local ones. The reference transcript must match the words in the WAV.
+
+```powershell
+python preview.py --model C:\TTS\model --reference C:\TTS\voice.wav --transcript C:\TTS\words.txt
+```
+
+Type one message per line. The voice prompt, model weights and CUDA graph stay in memory until you exit with Ctrl+Z then Enter. To save a single preview, append `--output test.wav "Team, we need air support."` to the command. Use a new filename.
+
+The Python API is `Voice(model_dir, reference_path, transcript_text).speak(text, emit)`. Keep the Voice instance alive between requests. The callback receives 24 kHz mono float32 arrays. Keep callbacks brief, as blocking playback delays the next chunk. The first audio measurement is the time until the first PCM block is ready, before any output-device buffering. Model startup is separate.
+
+The runner is designed for one speaker and one message at a time. It caps generation at 384 frames (30.72 seconds) and uses a 768-position cache shared between prompt and output. Split long messages before synthesis. Audio is sampled and can vary between runs. Voice samples and model weights belong outside the repository.
+
+Run `check_stream.py` with the same model, reference and transcript options to time chunks, check PCM levels and verify that replaying the same seed after a different message reproduces the original audio. This check does not use the audio device.
