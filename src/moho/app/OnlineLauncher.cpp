@@ -2964,24 +2964,43 @@ namespace
    * ok, why = FafOnline_PlayReplayOn(init, replay): starts the game again on the game files of `init` (a replay's own
    * FAF game version, readied by FafGameFiles_Prepare) playing `replay` at once, as FAF's client does with /replay.
    */
+  template<bool separateWindow>
   int PlayReplayOnBody(
     lua_State* const L
   )
   {
     Service& s = TheService();
-    const std::string init = lua_isstring(L, 1) ? lua_tostring(L, 1) : "";
+    const std::string init = separateWindow && lua_isnil(L, 1) ? s.realInit : (lua_isstring(L, 1) ? lua_tostring(L, 1) : "");
     const std::string replay = lua_isstring(L, 2) ? lua_tostring(L, 2) : "";
     std::error_code error;
     const std::filesystem::path folder =
       std::filesystem::weakly_canonical(moho::ONLINE_CacheFolder() / "gamefiles", error);
     const std::filesystem::path wanted = std::filesystem::weakly_canonical(moho::PathFromUtf8(init), error);
     const auto [end, at] = std::mismatch(folder.begin(), folder.end(), wanted.begin(), wanted.end());
-    if (init.empty() || end != folder.end() || !std::filesystem::is_regular_file(wanted, error)) {
+    const bool currentFiles = separateWindow && init == s.realInit;
+    if (init.empty() || (!currentFiles && (folder.empty() || end != folder.end())) ||
+        !std::filesystem::is_regular_file(wanted, error)) {
       PushResult(L, std::unexpected("not a game files folder's init file: " + init));
       return 2;
     }
     if (replay.empty() || !std::filesystem::is_regular_file(moho::PathFromUtf8(replay), error)) {
       PushResult(L, std::unexpected("no replay at " + replay));
+      return 2;
+    }
+    if constexpr (separateWindow) {
+      // Start only the viewer. Inheriting the parent's join, resume or network arguments can replace its lobby.
+      const auto program = platform::process::CurrentProgram();
+      const auto path = std::filesystem::canonical(moho::PathFromUtf8(replay), error);
+      if (!program || error || Lower(moho::PathToUtf8(path.extension())) != ".scfareplay") {
+        PushResult(L, std::unexpected(!program ? program.error() : std::string("Expected a prepared SCFA replay")));
+        return 2;
+      }
+      const auto log = moho::ONLINE_CacheFolder() / "lobby-replay.log";
+      PushResult(L, platform::process::Start(*program, {
+        "/init", moho::PathToUtf8(wanted), "/replay", moho::PathToUtf8(path), "/windowed", "1280", "720",
+        "/prefs", "LobbyReplay.prefs", "/log", moho::PathToUtf8(log), "/nolauncher", "/noversioncheck",
+        moho::kBesideFafClientArg
+      }));
       return 2;
     }
     if (const auto may = MayLeaveFiles(s, {}); !may) { // a match never plays on a replay's own files
@@ -4339,11 +4358,19 @@ namespace
     static CScrLuaBinder playReplayOn(
       moho::SCR_UserLuaInitSet(),
       "FafOnline_PlayReplayOn",
-      &Binding<&PlayReplayOnBody>,
+      &Binding<&PlayReplayOnBody<false>>,
       nullptr,
       "<global>",
       "bool, string FafOnline_PlayReplayOn(init, replay) - starts the game again on a replay's own game files "
       "(FafGameFiles_Prepare's init file), playing the replay; quit this one after."
+    );
+    static CScrLuaBinder replayWindow(
+      moho::SCR_UserLuaInitSet(),
+      "FafOnline_OpenReplayWindow",
+      &Binding<&PlayReplayOnBody<true>>,
+      nullptr,
+      "<global>",
+      "bool, string FafOnline_OpenReplayWindow(init or nil, replay) - watch a saved replay in a separate game window."
     );
     static CScrLuaBinder returnFromReplayFiles(
       moho::SCR_UserLuaInitSet(),

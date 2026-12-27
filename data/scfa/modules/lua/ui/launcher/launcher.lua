@@ -3572,10 +3572,20 @@ local function MissingMods(uids)
     return missing
 end
 
+-- The lobby keeps its network session, UI and loaded game files. Only the viewer changes version.
+function Launcher:ReplayWindow(init, playable, onStatus)
+    if self.left then return false, T('The lobby has closed.') end
+    local ok, why = FafOnline_OpenReplayWindow(init, playable)
+    if ok and onStatus then
+        onStatus(T('Replay opened in another window. Alt+Tab returns to the lobby.'))
+    end
+    return ok, why
+end
+
 --- Watches a replay file (a FAF replay is decoded first), as FAF's replay screen launches one. False and why when the
 --- game can't start it.
 function Launcher:WatchReplay(path, onStatus)
-    if Battle.Leave('WatchReplay', { path }) then
+    if not self.hosted and Battle.Leave('WatchReplay', { path }) then
         return true
     end
     -- A replay of another FAF game version or featured mod plays on that version's own game files, as FAF's client
@@ -3631,10 +3641,13 @@ function Launcher:WatchReplay(path, onStatus)
     end
     -- Else, or when its files couldn't be had: on the files loaded now, with the engine patches of the replay's
     -- version (rep_PlayAnyVersion, as /noversioncheck).
-    ConExecute('rep_PlayAnyVersion true')
+    if not self.hosted then ConExecute('rep_PlayAnyVersion true') end
     local ok, playable = FafLibrary_PrepareReplay(path)
     if not ok then
         return false, playable
+    end
+    if self.hosted then
+        return self:ReplayWindow(nil, playable, onStatus)
     end
     return self:StartReplay(playable, false, missing)
 end
@@ -4006,6 +4019,11 @@ function Launcher:WatchOnOwnFiles(path, wanted, onStatus)
             local first = SearchFirst(FafOnline_Status()) -- one that began meanwhile: the files stay for the next Watch
             if first then
                 Say(first, true)
+                return
+            end
+            if self.hosted then
+                local started, failure = self:ReplayWindow(state.result, playable, onStatus)
+                if not started then Say(T("Can't watch it: %s", tostring(failure)), true) end
                 return
             end
             Say(T('Starting the game again on game version %s...', key))
@@ -5427,7 +5445,8 @@ function OpenHostedMenu(root, back, switch, dock)
     menu.Exit = back
     menu.OpenScreen, menu.Skirmish, menu.CampaignScreen = Stay, Stay, Stay
     menu.OpenHostDialog, menu.HostRequest, menu.Join = Stay, Stay, Stay
-    menu.StartTutorial, menu.WatchReplay, menu.PreviewUnit = Stay, Stay, Stay
+    menu.StartTutorial, menu.PreviewUnit = Stay, Stay
+    if not rawget(_G, 'FafOnline_OpenReplayWindow') then menu.WatchReplay = Stay end
     menu.SetServer, menu.SignOut = Stay, Stay
     -- A co-op mission alone, and a restart on another featured mod, end the room too.
     menu.PlayCoopAlone, menu.RestartOn = Stay, Stay

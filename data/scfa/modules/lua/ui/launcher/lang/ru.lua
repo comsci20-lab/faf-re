@@ -1630,6 +1630,10 @@ Strings = {
     ['Could not check which sim mods are installed.'] = 'Не удалось проверить, какие игровые моды установлены.',
     ['Live replays'] = 'Трансляции',
     ['Live'] = 'В эфире',
+    ['New window'] = 'В новом окне',
+    ['The lobby has closed.'] = 'Лобби закрыто.',
+    ['Replay opened in another window. Alt+Tab returns to the lobby.'] =
+        'Повтор открыт в другом окне. Alt+Tab вернёт вас в лобби.',
     ['Watch live'] = 'Смотреть',
     ['Copy'] = 'Копировать',
     ['Copy replay link'] = 'Копировать ссылку на запись',

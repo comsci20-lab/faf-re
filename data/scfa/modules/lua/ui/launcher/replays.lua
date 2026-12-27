@@ -1532,7 +1532,8 @@ function Build(launcher, page)
         Theme.SetVisible(linkRow, self.link ~= nil)
         Theme.SetText(address, self.link or '')
         local live = self.tab == 'live'
-        self.watch:SetLabel(live and (self.liveRequest and T('Cancel') or T('Watch live')) or T('Watch'))
+        self.watch:SetLabel(live and (self.liveRequest and T('Cancel') or T('Watch live')) or
+            (launcher.hosted and rawget(_G, 'FafOnline_OpenReplayWindow') and T('New window') or T('Watch')))
         local available = not live and item ~= nil and rawget(_G, 'FafLibrary_ReplayAnalysis') ~= nil
         Theme.SetVisible(self.analytics, available)
         self:CheckReport(available and item or nil)
