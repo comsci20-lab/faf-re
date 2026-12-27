@@ -2295,13 +2295,8 @@ do
     end
 end
 
---- Engine addition (issue #779): the sim speed replaces FAF's CPU score in this screen and in ours
---- (/scfa/modules/lua/ui/lobby/simspeed.lua). FAF's CPUBenchmark message carries this PC's value as Result and its probe
---- curve as Curve; the host passes every curve on as Curves, as it passes the values on as Benchmarks. The slot shows
---- the estimated speed the game runs at, or the range it can drop through ("-1..+0"), over a bar that fills with the
---- share of reference games that keep the speed, and its tooltip says how likely, when and for how long it drops. The
---- benchmark button measures again. FAF's Lua benchmark never runs. Without the probe (another engine), nothing here
---- changes.
+--- Keep FAF's classic CPU benchmark in Result. FAF-RE peers also exchange the independent
+--- simulation curve for the new lobby's prediction bar and tooltip.
 do
     local SimSpeed = import('/scfa/modules/lua/ui/lobby/simspeed.lua')
     local installed, problem = pcall(function()
@@ -2311,7 +2306,7 @@ do
         SimSpeed.Reset()
         local prediction, predictedAt = nil, -1
         local watching = false
-        local LOC_Global = rawget(_G, 'LOC')
+        local benchmarking = false
 
         --- The prediction for the lobby's game, made again at most twice a second (the engine keeps its answers too).
         local function Prediction()
@@ -2344,8 +2339,9 @@ do
 
         --- true while this PC measures, 'predicting' while the engine works out the prediction, else false.
         local function Measuring(playerInfo, p)
-            if playerInfo and playerInfo.PlayerName == localPlayerName and SimSpeed.Progress() ~= nil then
-                return true
+            if playerInfo and playerInfo.PlayerName == localPlayerName then
+                if benchmarking then return 'cpu' end
+                if SimSpeed.Progress() ~= nil then return true end
             end
             return p ~= nil and p.pending and 'predicting' or false
         end
@@ -2362,93 +2358,36 @@ do
             end
         end
 
-        SetSlotCPUBar = function(slot, playerInfo)
-            local row = GUI.slots[slot]
-            local bar = row and row.CPUSpeedBar
-            if not bar then
-                return
-            end
-            bar:Hide()
-            if not playerInfo or not playerInfo.Human then
-                return
-            end
-            local p = Prediction()
-            local entry = p and p.bySlot[slot]
-            local measuring = Measuring(playerInfo, p)
-            if measuring or (entry and entry.known) then
-                -- Full when every reference game stays at +0 or above.
-                local held = measuring and 0 or SimSpeed.HeldShare(entry)
-                bar:SetValue(math.max(0.04, held) * bar.barMax)
-                bar.CPUActualValue = SimSpeed.Short(entry, measuring, p and p.references)
-                -- The speed, or the range it can drop through, written over the bar as the ping column does.
-                if not bar.scfaSpeedText then
-                    local text = UIUtil.CreateText(bar, '', 13, 'Arial')
-                    LayoutHelpers.AtCenterIn(text, bar)
-                    text.Depth:Set(function() return bar.Depth() + 2 end)
-                    text:SetDropShadow(true)
-                    text:DisableHitTest()
-                    bar.scfaSpeedText = text
-                end
-                bar.scfaSpeedText:SetText(bar.CPUActualValue)
-                bar:Show()
-            end
-        end
-
-        CPU_AddControlTooltip = function(control, delay, slotNumber)
-            local function Entry()
-                local p = Prediction()
-                local player = gameInfo and gameInfo.PlayerOptions[slotNumber]
-                return p, p and p.bySlot[slotNumber], Measuring(player, p)
-            end
-            Tooltip.AddAutoUpdatedControlTooltip(control, function()
-                local p, entry, measuring = Entry()
-                return SimSpeed.Headline(entry, measuring, p and p.references)
-            end, function()
-                local p, entry, measuring = Entry()
-                -- With carried players (the block at this file's end): the player's part in the game.
-                local note = ScfaLobbyApi and ScfaLobbyApi.CarryNote
-                return SimSpeed.Tip(entry, p, measuring, note and note(slotNumber) or nil)
-            end, delay)
-        end
-
-        --- This PC's value: measured again when asked (the button), or when it has no fresh one. The button counts the
-        --- probe's steps meanwhile, and the bars follow.
-        GetBenchmarkScore = function(force)
-            local state = SimSpeed.State()
-            if SimSpeed.MaybeStart(force) or (state and state.running) then
-                local button = GUI and GUI.rerunBenchmark
-                if button then
-                    button:Disable()
-                end
-                SimSpeed.Wait(function(progress)
-                    if button and button.label then
-                        button.label:SetText(progress and (string.gsub(progress, '^step (%d+) of (%d+)$', '%1/%2')) or '...')
-                    end
-                    RefreshBars()
-                end)
-                if button and lobbyComm then
-                    button:Enable()
-                    if button.label then
-                        button.label:SetText('')
-                    end
-                end
-            end
-            return SimSpeed.LocalValue()
-        end
-
+        -- Older builds saved a 5,000-unit tick time in CPUBenchmark. Re-measure that
+        -- ambiguous cache once, then let FAF manage its own score and forced reruns.
         UpdateBenchmark = function(force)
-            local value = GetBenchmarkScore(force)
-            local curve = SimSpeed.LocalCurve()
-            if value and curve and lobbyComm then
-                CPU_Benchmarks[localPlayerName] = value
-                SimSpeed.SetCurve(localPlayerName, curve)
-                lobbyComm:BroadcastData({ Type = 'CPUBenchmark', PlayerName = localPlayerName, Result = value,
-                    Curve = curve })
-                if FindObserverSlotForID(localPlayerID) then
-                    refreshObserverList()
-                end
+            local session = lobbyComm
+            if not session or benchmarking then return end
+            benchmarking = true
+            local legacy = GetPreference('SimProbeCurve') and not GetPreference('scfa_classic_cpu_measured')
+            local state = SimSpeed.State()
+            if state and state.running then SimSpeed.Wait() end
+            if lobbyComm ~= session then
+                benchmarking = false
+                return
             end
-            RefreshBars()
+            local value = GetBenchmarkScore(force or legacy)
+            benchmarking = false
+            if not value or lobbyComm ~= session then return end
+            SetPreference('scfa_classic_cpu_measured', true)
+            CPU_Benchmarks[localPlayerName] = value
+            local function Publish(curve)
+                if curve then SimSpeed.SetCurve(localPlayerName, curve) end
+                session:BroadcastData({ Type = 'CPUBenchmark', PlayerName = localPlayerName,
+                    Result = value, Curve = curve })
+                RefreshBars()
+            end
+            Publish(SimSpeed.LocalCurve())
+            if FindObserverSlotForID(localPlayerID) then refreshObserverList() end
+            -- Never delay the CPU result for a new curve or replace it with probe timing.
+            if SimSpeed.MaybeStart(force) and SimSpeed.Wait() and lobbyComm == session then
+                Publish(SimSpeed.LocalCurve())
+            end
         end
 
         local handler = MessageHandlers.CPUBenchmark
@@ -2508,29 +2447,6 @@ do
             pcall(SendCurvesToNewcomers)
             pcall(RefreshBars)
             return unpack(results)
-        end
-
-        local create = CreateUI
-        CreateUI = function(maxPlayers)
-            -- The CPU column's header (FAF's lobui_0450) says what the column shows now: LOC answers it differently
-            -- in this file alone while FAF builds the screen.
-            local env = getfenv(1)
-            rawset(env, 'LOC', function(text)
-                if text == '<LOC lobui_0450>CPU' then
-                    return 'Sim speed'
-                end
-                return LOC_Global(text)
-            end)
-            local built, why = pcall(create, maxPlayers)
-            rawset(env, 'LOC', nil)
-            if not built then
-                error(why, 0)
-            end
-            if GUI.rerunBenchmark then
-                Tooltip.AddButtonTooltip(GUI.rerunBenchmark, { text = 'Measure sim speed',
-                    body = 'Measures this PC\'s sim speed again in the background, in 20 to 60 seconds. The lobby ' ..
-                        'stays usable; starting the game stops it.' })
-            end
         end
 
         -- Our screen's reads (roomview.lua).

@@ -677,10 +677,7 @@ local function PlaceUnderName(row)
 end
 
 local function CpuLabel(speed, score, entry, measuring)
-    if measuring == true then
-        local progress = speed.Progress() or 'Starting'
-        return (string.gsub(progress, '^step (%d+) of (%d+)$', '%1/%2'))
-    end
+    if measuring == 'cpu' then return '...' end
     if type(score) == 'number' and score > 0 then
         return tostring(score)
     end
@@ -1370,12 +1367,12 @@ function LobbyView:SimSpeedTip(row, anchor)
     local SimSpeed = import('/scfa/modules/lua/ui/lobby/simspeed.lua')
     local entry, measuring, all = api.SimSpeed(row.slot)
     local click = row.player.OwnerID == api.LocalPlayerID() and not measuring and
-        'Click to measure this PC again (20 to 60 seconds, in the background).' or nil
+        'Click to rerun the classic FAF CPU benchmark (best of three).' or nil
     -- With carried players: the player's part in the game first.
     local part = api.CarryNote and api.CarryNote(row.slot) or nil
     local text = SimSpeed.Tip(entry, all, measuring, part and click and (part .. '\n\n' .. click) or part or click)
     local score = api.Cpu and api.Cpu(row.player.PlayerName)
-    if type(score) == 'number' and score > 0 and measuring ~= true then
+    if type(score) == 'number' and score > 0 and measuring ~= 'cpu' then
         text = 'CPU score: ' .. tostring(score) .. ' (lower is faster).\n' .. text
     end
     self.simTip = self.simTip or Theme.Tip(self.root, 380)

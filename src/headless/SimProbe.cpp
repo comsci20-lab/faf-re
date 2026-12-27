@@ -48,7 +48,7 @@ namespace
   constexpr int kMeasure = 80;
   constexpr int kForced = 2;
   constexpr int kChunk = 500;
-  constexpr int kScoreUnits = 5000; // CPUBenchmark: the regular beat at this many probe units, in tenths of a ms
+  constexpr int kScoreUnits = 5000; // Reference point for logging the regular beat.
   constexpr const char* kRoot = "/scfa/maps/scfa_probe";
   constexpr const char* kStock = "/maps/scmp_028/scmp_028";
 
@@ -653,7 +653,7 @@ namespace
     scfa::Logf(
       "simprobe: done in %.1f s%s, %u workers, %zu collections (mark %.1f ms, sweep %.1f ms), G(H) = %.3f + %.3e H ms, "
       "%.3f ms at "
-      "%d units: CPUBenchmark %d",
+      "%d units: sim probe %d tenths of a ms",
       seconds,
       end == ERunEnd::Limit ? " (the time limit)" : "",
       workers,
@@ -682,9 +682,8 @@ namespace
     }
     if (moho::IUserPrefs* const prefs = moho::USER_GetPreferences(); prefs != nullptr && score > 0) {
       const std::lock_guard<std::recursive_mutex> lock(moho::USER_PreferencesLock()); // #247
-      // The lobby's value (issue #779): it replaces FAF's CPU score, in the same preference and lobby message.
+      // Leave CPUBenchmark to FAF's three-pass Lua test. The prediction uses the curve alone.
       prefs->SetString("SimProbeCurve", fa::string(scfa::headless::PROBE_FormatCurve(curve).c_str()));
-      prefs->SetInteger("CPUBenchmark", score);
       // Played games refined the old curve; the new one starts over (headless/SimProbeLua.cpp).
       prefs->SetString("SimProbePlayed", fa::string());
     }

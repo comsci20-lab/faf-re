@@ -1,9 +1,5 @@
--- The lobby's sim speed (issue #779): it replaces FAF's CPU score in both lobby screens, ours
--- (/scfa/modules/lua/ui/room/roomview.lua) and FAF's classic one (the hook in /scfa/lua/ui/lobby/lobby.lua).
---
--- The engine measures this PC with the sim-speed probe, a short sim on a thread of its own (ScfaSimProbe_Start), and
--- keeps the result, the probe curve, in the preferences: SimProbeCurve, with CPUBenchmark holding its regular beat at
--- 5,000 units in tenths of a ms. The lobby sends both in FAF's CPUBenchmark message (Result and Curve). From every
+-- The simulation curve is separate from FAF's classic CPU score. It travels in the optional
+-- Curve field of the CPUBenchmark message. The engine saves it in SimProbeCurve. From every
 -- player's curve and the recorded reference games closest to the one being set up, ScfaSimSpeed_Predict estimates what
 -- the slot shows: the speed the game settles on, the lowest speed it can drop to, game time per real time, the p99
 -- beat, the share of reference games in which the speed falls below +0, and when and for how long that happens.
@@ -75,16 +71,6 @@ function Wait(onTick)
         state = State()
     end
     return state.finished > before and state.outcome == 'done'
-end
-
---- The local player's value as FAF's lobby stores it: CPUBenchmark, the regular beat at 5,000 probe units in tenths
---- of a ms, when the curve behind it is usable.
-function LocalValue()
-    if not LocalCurve() then
-        return nil
-    end
-    local value = GetPreference('CPUBenchmark')
-    return type(value) == 'number' and value or nil
 end
 
 --- Keeps a player's curve text; longer than the engine accepts (4,096 characters), it is dropped. True when it changed.
@@ -252,7 +238,9 @@ end
 --- 'predicting' while the engine works out the prediction. `games` is how many recorded games the shares come from,
 --- which can be more than the `references` they are out of.
 function Describe(p, references, measuring, games)
-    if measuring == 'predicting' then
+    if measuring == 'cpu' then
+        return 'Running the classic FAF CPU benchmark. The best of three runs is kept.'
+    elseif measuring == 'predicting' then
         return 'Working out the sim speed for this game.'
     elseif measuring then
         return 'Measuring this PC\'s sim speed (' .. (Progress() or 'starting') .. '). The lobby stays usable.'
