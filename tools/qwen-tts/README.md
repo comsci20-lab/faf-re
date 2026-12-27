@@ -28,3 +28,9 @@ Run `check_stream.py` with the same model, reference and transcript options to t
 Run `python studio.py --model "path/to/model"` with an optional text file as the last argument. Preview needs FFplay and export needs FFmpeg with Rubber Band and libmp3lame. Select **default** and add a local WAV with its transcript, or choose an expression to associate a recording with that voice. Paths and transcripts stay in the local user profile.
 
 Select text and click an expression, or type tags such as `[warm]Welcome.[pause=0.5][excited]Ready?[reset]`. Each expression starts a new preset. Override it with `[pitch=+2]` (semitones), `[volume=-2]` (dB) or `[speed=1.2]`. Sliders apply across the script. Presets adjust delivery through audio processing and punctuation. The Base model never receives the tags. Recent phrases are cached in memory until eviction or exit.
+
+## DJ Discord Mic (Windows)
+
+Install the [VB-CABLE driver](https://vb-audio.com/Cable/) separately and configure a default reference named **DJ v2** in Studio. Run `python discord_mic.py --model "path/to/model"`. Keep headphones as the Windows and Discord playback device. Select **CABLE Output (VB-Audio Virtual Cable)** as the Discord input. The companion streams to **CABLE Input** and never falls back to speakers. Check Windows defaults after installing the driver.
+
+Wait for Ready, then hide the window. Press Ctrl+Alt+D to open the dedicated text box over a windowed or borderless game. Enter speaks one message, Escape discards the draft and Ctrl+Alt+X stops speech. The shortcuts work globally while the companion runs. The companion does not read ordinary game chat, mix your physical mic or control Discord. Use Discord voice activity or hold your push-to-talk key during playback. Quit to release the GPU.
