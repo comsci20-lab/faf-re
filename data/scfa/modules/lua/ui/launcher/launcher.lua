@@ -421,14 +421,37 @@ local function ToolbarRows(view, low)
     return required <= view.gridButton.Right() - view.games.Left() and 2 or 3
 end
 
+-- Older launchers supply logins in the roster and friend status separately.
+local function HasFriend(item, friends)
+    if item.source ~= 'faf' then return false end
+    if friends[item.host] then return true end
+    for _, team in item.teams or {} do
+        for _, player in team.players do
+            if player.friend or friends[player.login] then return true end
+        end
+    end
+    return false
+end
+
 --- One game as a row of the list.
-local function MakeRow(grid, launcher)
+local function MakeRow(grid, launcher, inset)
     local row = Theme.Panel(grid, C.panel, C.line)
+    inset = inset or 0
+    if inset > 0 then
+        local frame = Theme.Panel(row, C.field, C.line)
+        LayoutHelpers.AtLeftTopIn(frame, row, 8, 3)
+        LayoutHelpers.SetDimensions(frame, 32, 32)
+        MapPicture(frame)
+        row.preview = frame
+    end
+    local function edge(fraction)
+        return row.Left() + inset + math.floor((row.Width() - inset) * fraction)
+    end
     local function Column(index, size, color, bold)
         local from, to = kListColumns[index][2], kListColumns[index][3]
         local cell = Theme.Cell(row, size, color, bold)
-        cell.Left:Set(function() return row.Left() + math.floor(row.Width() * from) + Scale(10) end)
-        cell.Right:Set(function() return row.Left() + math.floor(row.Width() * to) - Scale(4) end)
+        cell.Left:Set(function() return edge(from) + Scale(10) end)
+        cell.Right:Set(function() return edge(to) - Scale(4) end)
         LayoutHelpers.AtVerticalCenterIn(cell, row)
         return cell
     end
@@ -440,16 +463,19 @@ local function MakeRow(grid, launcher)
     row.info = Column(6, 11, C.muted)
     row.host = Column(7, 12, C.muted)
     row.SetHover = function(self, selected, hover)
-        self:SetColors(selected and C.selected or (hover and Theme.HoverOn(C.panel) or C.panel),
+        local base = self.highlight and 'ff103322' or C.panel
+        self:SetColors(selected and C.selected or (hover and Theme.HoverOn(base) or base),
             selected and C.accent or (hover and C.lineStrong or C.line))
     end
-    row.Bind = function(self, item, selected, hover)
+    row.Bind = function(self, item, selected, hover, friends)
         self.item = item
         Theme.SetVisible(self, item ~= nil)
+        if self.preview then self.preview:SetMap(item and item.map or '') end
         if not item then
             return
         end
         local _, average = TeamFigures(item)
+        self.highlight = friends and HasFriend(item, friends)
         local kindWord, _, kindColor = NetworkKind(item)
         Theme.SetText(self.source, kindWord)
         Theme.SetColor(self.source, kindColor)
@@ -460,8 +486,7 @@ local function MakeRow(grid, launcher)
         Theme.SetText(self.rating, average and tostring(average) or '-')
         Theme.SetText(self.info, RatingText(item) or (item.source == 'server' and '' or ModShort(item.featuredMod)))
         Theme.SetText(self.host, item.host or '')
-        self:SetColors(selected and C.selected or (hover and Theme.HoverOn(C.panel) or C.panel),
-            selected and C.accent or (hover and C.lineStrong or C.line))
+        self:SetHover(selected, hover)
     end
     return row
 end
@@ -477,7 +502,15 @@ local function GameGrid(parent, launcher)
     -- Both views share the list headers' sort keys and profile setting.
     grid.sort = Widgets.SortState('games')
     local header = Group(grid)
+    grid.mapInset = 0
     header.Left:Set(grid.Left)
+    function grid:SetMapIcons(on)
+        local inset = on and Scale(38) or 0
+        if self.mapInset == inset then return end
+        self.mapInset = inset
+        header.Left:Set(function() return grid.Left() + inset end)
+        if self.mode == 'list' then self.shape = false end
+    end
     header.Right:Set(function() return grid.Right() - Scale(10) end)
     header.Top:Set(grid.Top)
     local headHeight = Theme.Touch() and 30 or 22
@@ -554,7 +587,7 @@ local function GameGrid(parent, launcher)
         local allocRows = math.max(rows + 2, math.ceil(exactRows) + 2)
         for r = 1, allocRows do
             for c = 1, cols do
-                local cell = (self.mode == 'list' and MakeRow or MakeTile)(content, launcher)
+                local cell = (self.mode == 'list' and MakeRow or MakeTile)(content, launcher, self.mapInset)
                 local x = (c - 1) * (cellWidth + gap)
                 local y = (r - 1) * pitch
                 cell.Left:Set(function() return content.Left() + x end)
@@ -675,7 +708,7 @@ local function GameGrid(parent, launcher)
             if hovered then
                 self.hoverCell = cell
             end
-            cell:Bind(item, item ~= nil and item.key == self.selectedKey, hovered)
+            cell:Bind(item, item ~= nil and item.key == self.selectedKey, hovered, self.friends)
         end
         if self.mark then
             self.mark:Update()
@@ -905,12 +938,17 @@ local function BuildOnlinePage(launcher, page)
         local sort = view.grid.sort
         if sort.column then SetSort(sort.column, not sort.down) end
     end, 'secondary', { width = 34, icon = 'sortUp' })
-    for _, entry in { { 'hidePrivate', T('Hide private') }, { 'hideModded', T('Hide sim mods') },
-        { 'showStarted', T('Show started') } } do
-        local key = entry[1]
+    for _, entry in {
+        { 'hidePrivate', T('Hide private') },
+        { 'hideModded', T('Hide sim mods') },
+        { 'showStarted', T('Show started') },
+        { 'showMapIcons', T('Show map icons'), true },
+        { 'highlightFriends', T('Highlight friends'), true },
+    } do
+        local key, displayOnly = entry[1], entry[3]
         local box = Theme.Checkbox(games, entry[2], function(self)
             Prefs.SetToCurrentProfile('scfa_launcher_' .. key, self.on)
-            view.grid:ResetScroll()
+            if not displayOnly then view.grid:ResetScroll() end
             launcher:Refresh()
         end)
         box:SetOn(Prefs.GetFromCurrentProfile('scfa_launcher_' .. key) and true or false)
@@ -1214,6 +1252,16 @@ local function RefreshOnline(launcher)
     end
     table.sort(items, SortGames)
     view.tabs:Set(view.tab, counts)
+    view.grid:SetMapIcons(view.filters.showMapIcons.on)
+    view.grid.friends = nil
+    if view.grid.mode == 'list' and view.filters.highlightFriends.on then
+        local friends = {}
+        local contacts = rawget(_G, 'FafOnline_Contacts') and FafOnline_Contacts()
+        for _, friend in (contacts and contacts.friends or {}) do
+            if friend.login then friends[friend.login] = true end
+        end
+        view.grid.friends = friends
+    end
     view.grid:SetItems(items)
     view.hover:Follow(items)
     -- A co-op game here shows its mission's name, which the Co-op page reads.
