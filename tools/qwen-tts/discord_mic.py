@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import queue
+import re
 import sys
 import threading
 import time
@@ -180,6 +181,35 @@ def game_chat(events):
             kernel.DisconnectNamedPipe(handle)
 
 
+def speech_parts(text):
+    # Bound Qwen's frame cache without making it pronounce word fragments.
+    words = text.split()
+    if any(len(word) > 220 for word in words):
+        raise ValueError('Shorten words or links longer than 220 characters before speaking.')
+    if len(words) <= 40 and len(' '.join(words)) <= 220:
+        if words:
+            yield ' '.join(words)
+        return
+    paragraphs = re.split(r'\n\s*\n', text.strip())
+    if len(paragraphs) > 1:
+        for paragraph in paragraphs:
+            yield from speech_parts(paragraph)
+        return
+    while words:
+        end = min(len(words), 40)
+        while len(' '.join(words[:end])) > 220:
+            end -= 1
+        if end < len(words):
+            for marks in ('.!?…', ',;:'):
+                boundary = next((i for i in range(end, 0, -1)
+                                 if words[i - 1].rstrip('''"')]}”’''').endswith(tuple(marks))), None)
+                if boundary:
+                    end = boundary
+                    break
+        yield ' '.join(words[:end])
+        words = words[end:]
+
+
 class SpeechSession:
     def __init__(self, root, model):
         self.root = root
@@ -236,11 +266,10 @@ class SpeechSession:
 
                         # One natural take. No expression parser or pitch/tempo changes.
                         torch.manual_seed(124)
-                        # Bound generated frames for long game messages without changing normal takes.
-                        while line:
-                            part = ' '.join(line.split()[:40])[:220]
+                        for part in speech_parts(line):
+                            if self.cancel.is_set():
+                                raise InterruptedError()
                             voice.speak(part, play)
-                            line = ' '.join(line.split())[len(part):].strip()
                         stream.wait(1)
                         if speakers is not None:
                             speakers.wait(1)
