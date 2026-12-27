@@ -3,7 +3,7 @@ import threading
 import tkinter as tk
 from tkinter import ttk
 
-from discord_mic import AQUA, BG, INK, MUTED, PANEL, SpeechSession, launch, speech_switches
+from discord_mic import AQUA, BG, INK, MUTED, PANEL, SpeechSession, launch
 
 
 class Composer(SpeechSession):
@@ -34,7 +34,7 @@ class Composer(SpeechSession):
         self.entry.focus_set()
         tk.Label(root, text='Enter to speak     •     Shift+Enter for a new line     •     Esc to stop',
                  font=('Segoe UI', 10), bg=BG, fg=MUTED).pack(anchor='w', pady=9)
-        self.monitor, self.cleanup = speech_switches(root)
+        self.speech_options()
         bar = tk.Frame(root, bg=BG)
         bar.pack(fill='x')
         self.status = tk.Label(bar, text='Checking VB-CABLE…', bg=BG, fg=INK,
@@ -66,7 +66,7 @@ class Composer(SpeechSession):
                 self.status.config(text='Queue full. Your draft is still here.')
             else:
                 self.entry.delete('1.0', 'end')
-                self.backlog.append((line, self.monitor.get(), self.cleanup.get()))
+                self.backlog.append((line, self.monitor.get(), self.options()))
                 self.advance()
         self.entry.focus_set()
         return 'break'
@@ -100,8 +100,10 @@ class Composer(SpeechSession):
                 self.current = None
                 self.ready = True
                 self.advance()
-                if text.startswith('Mic only'):
+                if self.current is None and text.startswith(('Mic only', 'AI ')):
                     self.status.config(text=text)
+            elif kind == 'review':
+                self.review_text(text)
             elif kind == 'error':
                 self.ready = False
                 if self.current:

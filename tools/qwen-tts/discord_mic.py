@@ -12,11 +12,11 @@ import sys
 import threading
 import time
 import tkinter as tk
-from tkinter import messagebox
+from tkinter import messagebox, ttk
 
 import numpy as np
 
-from speech_cleanup import correct
+from ai_editor import Editor, MODES, STYLES
 from studio import CONFIG, BG, PANEL, INK, AQUA, MUTED
 
 mm = c.WinDLL('winmm')
@@ -74,13 +74,6 @@ def speaker_device():
     if 'vb-audio' in caps.name.casefold() or index.value == cable():
         raise RuntimeError('Select headphones or speakers as your Windows default output.')
     return index.value
-
-
-def speech_switches(parent):
-    panel = tk.Frame(parent, bg=BG)
-    panel.pack(fill='x', pady=4)
-    return (speech_switch(panel, 'Hear my voice on this PC'),
-            speech_switch(panel, 'Auto-correct spelling and grammar'))
 
 
 def speech_switch(parent, label):
@@ -226,13 +219,83 @@ class SpeechSession:
         self.jobs = queue.Queue(maxsize=1)
         self.cancel = threading.Event()
         self.backlog = []
+        self.editor = Editor(model)
+        self.review = None
+
+    def speech_options(self):
+        panel = tk.Frame(self.root, bg=BG)
+        panel.pack(fill='x', pady=4)
+        self.monitor = speech_switch(panel, 'Hear my voice on this PC')
+        self.preview = speech_switch(panel, 'Preview before speaking')
+        row = tk.Frame(self.root, bg=BG)
+        row.pack(fill='x', pady=(0, 8))
+        tk.Label(row, text='Editing', bg=BG, fg=INK, font=('Segoe UI', 10)).pack(side='left')
+        self.mode = ttk.Combobox(row, values=MODES, width=17, state='readonly', font=('Segoe UI', 10))
+        self.mode.current(0)
+        self.mode.pack(side='left', padx=8)
+        self.australian = speech_switch(row, 'Australian English')
+        self.australian.set(True)
+        self.mode.bind('<<ComboboxSelected>>', self.warm_editor)
+
+    def warm_editor(self, event):
+        if self.mode.get() in STYLES:
+            try:
+                self.editor.start()
+            except OSError:
+                self.status.config(text='AI runtime missing. Using Basic.')
+
+    def options(self):
+        return self.mode.get(), self.australian.get(), self.preview.get()
+
+    def review_text(self, request):
+        original, edited, notice, reply = request
+        if self.cancel.is_set():
+            return
+        dialog = self.review = tk.Toplevel(self.root)
+        dialog.title('Review speech')
+        dialog.configure(bg=BG, padx=16, pady=14)
+        dialog.attributes('-topmost', True)
+        tk.Label(dialog, text=notice or 'Edit the text below before speaking', bg=BG, fg=AQUA,
+                 font=('Segoe UI', 11, 'bold')).pack(anchor='w')
+        if original != edited:
+            source = tk.Text(dialog, width=62, height=3, wrap='word', font=('Segoe UI', 10),
+                             bg=BG, fg=MUTED, bd=0)
+            source.insert('1.0', original)
+            source.config(state='disabled')
+            source.pack(fill='x', pady=5)
+        draft = tk.Text(dialog, width=51, height=6, wrap='word', font=('Segoe UI', 12),
+                        bg=PANEL, fg=INK, insertbackground=AQUA, padx=10, pady=8, undo=True)
+        draft.pack(fill='both', expand=True, pady=10)
+        draft.insert('1.0', edited)
+        draft.focus_force()
+
+        def finish(value):
+            self.review = None
+            dialog.destroy()
+            reply.put(value)
+            return 'break'
+
+        def accept(event=None):
+            return finish(draft.get('1.0', 'end-1c').strip())
+
+        dialog.protocol('WM_DELETE_WINDOW', lambda: finish(''))
+        dialog.bind('<Escape>', lambda event: finish(''))
+        draft.bind('<Control-Return>', accept)
+        for label, action in [('Speak  (Ctrl+Enter)', accept), ('Use original', lambda: finish(original)),
+                              ('Skip', lambda: finish(''))]:
+            tk.Button(dialog, text=label, command=action, bg=AQUA if action == accept else PANEL,
+                      fg=BG if action == accept else INK, padx=12, pady=6, bd=0).pack(side='left', padx=4)
 
     def stop(self):
         self.backlog.clear()
         self.cancel.set()
+        if self.review:
+            self.review.destroy()
+            self.review = None
 
     def quit(self):
         self.stop()
+        self.editor.close()
         self.root.destroy()
 
     def worker(self):
@@ -252,9 +315,24 @@ class SpeechSession:
                         torch.set_num_threads(4)
                         voice = Voice(self.model, path, transcript)
                 else:
-                    line, monitor, cleanup = job
-                    if cleanup:
-                        line = correct(line)
+                    original, monitor, (mode, australian, preview) = job
+                    if mode in STYLES:
+                        self.events.put(('loading', f'{mode}  •  Editing locally…'))
+                    line, notice = self.editor.edit(original, mode, australian, self.cancel)
+                    if self.cancel.is_set():
+                        raise InterruptedError()
+                    if preview:
+                        reply = queue.Queue()
+                        self.events.put(('review', (original, line, notice, reply)))
+                        while not self.cancel.is_set():
+                            try:
+                                line = reply.get(timeout=.1)
+                                break
+                            except queue.Empty:
+                                pass
+                        if not line or self.cancel.is_set():
+                            raise InterruptedError()
+                    self.events.put(('loading', notice or 'Speaking to VB-CABLE…'))
                     with ExitStack() as stack:
                         stream = stack.enter_context(CableStream(self.cancel))
                         speakers = None
@@ -313,7 +391,7 @@ class Mic(SpeechSession):
         self.entry.pack(fill='x', ipady=8)
         self.entry.bind('<Return>', self.send)
         root.bind('<Escape>', self.hide)
-        self.monitor, self.cleanup = speech_switches(root)
+        self.speech_options()
         self.hint = tk.Label(root, text='Ctrl+Alt+D  Type     â€¢     Enter  Speak     â€¢     Ctrl+Alt+X  Stop',
                              bg=BG, fg=MUTED, font=('Segoe UI', 10))
         self.hint.pack(anchor='w', pady=8)
@@ -366,7 +444,7 @@ class Mic(SpeechSession):
         if len(line) > 220 or len(line.split()) > 40:
             self.status.config(text='Use up to 220 characters and 40 words at a time.')
             return
-        self.submit((line, self.monitor.get(), self.cleanup.get()))
+        self.submit((line, self.monitor.get(), self.options()))
         self.hide()
 
     def submit(self, job):
@@ -385,7 +463,7 @@ class Mic(SpeechSession):
             elif kind == 'pipe_error':
                 self.hint.config(text=text)
             elif kind == 'chat':
-                text = (*text, self.cleanup.get())
+                text = (*text, self.options())
                 if self.ready and not self.busy:
                     self.submit(text)
                 elif self.ready and len(self.backlog) < 4:
@@ -393,6 +471,8 @@ class Mic(SpeechSession):
             elif kind == 'hotkey_error':
                 self.keys = False
                 self.hint.config(text=f'Ctrl+Alt+{text} unavailable. Use the buttons or close the other instance.')
+            elif kind == 'review':
+                self.review_text(text)
             elif kind == 'loading':
                 self.status.config(text=text)
             else:

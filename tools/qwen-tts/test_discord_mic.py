@@ -1,9 +1,38 @@
 """Speech segmentation regressions. No GPU, audio device or profile required."""
+import threading
 import unittest
 from unittest.mock import patch
 
+from ai_editor import Editor, acceptable, localise
 from discord_mic import speech_parts
 from speech_cleanup import correct
+
+
+class EditorTests(unittest.TestCase):
+    def test_protects_numbers_names_and_negation(self):
+        original = "Microchip don't send 3 T3 engies to @Scout_2"
+        self.assertTrue(acceptable(original, "Microchip, do not send 3 T3 engies to @Scout_2."))
+        for old, new in [('3 T3', '5 T3'), ('engies', 'engineers'), ("don't", ''), ('@Scout_2', '@Scout_1')]:
+            self.assertFalse(acceptable(original, original.replace(old, new)))
+
+    def test_local_spelling_leaves_handles_alone(self):
+        self.assertEqual(localise('My favorite color is blue, @color.', True),
+                         'My favourite colour is blue, @color.')
+        self.assertEqual(localise('Armour and defence.', False), 'Armor and defense.')
+
+    def test_fallback_and_off(self):
+        editor = Editor('model')
+        cancel = threading.Event()
+        with patch.object(editor, 'generate', side_effect=TimeoutError), patch('ai_editor.correct', return_value='Basic fix'):
+            self.assertEqual(editor.edit('input', 'Off', True, cancel), ('input', ''))
+            text, warning = editor.edit('input', 'AI Natural', True, cancel)
+            self.assertEqual(text, 'Basic fix')
+            self.assertIn('Basic', warning)
+
+    def test_cancel_is_not_a_fallback(self):
+        with patch.object(Editor, 'generate', side_effect=InterruptedError):
+            with self.assertRaises(InterruptedError):
+                Editor('model').edit('input', 'AI Grammar', True, threading.Event())
 
 
 class SpeechCleanupTests(unittest.TestCase):

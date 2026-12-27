@@ -43,6 +43,14 @@ Select **Hear my voice on this PC** for messages typed in either desktop window.
 
 ### Optional speech correction
 
-Select **Auto-correct spelling and grammar** in DJ Type to Talk or DJ Discord Mic. The latter also applies to incoming requests from the game mod. Each app starts with correction off and uses its setting when the message is queued. Corrections affect the spoken copy only. Restart either app after updating.
+Choose **Editing** in DJ Type to Talk or DJ Discord Mic. In the companion this covers the overlay and game chat. Each app starts with editing off. Settings are captured on queueing and only affect speech.
 
-The worker checks English spellings locally with Windows and applies rules for common typos, contractions, repeated words and agreement errors. Without a supported Windows dictionary, the rules still run. The checker skips mentions, URLs and many game terms. It may miss errors or misread an unusual name. Turn it off for verbatim reading.
+- **Off** reads the original. **Basic** uses Windows spelling and local rules.
+- **AI Grammar** corrects the draft. **AI Natural** aims for conversational speech. **AI Professional** requests a formal rewrite. Australian English is selected by default for AI modes. Clear it for US spelling.
+- Enable **Preview before speaking** to edit the result and press Ctrl+Enter, use the original or press Escape to skip. Otherwise playback is automatic.
+
+AI can change meaning. Preview important calls and unfamiliar names. Checks on numbers, mentions, common FAF terms and negation catch some errors. Rejected, unavailable or slow edits fall back to Basic after at most a nominal 6 seconds for short messages or 15 seconds for longer ones. Long scripts can exceed the time allowance.
+
+Place [Qwen3-4B Q4_K_M](https://huggingface.co/Qwen/Qwen3-4B-GGUF) at `grammar/Qwen3-4B-Q4_K_M.gguf` and extract the [llama.cpp Windows CPU x64 package](https://github.com/ggml-org/llama.cpp/releases/tag/b13728) into `grammar/cpu/` so it contains `llama-server.exe` and its DLLs. The grammar folder goes beside the TTS model directory passed to `--model`. Keep these downloads outside source control.
+
+Selecting an AI mode starts a CPU-only server on loopback with a per-session key. Each window keeps its own editor warm until you quit. Close unused windows to free memory.
