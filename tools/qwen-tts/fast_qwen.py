@@ -122,11 +122,7 @@ class Voice:
                 self.q.model.talker.config.num_code_groups != 16 or
                 self.q.model.speech_tokenizer.model.decode_upsample_rate != 1920):
             raise ValueError('Use the Qwen3-TTS 12Hz Base model.')
-        wave, rate = sf.read(reference, dtype='float32')
-        if wave.ndim == 2:
-            wave = wave.mean(axis=1)
-        self.prompt = self.q.create_voice_clone_prompt(ref_audio=(wave, rate), ref_text=transcript,
-                                                       x_vector_only_mode=False)
+        self.prompt = self.prepare_prompt(reference, transcript)
         self.graph = FrameGraph(self.q.model.talker)
         self.decoder = self.q.model.speech_tokenizer.model.decoder
         self.graph.capture()
@@ -134,6 +130,14 @@ class Voice:
         ref_codes = self.prompt[0].ref_code
         self.decoder(ref_codes[-31:].T.unsqueeze(0))
         torch.cuda.synchronize()
+
+    @torch.inference_mode()
+    def prepare_prompt(self, reference, transcript):
+        wave, rate = sf.read(reference, dtype='float32')
+        if wave.ndim == 2:
+            wave = wave.mean(axis=1)
+        return self.q.create_voice_clone_prompt(ref_audio=(wave, rate), ref_text=transcript,
+                                                x_vector_only_mode=False)
 
     def _prepare(self, text):
         # Reuse Qwen's own language, reference and text packing. Stop at the

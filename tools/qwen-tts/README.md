@@ -22,3 +22,9 @@ The Python API is `Voice(model_dir, reference_path, transcript_text).speak(text,
 The runner is designed for one speaker and one message at a time. It caps generation at 384 frames (30.72 seconds) and uses a 768-position cache shared between prompt and output. Split long messages before synthesis. Audio is sampled and can vary between runs. Voice samples and model weights belong outside the repository.
 
 Run `check_stream.py` with the same model, reference and transcript options to time chunks, check PCM levels and verify that replaying the same seed after a different message reproduces the original audio. This check does not use the audio device.
+
+## DJ Voice Studio
+
+Run `python studio.py --model "path/to/model"` with an optional text file as the last argument. Preview needs FFplay and export needs FFmpeg with Rubber Band and libmp3lame. Select **default** and add a local WAV with its transcript, or choose an expression to associate a recording with that voice. Paths and transcripts stay in the local user profile.
+
+Select text and click an expression, or type tags such as `[warm]Welcome.[pause=0.5][excited]Ready?[reset]`. Each expression starts a new preset. Override it with `[pitch=+2]` (semitones), `[volume=-2]` (dB) or `[speed=1.2]`. Sliders apply across the script. Presets adjust delivery through audio processing and punctuation. The Base model never receives the tags. Recent phrases are cached in memory until eviction or exit.
