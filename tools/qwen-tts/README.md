@@ -40,3 +40,9 @@ Wait for Ready, then hide the window. Press Ctrl+Alt+D to open the dedicated tex
 Run `python dj_type.py --model "path/to/model"` to type directly into a persistent desktop window without FAF or the overlay. Enter speaks or queues the message, Shift+Enter inserts a line break and Escape stops playback and clears queued messages. The app uses the same DJ v2 profile and VB-CABLE setup. Each running app loads its own copy of the voice model.
 
 Select **Hear my voice on this PC** for messages typed in either desktop window. For game chat, use microchipChatToaster v24 with DJ Discord Mic running. Under **Speech**, enable outgoing Discord chat and **Hear my Discord speech on this PC**, then Save. Local playback starts off and uses the Windows default playback device. Keep speakers or headphones selected as the default. Both outputs receive the same generated speech. Device buffering can introduce a small timing difference.
+
+### Optional speech correction
+
+Select **Auto-correct spelling and grammar** in DJ Type to Talk or DJ Discord Mic. The latter also applies to incoming requests from the game mod. Each app starts with correction off and uses its setting when the message is queued. Corrections affect the spoken copy only. Restart either app after updating.
+
+The worker checks English spellings locally with Windows and applies rules for common typos, contractions, repeated words and agreement errors. Without a supported Windows dictionary, the rules still run. The checker skips mentions, URLs and many game terms. It may miss errors or misread an unusual name. Turn it off for verbatim reading.

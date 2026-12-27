@@ -1,7 +1,24 @@
 """Speech segmentation regressions. No GPU, audio device or profile required."""
 import unittest
+from unittest.mock import patch
 
 from discord_mic import speech_parts
+from speech_cleanup import correct
+
+
+class SpeechCleanupTests(unittest.TestCase):
+    def test_common_errors_without_dictionary(self):
+        with patch('speech_cleanup._dictionary', side_effect=OSError):
+            self.assertEqual(correct('i dont no if teh bommers are heading towads our bsae. we should of sent the the ACU.'),
+                             "I don't know if the bombers are heading towards our base. We should have sent the ACU.")
+
+    def test_preserves_identifiers_and_game_terms(self):
+        self.assertEqual(correct('DJ @teh https://teh.test 2v2 T3 engies Cybran ACU FAF Team_1'),
+                         'DJ @teh https://teh.test 2v2 T3 engies Cybran ACU FAF Team_1')
+
+    def test_grammar_and_paragraphs(self):
+        self.assertEqual(correct("they was here.\nhe dont have anyting."),
+                         "They were here.\nHe doesn't have anything.")
 
 
 class SpeechPartsTests(unittest.TestCase):

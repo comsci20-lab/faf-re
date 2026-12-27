@@ -3,7 +3,7 @@ import threading
 import tkinter as tk
 from tkinter import ttk
 
-from discord_mic import AQUA, BG, INK, MUTED, PANEL, SpeechSession, launch, monitor_switch
+from discord_mic import AQUA, BG, INK, MUTED, PANEL, SpeechSession, launch, speech_switches
 
 
 class Composer(SpeechSession):
@@ -34,7 +34,7 @@ class Composer(SpeechSession):
         self.entry.focus_set()
         tk.Label(root, text='Enter to speak     •     Shift+Enter for a new line     •     Esc to stop',
                  font=('Segoe UI', 10), bg=BG, fg=MUTED).pack(anchor='w', pady=9)
-        self.monitor = monitor_switch(root)
+        self.monitor, self.cleanup = speech_switches(root)
         bar = tk.Frame(root, bg=BG)
         bar.pack(fill='x')
         self.status = tk.Label(bar, text='Checking VB-CABLE…', bg=BG, fg=INK,
@@ -66,7 +66,7 @@ class Composer(SpeechSession):
                 self.status.config(text='Queue full. Your draft is still here.')
             else:
                 self.entry.delete('1.0', 'end')
-                self.backlog.append((line, self.monitor.get()))
+                self.backlog.append((line, self.monitor.get(), self.cleanup.get()))
                 self.advance()
         self.entry.focus_set()
         return 'break'
@@ -105,7 +105,7 @@ class Composer(SpeechSession):
             elif kind == 'error':
                 self.ready = False
                 if self.current:
-                    unsent = [line for line, _ in [self.current, *self.backlog]]
+                    unsent = [job[0] for job in [self.current, *self.backlog]]
                     self.entry.insert('1.0', '\n'.join(unsent) + '\n')
                 self.current = None
                 self.backlog.clear()

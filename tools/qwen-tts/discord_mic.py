@@ -16,6 +16,7 @@ from tkinter import messagebox
 
 import numpy as np
 
+from speech_cleanup import correct
 from studio import CONFIG, BG, PANEL, INK, AQUA, MUTED
 
 mm = c.WinDLL('winmm')
@@ -75,11 +76,18 @@ def speaker_device():
     return index.value
 
 
-def monitor_switch(parent):
+def speech_switches(parent):
+    panel = tk.Frame(parent, bg=BG)
+    panel.pack(fill='x', pady=4)
+    return (speech_switch(panel, 'Hear my voice on this PC'),
+            speech_switch(panel, 'Auto-correct spelling and grammar'))
+
+
+def speech_switch(parent, label):
     enabled = tk.BooleanVar(master=parent)
-    tk.Checkbutton(parent, text='Hear my voice on this PC', variable=enabled,
+    tk.Checkbutton(parent, text=label, variable=enabled,
                    bg=BG, fg=INK, activebackground=BG, activeforeground=AQUA,
-                   selectcolor=PANEL, font=('Segoe UI', 10), bd=0).pack(anchor='w', pady=4)
+                   selectcolor=PANEL, font=('Segoe UI', 10), bd=0).pack(side='left', padx=(0, 8))
     return enabled
 
 
@@ -244,7 +252,9 @@ class SpeechSession:
                         torch.set_num_threads(4)
                         voice = Voice(self.model, path, transcript)
                 else:
-                    line, monitor = job
+                    line, monitor, cleanup = job
+                    if cleanup:
+                        line = correct(line)
                     with ExitStack() as stack:
                         stream = stack.enter_context(CableStream(self.cancel))
                         speakers = None
@@ -303,7 +313,7 @@ class Mic(SpeechSession):
         self.entry.pack(fill='x', ipady=8)
         self.entry.bind('<Return>', self.send)
         root.bind('<Escape>', self.hide)
-        self.monitor = monitor_switch(root)
+        self.monitor, self.cleanup = speech_switches(root)
         self.hint = tk.Label(root, text='Ctrl+Alt+D  Type     â€¢     Enter  Speak     â€¢     Ctrl+Alt+X  Stop',
                              bg=BG, fg=MUTED, font=('Segoe UI', 10))
         self.hint.pack(anchor='w', pady=8)
@@ -356,7 +366,7 @@ class Mic(SpeechSession):
         if len(line) > 220 or len(line.split()) > 40:
             self.status.config(text='Use up to 220 characters and 40 words at a time.')
             return
-        self.submit((line, self.monitor.get()))
+        self.submit((line, self.monitor.get(), self.cleanup.get()))
         self.hide()
 
     def submit(self, job):
@@ -375,6 +385,7 @@ class Mic(SpeechSession):
             elif kind == 'pipe_error':
                 self.hint.config(text=text)
             elif kind == 'chat':
+                text = (*text, self.cleanup.get())
                 if self.ready and not self.busy:
                     self.submit(text)
                 elif self.ready and len(self.backlog) < 4:
