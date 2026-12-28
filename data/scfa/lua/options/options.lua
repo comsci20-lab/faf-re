@@ -1617,6 +1617,32 @@ do
             end
         end
     end
+    -- FAF RE renderer only. Apply saved values on startup as well as on Apply and Revert.
+    local function FrameLimit(key, title, command, default, tip)
+        if not items or HasOptionKey(items, key) then return end
+        local states = { { text = 'No additional limit', key = 0 } }
+        local allowed = { [0] = true }
+        for _, fps in ipairs({10, 15, 20, 30, 45, 60, 75, 90, 120, 144, 165, 200, 240}) do
+            table.insert(states, { text = fps .. ' FPS', key = fps })
+            allowed[fps] = true
+        end
+        table.insert(items, {
+            key = key, title = title, tip = tip, type = 'toggle', default = default,
+            custom = { states = states },
+            set = function(_, value)
+                local fps = tonumber(value)
+                ConExecute(command .. ' ' .. tostring(allowed[fps] and fps or default))
+            end,
+        })
+    end
+    FrameLimit('scfa_menu_fps', 'Menu FPS', 'ren_MenuFps', 30,
+        'Limit the launcher and its background battle. A lower Video limit still applies.')
+    FrameLimit('scfa_lobby_fps', 'Lobby FPS', 'ren_LobbyFps', 30,
+        'Limit the pre-game lobby while waiting for players. Loading screens keep their usual speed.')
+    FrameLimit('scfa_match_fps', 'Match FPS', 'ren_MatchFps', 165,
+        'Limit matches and replays. A lower Video limit or VSync still applies.')
+    FrameLimit('scfa_background_fps', 'Background FPS', 'ren_BackgroundFps', 10,
+        'Reduce rendering when another window has focus. The lower limit wins. Minimised windows stop drawing.')
     Toggle('scfa_menu_toasts', 'Menu notification pop-ups',
         'Show pop-ups in the corner of the launcher. The bell still keeps notices when this is off.', true)
     if rawget(_G, 'FafOnline_DesktopNotice') then

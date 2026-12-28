@@ -24,6 +24,7 @@
 #include "scfa/gal/backends/common/RenderScale.h"
 #include "moho/app/NetworkPanel.h"
 #include "moho/render/Backdrop.h"
+#include "moho/render/FrameLimiter.h"
 
 using Microsoft::WRL::ComPtr;
 using namespace scfa::gal;
@@ -715,6 +716,28 @@ TEST(
   // At 4K and more the render scale's own floor decides.
   EXPECT_FLOAT_EQ(RenderScaleFactorFor(AutomaticRenderScale(3840.0f, 2160.0f)), 0.5f);
   EXPECT_FLOAT_EQ(AutomaticRenderScale(0.0f, 0.0f), 1.0f); // a window that isn't there yet
+}
+
+TEST(
+  RenderScale,
+  ScreenFrameLimitsFollowFocusAndSession
+)
+{
+  moho::ScreenFrameLimits caps;
+  EXPECT_FLOAT_EQ(caps.Apply(0, false, false, false, true), 30);
+  EXPECT_FLOAT_EQ(caps.Apply(0, true, false, true, true), 30);
+  EXPECT_FLOAT_EQ(caps.Apply(0, true, false, false, true), 165);
+  EXPECT_FLOAT_EQ(caps.Apply(0, true, false, false, false), 10);
+  caps.lobby = 60;
+  EXPECT_FLOAT_EQ(caps.Apply(0, false, true, false, true), 60);
+  EXPECT_FLOAT_EQ(caps.Apply(0, true, true, false, true), 165);
+  EXPECT_FLOAT_EQ(caps.Apply(20, false, true, false, true), 20);
+  EXPECT_FLOAT_EQ(caps.Apply(5, false, true, false, false), 5);
+  caps.background = 0;
+  EXPECT_FLOAT_EQ(caps.Apply(0, false, true, false, false), 60);
+  caps.menu = 0;
+  EXPECT_FLOAT_EQ(caps.Apply(0, false, false, false, true), 0);
+  EXPECT_FLOAT_EQ(caps.Apply(90, false, false, false, true), 90);
 }
 
 // Backdrop mode (src/moho/render/Backdrop.h): the launcher's battle behind its pages is drawn at fewer frames and a

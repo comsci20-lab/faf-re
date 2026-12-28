@@ -10,9 +10,12 @@
 #include "scfa/core/utils/Logging.h"
 #include "moho/console/CConCommand.h"
 #include "moho/misc/StartupHelpers.h"
+#include "moho/net/MatchLobby.h"
 #include "moho/render/Backdrop.h"
 #include "moho/render/RenderFeatures.h"
+#include "moho/sim/CWldSession.h"
 #include "platform/Power.h"
+#include "scfa/gal/Device.hpp"
 
 namespace moho
 {
@@ -26,6 +29,12 @@ namespace moho
     constexpr int kLevelCount = static_cast<int>(std::size(kLevelFps));
     // The most in a phone's game mode "battery saver".
     constexpr float kBatterySaverFps = 30.0f;
+
+    ScreenFrameLimits gLimits;
+    TConVar<int> gMenuFps("ren_MenuFps", "Menu frame limit in FPS, 0 to inherit.", &gLimits.menu);
+    TConVar<int> gLobbyFps("ren_LobbyFps", "Pre-game lobby frame limit in FPS, 0 to inherit.", &gLimits.lobby);
+    TConVar<int> gMatchFps("ren_MatchFps", "Match and replay frame limit in FPS, 0 to inherit.", &gLimits.match);
+    TConVar<int> gBackgroundFps("ren_BackgroundFps", "Unfocused frame limit in FPS, 0 to inherit.", &gLimits.background);
 
     TConVar<int> gTConVar_ren_FpsLimit(
       "ren_FpsLimit",
@@ -117,6 +126,14 @@ namespace moho
     // The player told the phone to save its battery in this game: over any setting here.
     if (platform::power::SavesBattery()) {
       limit = limit > 0.0f ? std::min(limit, kBatterySaverFps) : kBatterySaverFps;
+    }
+    // Session loading advances on frames. Keep the screen caps out of that path and headless runs.
+    const auto action = WLD_GetFrameAction();
+    if ((action == EWldFrameAction::Inactive || action == EWldFrameAction::Playing) &&
+        scfa::gal::Device::GetInstance() != nullptr) {
+      limit = gLimits.Apply(
+        limit, action == EWldFrameAction::Playing, LOBBY_IsActive(), REN_BackdropActive(), scfa::gal::WindowIsForeground()
+      );
     }
     // The launcher over its battle (ren_Backdrop): fewer frames of a picture nobody plays.
     return REN_BackdropFrameLimit(limit);

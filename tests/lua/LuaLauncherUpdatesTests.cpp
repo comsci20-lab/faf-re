@@ -1064,6 +1064,23 @@ namespace
     )");
     EXPECT_TRUE(Bool("return itemReused"));
     EXPECT_TRUE(Bool("return menu.menu_scale == options.ui.items[1] and menu.menu_text_scale.set == menuChanged"));
+    Run(R"(
+      for _, spec in {
+          {'menu', 'ren_MenuFps', 30}, {'lobby', 'ren_LobbyFps', 30},
+          {'match', 'ren_MatchFps', 165}, {'background', 'ren_BackgroundFps', 10},
+      } do
+          local item = menu['scfa_' .. spec[1] .. '_fps']
+          assert(item.default == spec[3] and item.custom.states[1].key == 0)
+          item.set(item.key, item.default, true)
+          assert(lastCommand == spec[2] .. ' ' .. spec[3])
+          item.set(item.key, '60', false)
+          assert(lastCommand == spec[2] .. ' 60')
+          item.set(item.key, 0, false)
+          assert(lastCommand == spec[2] .. ' 0')
+          item.set(item.key, -1, false)
+          assert(lastCommand == spec[2] .. ' ' .. spec[3])
+      end
+    )");
     EXPECT_TRUE(Bool("return menu.scfa_menu_ice_debug.default == false"));
     EXPECT_TRUE(Bool("return menu.scfa_block_windows_key.default == false"));
     Run("keyOption = menu.scfa_block_windows_key keyOption.set(keyOption.key, true, true)");

@@ -19,6 +19,31 @@ namespace moho
   // line sets it.
   extern float ren_MaxFps;
 
+  // Added in our engine: per-screen rendering ceilings. Zero inherits the other limits.
+  struct ScreenFrameLimits
+  {
+    int menu = 30;
+    int lobby = 30;
+    int match = 165;
+    int background = 10;
+
+    [[nodiscard]] constexpr float Apply(
+      float limit, const bool playing, const bool inLobby, const bool backdrop, const bool focused
+    ) const noexcept
+    {
+      const auto lower = [&limit](const int fps) {
+        if (fps > 0 && (limit <= 0.0f || static_cast<float>(fps) < limit)) {
+          limit = static_cast<float>(fps);
+        }
+      };
+      lower(playing && !backdrop ? match : (inLobby ? lobby : menu));
+      if (!focused) {
+        lower(background);
+      }
+      return limit;
+    }
+  };
+
   // The limit in effect, frames per second; 0 = none.
   [[nodiscard]] float FrameLimitFps();
 
