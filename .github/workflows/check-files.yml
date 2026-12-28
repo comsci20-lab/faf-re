@@ -22,12 +22,15 @@ concurrency:
 cache-mode: read
 jobs:
   files:
-    if: github.repository == 'Draiget/scfa-re'
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: $/.github/actions/tools
+        with:
+          more: node
       - run: cmake -P cmake/launch/check-files.cmake
       # The real files with a mistake for each file, command and need, in memory: every one has to be found.
       - run: cmake -DPROVE=ON -P cmake/launch/check-files.cmake
@@ -38,9 +41,9 @@ jobs:
 
   # Their program alone, in the container of the Linux client: some of them ask the compiler and the shell of a build.
   rules:
-    if: github.repository == 'Draiget/scfa-re'
-    runs-on: ubuntu-24.04
-    container: ubuntu:22.04@sha256:076e7bf82319619f28dd0aa9c02ab34b055ad37100395b4f49a2ffba04fb5e11
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-26.04
+    container: ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f
     steps:
       # git for the checkout, zstd for the caches the runner's own jobs compress with it.
       - run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates zstd

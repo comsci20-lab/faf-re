@@ -2,7 +2,7 @@
 
 # Lua: CMauiControl
 
-7 functions this engine adds or changes. [All of them](../lua-added.md) · [the reference](../README.md)
+8 functions this engine adds or changes. [All of them](../lua-added.md) · [the reference](../README.md)
 
 ## CMauiControl:GetClip
 
@@ -81,6 +81,22 @@ panel:SetShowTransition({ alpha = { 0, 1 }, seconds = 0.15 })
 panel:SetHideTransition({ alpha = { 1, 0 }, seconds = 0.1 })
 panel:Hide()  -- fades out; panel:IsHidden() is true at once
 ```
+
+## CMauiControl:SetKeepHidden
+
+```lua
+CMauiControl:SetKeepHidden( boolean keep )
+```
+
+*Interface · since next release · [source](../../../src/moho/ui/CMauiControl.cpp)*
+
+True: showing the parent leaves this control hidden when a script hid it, and showing this control while its parent is hidden lets it appear together with the parent
+
+`Show` on a parent shows its children too, also one the script has hidden itself. With this set, such a child stays hidden until `Show` is called on the child.
+
+**Arguments**
+
+1. `boolean` **keep**: true to stay hidden when the parent is shown
 
 ## CMauiControl:SetShowTransition
 

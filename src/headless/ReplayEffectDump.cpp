@@ -455,6 +455,7 @@ namespace scfa::headless
       }
     }
     const std::lock_guard<std::recursive_mutex> lock(mLock);
+    view.tick = mLastTick; // the view's beat's (`OnSimSynced`); with a view pipeline it is hosted a beat later
     mQueued.push_back(std::move(view));
   }
 
@@ -611,7 +612,7 @@ namespace scfa::headless
     }
 
     if (host.hosted) {
-      host.hosted->BeginBeat(beat, mArmy, host.grids);
+      host.hosted->BeginBeat(view.tick, beat, mArmy, host.grids);
     }
     if (!host.applier->Apply(effects, whole)) {
       ++host.lanesBad;

@@ -441,10 +441,14 @@ namespace moho
     const int x,
     const int y,
     const int width,
-    const int height
+    const int height,
+    const int targetWidth,
+    const int targetHeight
   )
   {
     mHead = head;
+    mTargetWidth = targetWidth;
+    mTargetHeight = targetHeight;
     mView[0] = x;
     mView[1] = y;
     mView[2] = width;
@@ -473,9 +477,10 @@ namespace moho
     if (device == nullptr || mHead < 0 || mView[2] < 8 || mView[3] < 8) {
       return false;
     }
-    const int width = device->GetHeadWidth(static_cast<unsigned int>(mHead));
-    const int height = device->GetHeadHeight(static_cast<unsigned int>(mHead));
-    // made again when the head's size changed (another head, a window resized without a device reset)
+    // The size of what the head's lock holds: the mask reads the copies at the pixels the ground was drawn to.
+    const int width = mTargetWidth > 0 ? mTargetWidth : device->GetHeadWidth(static_cast<unsigned int>(mHead));
+    const int height = mTargetHeight > 0 ? mTargetHeight : device->GetHeadHeight(static_cast<unsigned int>(mHead));
+    // made again when that size changed (another head, a window resized without a device reset, a render scale)
     if (into != nullptr && (width != mCopyWidth || height != mCopyHeight)) {
       mBeforeDecals.reset();
       mAfterDecals.reset();

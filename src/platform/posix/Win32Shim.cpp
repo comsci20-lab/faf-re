@@ -25,7 +25,6 @@
 #include <cstring>
 #include <ctime>
 #include <filesystem>
-#include <fstream>
 #include <iterator>
 #include <memory>
 #include <mutex>
@@ -37,6 +36,7 @@
 
 #include "platform/CommandLineQuote.h"
 #include "platform/FpControl.h"
+#include "platform/posix/Freedesktop.h"
 #include "platform/posix/SystemPosix.h"
 
 #include <dirent.h>
@@ -2254,52 +2254,6 @@ BOOL SetProcessAffinityMask(
   return TRUE;
 }
 
-namespace
-{
-  /**
-   * The folder xdg-user-dirs names for `key` (XDG_DOCUMENTS_DIR, XDG_DESKTOP_DIR), read as `xdg-user-dir` reads it:
-   * `<configHome>/user-dirs.dirs` holds shell lines KEY="$HOME/<path>" or KEY="/<path>", and the last one wins.
-   */
-  [[nodiscard]] std::string XdgUserDirectory(
-    const std::string& home,
-    const std::string& configHome,
-    const char* const key
-  )
-  {
-    std::string found;
-    const std::string prefix = std::string(key) + "=";
-    std::ifstream file(configHome + "/user-dirs.dirs");
-    for (std::string line; std::getline(file, line);) {
-      const std::size_t start = line.find_first_not_of(" \t");
-      if (start == std::string::npos || line.compare(start, prefix.size(), prefix) != 0) {
-        continue;
-      }
-      std::string value = line.substr(start + prefix.size());
-      while (!value.empty() && (value.back() == '\r' || value.back() == ' ' || value.back() == '\t')) {
-        value.pop_back();
-      }
-      if (value.size() >= 2 && value.front() == '"' && value.back() == '"') {
-        value = value.substr(1, value.size() - 2);
-      }
-      if (value.starts_with("$HOME") && (value.size() == 5 || value[5] == '/')) {
-        found = home + value.substr(5);
-      } else if (!value.empty() && value[0] == '/') {
-        found = value;
-      }
-    }
-    if (found.empty()) {
-      const char* const environment = std::getenv(key);
-      if (environment != nullptr && environment[0] == '/') {
-        found = environment;
-      }
-    }
-    while (found.size() > 1 && found.back() == '/') {
-      found.pop_back();
-    }
-    return found;
-  }
-} // namespace
-
 HRESULT SHGetFolderPathW(
   HWND,
   const int folder,
@@ -2315,14 +2269,6 @@ HRESULT SHGetFolderPathW(
   if (home == nullptr || home[0] == '\0') {
     return E_FAIL;
   }
-  const auto fromEnvironment = [home](const char* const variable, const char* const fallback) {
-    const char* const value = std::getenv(variable);
-    return value != nullptr && value[0] == '/' ? std::string(value) : std::string(home) + fallback;
-  };
-  const auto userDirectory = [&](const char* const key, const char* const fallback) {
-    const std::string named = XdgUserDirectory(home, fromEnvironment("XDG_CONFIG_HOME", "/.config"), key);
-    return named.empty() ? std::string(home) + fallback : named;
-  };
   const int kind = folder & ~CSIDL_FLAG_CREATE;
   std::string resolved;
   switch (kind) {
@@ -2335,18 +2281,18 @@ HRESULT SHGetFolderPathW(
     break;
 #else
   case CSIDL_LOCAL_APPDATA:
-    resolved = fromEnvironment("XDG_DATA_HOME", "/.local/share");
+    resolved = platform::posix::XdgBaseDirectory(home, "XDG_DATA_HOME", "/.local/share");
     break;
   case CSIDL_APPDATA:
-    resolved = fromEnvironment("XDG_CONFIG_HOME", "/.config");
+    resolved = platform::posix::XdgBaseDirectory(home, "XDG_CONFIG_HOME", "/.config");
     break;
 #endif
   case CSIDL_PERSONAL:
-    resolved = userDirectory("XDG_DOCUMENTS_DIR", "/Documents");
+    resolved = platform::posix::XdgUserDirectory(home, "XDG_DOCUMENTS_DIR", "/Documents");
     break;
   case CSIDL_DESKTOP:
   case CSIDL_DESKTOPDIRECTORY:
-    resolved = userDirectory("XDG_DESKTOP_DIR", "/Desktop");
+    resolved = platform::posix::XdgUserDirectory(home, "XDG_DESKTOP_DIR", "/Desktop");
     break;
   default:
     return E_FAIL;

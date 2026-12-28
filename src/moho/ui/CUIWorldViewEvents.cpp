@@ -301,6 +301,9 @@ namespace
   constexpr const char* kCUIWorldViewLockInputHelpText = "LockInput(camera)";
   constexpr const char* kCUIWorldViewIsInputLockedHelpText = "IsInputLocked(camera)";
   constexpr const char* kCUIWorldViewSetHighlightEnabledHelpText = "SetHighlightEnabled(bool)";
+  constexpr const char* kCUIWorldViewSetIgnoreUnitsHelpText =
+    "SetIgnoreUnits(bool) - while it is on, no unit counts as under the cursor in this view, so orders go to the "
+    "ground. Engine addition.";
   constexpr const char* kCUIWorldViewZoomScaleHelpText =
     "ZoomScale(x, y, wheelRot, wheelDelta) - cause the world to zoom based on wheel rotation event";
   constexpr const char* kUnProjectHelpText = "VECTOR3 UnProject(self,VECTOR2)";
@@ -821,7 +824,7 @@ void moho::CBuildDragPreview::RefreshQueuedBuildGhosts()
       auto* const unitBlueprint = static_cast<moho::RUnitBlueprint*>(unitBlueprintRef.mObj);
       moho::RMeshBlueprint* const meshBlueprint =
         session->mRules->GetMeshBlueprint(unitBlueprint->Display.MeshBlueprint);
-      if (meshBlueprint == nullptr) {
+      if (meshBlueprint == nullptr || meshBlueprint->mLods.begin() == meshBlueprint->mLods.end()) {
         continue;
       }
 
@@ -855,6 +858,9 @@ void moho::CBuildDragPreview::RefreshQueuedBuildGhosts()
           session->mGameTick, kQueuedBuildGhostColor, meshBlueprint, ghostScale, false, ghostMaterial
         )
       );
+      if (ghost == nullptr) {
+        continue; // its model can't be loaded
+      }
 
       refreshed[orderId] = ghost;
       ghost->color = kQueuedBuildGhostColor;
@@ -2534,6 +2540,37 @@ int moho::cfunc_CUIWorldViewSetHighlightEnabledL(
   return 0;
 }
 
+namespace
+{
+  /**
+   * Added in our engine implementation: makes a view's orders go to the ground, whatever unit is under the cursor.
+   */
+  int cfunc_CUIWorldViewSetIgnoreUnits(
+    lua_State* const luaContext
+  )
+  {
+    LuaPlus::LuaState* const state = ResolveBindingState(luaContext);
+    moho::SCR_ExpectExactArgs(state, 2, kCUIWorldViewSetIgnoreUnitsHelpText);
+    const LuaPlus::LuaObject worldViewObject(LuaPlus::LuaStackObject(state, 1));
+    moho::SCR_FromLua_CUIWorldView(worldViewObject, state)->mIgnoreUnits =
+      LuaPlus::LuaStackObject(state, 2).GetBoolean();
+    return 0;
+  }
+} // namespace
+
+moho::CScrLuaInitForm* moho::func_CUIWorldViewSetIgnoreUnits_LuaFuncDef()
+{
+  static CScrLuaBinder binder(
+    moho::SCR_UserLuaInitSet(),
+    "SetIgnoreUnits",
+    &cfunc_CUIWorldViewSetIgnoreUnits,
+    &moho::CScrLuaMetatableFactory<moho::CUIWorldView>::Instance(),
+    "CUIWorldView",
+    kCUIWorldViewSetIgnoreUnitsHelpText
+  );
+  return &binder;
+}
+
 /**
  * Toggles the world view's participation in viewport rendering: forwards the hidden state to the CMauiControl base,
  * then removes (when hiding) or adds (when showing) the render-world-view into the global viewport.
@@ -2947,7 +2984,7 @@ void moho::CUIWorldView::UpdateSelection(
   MouseInfo resultCursor;
   resultCursor.mHitValid = hit.mHitValid;
   resultCursor.mMouseWorldPos = hit.mMouseWorldPos;
-  resultCursor.SetHoveredEntity(bestCandidate);
+  resultCursor.SetHoveredEntity(mIgnoreUnits ? nullptr : bestCandidate);
   resultCursor.mIsDragger = highlightCommandId;
   resultCursor.mMouseScreenPos = mouseScreenPos;
   mWldSession->CursorInfo() = resultCursor;

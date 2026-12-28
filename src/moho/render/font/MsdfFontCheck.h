@@ -31,4 +31,8 @@ namespace moho
    */
   [[nodiscard]] std::expected<void, std::string>
   MSDF_CheckCookedAtlas(const SMsdfFontAtlas& atlas, const SMsdfCookOptions& options);
+
+  /** Decode a stored atlas and check it against the options that requested it. */
+  [[nodiscard]] bool
+  MSDF_LoadCookedAtlas(const void* bytes, std::size_t byteCount, const SMsdfCookOptions& options, SMsdfFontAtlas& out);
 } // namespace moho

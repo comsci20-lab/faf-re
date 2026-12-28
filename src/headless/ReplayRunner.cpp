@@ -9,6 +9,7 @@
 #include "headless/StateDigest.h"
 
 #if SCFA_SERVER_MODE
+#include "headless/PredictTrace.h"
 #include "remote/client/LoopbackLink.h"
 #endif
 
@@ -31,6 +32,7 @@
 #include <string_view>
 #include <type_traits>
 #include <memory>
+#include <utility>
 #include <vector>
 
 #include "scfa/core/algorithms/MD5.h"
@@ -56,6 +58,7 @@
 #include "moho/sim/CWldMap.h"
 #include "moho/sim/CWldSessionLoaderImpl.h"
 #include "moho/sim/DesyncRecorder.h"
+#include "moho/sim/EmbeddedSim.h"
 #include "moho/sim/FafGameVersion.h"
 #include "moho/sim/RRuleGameRules.h"
 #include "moho/sim/CSimArmyEconomyInfo.h"
@@ -569,8 +572,8 @@ namespace scfa::headless
     if (
       options.changeSetCheck || options.loopback || !options.viewPacketsPath.empty() ||
       !options.viewFramesPath.empty() || !options.viewBenchPath.empty() || !options.stateDigestPath.empty() ||
-      !options.botObsPath.empty() || !options.boneStatsPath.empty() || !options.laneSizesPath.empty() ||
-      !options.wireStatsPath.empty()
+      !options.botObsPath.empty() || !options.predictTracePath.empty() || !options.boneStatsPath.empty() ||
+      !options.laneSizesPath.empty() || !options.wireStatsPath.empty()
     ) {
       moho::BlockSyncUnitDelta();
     }
@@ -609,6 +612,27 @@ namespace scfa::headless
     const bool liveLockstep = !options.live.matchPath.empty();
     std::unique_ptr<scfa::Stream> rejoinRecording;
     fa::auto_ptr<moho::SWldSessionInfo> sessionInfo;
+    // Issue #720: every way out ends a live player's threads while what they use still lives. The sim's thread stops
+    // before the views it fills go. A client manager no driver took is closed here when the process goes on.
+    struct SFinishLive
+    {
+      bool live = false;
+      fa::auto_ptr<moho::SWldSessionInfo>* session = nullptr;
+      moho::ISTIDriver* driver = nullptr;
+      ~SFinishLive()
+      {
+        if (live && driver != nullptr) {
+          driver->ShutDown();
+        }
+        if (live) {
+          LIVE_Finish();
+        }
+        if (live && session != nullptr && session->get() != nullptr) {
+          delete std::exchange((*session)->mClientManager, nullptr);
+        }
+      }
+    };
+    SFinishLive finishLinks{.live = liveLockstep, .session = options.tearDown ? &sessionInfo : nullptr};
     if (liveLockstep) {
       auto setup = LIVE_Setup(options.live);
       if (!setup) {
@@ -799,6 +823,9 @@ namespace scfa::headless
 
     // The launch info, completed as `WLD_DoLoading` completes it from the world session.
     moho::STIMap* const launchMap = CompleteSessionLaunchInfo(*sessionInfo, *rules, *wldMap, *sessionState);
+    if (!options.language.empty() && launchInfo->mLanguage.empty()) {
+      launchInfo->mLanguage.assign_owned(options.language.c_str());
+    }
     [[maybe_unused]] const moho::math::AxisAlignedBox3f mapBounds = launchMap->GetBounds3D(); // the sim takes the map
 
     // The focus army: the sim and the driver both start from the launch info's original
@@ -860,6 +887,7 @@ namespace scfa::headless
       syncWriters.Enable();
     }
 
+#if SCFA_SERVER_MODE
     // `--bot-obs`: the focus army's view and its player's commands, from the sim's first message.
     std::unique_ptr<CBotObservation> botObs;
     if (!options.botObsPath.empty()) {
@@ -889,7 +917,43 @@ namespace scfa::headless
       botObs->Install();
     }
 
-#if SCFA_SERVER_MODE
+    // `--predict-trace`: ground-truth unit transforms, paths, terrain heightmap, targets and commands for one army.
+    std::unique_ptr<CPredictTrace> predictTrace;
+    if (!options.predictTracePath.empty()) {
+      if (options.focusArmy < 0 || static_cast<std::size_t>(options.focusArmy) >= launchInfo->mArmyLaunchInfo.size()) {
+        result.error = "--predict-trace needs --focus on an army";
+        return result;
+      }
+      std::vector<std::uint32_t> sources;
+      const moho::BVIntSet& unitSources =
+        launchInfo->mArmyLaunchInfo[static_cast<std::size_t>(options.focusArmy)].mUnitSources;
+      for (unsigned int source = unitSources.GetNext(~0u); source != unitSources.Max();
+           source = unitSources.GetNext(source)) {
+        sources.push_back(source);
+      }
+      if (sources.empty()) {
+        std::println(
+          "[{}] warning: --predict-trace army {} has no command source (an AI slot): the trace will hold no commands",
+          label,
+          options.focusArmy
+        );
+      }
+      predictTrace = std::make_unique<CPredictTrace>(
+        *rules,
+        options.focusArmy,
+        std::move(sources),
+        mapBounds.Max.x - mapBounds.Min.x,
+        mapBounds.Max.z - mapBounds.Min.z,
+        options.predictTraceFrom,
+        options.predictTraceTo
+      );
+      if (!predictTrace->Open(options.predictTracePath, options.replayPath)) {
+        result.error = "cannot write " + options.predictTracePath;
+        return result;
+      }
+      predictTrace->Install();
+    }
+
     // `--command-check`: watches the sim's decoder from its first message.
     std::unique_ptr<CReplayCommandCheck> commandCheck;
     if (options.commandCheck) {
@@ -1184,6 +1248,7 @@ namespace scfa::headless
     }
 #endif
 
+    SFinishLive finishViews{.live = liveLockstep}; // ahead of the rules and tables the views read
     moho::IClientManager* const clientManager = sessionInfo->mClientManager;
     sessionInfo->mClientManager = nullptr;
     moho::SIM_SetSessionPacing(
@@ -1206,7 +1271,7 @@ namespace scfa::headless
         moho::VCR_OpenLinkStreamURI(options.live.recordPath.c_str(), moho::ELinkStreamMode::Write), *sessionInfo, true
       );
       if (recording == nullptr) {
-        std::println("[{}] --record: {} isn't recorded", label, options.live.recordPath);
+        LIVE_Say(std::format("LIVE: --record: {} isn't recorded", options.live.recordPath));
       }
     }
     std::unique_ptr<moho::ISTIDriver> driver(
@@ -1218,6 +1283,7 @@ namespace scfa::headless
       )
     );
     auto* const simDriver = static_cast<moho::CSimDriver*>(driver.get());
+    SFinishLive finishSim{.live = liveLockstep, .driver = driver.get()};
     // Issue #575: a live lockstep player takes part in multiplayer save votes (net_SessionSaveTestAsk/Answer). Headless
     // has no user world: every connected client with a command source votes, and the launch the save keeps is this
     // session's own.
@@ -1231,19 +1297,22 @@ namespace scfa::headless
       std::vector<moho::SSessionSaveArmy> armies;
     };
     static SLiveSaveWorld sLiveSaveWorld;
+    // Issue #720: a player inside the game has a place of its own beside the window's.
+    auto& saveWorld = moho::SIM_OnEmbeddedRunner() ? moho::gSessionSaveEmbeddedWorld : moho::gSessionSaveWorld;
     struct SForgetLiveSaveWorld
     {
+      decltype(saveWorld)& hook;
       ~SForgetLiveSaveWorld()
       {
-        moho::gSessionSaveWorld = nullptr;
+        hook = nullptr;
         sLiveSaveWorld = {};
       }
-    } forgetLiveSaveWorld;
+    } forgetLiveSaveWorld{saveWorld};
     if (liveLockstep) {
       sLiveSaveWorld.driver = simDriver;
       sLiveSaveWorld.launch = moho::SESSIONSAVE_LaunchToKeep(sessionInfo->mLaunchInfo);
       sLiveSaveWorld.map = sessionInfo->mMapName.c_str();
-      moho::gSessionSaveWorld = [](moho::SSessionSaveWorld& out) {
+      saveWorld = [](moho::SSessionSaveWorld& out) {
         if (sLiveSaveWorld.driver == nullptr) {
           return false;
         }
@@ -1400,6 +1469,7 @@ namespace scfa::headless
     double nextAnalysisProgress = 0.0;
     bool ready = false;
     bool saysReady = false; // the first beat is applied; this client has yet to say that it is ready
+    int gameTick = 0;       // the sim's: beats go on while the game stands
     const HANDLE syncAvailable = driver->GetSyncDataAvailableEvent();
     const double pacePeriod = options.paceMs / 1000.0;
     double nextPacedBeat = 0.0; // seconds of play: when the next beat may leave the queue
@@ -1486,6 +1556,7 @@ namespace scfa::headless
 
         ++result.beats;
         result.lastBeat = packet->mCurBeat;
+        gameTick = packet->mCurTick;
         if (liveLockstep) {
           const std::size_t sources =
             sLiveSaveWorld.launch != nullptr ? sLiveSaveWorld.launch->mCommandSources.mSrcs.size() : 0u;
@@ -1536,9 +1607,11 @@ namespace scfa::headless
             static_cast<unsigned long long>(DigestPublishedState(*packet))
           );
         }
+#if SCFA_SERVER_MODE
         if (botObs) {
           botObs->OnPacket(*packet);
         }
+#endif
         // The first packet means the sim exists and has its copy of the blueprints.
         if (rules && !options.keepClientData && !releasedScriptBlueprints) {
           static_cast<moho::RRuleGameRulesImpl*>(rules.get())->ReleaseScriptBlueprints();
@@ -1691,7 +1764,7 @@ namespace scfa::headless
 
       if (elapsed - lastReport >= 30.0) {
         lastReport = elapsed;
-        const int gameSeconds = result.lastBeat > 0 ? result.lastBeat / 10 : 0;
+        const int gameSeconds = gameTick > 0 ? gameTick / 10 : 0;
         std::println(
           "[{}] beat {} game time {:02}:{:02}:{:02} after {:.0f}s",
           label,
@@ -1716,7 +1789,11 @@ namespace scfa::headless
       moments->Finish();
     }
     if (liveLockstep) {
+      if (options.tearDown) {
+        driver->ShutDown(); // the sim's thread fills the carried players' views until it stops
+      }
       LIVE_Finish();
+      finishSim.live = false;
     }
 
     // A session about to go first finishes the keyframe it asked for: the request reports to `keyframes`.
@@ -1795,10 +1872,12 @@ namespace scfa::headless
     if (laneSizesFile != nullptr) {
       std::fclose(laneSizesFile);
     }
+#if SCFA_SERVER_MODE
     if (botObs) {
       botObs->Finish();
       result.botObsSummary = botObs->Summary();
     }
+#endif
     if (boneStats) {
       result.boneSummary = boneStats->Finish();
     }
@@ -1860,6 +1939,11 @@ namespace scfa::headless
       result.inboundSummary = inboundCheck->Summary();
       result.inboundFailures = inboundCheck->Failures();
     }
+    if (predictTrace) {
+      // Flush and stop writes before exit; keep FILE* open until teardown joins the sim thread.
+      predictTrace->Finish(false);
+      result.predictTraceSummary = predictTrace->Summary();
+    }
 #endif
     if (!options.syncKeysPath.empty()) {
       std::FILE* keysFile = nullptr;
@@ -1895,8 +1979,11 @@ namespace scfa::headless
     // The driver, sim and session objects are left to the process exit: the caller ends the
     // process once the verdict is out, as nothing after it is observed.
     (void)driver.release();
+#if SCFA_SERVER_MODE
     // Its decoder may still be called on the sim's thread, which the driver left running.
     (void)botObs.release();
+    (void)predictTrace.release();
+#endif
     (void)sessionState.release();
     (void)rules.release();
     (void)wldMap.release();

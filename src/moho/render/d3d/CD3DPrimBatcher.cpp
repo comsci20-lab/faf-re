@@ -501,7 +501,8 @@ namespace moho
     const Vertex& topLeft,
     const Vertex& topRight,
     const Vertex& bottomRight,
-    const Vertex& bottomLeft
+    const Vertex& bottomLeft,
+    const QuadClip clip
   )
   {
     auto* const runtime = this;
@@ -534,7 +535,7 @@ namespace moho
     const Vertex* quadTr = &topRight;
     const Vertex* quadBr = &bottomRight;
     const Vertex* quadBl = &bottomLeft;
-    if (runtime->mHasClipRect) {
+    if (clip == QuadClip::Apply && runtime->mHasClipRect) {
       if (!IsAxisAlignedQuad(topLeft, topRight, bottomRight, bottomLeft)) {
         std::array<Vertex, 8> clippedPoly{};
         const std::size_t polyCount =

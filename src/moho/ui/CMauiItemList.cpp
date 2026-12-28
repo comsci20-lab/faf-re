@@ -888,6 +888,12 @@ void moho::CMauiItemList::DoRender(
     return;
   }
 
+  // Added in our engine implementation: the text fades with the list, as the rows behind it do.
+  const auto fadeWithList = [&](const std::uint32_t color) {
+    const std::uint32_t alpha = ((color >> 24u) * (vertexColor >> 24u) + 127u) / 255u;
+    return (color & 0x00FFFFFFu) | (alpha << 24u);
+  };
+
   for (std::int32_t visibleRow = 0; visibleRow < visibleLineCount; ++visibleRow) {
     const fa::string* const itemStorage = mItems.data();
     const std::int32_t itemIndex = visibleRow + mScrollPosition;
@@ -910,7 +916,7 @@ void moho::CMauiItemList::DoRender(
     const moho::math::Vector3f origin{left, baselineY, 0.0f};
     const moho::math::Vector3f xAxis{1.0f, 0.0f, 0.0f};
     const moho::math::Vector3f yAxis{0.0f, -1.0f, 0.0f};
-    (void)mFont->Render(itemText.c_str(), primBatcher, origin, xAxis, yAxis, textColor, 1.0f, maxAdvance);
+    (void)mFont->Render(itemText.c_str(), primBatcher, origin, xAxis, yAxis, fadeWithList(textColor), 1.0f, maxAdvance);
   }
 }
 
@@ -1229,7 +1235,8 @@ bool moho::CMauiItemList::HandleEvent(
   }
 
   case MET_Char: {
-    switch (eventData.mKeyCode) {
+    // A typed letter can share its number with a key (EMauiKeyCode), and a letter moves nothing here.
+    switch (MAUI_TypesCharacter(eventData) ? 0 : eventData.mKeyCode) {
     case MKEY_PRIOR:
     case MKEY_PAGEUP: {
       const std::int32_t cursorOffsetInPage = mCurSelection - mScrollPosition;

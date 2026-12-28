@@ -108,12 +108,11 @@ namespace
   )
   {
     lua_State* const activeState = callback.GetActiveCState();
-    const int savedTop = lua_gettop(activeState);
+    const LuaPlus::LuaStackTopGuard restoreTop(activeState);
     callback.PushStack(activeState);
     lua_pushlstring(activeState, path.c_str(), static_cast<size_t>(path.size()));
     lua_pushnumber(activeState, static_cast<lua_Number>(actionCode));
     lua_call(activeState, 2, 1);
-    lua_settop(activeState, savedTop);
   }
 
   struct ScrDiskWatcherTaskReflectionBootstrap

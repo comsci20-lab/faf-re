@@ -29,6 +29,7 @@
 #include "moho/command/SSTICommandIssueData.h"
 #include "moho/console/CConCommand.h"
 #include "moho/console/CConFunc.h"
+#include "moho/sim/FafGameVersion.h"
 #include "moho/sim/SOCellPos.h"
 #include "scfa/core/containers/String.h"
 #include "moho/entity/EntityCategoryReflection.h"
@@ -378,6 +379,44 @@ namespace
     commandIssueData.unk4C = 1.0f;
   }
 
+  /// Added in our engine implementation: the order without a formation that `commandType` is with one.
+  [[nodiscard]] moho::EUnitCommandType PlainCommandType(
+    const moho::EUnitCommandType commandType
+  )
+  {
+    switch (commandType) {
+    case moho::EUnitCommandType::UNITCOMMAND_FormMove:
+      return moho::EUnitCommandType::UNITCOMMAND_Move;
+    case moho::EUnitCommandType::UNITCOMMAND_FormAggressiveMove:
+      return moho::EUnitCommandType::UNITCOMMAND_AggressiveMove;
+    case moho::EUnitCommandType::UNITCOMMAND_FormPatrol:
+      return moho::EUnitCommandType::UNITCOMMAND_Patrol;
+    case moho::EUnitCommandType::UNITCOMMAND_FormAttack:
+      return moho::EUnitCommandType::UNITCOMMAND_Attack;
+    default:
+      return commandType;
+    }
+  }
+
+  /**
+   * The order of a formation script; without one, when the name is "NoFormation" or unknown, the plain order (nothing
+   * was ordered then in games without `EScfaSimFix::UnitRuleFixes`).
+   */
+  [[nodiscard]] moho::SSTICommandIssueData FormCommandIssueData(
+    const moho::EUnitCommandType commandType,
+    const std::int32_t formationScriptIndex,
+    const moho::math::Quaternionf& orientation,
+    const moho::CAiTarget& target
+  )
+  {
+    moho::SSTICommandIssueData commandIssueData(formationScriptIndex < 0 ? PlainCommandType(commandType) : commandType);
+    target.EncodeToSSTITarget(commandIssueData.mTarget);
+    if (formationScriptIndex >= 0) {
+      PackFormCommandOrientationLanes(commandIssueData, formationScriptIndex, orientation);
+    }
+    return commandIssueData;
+  }
+
   int IssueFormCommandWithFormation(
     LuaPlus::LuaState* const state,
     const char* const helpText,
@@ -414,7 +453,7 @@ namespace
     }
 
     const int formationScriptIndex = ResolveFormationScriptIndex(sim->mFormationDB, formationName, selectedUnits);
-    if (formationScriptIndex < 0) {
+    if (formationScriptIndex < 0 && !moho::SCFA_IsSimFixActive(moho::EScfaSimFix::UnitRuleFixes)) {
       return 0;
     }
 
@@ -446,9 +485,8 @@ namespace
       LuaPlus::LuaState::Error(state, invalidTargetError);
     }
 
-    moho::SSTICommandIssueData commandIssueData(commandType);
-    target.EncodeToSSTITarget(commandIssueData.mTarget);
-    PackFormCommandOrientationLanes(commandIssueData, formationScriptIndex, orientation);
+    const moho::SSTICommandIssueData commandIssueData =
+      FormCommandIssueData(commandType, formationScriptIndex, orientation, target);
 
     moho::CUnitCommand* const issuedCommand =
       moho::IssueCommandToSelectedUnits(sim, selectedUnits, commandIssueData, false);
@@ -501,7 +539,7 @@ namespace
     }
 
     const int formationScriptIndex = ResolveFormationScriptIndex(sim->mFormationDB, formationName, selectedUnits);
-    if (formationScriptIndex < 0) {
+    if (formationScriptIndex < 0 && !moho::SCFA_IsSimFixActive(moho::EScfaSimFix::UnitRuleFixes)) {
       return 0;
     }
 
@@ -534,9 +572,8 @@ namespace
       LuaPlus::LuaState::Error(state, invalidTargetError);
     }
 
-    moho::SSTICommandIssueData commandIssueData(commandType);
-    target.EncodeToSSTITarget(commandIssueData.mTarget);
-    PackFormCommandOrientationLanes(commandIssueData, formationScriptIndex, orientation);
+    const moho::SSTICommandIssueData commandIssueData =
+      FormCommandIssueData(commandType, formationScriptIndex, orientation, target);
     (void)moho::IssueCommandToSelectedUnits(sim, selectedUnits, commandIssueData, false);
     return 0;
   }

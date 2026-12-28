@@ -1254,6 +1254,8 @@ namespace scfa::gal
       out.adapter = identifier.Description;
       out.vendorId = identifier.VendorId;
       out.deviceId = identifier.DeviceId;
+      // Not by the device's type: the reference one is made only for NVPerfHUD, which draws on the graphics card.
+      out.softwareRenderer = IsSoftwareAdapter(identifier.VendorId, identifier.DeviceId, 0U);
       char version[48] = {};
       const std::uint64_t driver = static_cast<std::uint64_t>(identifier.DriverVersion.QuadPart);
       std::snprintf(

@@ -1120,6 +1120,10 @@ namespace moho
       const RUnitBlueprint* const blueprint = mUnit->AiBuilder->BuilderGetNextRebuildStructure(outBuildCellPos);
       if (blueprint != nullptr) {
         mUnit->AiBuilder->BuilderRemoveRebuildStructure(outBuildCellPos);
+        // Added in our engine implementation: only what the unit may build.
+        if (SCFA_IsSimFixActive(EScfaSimFix::UnitRuleFixes) && !mUnit->CanBuild(blueprint)) {
+          return nullptr;
+        }
       }
       return blueprint;
     }

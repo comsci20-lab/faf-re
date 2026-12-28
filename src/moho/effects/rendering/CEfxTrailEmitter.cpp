@@ -443,7 +443,7 @@ namespace moho
    */
   void CEfxTrailEmitter::OnTick()
   {
-    if (EFFECT_LifetimeOnly() || !EFFECT_DrawnAt(mFidelities)) {
+    if (EFFECT_LifetimeOnly(mManager) || !EFFECT_DrawnAt(mFidelities)) {
       if (!ProcessLifetime()) {
         ++mTrailLength; // what `CalculateVisible` does for a trail no camera sees
       }

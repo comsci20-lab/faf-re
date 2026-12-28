@@ -11,8 +11,8 @@ scfa_stored_profile(
   MACOS headless-macos-arm64.profdata
   ANDROID headless-macos-arm64.profdata # the same processor family and the same software x87
   ANDROID+X64 "-- only emulators run it (cmake/settings/processors.cmake)"
-  # Microsoft writes the size of a pointer into the name of a function: 1,048 of the 10,652 in the profile have the same
-  # name in a 32-bit build, with 3.7 % of the counts. Nobody recorded one of its own yet.
+  # Microsoft writes the size of a pointer into the name of a function: about one in six of those in the profile has the
+  # same name in a 32-bit build, with less than a tenth of the counts. Nobody recorded one of its own yet.
   WINDOWS+X86 "-- the 64-bit profile does not know its functions (https://learn.microsoft.com/cpp/build/reference/decorated-names)")
 
 # ---- The compiler ----
@@ -131,7 +131,7 @@ scfa_setting(optimize-link link "the linker optimizes as much as the compiler" F
 
 # GUARDED(behaviour): a class of the engine that shares an interface with a dynamic library is seen as shared.
 #   Why: else the engine's implementation is taken for the only one, and a call to the library's object runs it.
-#   Evidence: tried with clang 21: without the mark the library's object got the engine's function.
+#   Evidence: without the mark the library's object got the engine's function.
 #   Guard: https://github.com/Draiget/scfa-re/blob/master/tests/launch/OptimizeRules.cpp
 #   To change it: an interface with __declspec(uuid), so each of COM, is seen as shared on Windows, and so are the
 #     classes of std. Mark another one [[clang::lto_visibility_public]].
@@ -190,7 +190,7 @@ scfa_setting(drop-unused-release link "the same, for Windows" FOR everything WHE
 scfa_setting(fold-equal link "equal functions are one" FOR everything WHEN OPTIMIZED UNLESS CALL_HASH LINE_COUNTS
   WINDOWS /OPT:ICF
   LINUX -Wl,--icf=safe
-  LINUX+RECORD "-- it warns about LLVM 18's library that writes the counts, stripped like the C++ one, and a warning stops the link (cmake/ScfaLinuxLibcxx.cmake)"
+  LINUX+RECORD "-- it warns about LLVM's library that writes the counts, stripped like the C++ one, and a warning stops the link (cmake/ScfaLinuxLibcxx.cmake)"
   MACOS "-- Apple's linker does it by itself (https://keith.github.io/xcode-man-pages/ld.1.html#no_deduplicate)"
   ANDROID -Wl,--icf=safe)
 

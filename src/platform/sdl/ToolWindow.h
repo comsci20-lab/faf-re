@@ -12,9 +12,11 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <string>
 
 struct ImGuiContext;
+union SDL_Event;
 struct SDL_KeyboardEvent;
 struct SDL_Renderer;
 struct SDL_Window;
@@ -108,7 +110,7 @@ namespace platform::tools
     // Gives the window the owner it has now, shown or not (OwnerNow).
     void SyncOwner(bool shown);
 
-    friend bool HandleToolEvent(const void* sdlEvent);
+    friend bool HandleToolEvent(SDL_Event& event);
     friend void RenderAll();
 
     SDL_Window* mWindow = nullptr;
@@ -118,7 +120,19 @@ namespace platform::tools
     bool mStandsAlone = false;
     SDL_Renderer* mRenderer = nullptr;
     ImGuiContext* mContext = nullptr;
+    struct ScriptedMouse;
+    std::unique_ptr<ScriptedMouse> mScriptedMouse;
+    const char* (*mReadDesktopClipboard)(ImGuiContext*) = nullptr;
+    void (*mWriteDesktopClipboard)(ImGuiContext*, const char*) = nullptr;
     bool mShown = false;
+    std::uint16_t mScriptModifiers = 0;
+    struct PendingMask
+    {
+      std::uint64_t timestamp = 0;
+      std::uint32_t key = 0;
+      std::uint16_t relayed = 0;
+      std::uint16_t ended = 0;
+    } mPendingMask;
     // The scan code of the key that went down and closes the window as it comes up, 0 for none; and the window that had
     // the keyboard then, this one but for a script's keys (TestInput.cpp).
     int mClosingKey = 0;

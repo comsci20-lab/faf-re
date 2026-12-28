@@ -54,7 +54,7 @@ jobs:
   # The commit to test, and the matrix: every core replay times every build and flag set.
   plan:
     if: github.repository == 'Draiget/scfa-re' && (github.event_name == 'workflow_dispatch' || github.event.label.name == 'replay check')
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     outputs:
       # The tools of the commit to build. One from before cmake/settings/tools.cmake gets this workflow's.
       windows-llvm: ${{ steps.tools.outputs.windows-llvm }}
@@ -166,7 +166,7 @@ jobs:
   data:
     if: github.repository == 'Draiget/scfa-re'
     needs: plan
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # For PARITY_RETAIL_ID, this environment's variable; the job runs no code of the pull request.
     # No deployment: the secrets and variables come without one, and a deployment per job posts
     # "deployed to parity" to the pull request each time.
@@ -223,7 +223,7 @@ jobs:
   data-sets:
     if: github.repository == 'Draiget/scfa-re'
     needs: plan
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # For PARITY_RETAIL_ID, this environment's variable; the job runs no code of the pull request.
     # No deployment: the secrets and variables come without one, and a deployment per job posts
     # "deployed to parity" to the pull request each time.
@@ -278,7 +278,7 @@ jobs:
   build-linux:
     needs: plan
     if: github.repository == 'Draiget/scfa-re' && (contains(fromJSON(needs.plan.outputs.platforms), 'linux-x64'))
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # The pinned toolchain's system (LINUX image in cmake/settings/tools.cmake).
     container: ${{ needs.plan.outputs.linux-image }} # zizmor: ignore[unpinned-images] # that row has its digest
     steps:
@@ -311,7 +311,7 @@ jobs:
   build-windows:
     needs: plan
     if: github.repository == 'Draiget/scfa-re' && (contains(needs.plan.outputs.platforms, 'windows'))
-    runs-on: windows-2022
+    runs-on: windows-2025
     strategy:
       fail-fast: false
       matrix:
@@ -354,7 +354,7 @@ jobs:
   build-call-hash:
     needs: plan
     if: github.repository == 'Draiget/scfa-re' && (contains(fromJSON(needs.plan.outputs.platforms), 'windows-x86'))
-    runs-on: windows-2022
+    runs-on: windows-2025
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -385,7 +385,7 @@ jobs:
       github.repository == 'Draiget/scfa-re' && (
       !cancelled() && needs.data-sets.result == 'success' && needs.build-call-hash.result == 'success'
       )
-    runs-on: windows-2022
+    runs-on: windows-2025
     timeout-minutes: 240
     environment:
       name: parity
@@ -448,7 +448,7 @@ jobs:
       !cancelled() && needs.plan.result == 'success' && needs.data.result == 'success' &&
       needs.build-linux.result != 'failure' && needs.build-windows.result != 'failure'
       )
-    runs-on: ${{ startsWith(matrix.platform, 'windows') && 'windows-2022' || 'ubuntu-24.04' }}
+    runs-on: ${{ startsWith(matrix.platform, 'windows') && 'windows-2025' || 'ubuntu-26.04' }}
     timeout-minutes: 120
     # PARITY_RETAIL_KEY is this environment's secret, given to master only (a pull_request_target
     # run is master's). No deployment (see the data job).
@@ -520,7 +520,7 @@ jobs:
   report:
     needs: [plan, play]
     if: github.repository == 'Draiget/scfa-re' && (always() && needs.plan.result == 'success')
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     strategy:
       fail-fast: false
       matrix:

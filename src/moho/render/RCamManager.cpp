@@ -6,6 +6,7 @@
 #include <cstring>
 #include <cstdlib>
 #include <cstdint>
+#include <iterator>
 #include <new>
 #include <sstream>
 
@@ -206,8 +207,8 @@ namespace moho
   }
 
   /**
-   * The `SC_CameraScaleLOD <index>` debug console command. Parses `index` from the single supplied argument (`atoi`,
-   * unchecked against the 3-entry table, preserved exactly).
+   * The `SC_CameraScaleLOD <index>` debug console command. Parses `index` (0 low, 1 medium, 2 high) from the
+   * single supplied argument; any other index does nothing.
    */
   void SC_CameraScaleLOD(
     const fa::vector<fa::string>& args
@@ -219,6 +220,9 @@ namespace moho
 
     const int lodIndex = std::atoi(ConCommandArg(args, 1)->c_str());
     const float lodValues[3] = {cam_LowLOD, cam_MediumLOD, cam_HighLOD};
+    if (lodIndex < 0 || lodIndex >= static_cast<int>(std::size(lodValues))) {
+      return;
+    }
     const float selectedLod = lodValues[lodIndex];
 
     {

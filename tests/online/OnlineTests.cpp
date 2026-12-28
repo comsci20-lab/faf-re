@@ -19,6 +19,7 @@
 #include <iterator>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <thread>
 #include <utility>
@@ -60,6 +61,7 @@
 #include "online/FafChat.h"
 #include "online/Zip.h"
 #include "online/FafServerSession.h"
+#include "online/FafSocial.h"
 #include "online/FafUid.h"
 #include "online/FafReplay.h"
 #include "online/FafVault.h"
@@ -1502,6 +1504,11 @@ TEST(
   EXPECT_EQ(page.totalPages, 7);
   EXPECT_EQ(page.totalRecords, 201);
   EXPECT_EQ(scfa::online::ReplayDownloadUrl("https://replay.example", "12345"), "https://replay.example/12345");
+  EXPECT_EQ(
+    scfa::online::ReplayFileUrl("https://c.example", "28260512"),
+    "https://c.example/replays/0/28/26/5/28260512.fafreplay"
+  );
+  EXPECT_EQ(scfa::online::ReplayFileUrl("https://c.example", "../1"), "");
 
   scfa::online::ModQuery mods;
   mods.name = "supreme economy";
@@ -1843,9 +1850,45 @@ TEST(
   EXPECT_EQ(received[2], "{\"command\":\"pong\"}\n");
   EXPECT_EQ(
     received[3],
-    "{\"command\":\"game_host\",\"title\":\"Mine\",\"mod\":\"faf\",\"mapname\":\"scmp_009\",\"visibility\":\"public\","
-    "\"enforce_rating_range\":false}\n"
+    "{\"command\":\"game_host\",\"request_id\":\"scfa-game\",\"title\":\"Mine\",\"mod\":\"faf\",\"mapname\":\"scmp_"
+    "009\","
+    "\"visibility\":\"public\",\"enforce_rating_range\":false,\"access\":\"public\",\"options\":[],\"version\":0}\n"
   );
+}
+
+// FAF's message broker and game service refuse a request to host or join with messages of their own.
+TEST(
+  OnlineFafLobby,
+  ReadsWhyFafRefusedAGame
+)
+{
+  using namespace scfa::online;
+  const auto refusal = [](const char* const text) {
+    const auto message = ParseJson(text);
+    return message ? FafServerSession::GameRefusal(*message) : std::string("not JSON");
+  };
+  EXPECT_EQ(
+    refusal(R"({"command":"game_host_failed","request_id":"x","reason":"title_not_ascii"})"), "title_not_ascii"
+  );
+  EXPECT_EQ(refusal(R"({"command":"game_join_failed","reason":"bad_password","uid":5})"), "bad_password");
+  EXPECT_EQ(
+    refusal(
+      R"({"command":"failed_message","request_id":"scfa-game","message":"Invalid message received",)"
+      R"("message_key":"message.invalid","errors":["required property 'access' not found"]})"
+    ),
+    "Invalid message received; required property 'access' not found"
+  );
+  EXPECT_EQ(
+    refusal(R"({"command":"failed_message","request_id":"scfa-game","message":"Invalid message received"})"),
+    "Invalid message received"
+  );
+  EXPECT_EQ(
+    refusal(R"({"command":"notice","style":"error","text":"Title must not be empty."})"), "Title must not be empty."
+  );
+  // About another message of ours, or none of these. A notice of another style is news, not a refusal.
+  EXPECT_EQ(refusal(R"({"command":"notice","style":"info","text":"The server restarts soon."})"), "");
+  EXPECT_EQ(refusal(R"({"command":"failed_message","request_id":"7f3a","message":"Invalid message received"})"), "");
+  EXPECT_EQ(refusal(R"({"command":"game_launch","uid":5})"), "");
 }
 
 TEST(
@@ -1891,6 +1934,96 @@ TEST(
   EXPECT_EQ(lobby.OpenGamesRevision(), revision);
   lobby.Disconnect();
   EXPECT_FALSE(lobby.GameListReady());
+}
+
+// The launcher keeps its list of games as long as nothing in it changed, and each player in it is marked as a friend or
+// not. Who is a friend can come after the games.
+TEST(
+  OnlineFafSocial,
+  FriendsThatComeAfterTheGamesAreANewRevision
+)
+{
+  using namespace scfa::online;
+  EchoServer server(false, [](const std::string& text) -> std::vector<std::string> {
+    const auto message = ParseJson(text.substr(0, text.find('\n')));
+    const std::string command = message ? message->String("command") : "";
+    if (command == "ask_session") {
+      return {R"({"command":"session","session":42})"
+              "\n"};
+    }
+    if (command == "auth") {
+      return {
+        R"({"command":"welcome","me":{"id":1,"login":"Tester"}})"
+        "\n",
+        R"({"command":"game_info","games":[{"uid":7,"title":"One","featured_mod":"faf","state":"open"}]})"
+        "\n",
+      };
+    }
+    if (command == "send_social") {
+      return {R"({"command":"social","friends":[21,22],"foes":[31]})"
+              "\n"};
+    }
+    return {};
+  });
+  FafServerSessionSettings settings;
+  settings.webSocketUrl = server.Url();
+  settings.testUniqueId = "test-uid";
+  FafServerSession lobby(settings);
+  lobby.Connect([] {
+    return std::expected<std::string, std::string>("ACCESS");
+  });
+  ASSERT_TRUE(WaitUntil([&] {
+    return lobby.Games(FafServerSession::GameList::Open).size() == 1u;
+  }));
+  FafSocial social;
+  const auto games = lobby.OpenGamesRevision();
+  const auto before = social.Revision();
+  ASSERT_TRUE(lobby.Send(JsonObject({{"command", JsonString("send_social")}})));
+  ASSERT_TRUE(WaitUntil([&] {
+    for (const JsonNode& message : lobby.TakeMessages()) {
+      if (message.String("command") == "social") {
+        social.Read(message);
+      }
+    }
+    return !social.Friends().empty();
+  }));
+  EXPECT_NE(social.Revision(), before);
+  EXPECT_EQ(lobby.OpenGamesRevision(), games); // the games alone don't tell that a mark changed
+  EXPECT_EQ(social.Friends(), (std::set<std::string>{"21", "22"}));
+  EXPECT_EQ(social.Foes(), (std::set<std::string>{"31"}));
+  lobby.Disconnect();
+}
+
+TEST(
+  OnlineFafSocial,
+  EachChangeIsANewRevisionAndNobodyIsFriendAndFoe
+)
+{
+  using scfa::online::ParseJson;
+  scfa::online::FafSocial social;
+  social.Read(*ParseJson(R"({"command":"social","friends":[21,"22"],"foes":[31]})"));
+  auto last = social.Revision();
+  const auto changed = [&] {
+    return std::exchange(last, social.Revision()) != social.Revision();
+  };
+  social.SetFriend("31", true);
+  EXPECT_TRUE(changed());
+  EXPECT_EQ(social.Friends(), (std::set<std::string>{"21", "22", "31"}));
+  EXPECT_TRUE(social.Foes().empty());
+  social.SetFoe("21", true);
+  EXPECT_TRUE(changed());
+  EXPECT_EQ(social.Friends(), (std::set<std::string>{"22", "31"}));
+  EXPECT_EQ(social.Foes(), (std::set<std::string>{"21"}));
+  social.SetFriend("22", false);
+  EXPECT_TRUE(changed());
+  social.SetFoe("21", false);
+  EXPECT_TRUE(changed());
+  EXPECT_TRUE(social.Foes().empty());
+  // A message without a list leaves that list as it was.
+  social.Read(*ParseJson(R"({"command":"social","foes":[5]})"));
+  EXPECT_EQ(social.Friends(), (std::set<std::string>{"31"}));
+  EXPECT_EQ(social.Foes(), (std::set<std::string>{"5"}));
+  EXPECT_TRUE(changed());
 }
 
 TEST(
@@ -3092,6 +3225,25 @@ TEST(
   );
   // No player record yet: the starting pair, and nothing else to say.
   EXPECT_EQ(BuildPlayerArgs(nullptr, "global"), (std::vector<std::string>{"/mean", "1500", "/deviation", "500"}));
+}
+
+// FAF's game service names the faction; its lobby server sent the number.
+TEST(
+  OnlineLaunchArgs,
+  ReadsTheFactionAsANameAndAsANumber
+)
+{
+  using namespace scfa::online;
+  const auto faction = [](const std::string& value) {
+    const auto message = ParseJson(R"({"command":"game_launch","uid":1,"mod":"faf","faction":)" + value + "}");
+    return message ? ReadGameLaunch(*message).faction.value_or(0) : -1;
+  };
+  EXPECT_EQ(faction(R"("uef")"), 1);
+  EXPECT_EQ(faction(R"("aeon")"), 2);
+  EXPECT_EQ(faction(R"("cybran")"), 3);
+  EXPECT_EQ(faction(R"("seraphim")"), 4);
+  EXPECT_EQ(faction("3"), 3);
+  EXPECT_EQ(faction("null"), 0);
 }
 
 TEST(
@@ -4309,6 +4461,40 @@ TEST(
   EXPECT_FALSE(ReadZip(changed(directory + 20, 0xFFFFFFFFu)));
   // More than the limit in one entry.
   EXPECT_FALSE(ReadZip(changed(directory + 24, 0xFFFFFFFFu)));
+}
+
+// 65535 entries that all name the same bytes would unpack those that often: hours, for an archive of some MB.
+TEST(
+  OnlineZip,
+  RefusesEntriesThatShareTheirBytes
+)
+{
+  using namespace scfa::online;
+  std::string noise; // doesn't pack, so it is stored
+  for (std::uint32_t i = 0, value = 1; i < 4000; ++i) {
+    value = value * 1664525u + 1013904223u;
+    noise.push_back(static_cast<char>(value >> 24));
+  }
+  const auto zip = WriteZip({{"a.txt", noise}});
+  ASSERT_TRUE(zip) << zip.error();
+  const std::size_t end = zip->size() - 22;
+  std::uint32_t directory = 0;
+  std::memcpy(&directory, zip->data() + end + 16, sizeof(directory));
+  const auto named = [&](const std::uint16_t times) {
+    std::string copy = zip->substr(0, directory);
+    for (int i = 0; i < times; ++i) {
+      copy += zip->substr(directory, end - directory);
+    }
+    copy += zip->substr(end);
+    std::memcpy(copy.data() + copy.size() - 22 + 10, &times, sizeof(times));
+    return copy;
+  };
+  EXPECT_TRUE(ReadZip(named(1)));
+  EXPECT_FALSE(ReadZip(named(2)));
+  EXPECT_FALSE(ReadZip(named(1000)));
+  // Nor does one go on that nobody waits for.
+  const std::atomic<bool> stop{true};
+  EXPECT_FALSE(ReadZip(*zip, 100000, &stop));
 }
 
 TEST(

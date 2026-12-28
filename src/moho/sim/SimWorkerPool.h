@@ -142,7 +142,15 @@ namespace moho
      */
     bool StartAsync(std::size_t count, std::size_t grain, RangeFunction fn, void* context);
 
-    /// Ends the dispatch `StartAsync` began (nothing when none is pending); rethrows a chunk's error.
+    /**
+     * Wakes the workers to run `fn(context, tag, tag)` once each and returns; false, and nobody runs it, where
+     * `StartAsync` would run its chunks here. `FinishAsync` ends the dispatch without waiting for them, so `fn` may
+     * start or still run after it: it needs `tag` to see that it came late, and a `context` that stays. It must not
+     * throw.
+     */
+    bool StartHelpers(RangeFunction fn, void* context, std::uint32_t tag);
+
+    /// Ends the dispatch `StartAsync` or `StartHelpers` began (nothing when none is pending); rethrows a chunk's error.
     void FinishAsync();
 
     /// `Run` over a callable taking `(std::size_t begin, std::size_t end)`.

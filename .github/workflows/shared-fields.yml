@@ -30,8 +30,8 @@ jobs:
   # alt-footprint flags) are written through SIM_SharedWrite only (src/moho/sim/SimSharedField.h). Reads the files,
   # builds nothing. Check locally: python .github/scripts/shared_fields.py --all
   shared-fields:
-    if: github.repository == 'Draiget/scfa-re'
-    runs-on: ubuntu-24.04
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

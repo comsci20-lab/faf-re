@@ -7,11 +7,15 @@
 // menu lists the peers and can show the network panel (#322), reconnect a peer, open the log folder and copy
 // diagnostics for a bug report. The icon runs on its own thread with its own window, so it works while the game
 // window is minimised out of fullscreen. It also shows the launcher's notices as Windows notifications while
-// another app is in front, starting the icon for that if no link has. Switch: net_TrayIcon (default 1). Windows
-// only; elsewhere these do nothing, but for the log on Android, where the log folder is the system's share sheet
-// (NETDIAG_OpenLogFolder, NETDIAG_LogFilePath, and ScfaLogs_Share for the UI Lua).
+// only. The private in-app clipboard accepts a log copy on every client. On Android the log folder opens
+// the system's share sheet (NETDIAG_OpenLogFolder, NETDIAG_LogFilePath and ScfaLogs_Share for the UI Lua).
 
 #include <string>
+
+#include "platform/PlatformDefines.h"
+#if SCFA_PLATFORM_WINDOWS
+#include "moho/app/NetworkPanelClipboard.h"
+#endif
 
 namespace moho
 {
@@ -22,7 +26,9 @@ namespace moho
   [[nodiscard]] std::string NETDIAG_OpenLogFolder(void* owner);
   [[nodiscard]] std::string NETDIAG_LogFilePath(); // the game's /log file, empty without one
   [[nodiscard]] std::string NETDIAG_Text();        // the build, every link, the log file, the network log lines
+#if !SCFA_PLATFORM_WINDOWS
   [[nodiscard]] bool NETDIAG_CopyText(void* owner, const std::string& text);
+#endif
 
   // Shows the icon from now until NETTRAY_Stop or the end of the process.
   // Idempotent. Any thread.

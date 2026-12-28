@@ -1257,8 +1257,7 @@ void CLauncherLink::HostGame(
 
   fa::string scenarioPath;
   if (!args.empty()) {
-    const fa::string& mapName = ExpectedString(&args[0]);
-    scenarioPath = scfa::STR_Printf("/maps/%s/%s_scenario.lua", mapName.c_str(), mapName.c_str());
+    scenarioPath = FindMapScenario(ExpectedString(&args[0]).c_str());
   }
 
   // The call passes a fixed game name first, then the scenario; the Lua side is

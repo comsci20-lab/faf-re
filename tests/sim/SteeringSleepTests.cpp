@@ -7,11 +7,9 @@
 
 #if SCFA_ARCH_64BIT
 
-#include <cstddef>
 #include <functional>
 #include <memory>
 #include <new>
-#include <sstream>
 
 #include <gtest/gtest.h>
 
@@ -27,21 +25,13 @@
 #include "moho/task/CTaskThread.h"
 #include "moho/unit/CUnitMotion.h"
 #include "moho/unit/core/Unit.h"
-#include "scfa/core/containers/ReadArchive.h"
+#include "LoneUnit.h"
 
 namespace
 {
   using moho::math::Vector3f;
-
-  /// A unit in no game, constructed as a load does it.
-  std::unique_ptr<moho::Unit> LoneUnit()
-  {
-    const auto noSim = std::make_shared<std::istringstream>("0"); // the null pointer's marker
-    const std::unique_ptr<scfa::ReadArchive> archive(scfa::CreateTextReadArchive(noSim));
-    scfa::SerConstructResult result;
-    moho::Unit::MemberConstruct(*archive, 0, scfa::RRef{}, result);
-    return std::unique_ptr<moho::Unit>(static_cast<moho::Unit*>(result.mInfo.object));
-  }
+  using scfa::tests::LoneUnit;
+  using scfa::tests::SimStorage;
 
   /// A land unit with its motion and steering; the steering's task runs in `stage`.
   struct SteeredUnit
@@ -88,6 +78,9 @@ namespace
     SteeringSleep()
     {
       new (&mSim->mCoordEntities) decltype(mSim->mCoordEntities)();
+#if SCFA_ARCH_64BIT
+      new (&mSim->mDirtyOrder) decltype(mSim->mDirtyOrder)();
+#endif
       new (&mSim->mSimVars) decltype(mSim->mSimVars)();
       mSim->mMapData = &mMap;
       mSim->mRngState = &mRandom;
@@ -146,12 +139,6 @@ namespace
       EXPECT_FALSE(Thread().mCheckAsleep);
     }
 
-    // A real Sim needs a map, rules and scripts to construct; these tests use zeroed storage with the fields set that
-    // the steering, the motion and the grid read.
-    struct SimStorage
-    {
-      alignas(moho::Sim) std::byte bytes[sizeof(moho::Sim)]{};
-    };
     std::unique_ptr<SimStorage> mSimStorage = std::make_unique<SimStorage>();
     moho::Sim* mSim = reinterpret_cast<moho::Sim*>(mSimStorage->bytes);
     moho::STIMap mMap{33u, 33u};

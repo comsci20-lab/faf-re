@@ -52,8 +52,8 @@ add_executable(scfa_x87_soft_tests EXCLUDE_FROM_ALL
   "${PROJECT_SOURCE_DIR}/tests/x87_soft/X87SoftTests.cpp"
   "${PROJECT_SOURCE_DIR}/tests/x87_soft/X87HardCaseTests.cpp")
 target_link_libraries(scfa_x87_soft_tests PRIVATE scfa_x87_cases gtest_main)
-# The hard cases go into the program, which CI also runs on machines without the sources. A header CMake writes:
-# the Linux builds' clang 18 has no #embed.
+# The hard cases go into the program, which CI also runs on machines without the sources. CMake writes
+# the header: the oldest compilers of cmake/settings/tools.cmake have no #embed.
 set(_scfa_x87_hard_cases "${PROJECT_SOURCE_DIR}/tests/x87_reference/hard-cases.txt")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_scfa_x87_hard_cases}")
 file(READ "${_scfa_x87_hard_cases}" _text)
@@ -161,6 +161,7 @@ list(APPEND _scfa_x87_inputs
   # What the workflow builds, and with which NDK, and which row of cmake/settings a build gets. The rest of the command
   # (cmake/launch) can stop the workflow and not change its programs.
   "${PROJECT_SOURCE_DIR}/cmake/launch/checks/x87-reference.cmake"
+  "${PROJECT_SOURCE_DIR}/cmake/launch/workflows.cmake"
   "${PROJECT_SOURCE_DIR}/cmake/launch/commands/check.cmake"
   "${PROJECT_SOURCE_DIR}/.github/actions/**"
   "${PROJECT_SOURCE_DIR}/cmake/ScfaSettings.cmake"
@@ -170,9 +171,8 @@ list(APPEND _scfa_x87_inputs
   "${PROJECT_SOURCE_DIR}/.gitmodules"
   "${PROJECT_SOURCE_DIR}/CMakeLists.txt"
   "${PROJECT_SOURCE_DIR}/CMakePresets.json"
-  "${PROJECT_SOURCE_DIR}/dependencies/ffmpeg"
   "${PROJECT_SOURCE_DIR}/dependencies/patches/**"
-  "${PROJECT_SOURCE_DIR}/dependencies/zlib-1.2.3"
+  "${PROJECT_SOURCE_DIR}/dependencies/zlib"
   "${PROJECT_SOURCE_DIR}/docs/reference/SWITCHES.md")
 list(JOIN _scfa_x87_inputs "\n" _scfa_x87_inputs)
 file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/x87-inputs.txt" CONTENT "${_scfa_x87_inputs}\n" @ONLY)

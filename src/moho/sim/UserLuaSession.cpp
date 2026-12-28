@@ -970,16 +970,7 @@ int moho::cfunc_SessionIsPausedL(
     LuaPlus::LuaState::Error(state, kSessionIsPausedNoActiveSessionText);
   }
 
-  std::uint8_t isPaused = 0;
-  if (session->IsReplay) {
-    isPaused = session->mReplayIsPaused;
-  } else if (session->mRequestingPauseState != 0u) {
-    isPaused = session->mRequestingPause;
-  } else {
-    isPaused = session->mSessionPauseStateA;
-  }
-
-  lua_pushboolean(state->m_state, isPaused != 0u ? 1 : 0);
+  lua_pushboolean(state->m_state, session->IsPausedOrPausing() ? 1 : 0);
   return 1;
 }
 

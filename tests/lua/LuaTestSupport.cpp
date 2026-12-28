@@ -128,4 +128,17 @@ namespace scfa_lua_tests
   {
     LoadModule("launcherLang", std::string(SCFA_LAUNCHER_LUA_DIR) + "/lang.lua");
   }
+
+  void LuaFixture::LoadLauncherServers()
+  {
+    std::ifstream in(std::string(SCFA_LAUNCHER_LUA_DIR) + "/servers.lua", std::ios::binary);
+    ASSERT_TRUE(in.good()) << SCFA_LAUNCHER_LUA_DIR << "/servers.lua";
+    const std::string source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    state.GetGlobals().SetString("launcherServersSource", source.c_str());
+    Run(
+      "launcherServers = setmetatable({ import = function() return launcherLang end }, { __index = _G }) "
+      "local chunk = assert(loadstring(launcherServersSource, 'servers.lua')) "
+      "setfenv(chunk, launcherServers) chunk()"
+    );
+  }
 } // namespace scfa_lua_tests

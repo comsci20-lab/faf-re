@@ -186,7 +186,7 @@ namespace moho
     mBlueprint = const_cast<REmitterBlueprint*>(blueprint);
     mFidelities = EFFECT_Fidelities(blueprint);
     if (blueprint != nullptr) {
-      if (!EFFECT_LifetimeOnly()) {
+      if (!EFFECT_LifetimeOnly(mManager)) {
         scfa::fastvector_n<SEfxCurve, kEmitterCurveCount>& curves = mCurves;
         BuildEmitterCurveFromBlueprint(curves[EMITTER_XDIR_CURVE], blueprint->XDirectionCurve);
         BuildEmitterCurveFromBlueprint(curves[EMITTER_YDIR_CURVE], blueprint->YDirectionCurve);
@@ -935,7 +935,7 @@ namespace moho
    */
   void CEfxEmitter::OnTick()
   {
-    if (EFFECT_LifetimeOnly()) {
+    if (EFFECT_LifetimeOnly(mManager)) {
       if (!ProcessLifetime()) {
         ++mLife;
       }

@@ -319,7 +319,8 @@ end
 
 -- Queue over reclaim and over dying structures (ui_QueueOverReclaim, ui_QueueOverDying): client-only placement checks,
 -- assist orders from factories to the units they make (ui_ShareFactoryAssist), and where a building goes whose place is
--- taken (ui_SnapBlockedBuildings): off unless the player turns them on.
+-- taken (ui_SnapBlockedBuildings): off unless the player turns them on. Own units shown acting on an order before the
+-- server has answered (net_ClientPredict): on unless the player turns it off.
 do
     local function Supported(command)
         local kind = type(ConTextMatches)
@@ -397,6 +398,23 @@ do
                 "A building that can't be placed because another one is in the way moves beside it, to the nearest place "
                 .. "without a gap. Places that give an adjacency bonus come first, and the cursor decides the side. "
                 .. "A place that is free is never changed."))
+        end
+        if Supported('net_ClientPredict') and not HasOptionKey(gameplay.items, 'client_predict') then
+            local entry = Toggle('net_ClientPredict', 'client_predict', "Faster Unit Response",
+                "In games on a game server, your units usually start acting on an order on your screen before the "
+                .. "server has answered (client prediction). Off: your units are shown exactly where the server has "
+                .. "them, and act on an order about 0.6 to 1 second after the click, depending on your ping. The game "
+                .. "itself is the same either way.")
+            entry.default = 1
+            entry.set = function(key, value, startup)
+                -- On is the engine's own default: at the start only Off is set, so a /con on the command line holds.
+                if value == 0 then
+                    ConExecute('net_ClientPredict 0')
+                elseif not startup then
+                    ConExecute('net_ClientPredict 1')
+                end
+            end
+            table.insert(entries, entry)
         end
 
         local position = table.getn(gameplay.items) + 1
@@ -652,12 +670,14 @@ end
 -- Ultra) sets FAF's own quality rows too, so one choice sets the whole tab and FAF's Fidelity presets row can go
 -- (optionslogic.lua). Each level takes the rows FAF's preset of the same name set (Low, Medium, High, Ultra); units
 -- take the shaders modern lighting reaches only at High fidelity. Texture detail counts down (0 is the sharpest).
+-- Medium has High's shaders and textures: with FAF's Medium ones the water is flat and the ground soft. On a phone and a
+-- weak computer it has FAF's (optionslogic.lua ScfaClassDefaults).
 do
     local video = options and options.video
     local levels = {
-        fidelity = { original = 0, balanced = 1, enhanced = 2, high = 2 },
+        fidelity = { original = 0, balanced = 2, enhanced = 2, high = 2 },
         shadow_quality = { original = 0, balanced = 1, enhanced = 2, high = 3 },
-        texture_level = { original = 2, balanced = 1, enhanced = 0, high = 0 },
+        texture_level = { original = 2, balanced = 0, enhanced = 0, high = 0 },
         level_of_detail = { original = 0, balanced = 1, enhanced = 2, high = 2 },
         render_skydome = { original = 0, balanced = 1, enhanced = 1, high = 1 },
     }
@@ -1631,6 +1651,8 @@ do
     end
     Toggle('scfa_lobby_rotate_invitations', 'Invite players in my game title',
         'While you host in the classic lobby, add a short invitation after your title in the game list, a different one every three seconds. Your own title comes back before the game starts.', false)
+    Toggle('scfa_lan_files', 'Share the map and sim mods over LAN',
+        'In a LAN game, players who lack the map or a sim mod get it from this computer while you host, and you get them from the host when you join.', true)
 end
 
 -- Discord (issue #561, the engine's Discord status, moho/app/OnlineLauncher.cpp UpdateDiscord): the FAF game the

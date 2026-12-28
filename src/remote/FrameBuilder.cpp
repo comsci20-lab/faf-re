@@ -675,10 +675,14 @@ namespace scfa::remote
         entry->placed = false;
       }
       // Issue #529: the sim's beat starts at its last transform; anywhere but the spot of the last update is a jump.
+      // A newly created entity that already moved during its spawn tick (e.g. a projectile leaving a weapon muzzle)
+      // also carries its spawn-tick start via `jumpStart` so the client starts interpolation and trails at the muzzle.
       const moho::math::Vector3f& last = entity.mVarDat.mLastTransform.pos_;
       const moho::math::Vector3f& cur = entity.mVarDat.mCurTransform.pos_;
-      update.jumped = entry->placed && entry->placedAt != std::array<float, 3>{last.x, last.y, last.z};
-      entry->placedAt = {cur.x, cur.y, cur.z};
+      const std::array<float, 3> lastPos{last.x, last.y, last.z};
+      const std::array<float, 3> curPos{cur.x, cur.y, cur.z};
+      update.jumped = entry->placed ? entry->placedAt != lastPos : lastPos != curPos;
+      entry->placedAt = curPos;
       entry->placed = true;
       for (std::size_t mode = 0; mode < SSharedUpdate::kModes; ++mode) {
         if ((modes & (1u << mode)) == 0u) {

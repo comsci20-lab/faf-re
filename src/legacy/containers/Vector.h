@@ -1331,6 +1331,16 @@ namespace fa
       return static_cast<std::size_t>(last_++ - first_);
     }
 
+    /// The same for `count` elements; returns the first one's index.
+    std::size_t append_unconstructed(
+      const std::size_t count
+    ) noexcept
+    {
+      const std::size_t first = size();
+      last_ += count;
+      return first;
+    }
+
     /** Push by rvalue */
     void push_back(
       T&& value

@@ -15,9 +15,11 @@
 #include "platform/PictureSizes.h"
 #include "platform/Window.h"
 #include "moho/movie/sfd/IndependentSfdBackend.h"
+#include "moho/misc/CommandLineWords.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/app/CScApp.h"
 #include "moho/app/DefaultSize.h"
+#include "moho/app/LauncherPaths.h"
 #include "legacy/containers/AutoPtr.h"
 #include "legacy/containers/Set.h"
 #include <algorithm>
@@ -518,7 +520,9 @@ int moho::cfunc_GetCommandLineArgL(
   }
 
   fa::vector<fa::string> optionValues;
-  const bool foundOption = CFG_GetArgOption(optionText, static_cast<std::uint32_t>(requestedArgCount), &optionValues);
+  // Changed in our engine implementation: the next option is no value, so `/clan /country` has no clan.
+  const bool foundOption = CFG_GetArgOption(optionText, static_cast<std::uint32_t>(requestedArgCount), &optionValues) &&
+    (requestedArgCount != 1 || optionValues.empty() || !IsOptionWord(optionValues[0].c_str()));
 
   LuaPlus::LuaObject result(state);
   if (foundOption) {
@@ -1353,7 +1357,7 @@ void moho::SetupDisplayAndCardSettings()
       const platform::window::DisplayInfo& display = displays[index];
       // What a bug report needs: the displays the game sees, and how many full-screen modes each lists.
       scfa::Logf(
-        "display %u: %s, %dx%d at %d Hz, %u full-screen modes%s",
+        "display %u: %s, %dx%d at %.5g Hz, %u full-screen modes%s",
         static_cast<unsigned>(index + 1U),
         display.name.c_str(),
         display.pixelWidth,
@@ -1789,11 +1793,10 @@ void moho::USER_EnsureDocumentDirectories()
   }
 }
 
-/**
- * Returns user documents path suffix:
- * `<Documents>\\My Games\\<Company>\\<Product>\\`.
- */
-fa::string moho::USER_GetAppDocDir()
+/** `<Documents>\\<games>\\<Company>\\<Product>\\`; nothing without a Documents folder. */
+static fa::string ProductDocDir(
+  const std::string_view games
+)
 {
   fa::string outDir;
 
@@ -1804,13 +1807,27 @@ fa::string moho::USER_GetAppDocDir()
 
   outDir = scfa::STR_WideToUtf8(documentsPath);
   outDir.push_back('\\');
-  (void)outDir.append(moho::Loc(moho::USER_GetLuaState(), "<LOC Engine0020>My Games").view());
+  (void)outDir.append(games);
   outDir.push_back('\\');
-  (void)outDir.append(APP_GetCompanyName().view());
+  (void)outDir.append(moho::APP_GetCompanyName().view());
   outDir.push_back('\\');
-  (void)outDir.append(APP_GetProductName().view());
+  (void)outDir.append(moho::APP_GetProductName().view());
   outDir.push_back('\\');
   return outDir;
+}
+
+/**
+ * Returns user documents path suffix:
+ * `<Documents>\\My Games\\<Company>\\<Product>\\`.
+ */
+fa::string moho::USER_GetAppDocDir()
+{
+  return ProductDocDir(moho::Loc(moho::USER_GetLuaState(), "<LOC Engine0020>My Games").view());
+}
+
+fa::string moho::USER_GetVaultDir()
+{
+  return ProductDocDir("My Games");
 }
 
 /**
@@ -1836,10 +1853,7 @@ fa::string moho::USER_GetReplayDir()
 fa::string moho::USER_GetScreenshotDir()
 {
   fa::string outDir = USER_GetAppDocDir() + ScreenshotDirName() + "\\";
-  const std::wstring widePath = scfa::STR_Utf8ToWide(outDir.c_str());
-  if (::CreateDirectoryW(widePath.c_str(), nullptr) == FALSE && ::GetLastError() != ERROR_ALREADY_EXISTS) {
-    throw std::runtime_error(scfa::STR_Printf("Could not create directory %s", outDir.c_str()).to_std());
-  }
+  MakeFolder(outDir.to_std());
   return outDir;
 }
 
@@ -1877,10 +1891,7 @@ void moho::USER_GetSpecialFiles(
   }
   }
 
-  const std::wstring wideDirectory = scfa::STR_Utf8ToWide(outDirectory.c_str());
-  if (::CreateDirectoryW(wideDirectory.c_str(), nullptr) == FALSE && ::GetLastError() != ERROR_ALREADY_EXISTS) {
-    throw std::runtime_error(scfa::STR_Printf("Could not create directory %s", outDirectory.c_str()).to_std());
-  }
+  MakeFolder(outDirectory);
 
   const std::wstring profilePattern = scfa::STR_Utf8ToWide((outDirectory + "*").c_str());
   WIN32_FIND_DATAW profileFindData{};
@@ -2121,10 +2132,12 @@ bool moho::StartCommandLineSession(
     const fa::string message = scfa::STR_Printf(
       "Could not launch %s:\n%s", effectiveMapName, exception.what() != nullptr ? exception.what() : ""
     );
+    scfa::Warnf("%s", message.c_str());
     WIN_OkBox("Ack!", message.c_str());
     return false;
   } catch (...) {
     const fa::string message = scfa::STR_Printf("Unable to launch %s:\nunknown error", effectiveMapName);
+    scfa::Warnf("%s", message.c_str());
     WIN_OkBox("Ack!", message.c_str());
     return false;
   }

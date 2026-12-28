@@ -20,10 +20,7 @@ for %%I in ("%HERE%..\..") do set "REPO=%%~fI"
 set "SDK=%REPO%\src"
 set "OUT=%HERE%build"
 
-if not defined VCToolsInstallDir (
-  call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsamd64_x86.bat" >nul
-  if errorlevel 1 ( echo vcvarsamd64_x86.bat failed & exit /b 1 )
-)
+call "%HERE%..\msvc-x86.bat" || exit /b 1
 
 rem clang-cl as the engine's own builds: cl refuses the GNU asm in platform\NanSign.h and X87Math.cpp.
 if not defined LLVM_ROOT set "LLVM_ROOT=C:\Program Files\LLVM"

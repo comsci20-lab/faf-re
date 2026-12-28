@@ -47,6 +47,7 @@
 #include "moho/console/CConCommand.h"
 #include "moho/lua/CScrLuaBinder.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
+#include "moho/misc/CommandLineWords.h"
 #include "moho/misc/GameFilesUpdate.h"
 #include "moho/misc/ScfaLuaOverrides.h"
 #include "moho/misc/FileWaitHandleSet.h"
@@ -3568,7 +3569,17 @@ fa::string moho::FindMapScenario(
     return scenarioPath;
   }
 
-  return scfa::STR_Printf("/maps/%s/%s_scenario.lua", rawMapName, rawMapName);
+  const fa::string usual = scfa::STR_Printf("/maps/%s/%s_scenario.lua", rawMapName, rawMapName);
+  // Added in our engine implementation: the map vault ends a map's folder with its version ("x.v0012"), which its files
+  // don't have.
+  const std::string baseName = MapNameWithoutVersion(rawMapName);
+  if (baseName != rawMapName && !FILE_GetFileInfo(usual.c_str(), nullptr, false)) {
+    const fa::string versioned = scfa::STR_Printf("/maps/%s/%s_scenario.lua", rawMapName, baseName.c_str());
+    if (FILE_GetFileInfo(versioned.c_str(), nullptr, false)) {
+      return versioned;
+    }
+  }
+  return usual;
 }
 
 namespace

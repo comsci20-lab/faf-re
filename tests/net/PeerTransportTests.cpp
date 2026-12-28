@@ -3,7 +3,7 @@
 // Peer transports of the game's UDP connector (issue #232).
 //
 // Two real CNetUDPConnectors in this process. First over their sockets on
-// 127.0.0.1 (or --host <ip>), as a game does; then a second pair connected to addresses that
+// 127.0.0.1 (or --host <this computer's ip>), as a game does; then a second pair connected to addresses that
 // exist only in the transport tables (198.51.100.1:1 and 198.51.100.2:2), so
 // every datagram goes through NET_SendThroughPeerTransport and
 // NET_DeliverFromPeerTransport and none could have used the network. Both
@@ -166,6 +166,9 @@ TEST(
   auto* b = static_cast<CNetUDPConnector*>(NET_MakeUDPConnector(0, {}));
   Check(a != nullptr && b != nullptr, "two connectors bound");
   Check(!NET_PeerTransportsActive(), "no transport registered");
+  sockaddr_in local{};
+  platform::net::GetLocalAddress(a->socket_, &local);
+  Check(ntohl(local.sin_addr.s_addr) == gSocketHost, "listening on that address alone");
   Exchange(
     a, b, gSocketHost, b->GetLocalPort(), gSocketHost, a->GetLocalPort(), "socket path, both directions in order"
   );
@@ -211,6 +214,7 @@ int main(
         return 2;
       }
       gSocketHost = ntohl(address.s_addr); // no ::, as ntohl is a macro on macOS
+      net_test::ListenOn(argv[i + 1]);
     }
   }
   return RUN_ALL_TESTS();

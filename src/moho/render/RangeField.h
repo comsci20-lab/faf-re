@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "moho/misc/RangeExtractor.h"
+#include "moho/render/ScreenCover.h"
 
 namespace moho
 {
@@ -73,6 +74,9 @@ namespace moho
     /** Whether the edge band of any ring added may show in `bounds`: false off to the side and deep inside every ring.
      */
     [[nodiscard]] bool AnyEdgeIn(const RangeFieldBounds& bounds) const;
+
+    /** Adds to `cover` every ring that has an edge band, as a volume from `lowest` to `highest`. */
+    void CoverEdges(ScreenCover& cover, float lowest, float highest) const;
 
     /** Sorts what was added into cells over `bounds`. False when there is nothing to draw there or too much to index.
      */

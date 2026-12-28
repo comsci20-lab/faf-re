@@ -89,6 +89,21 @@ namespace
 
   TEST(
     VisualPreset,
+    AProcessorThatDrawsIsWeakWhateverItSays
+  )
+  {
+    // llvmpipe calls the system's memory its own, and WARP says that it shares it.
+    for (const bool integrated : {false, true}) {
+      GpuFacts software = Card(integrated, 16384);
+      software.software = true;
+      EXPECT_TRUE(ClassifyGpu(software, -1).lowPower);
+      EXPECT_EQ(ClassifyGpu(software, -1).reason, "the processor draws, no graphics card has a driver");
+      EXPECT_FALSE(ClassifyGpu(software, 0).lowPower);
+    }
+  }
+
+  TEST(
+    VisualPreset,
     TheSwitchForcesEitherAnswer
   )
   {
@@ -105,7 +120,6 @@ namespace
   {
     for (const char* const costly :
          {"ambient_occlusion",
-          "grade_on",
           "water_caustics",
           "water_sim",
           "water_reflections",
@@ -123,6 +137,7 @@ namespace
     EXPECT_STREQ(PresetStateKey("soft_particles", VisualPreset::Balanced), "off");
     EXPECT_STREQ(PresetStateKey("dynlights_quality", VisualPreset::Balanced), "off");
     EXPECT_STREQ(PresetStateKey("fxaa_on", VisualPreset::Balanced), "1");
+    EXPECT_STREQ(PresetStateKey("grade_on", VisualPreset::Balanced), "1"); // the plain one, in the sharpening's pass
     EXPECT_STREQ(PresetStateKey("texture_anisotropy", VisualPreset::Balanced), "1");
     EXPECT_STREQ(PresetStateKey("water_quality", VisualPreset::Balanced), "1");
     EXPECT_STREQ(PresetStateKey("shadow_filtering", VisualPreset::Balanced), "low");

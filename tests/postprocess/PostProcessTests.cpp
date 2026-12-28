@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -35,6 +36,7 @@
 #include "moho/render/GroundPlantsShader.h"
 #include "moho/render/GroundStonesShader.h"
 #include "moho/render/GroundPatchShader.h"
+#include "moho/render/HitMarkOverlaps.h"
 #include "moho/render/HitMarks.h"
 #include "moho/render/HitMarksShader.h"
 #include "moho/render/ShieldRipplesShader.h"
@@ -1007,4 +1009,343 @@ TEST(
   // the shader tells burnt ground with no crater by its depth, and draws it with soot alone
   const std::string marks = moho::kHitMarksShaderSource;
   EXPECT_NE(marks.find("if (pit <= 0.0) {"), std::string::npos);
+}
+
+namespace
+{
+  // The marks' own shaders over level ground of one colour, seen from straight above, with the blend the engine draws
+  // them with. The ground's colour and the depth are what MarkDepthCS would have copied.
+  struct MarkedGround
+  {
+    static constexpr int kPixels = 160;
+    static constexpr float kAcross = 40.0f; // world units
+    using Colour = std::array<float, 3>;
+
+    struct Mark
+    {
+      float at[2];
+      float radius;
+      float pit;
+      float burn;
+      float strength;
+      float seed;
+      float list;
+      float low;
+      float high;
+      float listed;
+      float onBurnt;
+    };
+
+    ComPtr<ID3D11Device> device;
+    ComPtr<ID3D11DeviceContext> context;
+    ComPtr<ID3D11VertexShader> vertexShader;
+    ComPtr<ID3D11PixelShader> pixelShader;
+
+    bool Init()
+    {
+      if (
+        FAILED(D3D11CreateDevice(
+          nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0U, nullptr, 0U, D3D11_SDK_VERSION, &device, nullptr, &context
+        ))
+      ) {
+        return false;
+      }
+      const std::string source = std::string(moho::kGroundPatchShaderSource) + moho::kHitMarksShaderSource;
+      ComPtr<ID3DBlob> vertex;
+      ComPtr<ID3DBlob> pixel;
+      return SUCCEEDED(D3DCompile(
+               source.data(), source.size(), "marks", nullptr, nullptr, "MarkVS", "vs_5_0", 0U, 0U, &vertex, nullptr
+             )) &&
+        SUCCEEDED(D3DCompile(
+          source.data(), source.size(), "marks", nullptr, nullptr, "MarkPS", "ps_5_0", 0U, 0U, &pixel, nullptr
+        )) &&
+        SUCCEEDED(
+               device->CreateVertexShader(vertex->GetBufferPointer(), vertex->GetBufferSize(), nullptr, &vertexShader)
+        ) &&
+        SUCCEEDED(device->CreatePixelShader(pixel->GetBufferPointer(), pixel->GetBufferSize(), nullptr, &pixelShader));
+    }
+
+    /** A large blast's burnt ground, as HitMarks::Add makes it, at the middle of the view plus `x`, `z`. */
+    static Mark Wide(
+      const float x,
+      const float z,
+      const float seed
+    )
+    {
+      return {{x, z}, 6.25f, 0.0f, 1.0f, 1.0f, seed, 0.0f, -2.0f, 2.0f, 0.0f, 0.0f};
+    }
+
+    template <class Value>
+    ComPtr<ID3D11ShaderResourceView> Upload(
+      const std::vector<Value>& values
+    )
+    {
+      D3D11_BUFFER_DESC desc{};
+      desc.ByteWidth = static_cast<UINT>(values.size() * sizeof(Value));
+      desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+      desc.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
+      desc.StructureByteStride = sizeof(Value);
+      const D3D11_SUBRESOURCE_DATA data{values.data(), 0U, 0U};
+      ComPtr<ID3D11Buffer> buffer;
+      ComPtr<ID3D11ShaderResourceView> view;
+      device->CreateBuffer(&desc, &data, &buffer);
+      device->CreateShaderResourceView(buffer.Get(), nullptr, &view);
+      return view;
+    }
+
+    /**
+     * The ground after `marks` are drawn on it: `ground` left of the middle, `right` right of it. The marks that meet
+     * are listed by the engine's own search, twelve at most each.
+     */
+    std::vector<Colour> Draw(
+      std::vector<Mark> marks,
+      const Colour& ground,
+      const Colour& right
+    )
+    {
+      const std::size_t drawn = marks.size();
+      std::vector<moho::HitMarkDisc> discs;
+      std::vector<std::int32_t> placeOf;
+      for (const Mark& mark : marks) {
+        discs.push_back({mark.at[0], mark.at[1], mark.radius, mark.radius * moho::kHitMarkReach, mark.pit <= 0.0f});
+        placeOf.push_back(static_cast<std::int32_t>(placeOf.size()));
+      }
+      std::vector<std::uint32_t> starts;
+      std::vector<std::uint32_t> listed;
+      moho::HitMarkOverlaps(discs, 32U, starts, listed);
+      for (std::size_t i = 0U; i < drawn; ++i) {
+        std::array<float, 12> entry{};
+        const std::size_t kept = moho::HitMarkNeighboursInView(
+          listed.data() + starts[i], listed.data() + starts[i + 1U], placeOf, entry.size(), entry.data()
+        );
+        if (kept > 0U) {
+          marks[i].list = static_cast<float>(marks.size());
+          marks[i].listed = static_cast<float>(kept);
+          marks.push_back(std::bit_cast<Mark>(entry));
+        }
+      }
+
+      constexpr float kHigh = 100.0f; // the eye over the ground; the depth runs from it to as far under the ground
+      constexpr auto kSide = static_cast<float>(kPixels);
+      const float constants[] = {
+        // world to clip, rows
+        2.0f / kAcross,
+        0.0f,
+        0.0f,
+        0.0f, //
+        0.0f,
+        0.0f,
+        -0.5f / kHigh,
+        0.0f, //
+        0.0f,
+        -2.0f / kAcross,
+        0.0f,
+        0.0f, //
+        0.0f,
+        0.0f,
+        0.5f,
+        1.0f, //
+        // clip to world less the eye, rows
+        0.5f * kAcross,
+        0.0f,
+        0.0f,
+        0.0f, //
+        0.0f,
+        0.0f,
+        -0.5f * kAcross,
+        0.0f, //
+        0.0f,
+        -2.0f * kHigh,
+        0.0f,
+        0.0f, //
+        0.0f,
+        0.0f,
+        0.0f,
+        1.0f, //
+        0.0f,
+        0.0f,
+        kSide,
+        kSide, // the view
+        0.0f,
+        kHigh,
+        0.0f,
+        kHigh * kSide / kAcross, // the eye
+        1.0f,
+        1.0f,
+        1.0f,
+        0.0f, // no heightfield: only marks on snow read it
+        0.5f,
+        0.7f,
+        0.5f,
+        0.0f, // the sun
+        0.0f,
+        0.0f,
+        0.5f,
+        1.0f, // on the ground, the depth of a bowl, the ground's colour
+      };
+      D3D11_BUFFER_DESC constantDesc{};
+      constantDesc.ByteWidth = sizeof(constants);
+      constantDesc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+      const D3D11_SUBRESOURCE_DATA constantData{constants, 0U, 0U};
+      ComPtr<ID3D11Buffer> constantBuffer;
+      device->CreateBuffer(&constantDesc, &constantData, &constantBuffer);
+
+      std::vector<std::uint32_t> depth(kPixels * kPixels, std::bit_cast<std::uint32_t>(0.5f));
+      const auto packed = [](const Colour& colour) {
+        std::uint32_t bits = 0U;
+        for (int channel = 0; channel < 3; ++channel) {
+          bits |= static_cast<std::uint32_t>(std::sqrt(colour[channel] / 4.0f) * 1023.0f + 0.5f) << (10 * channel);
+        }
+        return bits;
+      };
+      for (int block = 0; block < (kPixels / 8) * (kPixels / 8); ++block) {
+        depth.push_back(packed(block % (kPixels / 8) < kPixels / 16 ? ground : right));
+      }
+      const ComPtr<ID3D11ShaderResourceView> depthView = Upload(depth);
+      const ComPtr<ID3D11ShaderResourceView> markView = Upload(marks);
+
+      std::vector<std::array<float, 4>> pixels;
+      for (int i = 0; i < kPixels * kPixels; ++i) {
+        const Colour& under = i % kPixels < kPixels / 2 ? ground : right;
+        pixels.push_back({under[0], under[1], under[2], 1.0f});
+      }
+      D3D11_TEXTURE2D_DESC desc{};
+      desc.Width = kPixels;
+      desc.Height = kPixels;
+      desc.MipLevels = 1U;
+      desc.ArraySize = 1U;
+      desc.Format = DXGI_FORMAT_R32G32B32A32_FLOAT;
+      desc.SampleDesc.Count = 1U;
+      desc.BindFlags = D3D11_BIND_RENDER_TARGET;
+      const D3D11_SUBRESOURCE_DATA pixelData{pixels.data(), kPixels * sizeof(pixels[0]), 0U};
+      ComPtr<ID3D11Texture2D> texture;
+      ComPtr<ID3D11RenderTargetView> target;
+      device->CreateTexture2D(&desc, &pixelData, &texture);
+      device->CreateRenderTargetView(texture.Get(), nullptr, &target);
+
+      D3D11_BLEND_DESC blendDesc{};
+      D3D11_RENDER_TARGET_BLEND_DESC& blend = blendDesc.RenderTarget[0];
+      blend.BlendEnable = TRUE;
+      blend.SrcBlend = D3D11_BLEND_DEST_COLOR; // GpuBlend::MultiplyDouble
+      blend.DestBlend = D3D11_BLEND_SRC_COLOR;
+      blend.BlendOp = D3D11_BLEND_OP_ADD;
+      blend.SrcBlendAlpha = D3D11_BLEND_ZERO;
+      blend.DestBlendAlpha = D3D11_BLEND_ONE;
+      blend.BlendOpAlpha = D3D11_BLEND_OP_ADD;
+      blend.RenderTargetWriteMask = 0x07U;
+      ComPtr<ID3D11BlendState> blendState;
+      device->CreateBlendState(&blendDesc, &blendState);
+      D3D11_RASTERIZER_DESC rasterDesc{};
+      rasterDesc.FillMode = D3D11_FILL_SOLID;
+      rasterDesc.CullMode = D3D11_CULL_NONE;
+      ComPtr<ID3D11RasterizerState> raster;
+      device->CreateRasterizerState(&rasterDesc, &raster);
+
+      const D3D11_VIEWPORT viewport{0.0f, 0.0f, kSide, kSide, 0.0f, 1.0f};
+      ID3D11RenderTargetView* const targets[] = {target.Get()};
+      ID3D11Buffer* const constantBuffers[] = {constantBuffer.Get()};
+      ID3D11ShaderResourceView* const views[] = {depthView.Get(), nullptr, markView.Get()};
+      context->OMSetRenderTargets(1U, targets, nullptr);
+      context->OMSetBlendState(blendState.Get(), nullptr, 0xFFFFFFFFU);
+      context->RSSetState(raster.Get());
+      context->RSSetViewports(1U, &viewport);
+      context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+      context->VSSetShader(vertexShader.Get(), nullptr, 0U);
+      context->PSSetShader(pixelShader.Get(), nullptr, 0U);
+      context->VSSetConstantBuffers(0U, 1U, constantBuffers);
+      context->PSSetConstantBuffers(0U, 1U, constantBuffers);
+      context->VSSetShaderResources(0U, 3U, views);
+      context->PSSetShaderResources(0U, 3U, views);
+      context->DrawInstanced(36U, static_cast<UINT>(drawn), 0U, 0U);
+
+      desc.Usage = D3D11_USAGE_STAGING;
+      desc.BindFlags = 0U;
+      desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+      ComPtr<ID3D11Texture2D> staging;
+      device->CreateTexture2D(&desc, nullptr, &staging);
+      context->CopyResource(staging.Get(), texture.Get());
+      std::vector<Colour> result;
+      D3D11_MAPPED_SUBRESOURCE mapped{};
+      if (SUCCEEDED(context->Map(staging.Get(), 0U, D3D11_MAP_READ, 0U, &mapped))) {
+        for (int y = 0; y < kPixels; ++y) {
+          const auto* const row =
+            reinterpret_cast<const float*>(static_cast<const std::uint8_t*>(mapped.pData) + y * mapped.RowPitch);
+          for (int x = 0; x < kPixels; ++x) {
+            result.push_back({row[4 * x], row[4 * x + 1], row[4 * x + 2]});
+          }
+        }
+        context->Unmap(staging.Get(), 0U);
+      }
+      return result;
+    }
+  };
+
+  constexpr MarkedGround::Colour kGrassGround = {0.10f, 0.16f, 0.02f}; // little blue, as on Open Palms
+} // namespace
+
+// Added in our engine implementation: large blasts on one spot share one coat of soot. Three on the same place leave
+// the ground as one does, not three times as dark.
+TEST(
+  HitMarkShaders,
+  BlastsOnOneSpotShareTheirSoot
+)
+{
+  MarkedGround ground;
+  ASSERT_TRUE(ground.Init());
+  const MarkedGround::Mark blast = MarkedGround::Wide(0.0f, 0.0f, 0.37f);
+  const std::vector<MarkedGround::Colour> once = ground.Draw({blast}, kGrassGround, kGrassGround);
+  const std::vector<MarkedGround::Colour> thrice = ground.Draw({blast, blast, blast}, kGrassGround, kGrassGround);
+  ASSERT_EQ(once.size(), static_cast<std::size_t>(MarkedGround::kPixels * MarkedGround::kPixels));
+  ASSERT_EQ(thrice.size(), once.size());
+  std::size_t burnt = 0U;
+  float furthest = 0.0f;
+  for (std::size_t i = 0U; i < once.size(); ++i) {
+    burnt += once[i][1] < 0.7f * kGrassGround[1] ? 1U : 0U;
+    for (int channel = 0; channel < 3; ++channel) {
+      furthest = std::max(furthest, std::abs(thrice[i][channel] - once[i][channel]) / kGrassGround[channel]);
+    }
+  }
+  EXPECT_GT(burnt, 1000U) << "the blast burns the ground";
+  EXPECT_LT(furthest, 0.02f) << "of the ground's own colour";
+}
+
+// Added in our engine implementation: soot only takes light away. Where large blasts overlap on grass, which has
+// little blue, no channel gets brighter than the ground was, and the grass doesn't turn blue: three blasts, and
+// sixteen, where some have more neighbours than the twelve a mark can list.
+TEST(
+  HitMarkShaders,
+  OverlappingBlastsLeaveGrassNoBluer
+)
+{
+  MarkedGround ground;
+  ASSERT_TRUE(ground.Init());
+  const std::vector<MarkedGround::Mark> few = {
+    MarkedGround::Wide(-3.0f, 2.0f, 0.11f),
+    MarkedGround::Wide(3.0f, 2.0f, 0.52f),
+    MarkedGround::Wide(0.0f, -3.5f, 0.83f)
+  };
+  std::vector<MarkedGround::Mark> many;
+  for (int i = 0; i < 16; ++i) {
+    many.push_back(
+      MarkedGround::Wide(
+        3.5f * (static_cast<float>(i % 4) - 1.5f),
+        3.5f * (static_cast<float>(i / 4) - 1.5f),
+        static_cast<float>(i) / 16.0f
+      )
+    );
+  }
+  for (const std::vector<MarkedGround::Mark>& marks : {few, many}) {
+    const std::vector<MarkedGround::Colour> marked = ground.Draw(marks, kGrassGround, kGrassGround);
+    ASSERT_FALSE(marked.empty());
+    float brightest = 0.0f;
+    std::size_t bluer = 0U;
+    for (const MarkedGround::Colour& pixel : marked) {
+      for (int channel = 0; channel < 3; ++channel) {
+        brightest = std::max(brightest, pixel[channel] / kGrassGround[channel]);
+      }
+      bluer += pixel[2] > pixel[1] ? 1U : 0U;
+    }
+    EXPECT_LT(brightest, 1.05f) << "of the ground's own colour, " << marks.size() << " blasts";
+    EXPECT_EQ(bluer, 0U) << "pixels with more blue than green, " << marks.size() << " blasts";
+  }
 }

@@ -23,8 +23,13 @@
 
 #include "platform/Process.h"
 #include "platform/Window.h"
-#if SCFA_PLATFORM_MACOS // Cocoa's terminate:
+#if SCFA_PLATFORM_LINUX && !SCFA_PLATFORM_ANDROID // the desktop's entry of the game, and its picture
+#include "platform/ProgramFolder.h"
+#include "platform/posix/Freedesktop.h"
+#endif
+#if SCFA_PLATFORM_MACOS // Cocoa's terminate: and its screens
 #include "platform/macos/Quit.h"
+#include "platform/macos/RefreshRate.h"
 #endif
 #include "platform/posix/SystemPosix.h"
 #include "platform/posix/Win32WindowPosix.h"
@@ -362,6 +367,14 @@ namespace
 
 namespace platform::window::sdl
 {
+  void BeforeInit()
+  {
+#if SCFA_PLATFORM_LINUX && !SCFA_PLATFORM_ANDROID // macOS and Android know an app by its bundle or package
+    // Without this SDL calls the windows after the program's file, and no desktop finds setup's entry by that name.
+    (void)SDL_SetHint(SDL_HINT_APP_ID, platform::posix::kDesktopAppId);
+#endif
+  }
+
   void OnInit()
   {
     // Issue #478: a second press counts as a double click only within 2 of the first, Windows'
@@ -411,6 +424,18 @@ namespace platform::window::sdl
 #endif
   }
 
+  double ShortestRefreshInterval(
+    const SDL_Rect& bounds
+  )
+  {
+#if SCFA_PLATFORM_MACOS // NSScreen's refresh interval
+    return mac::ShortestRefreshInterval({bounds.x, bounds.y, bounds.w, bounds.h});
+#else
+    (void)bounds;
+    return 0.0;
+#endif
+  }
+
   void OnShutdown()
   {
     platform::posix::gWindowEventsPendingHook = nullptr;
@@ -436,6 +461,16 @@ namespace platform::window::sdl
     if (gMainWindow == nullptr) {
       gMainWindow = window;
     }
+#if SCFA_PLATFORM_LINUX && !SCFA_PLATFORM_ANDROID // macOS and Android have the picture in the bundle or package
+    // For a start without setup's entry, from an unpacked download. Not every desktop takes it from the program
+    // (Wayland needs xdg-toplevel-icon for it), and a build that isn't packed has none beside it.
+    const std::string picture =
+      std::string(platform::ProgramFolder(platform::posix::ExecutablePath())) + platform::posix::kDesktopIcon;
+    if (SDL_Surface* const image = SDL_LoadPNG(picture.c_str()); image != nullptr) {
+      (void)SDL_SetWindowIcon(window, image);
+      SDL_DestroySurface(image);
+    }
+#endif
   }
 
   void OnWindowDestroyed(

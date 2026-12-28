@@ -34,6 +34,9 @@ install -m 0644 "$build/scfa-lua.nx2" "$stage/"
 # The interface textures, when the build could draw them (it needs Chrome, which the container lacks).
 if [ -f "$build/scfa-ui.nx2" ]; then install -m 0644 "$build/scfa-ui.nx2" "$stage/"; fi
 install -m 0755 "$here/scfa-launch" "$stage/scfa-launch"
+# The picture of setup's entries in the menu and on the desktop, and of the game's window. As it is: the build's container
+# has no tool that makes a smaller one.
+install -m 0644 "$root/docs/images/logo.png" "$stage/scfa-re.png"
 today=$(date +%F)
 {
   echo "FAF engine $tag (Linux x64$suffix), built $today"

@@ -14,6 +14,7 @@
 #include <map>
 #include <mutex>
 #include <new>
+#include <ranges>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -30,6 +31,7 @@
 #include "moho/animation/CAniSkel.h"
 #include "moho/client/Localization.h"
 #include "moho/command/SSTICommandIssueData.h"
+#include "moho/console/CConAlias.h"
 #include "moho/console/CConFunc.h"
 #include "moho/containers/SCoordsVec2.h"
 #include "moho/core/Thread.h"
@@ -925,6 +927,9 @@ namespace
 {
   // Added in our engine implementation: constant-initialised, so static initialisation order can't reset it.
   moho::UnknownCommandHandler gUnknownCommandHandler = nullptr;
+
+  // Aliases and Lua can re-enter the void dispatcher. A receipt observes only failures on this thread.
+  constinit thread_local std::uint64_t tDispatchFailures = 0;
 } // namespace
 
 void moho::CON_SetUnknownCommandHandler(
@@ -939,6 +944,35 @@ moho::UnknownCommandHandler moho::CON_GetUnknownCommandHandler()
   return gUnknownCommandHandler;
 }
 
+bool moho::CON_IsVariable(
+  const char* const name
+)
+{
+  CConCommand* const command = CON_FindCommand(name);
+  return command != nullptr && dynamic_cast<CConFunc*>(command) == nullptr &&
+    dynamic_cast<CConAlias*>(command) == nullptr;
+}
+
+void moho::CON_ExecuteStartupCommands(
+  const std::string_view list,
+  const std::function<bool(const char* name)>& wanted
+)
+{
+  std::string line(list);
+  std::ranges::replace(line, '=', ' ');
+  for (const auto part : std::views::split(line, ';')) {
+    const std::string command(part.begin(), part.end());
+    const std::size_t first = command.find_first_not_of(" \t");
+    if (first == std::string::npos) {
+      continue;
+    }
+    const std::size_t last = command.find_first_of(" \t", first);
+    if (wanted(command.substr(first, last - first).c_str())) {
+      CON_Execute(command.c_str());
+    }
+  }
+}
+
 /**
  * Executes a semicolon-chain of console command text.
  */
@@ -947,9 +981,11 @@ void moho::ExecuteConsoleCommandText(
 )
 {
   if (commandText == nullptr || commandText[0] == '\0') {
+    ++tDispatchFailures;
     return;
   }
 
+  bool dispatched = false;
   fa::string pending(commandText);
   while (!pending.empty()) {
     fa::vector<fa::string> parsedTokens;
@@ -957,12 +993,14 @@ void moho::ExecuteConsoleCommandText(
     CON_ParseCommand(pending.c_str(), parsedTokens, remainder);
 
     if (!parsedTokens.empty()) {
+      dispatched = true;
       CConCommand* const command = CON_FindCommand(parsedTokens[0].c_str());
       if (command != nullptr) {
         // A failing command is logged and the chain carries on (runtime_error).
         try {
           command->Handle(parsedTokens);
         } catch (const fa::runtime_error& error) {
+          ++tDispatchFailures;
           scfa::Warnf("Failed to run console command %s: %s", commandText, error.what());
         }
       } else {
@@ -980,6 +1018,7 @@ void moho::ExecuteConsoleCommandText(
           gUnknownCommandHandler == nullptr || ::GetCurrentThreadId() != THREAD_GetMainThreadId() ||
           !gUnknownCommandHandler(parsedTokens)
         ) {
+          ++tDispatchFailures;
           CON_Printf("No such console command \"%s\"", parsedTokens[0].c_str());
         }
       }
@@ -989,6 +1028,9 @@ void moho::ExecuteConsoleCommandText(
       break;
     }
     pending = remainder;
+  }
+  if (!dispatched) {
+    ++tDispatchFailures;
   }
 }
 
@@ -1000,6 +1042,25 @@ void moho::CON_Execute(
 )
 {
   ExecuteConsoleCommandText(commandText);
+}
+
+void moho::CON_ExecuteLuaChunk(
+  const char* const scriptText,
+  LuaPlus::LuaState* const state
+)
+{
+  if (scriptText == nullptr || scriptText[0] == '\0' || !SCR_LuaDoString(scriptText, state)) {
+    ++tDispatchFailures;
+  }
+}
+
+bool moho::CON_TryExecute(
+  const char* commandText
+)
+{
+  const auto before = tDispatchFailures;
+  ExecuteConsoleCommandText(commandText);
+  return before == tDispatchFailures;
 }
 
 /**
@@ -2137,7 +2198,8 @@ bool moho::ren_ShowSkeletons = false;
 bool moho::ren_TTerrainGlow = false;
 int moho::ren_TeamColorLookupCount = 32;
 bool moho::ren_Trees = false;
-float moho::ren_ViewError = 0.003000000026077032f;
+// Added in our engine implementation: 0.004 (was 0.003) flickers less; FAF's interface sets the same in a game.
+float moho::ren_ViewError = 0.004f;
 
 namespace moho
 {

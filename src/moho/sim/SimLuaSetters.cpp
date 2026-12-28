@@ -462,6 +462,11 @@ int moho::cfunc_SetFocusArmySim(
     return 0;
   }
 #endif
+  // Added in our engine implementation (issue #720): the window's driver isn't the embedded player's, which shows
+  // nothing and has no focus to move.
+  if (SIM_EmbeddedRuns()) {
+    return 0;
+  }
   if (ISTIDriver* activeDriver = WLD_GetDriver()) {
 #if SCFA_SERVER_MODE
     // Added in our engine implementation, server mode: under /loopback the session's

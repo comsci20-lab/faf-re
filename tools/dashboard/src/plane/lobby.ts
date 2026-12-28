@@ -393,7 +393,7 @@ function renderHero(status: Status): void {
 
   clockBlock.hidden = !inGame || !isNumber(status.beat);
   if (isNumber(status.beat)) {
-    clockText.textContent = clock(status.beat);
+    clockText.textContent = clock(status.tick ?? status.beat);
     clockBlock.classList.toggle("paused", status.paused === true);
   }
 
@@ -446,7 +446,7 @@ async function pollArmies(current: ServerApi): Promise<void> {
     const answer = await current.armies(AbortSignal.timeout(REQUEST_MS));
     if (api !== current || lastStatus?.phase !== "game") return;
     renderArmies(armiesBox, answer.armies);
-    armiesMeta.textContent = `${answer.armies.length} ${answer.armies.length === 1 ? "army" : "armies"}${isNumber(answer.beat) ? ` · at ${clock(answer.beat)}` : ""}`;
+    armiesMeta.textContent = `${answer.armies.length} ${answer.armies.length === 1 ? "army" : "armies"}${isNumber(answer.beat) ? ` · at ${clock(answer.tick ?? answer.beat)}` : ""}`;
     armiesCard.hidden = answer.armies.length === 0;
   } catch (error) {
     // A server without the endpoint, the lobby, or a hiccup: the panel goes, quietly.

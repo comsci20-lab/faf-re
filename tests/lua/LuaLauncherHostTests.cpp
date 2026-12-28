@@ -74,10 +74,15 @@ namespace
           if path == '/scfa/modules/lua/ui/launcher/battle.lua' then return battle end
           if path == '/scfa/modules/lua/ui/launcher/switchmod.lua' then return switchMod end
           if path == '/scfa/modules/lua/ui/launcher/theme.lua' then return theme end
+          if path == '/scfa/modules/lua/ui/launcher/look.lua' then
+            return { Platform = function() return android and 'android' or 'windows' end } end
           if path == '/scfa/modules/lua/ui/launcher/widgets.lua' then return widgets end
           if path == '/scfa/modules/lua/ui/launcher/gamecards.lua' then
-            return { FeaturedMods = {}, ModName = function(mod) return mod end, SearchFirst = function(status)
-              return status.matchmaking == 'searching' and 'stop the search first' or nil end } end
+            return { FeaturedMods = {}, ModName = function(mod) return mod end,
+              ForgetModFiles = function(mod) forgotMod = mod end,
+              CanReachMod = function(mod) return mod == 'coop' or not android end,
+              SearchFirst = function(status)
+                return status.matchmaking == 'searching' and 'stop the search first' or nil end } end
           -- The dialog's fixed parts are built from layout specs: fields through the theme's stand-in, so the join
           -- code still gets its text, and everything else as a plain control.
           if path == '/scfa/modules/lua/ui/core/ui.lua' then return { Build = function(parent, specs)
@@ -89,9 +94,14 @@ namespace
             end
             return built
           end } end
+          if path == '/scfa/modules/lua/ui/launcher/joinobserve.lua' then
+            return { Uid = noop, Clear = noop, Pending = function() return false end }
+          end
           if path == '/lua/maui/layouthelpers.lua' then return { AtLeftTopIn = noop, AtRightTopIn = noop,
             AtTopIn = noop, AtRightIn = noop, AtBottomIn = noop } end
-          if path == '/lua/user/prefs.lua' then return { GetFromCurrentProfile = noop, SetToCurrentProfile = noop } end
+          if path == '/lua/user/prefs.lua' then return { -- a test that sets `prefs` keeps what is written
+            GetFromCurrentProfile = function(key) return prefs and prefs[key] end,
+            SetToCurrentProfile = function(key, value) if prefs then prefs[key] = value end end } end
           if path == '/lua/ui/uimain.lua' then return { SetEscapeHandler = noop } end
           if path == '/lua/ui/maputil.lua' then return { LoadScenario = function()
             return { Configurations = { standard = { teams = { { armies = { 1, 2, 3, 4 } } } } } }
@@ -106,7 +116,7 @@ namespace
       Run(std::string(std::istreambuf_iterator<char>(switchMod), {}) + R"(
         switchMod = { ModForMaps = ModForMaps, Possible = Possible, Switch = Switch, TakeAction = TakeAction })");
       Run(std::string(std::istreambuf_iterator<char>(battle), {}) + R"(
-        battle = { Leave = Leave, TakePending = TakePending }
+        battle = { Leave = Leave, TakePending = TakePending, Loading = Loading, InBattle = InBattle }
         function StartLoading() loading = true end
       )");
       Run(std::string(std::istreambuf_iterator<char>(launcher), {}) + R"(
@@ -120,9 +130,15 @@ namespace
           dialog.SetPlayers(3)
           dialog.createButton.onClick()
         end
+        function OpenOnline()
+          local dialog = OpenHostDialog(NewLauncher({ page = 'online', Refresh = noop }))
+          assert(dialog.PickMap('setons_clutch'))
+          return dialog
+        end
         function NewLauncher(fields) return setmetatable(fields, Launcher) end
         function SetCurrent(launcher) current = launcher end
         function Current() return current end
+        function AgainOn(game, status) return StartsAgainOn(game, status) end
         function Resume()
           session = nil
           local action = Battle.TakePending()
@@ -320,6 +336,159 @@ namespace
       "state, session = 'idle', nil hosted = NewLauncher({ page = 'online' }):HostRequest({ map = 'm', mod = 'faf' })"
     );
     EXPECT_TRUE(Bool("return hosted == true and hosts == 1"));
+  }
+
+  // Our servers run FAF's usual files. A game on another featured mod's connected to them as it was, so after a Nomads
+  // game its lobby came up with the Nomads' scripts.
+  class LuaLauncherServerGame : public LuaLauncherHost
+  {
+  protected:
+    void SetUp() override
+    {
+      LuaLauncherHost::SetUp();
+      Run(R"(
+        ForkThread, WARN = noop, noop
+        now, joins, asks, restarts = 0, 0, 0, 0
+        function GetSystemTimeSeconds() return now end
+        function FafOnline_Status() return { loadedMod = loaded, lobby = 'signedin', serviceList = services } end
+        function FafOnline_JoinServer(uid) joins, joined = joins + 1, uid return true end
+        function FafOnline_RequestServerGame(request) asks, asked = asks + 1, request return true end
+        function FafOnline_ServerGames() return listed end
+        function FafOnline_RestartOn(mod, action)
+          if refused then return false, refused end
+          restarts, went, kept = restarts + 1, mod, action
+          return true
+        end
+        -- What is on screen on the files of `mod`, and what the new start on the kept action has.
+        function On(mod, resume)
+          loaded, listed, services = mod, {}, {}
+          launcher = NewLauncher({ page = 'online', Refresh = noop, StopSounds = noop, resume = resume or false,
+            resumeSince = now })
+          return launcher
+        end
+        function Pass() launcher:Resume(FafOnline_Status()) end
+        ours = { key = 'eu/7', name = 'Ours', state = 'lobby', joinable = true, map = 'm', humans = 1, humanSeats = 4 }
+      )");
+    }
+  };
+
+  TEST_F(
+    LuaLauncherServerGame,
+    AJoinGoesToTheServersFilesFirstAndConnectsThereOnceTheLobbyIsListed
+  )
+  {
+    for (const char* const mod : {"nomads", "fafdevelop", "fafbeta", "tutorials"}) {
+      Run("restarts = 0 On('" + std::string(mod) + "'):Join({ source = 'server', uid = 'eu/7' }, 'code')");
+      EXPECT_EQ(Num("return joins"), 0.0) << mod;
+      EXPECT_EQ(Num("return restarts"), 1.0) << mod;
+      EXPECT_EQ(
+        Str("return went .. ' ' .. kept.kind .. ' ' .. kept.uid .. ' ' .. kept.password"), "faf join eu/7 code"
+      );
+    }
+    Run("On('faf', kept) Pass()");
+    EXPECT_TRUE(Bool("return joins == 0 and launcher.resume == kept")); // our servers haven't answered
+    Run("listed = { ours } Pass() Pass()");
+    EXPECT_TRUE(Bool("return joins == 1 and joined == 'eu/7' and not launcher.resume and not launcher.lastError"));
+  }
+
+  TEST_F(
+    LuaLauncherServerGame,
+    OnTheServersFilesOrWithoutFafsNothingStartsAgain
+  )
+  {
+    for (const char* const mod : {"faf", ""}) {
+      Run("joins, restarts = 0, 0 On('" + std::string(mod) + "'):Join({ source = 'server', uid = 'eu/7' })");
+      EXPECT_TRUE(Bool("return joins == 1 and restarts == 0")) << mod;
+    }
+  }
+
+  TEST_F(
+    LuaLauncherServerGame,
+    AJoinThatWaitsTooLongAndFilesThatCannotChangeAreSaid
+  )
+  {
+    Run("On('faf', { kind = 'join', source = 'server', uid = 'eu/7' }) now = 301 Pass()");
+    EXPECT_EQ(Str("return launcher.lastError"), "Gave up waiting for our servers to answer.");
+    EXPECT_TRUE(Bool("return not launcher.resume and joins == 0"));
+    Run("refused = 'not on this computer' On('nomads'):Join({ source = 'server', uid = 'eu/7' })");
+    EXPECT_TRUE(Bool("return joins == 0 and string.find(launcher.lastError, refused) ~= nil"));
+    Run("hostedIt = On('nomads'):HostServerGame({ map = 'm', seats = 2 })");
+    EXPECT_TRUE(Bool("return hostedIt == false and calls == 0 and string.find(message, refused) ~= nil"));
+    Run("ok, why = On('nomads'):RequestServerGame({ map = 'm', seats = { 'human' } })");
+    EXPECT_TRUE(Bool("return ok == false and asks == 0 and string.find(why, refused) ~= nil"));
+  }
+
+  // The server that the game starts on this PC runs on the files that the game has loaded.
+  TEST_F(
+    LuaLauncherServerGame,
+    AGameOnThisPcIsHostedOnTheServersFiles
+  )
+  {
+    Run("On('nomads'):HostServerGame({ name = 'n', map = 'm', scenario = '/maps/m', seats = 3, code = 'c' })");
+    EXPECT_TRUE(Bool("return calls == 0 and restarts == 1 and went == 'faf'"));
+    Run("On('faf', kept) Pass()");
+    EXPECT_EQ(Num("return calls"), 0.0);
+    Run("services = { { state = 'connecting' }, { state = 'live' } } Pass() Pass()");
+    EXPECT_EQ(Num("return calls"), 1.0);
+    EXPECT_EQ(
+      Str("return hosted.name .. ' ' .. hosted.map .. ' ' .. hosted.scenario .. ' ' .. hosted.seats .. hosted.code"),
+      "n m /maps/m 3c"
+    );
+  }
+
+  TEST_F(
+    LuaLauncherServerGame,
+    ARequestToOurServersIsSentOnceAndOnTheirFiles
+  )
+  {
+    Run("answer = On('nomads'):RequestServerGame({ map = 'm', seats = { 'human', 'rush' } }, 'M - 2 players')");
+    EXPECT_TRUE(Bool("return answer == 'later' and asks == 0 and restarts == 1"));
+    Run(R"(
+      -- What a new start keeps of an action: texts, numbers and yes or no (FafOnline_RestartOn).
+      for key, value in kept do assert(type(value) ~= 'table', key) end
+      function OpenWaitingBox(launcher, summary) box = summary end
+      On('faf', kept)
+      Pass())");
+    EXPECT_EQ(Num("return asks"), 0.0);
+    Run("services = { { state = 'live' } } Pass() Pass()");
+    EXPECT_EQ(Num("return asks"), 1.0);
+    EXPECT_EQ(
+      Str("return asked.map .. ' ' .. table.concat(asked.seats, ',') .. ' ' .. box"), "m human,rush M - 2 players"
+    );
+  }
+
+  // Co-op's files change in place, and the player's request goes on meanwhile: its join is the one that waits.
+  TEST_F(
+    LuaLauncherServerGame,
+    ARequestThatIsReadyWaitsForTheJoinThatWentToTheFiles
+  )
+  {
+    Run(R"(
+      function FafOnline_ServerRequest()
+        return { state = 'lobby', ready = joins == 0, lobbyKey = 'eu/7', ref = 'r', message = '', position = 0 }
+      end
+      On('faf', { kind = 'join', source = 'server', uid = 'eu/7', mod = 'faf' })
+      launcher:FollowServerRequest({ match = 'idle' }))");
+    EXPECT_EQ(Num("return joins"), 0.0);
+    Run("listed = { ours } Pass() launcher:FollowServerRequest({ match = 'idle' })");
+    EXPECT_EQ(Num("return joins"), 1.0);
+  }
+
+  TEST_F(
+    LuaLauncherServerGame,
+    ANewStartIsAnnouncedBeforeTheClick
+  )
+  {
+    Run("server, nomads = { source = 'server', featuredMod = '' }, { source = 'faf', featuredMod = 'nomads' }");
+    Run("function FafOnline_SwitchTo() return true end");
+    Run("function Said(game, mod) loaded = mod return tostring(AgainOn(game, { loadedMod = mod })) end");
+    EXPECT_EQ(Str("return Said(server, 'nomads')"), "faf");
+    EXPECT_EQ(Str("return Said(server, 'fafdevelop')"), "faf");
+    EXPECT_EQ(Str("return Said(server, 'coop')"), "nil"); // in place
+    EXPECT_EQ(Str("return Said(server, 'faf')"), "nil");
+    EXPECT_EQ(Str("return Said(server, '')"), "nil");
+    EXPECT_EQ(Str("return Said(nomads, 'faf')"), "nomads");
+    EXPECT_EQ(Str("return Said(nomads, 'nomads')"), "nil");
   }
 
   // The files of a replay's version came, but a search began meanwhile: the next Watch still plays it on them.
@@ -612,6 +781,105 @@ namespace
     EXPECT_EQ(Str("return message"), "Could not start the server: port in use");
   }
 
+  // FAF's lobby creates no game with a title outside ASCII, and the launcher's words are translated: with the Russian
+  // launcher the title it offered was refused, and no page said so.
+  TEST_F(
+    LuaLauncherHost,
+    TheTitleIsOneThatFafTakes
+  )
+  {
+    LoadModule("russian", SCFA_LAUNCHER_LUA_DIR "/lang/ru.lua");
+    Run(R"(
+      __language = 'ru'
+      prefs = {}
+      local real = import
+      function import(path)
+        if path == '/scfa/modules/lua/ui/launcher/lang/ru.lua' then return russian end
+        return real(path)
+      end
+      function FafOnline_Host(request) hosts = (hosts or 0) + 1 asked = request return true end
+      function Open() dialog = OpenOnline() end
+      function Create(title)
+        inlineError = nil
+        if title then dialog.titleField.edit:SetText(title) end
+        dialog.createButton.onClick()
+      end
+      Open()
+      Create())");
+    EXPECT_EQ(Str("return asked.title"), "Player's game");
+    Run("__language = 'us'");
+    // What an older launcher offered and kept is not offered again.
+    Run("prefs.scfa_host_title = '\\208\\152 Player' Open() Create()");
+    EXPECT_EQ(Str("return asked.title"), "Player's game");
+    Run("prefs.scfa_host_title = '4v4 all welcome' Open() Create()");
+    EXPECT_EQ(Str("return asked.title"), "4v4 all welcome");
+    // One the player types is theirs to change: the dialog says why, and asks FAF nothing.
+    Run("hosts = 0 Open() Create('\\208\\152')");
+    EXPECT_EQ(Num("return hosts"), 0.0);
+    EXPECT_TRUE(Bool("return string.find(inlineError, 'Latin') ~= nil"));
+    // The co-op and Maps pages have no title field.
+    Run("NewLauncher({}):HostRequest({ title = '\\208\\152', map = 'm', mod = 'faf' })");
+    EXPECT_EQ(Str("return asked.title"), "Player's game");
+  }
+
+  TEST_F(
+    LuaLauncherHost,
+    WhoSeesTheGameIsRemembered
+  )
+  {
+    Run(R"(
+      prefs = {}
+      function FafOnline_Host(request) asked = request return true end
+      function Open() dialog = OpenOnline() end
+      function Create()
+        Open()
+        dialog.createButton.onClick()
+        return asked.visibility
+      end)");
+    EXPECT_EQ(Str("return Create()"), "public");
+    // The last click counts, also when the dialog was closed without a game.
+    Run("Open() dialog.visChoices[2]:onPick()");
+    EXPECT_EQ(Str("return Create()"), "friends");
+    EXPECT_TRUE(Bool("return dialog.visChoices[2].selected and not dialog.visChoices[1].selected"));
+    Run("Open() dialog.visChoices[1]:onPick()");
+    EXPECT_EQ(Str("return Create()"), "public");
+  }
+
+  TEST_F(
+    LuaLauncherHost,
+    ARefusalFromFafIsShown
+  )
+  {
+    Run(R"(
+      function FafOnline_Host() return true end
+      launcher = NewLauncher({ page = 'online' })
+      launcher:TakeFafAnswer({ lobby = 'signedin', match = 'idle', refusal = 'Welcome' }))");
+    EXPECT_TRUE(Bool("return not launcher.lastError")); // no request of the player's waits for an answer
+    Run(R"(
+      assert(launcher:HostRequest({ title = 'a', map = 'm', mod = 'faf' }))
+      launcher:TakeFafAnswer({ lobby = 'signedin', match = 'idle', refusal = '' }))");
+    EXPECT_TRUE(Bool("return not launcher.lastError"));
+    Run("launcher:TakeFafAnswer({ lobby = 'signedin', match = 'idle', refusal = 'Title must not be empty.' })");
+    EXPECT_TRUE(Bool("return string.find(launcher.lastError, 'Title must not be empty.', 1, true) ~= nil"));
+    // FAF's game service sends a code.
+    Run(R"(
+      assert(launcher:HostRequest({ title = 'a', map = 'm', mod = 'faf' }))
+      launcher:TakeFafAnswer({ lobby = 'signedin', match = 'idle', refusal = 'player_not_ready' }))");
+    EXPECT_TRUE(Bool("return string.find(launcher.lastError, 'You are still in another game', 1, true) ~= nil"));
+    // The connection that the request went over is gone: so is the answer.
+    Run(R"(
+      assert(launcher:HostRequest({ title = 'a', map = 'm', mod = 'faf' }))
+      launcher:TakeFafAnswer({ lobby = 'connecting', match = 'idle', refusal = '' })
+      launcher:TakeFafAnswer({ lobby = 'signedin', match = 'idle', refusal = 'Welcome' }))");
+    EXPECT_TRUE(Bool("return not launcher.lastError"));
+    // A game that started was the answer: a later notice is about something else.
+    Run(R"(
+      assert(launcher:HostRequest({ title = 'a', map = 'm', mod = 'faf' }))
+      launcher:TakeFafAnswer({ lobby = 'signedin', match = 'preparing', refusal = '' })
+      launcher:TakeFafAnswer({ lobby = 'signedin', match = 'idle', refusal = 'Server restarts soon' }))");
+    EXPECT_TRUE(Bool("return not launcher.lastError"));
+  }
+
   TEST_F(
     LuaLauncherHost,
     HostsImmediatelyWithoutABattle
@@ -632,5 +900,282 @@ namespace
     EXPECT_EQ(Num("return exits"), 0);
     EXPECT_EQ(Str("return inlineError"), "Could not start the server: a game is already running");
     EXPECT_TRUE(Bool("return hosted == nil and battle.TakePending() == nil"));
+  }
+
+  TEST_F(
+    LuaLauncherHost,
+    MissingFeaturedModFilesDownloadAndSwitchInPlace
+  )
+  {
+    Run(R"(
+      threads, installs, switches, forgotMod, loaded, hasFiles = {}, 0, 0, nil, 'faf', false
+      ticks, seenMessage = 0, nil
+      function ForkThread(run) table.insert(threads, run) end
+      function WaitSeconds() seenMessage = launcher and launcher.modInstall and launcher.modInstall.message end
+      function FafOnline_Status() return { loadedMod = loaded, signIn = signIn or 'signedin', match = 'idle' } end
+      function FafOnline_FeaturedModFiles(mod)
+        if hasFiles then return true end
+        return false, 'not on this computer'
+      end
+      function FafGameFiles_InstallMod(mod)
+        installs = installs + 1
+        fileState = { state = 'working', key = 'mod-' .. mod, index = 1, count = 3, received = 50, total = 100 }
+        return true, ''
+      end
+      function FafGameFiles_State()
+        if fileState and fileState.state == 'working' and finishDownload then
+          ticks = ticks + 1
+          if ticks >= 2 then
+            hasFiles = downloadProvidesFiles
+            fileState = { state = downloadOutcome, key = fileState.key, message = downloadError or '' }
+          end
+        end
+        return fileState
+      end
+      function FafOnline_SwitchTo(mod)
+        switches = switches + 1
+        loaded = mod
+        return true
+      end
+      function FafOnline_RestartOn() error('should switch in place') end
+      session = 'menu'
+      launcher = NewLauncher({ page = 'coop', root = { Destroy = noop }, StopSounds = noop, Refresh = noop })
+      SetCurrent(launcher)
+      ok, why = launcher:PlayCoopAlone('scca_coop_e01')
+    )");
+    // Menu battle stays alive while downloading.
+    EXPECT_TRUE(Bool("return ok == true and installs == 1 and exits == 0 and launcher.modInstall ~= nil"));
+    EXPECT_TRUE(Bool("return launcher:Busy() == true"));
+    // Finish download with files present: forgets cache and asks the menu battle to leave before switching in place.
+    Run("finishDownload, downloadProvidesFiles, downloadOutcome = true, true, 'ready' threads[1]()");
+    EXPECT_NE(Str("return seenMessage").find("(1/3)... 50 %"), std::string::npos);
+    EXPECT_EQ(Str("return forgotMod"), "coop");
+    EXPECT_EQ(Num("return exits"), 1.0);
+    EXPECT_EQ(Num("return switches"), 0.0);
+    EXPECT_TRUE(Bool("return launcher.modInstall == nil and launcher.lastError == nil"));
+    // Once the menu battle ends, ResumeAfterBattle calls RestartOn and switches in place.
+    Run("session = nil launcher:ResumeAfterBattle(battle.TakePending())");
+    EXPECT_EQ(Num("return switches"), 1.0);
+    EXPECT_EQ(Str("return loaded"), "coop");
+    EXPECT_TRUE(Bool("return launcher.lastError == nil"));
+  }
+
+  // A download takes a while: a lobby or a dialog the player opened meanwhile stays, and the next try switches.
+  TEST_F(
+    LuaLauncherHost,
+    ADownloadedModDoesNotTakeThePlayerOutOfAnotherScreen
+  )
+  {
+    Run(R"(
+      threads, switches, hasFiles, safe = {}, 0, false, false
+      function ForkThread(run) table.insert(threads, run) end
+      function WaitSeconds() end
+      function FafOnline_Status() return { loadedMod = 'faf', signIn = 'signedin', match = 'idle' } end
+      function FafOnline_FeaturedModFiles() return hasFiles, 'not on this computer' end
+      function FafGameFiles_InstallMod(mod) hasFiles = true return true, '' end
+      function FafGameFiles_State() return { state = 'ready', key = 'mod-coop' } end
+      function FafOnline_SwitchTo() switches = switches + 1 return true end
+      launcher = NewLauncher({ page = 'coop', root = { Destroy = noop }, StopSounds = noop, Refresh = noop,
+        updates = { SafeToRebuild = function() return safe end } })
+      SetCurrent(launcher)
+      ok = launcher:RestartOn('coop', { kind = 'coopsolo' })
+      hasFiles = false
+    )");
+    Run("local download = threads[1] hasFiles = true download()");
+    EXPECT_TRUE(Bool("return ok == true and switches == 0 and launcher.modInstall == nil"));
+    EXPECT_NE(Str("return launcher.lastError").find("doing something else"), std::string::npos);
+    Run("safe = true ok = launcher:RestartOn('coop', { kind = 'coopsolo' })");
+    EXPECT_TRUE(Bool("return ok == true and switches == 1"));
+    // The menu battle that still loads is nothing the player does: the switch waits for it.
+    Run(R"(
+      hasFiles, safe, loads, launcher.left, launcher.lastError = false, false, true, nil, nil
+      function battle.Loading() return loads end
+      function WaitSeconds() loads, safe = false, true end
+      ok = launcher:RestartOn('coop', { kind = 'coopsolo' })
+      hasFiles = true
+      threads[table.getn(threads)]()
+    )");
+    EXPECT_TRUE(Bool("return ok == true and switches == 2 and launcher.lastError == nil"));
+  }
+
+  // The Android app can't start itself again, so it gets no files that only a new start could use.
+  TEST_F(
+    LuaLauncherHost,
+    AndroidDownloadsOnlyWhatItCanSwitchTo
+  )
+  {
+    Run(R"(
+      ForkThread, installs, android = noop, 0, true
+      function FafOnline_Status() return { loadedMod = 'faf', signIn = 'signedin', match = 'idle' } end
+      function FafOnline_FeaturedModFiles() return false, 'not on this computer' end
+      function FafGameFiles_InstallMod() installs = installs + 1 return true, '' end
+      function FafGameFiles_State() return { state = 'working' } end
+      launcher = NewLauncher({ page = 'online', Refresh = noop })
+      ok, why = launcher:RestartOn('nomads', { kind = 'join' })
+    )");
+    EXPECT_TRUE(Bool("return ok == false and installs == 0"));
+    EXPECT_NE(Str("return why").find("not on this computer"), std::string::npos);
+    Run("ok = launcher:RestartOn('coop', { kind = 'join' })");
+    EXPECT_TRUE(Bool("return ok == true and installs == 1"));
+    // Nor does it try a new start when the switch in place is refused.
+    Run(R"(
+      function FafOnline_FeaturedModFiles() return true end
+      function FafOnline_SwitchTo() return false, 'an update waits' end
+      function FafOnline_RestartOn() restarted = true return true end
+      ok, why = launcher:RestartOn('coop', { kind = 'join' })
+    )");
+    EXPECT_TRUE(Bool("return ok == false and restarted == nil"));
+    EXPECT_NE(Str("return why").find("an update waits"), std::string::npos);
+  }
+
+  TEST_F(
+    LuaLauncherHost,
+    MissingFeaturedModFilesRequireSignInAndReportFailuresWithoutLooping
+  )
+  {
+    Run(R"(
+      threads, installs, forgotMod, loaded, hasFiles = {}, 0, nil, 'faf', false
+      function ForkThread(run) table.insert(threads, run) end
+      function WaitSeconds() end
+      function FafOnline_Status() return { loadedMod = loaded, signIn = signIn, match = 'idle' } end
+      function FafOnline_FeaturedModFiles() return false, 'not on this computer' end
+      function FafGameFiles_InstallMod(mod)
+        installs = installs + 1
+        fileState = { state = 'working', key = 'mod-' .. mod, message = '' }
+        return true, ''
+      end
+      function FafGameFiles_State()
+        return { state = outcome, key = 'mod-coop', message = errMsg or '' }
+      end
+      launcher = NewLauncher({ page = 'coop', root = { Destroy = noop }, StopSounds = noop, Refresh = noop })
+      SetCurrent(launcher)
+      -- Signed out: returns clear sign-in message without starting download.
+      signIn = 'signedout'
+      ok, why = launcher:PlayCoopAlone('scca_coop_e01')
+    )");
+    EXPECT_TRUE(Bool("return ok == false and installs == 0"));
+    EXPECT_NE(Str("return why").find("sign in to FAF"), std::string::npos);
+
+    // Failed download: reports error and clears modInstall without retrying.
+    Run("signIn, outcome, errMsg = 'signedin', 'failed', 'HTTP 503' ok = launcher:PlayCoopAlone('scca_coop_e01')");
+    EXPECT_TRUE(Bool("return ok == true and installs == 1"));
+    Run("threads[1]()");
+    EXPECT_TRUE(Bool("return launcher.modInstall == nil and installs == 1"));
+    EXPECT_NE(Str("return launcher.lastError").find("HTTP 503"), std::string::npos);
+
+    // Different task finished in gFiles: rejected instead of treating another download's ready as this mod.
+    Run(R"(
+      threads, installs, launcher.lastError = {}, 0, nil
+      function FafGameFiles_State() return { state = 'ready', key = 'faf-3810', message = '' } end
+      ok = launcher:PlayCoopAlone('scca_coop_e01')
+      threads[1]()
+    )");
+    EXPECT_TRUE(Bool("return ok == true and installs == 1 and launcher.modInstall == nil"));
+    EXPECT_NE(Str("return launcher.lastError").find("another download took its place"), std::string::npos);
+
+    // Ready but init file still missing: installed=true guard prevents infinite retry.
+    Run(R"(
+      threads, installs, launcher.lastError, outcome, errMsg = {}, 0, nil, 'ready', nil
+      function FafGameFiles_State() return { state = outcome, key = 'mod-coop', message = errMsg or '' } end
+      ok = launcher:PlayCoopAlone('scca_coop_e01')
+      threads[1]()
+    )");
+    EXPECT_TRUE(Bool("return ok == true and installs == 1 and launcher.modInstall == nil"));
+    EXPECT_NE(Str("return launcher.lastError").find("not on this computer"), std::string::npos);
+  }
+
+  TEST_F(
+    LuaLauncherHost,
+    WhyNotJoinableAllowsAutoInstallableFeaturedModOnlyWhenSignedIn
+  )
+  {
+    std::ifstream cards(SCFA_LAUNCHER_LUA_DIR "/gamecards.lua", std::ios::binary);
+    ASSERT_TRUE(cards.good());
+    Run(R"(
+      local real = import
+      function import(path)
+        if path == '/scfa/modules/lua/ui/launcher/lang.lua' then return launcherLang end
+        if path == '/scfa/modules/lua/ui/launcher/theme.lua' then return { Colors = {}, Scale = function(n) return n end } end
+        if path == '/scfa/modules/lua/ui/launcher/widgets.lua' then return {} end
+        if path == '/scfa/modules/lua/ui/launcher/look.lua' then
+          return { Platform = function() return platform or 'windows' end }
+        end
+        return real(path)
+      end
+      function GetSystemTimeSeconds() return 100 end
+      function FafOnline_FeaturedModFiles() return false, 'missing' end
+      function FafGameFiles_InstallMod() return true, '' end
+      coopGame = { source = 'faf', state = 'open', featuredMod = 'coop', players = 1, maxPlayers = 4 }
+    )");
+    Run(std::string(std::istreambuf_iterator<char>(cards), {}));
+    EXPECT_TRUE(Bool("return WhyNotJoinable(coopGame, { loadedMod = 'faf', signIn = 'signedin' }) == nil"));
+    EXPECT_NE(
+      Str("return tostring(WhyNotJoinable(coopGame, { loadedMod = 'faf', signIn = 'signedout' }))").find("missing"),
+      std::string::npos
+    );
+    EXPECT_FALSE(Bool("return CanInstallMod('fafbeta', { loadedMod = 'faf', signIn = 'signedin' })"));
+    // The Android app switches to co-op in place and can't start again for Nomads.
+    Run(R"(
+      function FafOnline_Status() return { loadedMod = 'faf', signIn = 'signedin' } end
+      function FafOnline_SwitchTo() return true end
+    )");
+    EXPECT_TRUE(Bool("return CanInstallMod('nomads', { loadedMod = 'faf', signIn = 'signedin' })"));
+    Run("platform = 'android'");
+    EXPECT_FALSE(Bool("return CanInstallMod('nomads', { loadedMod = 'faf', signIn = 'signedin' })"));
+    EXPECT_TRUE(Bool("return CanInstallMod('coop', { loadedMod = 'faf', signIn = 'signedin' })"));
+    Run("FafGameFiles_InstallMod = nil");
+    EXPECT_NE(
+      Str("return tostring(WhyNotJoinable(coopGame, { loadedMod = 'faf', signIn = 'signedin' }))").find("missing"),
+      std::string::npos
+    );
+  }
+
+  TEST_F(
+    LuaLauncherHost,
+    PlayCoopAloneDropsPlayerAndCoopPartnerSlots
+  )
+  {
+    Run(R"(
+      WARN = noop
+      function FafOnline_Status() return { loadedMod = 'coop' } end
+      function LaunchSinglePlayerSession(s) launched = s end
+      import('/scfa/modules/lua/ui/launcher/widgets.lua').LocalScenario = function()
+        return { file = '/maps/coop/coop_scenario.lua' }
+      end
+      local real = import
+      function import(path)
+        if path == '/lua/singleplayerlaunch.lua' then
+          return {
+            SetupCampaignSession = function()
+              return {
+                scenarioInfo = { Options = {} },
+                teamInfo = {
+                  { ArmyName = 'Player1', Human = true },
+                  { ArmyName = 'Seraphim', Human = false },
+                  { ArmyName = 'Player2', Human = false },
+                  { ArmyName = 'Player3', Human = false },
+                  { ArmyName = 'Player4', Human = false },
+                  { ArmyName = 'Coop1', Human = false },
+                },
+              }
+            end,
+          }
+        elseif path == '/lua/ui/lobby/lobbyOptions.lua' then
+          return { globalOpts = {}, teamOptions = {} }
+        elseif path == '/lua/mods.lua' then
+          return { GetCampaignMods = function() return {} end }
+        end
+        return real(path)
+      end
+      ok, why = NewLauncher({ page = 'coop' }):PlayCoopAlone('coop_map')
+      names = {}
+      if launched and launched.teamInfo then
+        for _, player in launched.teamInfo do
+          table.insert(names, tostring(player.ArmyName))
+        end
+      end
+    )");
+    EXPECT_TRUE(Bool("return ok == true and launched ~= nil")) << Str("return tostring(why)");
+    EXPECT_EQ(Str("return table.concat(names, ',')"), "Player1,Seraphim");
   }
 } // namespace

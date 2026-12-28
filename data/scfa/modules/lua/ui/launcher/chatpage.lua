@@ -11,6 +11,7 @@ local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
 local T = Lang.T
 local Mark = Lang.Mark
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
+local Servers = import('/scfa/modules/lua/ui/launcher/servers.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
 
@@ -273,7 +274,7 @@ function Build(launcher, page)
         end
         local status = FafChat_Status()
         local online = launcher.lastStatus or {}
-        local server = online.server == 'test' and T("FAF test server's chat") or T("FAF's chat")
+        local server = Servers.IsTest(online.server) and T("FAF test server's chat") or T("FAF's chat")
         local joined = status.state == 'joined'
         if online.signIn ~= 'signedin' then
             self.autoTried = nil -- signed out (#596): the next account's sign-in joins the chat by itself again

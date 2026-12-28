@@ -150,6 +150,10 @@ namespace moho
   /// Fills the running game's `SSessionSaveWorld`; false when there is none. Set by whoever runs games.
   inline bool (*gSessionSaveWorld)(SSessionSaveWorld& out) = nullptr;
 
+  /// Added in our engine implementation (issue #720): the same for an embedded player, on its own thread
+  /// (`SIM_OnEmbeddedRunner`), beside the window's.
+  inline bool (*gSessionSaveEmbeddedWorld)(SSessionSaveWorld& out) = nullptr;
+
   /// The folder saves go to when none is given; without it, `savegames` beside the working folder.
   inline std::string (*gSessionSaveFolder)() = nullptr;
 

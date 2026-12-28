@@ -47,7 +47,9 @@ namespace moho
   bool ren_GenerateMesh = true;
   bool ren_Decals = true;
   bool ren_ClipDecals = true;
-  int ren_ClipDecalLevel = 2;
+  // Added in our engine implementation: 4 (was 2) clips fewer decals away, and ren_DecalFadeFraction 0.25 (was 0.5)
+  // fades them in instead of popping them up. FAF's interface sets the same values in a game.
+  int ren_ClipDecalLevel = 4;
   bool ren_IgnoreDecalLOD = false;
   int ren_DecalFidelity = 0;
   bool ren_bicubicnormals = true;
@@ -125,7 +127,7 @@ namespace moho
   float ren_DecalAlbedoLodCutoff = 15.0f;
   float ren_DecalNormalLodCutoff = 6.0f;
   float ren_DecalFlatTol = 0.05f;
-  float ren_DecalFadeFraction = 0.5f;
+  float ren_DecalFadeFraction = 0.25f;
   // This is the screen-error threshold
   // `CTesselator::GetIntersectionResult` scales the view-space depth by:
   // maxAllowedError = shoreErrorCoeff * projectedDepth * ren_maxViewError

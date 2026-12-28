@@ -290,6 +290,10 @@ namespace scfa::remote::client
       float speedMult = 1.0f;
       float accelerationMult = 1.0f;
       float turnMult = 1.0f;
+      // The sim holds the unit where it is whatever it is ordered: immobile, stunned, or its orders blocked (a
+      // commander while it warps in).
+      bool waits = false;
+      bool idle = false; // a unit with no order in its queue
     };
     /**
      * An entity live in the frame shown; with `orRemoved` also one the shown frame keeps as an orphan (a prop in its

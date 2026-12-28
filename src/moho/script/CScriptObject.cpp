@@ -154,29 +154,6 @@ namespace
     return scriptObject->mLuaObj;
   }
 
-  // Restore the entry top after normal return or the VM's supported exception unwind.
-  // Use the raw state: a running coroutine need not own a LuaState wrapper.
-  struct CallbackLuaStackScope
-  {
-    explicit CallbackLuaStackScope(
-      lua_State* const stateIn
-    )
-      : state(stateIn)
-      , top(lua_gettop(stateIn))
-    {}
-
-    ~CallbackLuaStackScope()
-    {
-      lua_settop(state, top);
-    }
-
-    CallbackLuaStackScope(const CallbackLuaStackScope&) = delete;
-    CallbackLuaStackScope& operator=(const CallbackLuaStackScope&) = delete;
-
-    lua_State* state;
-    int top;
-  };
-
   struct WeakEntityUnlinkScope
   {
     explicit WeakEntityUnlinkScope(
@@ -208,7 +185,7 @@ namespace
     WeakEntityUnlinkScope unlinkScope(weakSource);
 
     lua_State* const activeState = function.GetActiveCState();
-    const CallbackLuaStackScope stackScope(activeState);
+    const LuaPlus::LuaStackTopGuard restoreTop(activeState);
 
     function.PushStack(activeState);
     selfObject.PushStack(activeState);
@@ -248,7 +225,7 @@ namespace
     WeakEntityUnlinkScope unlinkScope(weakSource);
 
     lua_State* const activeState = function.GetActiveCState();
-    const CallbackLuaStackScope stackScope(activeState);
+    const LuaPlus::LuaStackTopGuard restoreTop(activeState);
 
     function.PushStack(activeState);
     selfObject.PushStack(activeState);
@@ -1489,7 +1466,7 @@ namespace
   )
   {
     lua_State* const state = fn.GetActiveCState();
-    const int restoreTop = lua_gettop(state);
+    const LuaPlus::LuaStackTopGuard restoreTop(state);
 
     fn.PushStack(state);
     self.PushStack(state);
@@ -1501,7 +1478,6 @@ namespace
     }
 
     lua_call(state, 3, 1);
-    lua_settop(state, restoreTop);
   }
 } // namespace
 

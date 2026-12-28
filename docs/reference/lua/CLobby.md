@@ -2,7 +2,27 @@
 
 # Lua: CLobby
 
-2 functions this engine adds or changes. [All of them](../lua-added.md) · [the reference](../README.md)
+3 functions this engine adds or changes. [All of them](../lua-added.md) · [the reference](../README.md)
+
+## CLobby:FetchFromPeer
+
+```lua
+number | nil, string CLobby:FetchFromPeer( string uid, table asked )
+```
+
+*Interface · since next release · [source](../../../src/moho/net/MatchLobbyLanFiles.cpp)*
+
+Gets a map or sim mod that this player gives on the local network (ScfaLanShare_Give); a job for FafLibrary_Job.
+
+**Arguments**
+
+1. `string` **uid**: the player who gives it, as `GetPeers` has the id
+2. `table` **asked**: `kind` (`'map'` or `'mod'`), the player's `port` and `key`, `file` (the share's name for it), `name` (the map's folder or the mod's uid), `title` (a mod's name) and `kib` (what the player agreed to, in KiB of its files)
+
+**Returns**
+
+1. `number | nil` **id**: a job for `FafLibrary_Job`; nil when it can't start
+2. `string` **why**: the reason when it can't
 
 ## CLobby:GetCarryPlan
 

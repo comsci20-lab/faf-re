@@ -17,11 +17,13 @@
 
 #include "remote/client/BeatSynthesis.h"
 #include "remote/client/DisplayModel.h"
+#include "remote/client/GameTick.h"
 #include "remote/client/InterpBuffer.h"
 
 namespace
 {
   using scfa::remote::client::CBeatSynthesizer;
+  using scfa::remote::client::CGameTick;
   using scfa::remote::client::CInterpBuffer;
   using scfa::remote::client::DescribeDisplayRun;
   using scfa::remote::client::EBeatKind;
@@ -189,6 +191,115 @@ namespace
     EXPECT_EQ(buffer.Stats().catchUps, 2u);
     EXPECT_EQ(buffer.Stats().lateViews, 3u);              // 3, 4 and 5 all came after the display asked for their tick
     EXPECT_NEAR(buffer.Stats().longestStall, 0.05, 1e-9); // from the refused tick to the real beat 5
+  }
+
+  /** A view through the buffer and the game's tick, as the driver takes it. */
+  CGameTick::SStamp View(
+    CInterpBuffer& buffer,
+    CGameTick& game,
+    const int beat,
+    const bool ticked,
+    const int stood = -1
+  )
+  {
+    const double now = beat * kBeat;
+    game.OnView(beat, ticked, stood);
+    const auto stamp = buffer.OnView(beat, now, now);
+    buffer.OnTaken(stamp, now);
+    return game.Stamp(stamp.tick, stamp.advanced);
+  }
+
+  TEST(
+    GameTick,
+    StandingBeatsGiveNoTickAndNoDisplayTime
+  )
+  {
+    for (const bool said : {true, false}) {
+      CInterpBuffer buffer;
+      buffer.Configure(Adaptive());
+      CGameTick game;
+      int beat = 0;
+      int stood = 0;
+      const auto view = [&](const bool ticked) {
+        stood += ticked || beat == 0 ? 0 : 1;
+        return View(buffer, game, beat++, ticked, said ? stood : -1);
+      };
+      // The game's opening beat, at tick 0 before the sim has run, then five ticked ones.
+      EXPECT_EQ(view(false).tick, 0);
+      for (int tick = 1; tick <= 5; ++tick) {
+        const auto stamp = view(true);
+        EXPECT_EQ(stamp.tick, tick);
+        EXPECT_TRUE(stamp.advanced);
+      }
+      for (int i = 0; i < 20; ++i) {
+        const auto stamp = view(false);
+        EXPECT_EQ(stamp.tick, 5);
+        EXPECT_FALSE(stamp.advanced);
+      }
+      for (int tick = 6; tick <= 10; ++tick) {
+        const auto stamp = view(true);
+        EXPECT_EQ(stamp.tick, tick);
+        EXPECT_TRUE(stamp.advanced);
+      }
+    }
+  }
+
+  TEST(
+    GameTick,
+    ABeatMadeUpBeforeThePauseKeepsItsTick
+  )
+  {
+    CInterpBuffer buffer;
+    buffer.Configure(Adaptive());
+    CGameTick game;
+    for (int beat = 0; beat <= 5; ++beat) {
+      (void)View(buffer, game, beat, true, 0);
+    }
+    const auto made = buffer.OnUnderrun(6 * kBeat);
+    ASSERT_TRUE(made.has_value());
+    EXPECT_EQ(game.Stamp(made->tick, made->advanced).tick, 6);
+    // The game paused after beat 5: the made-up tick stays shown, and the ticks don't go back.
+    for (int beat = 6; beat <= 10; ++beat) {
+      const auto stamp = View(buffer, game, beat, false, beat - 5);
+      EXPECT_EQ(stamp.tick, 6);
+      EXPECT_FALSE(stamp.advanced);
+    }
+    const auto resumed = View(buffer, game, 11, true, 5); // the sim's tick 6, shown already
+    EXPECT_EQ(resumed.tick, 6);
+    EXPECT_FALSE(resumed.advanced);
+    const auto next = View(buffer, game, 12, true, 5);
+    EXPECT_EQ(next.tick, 7);
+    EXPECT_TRUE(next.advanced);
+  }
+
+  TEST(
+    GameTick,
+    AClientThatJoinsLateTakesTheServersCount
+  )
+  {
+    CGameTick game;
+    game.OnView(1000, true, 200);
+    EXPECT_EQ(game.Of(1000), 800);
+    game.OnView(1001, true, -1); // a plain running beat says nothing
+    EXPECT_EQ(game.Of(1001), 801);
+  }
+
+  TEST(
+    InterpBuffer,
+    AStandingGameKeepsTheDepthForASecondAtMost
+  )
+  {
+    CInterpBuffer buffer;
+    buffer.Configure(Adaptive());
+    for (int beat = 0; beat <= 5; ++beat) {
+      buffer.OnTaken(buffer.OnView(beat, beat * kBeat, beat * kBeat), beat * kBeat);
+    }
+    const std::int32_t depth = buffer.TargetDepth();
+    ASSERT_GE(depth, 1);
+    const double now = 5 * kBeat;
+    EXPECT_TRUE(buffer.HoldStanding(5 - depth + 1, now));
+    EXPECT_FALSE(buffer.HoldStanding(5 - depth, now));
+    EXPECT_FALSE(buffer.HoldStanding(5 - depth + 1, now + CInterpBuffer::kMostHoldSeconds));
   }
 
   TEST(
@@ -817,6 +928,40 @@ namespace
     EXPECT_EQ(adaptive.buffer.outages, 1u);
     EXPECT_EQ(adaptive.stallEvents, 1u); // the cut itself
     EXPECT_LE(adaptive.synthesized, 4u); // two before it, and one or two while its views trickle in
+  }
+
+  // ---- a pause ---------------------------------------------------------------------------------------------------
+
+  TEST(
+    InterpBuffer,
+    APauseGetsNoDisplayTime
+  )
+  {
+    // Beats 300..319 are a pause: the server counts them, the sim doesn't tick. In the second run it also sends nothing
+    // for half a second in the middle of it.
+    for (const double silence : {0.0, 0.5}) {
+      auto arrivals = Schedule(600, [](int) {
+        return 0.0;
+      });
+      for (SViewArrival& arrival : arrivals) {
+        arrival.ticked = arrival.beat < 300 || arrival.beat >= 320;
+        if (arrival.beat >= 310) {
+          arrival.serverSeconds += silence;
+          arrival.localSeconds += silence;
+        }
+      }
+      const SDisplayRun run = Play(arrivals, EDisplayPolicy::Buffered, Adaptive(), "20-beat pause");
+      // The standing beats are taken too (no hole in `shown`), with no display time of their own.
+      for (std::size_t i = 0; i < run.shown.size(); ++i) {
+        ASSERT_EQ(run.shown[i].beat, static_cast<std::int32_t>(i)) << "silence " << silence;
+      }
+      EXPECT_EQ(run.shown.size(), run.ticksShown + 20u) << "silence " << silence;
+      EXPECT_GE(run.ticksShown, 575u) << "silence " << silence;
+      EXPECT_LE(run.ticksShown, 580u) << "silence " << silence;
+      EXPECT_EQ(run.stallEvents, 0u) << "silence " << silence;
+      EXPECT_EQ(run.synthesized, 0u) << "silence " << silence;
+      EXPECT_EQ(run.jumpFrames, 0u) << "silence " << silence;
+    }
   }
 
   // ---- what a made-up beat shows -------------------------------------------------------------------------------

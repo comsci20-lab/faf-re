@@ -45,6 +45,7 @@
 #include "scfa/core/streams/MemBufferStream.h"
 #include "scfa/gal/Device.hpp"
 #include "scfa/gal/DeviceContext.hpp"
+#include "scfa/gal/DisplayedFrames.h"
 #include "scfa/gal/FitPass.h"
 #include "scfa/gal/OutputContext.hpp"
 #include "scfa/gal/PipelineBuildWatch.h"
@@ -563,6 +564,11 @@ namespace scfa::gal
     bool mTessellationSupported = false; // Added in our engine implementation: tessellated passes draw only with it
     bool mDepthBiasClamp = false;        // the depthBiasClamp feature: pipelines keep the rasterizer state's clamp
     bool mMemoryBudget = false;          // VK_EXT_memory_budget enabled
+    /// VK_GOOGLE_display_timing enabled: which presented images reached the screen (CountDisplayedFrames).
+    PFN_vkGetPastPresentationTimingGOOGLE mPastPresentationTiming = nullptr;
+    std::uint32_t mPresentNumber = 0U;
+    DisplayedPresentIds mDisplayedPresents{0U};
+    void CountDisplayedFrames(VkSwapchainKHR swapChain);
     PFN_vkGetDeviceFaultInfoEXT mDeviceFaultInfo = nullptr; // VK_EXT_device_fault enabled
     bool mSetUp = false;     // Setup is done: a failed frame ends the program (CheckFrame)
     std::string mDriverName; // VkPhysicalDeviceDriverProperties driverName + driverInfo

@@ -1345,7 +1345,8 @@ int moho::cfunc_GetMouseWorldPosL(
     LuaPlus::LuaState::Error(state, kGetMouseWorldPosArgsWarning, kGetMouseWorldPosHelpText, 0, argumentCount);
   }
 
-  const CWldSession* const session = WLD_GetActiveSession();
+  // Added in our engine implementation (issue #720): the window's session isn't the embedded player's.
+  const CWldSession* const session = SIM_IsEmbeddedSimThread() ? nullptr : WLD_GetActiveSession();
   if (session == nullptr) {
     LuaPlus::LuaState::Error(state, kGetMouseWorldPosNoSessionText);
   }

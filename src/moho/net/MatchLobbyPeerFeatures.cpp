@@ -422,7 +422,7 @@ void CMatchLobbyPeerFeatures::PeerEstablished(
   }
 
   std::uint64_t mask = PeerBuildMask() | (mKey != nullptr ? PeerFeatureBit(EPeerFeature::SignedStyle) : 0u) |
-    PeerFeatureBit(EPeerFeature::LobbyConnectionTest);
+    PeerFeatureBit(EPeerFeature::LobbyConnectionTest) | PeerFeatureBit(EPeerFeature::LanFiles);
   if (mFlowField) {
     mask |= PeerFeatureBit(EPeerFeature::FlowFieldPathing);
   }

@@ -423,6 +423,10 @@ namespace moho
       if (unit->IsDead() || unit == ignore) {
         continue;
       }
+      // Added in our engine implementation: a unit that is gone at the end of this tick is in nobody's way.
+      if (unit->DestroyQueued() && SCFA_IsSimFixActive(EScfaSimFix::UnitRuleFixes)) {
+        continue;
+      }
 
       // requireIdle gate: only idle units (no active head command) count as
       // blockers. Idle = null queue, empty queue, or a null/sentinel head weak-ptr.

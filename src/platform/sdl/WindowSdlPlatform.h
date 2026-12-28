@@ -9,6 +9,7 @@
 // src/platform/posix/WindowSdlPosix.cpp implement it; the shared file holds nothing that only one
 // system needs.
 
+union SDL_Event;
 struct SDL_KeyboardEvent;
 struct SDL_Rect;
 struct SDL_Window;
@@ -20,9 +21,17 @@ namespace platform::window
 
 namespace platform::window::sdl
 {
+  // Before SDL_Init, for the hints that SDL wants by then.
+  void BeforeInit();
   // After SDL_Init, and before SDL_Quit.
   void OnInit();
   void OnShutdown();
+  /**
+   * @brief The time between two pictures of a display as the display itself has it, where SDL knows only its mode's.
+   * @param bounds The display's place on the desktop, from SDL_GetDisplayBounds.
+   * @return Seconds, 0 where the system says no more than SDL does.
+   */
+  [[nodiscard]] double ShortestRefreshInterval(const SDL_Rect& bounds);
   /**
    * Reports that the player asks the program to end, as EventType::QuitRequested.
    *
@@ -70,7 +79,7 @@ namespace platform::window::sdl
 
   // Sees each SDL event (an SDL_Event*) before it is translated; true takes it from the engine.
   // The developer windows' Dear ImGui (src/platform/sdl/ToolWindow.cpp) sets it.
-  using ToolEventHook = bool (*)(const void* sdlEvent);
+  using ToolEventHook = bool (*)(SDL_Event& event);
   void SetToolEventHook(ToolEventHook hook);
   // For those windows: the key of an event as the engine gets it, its Windows virtual-key code (0 for a key without
   // one), and the modifiers held.

@@ -2483,8 +2483,16 @@ namespace
     EXPECT_EQ(
       recorded,
       "AimLeadOncePerTick,TargetPointCollisionCentre,ProjectileImpactBelowZero,RefuelUndockAboveMaxHealth,ShieldRepair,"
-      "InstantAssist,SiloLoadsWhilePaused"
+      "InstantAssist,SiloLoadsWhilePaused,UnitRuleFixes,OrderChecks"
     );
+    // A lobby leaves out the fix that a player's build doesn't have, and only that one.
+    std::string withoutUnitRules;
+    (void)scenarioText([&withoutUnitRules, &bit](auto& o) {
+      SCFA_RecordSimFixes(o, bit(EScfaSimFix::UnitRuleFixes));
+      withoutUnitRules = o[kScfaSimFixesOption].GetString();
+    });
+    EXPECT_EQ(withoutUnitRules.find("UnitRuleFixes"), std::string::npos);
+    EXPECT_NE(withoutUnitRules.find("SiloLoadsWhilePaused"), std::string::npos);
     SCFA_BeginSession(false, launch);
     EXPECT_EQ(SCFA_SimFixNames(gScfaSessionSimFixes), recorded);
 

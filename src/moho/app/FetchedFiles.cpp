@@ -81,6 +81,45 @@ std::filesystem::path moho::fetched::Find(
   return (cached ? folders.cache : folders.own) / PathFromUtf8(name);
 }
 
+std::vector<std::filesystem::path> moho::fetched::BringBack(
+  const std::filesystem::path& vault
+)
+{
+  namespace fs = std::filesystem;
+  const fs::path product = vault.parent_path().filename() / vault.filename();
+  const fs::path games = vault.parent_path().parent_path();
+  std::vector<fs::path> found;
+  std::error_code error;
+  for (fs::directory_iterator it(games.parent_path(), error), end; !error && it != end; it.increment(error)) {
+    if (it->path().filename() == games.filename()) {
+      continue;
+    }
+    for (const char* const kind : {"maps", "mods"}) {
+      std::error_code none; // most folders beside it have nothing of the game's
+      for (fs::directory_iterator own(it->path() / product / kind, none), last; !none && own != last;
+           own.increment(none)) {
+        if (std::error_code ignored; own->is_directory(ignored)) {
+          found.push_back(own->path());
+        }
+      }
+    }
+  }
+  std::vector<fs::path> moved;
+  for (const fs::path& folder : found) {
+    const fs::path target = vault / folder.parent_path().filename() / folder.filename();
+    std::error_code failed;
+    if (fs::exists(target, failed) || failed) {
+      continue;
+    }
+    fs::create_directories(target.parent_path(), failed);
+    fs::rename(folder, target, failed);
+    if (!failed) {
+      moved.push_back(target);
+    }
+  }
+  return moved;
+}
+
 bool moho::fetched::Cached(
   const Folders& folders,
   const std::filesystem::path& folder

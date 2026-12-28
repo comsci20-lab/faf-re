@@ -1,5 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+#include "moho/sim/FafGameVersion.h"
 #include "moho/unit/core/UnitLuaPrivate.h"
 #include "moho/ai/CAiSteeringImpl.h"
 #include "moho/entity/EntityDb.h"
@@ -782,7 +783,10 @@ int moho::cfunc_UnitSetPausedL(
 
   const LuaPlus::LuaStackObject pausedArg(state, 2);
   const bool paused = pausedArg.GetBoolean();
-  unit->SetPaused(paused);
+  // The script object can outlive its unit; then there is nothing to set.
+  if (unit != nullptr) {
+    unit->SetPaused(paused);
+  }
 
   return 0;
 }
@@ -827,7 +831,10 @@ int moho::cfunc_UnitSetConsumptionActiveL(
 
   const LuaPlus::LuaStackObject activeArg(state, 2);
   const bool isActive = activeArg.GetBoolean();
-  unit->SetConsumptionActive(isActive);
+  // The script object can outlive its unit; then there is nothing to set.
+  if (unit != nullptr) {
+    unit->SetConsumptionActive(isActive);
+  }
 
   return 1;
 }
@@ -1541,28 +1548,26 @@ int moho::cfunc_UnitSetStatL(
     statNameArg.TypeError("string");
   }
 
-  StatItem* const statItem = unit->GetStat(statName);
+  StatItem* statItem = unit->GetStat(statName);
+  // Added in our engine implementation: a stat the unit doesn't have yet is made, and only a number is stored.
+  if (SCFA_IsSimFixActive(EScfaSimFix::UnitRuleFixes)) {
+    if (lua_type(rawState, 3) != LUA_TNUMBER) {
+      LuaPlus::LuaStackObject(state, 3).TypeError("number");
+    }
+    if (statItem == nullptr) {
+      constexpr int kWholeNumber = 0;
+      statItem = unit->GetStat(statName, kWholeNumber);
+    }
+  }
   if (statItem == nullptr) {
     lua_pushboolean(rawState, 1);
     return 1;
   }
 
   if (lua_type(rawState, 3) == LUA_TNUMBER) {
-    const LuaPlus::LuaStackObject valueArg(state, 3);
-    if (lua_type(rawState, 3) != LUA_TNUMBER) {
-      valueArg.TypeError("integer");
-    }
 
     const std::int32_t value = static_cast<std::int32_t>(lua_tonumber(rawState, 3));
     (void)StorePrimaryStatBitsAtomic(statItem, &value);
-    return 0;
-  }
-
-  if (lua_type(rawState, 3) == LUA_TNUMBER) {
-    const LuaPlus::LuaStackObject valueArg(state, 3);
-    const float value = static_cast<float>(valueArg.ToNumber());
-    std::int32_t valueBits = std::bit_cast<std::int32_t>(value);
-    (void)StorePrimaryStatBitsAtomic(statItem, &valueBits);
     return 0;
   }
 
@@ -1642,7 +1647,10 @@ int moho::cfunc_UnitSetProductionActiveL(
 
   const LuaPlus::LuaStackObject activeArg(state, 2);
   const bool isActive = activeArg.GetBoolean();
-  unit->SetProductionActive(isActive);
+  // The script object can outlive its unit; then there is nothing to set.
+  if (unit != nullptr) {
+    unit->SetProductionActive(isActive);
+  }
   return 1;
 }
 

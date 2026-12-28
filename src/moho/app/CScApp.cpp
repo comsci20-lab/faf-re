@@ -10,7 +10,6 @@
 #include <algorithm>
 #include <cctype>
 #include <chrono>
-#include <ranges>
 #include <string_view>
 #include <array>
 #include <cmath>
@@ -80,6 +79,7 @@
 #include "moho/render/Backdrop.h"
 #include "moho/render/DynamicResolution.h"
 #include "moho/render/FrameLimiter.h"
+#include "moho/render/PerformanceHooks.h"
 #include "moho/render/RenderFeatures.h"
 #include "moho/render/lighting/ModernLighting.h"
 #include "moho/render/lights/WreckGlowPatch.h"
@@ -89,6 +89,7 @@
 #include "moho/render/textures/UiTexturePrefetch.h"
 #include "moho/ui/UiWorldShapes.h"
 #include "platform/Power.h"
+#include "platform/RefreshRate.h"
 #include "platform/Window.h"
 #if SCFA_SERVER_MODE
 #include "remote/client/OracleGolden.h"
@@ -391,32 +392,31 @@ namespace
   /**
    * Added in our engine implementation: what the command-line bootstrap does before it picks a session - the telemetry
    * flags and switch defaults (issue #218).
+   *
+   * Changed in our engine implementation (issue #1042): the `early` call, made before the graphics device exists, runs
+   * only the console variables of `/con`; the first frame's call runs what that one left out.
    */
-  void RunCommandLinePrologue()
+  void RunCommandLinePrologue(
+    const bool early
+  )
   {
-    static bool sDone = false;
-    if (sDone) {
-      return;
+    static bool sVariablesSet = false;
+    const bool variablesSet = std::exchange(sVariablesSet, early);
+    if (!variablesSet) {
+      moho::TELEMETRY_Startup();
     }
-    sDone = true;
-
-    moho::TELEMETRY_Startup();
 
     fa::vector<fa::string> args;
     if (moho::CFG_GetArgOption("/con", 1, &args) && !args.empty()) {
-      std::string commands = args[0].c_str();
-      std::replace(commands.begin(), commands.end(), '=', ' ');
-      std::size_t begin = 0;
-      while (begin <= commands.size()) {
-        const std::size_t end = std::min(commands.find(';', begin), commands.size());
-        if (end > begin) {
-          moho::CON_Execute(commands.substr(begin, end - begin).c_str());
-        }
-        begin = end + 1;
-      }
+      moho::CON_ExecuteStartupCommands(args[0].c_str(), [=](const char* const name) {
+        const bool variable = moho::CON_IsVariable(name);
+        return early ? variable : !variable || !variablesSet;
+      });
     }
 
-    moho::PlaceCurrentThread(moho::EThreadRole::Main);
+    if (!variablesSet) {
+      moho::PlaceCurrentThread(moho::EThreadRole::Main);
+    }
   }
 
   /**
@@ -446,22 +446,11 @@ namespace
     if (!moho::CFG_GetArgOption("/con", 1, &args) || args.empty()) {
       return;
     }
-    std::string line = args[0].c_str();
-    std::ranges::replace(line, '=', ' ');
-    for (const auto part : std::views::split(line, ';')) {
-      const std::string command(part.begin(), part.end());
-      const std::size_t first = command.find_first_not_of(" \t");
-      if (first == std::string::npos) {
-        continue;
-      }
-      const std::size_t last = command.find_first_of(" \t", first);
-      const std::string_view name = std::string_view(command).substr(first, last - first);
-      if (std::ranges::any_of(kEarlyNames, [&](const std::string_view early) {
+    moho::CON_ExecuteStartupCommands(args[0].c_str(), [&](const char* const name) {
+      return std::ranges::any_of(kEarlyNames, [&](const std::string_view early) {
         return sameName(name, early);
-      })) {
-        moho::CON_Execute(command.c_str());
-      }
-    }
+      });
+    });
   }
 
   bool wld_EarlyCommandLineSession = true;
@@ -553,7 +542,7 @@ namespace
     ) {
       return;
     }
-    RunCommandLinePrologue();
+    RunCommandLinePrologue(true);
     if (!wld_EarlyCommandLineSession) {
       return;
     }
@@ -782,7 +771,7 @@ namespace
       moho::CON_Execute("WIN_ShowLogDialog true");
     }
 
-    RunCommandLinePrologue();
+    RunCommandLinePrologue(false);
 
 #if SCFA_SERVER_MODE
     // Added in our engine implementation, server mode: `/oraclegolden <file>`, the visibility
@@ -1076,7 +1065,7 @@ namespace
     if (ChosenDisplayInfo(&display) && display.pixelWidth > 0 && display.pixelHeight > 0) {
       head.mWidth = static_cast<std::uint32_t>(display.pixelWidth);
       head.mHeight = static_cast<std::uint32_t>(display.pixelHeight);
-      head.framesPerSecond = static_cast<std::uint32_t>(std::max(0, display.refreshHz));
+      head.framesPerSecond = platform::window::WholeHz(display.refreshHz);
     }
     sStartBorderless = true;
   }
@@ -1520,7 +1509,8 @@ bool CScApp::Init()
   if (!AppInitCommonServices()) {
     return false;
   }
-  moho::LIBRARY_MountFetchedMaps(); // Added in our engine implementation
+  moho::LIBRARY_BringBackVault(); // Added in our engine implementation, as is the next
+  moho::LIBRARY_MountFetchedMaps();
 
   ApplyEarlyStartupConvars(); // Added in our engine implementation
 
@@ -1698,9 +1688,11 @@ void CScApp::Main()
       const float frameClamp = moho::FrameLimiterShortestFrameMs();
       const float shortestFrame = frameClamp - sFrameCapCarryMs;
       if (shortestFrame > elapsed) {
+        moho::perfpanel::NoteHeldByLimit(); // Added in our engine implementation (ren_PerformancePanel)
         moho::WIN_SetWakeupTimer(shortestFrame - elapsed);
         return;
       }
+      moho::perfpanel::NoteFrameStart();
       sFrameCapCarryMs = sc_FrameTimeCarry ? std::min(elapsed - shortestFrame, frameClamp * 0.5f) : 0.0f;
       frameSeconds = static_cast<float>(elapsed * 0.001);
     }
@@ -1900,6 +1892,7 @@ void CScApp::Destroy()
     moho::gStopBackgroundSim();
   }
   sLiveReplay.reset();            // Added in our engine implementation: the player left while it waited for a live game
+  moho::perfpanel::Finish();      // Added in our engine implementation (ren_PerformanceDump)
   moho::REN_SaveGlyphCache(true); // Added in our engine implementation (ren_GlyphCache)
   moho::SCR_FlushUiScriptChunkCache(true); // Added in our engine implementation (res_UiScriptChunkCache)
   moho::WLD_Teardown();
@@ -2316,7 +2309,7 @@ bool CScApp::CreateDevice()
     );
     defaults.mWidth = static_cast<std::uint32_t>(size.width);
     defaults.mHeight = static_cast<std::uint32_t>(size.height);
-    defaults.framesPerSecond = static_cast<std::uint32_t>(std::max(0, display.refreshHz)); // 0: the display's own
+    defaults.framesPerSecond = platform::window::WholeHz(display.refreshHz); // 0: the display's own
   }
 
   ShellPoint position = kShellDefaultPosition;

@@ -24,6 +24,7 @@
 #include "moho/sim/CArmyImpl.h"
 #include "moho/sim/CEconomy.h"
 #include "moho/sim/EAllianceTypeInfo.h"
+#include "moho/sim/FafGameVersion.h"
 #include "moho/sim/ReconBlip.h"
 #include "moho/sim/SFootprint.h"
 #include "moho/sim/SOCellPos.h"
@@ -397,6 +398,10 @@ namespace moho
       CEconomy* const economyInfo = mUnit->ArmyRef->GetEconomy();
       ReplaceEconomyRequestPointer(mConsumptionData, CreateEconomyRequest(mCaptureRate, economyInfo));
 
+      // Added in our engine implementation: what an earlier task showed is no capture progress.
+      if (SCFA_IsSimFixActive(EScfaSimFix::BalanceFixes)) {
+        mUnit->mUnitVarDat.mWorkProgress = 0.0f;
+      }
       DoCallback(true);
       mTaskState = NextTaskState(mTaskState);
       return 0;
@@ -413,6 +418,12 @@ namespace moho
         targetEntity = mTargetEntity.GetObjectPtr();
         targetUnit = (targetEntity != nullptr) ? targetEntity->IsUnit() : nullptr;
         if (targetUnit != nullptr) {
+          // Added in our engine implementation: the scripts show every captor the highest progress of all of them, and
+          // what is shown counts, so a captor that joined late doesn't fall back when the first one leaves.
+          if (SCFA_IsSimFixActive(EScfaSimFix::BalanceFixes)) {
+            const float shown = mUnit->mUnitVarDat.mWorkProgress * static_cast<float>(mCaptureTime);
+            mCaptureProgress = std::max(mCaptureProgress, static_cast<int>(shown + 0.5f));
+          }
           int captureProgress = mCaptureProgress + targetUnit->CaptorCount;
           if (captureProgress > mCaptureTime) {
             captureProgress = mCaptureTime;

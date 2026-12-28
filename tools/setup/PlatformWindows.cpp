@@ -248,7 +248,8 @@ namespace scfa::setup
   }
 
   std::expected<std::vector<std::string>, std::string> CreateShortcuts(
-    const System& s
+    const System& s,
+    const ShortcutWanted& wanted
   )
   {
     std::error_code ignored;
@@ -260,7 +261,7 @@ namespace scfa::setup
     std::string failure;
     for (const KNOWNFOLDERID* const folder : {&FOLDERID_Desktop, &FOLDERID_Programs}) {
       const std::filesystem::path dir = KnownFolder(*folder);
-      if (dir.empty()) {
+      if (dir.empty() || !wanted(dir)) {
         continue;
       }
       IShellLinkW* link = nullptr;

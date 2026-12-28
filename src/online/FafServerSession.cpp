@@ -151,6 +151,9 @@ namespace scfa::online
       return zone[0] == '+' ? seconds - offset : seconds + offset;
     }
 
+    /// The request_id of a game_host or game_join, which FAF's message broker names when it refuses the message.
+    constexpr const char* kGameRequestId = "scfa-game";
+
     FafGame ReadGame(
       const JsonNode& node
     )
@@ -407,17 +410,45 @@ namespace scfa::online
     return mSocket.SendText(ToJson(message) + "\n");
   }
 
+  std::string FafServerSession::GameRefusal(
+    const JsonNode& message
+  )
+  {
+    const std::string command = message.String("command");
+    if (command == "notice") { // the lobby server's way; any other style than "error" is no refusal
+      return message.String("style") == "error" ? message.String("text") : std::string();
+    }
+    if (command == "game_host_failed" || command == "game_join_failed") {
+      const std::string reason = message.String("reason");
+      return reason.empty() ? command : reason;
+    }
+    if (command != "failed_message" || message.String("request_id") != kGameRequestId) {
+      return {};
+    }
+    std::string why = message.String("message");
+    if (const JsonNode* const errors = message.Get("errors"); errors != nullptr) {
+      for (const JsonNode& error : errors->items) {
+        why += (why.empty() ? "" : "; ") + error.text;
+      }
+    }
+    return why.empty() ? command : why;
+  }
+
   std::expected<void, std::string> FafServerSession::HostGame(
     const FafHostRequest& request
   )
   {
     std::vector<std::pair<std::string, JsonNode>> members{
       {"command", JsonString("game_host")},
+      {"request_id", JsonString(kGameRequestId)},
       {"title", JsonString(request.title)},
       {"mod", JsonString(request.featuredMod)},
       {"mapname", JsonString(request.mapname)},
       {"visibility", JsonString(request.visibility)},
       {"enforce_rating_range", JsonBool(request.enforceRatingRange)},
+      {"access", JsonString(request.password.empty() ? "public" : "password")},
+      {"options", JsonArray({})}, // these two say nothing any more, but the service's first version requires them
+      {"version", JsonNumber(0)},
     };
     if (!request.password.empty()) {
       members.emplace_back("password", JsonString(request.password));
@@ -438,6 +469,7 @@ namespace scfa::online
   {
     std::vector<std::pair<std::string, JsonNode>> members{
       {"command", JsonString("game_join")},
+      {"request_id", JsonString(kGameRequestId)},
       {"uid", JsonDigits(uid)},
     };
     if (!password.empty()) {
@@ -473,6 +505,9 @@ namespace scfa::online
         return;
       }
       url = answer->String("accessUrl");
+      if (mSettings.reachAt) {
+        url = mSettings.reachAt(url);
+      }
     }
     if (!mSettings.testUniqueId.empty() && IsFafHost(HostOf(url))) {
       Fail("a test unique_id is never sent to FAF's own servers");

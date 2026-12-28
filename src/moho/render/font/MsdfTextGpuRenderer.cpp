@@ -4,6 +4,8 @@
 
 #include "moho/render/font/MsdfTextGpuRenderer.h"
 
+#include "moho/render/font/MsdfGlyphGeometry.h"
+
 #include "moho/render/d3d/PrimClip.h"
 #include "scfa/gal/RenderProfiler.h"
 
@@ -625,7 +627,7 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
     }
     PushRange(retained.quads);
     PieceReads(page);
-    SCFA_PROFILE_COUNT("ui.retained.glyphs", static_cast<double>(retained.quads.size()));
+    SCFA_PROFILE_COUNT("ui.retained.strips", static_cast<double>(retained.quads.size()));
     return true;
   }
 
@@ -1000,19 +1002,24 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
     return true;
   }
 
-  void MsdfTextGpuRenderer::AddGlyph(
-    const MsdfUiQuad& glyph,
-    const scfa::Rect2f* const clip
+  void MsdfTextGpuRenderer::QueueGlyphStrip(
+    const SMsdfGlyphGeometry& geometry,
+    const SMsdfGlyphStrip& strip,
+    const std::uint32_t color,
+    const float depth,
+    const float pixelRange
   )
   {
-    if (clip == nullptr) {
-      Push(glyph);
-      return;
-    }
-    MsdfUiQuad clipped = glyph;
-    if (ClipMsdfQuad(clipped, *clip)) {
-      Push(clipped);
-    }
+    const MsdfUiQuad quad{
+      {geometry.mLeft, geometry.mRight, geometry.mRight, geometry.mLeft},
+      {strip.mTop, strip.mTop, strip.mBottom, strip.mBottom},
+      {geometry.mU0, geometry.mU1, geometry.mU1, geometry.mU0},
+      {strip.mV0, strip.mV0, strip.mV1, strip.mV1},
+      {color, color, color, color},
+      depth,
+      pixelRange,
+    };
+    Push(quad);
   }
 
   bool MsdfTextGpuRenderer::QueueImageQuad(

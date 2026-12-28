@@ -990,15 +990,6 @@ technique EditorMeshFill
     /**
      * Restores red-black invariants after linking one freshly allocated node.
      */
-    [[nodiscard]] bool IsDiskFileInfoNotOlder(
-      const SDiskFileInfo& lhs,
-      const SDiskFileInfo& rhs
-    ) noexcept
-    {
-      const LONG comparison = ::CompareFileTime(&lhs.mLastWriteTime, &rhs.mLastWriteTime);
-      return comparison >= 0;
-    }
-
     [[nodiscard]] std::int32_t ResolveGraphicsFidelityIndex()
     {
       return graphics_Fidelity;
@@ -1281,9 +1272,6 @@ technique EditorMeshFill
       mName.assign(effectBaseName, 0U, fa::string::npos);
       mFile.assign(effectFilePath, std::char_traits<char>::length(effectFilePath));
 
-      SDiskFileInfo sourceInfo{};
-      (void)waitHandleSet->GetFileInfo(mFile.c_str(), &sourceInfo, false);
-
       scfa::MemBuffer<const char> effectSourceBuffer = DISK_MemoryMapFile(mFile.c_str());
       const std::size_t compatByteCount = compatStateBuffer.Size();
       std::size_t effectByteCount = effectSourceBuffer.Size();
@@ -1329,7 +1317,7 @@ technique EditorMeshFill
           if (glowWanted) {
             std::string error;
             if (lights::PatchWreckGlow(text, error)) {
-              terrainLevelVariant += ".wreckglow2";
+              terrainLevelVariant += ".wreckglow4";
               scfa::Logf("Wreck glow: %s patched", effectBaseName.c_str());
             } else {
               scfa::Warnf("Wreck glow: %s not patched: %s", effectBaseName.c_str(), error.c_str());
@@ -1785,18 +1773,20 @@ technique EditorMeshFill
           // the legacy compiler otherwise weighs for minutes in the snow pass.
           effectMacros.push_back(scfa::gal::EffectMacro("SCFA_D3D9_WEATHER", "1"));
         }
-        // Builds `text`, from its compiled copy in the cache when that is at least as new as the source file;
-        // `extraVariant` goes into the cache's name.
+        // Builds `text`, from its compiled copy in the cache when there is one; `extraVariant` goes into the cache's
+        // name. Added in our engine implementation: so does the text's hash, as a changed shader can carry an older
+        // file date than the copy.
         const auto buildFrom = [&](const scfa::MemBuffer<char>& text, const char* const extraVariant) {
+          char textVariant[24]{};
+          (void)std::snprintf(
+            textVariant, sizeof(textVariant), ".src%08x", fnv1a(std::string_view(text.data(), text.Size()))
+          );
           const fa::string cachePath = cacheDirectory + "/" + mName + terrainLevelVariant.c_str() +
             shadowVariant.c_str() + lightVariant.c_str() + (built.lowResolution ? ".lowres" : "") +
             (built.vertices ? ".vertices" : "") + (built.cover ? (frameEffect ? ".bloomroom1" : ".cover1") : "") +
-            waterVariant.c_str() + weatherVariant + snowVariant + extraVariant + variant + engineVersion;
+            waterVariant.c_str() + weatherVariant + snowVariant + extraVariant + textVariant + variant + engineVersion;
           SDiskFileInfo cacheInfo{};
-          bool useCachePayload = false;
-          if (waitHandleSet->GetFileInfo(cachePath.c_str(), &cacheInfo, false)) {
-            useCachePayload = IsDiskFileInfoNotOlder(cacheInfo, sourceInfo);
-          }
+          const bool useCachePayload = waitHandleSet->GetFileInfo(cachePath.c_str(), &cacheInfo, false);
           const scfa::gal::EffectContext context(useCachePayload, mFile.c_str(), cachePath.c_str(), text, effectMacros);
           mEffect = scfa::gal::Effect::Create(context);
         };

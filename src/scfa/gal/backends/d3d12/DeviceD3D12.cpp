@@ -34,6 +34,7 @@
 #include "scfa/gal/backends/common/RuntimeInfo.h"
 #include "scfa/gal/backends/d3d11/D3D11VertexLayouts.h"
 #include "scfa/gal/backends/d3d11/EffectSourceD3D11.h"
+#include "scfa/gal/DxgiAdapterInfo.h"
 #include "scfa/gal/backends/dxgi/DxgiFormats.h"
 #include "scfa/gal/CubeRenderTargetContext.hpp"
 #include "scfa/gal/CursorContext.hpp"
@@ -47,6 +48,7 @@
 #include "scfa/gal/effects/ShadowCascades.h"
 #include "scfa/gal/effects/TextureFiltering.h"
 #include "scfa/gal/Error.hpp"
+#include "scfa/gal/FrameCounters.h"
 #include "scfa/gal/FramePacing.h"
 #include "scfa/gal/Head.hpp"
 #include "scfa/gal/IndexBufferContext.hpp"
@@ -883,6 +885,9 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     const DeviceContext& context
   )
   {
+    if (gFrameCounters.on) {
+      mDisplayBaseline = {};
+    }
     mSwapChains.clear();
     for (int headIndex = 0; headIndex < context.GetHeadCount(); ++headIndex) {
       const Head& head = context.GetHead(static_cast<std::uint32_t>(headIndex));
@@ -1191,6 +1196,7 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     out.deviceId = adapter.desc.DeviceId;
     out.dedicatedVideoMemory = adapter.desc.DedicatedVideoMemory;
     out.sharedSystemMemory = adapter.desc.SharedSystemMemory;
+    out.softwareRenderer = IsSoftwareAdapter(adapter.desc.VendorId, adapter.desc.DeviceId, adapter.desc.Flags);
 
     // The user-mode driver version; DXGI reports it for the IDXGIDevice interface.
     LARGE_INTEGER driverVersion{};
@@ -3127,6 +3133,9 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
         CheckDeviceHresult(__LINE__, result, "swap chain reset");
       }
       if (action != dxgi::ResetAction::None) {
+        if (headIndex == 0U && gFrameCounters.on) {
+          mDisplayBaseline = {}; // The first display may start a new sequence here.
+        }
         const dxgi::ChainState state = mSwapChains[headIndex]->State();
         scfa::Logf(
           "D3D12: head %u swap chain %s to %ux%u %s",
@@ -3358,13 +3367,25 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     }
     CheckDeviceHresult(__LINE__, mRecorder.TakeError(), "command list replay");
 
+    mFramePacingLog.NoteSubmitted();
+    mFramePacingLog.NotePresentBegin();
     {
       const CpuProfileScope profilePresent("PresentCall"); // render profile: inside the swap chain's Present
       const FramePartScope partPresent(FramePart::Present);
-      mFramePacingLog.NoteSubmitted();
-      mFramePacingLog.NotePresentBegin();
+      const DisplayWaitScope displayWait;
       PresentSwapChains();
-      mFramePacingLog.NotePresentEnd(mSwapChains.empty() ? nullptr : mSwapChains.front().get(), mDeviceContext.mVSync);
+    }
+    const bool panelOpen = gFrameCounters.on;
+    const DisplayFrameSample display = mFramePacingLog.NotePresentEnd(
+      mSwapChains.empty() ? nullptr : mSwapChains.front().get(), mDeviceContext.mVSync, panelOpen
+    );
+    if (panelOpen) {
+      // The panel clears displayedKnown on reopening so the closed interval cannot count.
+      const DisplayFrameStep step =
+        DisplayedFramesBetween(gFrameCounters.displayedKnown ? mDisplayBaseline : DisplayFrameSample{}, display);
+      mDisplayBaseline = step.baseline;
+      gFrameCounters.displayed += step.count;
+      gFrameCounters.displayedKnown = step.baseline.Valid();
     }
     const std::uint64_t serial = ++mSubmittedSerial;
     CheckDeviceHresult(__LINE__, mList->Signal(serial), "queue signal");
@@ -3421,8 +3442,8 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
       const FramePartScope partWait(FramePart::CardWait);
       // The time the frame thread stands still for the card (ren_RenderScaleFps reads it); a wait for the display in
       // Present is not part of it.
-      const std::chrono::steady_clock::time_point waitStart = std::chrono::steady_clock::now();
       mFramePacingLog.NoteWaitBegin(serial, mFrames[mFrameIndex].serial, mFence->GetCompletedValue());
+      const std::chrono::steady_clock::time_point waitStart = std::chrono::steady_clock::now();
       WaitForSerial(mFrames[mFrameIndex].serial);
       NoteFramePresented(waitStart);
       mFramePacingLog.NoteWaitEnd(mFence->GetCompletedValue());

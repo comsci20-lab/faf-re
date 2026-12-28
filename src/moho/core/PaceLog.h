@@ -4,6 +4,7 @@
 
 #include <chrono>
 #include <string>
+#include <vector>
 
 namespace moho
 {
@@ -26,4 +27,19 @@ namespace moho
 
   /// Counts one tick of the sim, on its thread.
   void PACE_SimTick(float milliseconds);
+
+  /**
+   * For what shows the sim's pace while a game runs: from now on the ticks of the last seconds are kept, or no longer,
+   * and what was kept is forgotten. Off, a tick costs one look at a flag.
+   */
+  void PACE_KeepRecentTicks(bool keep);
+
+  struct SPaceTick
+  {
+    float mAge = 0.0f;          ///< seconds since it ended
+    float mMilliseconds = 0.0f; ///< how long the sim worked on it
+  };
+
+  /** Each tick kept that ended in the `seconds` before `now`, oldest first. */
+  [[nodiscard]] std::vector<SPaceTick> PACE_RecentTicks(float seconds, std::chrono::steady_clock::time_point now);
 } // namespace moho

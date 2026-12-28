@@ -490,8 +490,15 @@ namespace
     Run("Staged() busy = true updates:PollGameFiles()");
     Run("busy = false status.match = 'preparing' updates:PollGameFiles()");
     Run("status.match = nil queues.state = 'searching' updates:PollGameFiles()");
+    // Options changed and not applied yet.
+    Run(R"(
+      queues.state, changed = 'idle', 1
+      launcher.page = 'options'
+      launcher.optionsView = { pending = {}, Changed = function() return changed end }
+      updates:PollGameFiles()
+    )");
     EXPECT_EQ(Num("return applies"), 0.0);
-    Run("queues.state = 'idle' updates:PollGameFiles()");
+    Run("changed = 0 updates:PollGameFiles()");
     EXPECT_EQ(Num("return applies"), 1.0);
   }
 
@@ -1024,6 +1031,7 @@ namespace
       function WARN(text) warned = text end
       function import(path)
         if path == '/scfa/modules/lua/ui/launcher/lang.lua' then return launcherLang end
+        if path == '/scfa/modules/lua/ui/restart.lua' then return { Listed = function(data) return data end } end
         return path == '/scfa/modules/lua/ui/uiscale.lua' and { Steps = { 1, 2, 2.5 }, OnMenuChosen = menuChanged } or {}
       end
       options = { ui = { items = { { key = 'ui_scale', custom = { states = { { key = 2 } } } } } } }
@@ -1335,6 +1343,57 @@ namespace
       Str("return table.concat(commands, ';')"),
       "ui_SnapBlockedBuildings 1;ui_SnapBlockedBuildings 0;ui_SnapBlockedBuildings 0"
     );
+  }
+
+  // Options > Gameplay > Faster Unit Response: only when the engine has the switch, on by default, and at the start
+  // only Off is set, so a /con on the command line isn't undone.
+  TEST_F(
+    LuaLauncherFiles,
+    FasterUnitResponseIsOnUnlessThePlayerTurnsItOff
+  )
+  {
+    std::ifstream in(std::string(SCFA_LAUNCHER_LUA_DIR) + "/../../../../lua/options/options.lua", std::ios::binary);
+    ASSERT_TRUE(in.good());
+    const std::string source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    Run(R"(
+      function GetDisplayScale() return 1 end
+      function WARN() end
+      function import() return { Steps = { 1, 2 } } end
+      function ConTextMatches(text) return switches[text] and { text } or {} end
+      commands = {}
+      function ConExecute(command) table.insert(commands, command) end
+      function Find()
+        for index, item in options.gameplay.items do
+          if item.key == 'client_predict' then return item end
+        end
+      end
+    )");
+    for (const bool has : {false, true}) {
+      Run(
+        "options = { ui = { items = { { key = 'ui_scale', custom = { states = { { key = 2 } } } } } },"
+        " gameplay = { items = { { key = 'factory_preorders' }, { key = 'other' } } } }"
+      );
+      Run(std::string("switches = { net_ClientPredict = ") + (has ? "true" : "nil") + " }");
+      Run(source);
+      EXPECT_EQ(Bool("return Find() ~= nil"), has);
+    }
+    Run(R"(
+      item = Find()
+      item.set('client_predict', 1, true)
+      item.set('client_predict', nil, true)
+      item.set('client_predict', 0, true)
+      item.set('client_predict', 0)
+      item.set('client_predict', 1)
+    )");
+    EXPECT_EQ(Str("return item.title"), "Faster Unit Response");
+    EXPECT_EQ(
+      Str("return item.tip"),
+      "In games on a game server, your units usually start acting on an order on your screen before the server has "
+      "answered (client prediction). Off: your units are shown exactly where the server has them, and act on an order "
+      "about 0.6 to 1 second after the click, depending on your ping. The game itself is the same either way."
+    );
+    EXPECT_EQ(Num("return item.default"), 1.0);
+    EXPECT_EQ(Str("return table.concat(commands, ';')"), "net_ClientPredict 0;net_ClientPredict 0;net_ClientPredict 1");
   }
 
   // Options > Interface > Show Lifebars Only When Damaged: after FAF's own life bar options, off until the player turns

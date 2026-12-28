@@ -105,6 +105,24 @@ namespace
     Run("assert(callbacks.absorptionCalls == 64)");
   }
 
+  // The transport's attach and detach callbacks.
+  TEST_F(
+    DamageCallbackStack,
+    StringAndUnitErrorsRestoreExistingCallerStack
+  )
+  {
+    Run(
+      "callbacks.attachCalls = 0; callbacks.OnTransportAttach = function(self, bone, unit) "
+      "self.attachCalls = self.attachCalls + 1; assert(bone == 'Bone' and unit == nil); error('attach failed') end"
+    );
+    lua_pushnumber(state.GetCState(), 314.0f);
+    for (int i = 0; i < 64; ++i) {
+      object.RunScriptStringUnit("OnTransportAttach", "Bone", nullptr);
+      CheckSentinel();
+    }
+    Run("assert(callbacks.attachCalls == 64)");
+  }
+
   TEST_F(
     DamageCallbackStack,
     SuccessfulCallsAfterCaughtErrorsKeepArgumentsAndResults

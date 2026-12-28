@@ -23,6 +23,7 @@
 #include "CMessageStream.h"
 #include "CNetNullConnector.h"
 #include "CNetUDPConnection.h"
+#include "MatchLobbyLanFiles.h"
 #include "MatchLobbyMsg.h"
 #include "scfa/core/containers/String.h"
 #include "scfa/core/streams/BinaryReader.h"
@@ -524,7 +525,7 @@ void CMatchLobby::OnDatagram(
     return;
   }
 
-  const fa::string hostName = NET_GetHostName(address);
+  const fa::string hostName = NET_GetDottedOctetFromUInt32(address);
 
   if (msg->GetType() != EMatchLobbyMsg::LOBMSG_DiscoveryRequest) {
     LogDroppedLobbyMessage(
@@ -739,10 +740,13 @@ void CMatchLobby::OnWelcome(
     const char* pLocal = localPeerUidBuf;
     const char* pName = const_cast<char*>(playerName.c_str());
 
+    // Before FAF's script sends the host its first messages: the host reads there what this player can do (a player
+    // who lacks a sim mod can get it from a host that knows it, LAN_FILES.md).
+    mPeerFeatures->PeerEstablished(*peer);
     ProcessConnectionToHostEstablished(&pLocal, &pName, &pHost);
+  } else {
+    mPeerFeatures->PeerEstablished(*peer);
   }
-
-  mPeerFeatures->PeerEstablished(*peer);
   mCarry->PeerEstablished(*peer);
 
   LuaPlus::LuaState* l = mLuaObj.GetActiveState();
@@ -1934,7 +1938,8 @@ moho::CScrLuaInitForm* moho::func_CMatchLobbySendData_LuaFuncDef()
 
 /**
  * Added in our engine implementation: a peer's Lua table (`SPeer::ToLua`) with `features`, the names of what the player
- * announced in the lobby (PeerFeatures.h: `features.LobbyConnectionTest == true`).
+ * announced in the lobby (PeerFeatures.h: `features.LobbyConnectionTest == true`), and `lan` for one on this local
+ * network.
  */
 [[nodiscard]] static LuaPlus::LuaObject PeerAsLua(
   const CMatchLobby& lobby,
@@ -1943,6 +1948,9 @@ moho::CScrLuaInitForm* moho::func_CMatchLobbySendData_LuaFuncDef()
 )
 {
   LuaPlus::LuaObject info = SPeer::ToLua(state, peer);
+  if (!LocalAddressOf(*peer).empty()) {
+    info.SetBoolean("lan", true);
+  }
   const std::uint64_t mask = lobby.mPeerFeatures->AnnouncedMask(peer->uid);
   if (mask == 0u) {
     return info;
@@ -3015,6 +3023,9 @@ void CMatchLobby::LaunchGame(
     ) ||
     !SimOptionLaunchAllowed(
       dat["GameOptions"], kScfaHandicapOption, EPeerFeature::ResourceBonus, "Player handicap", reason
+    ) ||
+    !SimOptionLaunchAllowed(
+      dat["GameOptions"], kScfaBuildFromReachOption, EPeerFeature::BuildFromReach, "Build from range", reason
     )
   ) {
     scfa::Logf("LOBBY: launch refused: %s", reason.c_str());
@@ -3032,18 +3043,22 @@ void CMatchLobby::LaunchGame(
   // Added in our engine implementation (#712): a game whose players all run our engine names the sim fixes it plays
   // with in its options, so its replay plays with them whatever its game version. A player on FAF's own exe announces
   // nothing, and then no one records: every sim takes the fixes from the game version, as that exe does.
+  // A fix that came after the record itself is left out when a player's build doesn't have it.
   bool recordSimFixes = net_LobbyPeerFeatures != 0;
+  std::uint32_t withheldSimFixes = 0u;
   for (const SPeer* const peer : peers.owners()) {
     if (peer->state != ENetworkPlayerState::kEstablished || peer->uid == localUid) {
       continue;
     }
-    if ((mPeerFeatures->AnnouncedMask(peer->uid) & PeerFeatureBit(EPeerFeature::SimFixRecord)) == 0u) {
+    const std::uint64_t announced = mPeerFeatures->AnnouncedMask(peer->uid);
+    if ((announced & PeerFeatureBit(EPeerFeature::SimFixRecord)) == 0u) {
       recordSimFixes = false;
     }
+    withheldSimFixes |= SimFixesPeerLacks(announced);
   }
   if (recordSimFixes) {
     LuaPlus::LuaObject options = dat["GameOptions"];
-    SCFA_RecordSimFixes(options);
+    SCFA_RecordSimFixes(options, withheldSimFixes);
   } else if (
     LuaPlus::LuaObject options = dat["GameOptions"]; options.IsTable() && !options[kScfaSimFixesOption].IsNil()
   ) {

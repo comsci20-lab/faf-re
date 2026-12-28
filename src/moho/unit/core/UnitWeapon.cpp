@@ -669,6 +669,12 @@ namespace moho
     const LuaPlus::LuaStackObject enabledArg(state, 2);
     const bool enabled = enabledArg.GetBoolean();
     weapon->mEnabled = enabled;
+    // Added in our engine implementation: a weapon that is switched off lets go of its target, so its beam ends.
+    if (!enabled && SCFA_IsSimFixActive(EScfaSimFix::BalanceFixes)) {
+      CAiTarget noTarget{};
+      noTarget.targetPoint = -1;
+      weapon->SetTarget(&noTarget);
+    }
     if (enabled) {
       CTaskThread* const taskThread = weapon->mFireWeaponTask->mOwnerThread;
       taskThread->SetPendingFrames(0);
@@ -1771,7 +1777,11 @@ namespace moho
     const RUnitBlueprint* const unitBlueprint = weapon->mUnit->GetBlueprint();
     LuaPlus::LuaObject blueprintObject = unitBlueprint->GetLuaBlueprint(state);
     LuaPlus::LuaObject weaponArrayObject = blueprintObject["Weapon"];
-    LuaPlus::LuaObject weaponEntryObject = weaponArrayObject[weapon->mWeaponIndex + 1];
+    // Added in our engine implementation: a weapon's number leaves out the dummy weapons before it, the list doesn't.
+    const int listIndex = SCFA_IsSimFixActive(EScfaSimFix::UnitRuleFixes) && weapon->mWeaponBlueprint != nullptr
+      ? static_cast<int>(weapon->mWeaponBlueprint->WeaponIndex)
+      : weapon->mWeaponIndex;
+    LuaPlus::LuaObject weaponEntryObject = weaponArrayObject[listIndex + 1];
     weaponEntryObject.PushStack(state);
     return 1;
   }

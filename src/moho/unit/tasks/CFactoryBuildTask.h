@@ -101,4 +101,11 @@ namespace moho
     const RUnitBlueprint* mBlueprint;
     WeakPtr<Unit> mRallyPointUnit;
   };
+
+  /// Added in our engine implementation: the last unit of the chain `unit` assists, or the last new one when the chain
+  /// leads back to a unit already in it.
+  [[nodiscard]] Unit* LastGuardedUnit(Unit* unit);
+
+  /// Added in our engine implementation: whether the chain that `unit` assists has `other` in it, or `unit` is `other`.
+  [[nodiscard]] bool AssistChainReaches(Unit* unit, const Unit* other);
 } // namespace moho

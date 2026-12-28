@@ -18,6 +18,7 @@
 #include "moho/render/DynamicLights.h"
 #include "moho/render/HdrRenderer.h"
 #include "moho/render/LightLayerShader.h"
+#include "moho/render/QuadShare.h"
 #include "moho/render/RayPointsShader.h"
 #include "moho/render/camera/EyeRelative.h"
 #include "moho/render/camera/GeomCamera3.h"
@@ -27,6 +28,7 @@ namespace moho
   // Added in our engine implementation (ren_LightLayer): see LightLayer.h.
   int ren_LightLayer = 1;
   int ren_LightCopySkip = 2;
+  int ren_LightLayerQuads = 1;
 
   extern bool ren_Terrain;
 
@@ -46,6 +48,14 @@ namespace moho
       "something in view and its light is put over the frame; 1 also for lamps out of view; 0 in every frame, for "
       "bounce light too, which else reads the frame itself.",
       &ren_LightCopySkip
+    );
+
+    TConVar<int> gTConVar_ren_LightLayerQuads(
+      "ren_LightLayerQuads",
+      "ren_LightLayer: 1 (the default) the four pixels of a 2x2 block share the points around them, each reading a "
+      "quarter; 0 every pixel reads all sixteen, as before. The picture is the same. Only for a view and points at "
+      "even pixels; others are drawn as with 0.",
+      &ren_LightLayerQuads
     );
 
     /** Must match the cbuffer in LightLayerShader.h. */
@@ -110,8 +120,8 @@ namespace moho
       constexpr std::uint32_t kNeeded =
         scfa::gal::kGpuFeatureVertexPulling | scfa::gal::kGpuFeatureCompute | scfa::gal::kGpuFeatureRayQuery;
       if (BackendReadsBoundDepth(*device) && (device->GetGpuDrivenFeatures() & kNeeded) == kNeeded) {
-        const std::string source =
-          std::string(kRayPointsShaderHelpers) + kLightLayerShaderHelpers + kLightLayerShaderSource;
+        const std::string source = std::string(kRayPointsShaderHelpers) + kLightLayerShaderHelpers +
+          kQuadShareShaderHelpers + kLightLayerShaderSource;
         scfa::gal::GpuProgramDesc surface{};
         surface.name = "LightLayerSurface";
         surface.source = source.c_str();
@@ -131,11 +141,17 @@ namespace moho
         draw.depthWrite = false;
         draw.cullBackFaces = false;
         mFactor = device->CreateGpuProgram(draw);
+        draw.name = "LightLayerFactorInQuads";
+        draw.pixelEntry = "LayerFactorInQuadsPS";
+        mFactorInQuads = device->CreateGpuProgram(draw);
 
         draw.name = "LightLayerOver";
         draw.pixelEntry = "LayerOverPS";
         draw.blend = scfa::gal::GpuBlend::Opaque; // the copy's colour with the light on it
         mOver = device->CreateGpuProgram(draw);
+        draw.name = "LightLayerOverInQuads";
+        draw.pixelEntry = "LayerOverInQuadsPS";
+        mOverInQuads = device->CreateGpuProgram(draw);
       }
       mSupported = mSurface != nullptr && mFactor != nullptr && mOver != nullptr;
       if (mSupported) {
@@ -289,7 +305,13 @@ namespace moho
     mPass.Finish();
     const LayerConstants constants = ConstantsFor(camera, mGrid, x, y, width, height);
     scfa::gal::GpuDrawCall draw{};
-    draw.program = (frame != nullptr) ? mOver.get() : mFactor.get();
+    const bool inQuads =
+      ren_LightLayerQuads > 0 && mOverInQuads != nullptr && mFactorInQuads != nullptr &&
+      QuadsShareSamples(
+        x, y, static_cast<int>(mGrid.step), static_cast<int>(mGrid.shader[1]), static_cast<int>(mGrid.shader[2])
+      );
+    draw.program =
+      (frame != nullptr) ? (inQuads ? mOverInQuads : mOver).get() : (inQuads ? mFactorInQuads : mFactor).get();
     draw.bindings.constants = &constants;
     draw.bindings.constantBytes = sizeof(constants);
     draw.bindings.readBuffers[0] = mPoints;

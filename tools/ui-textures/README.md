@@ -10,7 +10,7 @@ What the archive holds:
 
 ## Needs
 
-Python 3 with Pillow and NumPy (`python -m pip install --upgrade pillow numpy`), each from `FLOOR` of [`tools.cmake`](../../cmake/settings/tools.cmake) on, and Chrome or Chromium (`CHROME` names it when it isn't in a usual place). `python build.py --check` says what is missing. The CMake option `SCFA_UI_TEXTURES` is `AUTO` (make it when these are there), `ON` (stop the configure without them) or `OFF`.
+Python 3 with Pillow and NumPy (`python -m pip install --upgrade pillow numpy`), each from `RELEASE` of [`tools.cmake`](../../cmake/settings/tools.cmake) on, and Chrome or Chromium (`CHROME` names it when it isn't in a usual place). `python build.py --check` says what is missing. The CMake option `SCFA_UI_TEXTURES` is `AUTO` (make it when these are there), `ON` (stop the configure without them) or `OFF`.
 
 A policy of Windows can give Google Chrome one folder for its files (`UserDataDir`, for example for a separate browser profile). Such a Chrome cannot draw beside the one that is open: it ends with status 21. Then the build takes the headless Chrome of Playwright or Puppeteer, which has no such policy. `npx playwright install chromium-headless-shell` installs it.
 
@@ -23,6 +23,7 @@ One build folder draws the archive, and the user's other checkouts take it from 
 | `design/` | The approved design: its SVG drawing code (`kit.js` palettes, shared parts and icons, `metal.js` windows and buttons, `screens.js` battle panels, `replay.js` the replay bar, `endscore.js`, `app.js`, `page.html`). Copied from the design's sources; change the design there and copy it again |
 | `render.html`, `render.py` | Draw the design's screens in headless Chrome on a transparent page, as layers: every button in one state, faces without icons, icons alone, bars empty or full, or a list of frames. [Several Chromes](#how-many-chromes) draw at once, without a network and without a time limit: a page that fails stops the build with Chrome's own message |
 | `extract.html`, `extract.py` | Take the design's controls out of its pages as SVG files, one for each texture, which the engine draws at the size that a control has on the screen |
+| `hotkeys.js` | Takes the caps of the hotkeys off the design's order buttons, for `render.html` and `extract.html`: the game draws them with the player's keys |
 | `test_render.py` | Tests of `render.py` with a stand-in for Chrome, and of `build.py --versions` |
 | `maps/hud.json` | Which game texture covers which rectangle of the battle screen, with its size (and the sizes of skins whose original differs) and the files of its states. Made by `map_from_dump.py` from a control dump of the running game at 1920x1080 and UI scale 1.25, where the design's coordinates and the game's agree |
 | `maps/frames.json` | The panels drawn at any size: a design expression of `X, Y, W, H`, a sample size, and how it is cut into fixed and stretched parts |

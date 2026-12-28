@@ -177,6 +177,7 @@ namespace scfa::headless
     struct SQueuedView
     {
       std::uint32_t beat = 0;
+      std::uint32_t tick = 0; // the sim's tick of that beat
       std::vector<std::uint8_t> own;
       std::vector<std::uint8_t> team;
       std::vector<std::uint8_t> grids;

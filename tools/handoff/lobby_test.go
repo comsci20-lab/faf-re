@@ -158,7 +158,8 @@ func TestLobbyHostAndJoin(t *testing.T) {
 	host := signedIn(t, l, hp)
 	joiner := signedIn(t, l, jp)
 
-	if err := host.Send(map[string]any{"command": "game_host", "title": "mpemu", "mod": "mpemu_localvault",
+	if err := host.Send(map[string]any{"command": "game_host", "access": "public", "options": []any{}, "version": 0,
+		"title": "mpemu", "mod": "mpemu_localvault",
 		"mapname": "SCMP_009", "visibility": "public", "enforce_rating_range": false}); err != nil {
 		t.Fatal(err)
 	}

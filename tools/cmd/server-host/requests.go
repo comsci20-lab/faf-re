@@ -67,6 +67,7 @@ type ClaimLobby struct {
 	State   string         `json:"state"`
 	Phase   string         `json:"phase"`
 	Beat    int            `json:"beat"`
+	Tick    int            `json:"tick,omitempty"`
 	Map     LobbyMap       `json:"map"`
 	Seats   []Seat         `json:"seats"`
 	Options map[string]any `json:"options"`
@@ -107,7 +108,7 @@ func (r *PlayerRequest) setEnded(state, reason string) {
 }
 
 func claimLobbyOf(l *Lobby) *ClaimLobby {
-	return &ClaimLobby{ID: l.ID, Name: l.Name, State: l.State, Phase: l.Phase, Beat: l.Beat, Map: l.Map, Seats: l.Seats, Options: l.Options,
+	return &ClaimLobby{ID: l.ID, Name: l.Name, State: l.State, Phase: l.Phase, Beat: l.Beat, Tick: l.Tick, Map: l.Map, Seats: l.Seats, Options: l.Options,
 		Port: l.Port, Warnings: append([]Warning{}, l.Warnings...)}
 }
 

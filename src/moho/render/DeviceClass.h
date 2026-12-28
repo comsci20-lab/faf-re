@@ -15,6 +15,10 @@
 //           phone gets hot within minutes, and its processor then slows the simulation down as well as the picture.
 //   Lowest  a phone or tablet whose graphics chip has no hardware for ray tracing, which the strong ones have had since
 //           2022: as Low, with the game's own Low settings (Options > Video > Fidelity Presets).
+//           A computer whose processor draws, since no graphics card has a driver for the renderer: the same settings
+//           on the Original preset, half the window's width and height, and 30 frames a second. Both are the lowest of
+//           their kind and start on settings of their own. A device never turns from one into the other, so a profile
+//           remembers just the class.
 //
 // As VisualPreset.h this file holds only the decisions, with no device and no Lua, so tests can check them on any
 // platform. RenderFeatures.cpp reads the device and gives its own entries their defaults; the options screen's hook
@@ -24,6 +28,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "moho/render/VisualPreset.h"
 
@@ -80,12 +85,15 @@ namespace moho::render
   // later.
   [[nodiscard]] bool SetsUpRayTracing(DeviceClass deviceClass) noexcept;
 
-  // The Visual preset a new profile starts on.
-  [[nodiscard]] VisualPreset StartingPreset(DeviceClass deviceClass) noexcept;
+  // The Visual preset a new profile starts on, on a phone or tablet (`handheld`) or a computer.
+  [[nodiscard]] VisualPreset StartingPreset(DeviceClass deviceClass, bool handheld) noexcept;
 
   // The state key option `option` starts on in the class, as text ("fps60", "0", "false"), or nullptr for an option
   // whose default is the same on every device. What the Visual presets set isn't here: StartingPreset decides that.
-  [[nodiscard]] const char* StartingStateKey(std::string_view option, DeviceClass deviceClass) noexcept;
+  [[nodiscard]] const char* StartingStateKey(std::string_view option, DeviceClass deviceClass, bool handheld) noexcept;
+
+  // The state keys new profiles of the class started on in earlier versions, where they are not StartingStateKey's.
+  [[nodiscard]] std::vector<std::string_view> FormerStartingStateKeys(std::string_view option, DeviceClass deviceClass);
 
   // The options StartingStateKey knows, by index.
   [[nodiscard]] std::size_t StartingOptionCount() noexcept;

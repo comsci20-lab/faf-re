@@ -124,7 +124,9 @@ namespace moho
     )
     {
       if (decal.mStartTick == 0U) {
-        return decal.mIsSplat == 0U; // a game on our server sends no end: hits lay splats, larger units decals
+        // No end: a game on our server leaves it out when this client's clock is past it. Hits lay splats, larger
+        // units decals.
+        return decal.mIsSplat == 0U;
       }
       const auto ticks = static_cast<float>(static_cast<std::int32_t>(decal.mStartTick) - tick);
       return ticks > 100.0f + 170.0f * across;
@@ -197,6 +199,8 @@ namespace moho
         draw.vertexEntry = "MarkVS";
         draw.pixelEntry = "MarkPS";
         draw.blend = scfa::gal::GpuBlend::MultiplyDouble;
+        // Like the scraps, the first impact can arrive with a whole wave of wrecks.
+        draw.prepareForBoundTargets = true;
         mProgram = device->CreateGpuProgram(draw);
         scfa::gal::GpuProgramDesc copy{};
         copy.source = source.c_str();
@@ -334,6 +338,7 @@ namespace moho
           if (wide.radius > record.radius) {
             record.radius = wide.radius;
             record.high = record.low - 1.0f;
+            mListsStale = true;
           }
           record.goneAt = std::max(record.goneAt, wide.goneAt);
           record.freshAt = tick;
@@ -459,16 +464,17 @@ namespace moho
       mLists = mListsComing.get();
     }
     if (mListsStale && !mListsComing.valid()) {
-      // Which craters' ground overlaps, among all of them, is found on another thread from a copy of the marks, and
-      // only after one was added, widened or taken out: a shelled field's craters overlap by the hundred. Burnt ground
-      // with no crater takes no part (the craters in it are dug into it), nor does a mark under water, never drawn.
+      // Find neighbours on another thread only after a change. Craters join other craters. The wider patches of
+      // burnt ground share their soot separately so a blast's own crater still shows through it.
       std::vector<HitMarkDisc> discs(mRecords.size());
       std::vector<std::uint32_t> born(mRecords.size());
       for (std::size_t index = 0U; index < mRecords.size(); ++index) {
         const Record& record = mRecords[index];
-        const bool takesPart = record.live && record.pit > 0.0f &&
+        const bool takesPart = record.live &&
           field.GetElevation(record.at[0], record.at[1]) >= map.GetWaterElevationAt(record.at[0], record.at[1]);
-        discs[index] = {record.at[0], record.at[1], record.radius, takesPart ? record.radius * kReach : 0.0f};
+        discs[index] = {
+          record.at[0], record.at[1], record.radius, takesPart ? record.radius * kReach : 0.0f, record.pit <= 0.0f
+        };
         born[index] = record.born;
       }
       mListsComing = std::async(std::launch::async, [discs = std::move(discs), born = std::move(born)]() mutable {

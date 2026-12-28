@@ -32,9 +32,8 @@ namespace moho
 
 namespace scfa::remote
 {
-  /** Whether a player may send this op. The beats, the checksums and who's playing are the server's, and cheats aren't
-   * allowed. */
-  [[nodiscard]] bool SeatMaySend(moho::ECmdStreamOp op) noexcept;
+  /** Whether a player may send this op. The beats, the checksums and who's playing are always the server's. */
+  [[nodiscard]] bool SeatMaySend(moho::ECmdStreamOp op, ESeatCheats cheats = ESeatCheats::Off) noexcept;
 
   class CServerClient final : public moho::CClientBase, public ISeat
   {
@@ -111,6 +110,14 @@ namespace scfa::remote
       mPauseAllowed.store(allowed, std::memory_order_relaxed);
     }
 
+    /** Which cheat and debug ops may pass this seat. */
+    void SetCheats(
+      const ESeatCheats cheats
+    ) noexcept
+    {
+      mCheats.store(cheats, std::memory_order_relaxed);
+    }
+
     /**
      * Issue #196: while a game catches up on its old replay (server/RecoveryFeed.h), its player's own commands are
      * refused: the beats being played are the recorded game's.
@@ -143,6 +150,7 @@ namespace scfa::remote
     BeatHook mBeatHook;
     std::array<std::uint64_t, kOpCount> mRefused{};
     std::atomic<bool> mPauseAllowed{true};
+    std::atomic<ESeatCheats> mCheats{ESeatCheats::Off};
     std::atomic<bool> mHoldLive{false};
   };
 } // namespace scfa::remote

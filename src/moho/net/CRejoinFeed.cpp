@@ -44,6 +44,7 @@
 #include "moho/misc/ISaveRequest.h"
 #include "moho/misc/LaunchInfoBase.h"
 #include "moho/misc/SessionStartup.h"
+#include "moho/sim/EmbeddedSim.h"
 #include "moho/sim/ISTIDriver.h"
 #include "moho/sim/Sim.h"
 #include "moho/net/CNetUDPConnection.h"
@@ -1439,6 +1440,10 @@ void moho::REJOIN_MainFrame(
   ISTIDriver& driver
 )
 {
+  // Issue #720: the keyframe is asked of the embedded player's sim, whose own frames answer it.
+  if (SIM_EmbeddedRuns() && dynamic_cast<CSimDriver*>(&driver) == nullptr) {
+    return;
+  }
   std::uint32_t game = 0;
   {
     std::scoped_lock lock(sKeyframeLock);

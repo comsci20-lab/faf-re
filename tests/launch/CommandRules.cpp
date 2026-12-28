@@ -942,6 +942,9 @@ namespace
       {"memory", "ASAN", "`test memory` would pass whatever the code reads and writes"},
       {"memory", "LINE_TABLES", "a report would name no line of the source"},
       {"coverage", "LINE_COUNTS", "`coverage` would show no line as reached"},
+      {"test", "ORDER_CHECK", "the tests of sim_WorkerOrderCheck would be left out, and nothing would say so"},
+      {"races", "ORDER_CHECK", "the tests of sim_WorkerOrderCheck would be left out, and nothing would say so"},
+      {"memory", "ORDER_CHECK", "the tests of sim_WorkerOrderCheck would be left out, and nothing would say so"},
     };
     const Presets presets(texts);
     Breaches breaches;
@@ -975,11 +978,25 @@ namespace
     TheBuildsThatLookForErrorsFindThem_FindsEachThatDoesNot
   )
   {
-    for (const std::string what : {"TSAN", "ASAN", "LINE_COUNTS", "LINE_TABLES"}) {
+    for (const std::string what : {"TSAN", "ASAN", "LINE_COUNTS", "LINE_TABLES", "ORDER_CHECK"}) {
       Texts planted = Checkout();
       std::string& text = planted[kModes];
       text = std::regex_replace(text, std::regex("(\nscfa_mode[^\n]*) " + what + "\\b"), "$1");
       ExpectFound(PresetsThatFindNothing, planted, kPresets, what);
+    }
+    struct Mode
+    {
+      const char* name;
+      const char* preset;
+      std::size_t presets; ///< with this mode
+    };
+    for (const Mode& mode : {Mode{"TEST", "-test", 3u}, Mode{"RACES", "-races", 2u}, Mode{"MEMORY", "-memory", 3u}}) {
+      Texts planted = Checkout();
+      std::string& text = planted[kModes];
+      const std::string row = std::string(R"((\nscfa_mode\()") + mode.name + R"( [^\n]*) ORDER_CHECK\b)";
+      text = std::regex_replace(text, std::regex(row), "$1");
+      ExpectFound(PresetsThatFindNothing, planted, kPresets, std::string(mode.preset) + " has no ORDER_CHECK");
+      EXPECT_EQ(PresetsThatFindNothing(planted).size(), mode.presets) << mode.name << " alone lost it";
     }
   }
 
@@ -1709,6 +1726,7 @@ namespace
     // All that is in the shared cache is asked for with scfa_cache_use. A file that does so is known here with the row
     // that answers for it; one that somebody adds gets a row by its own name, which the table does not have.
     const std::map<std::string, std::string> rowsOfFiles{
+      {"cmake/ScfaBringTools.cmake", "downloads"},
       {"cmake/ScfaBuildOnceRun.cmake", "each step above"},
       {"cmake/ScfaDependencies.cmake", "downloads"},
       {"cmake/ScfaDownloads.cmake", "downloads"},

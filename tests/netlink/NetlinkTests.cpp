@@ -1020,6 +1020,7 @@ namespace
       PathChoice direct;
       direct.mode = PathChoice::Mode::NoRelay;
       a->Reconnect(direct);
+      // The link takes the path at its next tick, and with it drops the connection that can be up again by now.
       const double back = waitFor(20, [&] {
         return a->GetStats().choice == direct && sealedUp();
       });

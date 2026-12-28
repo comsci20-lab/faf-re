@@ -8,6 +8,7 @@
 #include "scfa/gal/RenderProfiler.h"
 #include "moho/console/CConCommand.h"
 #include "moho/render/HiddenUnitsShader.h"
+#include "moho/render/ShadowCascadeFit.h"
 #include "moho/render/lights/LightBinding.h"
 
 namespace moho
@@ -51,6 +52,11 @@ namespace moho
   bool ren_WreckLod = true;
   float ren_WreckLodPixels = 1.0f;
   /**
+   * Added in our engine implementation: `ren_FarTeamColour`. A unit whose far LOD has a texture without team colour is
+   * drawn with its nearer LOD there (MeshLOD::teamColourLod), so it doesn't lose its colour when the camera zooms out.
+   */
+  bool ren_FarTeamColour = true;
+  /**
    * Added in our engine implementation: `ren_MeshParallelBucket`. What MeshRenderer::Batch decides for each
    * gathered mesh alone (its place between ticks, detail level, fade, the frustum and shadow-caster tests) runs
    * on the user worker pool; the buckets are then filled in the gathered order, as the serial walk fills them.
@@ -74,6 +80,12 @@ namespace moho
     &ren_MeshAutoLodPixels
   );
 
+  TConVar<bool> gTConVar_ren_FarTeamColour(
+    "ren_FarTeamColour",
+    "Keep a unit's near model where its far one has no team colour, as the Mantis's (1, the default), or draw the far "
+    "model (0).",
+    &ren_FarTeamColour
+  );
   TConVar<bool> gTConVar_ren_WreckLod(
     "ren_WreckLod",
     "Draw wrecks for as long as they can be seen, with fewer triangles the smaller they are (1, the default), or drop "
@@ -1519,7 +1531,7 @@ namespace moho
       if (gShadowCasterRegion.active && !gShadowCasterRegion.MayShadow(instance.sphere)) {
         return nullptr;
       }
-      return lod;
+      return ren_FarTeamColour && lod->teamColourLod != nullptr ? lod->teamColourLod : lod;
     }
   } // namespace
 
@@ -1731,6 +1743,28 @@ namespace moho
       }
     }
     PrepareBonePalettes();
+  }
+
+  void MeshRenderer::LeaveOutCovered(
+    const ShadowTileCovered& covered
+  )
+  {
+    if (covered.count == 0) {
+      return;
+    }
+    for (auto& bucket : meshes) {
+      MeshBatchInstanceVector& instances = bucket.second;
+      MeshInstance** const kept =
+        std::remove_if(instances.begin(), instances.end(), [&](const MeshInstance* const instance) {
+        // One that a single camera sees is in no other tile.
+        const moho::math::Sphere3f& sphere = instance->sphere;
+        return instance->visibilityCamera == nullptr &&
+          covered.Holds(sphere.Center.x, sphere.Center.y, sphere.Center.z, sphere.Radius);
+      });
+      const auto left = static_cast<std::size_t>(kept - instances.begin());
+      instanceListStateFlags -= static_cast<std::uint32_t>(instances.size() - left);
+      instances.resize(left);
+    }
   }
 
   float MeshAutoLodPixels(

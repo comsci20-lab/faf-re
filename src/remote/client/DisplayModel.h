@@ -29,6 +29,7 @@ namespace scfa::remote::client
     std::int32_t beat = 0;
     double serverSeconds = 0.0;
     double localSeconds = 0.0;
+    bool ticked = true; // the sim ticked in the beat (not in a pause)
   };
 
   enum class EDisplayPolicy : std::uint8_t
@@ -62,7 +63,7 @@ namespace scfa::remote::client
     double meanTarget = 0.0; // the buffer's target depth over the frames
     std::int32_t mostTarget = 0;
     SInterpStats buffer;           // the buffer's own counts at the end
-    std::vector<SBeatShown> shown; // every real beat taken with display time, in order
+    std::vector<SBeatShown> shown; // every real beat the display took, in order
   };
 
   /** Plays `arrivals` (in beat order) through the driver and the session's clock; frames from the first to the last. */

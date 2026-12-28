@@ -11,6 +11,7 @@
 #include "moho/misc/CDecoder.h"
 #include "moho/net/CMessage.h"
 #include "moho/net/ECmdStreamOp.h"
+#include "moho/sim/SimKeyframe.h"
 #include "remote/InboundIds.h"
 #include "remote/ServerClient.h"
 #include "remote/ViewIdMap.h"
@@ -168,7 +169,8 @@ namespace scfa::server
       decoding.answer = remote::net::ECommandAnswer::Dropped;
       decoding.beat = 0;
       const auto op = static_cast<moho::ECmdStreamOp>(taken.command[0]);
-      if (taken.command[0] >= remote::CServerClient::kOpCount || !remote::SeatMaySend(op) || !NamesIds(op)) {
+      const remote::ESeatCheats cheats = mCheats.load(std::memory_order_relaxed);
+      if (taken.command[0] >= remote::CServerClient::kOpCount || !remote::SeatMaySend(op, cheats) || !NamesIds(op)) {
         // Whether it's allowed is the seat's to say, and these have nothing to translate.
         decoding.answer = taken.seat->seat->ReceiveCommand(message, &decoding.beat)
           ? remote::net::ECommandAnswer::Applied
@@ -183,6 +185,7 @@ namespace scfa::server
 
       switch (decoding.answer) {
       case remote::net::ECommandAnswer::Applied:
+        decoding.beat += moho::gSimBeatOrigin.load(); // as the views count: a restored game keeps the saved beats
         ++mApplied;
         break;
       case remote::net::ECommandAnswer::Refused:

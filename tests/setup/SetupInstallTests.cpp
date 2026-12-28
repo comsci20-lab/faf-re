@@ -89,6 +89,25 @@ TEST(
 
 TEST(
   SetupReaders,
+  VulkanDrivers
+)
+{
+  const TempDir none;
+  const TempDir software;
+  const TempDir card;
+  EXPECT_EQ(FindVulkanDrivers({}), VulkanDrivers::None);
+  EXPECT_EQ(FindVulkanDrivers({none / "not there", none.Path()}), VulkanDrivers::None);
+  Write(software / "lvp_icd.x86_64.json", "{}");
+  Write(software / "vk_swiftshader_icd.json", "{}");
+  Write(software / "readme.txt", "no driver");
+  EXPECT_EQ(FindVulkanDrivers({none.Path(), software.Path()}), VulkanDrivers::SoftwareOnly);
+  Write(card / "radeon_icd.x86_64.json", "{}");
+  EXPECT_EQ(FindVulkanDrivers({card.Path(), software.Path()}), VulkanDrivers::Card);
+  EXPECT_EQ(FindVulkanDrivers({software.Path(), card.Path()}), VulkanDrivers::Card);
+}
+
+TEST(
+  SetupReaders,
   ParseSums
 )
 {
@@ -516,7 +535,11 @@ TEST_F(
 {
   TempDir links;
   std::string next;
-  CurrentHooks().makeShortcuts = [&](const System&) -> std::expected<std::vector<std::string>, std::string> {
+  CurrentHooks().makeShortcuts =
+    [&](const System&, const ShortcutWanted& wanted) -> std::expected<std::vector<std::string>, std::string> {
+    if (!wanted(links.Path())) {
+      return {};
+    }
     const std::filesystem::path l = links / next;
     Write(l, "link");
     return std::vector<std::string>{moho::PathToUtf8(l)};
@@ -539,6 +562,59 @@ TEST_F(
   next = "newer.lnk";
   InstallLocal(s, Quiet(), src.Path(), "scfa-engine-v3-x64.zip", {{"main_x64.exe", "v3"}});
   EXPECT_FALSE(Exists(links / "newer.lnk"));
+}
+
+// Each folder for itself: a player who keeps the menu's shortcut and removed the desktop's doesn't find the desktop's
+// again after an update. A desktop that moved with its shortcut (OneDrive takes it over) still has its own.
+TEST_F(
+  SetupInstallTest,
+  UpdateRemakesOnlyTheShortcutsThatAreStillThere
+)
+{
+  TempDir places;
+  const std::filesystem::path menu = places / "menu";
+  std::filesystem::path desktop = places / "desktop";
+  std::string version;
+  CurrentHooks().makeShortcuts =
+    [&](const System&, const ShortcutWanted& wanted) -> std::expected<std::vector<std::string>, std::string> {
+    std::vector<std::string> made;
+    for (const std::filesystem::path& folder : {desktop, menu}) {
+      if (wanted(folder)) {
+        Write(folder / "game.lnk", version);
+        made.push_back(moho::PathToUtf8(folder / "game.lnk"));
+      }
+    }
+    return made;
+  };
+  const System s = FakeSystem("-x64.zip", "main_x64.exe");
+  TempDir src;
+  const auto install = [&](const Options& o, const std::string& as) {
+    version = as;
+    InstallLocal(s, o, src.Path(), "scfa-engine-" + as + "-x64.zip", {{"main_x64.exe", as}});
+  };
+  Options withShortcuts;
+  withShortcuts.yes = true;
+  install(withShortcuts, "v1");
+  ASSERT_TRUE(Exists(desktop / "game.lnk"));
+  ASSERT_TRUE(Exists(menu / "game.lnk"));
+
+  std::filesystem::rename(desktop, places / "moved");
+  desktop = places / "moved";
+  install(Quiet(), "v2");
+  EXPECT_EQ(Read(desktop / "game.lnk"), "v2");
+  EXPECT_EQ(Read(menu / "game.lnk"), "v2");
+
+  std::filesystem::remove(desktop / "game.lnk");
+  install(Quiet(), "v3");
+  EXPECT_FALSE(Exists(desktop / "game.lnk"));
+  EXPECT_EQ(Read(menu / "game.lnk"), "v3");
+
+  install(withShortcuts, "v4"); // the player runs setup: both again
+  EXPECT_EQ(Read(desktop / "game.lnk"), "v4");
+  std::filesystem::remove(menu / "game.lnk");
+  install(Quiet(), "v5");
+  EXPECT_EQ(Read(desktop / "game.lnk"), "v5");
+  EXPECT_FALSE(Exists(menu / "game.lnk"));
 }
 
 // A faf-uid an older setup put next to the engine (recorded in extras) goes with the next install; other extras stay,

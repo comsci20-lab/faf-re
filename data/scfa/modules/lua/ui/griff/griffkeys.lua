@@ -2,8 +2,9 @@
 -- rail's button Keys (griffhud.lua) opens this panel of them in FAF's own popup, and a tap runs one as its key does. A
 -- rest on one, FAF's right press, puts it in the rail as a button of its own or takes it out, and the profile keeps
 -- those. Each shows FAF's own words for it, those of its key list (F1). The panel leaves out what FAF's panels have a
--- button for or Griff a gesture, what acts where the mouse is, and what FAF's developers have keys for. Griff Enhanced
--- has some of those that act at the mouse too: they wait for the next tap on the map (WaitForTap).
+-- button for or Griff a gesture, what acts where the mouse is, and what FAF's developers have keys for, but for the
+-- performance panel (docs/playing/PERFORMANCE_PANEL.md), which a phone has no other way to. Griff Enhanced has some of
+-- those that act at the mouse too: they wait for the next tap on the map (WaitForTap).
 
 local Bitmap = import('/lua/maui/bitmap.lua').Bitmap
 local CommandMode = import('/lua/ui/game/commandmode.lua')
@@ -61,6 +62,7 @@ local COLUMNS = {
         {'decrease_game_speed', 'Game', 'slower'},
         {'increase_game_speed', 'Game', 'faster'},
         {'reset_game_speed', 'Normal', 'speed'},
+        {'show_fps', 'Speed', 'and load'},
     },
 }
 --- Griff Enhanced's column: actions that act where the mouse is, each with what the player is told to tap for it.

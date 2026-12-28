@@ -52,7 +52,8 @@ function KeyOf(set)
     return nil
 end
 
---- Puts the profile's keys into the game's input, with the Shift and Alt versions of the build keys.
+--- Puts the profile's keys into the game's input, with the Shift and Alt versions of the build keys, and in a game on
+--- the labels of its buttons.
 function ApplyKeys()
     if rawget(_G, 'IN_ClearKeyMap') and rawget(_G, 'IN_AddKeyMapTable') then
         IN_ClearKeyMap()
@@ -60,6 +61,9 @@ function ApplyKeys()
         IN_AddKeyMapTable(KeyMapper.GenerateHotbuildModifiers())
         if SessionIsActive() and SessionIsReplay() then
             import('/scfa/modules/lua/ui/game/replay_timeline.lua').AddKey()
+        end
+        if SessionIsActive() then
+            import('/lua/keymap/hotkeylabels.lua').init()
         end
     end
 end

@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <deque>
 #include <mutex>
 #include <numeric>
 #include <vector>
@@ -37,6 +38,17 @@ namespace moho
     std::atomic<bool> sRecording{false};
     std::mutex sTicksMutex;
     std::vector<float> sTicks;
+
+    struct SRecentTick
+    {
+      std::chrono::steady_clock::time_point mAt;
+      float mMilliseconds = 0.0f;
+    };
+
+    std::atomic<bool> sKeepsRecent{false};
+    std::deque<SRecentTick> sRecent; ///< behind sTicksMutex
+    // A replay that is wound forward makes thousands of ticks a second; the newest are enough to see the longest.
+    constexpr std::size_t kMostRecent = 4096;
 
     /// Times in milliseconds. The caller clears the samples after this report.
     [[nodiscard]] std::string Summary(
@@ -198,6 +210,13 @@ namespace moho
     const float milliseconds
   )
   {
+    if (sKeepsRecent.load(std::memory_order_relaxed)) {
+      const std::lock_guard<std::mutex> lock(sTicksMutex);
+      sRecent.push_back({std::chrono::steady_clock::now(), milliseconds});
+      if (sRecent.size() > kMostRecent) {
+        sRecent.pop_front();
+      }
+    }
     if (!sRecording.load(std::memory_order_relaxed)) {
       return; // a headless replay or server never draws a frame
     }
@@ -210,5 +229,30 @@ namespace moho
     static thread_local const auto thread = platform::posix::CurrentThreadId();
     sSimThread.store(thread, std::memory_order_relaxed);
 #endif
+  }
+
+  void PACE_KeepRecentTicks(
+    const bool keep
+  )
+  {
+    const std::lock_guard<std::mutex> lock(sTicksMutex);
+    sRecent.clear();
+    sKeepsRecent.store(keep, std::memory_order_relaxed);
+  }
+
+  std::vector<SPaceTick> PACE_RecentTicks(
+    const float seconds,
+    const std::chrono::steady_clock::time_point now
+  )
+  {
+    std::vector<SPaceTick> ticks;
+    const std::lock_guard<std::mutex> lock(sTicksMutex);
+    for (const SRecentTick& tick : sRecent) {
+      const float age = std::chrono::duration<float>(now - tick.mAt).count();
+      if (age >= 0.0f && age <= seconds) {
+        ticks.push_back({age, tick.mMilliseconds});
+      }
+    }
+    return ticks;
   }
 } // namespace moho

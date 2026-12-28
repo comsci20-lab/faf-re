@@ -256,7 +256,7 @@ if not rawget(getfenv(1), 'GetSessionClients') then
         DestroyRejoinDialog()
     end
 
-    local function UpdateSlot(slot, index, client, armies)
+    local function UpdateSlot(slot, index, client, army)
         if IsReturning(client) then
             slot.ping:Hide()
             slot.status:Show()
@@ -309,7 +309,7 @@ if not rawget(getfenv(1), 'GetSessionClients') then
             end
         end
 
-        if armies[index] and armies[index].outOfGame then
+        if army and army.outOfGame then
             slot.state:Show()
             LayoutHelpers.AtRightTopIn(slot.ejectedBy, slot, 34, 4)
         else
@@ -426,10 +426,10 @@ if not rawget(getfenv(1), 'GetSessionClients') then
             end
         end
 
-        local armies = GetArmiesTable().armiesTable
+        local armies = import('/scfa/modules/lua/ui/game/clientarmies.lua').Of(clients, GetArmiesTable().armiesTable)
         for index, client in clients do
             if dialog.slots[index] then
-                UpdateSlot(dialog.slots[index], index, client, armies)
+                UpdateSlot(dialog.slots[index], index, client, armies[index])
             end
         end
     end

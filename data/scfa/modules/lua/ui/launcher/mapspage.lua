@@ -434,13 +434,20 @@ function Build(launcher, page)
             return
         end
         local status = launcher.lastStatus or {}
+        launcher.lastError = false
         local ok, why = launcher:HostRequest({ title = (status.login ~= '' and status.login or 'My') .. '\'s game on ' ..
             map.name, map = map.folder, mod = SwitchMod.ModForMaps(status), visibility = 'public' })
         self.statusText = ok and T('Hosting a game on %s...', map.name) or tostring(why)
+        self.hosting = ok
         self:Paint()
     end
 
     function view:Poll()
+        if self.hosting and launcher.lastError then
+            self.statusText, self.hosting = launcher.lastError, false -- FAF answered with a refusal
+        elseif self.hosting and launcher.lastStatus and launcher.lastStatus.match ~= 'idle' then
+            self.hosting = false
+        end
         for key, job in self.jobs do
             local state = FafLibrary_Job(job.id)
             if state and state.state == 'working' then

@@ -191,6 +191,12 @@ namespace
       return mReceived.empty() && !More() && !mTimedOut;
     }
 
+    /** Whether the last read ended without bytes and without the connection's end. */
+    bool TimedOut() const
+    {
+      return mTimedOut;
+    }
+
   private:
     bool More()
     {
@@ -1138,6 +1144,136 @@ TEST_F(
     EXPECT_EQ(Get(port, "/apk?pin=654321").status, 401);
   }
   EXPECT_FALSE(Session().empty());
+}
+
+namespace
+{
+  /** A share that holds each connection's thread as it ends, until the test is over. */
+  class ShareThatHoldsEndedConnections : public Share
+  {
+  protected:
+    void SetUp() override
+    {
+      Share::SetUp();
+      settings.requestTime = std::chrono::minutes(10); // no open one ends by itself, however slow the machine
+      settings.ending = [this](const bool closed) {
+        if (closed == holdClosed) {
+          over.wait(false);
+        }
+      };
+    }
+
+    void TearDown() override
+    {
+      over = true;
+      over.notify_all();
+      Share::TearDown();
+    }
+
+    /** Opens a connection, sends `request` and reads the answer to its end; the connection stays open here. */
+    void AskOnANewConnection(
+      const std::string& request,
+      const int status
+    )
+    {
+      SCOPED_TRACE(request);
+      connections.push_back(std::make_unique<Connection>(port, "127.0.0.1"));
+      ASSERT_TRUE(connections.back()->Send(request));
+      last = connections.back()->Read();
+      ASSERT_EQ(last.status, status) << "connection " << connections.size();
+    }
+
+    /** With one place left: the second one gets an answer only when the first has given its place up. */
+    void AskTwice(
+      const std::string& request,
+      const int status
+    )
+    {
+      ASSERT_NO_FATAL_FAILURE(AskOnANewConnection(request, status));
+      ASSERT_NO_FATAL_FAILURE(AskOnANewConnection(request, status));
+    }
+
+    std::vector<std::unique_ptr<Connection>> connections;
+    Reply last;
+    /** Whether a connection is held once it is closed, or before, with its last answer out. */
+    std::atomic<bool> holdClosed{false};
+    std::atomic<bool> over{false};
+  };
+} // namespace
+
+// Who has read an answer to its end may open the next connection at once: the one before no longer takes a place,
+// however long its thread still needs.
+TEST_F(
+  ShareThatHoldsEndedConnections,
+  AStrangersAnsweredConnectionTakesNoPlace
+)
+{
+  Start();
+  // All but one of the six that a stranger may have; none says a word.
+  for (int i = 0; i < 5; ++i) {
+    connections.push_back(std::make_unique<Connection>(port, "127.0.0.1"));
+  }
+  ASSERT_NO_FATAL_FAILURE(AskTwice(GetRequest("/nothing"), 404));
+  ASSERT_NO_FATAL_FAILURE(AskTwice("nonsense\r\n\r\n", 400));
+  ASSERT_NO_FATAL_FAILURE(AskTwice("GET /" + std::string(9000, 'a'), 431));
+  ASSERT_NO_FATAL_FAILURE(AskTwice(GetRequest("/apk?pin=123456"), 404)); // no app to give
+  ASSERT_NO_FATAL_FAILURE(
+    AskTwice("POST /api/localsend/v2/prepare-download?pin=000000 HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n", 401)
+  );
+  ASSERT_NO_FATAL_FAILURE(AskTwice(GetRequest("/api/localsend/v2/download?sessionId=none&fileId=0"), 403));
+  ASSERT_NO_FATAL_FAILURE(AskTwice(GetRequest("/"), 200));
+}
+
+TEST_F(
+  ShareThatHoldsEndedConnections,
+  APhonesAnsweredConnectionTakesNoPlace
+)
+{
+  Write(folder / "scfa-re.apk", TestBytes(128));
+  settings.apkPath = folder / "scfa-re.apk";
+  Write(folder / "short.scd", "less than listed");
+  settings.files.push_back({"fa/gamedata/short.scd", folder / "short.scd", 1000});
+  Start();
+  const std::string prepare = "POST /api/localsend/v2/prepare-download?pin=123456 HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n";
+  ASSERT_NO_FATAL_FAILURE(AskOnANewConnection(prepare, 200));
+  const auto json = scfa::online::ParseJson(last.body);
+  ASSERT_TRUE(json.has_value());
+  const std::string file = "/api/localsend/v2/download?sessionId=" + json->String("sessionId") + "&fileId=";
+  const std::string close = "Connection: close\r\n";
+  // All but one of the 28 that a phone may have, each open for its next file.
+  for (int i = 0; i < 27; ++i) {
+    ASSERT_NO_FATAL_FAILURE(AskOnANewConnection(GetRequest(file + "1"), 200));
+  }
+  ASSERT_NO_FATAL_FAILURE(AskTwice(prepare, 200));
+  ASSERT_NO_FATAL_FAILURE(AskTwice(GetRequest("/?pin=123456", "User-Agent: Android\r\n"), 302));
+  ASSERT_NO_FATAL_FAILURE(AskTwice(GetRequest("/apk?pin=123456"), 200));
+  ASSERT_NO_FATAL_FAILURE(AskTwice(GetRequest("/apk?pin=123456", "Range: bytes=128-\r\n"), 416));
+  ASSERT_NO_FATAL_FAILURE(AskTwice(GetRequest(file + "0", close), 200));
+  ASSERT_NO_FATAL_FAILURE(AskTwice(GetRequest(file + "1", close), 200)); // empty: its head is all there is
+  ASSERT_NO_FATAL_FAILURE(AskTwice(GetRequest(file + "0", close + "Range: bytes=300000-\r\n"), 416));
+  ASSERT_NO_FATAL_FAILURE(AskTwice(GetRequest(file + "9", close), 404));
+  // A file that became shorter ends without a whole answer, and the phone asks again at once.
+  holdClosed = true;
+  ASSERT_NO_FATAL_FAILURE(AskOnANewConnection(GetRequest(file + "2"), 0));
+  EXPECT_FALSE(connections.back()->TimedOut());
+  // The other side: one that stays open takes the last place, and the next is refused.
+  ASSERT_NO_FATAL_FAILURE(AskOnANewConnection(GetRequest(file + "0"), 200));
+  EXPECT_EQ(Connection(port, "127.0.0.1").Read().status, 503);
+}
+
+// A phone that doesn't read its last answers gives their places up and opens more: the threads they hold have a limit
+// of their own.
+TEST_F(
+  ShareThatHoldsEndedConnections,
+  AnsweredConnectionsHoldAtMost64Threads
+)
+{
+  Start();
+  const std::string prepare = "POST /api/localsend/v2/prepare-download?pin=123456 HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n";
+  for (int i = 0; i < 64; ++i) {
+    ASSERT_NO_FATAL_FAILURE(AskOnANewConnection(prepare, 200));
+  }
+  EXPECT_EQ(Connection(port, "127.0.0.1").Read().status, 503);
 }
 
 // A phone whose Wi-Fi dropped twice within the share's timeouts: sixteen lost connections, and the app's eight new

@@ -534,7 +534,8 @@ namespace moho
 
   /**
    * Scans all active decals for each requested runtime handle and marks
-   * matching decals for deferred removal.
+   * matching decals for deferred removal. Added in our engine implementation: a handle no decal has ends the splat
+   * that has it, when that splat has no end tick of its own.
    */
   void CDecalManager::RemoveDecals(
     const fa::vector<std::uint32_t>& decalHandles
@@ -550,20 +551,36 @@ namespace moho
     wanted.erase(std::unique(wanted.begin(), wanted.end()), wanted.end());
     std::vector<bool> found(wanted.size());
     std::size_t left = wanted.size();
-    for (CWldTerrainDecal* const decal : mDecals) {
-      const std::uint32_t handle = static_cast<std::uint32_t>(decal->mDecalHandle);
+    // True when `decalHandle` is wanted and nothing has taken it yet.
+    const auto take = [&](const std::int32_t decalHandle) {
+      const std::uint32_t handle = static_cast<std::uint32_t>(decalHandle);
       const auto at = std::lower_bound(wanted.begin(), wanted.end(), handle);
       if (at == wanted.end() || *at != handle) {
-        continue;
+        return false;
       }
       const std::size_t index = static_cast<std::size_t>(at - wanted.begin());
       if (found[index]) {
-        continue;
+        return false;
       }
       found[index] = true;
-      decal->mRemoveTick = 1;
-      if (--left == 0U) {
-        break;
+      --left;
+      return true;
+    };
+    for (CWldTerrainDecal* const decal : mDecals) {
+      if (take(decal->mDecalHandle)) {
+        decal->mRemoveTick = 1;
+        if (left == 0U) {
+          break;
+        }
+      }
+    }
+    // Added in our engine implementation: a game on our server relies on these handles for a splat that came with no
+    // end tick (its end was past this client's clock). A splat with an end tick of its own keeps it, so an ordinary
+    // game does not change.
+    for (auto* splatIt = mSplats.begin(); left != 0U && splatIt != mSplats.end(); ++splatIt) {
+      CWldSplat* const splat = *splatIt;
+      if (splat->mRemoveTick <= 0 && take(splat->mDecalHandle)) {
+        splat->mRemoveTick = 1;
       }
     }
   }

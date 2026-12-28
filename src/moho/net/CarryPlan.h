@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "CarryChoice.h"
+#include "platform/PlatformDefines.h"
 
 namespace moho
 {
@@ -96,6 +97,21 @@ namespace moho
     std::uint32_t id,
     std::string (*makeToken)()
   );
+
+  /// Issue #720: `net_CarrySimulateOwnExe` until it is set: 1 where games were played with such a PC simulating.
+  inline constexpr std::int32_t kCarrySimulateOwnExeDefault = SCFA_PLATFORM_WINDOWS && sizeof(void*) == 8 ? 1 : 0;
+  /**
+   * Added in our engine implementation (issue #720): a game with a simulating program offers to simulate; when the
+   * program is the game's own exe, only with `net_CarrySimulateOwnExe` (`setting`) on.
+   */
+  [[nodiscard]] constexpr bool CarryOffersToSimulate(
+    const bool hasProgram,
+    const bool isOwnExe,
+    const std::int32_t setting
+  ) noexcept
+  {
+    return hasProgram && (!isOwnExe || setting != 0);
+  }
 
   /** The payload of an offer message (after the kind byte). */
   [[nodiscard]] std::vector<char> WriteCarryOffer(const SCarryOffer& offer);

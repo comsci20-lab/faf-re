@@ -66,6 +66,34 @@ namespace moho
   using SAiNavigatorGoal = SNavGoal;
 
   /**
+   * Added in our engine implementation: whether `test` takes one of the cells on the edge of the goal's first rectangle
+   * (bounds inclusive), asked column by column until one does. The cells inside cost nothing, however large the goal
+   * is.
+   */
+  template <class Test>
+  [[nodiscard]] bool AnyGoalEdgeCell(
+    const SNavGoal& goal,
+    Test&& test
+  )
+  {
+    for (std::int32_t x = goal.minX; x <= goal.maxX; ++x) {
+      const bool wholeColumn = x == goal.minX || x == goal.maxX;
+      for (std::int32_t z = goal.minZ; z <= goal.maxZ; z = wholeColumn || z == goal.maxZ ? z + 1 : goal.maxZ) {
+        if (test(x, z)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Added in our engine implementation: the cell on the edge of the goal's first rectangle (maxima exclusive) nearest
+   * to `from`, the first of equals in AnyGoalEdgeCell's order. An empty rectangle gives its minimum.
+   */
+  [[nodiscard]] SOCellPos NearestGoalEdgeCell(const SNavGoal& goal, SOCellPos from);
+
+  /**
    * Owns reflected metadata for `SNavGoal`.
    */
   class SNavGoalTypeInfo final : public scfa::RType

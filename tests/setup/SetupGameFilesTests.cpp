@@ -8,6 +8,8 @@
 #include <gtest/gtest.h>
 
 #include <mutex>
+#include <set>
+#include <string>
 
 #include "SetupTestSupport.h"
 #include "TestServer.h"
@@ -260,6 +262,125 @@ TEST_F(
   EXPECT_EQ(scfa::update::GameDataFolder(), mData.Path() / "scfa-re" / "online");
   EXPECT_EQ(Read(mData / "scfa-re" / "online" / "game.token"), "saved");
   EXPECT_FALSE(Exists(mData / "faf-re" / "online"));
+}
+
+// Each server's second addresses are the same server: one sign-in for both, and nothing of the other server's.
+TEST_F(
+  SetupGameFilesTest,
+  AServersOtherAddressesShareItsSignIn
+)
+{
+  ASSERT_EQ(scfa::update::FafServers().size(), 4u);
+  EXPECT_STREQ(scfa::update::FafServers()[0].name, "main");
+  std::set<std::string> names;
+  for (const scfa::update::FafServer& server : scfa::update::FafServers()) {
+    EXPECT_TRUE(names.insert(server.name).second) << server.name;
+    const scfa::update::FafServer& base = scfa::update::FafServerNamed(server.base);
+    EXPECT_STREQ(base.name, server.base);
+    EXPECT_STREQ(base.base, server.base);
+    EXPECT_STREQ(base.tokenFile, server.tokenFile);
+    EXPECT_STREQ(base.accountFile, server.accountFile);
+    // Every address is the base entry's, with ru before FAF's domain for the other entries.
+    const bool other = &base != &server;
+    for (const auto member :
+         {&scfa::update::FafServer::oauth,
+          &scfa::update::FafServer::api,
+          &scfa::update::FafServer::user,
+          &scfa::update::FafServer::content,
+          &scfa::update::FafServer::replay,
+          &scfa::update::FafServer::website,
+          &scfa::update::FafServer::chat}) {
+      std::string expected = base.*member;
+      if (other) {
+        expected.insert(expected.find(".faforever."), ".ru");
+      }
+      EXPECT_EQ(expected, server.*member);
+    }
+  }
+  EXPECT_STRNE(scfa::update::FafServerNamed("main-ru").tokenFile, scfa::update::FafServerNamed("test-ru").tokenFile);
+  // A game file the API lists comes from the same way as the list; another API's files stay where it says.
+  const std::string file = "https://content.faforever.com/legacy-featured-mod-files/a.nx2?verify=1";
+  EXPECT_EQ(
+    scfa::update::FileUrlFrom("https://api.ru.faforever.com", file),
+    "https://content.ru.faforever.com/legacy-featured-mod-files/a.nx2?verify=1"
+  );
+  EXPECT_EQ(scfa::update::FileUrlFrom("https://api.faforever.com", file), file);
+  EXPECT_EQ(scfa::update::FileUrlFrom("http://127.0.0.1:1", file), file);
+  // Our own master server is reached the way FAF is.
+  for (const char* const name : {"main", "test"}) {
+    EXPECT_STREQ(scfa::update::FafServerNamed(name).master, "https://scfare-master.draiget.dev");
+    EXPECT_STREQ(
+      scfa::update::FafServerNamed(std::string(name) + "-ru").master, "https://scfare-master-ru.draiget.dev"
+    );
+  }
+  EXPECT_STREQ(scfa::update::FafServerNamed("elsewhere").name, "main");
+}
+
+// The lobby names the usual content server to everybody; the game downloads from the chosen server's address.
+TEST_F(
+  SetupGameFilesTest,
+  ContentLinksGoToTheChosenServersAddress
+)
+{
+  const auto on = [](const char* const server, const char* const url) {
+    return scfa::update::ContentUrlOn(scfa::update::FafServerNamed(server), url);
+  };
+  const std::string avatar = "https://content.faforever.com/faf/avatars/qai2.png";
+  const std::string avatarRu = "https://content.ru.faforever.com/faf/avatars/qai2.png";
+  EXPECT_EQ(on("main-ru", avatar.c_str()), avatarRu);
+  EXPECT_EQ(on("main-ru", avatarRu.c_str()), avatarRu);
+  EXPECT_EQ(on("main", avatar.c_str()), avatar);
+  EXPECT_EQ(on("main", avatarRu.c_str()), avatar);
+  EXPECT_EQ(on("test-ru", "https://content.faforever.xyz/a.png"), "https://content.ru.faforever.xyz/a.png");
+  // Another server's, another service's and a look-alike's stay as they are.
+  EXPECT_EQ(on("test-ru", avatar.c_str()), avatar);
+  for (const char* const url :
+       {"https://direct.faforever.com/wp-content/uploads/a.png",
+        "https://content.faforever.com.example.org/a.png",
+        "http://content.faforever.com/a.png",
+        ""}) {
+    EXPECT_EQ(on("main-ru", url), url);
+  }
+}
+
+// The lobby and replay links FAF's user service gives name its usual addresses; they are reached at the entry's own.
+TEST(FafServers, ServiceLinksGoToTheChosenAddresses)
+{
+  const auto on = [](const char* const server, const char* const url) {
+    return scfa::update::ServiceUrlOn(scfa::update::FafServerNamed(server), url);
+  };
+  EXPECT_EQ(on("main-ru", "wss://ws.faforever.com/?verify=a.b/c"), "wss://ws.ru.faforever.com/?verify=a.b/c");
+  EXPECT_EQ(on("main-ru", "wss://ws.faforever.com?verify=x"), "wss://ws.ru.faforever.com?verify=x");
+  EXPECT_EQ(on("test-ru", "wss://replay-ws.faforever.xyz:443/a"), "wss://replay-ws.ru.faforever.xyz:443/a");
+  EXPECT_EQ(on("test-ru", "wss://ws.ru.faforever.xyz"), "wss://ws.ru.faforever.xyz");
+  EXPECT_EQ(on("test", "wss://ws.ru.faforever.xyz/x"), "wss://ws.faforever.xyz/x");
+  for (const char* const url :
+       {"wss://ws.faforever.xyz/",
+        "wss://ws.faforever.com.example.org/",
+        "wss://a.b.faforever.com/",
+        "wss://faforever.com/",
+        "wss://example.org/?to=ws.faforever.com",
+        "ws://127.0.0.1:8003/",
+        "ws.faforever.com",
+        ""}) {
+    EXPECT_EQ(on("main-ru", url), url);
+  }
+}
+
+// scfa-re-setup on a server's other addresses renews the sign-in the game kept at the usual ones, in the same file.
+TEST_F(
+  SetupGameFilesTest,
+  SignInAtTheOtherAddressesRenewsTheSameToken
+)
+{
+  FakeFaf faf;
+  SaveToken("refresh-saved");
+  Write(mData / "scfa-re" / "online" / "server.txt", "main-ru\n");
+  const auto token = SignIn();
+  ASSERT_TRUE(token.has_value()) << token.error();
+  EXPECT_EQ(faf.refreshes, (std::vector<std::string>{"refresh-saved"}));
+  EXPECT_EQ(faf.polls, 0);
+  EXPECT_EQ(SavedToken(), "refresh-1");
 }
 
 // What the game can get again moves to an app's cache, once and whole; the sign-in beside it stays.

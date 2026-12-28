@@ -50,7 +50,7 @@ namespace moho
     // Starts that ended while a mod's font was cooking, before the font is taken for the cause and refused.
     constexpr int kMaxUnfinishedCooks = 2;
     // Part of the cache key: raise it when the cook's output changes for the same font and options.
-    constexpr std::uint32_t kCookVersion = 2u;
+    constexpr std::uint32_t kCookVersion = 5u;
 
     std::atomic<bool> gCancelCooks{false};
 
@@ -127,6 +127,7 @@ namespace moho
 
     [[nodiscard]] bool ReadCache(
       const std::filesystem::path& path,
+      const SMsdfCookOptions& options,
       SMsdfFontAtlas& atlas
     )
     {
@@ -135,7 +136,7 @@ namespace moho
         return false;
       }
       const std::vector<char> bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-      return MSDF_LoadAtlas(bytes.data(), bytes.size(), atlas);
+      return MSDF_LoadCookedAtlas(bytes.data(), bytes.size(), options, atlas);
     }
 
     /** Through a temporary and a rename: games started together on one machine share this folder. */
@@ -265,8 +266,8 @@ namespace moho
     }
 
     /**
-     * Game fonts and mod fonts take the same steps; a mod's font has its own options, with limits on work,
-     * memory and time, its cache file checked against them, and its refusals remembered.
+     * Game fonts and mod fonts take the same steps, including checking the cache against the cook options.
+     * A mod's font has limits on work, memory and time, and its refusals are remembered.
      */
     [[nodiscard]] std::shared_ptr<const SMsdfFontAtlas> LoadOrCook(
       const FontFile& file
@@ -282,7 +283,7 @@ namespace moho
       const bool useGpu = MSDF_IsGpuCookAvailable();
       const bool compare = useGpu && ren_GpuFontCookCompare;
       std::string error;
-      if (!compare && ReadCache(cachePath, *atlas) && (!file.mFromMod || MSDF_CheckCookedAtlas(*atlas, options))) {
+      if (!compare && ReadCache(cachePath, options, *atlas)) {
         scfa::Logf("MSDF: %s%s from the cache, %zu glyphs", kind, path, atlas->mGlyphs.size());
         return atlas;
       }

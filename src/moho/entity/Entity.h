@@ -971,6 +971,15 @@ namespace moho
      */
     void AdvanceCoords();
 
+    /// Added in our engine implementation (`sim_DirtyEntityOrder`): puts the entity at the end of the sim's dirty list
+    /// (also when it is in it already) and of its array; takes it out of both.
+    void LinkDirty(Sim& sim);
+    void UnlinkDirty() noexcept;
+    /// The list's own calls would leave the array behind.
+    void ListLinkBefore(TDatListItem<Entity, EntityDirtyList>* that) = delete;
+    void ListLinkAfter(TDatListItem<Entity, EntityDirtyList>* that) = delete;
+    void ListUnlink() = delete;
+
     /** Added in our engine implementation (`sim_ParallelCoords`): `AdvanceCoords` in two halves. */
     void AdvanceCoordsOwn(CollisionShapeBase::DeferredRelink& relink);
     void AdvanceCoordsShared(const CollisionShapeBase::DeferredRelink& relink, bool withIntel = true);
@@ -1028,6 +1037,11 @@ namespace moho
     // 0x18), CollisionShape<Entity> (0x14) and dirty-list node (
     // 0x08) subobjects.
     EntId id_;
+#if SCFA_ARCH_64BIT
+    /// Added in our engine implementation (sim_DirtyEntityOrder): this entity's place in `Sim::mDirtyOrder` plus one,
+    /// 0 while it is not in the dirty list. Fills the gap before the next pointer. Never saved.
+    std::uint32_t mDirtyPlace = 0u;
+#endif
     REntityBlueprint* BluePrint;
     CArmyImpl* ArmyRef;
     Sim* SimulationRef;

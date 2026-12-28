@@ -19,6 +19,14 @@ namespace moho
 
 namespace scfa::remote
 {
+  /** Which cheat and debug ops the players of a game may send. */
+  enum class ESeatCheats : std::uint8_t
+  {
+    Off,
+    Units,  // cheats are on: units and props are made, moved and destroyed, and the game goes step by step
+    WithLua // the server trusts its players' Lua too: debug commands (SimLua among them) and calls of Lua functions
+  };
+
   class ISeat
   {
   public:

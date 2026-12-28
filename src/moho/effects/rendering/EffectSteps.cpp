@@ -78,12 +78,24 @@ namespace moho
     };
     // The sim's manager, normally one; a short array, looked up by manager.
     std::vector<SOwner> sOwners;
+
+    // Added in our engine implementation (issue #720): a manager with no sim (CHostedEffectManager) never has steps,
+    // and its thread may run beside a sim's, whose list it leaves alone.
+    [[nodiscard]] bool MayOwnSteps(
+      const IEffectManager* const manager
+    ) noexcept
+    {
+      return manager != nullptr && manager->GetSim() != nullptr;
+    }
   } // namespace
 
   CEffectSteps* CEffectSteps::Of(
     const IEffectManager* const manager
   ) noexcept
   {
+    if (!MayOwnSteps(manager)) {
+      return nullptr;
+    }
     for (const SOwner& owner : sOwners) {
       if (owner.mManager == manager) {
         return owner.mSteps;
@@ -107,6 +119,9 @@ namespace moho
     const IEffectManager* const manager
   ) noexcept
   {
+    if (!MayOwnSteps(manager)) {
+      return;
+    }
     for (std::size_t i = 0; i < sOwners.size(); ++i) {
       if (sOwners[i].mManager == manager) {
         sOwners[i].mSteps->Clear();
@@ -274,7 +289,7 @@ namespace moho
       }
       // The full OnTick refreshed mPos if this was a third step (not in the lifetime-only tick, which returns first).
       const bool settled = (step.mKind == kEmitter && (step.mFlags & kPosSettled) != 0u) ||
-        ((curTick % 3u) == 0u && !EFFECT_LifetimeOnly());
+        ((curTick % 3u) == 0u && !EFFECT_LifetimeOnly(effect->mManager));
       step.mKind = kEmitter;
       step.mLifetime = params[EFFECT_LIFETIME];
       step.mTickCount = params[EFFECT_TICKCOUNT];

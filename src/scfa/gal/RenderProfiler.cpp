@@ -243,6 +243,10 @@ namespace scfa::gal
   {
     mGpuFrameMilliseconds += milliseconds;
     ++mGpuFrames;
+    if (gFrameCounters.on) {
+      gFrameCounters.gpuMs += milliseconds;
+      ++gFrameCounters.gpuFrames;
+    }
   }
 
   void RenderProfiler::EndFrame(

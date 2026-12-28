@@ -34,6 +34,7 @@
 
 #if SCFA_PLATFORM_WINDOWS
 #include <Windows.h>
+#include <dbghelp.h>
 #else
 #include <csignal>
 #include <cstdlib>
@@ -328,10 +329,114 @@ namespace
   {
     std::println(sink, "late section text");
   }
+
+  /// A report as a failed assertion writes it: not fatal, so the writer takes the next one.
+  void WriteAssertionReport(
+    const char* const message
+  )
+  {
+    scfa::diag::CrashReportContext context{};
+    context.reason = message;
+    EXPECT_TRUE(scfa::diag::WriteCrashReport(context));
+  }
+
+  /// Takes the lock of the process heap and keeps it for a while.
+  void HoldHeapLock()
+  {
+    (void)::HeapLock(::GetProcessHeap());
+    for (volatile int i = 0; i < 20000; i = i + 1) {}
+    (void)::HeapUnlock(::GetProcessHeap());
+    (void)::SwitchToThread();
+  }
+
+  [[gnu::noinline]] void StackProbeInner(
+    const HANDLE release
+  )
+  {
+    (void)::WaitForSingleObject(release, INFINITE);
+    ::SetLastError(0); // no tail call: the frame stays
+  }
+
+  [[gnu::noinline]] void StackProbeOuter(
+    const HANDLE release
+  )
+  {
+    StackProbeInner(release);
+    ::SetLastError(0);
+  }
+
+  /// Ends the program when the report does not: no end of it after 60 s (loading this program's symbols alone takes up
+  /// to 15 s). No stdio and no allocation, as the report that hangs has stopped a thread that may hold their locks.
+  void EndAHangingReport(
+    const HANDLE reported
+  )
+  {
+    if (::WaitForSingleObject(reported, 60000) == WAIT_OBJECT_0) {
+      return;
+    }
+    static constexpr char kText[] = "\nHANG: the crash report did not end while another thread held the heap lock\n";
+    DWORD written = 0;
+    (void)::WriteFile(::GetStdHandle(STD_ERROR_HANDLE), kText, sizeof(kText) - 1, &written, nullptr);
+    (void)::TerminateProcess(::GetCurrentProcess(), 1);
+  }
+
 #endif
 } // namespace
 
 #if SCFA_PLATFORM_WINDOWS
+// The report stops each other thread to read its stack. A stopped thread may hold a lock that the stack walk takes.
+// Stands before the fatal report of the next test, after which none is written.
+TEST(
+  CrashReport,
+  EndsWhileAnotherThreadHoldsTheHeapLock
+)
+{
+  const scfa::die_handler_t previous = scfa::SetDieHandler(&WriteAssertionReport);
+
+  // Symbols not loaded yet: only the first stack walk into a module loads them, and that takes locks.
+  (void)::SymCleanup(::GetCurrentProcess());
+  (void)::SymSetOptions(SYMOPT_DEFERRED_LOADS | SYMOPT_LOAD_LINES | SYMOPT_UNDNAME | SYMOPT_FAIL_CRITICAL_ERRORS);
+  ASSERT_TRUE(::SymInitialize(::GetCurrentProcess(), nullptr, TRUE));
+
+  // One thread, so that it holds the lock nearly all the time. It starts first: the report goes through the threads
+  // in the order of their start.
+  std::atomic<bool> stop = false;
+  std::thread busy([&stop] {
+    while (!stop) {
+      HoldHeapLock();
+    }
+  });
+  const HANDLE release = ::CreateEventW(nullptr, TRUE, FALSE, nullptr);
+  std::thread probe(&StackProbeOuter, release);
+  const DWORD probeId = ::GetThreadId(probe.native_handle());
+  const HANDLE reported = ::CreateEventW(nullptr, TRUE, FALSE, nullptr);
+  std::thread watchdog(&EndAHangingReport, reported);
+
+  scfa::HandleAssertFailure("a report beside busy threads", 1, "CrashReportTests.cpp");
+
+  (void)::SetEvent(reported);
+  watchdog.join();
+  stop = true;
+  busy.join();
+  (void)::SetEvent(release);
+  probe.join();
+  (void)::CloseHandle(release);
+  (void)::CloseHandle(reported);
+  (void)scfa::SetDieHandler(previous);
+
+  const std::string report = ReadAll(scfa::diag::CrashReportPath());
+  const std::size_t begin = report.find("[thread] tid=" + std::to_string(probeId) + " ");
+  ASSERT_NE(begin, std::string::npos) << report;
+  const std::size_t next = report.find(" frames=", report.find(" frames=", begin) + 1);
+  const std::string stack = report.substr(begin, next - begin);
+  EXPECT_NE(stack.find("StackProbeInner"), std::string::npos) << stack;
+  EXPECT_NE(stack.find("StackProbeOuter"), std::string::npos) << stack;
+
+  std::error_code ignored;
+  std::filesystem::remove(scfa::diag::CrashReportPath(), ignored);
+  std::filesystem::remove(scfa::diag::CrashLatestReportPath(), ignored);
+}
+
 TEST(
   CrashReport,
   WritesEverySectionForAnAccessViolation

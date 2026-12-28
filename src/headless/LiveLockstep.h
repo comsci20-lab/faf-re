@@ -14,6 +14,7 @@
 // players on one machine, in network namespaces that share the file system. Built only where headless links
 // scfa_netlink (SCFA_HEADLESS_LIVE); elsewhere `LIVE_Available` is false.
 
+#include <atomic>
 #include <cstdint>
 #include <expected>
 #include <memory>
@@ -34,6 +35,16 @@ namespace scfa::remote::wire
 
 namespace scfa::headless
 {
+  /**
+   * Added in our engine implementation (issue #720): what a live player on threads of the game's own process
+   * (headless/SimulateInGame.cpp) and the game tell each other. The game reads and writes it from its main thread.
+   */
+  struct SLiveInGame
+  {
+    std::atomic<bool> stop{false};    // the game wants the player to end; also `SReplayOptions::stop`
+    std::atomic<bool> serving{false}; // the port takes players
+  };
+
   struct SLiveOptions
   {
     std::string matchPath; // --live-match: the server's match file
@@ -98,6 +109,9 @@ namespace scfa::headless
     std::string takeoverFrom;
     // A carried player that was given its seat and holds the game up this long is ejected from it again (0: never).
     double takeoverSeconds = 120.0;
+    // Issue #720, no switch: set when the player runs inside the game. Its lines go to the game's log then, and its
+    // peers' transports belong to its own game port, as the lobby's use the same addresses.
+    SLiveInGame* inGame = nullptr;
   };
 
   struct SLiveSetup
@@ -107,6 +121,8 @@ namespace scfa::headless
   };
 
   [[nodiscard]] bool LIVE_Available() noexcept;
+  /** One line of the live player: in the game's log when it runs inside the game, else on the program's output. */
+  void LIVE_Say(const std::string& line);
 
   /** Loads the match, links every other player and builds this player's session. Blocks until every link is up. */
   [[nodiscard]] std::expected<SLiveSetup, std::string> LIVE_Setup(const SLiveOptions& options);
@@ -139,6 +155,9 @@ namespace scfa::headless
   /** True once `--stop-beat` has been shown. */
   [[nodiscard]] bool LIVE_Done() noexcept;
 
-  /** Writes the logs' summaries and closes the links. */
+  /** Writes the logs' summaries and closes the links; does nothing the second time. */
   void LIVE_Finish();
+
+  /** Issue #720, a player inside the game, once its driver is gone: drops all it holds, for the process's next one. */
+  void LIVE_Forget();
 } // namespace scfa::headless

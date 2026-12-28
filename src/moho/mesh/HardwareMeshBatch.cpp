@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "MeshBatch.h"
+#include "MeshDrawLimits.h"
 #include "legacy/math/X87Math.h"
 
 #include <algorithm>
@@ -742,20 +743,9 @@ namespace moho
     scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     const scfa::gal::DeviceContext* const deviceContext = device->GetDeviceContext();
 
-    // Instanced (non-remap) batches split the device's primitive budget across
-    // as many instances as fit; remapped batches keep the base default.
-    //
-    // FAF divergence: guarded like MeshBatch::Initialize's divides - a mesh with
-    // no whole triangle keeps the zero budget the base gave it, instead of
-    // faulting here.
-    if (mUseBoneRemap == 0 && mTriangleCount > 0) {
-      mMaxInstancesPerDraw =
-        static_cast<std::int32_t>(deviceContext->mMaxPrimitiveCount / static_cast<std::uint32_t>(mTriangleCount));
-    }
-
     const SScmFile* const mesh = currentResource->mFile.get();
 
-    // --- Static index buffer: verbatim copy of the SCM 16-bit index data. ---
+    // --- Static index buffer, in the same order as the SCM triangles. ---
     // Added in our engine implementation (ren_MeshAutoLod): the LOD's generated levels, once made, follow it.
     const autolod::LevelSet* const autoLevels = lod != nullptr ? lod->autoLevels.get() : nullptr;
     const std::size_t autoIndexCount = autoLevels != nullptr ? autoLevels->indices.size() : 0U;
@@ -764,17 +754,27 @@ namespace moho
     {
       scfa::gal::IndexBufferContext indexContext;
       indexContext.size_ = static_cast<std::uint32_t>(mIndexCount) + static_cast<std::uint32_t>(autoIndexCount);
-      indexContext.format_ = 1U;
+      // Some D3D11 drivers truncate a triangle list at index 0xffff. This is
+      // a valid SCM vertex. Widen only the GPU buffer for meshes that can use it.
+      const bool wide = deviceContext->mDeviceType == scfa::gal::DeviceApi::Direct3D11 && mVertexCount > UINT16_MAX &&
+        indexContext.size_ <= UINT32_MAX / sizeof(std::uint32_t);
+      indexContext.format_ = wide ? 2U : 1U;
       indexContext.type_ = 1U;
-
       mIndexBuffer = device->CreateIndexBuffer(&indexContext);
 
-      const std::size_t indexBytes = static_cast<std::size_t>(mIndexCount) * sizeof(std::uint16_t);
-      std::int16_t* const mappedIndices = mIndexBuffer->Lock(0U, 0U, scfa::gal::MohoD3DLockFlags::None);
-      // Raw GPU upload: index blob into the locked index buffer.
-      std::copy_n(scm_file::GetIndices(*mesh), indexBytes / sizeof(std::int16_t), mappedIndices);
+      const auto copyIndices = [&](auto* dest) {
+        auto* const next = std::copy_n(scm_file::GetIndices(*mesh), mIndexCount, dest);
+        if (autoIndexCount != 0U) {
+          std::copy_n(autoLevels->indices.data(), autoIndexCount, next);
+        }
+      };
+      auto* const mapped = mIndexBuffer->Lock(0U, 0U, scfa::gal::MohoD3DLockFlags::None);
+      if (wide) {
+        copyIndices(reinterpret_cast<std::uint32_t*>(mapped));
+      } else {
+        copyIndices(reinterpret_cast<std::uint16_t*>(mapped));
+      }
       if (autoIndexCount != 0U) {
-        std::memcpy(mappedIndices + mIndexCount, autoLevels->indices.data(), autoIndexCount * sizeof(std::uint16_t));
         for (const autolod::Level& level : autoLevels->levels) {
           mAutoLevelRanges.push_back(
             IndexRange{static_cast<std::uint32_t>(mIndexCount) + level.firstIndex, level.indexCount}
@@ -974,11 +974,23 @@ namespace moho
     scfa::gal::DrawIndexedContext drawContext;
     drawContext.topology_ = scfa::gal::DrawContext::TOPOLOGY_TRIANGLELIST;
     drawContext.vertexCount_ = mVertexCount;
-    drawContext.indexCount_ = mIndexCount;
-    if (mDrawRange.count != 0U) {
-      drawContext.indexCount_ = mDrawRange.count;
-      drawContext.startIndex_ = mDrawRange.first;
-    }
+    const std::uint32_t first = mDrawRange.count != 0U ? mDrawRange.first : 0U;
+    const std::uint32_t count = mDrawRange.count != 0U ? mDrawRange.count : static_cast<std::uint32_t>(mIndexCount);
+    const std::uint32_t limit = device->GetDeviceContext()->mMaxPrimitiveCount;
+
+    // Issue every slice inside the same pass, with the same palette, vertex
+    // streams and instance records. Only the requested index range advances.
+    const auto draw = [&]() {
+      try {
+        meshdraw::ForEachSlice(first, count, limit, [&](const std::uint32_t start, const std::uint32_t length) {
+          drawContext.startIndex_ = start;
+          drawContext.indexCount_ = length;
+          device->DrawIndexedPrimitive(&drawContext);
+        });
+      } catch (const scfa::gal::Error& error) {
+        scfa::Die("%s(%d) %s", error.GetFile(), error.GetLine(), error.what());
+      }
+    };
 
     scfa::gal::EffectTechnique* const technique = effect->mCurrentTechnique.get();
 
@@ -993,22 +1005,14 @@ namespace moho
       // Only the Direct3D 9 device keeps a pass open (below), so the technique is a D3D9 one.
       static_cast<scfa::gal::EffectTechniqueD3D9*>(technique)->CommitChanges();
 #endif
-      try {
-        device->DrawIndexedPrimitive(&drawContext);
-      } catch (const scfa::gal::Error& error) {
-        scfa::Die("%s(%d) %s", error.GetFile(), error.GetLine(), error.what());
-      }
+      draw();
       return;
     }
 
     const int passCount = technique->BeginTechnique();
     if (passCount == 1 && device->GetDeviceContext()->mDeviceType == scfa::gal::DeviceApi::Direct3D9) {
       technique->BeginPass(0);
-      try {
-        device->DrawIndexedPrimitive(&drawContext);
-      } catch (const scfa::gal::Error& error) {
-        scfa::Die("%s(%d) %s", error.GetFile(), error.GetLine(), error.what());
-      }
+      draw();
       sOpenPassTechnique = technique;
       return;
     }
@@ -1018,11 +1022,7 @@ namespace moho
       // Only the draw is guarded; a gal
       // error is fatal, the handler hands the error's file, line and text to
       // `scfa::Die`.
-      try {
-        device->DrawIndexedPrimitive(&drawContext);
-      } catch (const scfa::gal::Error& error) {
-        scfa::Die("%s(%d) %s", error.GetFile(), error.GetLine(), error.what());
-      }
+      draw();
       technique->EndPass();
     }
     technique->EndTechnique();
@@ -1338,12 +1338,13 @@ namespace moho
     if (mUseBoneRemap == 0 || !boneTexture) {
       return mMaxInstancesPerDraw;
     }
-    if (mBoneCount <= 0 || mTriangleCount <= 0) {
+    if (mBoneCount <= 0 || mVertexCount <= 0 || mTriangleCount <= 0) {
       return 0;
     }
 
     const scfa::gal::DeviceContext* const context = scfa::gal::Device::GetInstance()->GetDeviceContext();
-    const std::uint32_t primitiveCap = context->mMaxPrimitiveCount / static_cast<std::uint32_t>(mTriangleCount);
+    const auto primitiveCap =
+      static_cast<std::uint32_t>(meshdraw::InstanceBudget(context->mMaxPrimitiveCount, mTriangleCount));
     return static_cast<std::int32_t>(std::min(primitiveCap, InstanceRingBuffer::kDefaultRecords));
   }
 

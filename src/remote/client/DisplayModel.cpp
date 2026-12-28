@@ -5,11 +5,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <deque>
 #include <limits>
 #include <vector>
 
 #include "remote/client/BeatClock.h"
+#include "remote/client/DisplayClock.h"
 
 // Added in our engine implementation, server mode: see DisplayModel.h.
 
@@ -21,12 +21,6 @@ namespace scfa::remote::client
     constexpr double kSkewBase = 1.03;
     constexpr double kSkewMax = 1.15;
     constexpr double kBeatSeconds = 0.1; // speed 0
-
-    struct SQueued
-    {
-      SBeatStamp stamp;
-      double quickest = -1.0; // a real beat's quickest possible arrival; -1 for a made-up one
-    };
   } // namespace
 
   SDisplayRun RunDisplayModel(
@@ -60,28 +54,26 @@ namespace scfa::remote::client
       quickestTransit = std::min(quickestTransit, arrival.localSeconds - arrival.serverSeconds);
     }
 
-    std::deque<SQueued> queue;
+    CDisplayClock display{buffer};
     std::vector<double> delays;
     std::size_t next = 0;
     double now = arrivals.front().localSeconds;
     const double end = arrivals.back().localSeconds; // after it the views simply ended: no stall to count
     bool started = false;
-    std::int32_t gameTick = 0;
-    bool lastBeatWasTick = true;
-    double timeSinceLastTick = 0.0;
     bool stalling = false;
     double stallStart = 0.0;
     double targetSum = 0.0;
+    std::uint64_t advanced = 0; // this frame's beats with display time
+    std::uint64_t real = 0;     // and its views' beats
 
-    const auto take = [&](const SQueued& queued) {
-      gameTick = queued.stamp.tick;
-      lastBeatWasTick = queued.stamp.advanced;
-      buffer.OnTaken(queued.stamp, now);
-      clock.OnShown(static_cast<std::uint32_t>(queued.stamp.beat));
-      switch (queued.stamp.kind) {
+    const auto take = [&](const CDisplayClock::SItem& item) {
+      clock.OnShown(static_cast<std::uint32_t>(item.stamp.beat));
+      switch (item.stamp.kind) {
       case EBeatKind::Real:
-        delays.push_back(now - queued.quickest);
-        run.shown.push_back(SBeatShown{queued.stamp.beat, now});
+        if (item.game.advanced) {
+          delays.push_back(now - (item.serverSeconds + quickestTransit));
+        }
+        run.shown.push_back(SBeatShown{item.stamp.beat, now});
         break;
       case EBeatKind::CatchUp:
         ++run.catchUps;
@@ -90,72 +82,38 @@ namespace scfa::remote::client
         ++run.synthesized;
         break;
       }
-      run.ticksShown += queued.stamp.advanced ? 1u : 0u;
+      run.ticksShown += item.game.advanced ? 1u : 0u;
+      advanced += item.game.advanced ? 1u : 0u;
+      real += item.stamp.kind != EBeatKind::Synthesized ? 1u : 0u;
     };
 
     while (now <= end) {
       while (next < arrivals.size() && arrivals[next].localSeconds <= now) {
         const SViewArrival& arrival = arrivals[next++];
-        SQueued queued;
-        queued.stamp = buffer.OnView(arrival.beat, arrival.serverSeconds, arrival.localSeconds);
-        queued.quickest = arrival.serverSeconds + quickestTransit;
+        display.OnView(arrival.beat, arrival.serverSeconds, arrival.localSeconds, arrival.ticked);
         clock.OnFrame(
           static_cast<std::uint32_t>(arrival.beat),
           0,
           static_cast<std::uint32_t>(std::llround(arrival.serverSeconds * 1000.0)),
           arrival.localSeconds
         );
-        queue.push_back(queued);
       }
       ++run.frames;
       if (!started) {
         // `WLD_DoInitializing`: the first beat, as soon as there is one.
-        if (!queue.empty() && (policy == EDisplayPolicy::Master || !buffer.HoldStart())) {
-          take(queue.front());
-          queue.pop_front();
-          started = true;
-          timeSinceLastTick = 0.0;
-        }
+        started = display.Start(now, policy != EDisplayPolicy::Master, take);
         now += frameSeconds;
         continue;
       }
 
-      // `CWldSession::SessionFrame` and `WLD_GetSimRate`.
+      // `WLD_GetSimRate`.
       const double speed =
         policy == EDisplayPolicy::Master ? (clock.HasFrames() ? clock.Skew() : 0.0) : buffer.Skew(now);
       const double pace = policy == EDisplayPolicy::Master || !followPace ? 1.0 : buffer.ServerPace();
       const double rate = std::clamp(std::pow(kSkewBase, -speed), 1.0 / kSkewMax, kSkewMax) * pace;
-      if (!lastBeatWasTick) {
-        timeSinceLastTick = 1.0;
-      } else {
-        timeSinceLastTick += rate * frameSeconds / kBeatSeconds;
-      }
-      const std::int32_t tickAtFrameStart = gameTick;
-      const std::int32_t targetTick = gameTick + static_cast<std::int32_t>(std::floor(timeSinceLastTick));
-      bool wanted = false;
-      std::uint64_t advanced = 0;
-      std::uint64_t real = 0;
-      for (int applied = 0; applied < 100; ++applied) {
-        if (gameTick >= targetTick) {
-          break;
-        }
-        if (queue.empty()) {
-          // `HasSyncData` with nothing held: the driver may make one up.
-          if (const std::optional<SBeatStamp> made = buffer.OnUnderrun(now); made) {
-            queue.push_back(SQueued{*made, -1.0});
-          } else {
-            wanted = true;
-            break;
-          }
-        }
-        const SQueued queued = queue.front();
-        queue.pop_front();
-        take(queued);
-        advanced += queued.stamp.advanced ? 1u : 0u;
-        real += queued.stamp.kind != EBeatKind::Synthesized ? 1u : 0u;
-      }
-      const double remainder = timeSinceLastTick - static_cast<double>(gameTick - tickAtFrameStart);
-      timeSinceLastTick = std::clamp(remainder, 0.0, 1.0);
+      advanced = 0;
+      real = 0;
+      const bool wanted = display.Frame(now, rate * frameSeconds / kBeatSeconds, take);
 
       if (wanted) {
         ++run.stallFrames;
@@ -164,7 +122,7 @@ namespace scfa::remote::client
           stallStart = now;
           ++run.stallEvents;
         }
-      } else if (stalling && advanced != 0u) {
+      } else if (stalling && (advanced != 0u || display.Standing())) {
         stalling = false;
         run.stallSeconds += now - stallStart;
         run.longestStall = std::max(run.longestStall, now - stallStart);

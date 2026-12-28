@@ -67,8 +67,8 @@ namespace moho::render
     TConVar<int> gTConVar_ren_LowPowerGpu(
       "ren_LowPowerGpu",
       "Whether the engine treats the graphics card as a weak one, whose new profiles start on the Balanced visual "
-      "preset: -1 (the default) an integrated GPU, one with less than 2.5 GiB of its own memory, or a computer with a "
-      "battery (a laptop), 0 never, 1 always. "
+      "preset: -1 (the default) an integrated GPU, one with less than 2.5 GiB of its own memory, a software renderer, "
+      "or a computer with a battery (a laptop), 0 never, 1 always. "
       "Read once, when the render features are first asked for after the device starts, which is before /con runs: "
       "at startup use /lowpowergpu 0|1.",
       &ren_LowPowerGpu
@@ -80,10 +80,10 @@ namespace moho::render
     TConVar<int> gTConVar_ren_DeviceClass(
       "ren_DeviceClass",
       "The class of the device, which decides what a new profile's options start on: -1 (the default) from the device, "
-      "0 Lowest (a phone or tablet without ray tracing hardware), 1 Low (any other phone or tablet, or integrated "
-      "graphics beside 4 processors or fewer or less than 5 GiB of memory), 2 Medium (a weak graphics card or a "
-      "laptop, ren_LowPowerGpu), 3 High. Read once, as ren_LowPowerGpu is: at startup use /deviceclass "
-      "lowest|low|medium|high.",
+      "0 Lowest (a phone or tablet without ray tracing hardware, or a computer whose processor draws, as no graphics "
+      "card has a driver), 1 Low (any other phone or tablet, or integrated graphics beside 4 processors or fewer or "
+      "less than 5 GiB of memory), 2 Medium (a weak graphics card or a laptop, ren_LowPowerGpu), 3 High. Read once, as "
+      "ren_LowPowerGpu is: at startup use /deviceclass lowest|low|medium|high.",
       &ren_DeviceClass
     );
 
@@ -99,12 +99,16 @@ namespace moho::render
       DeviceClass olderProfile = DeviceClass::High; // ClassOfOlderProfile
     };
 
+#if SCFA_PLATFORM_ANDROID // what runs Android is a phone or a tablet
+    constexpr bool kHandheld = true;
+#else
+    constexpr bool kHandheld = false;
+#endif
+
     DeviceFacts ReadDevice()
     {
       DeviceFacts device;
-#if SCFA_PLATFORM_ANDROID // what runs Android is a phone or a tablet
-      device.handheld = true;
-#endif
+      device.handheld = kHandheld;
       device.processors = static_cast<int>(std::thread::hardware_concurrency());
       device.memory = platform::memory::Installed();
       return device;
@@ -161,6 +165,7 @@ namespace moho::render
       gpu.decided = true;
       gpu.facts.known = known;
       gpu.facts.integrated = info.integratedGpu;
+      gpu.facts.software = info.softwareRenderer;
       gpu.facts.dedicatedVideoMemory = info.dedicatedVideoMemory;
       gpu.facts.battery = platform::power::HasBattery();
       gpu.facts.tracesRays = info.rayTracingHardware;
@@ -173,7 +178,9 @@ namespace moho::render
         "render features: graphics card '%s' (%s, %llu MiB of its own memory%s), %d processors, %llu MiB of memory: "
         "new settings start on the %s class%s%s%s",
         gpu.adapter.c_str(),
-        gpu.facts.integrated ? "integrated" : "discrete",
+        gpu.facts.software       ? "software"
+          : gpu.facts.integrated ? "integrated"
+                                 : "discrete",
         static_cast<unsigned long long>(gpu.facts.dedicatedVideoMemory >> 20U),
         gpu.facts.battery ? ", computer with a battery" : "",
         facts.processors,
@@ -224,11 +231,11 @@ namespace moho::render
       const DeviceClass deviceClass
     )
     {
-      const VisualPreset preset = StartingPreset(deviceClass);
+      const VisualPreset preset = StartingPreset(deviceClass, kHandheld);
       if (feature.visualPreset) {
         return std::max(0, LevelOfKey(feature, api, VisualPresetKey(preset)));
       }
-      const int level = LevelOfKey(feature, api, StartingStateKey(feature.key, deviceClass));
+      const int level = LevelOfKey(feature, api, StartingStateKey(feature.key, deviceClass, kHandheld));
       return level >= 0 ? level : PresetLevel(feature, api, preset);
     }
 
@@ -240,8 +247,9 @@ namespace moho::render
       return StartingLevel(feature, api, Gpu().device.deviceClass);
     }
 
-    // { lowest = key, low = key, medium = key, high = key } for each option that doesn't start the same in every class:
-    // the registered features the API supports, then the game's own options of DeviceClass.cpp.
+    // { lowest = key, low = key, medium = key, high = key, former = { class = { key, ... } } } for each option that
+    // doesn't start the same in every class: the registered features the API supports, then the game's own options of
+    // DeviceClass.cpp. `former`: what a class started on in earlier versions.
     LuaPlus::LuaObject StartingOptions(
       LuaPlus::LuaState* const state,
       const Api api
@@ -255,9 +263,19 @@ namespace moho::render
         }
         LuaPlus::LuaObject entry;
         entry.AssignNewTable(state, 0, 0);
+        LuaPlus::LuaObject former;
+        former.AssignNewTable(state, 0, 0);
         for (std::size_t index = 0; index < keys.size(); ++index) {
           entry.SetString(DeviceClassKey(static_cast<DeviceClass>(index)), keys[index].c_str());
+          LuaPlus::LuaObject list;
+          list.AssignNewTable(state, 0, 0);
+          int count = 0;
+          for (const std::string_view key : FormerStartingStateKeys(option, static_cast<DeviceClass>(index))) {
+            list.SetString(++count, std::string(key).c_str());
+          }
+          former.SetObject(DeviceClassKey(static_cast<DeviceClass>(index)), list);
         }
+        entry.SetObject("former", former);
         options.SetObject(option.c_str(), entry);
       };
       std::array<std::string, kDeviceClassCount> keys;
@@ -277,7 +295,7 @@ namespace moho::render
           continue;
         }
         for (std::size_t index = 0; index < keys.size(); ++index) {
-          keys[index] = StartingStateKey(option, static_cast<DeviceClass>(index));
+          keys[index] = StartingStateKey(option, static_cast<DeviceClass>(index), kHandheld);
         }
         add(option, keys);
       }
@@ -381,12 +399,13 @@ namespace moho::render
         gpuInfo.AssignNewTable(state, 0, 0);
         gpuInfo.SetString("adapter", gpu.adapter.c_str());
         gpuInfo.SetBoolean("integrated", gpu.facts.integrated);
+        gpuInfo.SetBoolean("software", gpu.facts.software);
         gpuInfo.SetBoolean("battery", gpu.facts.battery);
         gpuInfo.SetNumber("dedicatedMiB", static_cast<float>(gpu.facts.dedicatedVideoMemory >> 20U));
         gpuInfo.SetBoolean("lowPower", gpu.verdict.lowPower);
         gpuInfo.SetString("reason", gpu.verdict.reason.c_str());
         result.SetObject("gpu", gpuInfo);
-        result.SetString("startingPreset", VisualPresetKey(StartingPreset(gpu.device.deviceClass)));
+        result.SetString("startingPreset", VisualPresetKey(StartingPreset(gpu.device.deviceClass, kHandheld)));
         // The device's class, and the options that start by it: the options screen (optionslogic.lua) takes the
         // defaults of the game's own ones from here, and moves a profile from one class to another.
         LuaPlus::LuaObject deviceInfo;
@@ -465,7 +484,9 @@ namespace moho::render
         for (int level = 0; level <= top; ++level) {
           LuaPlus::LuaObject stateEntry;
           stateEntry.AssignNewTable(state, 0, 0);
-          stateEntry.SetString("text", feature.states[static_cast<std::size_t>(level)].text.c_str());
+          const FeatureState& shown = feature.states[static_cast<std::size_t>(level)];
+          const std::string text = shown.detail != nullptr ? shown.text + shown.detail() : shown.text;
+          stateEntry.SetString("text", text.c_str());
           stateEntry.SetString("key", feature.states[static_cast<std::size_t>(level)].key.c_str());
           stateEntry.SetString("value", feature.states[static_cast<std::size_t>(level)].value.c_str());
           stateEntry.SetNumber("level", static_cast<float>(level));

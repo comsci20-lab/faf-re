@@ -15,10 +15,10 @@ namespace moho::render
     // the default it registers for the running API. High turns every addition on at its best look, short of the two
     // costliest levels (the 4096 shadow map, every light of Ultra dynamic lights). Balanced stays as close to the
     // shipped look as it can and keeps only what makes that look cleaner without changing it (anti-aliasing,
-    // sharpening, 4x texture filtering, the half-size water reflection, shadows that stop at hills); it turns off what
-    // changes the look or costs the most: the colour grade (film in High), ambient occlusion, the wave simulation, the
-    // water's screen-space reflections, caustics and detail, the near shadow cascades, soft particles and the opt-in
-    // effects.
+    // sharpening, 4x texture filtering, the half-size water reflection, shadows that stop at hills) and the plain
+    // colour grade, which comes with the sharpening's pass and keeps the ground from looking grey; it turns off what
+    // changes the look or costs the most: the film grade (High), ambient occlusion, the wave simulation, the water's
+    // screen-space reflections, caustics and detail, the near shadow cascades, soft particles and the opt-in effects.
     struct PresetChoice
     {
       std::string_view key;
@@ -44,7 +44,7 @@ namespace moho::render
       {"shadow_filtering", "off", "low", "high"},
       {"fxaa_on", "0", "1", "0"},
       {"sharpen_level", "0", "1", "2"},
-      {"grade_on", "0", "0", "2"},
+      {"grade_on", "0", "1", "2"},
       {"texture_anisotropy", "0", "1", "3"},
       {"soft_particles", "off", "off", "high"},
       {"taa", "0", "0", "1"},
@@ -107,6 +107,11 @@ namespace moho::render
       return verdict;
     }
     if (!facts.known) {
+      return verdict;
+    }
+    if (facts.software) {
+      verdict.lowPower = true;
+      verdict.reason = "the processor draws, no graphics card has a driver";
       return verdict;
     }
     if (facts.integrated) {

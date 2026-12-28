@@ -9,11 +9,12 @@
 #include <string>
 #include <gtest/gtest.h>
 
-#include "LuaTestSupport.h"
+#include "LuaLobbyHookSupport.h"
 
 namespace
 {
   using LuaLobbyEntry = scfa_lua_tests::LuaFixture;
+  using LuaLobbyEntryHook = scfa_lua_tests::LuaLobbyHookFixture;
 
   [[nodiscard]] std::string ReadLuaFile(
     const std::string& path
@@ -118,6 +119,98 @@ namespace
       assert(paints == 0)
       room:SetClassic(false)
       assert(paints == 1)
+    )LUA");
+  }
+
+  TEST_F(
+    LuaLobbyEntry,
+    LoadSaveIsForASkirmishAndAHostAndNotForAJoiner
+  )
+  {
+    Run(R"LUA(
+      function LOG() end
+      local prop = setmetatable({ Set = function() end }, { __call = function() return 100 end })
+      function GetFrame()
+        return setmetatable({ SetNeedsFrameUpdate = function() end }, { __index = function() return prop end })
+      end
+      function import()
+        return setmetatable({
+          Colors = {}, Low = function() return false end, Scale = function(n) return n end,
+          GetFromCurrentProfile = function() return false end, FrameUnits = function() return 1600, 900 end,
+          InvScaleNumber = function(n) return n end,
+        }, { __index = function() return GetFrame end })
+      end
+      threads = {}
+      function ForkThread(work) table.insert(threads, work) end
+      function WaitSeconds() end
+      function IsDestroyed() return false end
+      function HasCommandLineArg(name) return name == '/loadsavepress' end
+    )LUA");
+    Run(ReadLuaFile(std::string(SCFA_LAUNCHER_LUA_DIR) + "/../room/roomview.lua") + R"LUA(
+      function LobbyView:BuildRows() end
+      function LobbyView:BuildMap() self.mapCard = GetFrame() end
+      function LobbyView:BuildMapList() end
+      function LobbyView:Refresh() end
+      function LobbyView:OpenSaves() table.insert(opened, 'saves') end
+      local function Edge()
+        local value = 100
+        return setmetatable({ Set = function(_, to) value = to end },
+          { __call = function() if type(value) == 'function' then return value() end return value end })
+      end
+      Theme.Button = function(_, label, onClick)
+        local button = GetFrame()
+        button.onClick = function() onClick(button) end
+        button.Left, button.Right = Edge(), Edge()
+        buttons[label] = button
+        return button
+      end
+      Theme.SetVisible = function(control, visible) control.visible = visible end
+      local function Room(host, skirmish)
+        buttons, opened, threads = {}, {}, {}
+        Create({ GUI = GetFrame, NumSlots = function() return 8 end, IsHost = function() return host end,
+          IsSinglePlayer = function() return skirmish end, BindRatingHeader = function() end,
+          Restore = { Active = function() return false end },
+          OpenLoad = function() table.insert(opened, 'load') end,
+          GameInfo = function() return { PlayerOptions = { pairs = pairs } } end })
+        buttons['Classic view'].Left:Set(500)
+        buttons.Presets.Left:Set(300)
+        return buttons['Load save']
+      end
+      local function Press(button)
+        button.onClick(button)
+        return table.concat(opened, ',')
+      end
+      -- A skirmish: where Presets would stand, and FAF's load window.
+      local load = Room(true, true)
+      assert(load.visible and load.Right() == 490, 'skirmish ' .. load.Right())
+      assert(Press(load) == 'load')
+      -- The test switch presses it and goes no further.
+      opened = {}
+      for _, work in threads do work() end
+      assert(table.concat(opened, ',') == 'load')
+      -- A host with other players: left of Presets, the multiplayer saves.
+      load = Room(true, false)
+      assert(load.visible and load.Right() == 290, 'host ' .. load.Right())
+      assert(Press(load) == 'saves')
+      -- A joiner has none.
+      load = Room(false, false)
+      assert(not load.visible and table.getn(threads) == 0)
+    )LUA");
+  }
+
+  TEST_F(
+    LuaLobbyEntryHook,
+    OpenLoadRunsFafsLoadButtonInASkirmishOnly
+  )
+  {
+    Run(R"LUA(
+      pressed = 0
+      GUI.loadButton = { OnClick = function(self) assert(self == GUI.loadButton) pressed = pressed + 1 end }
+      ScfaLobbyApi.OpenLoad()
+      assert(pressed == 0)
+      singlePlayer = true
+      ScfaLobbyApi.OpenLoad()
+      assert(pressed == 1)
     )LUA");
   }
 } // namespace

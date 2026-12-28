@@ -17,7 +17,6 @@ namespace scfa::online
   namespace
   {
     /** No mod or map comes near this; a bigger archive is damaged or hostile. */
-    constexpr std::uint64_t kMaxUnpacked = 1024ull * 1024ull * 1024ull;
 
     std::uint32_t Get32(
       const std::string& data,
@@ -57,11 +56,14 @@ namespace scfa::online
   } // namespace
 
   std::expected<std::vector<ZipEntry>, std::string> ReadZip(
-    const std::string& zip
+    const std::string& zip,
+    const std::uint64_t most,
+    const std::atomic<bool>* const stop
   )
   {
     std::vector<ZipEntry> entries;
     std::uint64_t unpacked = 0;
+    std::uint64_t taken = 0; // the entries' bytes in the archive: more than it has when they share some
     // The end of central directory record: its signature within the last 64 KB and 22 bytes.
     std::size_t end = std::string::npos;
     for (std::size_t at = zip.size() >= 22 ? zip.size() - 22 : std::string::npos;
@@ -82,6 +84,9 @@ namespace scfa::online
     // Offsets in 64 bits: every number below comes from the archive, and a sum of them wraps in 32.
     std::uint64_t at = Get32(zip, end + 16);
     for (std::uint16_t i = 0; i < count; ++i) {
+      if (stop != nullptr && stop->load()) {
+        return std::unexpected("stopped");
+      }
       if (at + 46 > zip.size() || Get32(zip, at) != 0x02014B50u) {
         return std::unexpected("the archive's directory is broken");
       }
@@ -97,8 +102,8 @@ namespace scfa::online
         return std::unexpected("the archive's directory is broken");
       }
       unpacked += size;
-      if (unpacked > kMaxUnpacked) {
-        return std::unexpected(std::string("the archive unpacks to more than 1 GB"));
+      if (unpacked > most) {
+        return std::unexpected("the archive unpacks to more than " + std::to_string(most >> 20) + " MB");
       }
       ZipEntry entry;
       entry.name = zip.substr(static_cast<std::size_t>(at) + 46, nameLength);
@@ -114,6 +119,10 @@ namespace scfa::online
       const std::uint64_t data = local + 30 + Get16(zip, local + 26) + Get16(zip, local + 28);
       if (data + packed > zip.size()) {
         return std::unexpected("the archive is cut short at " + entry.name);
+      }
+      taken += data + packed - local;
+      if (taken > zip.size()) {
+        return std::unexpected("the archive's entry " + entry.name + " is broken: other entries have its bytes too");
       }
       if (method == 0) {
         entry.data = zip.substr(static_cast<std::size_t>(data), packed);
@@ -173,7 +182,8 @@ namespace scfa::online
   } // namespace
 
   std::expected<std::string, std::string> WriteZip(
-    const std::vector<ZipEntry>& entries
+    const std::vector<ZipEntry>& entries,
+    const std::atomic<bool>* const stop
   )
   {
     constexpr std::size_t kLimit = std::size_t{1} << 30;
@@ -183,6 +193,9 @@ namespace scfa::online
     std::string out;
     std::string central;
     for (const ZipEntry& entry : entries) {
+      if (stop != nullptr && stop->load()) {
+        return std::unexpected(std::string("stopped"));
+      }
       const bool folder = !entry.name.empty() && entry.name.back() == '/';
       const auto crc = static_cast<std::uint32_t>(
         crc32(0, reinterpret_cast<const Bytef*>(entry.data.data()), static_cast<uInt>(entry.data.size()))

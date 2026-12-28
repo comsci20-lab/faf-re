@@ -53,6 +53,8 @@ namespace moho
     int quietTries = 8;
     std::chrono::milliseconds firstWait{2000};
     std::chrono::milliseconds longestWait{30000};
+    /** More bytes than this end the download, whatever the server sends or says; 0: as many as come. */
+    std::uint64_t most = 0;
   };
 
   /**

@@ -8,6 +8,7 @@
 #include <psapi.h> // the POSIX shim provides it too
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cctype>
 #include <chrono>
@@ -56,6 +57,7 @@
 #include "scfa/gal/IndexBufferContext.hpp"
 #include "scfa/gal/PipelineDefer.h"
 #include "scfa/gal/PlacedResources.h"
+#include "scfa/gal/FrameCounters.h"
 #include "scfa/gal/FramePacing.h"
 #include "scfa/gal/LongFrameLog.h"
 #include "scfa/gal/RenderProfiler.h"
@@ -959,6 +961,11 @@ namespace scfa::gal
     if (hasExtension("VK_KHR_portability_subset")) {
       extensions.push_back("VK_KHR_portability_subset");
     }
+    // Optional: tells the performance panel which frames reached the screen. Unused while the panel is closed.
+    const bool displayTiming = hasExtension(VK_GOOGLE_DISPLAY_TIMING_EXTENSION_NAME);
+    if (displayTiming) {
+      extensions.push_back(VK_GOOGLE_DISPLAY_TIMING_EXTENSION_NAME);
+    }
     if (before13) { // what features12 asks for, as the extensions it came from
       for (const char* const name :
            {VK_KHR_TIMELINE_SEMAPHORE_EXTENSION_NAME,
@@ -1033,6 +1040,11 @@ namespace scfa::gal
         : !effects::RayTracingWanted() ? "Vulkan: ray tracing off (ren_RayTracing -1 at device creation)"
                                        : "Vulkan: no inline ray queries; ray tracing off"
     );
+    if (displayTiming) {
+      mPastPresentationTiming = reinterpret_cast<PFN_vkGetPastPresentationTimingGOOGLE>(
+        Vk().vkGetDeviceProcAddr(mDevice, "vkGetPastPresentationTimingGOOGLE")
+      );
+    }
     Vk().vkGetDeviceQueue(mDevice, mQueueFamily, 0U, &mQueue);
 
     VkSemaphoreTypeCreateInfo timelineType{};
@@ -1920,10 +1932,12 @@ namespace scfa::gal
     );
     out.featureLevel = text;
     out.integratedGpu = mProperties.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU;
+    out.softwareRenderer = mProperties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU;
     out.rayTracingHardware = mRayTracingHardware;
 
     // Device-local heaps count as video memory, the rest as shared system
     // memory; the budget extension adds what the driver allows and uses now.
+    // A software renderer calls the system's memory its own.
     VkPhysicalDeviceMemoryBudgetPropertiesEXT budget{};
     budget.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT;
     VkPhysicalDeviceMemoryProperties2 memory{};
@@ -1932,7 +1946,8 @@ namespace scfa::gal
     Vk().vkGetPhysicalDeviceMemoryProperties2(mPhysical, &memory);
     for (std::uint32_t heap = 0U; heap < memory.memoryProperties.memoryHeapCount; ++heap) {
       const bool local = (memory.memoryProperties.memoryHeaps[heap].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) != 0U;
-      (local ? out.dedicatedVideoMemory : out.sharedSystemMemory) += memory.memoryProperties.memoryHeaps[heap].size;
+      (local && !out.softwareRenderer ? out.dedicatedVideoMemory : out.sharedSystemMemory) +=
+        memory.memoryProperties.memoryHeaps[heap].size;
       if (mMemoryBudget) {
         (local ? out.localBudget : out.nonLocalBudget) += budget.heapBudget[heap];
         (local ? out.localUsage : out.nonLocalUsage) += budget.heapUsage[heap];
@@ -2295,6 +2310,40 @@ namespace scfa::gal
     mReleaser.Stop();
   }
 
+  /**
+   * Takes what the system has told of earlier presents since the last call. An image that was replaced before it was
+   * shown has no time (MoltenVK) or is not told of (other drivers), and does not count.
+   * https://docs.vulkan.org/refpages/latest/refpages/source/VkPastPresentationTimingGOOGLE.html
+   */
+  void DeviceVulkan::CountDisplayedFrames(
+    const VkSwapchainKHR swapChain
+  )
+  {
+    std::array<VkPastPresentationTimingGOOGLE, 64> told{};
+    std::uint32_t count = static_cast<std::uint32_t>(told.size());
+    const VkResult result = mPastPresentationTiming(mDevice, swapChain, &count, told.data());
+    if (result != VK_SUCCESS && result != VK_INCOMPLETE) {
+      gFrameCounters.displayedKnown = false; // no number is better than one that stands still
+      return;
+    }
+    if (!gFrameCounters.displayedKnown) {
+      // The driver can still tell of presents from before this opening of the panel.
+      mDisplayedPresents = DisplayedPresentIds{mPresentNumber};
+      gFrameCounters.displayedKnown = true;
+    }
+    count = std::min(count, static_cast<std::uint32_t>(told.size()));
+    for (std::uint32_t index = 0U; index < count; ++index) {
+      const VkPastPresentationTimingGOOGLE& timing = told[index];
+      if (
+        timing.actualPresentTime != 0U &&
+        (timing.presentID == mPresentNumber || PresentIdAfter(mPresentNumber, timing.presentID)) &&
+        mDisplayedPresents.Note(timing.presentID)
+      ) {
+        ++gFrameCounters.displayed;
+      }
+    }
+  }
+
   void DeviceVulkan::AcquireNextImages()
   {
     Frame& frame = mFrames[mFrameIndex];
@@ -2312,6 +2361,7 @@ namespace scfa::gal
       }
       const auto acquire = [&] {
         const FramePartScope partAcquire(FramePart::Present); // the driver may wait for the display here
+        const DisplayWaitScope displayWait;
         return Vk().vkAcquireNextImageKHR(
           mDevice, swapChain.swapchain, ~0ULL, frame.acquire[index], VK_NULL_HANDLE, &swapChain.acquired
         );
@@ -4145,6 +4195,13 @@ namespace scfa::gal
     EndProfileFrame();
     Submit(false, true);
 
+    // Read the first display before starting the GPU wait timer so the query is counted as work.
+    const bool timed =
+      gFrameCounters.on && mPastPresentationTiming != nullptr && !mSwapChains.empty() && mSwapChains.front().hasImage;
+    if (timed) {
+      CountDisplayedFrames(mSwapChains.front().swapchain);
+    }
+
     // The time the frame thread stands still for the card (ren_RenderScaleFps reads it): the wait for the next frame
     // slot, and the present where that waits for the card too. A wait for the display, when the next image is acquired,
     // is not part of it.
@@ -4161,8 +4218,25 @@ namespace scfa::gal
       present.swapchainCount = 1U;
       present.pSwapchains = &swapChain.swapchain;
       present.pImageIndices = &swapChain.acquired;
+      VkPresentTimeGOOGLE time{};
+      VkPresentTimesInfoGOOGLE times{};
+      if (timed && index == 0U) {
+        // Keep IDs across openings and swap chains. Zero is reserved for presents with no timing request.
+        if (++mPresentNumber == 0U) {
+          ++mPresentNumber;
+        }
+        time.presentID = mPresentNumber;
+        times.sType = VK_STRUCTURE_TYPE_PRESENT_TIMES_INFO_GOOGLE;
+        times.swapchainCount = 1U;
+        times.pTimes = &time;
+        present.pNext = &times;
+      }
       const VkResult result = [&] {
         const FramePartScope partPresent(FramePart::Present);
+        if constexpr (!kPresentWaitsForCard) {
+          const DisplayWaitScope displayWait;
+          return Vk().vkQueuePresentKHR(mQueue, &present);
+        }
         return Vk().vkQueuePresentKHR(mQueue, &present);
       }();
       if (result == VK_ERROR_DEVICE_LOST) {

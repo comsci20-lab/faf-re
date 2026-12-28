@@ -57,6 +57,7 @@ namespace
             GetKeyMappings = function() return 'keys' end, GenerateHotbuildModifiers = function() return 'modifiers' end,
             ClearUserKeyMapping = function(key) if key then keymap[key] = nil end end },
           ['/scfa/modules/lua/ui/game/replay_timeline.lua'] = { AddKey = function() table.insert(did, 'bar key') end },
+          ['/lua/keymap/hotkeylabels.lua'] = { init = function() table.insert(did, 'labels') end },
           ['/lua/keymap/hotbuild.lua'] = { getUnitKeyGroups = function() return groups or {} end,
             ScfaPress = function(set) table.insert(did, 'press ' .. set.name) end },
           ['/lua/factions.lua'] = { Factions = { { Key = 'uef', GAZ_UI_Info = { BuildingIdPrefixes = { 'ueb' } } },
@@ -229,7 +230,7 @@ namespace
 
   TEST_F(
     LuaHotbuildSets,
-    TheGameGetsItsModifiersAndTheReplayBarsKeyBack
+    TheGameGetsItsModifiersAndTheReplayBarsKeyBackAndItsButtonsTheirLabels
   )
   {
     Run(R"(
@@ -237,9 +238,12 @@ namespace
       function IN_AddKeyMapTable(keys) table.insert(did, keys) end
       Sets.ApplyKeys()
       assert(table.concat(did, ', ') == 'clear, keys, modifiers', table.concat(did, ', '))
-      did, playing, replay = {}, true, true
+      did, playing = {}, true
       Sets.ApplyKeys()
-      assert(table.concat(did, ', ') == 'clear, keys, modifiers, bar key', table.concat(did, ', '))
+      assert(table.concat(did, ', ') == 'clear, keys, modifiers, labels', table.concat(did, ', '))
+      did, replay = {}, true
+      Sets.ApplyKeys()
+      assert(table.concat(did, ', ') == 'clear, keys, modifiers, bar key, labels', table.concat(did, ', '))
     )");
   }
 } // namespace

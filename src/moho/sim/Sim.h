@@ -20,6 +20,7 @@
 #include "moho/collision/CColPrimitiveBase.h"
 #include "moho/render/RDebugOverlay.h"
 #include "moho/sim/CRandomStream.h"
+#include "moho/sim/DirtyEntityOrder.h"
 #include "moho/sim/SSTICommandSource.h"
 #include "moho/misc/WeakSet.h"
 #include "moho/task/CTaskThread.h"
@@ -1173,6 +1174,9 @@ namespace moho
     fa::list<Shield*> mShields;
     fa::deque<void*> mDeletionQueue;
     TDatList<Entity, EntityDirtyList> mCoordEntities;
+#if SCFA_ARCH_64BIT
+    CDirtyEntityOrder mDirtyOrder; // Added in our engine implementation (sim_DirtyEntityOrder); never saved
+#endif
     bool mRequestXMLArmyStatsSubmit;
     int32_t mSyncArmy;
     bool mDidSync;

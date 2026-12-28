@@ -224,6 +224,8 @@ namespace scfa::gal
     bool inheritDepthStencil = false;
     bool cullBackFaces = false;
     GpuSampler sampler = GpuSampler::PointClamp;
+    /// On D3D12, prepare the draw pipeline for the bound colour and depth targets when creating the program.
+    bool prepareForBoundTargets = false;
   };
 
   /** One compiled program with its fixed render state. */

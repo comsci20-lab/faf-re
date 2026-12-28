@@ -121,7 +121,7 @@ namespace
         continue;
       }
 
-      const fa::string hostName = moho::NET_GetHostName(record->mHostAddress);
+      const fa::string hostName = moho::NET_GetDottedOctetFromUInt32(record->mHostAddress);
       scfa::Logf("LOBBY: Discovery reply from %s:%d took too long.", hostName.c_str(), record->mHostPort);
 
       record = games.erase(record);
@@ -299,7 +299,7 @@ void moho::CDiscoveryService::OnDatagram(
     scfa::Logf(
       "LOBBY: Dropping discovery reply of unrecognized kind (type=%d) from %s:%d",
       static_cast<int>(msg->GetType().raw()),
-      NET_GetHostName(address).c_str(),
+      NET_GetDottedOctetFromUInt32(address).c_str(),
       static_cast<unsigned>(port)
     );
     return;
@@ -313,7 +313,7 @@ void moho::CDiscoveryService::OnDatagram(
   if (replyMagic != kDiscoveryReplyMagic) {
     scfa::Logf(
       "LOBBY: Dropping discovery reply of another version from %s:%d, received %d but wanted %d",
-      NET_GetHostName(address).c_str(),
+      NET_GetDottedOctetFromUInt32(address).c_str(),
       static_cast<unsigned>(port),
       static_cast<int>(replyMagic),
       static_cast<int>(kDiscoveryReplyMagic)
@@ -326,7 +326,7 @@ void moho::CDiscoveryService::OnDatagram(
   if (protocolVersion != kDiscoveryLobbyProtocolVersion) {
     scfa::Logf(
       "LOBBY: Dropping discovery reply of another lobby protocol version from %s:%d; received %d but wanted %d",
-      NET_GetHostName(address).c_str(),
+      NET_GetDottedOctetFromUInt32(address).c_str(),
       static_cast<unsigned>(port),
       static_cast<int>(protocolVersion),
       static_cast<int>(kDiscoveryLobbyProtocolVersion)
@@ -353,7 +353,7 @@ void moho::CDiscoveryService::OnDatagram(
     // Anyone can send a reply; the fields below are set on a table.
     scfa::Logf(
       "LOBBY: Ignoring discovery reply without a game config from %s:%d",
-      NET_GetHostName(address).c_str(),
+      NET_GetDottedOctetFromUInt32(address).c_str(),
       static_cast<unsigned>(port)
     );
     return;
@@ -371,7 +371,7 @@ void moho::CDiscoveryService::OnDatagram(
   scfa::Logf(
     "LOBBY: Got discovery reply for %s:%s:%d.",
     NET_GetProtocolName(protocol).c_str(),
-    NET_GetHostName(address).c_str(),
+    NET_GetDottedOctetFromUInt32(address).c_str(),
     hostPort
   );
 

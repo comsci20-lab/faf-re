@@ -49,43 +49,21 @@ do
     end
 end
 
--- Remastered UI look (Options > Interface): the FPS meter at the right end of the panel's map line
--- (/scfa/modules/lua/ui/remaster/fpsmeter.lua), built with the lines; it shows only while the option is on. Its graph
--- opens inside the panel below the map line, so the panel's height adds the graph's while it is open.
+-- Remastered UI look (Options > Interface): the observer's eye is the design's glyph, not FAF's mask over the row's
+-- colour, so no colour square stands behind it.
 do
-    local graphUnits = 0
-    local fafArmyGroupHeight = armyGroupHeight
-    function armyGroupHeight()
-        return fafArmyGroupHeight() + LayoutHelpers.ScaleNumber(graphUnits)
-    end
-
-    local function Grow(units)
-        graphUnits = units
-        if controls.armyGroup then
-            controls.armyGroup.Height:Set(armyGroupHeight())
-        end
-    end
-
     local fafSetupPlayerLines = SetupPlayerLines
     function SetupPlayerLines()
         fafSetupPlayerLines()
         local ok, why = pcall(function()
-            local mapLine = nil
-            for _, line in controls.armyLines or {} do
-                if line.MapName then
-                    mapLine = line
-                end
-            end
-            import('/scfa/modules/lua/ui/remaster/fpsmeter.lua').Attach(mapLine, controls.bg, Grow)
-            -- the observer's eye is the design's glyph, not FAF's mask over the row's colour: no colour square behind it
-            -- (FAF's observerLine, a local of this file, joins controls.armyLines only later)
+            -- FAF's observerLine, a local of this file, joins controls.armyLines only later
             local icon = observerLine and observerLine.faction
             if icon and observerLine.color and rawget(icon, '_scfaDrawn') then
                 observerLine.color:SetSolidColor('00000000')
             end
         end)
         if not ok then
-            WARN('scfa-re score hook: the FPS meter was not built: ' .. tostring(why))
+            WARN("scfa-re score hook: the observer's eye keeps its square: " .. tostring(why))
         end
     end
 end

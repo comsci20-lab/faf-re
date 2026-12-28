@@ -120,13 +120,15 @@ local function BuildGlass(state)
 end
 
 local function Line(parent, text, size, color, above, gap)
-    local line = Theme.Text(parent, text, size or 14, color or C.text)
-    LayoutHelpers.AtLeftIn(line, parent, 18)
+    local line = Theme.Paragraph(parent, size or 14, color or C.text)
+    line.Left:Set(function() return parent.Left() + Scale(18) end)
+    line.Right:Set(function() return parent.Right() - Scale(18) end)
     if above then
         line.Top:Set(function() return above.Bottom() + Scale(gap or 6) end)
     else
         LayoutHelpers.AtTopIn(line, parent, 14)
     end
+    line:SetText(text or '')
     return line
 end
 
@@ -138,10 +140,7 @@ local function Build(state)
     local frame = GetFrame(0)
     local root = Group(frame, 'save vote')
     root.Depth:Set(function() return frame.Depth() + 900 end)
-    local rows = table.getn(state.voters or {})
-    local height = 70 + rows * 22 + (state.canAnswer and 52 or 0) + ((state.phase ~= 'voting') and 10 or 0)
     root.Width:Set(Scale(380))
-    root.Height:Set(Scale(height))
     LayoutHelpers.AtHorizontalCenterIn(root, frame)
     LayoutHelpers.AtTopIn(root, frame, 120)
     Theme.UseGameSkin()
@@ -169,6 +168,7 @@ local function Build(state)
         above = Line(root, (voter.isLocal and (voter.name .. ' (you)') or voter.name) .. ': ' .. mark, 13, color, above, 4)
     end
 
+    local bottom = above
     testYes = false
     if state.canAnswer then
         local yes = Theme.Button(root, 'Save', function() ScfaSave_Answer(true) end, 'primary', { width = 160, height = 36 })
@@ -176,6 +176,7 @@ local function Build(state)
         LayoutHelpers.AtLeftIn(yes, root, 18)
         yes.Top:Set(function() return above.Bottom() + Scale(12) end)
         LayoutHelpers.RightOf(no, yes, 12)
+        bottom = yes
         testYes = yes
         -- Test switch: /savevotepress presses Save (its own click handler) 3 s into each vote this player can answer;
         -- the panel is drawn again every second, so it presses the one shown then.
@@ -190,6 +191,7 @@ local function Build(state)
             end)
         end
     end
+    root.Height:Set(function() return bottom.Bottom() - root.Top() + Scale(14) end)
     panel = root
 end
 
@@ -218,7 +220,6 @@ local function BuildDropped(names)
     local root = Group(frame, 'save and rehost')
     root.Depth:Set(function() return frame.Depth() + 900 end)
     root.Width:Set(Scale(380))
-    root.Height:Set(Scale(124))
     LayoutHelpers.AtHorizontalCenterIn(root, frame)
     LayoutHelpers.AtTopIn(root, frame, 120)
     Theme.UseGameSkin()
@@ -231,6 +232,7 @@ local function BuildDropped(names)
     local button = Theme.Button(root, 'Save and rehost', function() Request(true) end, 'primary', { width = 200, height = 36 })
     LayoutHelpers.AtLeftIn(button, root, 18)
     button.Top:Set(function() return text.Bottom() + Scale(12) end)
+    root.Height:Set(function() return button.Bottom() - root.Top() + Scale(14) end)
     panel = root
     LOG('SAVE VOTE: offering save and rehost: ' .. table.concat(names, ', ') .. ' dropped out')
     -- Test switch: /savevotepress presses the button (its own click handler) 3 s after the panel shows.

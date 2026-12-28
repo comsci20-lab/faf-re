@@ -459,3 +459,42 @@ func TestCORSOriginList(t *testing.T) {
 		}
 	}
 }
+
+// Beats go on in a pause and the sim's ticks don't: the lobby carries the tick its server reports, and no tick at all
+// for a server that reports none.
+func TestWatchTakesTheGamesTick(t *testing.T) {
+	for _, c := range []struct {
+		status string
+		want   int
+	}{{`{"phase": "game", "beat": 7, "tick": 5}`, 5}, {`{"phase": "game", "beat": 7}`, 0}} {
+		child := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = io.WriteString(w, c.status)
+		}))
+		port, _ := strconv.Atoi(child.URL[strings.LastIndex(child.URL, ":")+1:])
+		m := testManager(t)
+		m.client = child.Client()
+		l := &Lobby{ID: "l1", State: "lobby", restPort: port, restToken: "x", done: make(chan struct{})}
+		go m.watch(l)
+		for i := 0; i < 100; i++ {
+			time.Sleep(50 * time.Millisecond)
+			m.mu.Lock()
+			beat := l.Beat
+			m.mu.Unlock()
+			if beat == 7 {
+				break
+			}
+		}
+		close(l.done)
+		child.Close()
+		m.mu.Lock()
+		for name, v := range map[string]any{"lobby": l, "claim": claimLobbyOf(l)} {
+			var out map[string]any
+			b, _ := json.Marshal(v)
+			_ = json.Unmarshal(b, &out)
+			if tick, has := out["tick"]; has != (c.want != 0) || has && tick != float64(c.want) || out["beat"] != float64(7) {
+				t.Errorf("%s from %s: beat %v, tick %v", name, c.status, out["beat"], out["tick"])
+			}
+		}
+		m.mu.Unlock()
+	}
+}

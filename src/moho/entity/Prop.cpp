@@ -591,7 +591,7 @@ namespace moho
         child->mVarDat.mScale.x = childScale.x;
         child->mVarDat.mScale.y = childScale.y;
         child->mVarDat.mScale.z = childScale.z;
-        child->ListLinkBefore(&child->SimulationRef->mCoordEntities);
+        child->LinkDirty(*child->SimulationRef);
       }
 
       out->push_back(child);
@@ -654,7 +654,7 @@ namespace moho
       mVarDat.mCurTransform.orient_.z == mVarDat.mLastTransform.orient_.z &&
       mVarDat.mCurTransform.orient_.w == mVarDat.mLastTransform.orient_.w;
     if (samePosition && sameOrientation) {
-      ListUnlink();
+      UnlinkDirty();
     }
   }
 
@@ -683,7 +683,7 @@ namespace moho
 
     // Unlink and re-append to the dirty list on every reclaim tick, so a prop
     // reclaimed twice in one tick moves to the tail.
-    ListLinkBefore(&SimulationRef->mCoordEntities);
+    LinkDirty(*SimulationRef);
 
     // `comiss 1.0, next` keeps `next` only when it is below 1.0, so an
     // unordered sum clamps to 1.0.

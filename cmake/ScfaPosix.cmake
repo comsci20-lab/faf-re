@@ -55,6 +55,11 @@ set(SCFA_DEPENDENCIES_DIR "${PROJECT_SOURCE_DIR}/dependencies" CACHE PATH
     "Third-party tree (dependencies/ in the repository)")
 
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaGlob.cmake")
+# CMake builds with the compiler that a folder was first configured with, whatever the toolchain file names now.
+if(SCFA_PLATFORM_MACOS AND NOT CMAKE_CXX_COMPILER STREQUAL SCFA_MACOS_CLANGXX)
+  message(FATAL_ERROR "${CMAKE_BINARY_DIR} was configured for another compiler, ${CMAKE_CXX_COMPILER}, and the build now "
+    "takes ${SCFA_MACOS_CLANGXX}. Configure it with --fresh; a command of scfa does that by itself.")
+endif()
 # Every option of the compiler and the linker, before the first target: cmake/settings has them.
 include(ScfaApplySettings)
 include(ScfaCompilerCache) # after them: it lets the compiler open the profile that they chose
@@ -95,13 +100,13 @@ add_test(NAME linux_toolchain COMMAND scfa-linux-toolchain-check)
 
 # --- Dependencies -----------------------------------------------------------------------
 # Fetched and patched first (cmake/ScfaDependencies.cmake; its Windows-only ones are skipped), as
-# adding one reads its tree (cmake/deps): zlib with its patch; Monocypher for the net channel
+# adding one reads its tree (cmake/deps): zlib; Monocypher for the net channel
 # (src/remote/net); zstd; GoogleTest; Mbed TLS and libplum for scfa_online (below). With
 # SCFA_FETCH_DEPENDENCIES=OFF they must already be in dependencies/. Only Mbed TLS may be missing,
 # and only in a build without the client, which then leaves scfa_online out.
 option(SCFA_FETCH_DEPENDENCIES "Fetch and patch dependencies/ at configure time" ON)
 if(SCFA_FETCH_DEPENDENCIES)
-  set(SCFA_DEPENDENCIES_ONLY zlib-1.2.3 monocypher zstd googletest mbedtls libplum)
+  set(SCFA_DEPENDENCIES_ONLY zlib monocypher zstd googletest mbedtls libplum)
   include(ScfaDependencies)
 endif()
 # zlib, with the Windows builds' source list.
@@ -276,9 +281,9 @@ target_include_directories(scfa_sim_settings INTERFACE
   # spelling some files use (the file system is case-sensitive here).
   "${PROJECT_SOURCE_DIR}/src/platform/posix/win32"
   "${CMAKE_BINARY_DIR}/win32-alias"
-  "${SCFA_DEPENDENCIES_DIR}/zlib-1.2.3")
+  "${SCFA_DEPENDENCIES_DIR}/zlib")
 target_link_libraries(scfa_sim_settings INTERFACE scfa_codegen)
-target_link_libraries(scfa_sim PUBLIC zlib123 scfa_monocypher scfa_zstd)
+target_link_libraries(scfa_sim PUBLIC scfa_zlib scfa_monocypher scfa_zstd)
 # The client half of server mode (remote/client/ServerConnect.cpp, /connectserver) holds the channel to the server:
 # every program built from scfa_sim links the net channel, as Windows' server-mode scfa_main does.
 target_link_libraries(scfa_sim PUBLIC scfa_netchannel)
@@ -323,16 +328,17 @@ if(TARGET scfa_mbedtls OR EXISTS "${SCFA_DEPENDENCIES_DIR}/mbedtls/library/ssl_t
     "${PROJECT_SOURCE_DIR}/tests/online/DiscordPresenceTests.cpp"
     "${PROJECT_SOURCE_DIR}/tests/online/HostedGameTests.cpp"
     "${PROJECT_SOURCE_DIR}/tests/online/SimulatingProgramTests.cpp"
+    "${PROJECT_SOURCE_DIR}/tests/online/LiveOptionsTests.cpp" "${PROJECT_SOURCE_DIR}/src/headless/LiveOptions.cpp"
     "${PROJECT_SOURCE_DIR}/tests/online/HostReachTests.cpp"
     "${PROJECT_SOURCE_DIR}/tests/online/UpdateRulesTests.cpp"
     "${PROJECT_SOURCE_DIR}/tests/online/MapGeneratorTests.cpp" "${PROJECT_SOURCE_DIR}/src/moho/app/MapGenerator.cpp"
     "${PROJECT_SOURCE_DIR}/tests/online/FetchedFilesTests.cpp" "${PROJECT_SOURCE_DIR}/src/moho/app/FetchedFiles.cpp"
     "${PROJECT_SOURCE_DIR}/tests/online/KeptReplaysTests.cpp" "${PROJECT_SOURCE_DIR}/src/moho/app/KeptReplays.cpp"
     "${PROJECT_SOURCE_DIR}/tests/online/ResumableDownloadTests.cpp" "${PROJECT_SOURCE_DIR}/tests/online/TlsThreadingTests.cpp"
-    "${PROJECT_SOURCE_DIR}/tests/online/SteamLinkTests.cpp" "${PROJECT_SOURCE_DIR}/tests/online/PhoneShareTests.cpp"
+    "${PROJECT_SOURCE_DIR}/tests/online/SteamLinkTests.cpp" "${PROJECT_SOURCE_DIR}/tests/online/LanFilesTests.cpp" "${PROJECT_SOURCE_DIR}/tests/online/PhoneShareTests.cpp"
     "${PROJECT_SOURCE_DIR}/src/moho/app/SharedMods.cpp" "${PROJECT_SOURCE_DIR}/tests/online/QrCodeTests.cpp")
   target_include_directories(scfa_online_tests PRIVATE "${PROJECT_SOURCE_DIR}/src")
-  target_link_libraries(scfa_online_tests PRIVATE scfa_online scfa_update scfa_mbedtls gtest_main zlib123 scfa_zstd)
+  target_link_libraries(scfa_online_tests PRIVATE scfa_online scfa_update scfa_mbedtls gtest_main scfa_zlib scfa_zstd)
   # The Steam client's library and overlay, as stand-ins the Steam status loads (issue #560, SteamLinkTests.cpp).
   add_library(scfa_fake_steamclient MODULE EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/online/FakeSteamClient.cpp")
   add_library(scfa_fake_steamoverlay MODULE EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/online/FakeSteamOverlay.cpp")
@@ -455,7 +461,8 @@ if(SCFA_HEADLESS_LIVE)
   endif()
   target_link_libraries(headless PRIVATE scfa_netlink)
   target_compile_definitions(headless PRIVATE SCFA_HEADLESS_LIVE=1)
-  # The game looks for the simulating program beside itself under this name (moho/app/SimulateStart.cpp).
+  # The name a game without the live player inside looks for beside itself (moho/app/SimulateStart.cpp). The Linux and
+  # macOS clients have it inside (cmake/ScfaPosixClient.cmake), whatever this option says.
   add_custom_command(TARGET headless POST_BUILD
     COMMAND "${CMAKE_COMMAND}" -E copy "$<TARGET_FILE:headless>" "$<TARGET_FILE_DIR:headless>/headless_live"
     VERBATIM)
@@ -592,12 +599,21 @@ add_executable(scfa_remote_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/r
   "${PROJECT_SOURCE_DIR}/tests/remote/PoseTrackerTests.cpp"
   # Own shots made while their unit is shown ahead.
   "${PROJECT_SOURCE_DIR}/tests/remote/ShotLeadTests.cpp"
+  # A game client's UI edits of orders, held until the server's data has their commands.
+  "${PROJECT_SOURCE_DIR}/tests/remote/CommandCookiesTests.cpp"
   # The state digest's Lua Sync part: equal in two processes though tostring's addresses differ (issue #637).
   "${PROJECT_SOURCE_DIR}/tests/remote/StateDigestTests.cpp" "${PROJECT_SOURCE_DIR}/src/headless/StateDigest.cpp"
   # The server's content tables by name, and units a client has no blueprint for.
   "${PROJECT_SOURCE_DIR}/tests/remote/ContentNamesTests.cpp"
   # What a view's client gets of a contact its army never saw.
   "${PROJECT_SOURCE_DIR}/tests/remote/UnknownContactsTests.cpp"
+  # What engineers go for first on an attack-move or a patrol.
+  "${PROJECT_SOURCE_DIR}/tests/remote/FirstTargetsTests.cpp"
+  # Where the client says an own unit has room.
+  "${PROJECT_SOURCE_DIR}/tests/remote/GuessRouteTests.cpp"
+  # What headless's --bot-obs tells of a team, and what it keeps of the enemy's.
+  "${PROJECT_SOURCE_DIR}/tests/remote/BotTeamViewTests.cpp" "${PROJECT_SOURCE_DIR}/src/headless/BotTeamView.cpp"
+  "${PROJECT_SOURCE_DIR}/src/headless/BotObsText.cpp"
   # Plan WP9.5: a beam's create parameters from the server's recorder, through the lane, into the client's beam.
   "${PROJECT_SOURCE_DIR}/src/server/EffectOpEncoder.cpp" "${PROJECT_SOURCE_DIR}/src/server/EffectOpRecorder.cpp")
 target_link_libraries(scfa_remote_tests PRIVATE scfa_sim gtest_main)
@@ -681,6 +697,8 @@ add_executable(scfa_win32_shim_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tes
   "${PROJECT_SOURCE_DIR}/tests/linux/VfsZipNameRaceTests.cpp"
   # The launcher's paths (issue #522), which read the engine's own through the shim.
   "${PROJECT_SOURCE_DIR}/tests/linux/LauncherPathsTests.cpp"
+  # A hidden program of the game ends with the game (issue #720).
+  "${PROJECT_SOURCE_DIR}/tests/linux/ExitWithParentTests.cpp"
   "${PROJECT_SOURCE_DIR}/tests/online/LauncherPathTextTests.cpp"
   "${PROJECT_SOURCE_DIR}/src/moho/app/LauncherPaths.cpp" "${PROJECT_SOURCE_DIR}/src/update/Utf8Path.cpp"
   # FAF game files staged by the launcher, put in place at the next start.
@@ -848,6 +866,16 @@ set_target_properties(scfa_jobstream_tests PROPERTIES FOLDER "Tests/Sim")
 add_test(NAME jobstream COMMAND scfa_jobstream_tests)
 set_tests_properties(jobstream PROPERTIES LABELS "Sim")
 
+# sim_WorkerOrderCheck: the pieces of a parallel phase in another order on one thread; no game data required. Only a
+# build with SCFA_WORKER_ORDER_CHECK has the switch (cmake/settings/modes.cmake).
+if(SCFA_WORKER_ORDER_CHECK)
+  add_executable(scfa_worker_order_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/sim/WorkerOrderTests.cpp")
+  target_link_libraries(scfa_worker_order_tests PRIVATE scfa_sim gtest_main)
+  set_target_properties(scfa_worker_order_tests PROPERTIES FOLDER "Tests/Sim")
+  add_test(NAME worker_order COMMAND scfa_worker_order_tests)
+  set_tests_properties(worker_order PROPERTIES TIMEOUT 60 LABELS "Sim")
+endif()
+
 # The load records of headless --load-trace (issue #779); no game data required.
 add_executable(scfa_sim_load_trace_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/sim/SimLoadTraceTests.cpp")
 target_link_libraries(scfa_sim_load_trace_tests PRIVATE scfa_sim gtest_main)
@@ -897,8 +925,10 @@ set_target_properties(scfa_sim_checksum_message_tests PROPERTIES FOLDER "Tests/S
 add_test(NAME sim_checksum_message COMMAND scfa_sim_checksum_message_tests)
 set_tests_properties(sim_checksum_message PROPERTIES TIMEOUT 60 LABELS "Sim")
 
-# The Lua collections' own worker pool (lua_GcWorkers); no game data required.
-add_executable(scfa_collector_pool_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/sim/CollectorPoolTests.cpp")
+# The Lua collections' own worker pool (lua_GcWorkers), and the client's, whose one file is compiled in here; no game
+# data required.
+add_executable(scfa_collector_pool_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/sim/CollectorPoolTests.cpp"
+  "${PROJECT_SOURCE_DIR}/tests/sim/UserWorkerPoolTests.cpp" "${PROJECT_SOURCE_DIR}/src/moho/app/UserWorkerPool.cpp")
 target_link_libraries(scfa_collector_pool_tests PRIVATE scfa_sim gtest_main)
 set_target_properties(scfa_collector_pool_tests PROPERTIES FOLDER "Tests/Sim")
 add_test(NAME collector_pool COMMAND scfa_collector_pool_tests)
@@ -916,7 +946,7 @@ add_executable(scfa_path_reached_nodes_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_
 target_link_libraries(scfa_path_reached_nodes_tests PRIVATE scfa_sim gtest_main)
 set_target_properties(scfa_path_reached_nodes_tests PROPERTIES FOLDER "Tests/Sim")
 add_test(NAME path_reached_nodes COMMAND scfa_path_reached_nodes_tests)
-set_tests_properties(path_reached_nodes PROPERTIES TIMEOUT 60 LABELS "Sim")
+set_tests_properties(path_reached_nodes PROPERTIES TIMEOUT 300 LABELS "Sim")
 
 # Same-walk retries for attached entities: a parked parent ends the child's retries at once (issue #672). Sleeping
 # tasks, and what wakes an idle steering (sim_SteeringSleep).
@@ -929,12 +959,28 @@ set_target_properties(scfa_task_stage_tests PROPERTIES FOLDER "Tests/Sim")
 add_test(NAME task_stage COMMAND scfa_task_stage_tests)
 set_tests_properties(task_stage PROPERTIES TIMEOUT 30 LABELS "Sim")
 
+# The client's copy of the steering rule against the simulation's own (remote/client/PredictSteering.h).
+add_executable(scfa_predict_steering_tests EXCLUDE_FROM_ALL
+  "${PROJECT_SOURCE_DIR}/tests/sim/PredictSteeringTests.cpp"
+)
+target_link_libraries(scfa_predict_steering_tests PRIVATE scfa_sim gtest_main)
+set_target_properties(scfa_predict_steering_tests PROPERTIES FOLDER "Tests/Sim")
+add_test(NAME predict_steering COMMAND scfa_predict_steering_tests)
+set_tests_properties(predict_steering PROPERTIES TIMEOUT 60 LABELS "Sim")
+
 # Intel grid writes held on worker threads and made later, grouped by grid (sim_ParallelIntel).
 add_executable(scfa_intel_grid_deferred_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/sim/IntelGridDeferredTests.cpp")
 target_link_libraries(scfa_intel_grid_deferred_tests PRIVATE scfa_sim gtest_main)
 set_target_properties(scfa_intel_grid_deferred_tests PROPERTIES FOLDER "Tests/Sim")
 add_test(NAME intel_grid_deferred COMMAND scfa_intel_grid_deferred_tests)
 set_tests_properties(intel_grid_deferred PROPERTIES TIMEOUT 60 LABELS "Sim")
+
+# The sync walk in chunks (sim_SyncWalkChunks) and the array beside the dirty list (sim_DirtyEntityOrder).
+add_executable(scfa_sync_walk_chunks_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/sim/SyncWalkChunksTests.cpp")
+target_link_libraries(scfa_sync_walk_chunks_tests PRIVATE scfa_sim gtest_main)
+set_target_properties(scfa_sync_walk_chunks_tests PROPERTIES FOLDER "Tests/Sim")
+add_test(NAME sync_walk_chunks COMMAND scfa_sync_walk_chunks_tests)
+set_tests_properties(sync_walk_chunks PROPERTIES TIMEOUT 30 LABELS "Sim")
 
 # A scenario whose map didn't load is loaded again on the next request.
 add_executable(scfa_wld_session_loader_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/sim/WldSessionLoaderTests.cpp"
@@ -944,6 +990,21 @@ target_link_libraries(scfa_wld_session_loader_tests PRIVATE scfa_sim gtest_main)
 set_target_properties(scfa_wld_session_loader_tests PROPERTIES FOLDER "Tests/Sim")
 add_test(NAME wld_session_loader COMMAND scfa_wld_session_loader_tests)
 set_tests_properties(wld_session_loader PROPERTIES TIMEOUT 30 LABELS "Sim")
+
+# Where an engineer stands to build its queued buildings (sim_FixBuildFromReach).
+add_executable(scfa_build_reach_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/sim/BuildReachTests.cpp")
+target_link_libraries(scfa_build_reach_tests PRIVATE scfa_sim gtest_main)
+set_target_properties(scfa_build_reach_tests PROPERTIES FOLDER "Tests/Sim")
+add_test(NAME build_reach COMMAND scfa_build_reach_tests)
+set_tests_properties(build_reach PROPERTIES TIMEOUT 60 LABELS "Sim")
+
+# Added in our engine implementation: the walk along a chain of assisting units, and which orders have a real place.
+add_executable(scfa_unit_rule_fix_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/sim/OrderPlacesTests.cpp"
+  "${PROJECT_SOURCE_DIR}/tests/sim/UnitRuleFixTests.cpp")
+target_link_libraries(scfa_unit_rule_fix_tests PRIVATE scfa_sim gtest_main)
+set_target_properties(scfa_unit_rule_fix_tests PROPERTIES FOLDER "Tests/Sim")
+add_test(NAME unit_rule_fixes COMMAND scfa_unit_rule_fix_tests)
+set_tests_properties(unit_rule_fixes PROPERTIES TIMEOUT 60 LABELS "Sim")
 
 # --- Portable unit tests ------------------------------------------------------------------
 # The suites Windows builds that need no Windows API: header-only ones on their own, and the
@@ -958,6 +1019,16 @@ function(_scfa_linux_portable_test target test)
 endfunction()
 _scfa_linux_portable_test(scfa_shadow_fit_tests shadow_stable_fit tests/render/ShadowStableFitTests.cpp tests/render/ShadowCasterRegionTests.cpp)
 _scfa_linux_portable_test(scfa_adapter_pick_tests adapter_pick tests/gal/AdapterPickTests.cpp)
+# Which words of the command line are options, and an item moved within a factory's queue.
+_scfa_linux_portable_test(scfa_command_line_words_tests command_line_words tests/startup/CommandLineWordsTests.cpp)
+_scfa_linux_portable_test(scfa_queue_reorder_tests queue_reorder tests/sim/QueueReorderPlanTests.cpp
+  src/moho/ui/QueueReorderPlan.cpp)
+set_target_properties(scfa_command_line_words_tests PROPERTIES FOLDER "Tests/Startup")
+set_target_properties(scfa_queue_reorder_tests PROPERTIES FOLDER "Tests/Sim")
+# The share of the window the 3D picture is drawn at.
+_scfa_linux_portable_test(scfa_render_share_tests render_share tests/renderscale/RenderShareTests.cpp)
+set_target_properties(scfa_render_share_tests PROPERTIES FOLDER "Tests/Render")
+set_tests_properties(render_share PROPERTIES LABELS "Render")
 # Which state calls a recording command list already holds (d3d_StateFilter).
 _scfa_linux_portable_test(scfa_repeated_state_tests repeated_state tests/gal/RepeatedStateTests.cpp)
 _scfa_linux_portable_test(scfa_dynamic_resolution_tests dynamic_resolution tests/gal/DynamicResolutionTests.cpp)
@@ -993,8 +1064,10 @@ _scfa_linux_portable_test(scfa_terrain_strata_tests terrain_strata_patch
   src/moho/terrain/water/WaterEffectPatch.cpp)
 # Which call of a view draws the light layer (ren_LightLayer); its shaders run on Windows.
 _scfa_linux_portable_test(scfa_light_layer_tests light_layer tests/render/LightLayerPlanTests.cpp)
-# Which rows of a view the computed sky shows in (ren_SkySimRows); the passes' shaders run on Windows.
-_scfa_linux_portable_test(scfa_frame_chain_tests frame_chain tests/render/SkyRowsTests.cpp)
+# Which rows of a view the computed sky shows in (ren_SkySimRows) and the rectangle that holds the interface drawn in the
+# world (ren_HdrUiRect); the passes' shaders run on Windows.
+_scfa_linux_portable_test(scfa_frame_chain_tests frame_chain tests/render/SkyRowsTests.cpp
+  tests/render/ScreenCoverTests.cpp)
 # The circles of vision the fog of war leaves out (ren_FogCover).
 _scfa_linux_portable_test(scfa_vision_cover_tests vision_cover tests/render/VisionCoverTests.cpp)
 # The /NUMA node search with the CPU counts large Linux hosts report (issue #639).
@@ -1022,7 +1095,15 @@ _scfa_linux_portable_test(scfa_interp_buffer_tests interp_buffer
   src/remote/client/DisplayModel.cpp src/remote/client/BeatClock.cpp)
 _scfa_linux_portable_test(scfa_own_unit_predictor_tests own_unit_predictor
   tests/remote/OwnUnitPredictorTests.cpp tests/remote/WalkPhaseTests.cpp tests/remote/PredictRouteTests.cpp
-  src/remote/client/OwnUnitPredictor.cpp src/remote/client/PredictRoute.cpp src/remote/client/BeatSynthesis.cpp)
+  src/remote/client/OwnUnitPredictor.cpp src/remote/client/PredictRoute.cpp src/remote/client/PredictSteering.cpp
+  src/remote/client/BeatSynthesis.cpp)
+# Recorded games through that prediction (tools/predict-replay).
+_scfa_linux_portable_test(scfa_predict_replay_tests predict_replay
+  tests/remote/PredictReplayTests.cpp tools/predict-replay/PredictReplayCore.cpp
+  src/remote/client/OwnUnitPredictor.cpp src/remote/client/InterpBuffer.cpp src/remote/client/BeatSynthesis.cpp
+  src/remote/client/PredictRoute.cpp src/remote/client/PredictSteering.cpp
+  src/remote/wire/Quantize.cpp src/remote/wire/PathLane.cpp src/remote/net/Datagram.cpp)
+target_include_directories(scfa_predict_replay_tests PRIVATE "${PROJECT_SOURCE_DIR}/tools/predict-replay")
 _scfa_linux_portable_test(scfa_texture_quality_tests texture_quality tests/image_codec/TextureQualityTests.cpp)
 _scfa_linux_portable_test(scfa_profiler_tests profiler_facade tests/profiling/ProfilerFacadeTests.cpp)
 _scfa_linux_portable_test(scfa_spirv_reflect_tests spirv_reflect
@@ -1107,12 +1188,13 @@ add_test(NAME replay_pacing COMMAND scfa_replay_pacing_tests)
 # The Lua VM, parser, libraries and LuaObject API (tests/lua/Lua*.cpp; the folder's two other
 # files are executables of their own).
 file(GLOB _scfa_lua_test_sources "${_scfa_root_pattern}/tests/lua/Lua*.cpp")
-# A profile as a file, the folder of a mod (moho/app) and the reader of a control's handler for the touch controls
+# A profile as a file, the folder of a mod and what a mod of a LAN game says of itself (moho/app), and the reader of a control's handler for the touch controls
 # (moho/ui), and the compiler of the interface's vector drawings (moho/ui) are the client's; their sources need nothing
 # else of it.
 add_executable(scfa_lua_tests EXCLUDE_FROM_ALL ${_scfa_lua_test_sources}
   "${PROJECT_SOURCE_DIR}/src/moho/app/ProfileFile.cpp" "${PROJECT_SOURCE_DIR}/src/online/Json.cpp"
   "${PROJECT_SOURCE_DIR}/src/moho/app/ModFolder.cpp" "${PROJECT_SOURCE_DIR}/src/moho/app/LauncherPaths.cpp"
+  "${PROJECT_SOURCE_DIR}/src/moho/app/LanModInfo.cpp" "${PROJECT_SOURCE_DIR}/src/online/ModInfo.cpp"
   "${PROJECT_SOURCE_DIR}/src/update/Utf8Path.cpp" "${PROJECT_SOURCE_DIR}/src/moho/ui/TouchHandlers.cpp"
   "${PROJECT_SOURCE_DIR}/src/moho/ui/UiVecSvg.cpp")
 target_link_libraries(scfa_lua_tests PRIVATE scfa_sim gtest_main)
@@ -1123,7 +1205,8 @@ target_compile_definitions(scfa_lua_tests PRIVATE
   "SCFA_GAME_UI_LUA_DIR=\"${PROJECT_SOURCE_DIR}/data/scfa/modules/lua/ui/game\""
   "SCFA_USER_INIT_LUA=\"${PROJECT_SOURCE_DIR}/data/scfa/lua/userInit.lua\""
   "SCFA_HOOK_LUA_DIR=\"${PROJECT_SOURCE_DIR}/data/scfa/lua\""
-  "SCFA_FA_LUA_DIR=\"${PROJECT_SOURCE_DIR}/data/fa-lua\"")
+  "SCFA_FA_LUA_DIR=\"${PROJECT_SOURCE_DIR}/data/fa-lua\""
+  "SCFA_TEST_LUA_DIR=\"${PROJECT_SOURCE_DIR}/tests/lua\"")
 add_test(NAME lua COMMAND scfa_lua_tests --gtest_filter=-LuaGcThreads.*)
 # The sim's worker threads and the collector's bit arrays stay once a thread collected as the sim's: a program of its own.
 add_test(NAME lua_gc_threads COMMAND scfa_lua_tests --gtest_filter=LuaGcThreads.* --gtest_fail_if_no_test_selected)

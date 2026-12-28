@@ -1,5 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+#include "moho/ai/CAiAttackerImpl.h"
 #include "moho/unit/tasks/CUnitCallTransport.h"
 #include "legacy/math/X87Math.h"
 
@@ -16,6 +17,7 @@
 #include "moho/math/QuaternionMath.h"
 #include "moho/path/SNavGoal.h"
 #include "moho/resource/blueprints/RUnitBlueprint.h"
+#include "moho/sim/FafGameVersion.h"
 #include "moho/sim/SFootprint.h"
 #include "moho/sim/SOCellPos.h"
 #include "moho/unit/CUnitCommandQueue.h"
@@ -210,6 +212,10 @@ namespace moho
         SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates & ~kUnitStateMaskTeleporting);
         if (transport->TransportAttachUnit(mUnit)) {
           mHasBeamupDestination = true;
+          // Added in our engine implementation: a loaded unit's weapons let go of their targets.
+          if (SCFA_IsSimFixActive(EScfaSimFix::UnitRuleFixes) && mUnit->AiAttacker != nullptr) {
+            mUnit->AiAttacker->DropWeaponTargets();
+          }
         }
         return -1;
       }

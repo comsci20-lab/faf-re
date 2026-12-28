@@ -32,6 +32,7 @@
 #include "moho/ui/CUIManager.h"
 #include "moho/ui/IUIManager.h"
 #include "platform/DisplayModes.h"
+#include "platform/RefreshRate.h"
 #include "platform/Window.h"
 #include "platform/shell/gdicmn.h"
 #include "platform/shell/toplevel.h"
@@ -378,7 +379,7 @@ namespace moho
             const platform::window::DisplayInfo& info = displays[static_cast<std::size_t>(display - 1)];
             head.mWidth = static_cast<std::uint32_t>(info.pixelWidth);
             head.mHeight = static_cast<std::uint32_t>(info.pixelHeight);
-            head.framesPerSecond = static_cast<std::uint32_t>(std::max(0, info.refreshHz));
+            head.framesPerSecond = platform::window::WholeHz(info.refreshHz);
           }
         } else {
           ResolutionTriple parsedResolution{};

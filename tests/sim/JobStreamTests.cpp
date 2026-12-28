@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The sim job stream (moho/sim/SimJobStream.h) with the pool's one worker: FinishAll runs the jobs no worker has
 // claimed on the thread that asks for them while the worker still runs an older one, and then waits only for what the
-// worker runs; every job runs once, wherever it runs.
+// worker runs; every job runs once, wherever it runs. Close waits for the jobs only, not for a worker to leave.
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -31,6 +31,7 @@ namespace
     moho::sim_JobStreamPublishBatch = 1;
     moho::sim_JobStreamFinishAllSteal = true;
     EXPECT_TRUE(moho::CSimWorkerPool::ParallelEnabled());
+    moho::CSimWorkerPool::Get().ParallelFor(2u, 1u, [](std::size_t, std::size_t) {}); // the pool resizes here
     EXPECT_EQ(moho::CSimWorkerPool::Get().WorkerCount(), 1u);
     return moho::CSimJobStream::Get();
   }
@@ -188,4 +189,74 @@ TEST(
   moho::sim_JobStreamFinishAllSteal = true;
   // The asking thread ran some of them itself.
   EXPECT_GT(stream.Stats().mStolen, stolenBefore);
+}
+
+// A worker that is about to claim a job and loses its core: Close runs the job itself and returns, and the worker, back
+// after the round was closed, runs nothing.
+TEST(
+  SimJobStream,
+  CloseDoesNotWaitForAWorkerThatRunsNoJob
+)
+{
+  moho::CSimJobStream& stream = OneWorkerStream();
+  moho::sim_WorkerJobDelayUs = 1'000'000; // before each piece of a pool's job, and before each claim here
+  stream.Warm();
+  ASSERT_TRUE(stream.IsOpen());
+  std::this_thread::sleep_for(std::chrono::milliseconds(1200)); // the worker is in the stream and finds no job
+  std::atomic<int> runs[8]{};
+  for (std::atomic<int>& run : runs) {
+    EXPECT_NE(
+      stream.Enqueue(
+        [](void* const context) {
+      static_cast<std::atomic<int>*>(context)->fetch_add(1);
+    }, &run
+      ),
+      moho::CSimJobStream::kRanInline
+    );
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(100)); // it has seen the jobs, and is 0.9 s away from its claim
+  const auto start = Clock::now();
+  stream.Close();
+  EXPECT_LT(Clock::now() - start, std::chrono::milliseconds(500));
+  moho::sim_WorkerJobDelayUs = 0;
+  std::this_thread::sleep_for(std::chrono::seconds(1));
+  for (const std::atomic<int>& run : runs) {
+    EXPECT_EQ(run.load(), 1);
+  }
+}
+
+// Many short rounds with workers that come late: every job runs once and in its own round. The jobs' data is on this
+// stack, so a worker that ran one of a closed round would count in the next.
+TEST(
+  SimJobStream,
+  LateWorkersStayOutOfTheRoundsAfterTheirs
+)
+{
+  struct SRun
+  {
+    std::atomic<std::uint32_t> sum{0};
+    std::uint32_t add = 0;
+  };
+  moho::CSimJobStream& stream = OneWorkerStream();
+  moho::sim_Workers = 3;
+  moho::CSimWorkerPool::Get().ParallelFor(8u, 1u, [](std::size_t, std::size_t) {});
+  int wrong = 0;
+  for (std::uint32_t round = 1; round <= 40'000u; ++round) {
+    moho::sim_WorkerJobDelayUs = static_cast<int>(round % 3u);
+    SRun runs[6];
+    const std::uint32_t count = 1u + round % 6u;
+    for (std::uint32_t index = 0; index < count; ++index) {
+      runs[index].add = round;
+      (void)stream.Enqueue([](void* const context) {
+        SRun& run = *static_cast<SRun*>(context);
+        run.sum.fetch_add(run.add, std::memory_order_relaxed);
+      }, &runs[index]);
+    }
+    stream.Close();
+    for (std::uint32_t index = 0; index < 6u; ++index) {
+      wrong += runs[index].sum.load() != (index < count ? round : 0u);
+    }
+  }
+  moho::sim_WorkerJobDelayUs = 0;
+  EXPECT_EQ(wrong, 0);
 }

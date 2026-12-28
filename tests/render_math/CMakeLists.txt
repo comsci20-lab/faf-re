@@ -7,7 +7,9 @@
 #   ctest --test-dir build/clang-x64-release -L Render --output-on-failure
 add_executable(scfa_render_math_tests EXCLUDE_FROM_ALL
   MathTests.cpp
+  SpringDamperTests.cpp
   GeomCameraTests.cpp
+  CameraMoveTests.cpp
   SpatialDbTests.cpp
   MeshPoseTests.cpp
   CartographicTests.cpp

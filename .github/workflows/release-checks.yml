@@ -27,6 +27,7 @@ on:
       - "tools/fa-lua/**"
       - "tools/ui-textures/**"
       - "tools/ui-vec/**"
+      - "tools/neural-bot/**"
       - "tools/parity-data/corpus/**"
       - "data/fa-lua/**"
       - "src/update/**"
@@ -48,11 +49,11 @@ concurrency:
 cache-mode: read
 jobs:
   test:
-    if: github.repository == 'Draiget/scfa-re'
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2022]
+        os: [ubuntu-26.04, windows-2025]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -72,12 +73,14 @@ jobs:
         run: python -m unittest discover -s tools/ui-vec -p "test_*.py"
       - name: How the interface's textures are drawn (scfa-ui.nx2)
         run: python -m unittest discover -s tools/ui-textures -p "test_*.py"
+      - name: The training data for a bot (--bot-obs)
+        run: python -m unittest discover -s tools/neural-bot -p "test_*.py"
 
   # scfa-re-setup's tests on Windows, built as the nightly builds setup (clang-cl, the same pin as the Network links
   # and Replay check workflows). They don't link the engine, so a runner without the game's DLLs runs them.
   setup-windows:
-    if: github.repository == 'Draiget/scfa-re'
-    runs-on: windows-2022
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-2025
     timeout-minutes: 90
     defaults:
       run:

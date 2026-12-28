@@ -18,6 +18,7 @@ namespace
       std::ifstream in(path, std::ios::binary);
       ASSERT_TRUE(in.good()) << path;
       LoadLauncherLang();
+      LoadLauncherServers();
       Run(
         R"(
         ui = { Colors = {}, Scale = function(n) return n end, Upper = launcherLang.Upper, Clicks = launcherLang.T,
@@ -28,6 +29,7 @@ namespace
             if path == '/scfa/modules/lua/ui/launcher/lang.lua' then return launcherLang end
             if path == '/scfa/modules/lua/ui/launcher/widgets.lua' then return widgets end
             if path == '/scfa/modules/lua/ui/launcher/downloads.lua' then return downloads or ui end
+            if path == '/scfa/modules/lua/ui/launcher/servers.lua' then return launcherServers end
             return ui
         end
         function ui.Group() return Control() end
@@ -197,6 +199,9 @@ namespace
     Run("item = { id = '28261612', available = true }");
     EXPECT_EQ(Str("return VaultReplayLink(item, 'main')"), "https://replay.faforever.com/28261612");
     EXPECT_EQ(Str("return VaultReplayLink(item, 'test')"), "https://replay.faforever.xyz/28261612");
+    // A link is for everybody: the usual address, also from a game that reaches the server at its other ones.
+    EXPECT_EQ(Str("return VaultReplayLink(item, 'main-ru')"), "https://replay.faforever.com/28261612");
+    EXPECT_EQ(Str("return VaultReplayLink(item, 'test-ru')"), "https://replay.faforever.xyz/28261612");
     EXPECT_TRUE(Bool("return VaultReplayLink({ id = '1', available = false }) == nil"));
     EXPECT_TRUE(Bool("return VaultReplayLink({ available = true }) == nil"));
     for (const std::string id : {"", "0", "-1", "1.5", "123/456", "1?test"}) {

@@ -364,7 +364,24 @@ namespace moho
     std::int32_t mRawKeyCode = 0;
     EMauiEventModifier mModifiers = MEM_None;
     CScriptObject* mSource = nullptr;
+    // Added in our engine implementation: mKeyCode is a typed character, not an EMauiKeyCode.
+    bool mTypedText = false;
   };
+
+  /**
+   * Added in our engine implementation: whether a key event types its character. A letter above 300 has a special key's
+   * number, and one typed with AltGr comes with Ctrl and Alt held.
+   */
+  [[nodiscard]] constexpr bool MAUI_TypesCharacter(
+    const SMauiEventData& event
+  ) noexcept
+  {
+    const auto modifiers = static_cast<std::uint32_t>(event.mModifiers);
+    const bool control = (modifiers & static_cast<std::uint32_t>(MEM_Ctrl)) != 0u;
+    const bool alt = (modifiers & static_cast<std::uint32_t>(MEM_Alt)) != 0u;
+    return event.mTypedText && event.mKeyCode >= 0x20 && event.mKeyCode != 0x7F && event.mKeyCode <= 0xFFFF &&
+      (!control || alt);
+  }
 
   /**
    * Base of every MAUI pointer-drag handler.
@@ -1002,6 +1019,12 @@ namespace moho
      * and propagates the same hidden state to child controls.
      */
     virtual void SetHidden(bool hidden);
+
+    /** Added in our engine implementation: `Hide`, `Show` and `SetHidden` of a script (SetKeepsHidden). */
+    void SetHiddenByScript(bool hidden);
+
+    /** Added in our engine implementation: whether a parent's Show leaves this control hidden when a script hid it. */
+    void SetKeepsHidden(bool keeps) noexcept;
     /**
      * Returns hidden-state lane for this control.
      */
@@ -1261,6 +1284,10 @@ namespace moho
     bool mLeaving = false;
     /// Added in our engine implementation: clips descendant rendering and hit testing to this control's bounds.
     bool mClipChildren = false;
+    /// Added in our engine implementation: showing the parent leaves it hidden when a script hid it (SetKeepsHidden).
+    bool mKeepsHidden = false;
+    /// Added in our engine implementation: what the last `Hide`, `Show` or `SetHidden` of a script asked for.
+    bool mHiddenByScript = false;
     /// Added in our engine implementation: a new draw begins with this control (SetDrawApart).
     bool mDrawApart = false;
 
@@ -2735,6 +2762,8 @@ namespace moho
     bool mHighlightEnabled = true;
     bool mIconsVisible = true;
     bool mGlobalCameraCommands = false;
+    /// Added in our engine implementation: orders go to the ground, whatever unit is under the cursor.
+    bool mIgnoreUnits = false;
   };
 
   /// The control that owns keyboard focus. A weak link, so a control that is
@@ -3143,6 +3172,10 @@ namespace moho
   /** Added in our engine implementation: `CMauiControl:SetDrawApart(apart)`. */
   int cfunc_CMauiControlSetDrawApart(lua_State* luaContext);
   CScrLuaInitForm* func_CMauiControlSetDrawApart_LuaFuncDef();
+
+  /** Added in our engine implementation: `CMauiControl:SetKeepHidden(keep)`. */
+  int cfunc_CMauiControlSetKeepHidden(lua_State* luaContext);
+  CScrLuaInitForm* func_CMauiControlSetKeepHidden_LuaFuncDef();
 
   /**
    * FAF community binary-patch addition (FA-Binary-Patches section/DrawFunc.cpp `SetCustomRender`). Unwraps raw Lua
@@ -5626,6 +5659,9 @@ namespace moho
    * Updates one world-view highlight-enabled boolean lane.
    */
   int cfunc_CUIWorldViewSetHighlightEnabledL(LuaPlus::LuaState* state);
+
+  /** Added in our engine implementation: publishes `CUIWorldView:SetIgnoreUnits(bool)`. */
+  CScrLuaInitForm* func_CUIWorldViewSetIgnoreUnits_LuaFuncDef();
 
   /**
    * Unwraps raw Lua callback context and forwards to

@@ -121,7 +121,7 @@ namespace moho
   )
     : mLobby(lobby)
   {
-    mOwnOffer.canSimulate = !SIMULATE_ProgramPath().empty();
+    mOwnOffer.canSimulate = SIMULATE_OffersToSimulate();
     RefreshOwnOffer();
 #if SCFA_SERVER_MODE
     mOff = scfa::remote::ServerSessionUid() != 0;

@@ -38,6 +38,13 @@ namespace moho::fetched
   /** The folder of the map `name`, in the cache if it is only there; else in the player's, there or not. */
   [[nodiscard]] std::filesystem::path Find(const Folders& folders, const std::string& name);
 
+  /**
+   * The player's maps and mods that an earlier version put into a folder named in the game's language ("Eigene
+   * Spiele"), where nothing looks for them at the next start: each into `vault` (USER_GetVaultDir), which is
+   * `<Documents>/My Games/<Company>/<Product>`, unless one of its name is there. Those it moved, where they are now.
+   */
+  [[nodiscard]] std::vector<std::filesystem::path> BringBack(const std::filesystem::path& vault);
+
   /** Whether `folder`, a map's or mod's, is one in the cache. */
   [[nodiscard]] bool Cached(const Folders& folders, const std::filesystem::path& folder);
 

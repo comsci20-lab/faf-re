@@ -613,8 +613,8 @@ namespace moho
 
   TConVar<bool> gTConVar_ui_DrawApart(
     "ui_DrawApart",
-    "Interface: 1 (default) begins a new draw at a control that asks for it (Control:SetDrawApart; the net graph's "
-    "bars do), so what is drawn before it is still the last frame's and comes from its layer (ui_DrawLayers); 0 draws "
+    "Interface: 1 (default) begins a new draw at a control that asks for it (Control:SetDrawApart), so what is "
+    "drawn before it is still the last frame's and comes from its layer (ui_DrawLayers); 0 draws "
     "them together, and all of it is drawn anew each time the control changes. The same pixels.",
     &ui_DrawApart
   );

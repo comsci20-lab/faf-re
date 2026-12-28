@@ -553,6 +553,23 @@ namespace scfa::online
     return replayBase + "/" + digits;
   }
 
+  std::string ReplayFileUrl(
+    const std::string& contentBase,
+    const std::string& id
+  )
+  {
+    std::uint64_t game = 0;
+    const auto [end, error] = std::from_chars(id.data(), id.data() + id.size(), game);
+    if (error != std::errc{} || end != id.data() + id.size()) {
+      return {};
+    }
+    std::string url = contentBase + "/replays/";
+    for (const std::uint64_t part : {100'000'000u, 1'000'000u, 10'000u, 100u}) {
+      url += std::to_string(game / part % 100) + "/";
+    }
+    return url + std::to_string(game) + ".fafreplay";
+  }
+
   std::string MapContentUrl(
     const std::string& contentBase,
     const std::string& folder,

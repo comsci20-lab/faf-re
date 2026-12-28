@@ -14,6 +14,7 @@ local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local Frame = import('/scfa/modules/lua/ui/remaster/frame.lua')
 local Vector = import('/scfa/modules/lua/ui/remaster/vector.lua')
 local Glass = import('/scfa/modules/lua/ui/remaster/glass.lua')
+local ClientArmies = import('/scfa/modules/lua/ui/game/clientarmies.lua')
 
 local P = Vector.Parts
 local N = P.N
@@ -136,13 +137,18 @@ local function Create(clients, quietNames)
     return dialog
 end
 
+-- The army of each of `clients`, by the client's index; a test brings its own.
+local function ArmiesOf(dialog, clients)
+    return dialog.armies or ClientArmies.Of(clients, GetArmiesTable().armiesTable)
+end
+
 -- The rows for `clients` (FAF's GetSessionClients), drawn again on each update.
 local function Paint(dialog, clients)
     local c = dialog.canvas
     local T = c.T
     c.Clear(dialog.rows)
     local list = dialog.rows
-    local armies = dialog.armies or GetArmiesTable().armiesTable or {}
+    local armies = ArmiesOf(dialog, clients)
     local me = nil
     local inGame = 0
     for index, client in clients do
@@ -337,8 +343,8 @@ local function Paint(dialog, clients)
 end
 
 --- FAF's Update with this dialog: opens, updates or closes it for `clients`, and ejects as FAF's does. `test` (rig
---- only): `armies` in place of the session's, `time` the seconds the dialog has been open, `quiet` true: no ejects;
---- the session's own updates are ignored until Close.
+--- only): `armies` by the clients' index in place of the session's, `time` the seconds the dialog has been open,
+--- `quiet` true: no ejects; the session's own updates are ignored until Close.
 function Update(clients, test)
     if current and current.held and not test then
         return -- showing a test's players: the session's own updates wait until it closes
@@ -363,7 +369,7 @@ function Update(clients, test)
             dialog.panel:SetNeedsFrameUpdate(false)
         end
     end
-    local armies = dialog.armies or GetArmiesTable().armiesTable or {}
+    local armies = ArmiesOf(dialog, clients)
     local me = nil
     for index, client in clients do
         if client['local'] then me = index end

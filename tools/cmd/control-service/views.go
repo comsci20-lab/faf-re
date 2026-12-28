@@ -62,6 +62,7 @@ type lobbyView struct {
 	State         string          `json:"state"`
 	Phase         string          `json:"phase"`
 	Beat          int             `json:"beat"`
+	Tick          int             `json:"tick,omitempty"`
 	Kind          string          `json:"kind"`    // tournament or custom, as the host has it
 	Control       string          `json:"control"` // organiser or player
 	Origin        string          `json:"origin"`  // organised, hosted, or host (made outside the service)
@@ -102,7 +103,7 @@ type createdBy struct {
 func viewLobby(cfg *Config, who Principal, s *LobbyState) lobbyView {
 	l := s.parsed()
 	all := canSeeAll(cfg, who, s.Meta)
-	v := lobbyView{Key: s.Key, Host: s.Host, ID: l.ID, Name: l.Name, State: l.State, Phase: l.Phase, Beat: l.Beat,
+	v := lobbyView{Key: s.Key, Host: s.Host, ID: l.ID, Name: l.Name, State: l.State, Phase: l.Phase, Beat: l.Beat, Tick: l.Tick,
 		Kind: l.Kind, Control: l.Control, Origin: "host", Map: l.Map, Options: l.Options, ObserverDelay: l.ObserverDelay, DelayFixed: l.DelayFixed,
 		Created: l.Created, StartedAt: l.StartedAt, Exit: l.Exit, Stale: s.Stale, Updated: s.Updated,
 		CanOperate: canOperate(cfg, who, s.Meta), Seats: []seatView{}, Observers: []observerView{}}
@@ -187,7 +188,7 @@ func publicStatus(raw json.RawMessage) map[string]any {
 		return nil
 	}
 	out := map[string]any{}
-	for _, k := range []string{"phase", "host", "beat", "paused", "started", "countdown_seconds"} {
+	for _, k := range []string{"phase", "host", "beat", "tick", "paused", "started", "countdown_seconds"} {
 		if v, ok := st[k]; ok {
 			out[k] = v
 		}

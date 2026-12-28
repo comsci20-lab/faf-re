@@ -183,7 +183,7 @@ function describe(event: ServerEvent, context: EventContext): { title: Child[]; 
       return { title: ["Game launched", reason === "" ? "" : ` (${reason})`] };
     }
     case "game_started":
-      return { title: ["Game started", isNumber(event.beat) ? ` at ${clock(event.beat)}` : ""] };
+      return { title: ["Game started", isNumber(event.beat) ? ` at ${clock(isNumber(event.tick) ? event.tick : event.beat)}` : ""] };
     case "game_ended": {
       const ended = event.ended === true;
       const error = text(event.error);
@@ -191,7 +191,7 @@ function describe(event: ServerEvent, context: EventContext): { title: Child[]; 
       return {
         title: [
           ended ? "Game ended" : "Game stopped",
-          isNumber(event.beats) ? ` after ${clock(event.beats)}` : "",
+          isNumber(event.beats) ? ` after ${clock(isNumber(event.tick) ? event.tick : event.beats)}` : "",
           stoppedBy === "" ? "" : ` (${stoppedBy})`,
         ],
         body: h("div", {}, error === "" ? null : h("p", { class: "error-text" }, error), resultsTable(context.results)),

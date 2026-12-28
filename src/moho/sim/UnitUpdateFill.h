@@ -76,6 +76,11 @@ namespace moho
     const SSTIEntityVariableData* mEntityData = nullptr;
   };
 
+  /// Added in our engine implementation (`sim_SyncWalkCheck`): the first member that differs between two payloads among
+  /// those a short record leaves out, or nullptr (64-bit).
+  [[nodiscard]] const char* UnitColdDifference(const SSTIUnitVariableData& a, const SSTIUnitVariableData& b);
+  [[nodiscard]] const char* EntityColdDifference(const SSTIEntityVariableData& a, const SSTIEntityVariableData& b);
+
   /// Appends the two records of a `Records` result, their copies left to `CUnitUpdateFills::Finish`. False when records
   /// are not being deferred (nothing was appended).
   [[nodiscard]] bool QueueSyncWalkRecords(SSyncData* syncData, const SSyncWalkResult& result);
@@ -133,11 +138,31 @@ namespace moho
     /// Completes every deferred record (on workers) and deactivates. Call once the walk is done.
     void Finish();
 
+    /// Whether it defers this packet's records.
+    [[nodiscard]] bool Active() const noexcept
+    {
+      return mSyncData != nullptr;
+    }
+
+    /// Added in our engine implementation (`sim_SyncWalkChunks`): `Finish` also calls `fill` for each of `count`
+    /// chunks, in the same dispatch.
+    using ChunkFill = void (*)(SSyncData& syncData, std::size_t chunk);
+    void AddChunks(
+      const std::size_t count,
+      const ChunkFill fill
+    ) noexcept
+    {
+      mChunkCount = count;
+      mChunkFill = fill;
+    }
+
   private:
     void FillRange(std::size_t begin, std::size_t end) const;
     void FillEntityRange(std::size_t begin, std::size_t end) const;
 
     SSyncData* mSyncData = nullptr;
+    std::size_t mChunkCount = 0;
+    ChunkFill mChunkFill = nullptr;
   };
 
   /**

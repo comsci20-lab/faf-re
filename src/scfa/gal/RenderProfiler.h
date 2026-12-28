@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "scfa/gal/DrawStatistics.h"
+#include "scfa/gal/FrameCounters.h"
 
 namespace scfa::gal
 {
@@ -175,6 +176,35 @@ namespace scfa::gal
     std::uint64_t mIntervalStartStamp = 0U;
 
     Summary mSummary{};
+  };
+
+  /**
+   * Times a whole frame on the card for the performance panel (moho/render/PerformanceHooks.h), with the two time
+   * stamps that SCFA_GPU_PROFILE writes: from the frame's first command to its present. Nothing while the panel is
+   * closed, or while SCFA_GPU_PROFILE times the frame already.
+   */
+  class WholeFrameScope
+  {
+  public:
+    WholeFrameScope() noexcept
+    {
+      if (gFrameCounters.on && !RenderProfiler::Enabled()) {
+        mRegion = RenderProfiler::Get().Region("Whole frame");
+        RenderProfiler::Get().BeginRegion(mRegion);
+      }
+    }
+    WholeFrameScope(const WholeFrameScope&) = delete;
+    WholeFrameScope& operator=(const WholeFrameScope&) = delete;
+    ~WholeFrameScope()
+    {
+      if (mRegion != kNoRegion) {
+        RenderProfiler::Get().EndRegion(mRegion);
+      }
+    }
+
+  private:
+    static constexpr std::uint32_t kNoRegion = 0xFFFFFFFFU;
+    std::uint32_t mRegion = kNoRegion;
   };
 
   /** Brackets one render pass (see `RenderProfiler`). `name` must be a string literal. */

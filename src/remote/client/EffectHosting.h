@@ -271,10 +271,10 @@ namespace scfa::remote::client
     }
 
     /**
-     * Before a view's effects lane: its beat, the focus army, the view's grids (as the client holds them after this
-     * view), and the targets refreshed from the frame just applied (gone ones marked).
+     * Before a view's effects lane: its sim tick and beat, the focus army, the view's grids (as the client holds them
+     * after this view), and the targets refreshed from the frame just applied (gone ones marked).
      */
-    void BeginBeat(std::uint32_t beat, int focusArmy, const std::vector<wire::SGridSlot>& grids);
+    void BeginBeat(std::uint32_t tick, std::uint32_t beat, int focusArmy, const std::vector<wire::SGridSlot>& grids);
     /**
      * After it: one tick of every effect, the purge (each effect that ended by itself is reported), and the particle
      * buffer into `packet` (null: dropped).
@@ -317,8 +317,7 @@ namespace scfa::remote::client
     [[nodiscard]] moho::SParticleBuffer* ParticleBuffer() override;
     [[nodiscard]] std::uint32_t CurTick() const override
     {
-      // The sim's tick counts the beats it ticked: the beat less those the server said it didn't (plan WP9.5).
-      return mBeat - mUntickedBeats;
+      return mTick;
     }
     [[nodiscard]] const fa::vector<moho::GeomCamera3>& Cameras() const override
     {
@@ -346,7 +345,6 @@ namespace scfa::remote::client
     void Unticked() override
     {
       mUnticked = true;
-      ++mUntickedBeats;
       ++mCounts.untickedBeats;
     }
 
@@ -373,9 +371,9 @@ namespace scfa::remote::client
     std::shared_ptr<moho::SParticleBuffer> mParticles;
     std::vector<SHostedEffectSpan> mLastSpans; // recorded during `EndBeat` for rebasing at display time
     fa::vector<moho::GeomCamera3> mCameras;
-    std::uint32_t mBeat = 0;
-    bool mUnticked = false;           // this beat's lane said the sim didn't tick (`Unticked`)
-    std::uint32_t mUntickedBeats = 0; // such beats, over the session
+    std::uint32_t mTick = 0; // the sim's tick of this beat (GameTick.h)
+    std::uint32_t mBeat = 0; // and the server's beat, which `mLead` counts in
+    bool mUnticked = false;  // this beat's lane said the sim didn't tick (`Unticked`)
     int mFocusArmy = -1;
     const std::vector<wire::SGridSlot>* mGrids = nullptr;
     moho::STIMap* mMap = nullptr;

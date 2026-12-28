@@ -321,6 +321,15 @@ namespace moho
       }
     }
 
+    // Added in our engine implementation: the building began its upgrade during the repair. This repair ends, and the
+    // guard's next one goes to the upgrade.
+    if (mGuardAssistMode && mTaskState > TASKSTATE_Preparing && !mIsSilo && target->IsUnitState(UNITSTATE_Upgrading)) {
+      Entity* const upgrade = target->GetFocusEntity();
+      if (upgrade != nullptr && upgrade->IsUnit() != nullptr && SCFA_IsSimFixActive(EScfaSimFix::UnitRuleFixes)) {
+        return -1;
+      }
+    }
+
     // Grounded / being-built targets that have not moved this frame are idle;
     // an airborne flyer on the AIR layer cannot be repaired in place.
     if (!target->GetBlueprint()->Air.CanFly || target->IsBeingBuilt()) {

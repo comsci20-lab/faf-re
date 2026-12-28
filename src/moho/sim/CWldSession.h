@@ -350,6 +350,9 @@ namespace moho
      */
     void RequestPause();
 
+    /** Added in our engine implementation: whether the game is paused, or this client has just asked for a pause. */
+    [[nodiscard]] bool IsPausedOrPausing() const noexcept;
+
     /**
      * Applies session resume request state and notifies registered pause listeners.
      */
@@ -608,7 +611,7 @@ namespace moho
     void HandSyncToUi(const SSyncData& beat);
     void ReportBeatDesyncs(const SSyncData& beat);
     void ExitAtTickIfAsked();
-    void TickBeatUnits(const SSyncData& beat);
+    void TickBeatUnits(std::int32_t takenCookie);
     void UpdateOrphansAndVisibility();
     /** Added in our engine implementation: every entity, those the sim is done with included, and every order. */
     void DeleteEntitiesAndOrders();

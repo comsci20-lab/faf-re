@@ -2,7 +2,8 @@
 -- the launcher. FAF's language() (/lua/system/Localization.lua) reads the new strings, picks the voices and keeps the
 -- choice; the launcher's Options page paints itself again after Apply, and FAF's main menu, which looks its text up
 -- once, is built again (uiscale.lua's rebuild). In a match FAF's game interface keeps the text it was built with, so
--- there the option still asks for a restart (optionslogic.lua sets it each time the options are listed). The menus'
+-- there the option is one that needs a restart (optionslogic.lua sets it each time the options are listed), which a
+-- match does not list (restart.lua). The menus'
 -- Lua lives until the game ends, so a language saved while they didn't show is taken up when they are built (CatchUp,
 -- from main.lua's CreateUI); a match makes its own Lua and reads the saved language (SessionInit.lua).
 

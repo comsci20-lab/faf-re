@@ -211,6 +211,23 @@ class Function(unittest.TestCase):
         self.assertEqual(website.since_text("next release"), "Added in the next release")
 
 
+class Home(unittest.TestCase):
+    def setUp(self):
+        made = website.Site("")
+        with unittest.mock.patch.object(made, "write") as write:
+            made.home()
+        self.site, self.body = made, write.call_args.args[2]
+
+    def test_it_leads_to_the_steps_to_install_and_brings_its_picture(self):
+        self.assertIn('<a class="big" href="%s"><b>How to install</b>' % website.INSTALL, self.body)
+        self.assertIn('href="%s/blob/master/README.md#install-a-release"' % website.REPO, self.body)
+        self.assertEqual(self.site.missing, [])
+        self.assertIn(website.BANNER, self.site.copied)
+
+    def test_a_card_is_headed_by_the_title_of_its_page_and_marked_with_its_kind(self):
+        self.assertIn('<span class="kind guide">guide</span><b>Contributing</b>', self.body)
+
+
 class Broken(unittest.TestCase):
     def write(self, folder, name, text):
         path = os.path.join(folder, name)

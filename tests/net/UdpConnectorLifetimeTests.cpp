@@ -110,6 +110,40 @@ TEST(
   ExpectANewConnectorOn(port);
 }
 
+// A connection's log lines name its peer by address and never ask DNS: the loopback has a name on every PC, so a name
+// that was asked for shows here.
+TEST(
+  UdpConnector,
+  NamesAPeerByItsAddress
+)
+{
+  ASSERT_TRUE(NET_Init());
+  INetConnector* const connector = NET_MakeUDPConnector(0, {});
+  ASSERT_NE(connector, nullptr);
+  INetConnection* const connection = connector->Connect(kLoopback, 9);
+  ASSERT_NE(connection, nullptr);
+  EXPECT_STREQ(connection->ToString().c_str(), "127.0.0.1:9");
+  connector->Destroy();
+}
+
+// A native link gives its peer an address in 240.0.0.0/4 (netlink/EngineLinks.h), which no DNS server has a name for:
+// a resolver that waits for an answer held the lobby 4.5 s for each player who joined.
+TEST(
+  UdpConnector,
+  ANativeLinksAddressIsNeverAskedOfDns
+)
+{
+  ASSERT_TRUE(NET_Init());
+  const Clock::time_point start = Clock::now();
+  EXPECT_STREQ(NET_GetHostName(0xF0012345u).c_str(), "240.1.35.69");
+
+  INetConnector* const connector = NET_MakeUDPConnector(0, {});
+  ASSERT_NE(connector, nullptr);
+  EXPECT_NE(connector->Connect(0xF0054321u, 1000), nullptr);
+  EXPECT_LT(Clock::now() - start, std::chrono::seconds(1)) << "somebody asked DNS";
+  connector->Destroy();
+}
+
 // A phone keeps a game with others going while a connector is open (moho/app/BackgroundRule.h): the count ends with
 // the connector, which its own thread deletes a moment after Destroy.
 TEST(

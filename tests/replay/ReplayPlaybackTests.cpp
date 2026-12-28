@@ -449,6 +449,7 @@ TEST(
   std::filesystem::remove_all(out, ignored);
 }
 
+#if defined(SCFA_HEADLESS_SERVER_MODE)
 // --bot-obs (src/headless/BotObservation.cpp): army 0's view and its player's commands, one JSON object per line every
 // --bot-obs-every beats. It can't share a run with --focus-switch, so it gets its own. Observing must not change the
 // recorded checksums, and the file gets samples.
@@ -472,19 +473,31 @@ TEST(
 
   std::ifstream samples(out);
   int lines = 0;
+  int withOrders = 0; // samples where an own unit's row ends with its first order
+  int withProps = 0;  // samples that tell of a wreck or rock
+  int withVision = 0; // samples where what the team sees changed
+  int withRadar = 0;
   for (std::string line; std::getline(samples, line);) {
     if (line.empty()) {
       continue;
     }
     ++lines;
+    withOrders += line.contains(",{\"order\":") ? 1 : 0;
+    withProps += line.contains(",\"props\":{") ? 1 : 0;
+    withVision += line.contains(",\"vision\":\"") ? 1 : 0;
+    withRadar += line.contains(",\"radar\":\"") ? 1 : 0;
     EXPECT_EQ(line.front(), '{') << "line " << lines << " is no JSON object: " << line.substr(0, 80);
   }
   EXPECT_GT(lines, 10) << "too few samples in " << out.string();
+  EXPECT_GT(withOrders, 0) << "no own unit has an order in " << out.string();
+  EXPECT_GT(withProps, 0) << "no wreck or rock in " << out.string();
+  EXPECT_GT(withVision, 1) << "the team's sight never changes in " << out.string();
+  EXPECT_GT(withRadar, 0) << "no radar cover in " << out.string();
+  EXPECT_NE(run.output.find(" 0 samples without sight"), std::string::npos) << run.output;
   samples.close();
   std::filesystem::remove(out, ignored);
 }
 
-#if defined(SCFA_HEADLESS_SERVER_MODE)
 namespace
 {
   /** The first replay played once with one server check; its summary must hold every `expected` text. */

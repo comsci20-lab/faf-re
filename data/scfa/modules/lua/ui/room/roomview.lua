@@ -64,6 +64,8 @@ local Scale = Theme.Scale
 local kRefreshSeconds = 0.3
 -- Give a slow peer one ICE check interval before another click can restart the attempt.
 local kReconnectCooldownSeconds = 15
+-- How long a click on a free seat waits for a second one, which takes the seat, before it opens the seat's menu.
+local kSecondClickSeconds = 0.3
 -- How often the FAF game behind the lobby is looked up again (FafOnline_Games builds the whole list).
 local kMatchGameSeconds = 3
 
@@ -591,11 +593,19 @@ local function MakeSlotRow(view, parent, slot, layout)
             return true
         elseif event.Type == 'ButtonPress' and (event.Modifiers.Right or (event.Modifiers.Left and not row.player)) then
             Theme.ClickSound()
-            if event.Modifiers.Right and parts.link and event.MouseX >= parts.link.Left()
+            if not event.Modifiers.Right then
+                view:OpenSlotMenuSoon(slot, row)
+                return true
+            end
+            if parts.link and event.MouseX >= parts.link.Left()
                 and event.MouseX < parts.link.Left() + Scale(Column(layout, 'link').width) and view:OpenLinkMenu(row) then
                 return true
             end
             view:OpenSlotMenu(slot, row)
+            return true
+        elseif event.Type == 'ButtonDClick' and event.Modifiers.Left and not row.player
+            and not view:IsOutdated(row) then
+            view:TakeSeat(slot, row)
             return true
         end
         return false
@@ -1018,8 +1028,66 @@ function LobbyView:OpenLinkMenu(row)
     return true
 end
 
+--- Why this player, who sits on `own` (nil: an observer), can't have the empty seat `slot` now, or nil. `byMap`: picked
+--- by its start position, which means something only while the seats decide who starts where.
+function WhyNoSeat(info, slot, own, byMap)
+    if info.ClosedSlots[slot] then
+        return 'Seat ' .. slot .. ' is closed.'
+    elseif own and info.PlayerOptions[own].Ready then
+        return 'You are ready. Press Not ready first to change your seat.'
+    elseif byMap and info.GameOptions.TeamSpawn ~= 'fixed' then
+        return "The game picks everyone's start position at launch. You can choose one only with Spawn on Fixed."
+    end
+    return nil
+end
+
+--- Says `text` beside `anchor` for a few seconds: also after a finger's tap, which leaves nothing under a mouse.
+function LobbyView:SayBeside(anchor, text)
+    self.seatTip = self.seatTip or Theme.Tip(self.root, 320, true)
+    self.seatTip:Say(text, C.warn, anchor)
+    local said = {}
+    self.seatTipSaid = said
+    ForkThread(function()
+        WaitSeconds(4)
+        if self.seatTipSaid == said and not IsDestroyed(self.seatTip) then
+            self.seatTip:Quiet()
+        end
+    end)
+end
+
+--- This player on the empty seat `slot`, as FAF's double click on its row does it, or why not.
+function LobbyView:TakeSeat(slot, anchor)
+    self.slotMenuComing = nil
+    local api = self.api
+    local why = WhyNoSeat(api.GameInfo(), slot, api.LocalSlot())
+    if why then
+        self:SayBeside(anchor, why)
+    else
+        api.SlotAction(slot, 'occupy', '', false)
+    end
+end
+
+--- An empty seat's menu, once no second click has come to take the seat. A closed one can't be taken: at once.
+function LobbyView:OpenSlotMenuSoon(slot, row)
+    if self.api.GameInfo().ClosedSlots[slot] then
+        self:OpenSlotMenu(slot, row)
+        return
+    end
+    local coming = {}
+    self.slotMenuComing = coming
+    ForkThread(function()
+        WaitSeconds(kSecondClickSeconds)
+        if self.slotMenuComing == coming and current == self and self.rows[slot] == row and not self:IsOutdated(row) then
+            -- A second click slower than kSecondClickSeconds comes to the open list.
+            self:OpenSlotMenu(slot, row, function() self:TakeSeat(slot, row) end)
+        end
+    end)
+end
+
 --- The slot's menu, as FAF's name control offers it (GetSlotMenuTables), run through DoSlotBehavior.
-function LobbyView:OpenSlotMenu(slot, anchor)
+--- `onDoubleClick`: see Widgets.Dropdown.
+function LobbyView:OpenSlotMenu(slot, anchor, onDoubleClick)
+    self.slotMenuComing = nil
     local keys, strings = self.api.SlotMenu(slot)
     local items = {}
     for i, key in keys or {} do
@@ -1044,6 +1112,10 @@ function LobbyView:OpenSlotMenu(slot, anchor)
             color = C.good })
     end
     if table.getn(items) == 0 then
+        local why = not player and WhyNoSeat(self.api.GameInfo(), slot, self.api.LocalSlot())
+        if why then
+            self:SayBeside(anchor, why)
+        end
         return
     end
     local api = self.api
@@ -1070,7 +1142,7 @@ function LobbyView:OpenSlotMenu(slot, anchor)
             return
         end
         api.SlotAction(slot, item.key, item[1], player or false)
-    end, { width = 260, maxRows = 16 })
+    end, { width = 260, maxRows = 16, onDoubleClick = onDoubleClick })
 end
 
 --- Colour, faction or team for a slot, through FAF's own control for it. FAF's controls know the seat alone, so a pick
@@ -1414,6 +1486,67 @@ function LobbyView:LightRowsFromMap()
     end
 end
 
+--- FAF's start positions are marks of 16 pixels at every scale and on a picture of any size. Each gets an area around it
+--- that a finger hits too, larger on a large picture and never past halfway to the next one. A click there does what it
+--- does in FAF's lobby, or says why it can't.
+function LobbyView:WidenMapMarkers()
+    local view, api = self, self.api
+    local markers = self.preview.startPositions or {}
+    local function Middle(marker)
+        return marker.Left() + marker.Width() / 2, marker.Top() + marker.Height() / 2
+    end
+    for loopSlot, loopMarker in markers do
+        local slot, marker = loopSlot, loopMarker
+        if marker:IsEnabled() then -- not on a map that hides its marks
+            local x, y = Middle(marker)
+            local reach = math.max(Scale(Theme.Touch() and 22 or 16), self.preview.Width() / 24)
+            for other, neighbour in markers do
+                if other ~= slot then
+                    local atX, atY = Middle(neighbour)
+                    reach = math.min(reach, math.max(math.abs(atX - x), math.abs(atY - y)) / 2)
+                end
+            end
+            local function Click(again)
+                local info = api.GameInfo()
+                local options = info.GameOptions
+                local empty = not info.PlayerOptions[slot]
+                -- The host's clicks give the start positions their teams then.
+                if options.TeamSpawn ~= 'fixed' and options.AutoTeams == 'manual' and api.IsHost() then
+                    marker:OnClick()
+                elseif again and (empty or slot == api.LocalSlot()) then
+                    return -- the first click took the seat: FAF would take this one for the start of a swap
+                else
+                    local why = empty and WhyNoSeat(info, slot, api.LocalSlot(), true)
+                    if why then
+                        view:SayBeside(marker, why)
+                    else
+                        marker:OnClick()
+                    end
+                end
+            end
+            local area = Theme.HitArea(marker, function(self, event)
+                local pressed = event.Type == 'ButtonPress' or event.Type == 'ButtonDClick'
+                if event.Type == 'MouseEnter' or event.Type == 'MouseExit' then
+                    marker.markerOverlay:OnRolloverEvent(event.Type == 'MouseEnter' and 'enter' or 'exit')
+                elseif pressed and event.Modifiers.Left then
+                    Theme.ClickSound()
+                    Click(event.Type == 'ButtonDClick')
+                elseif pressed and event.Modifiers.Right then
+                    marker:OnRightClick()
+                else
+                    return false
+                end
+                return true
+            end)
+            local across, down = math.max(0, reach - marker.Width() / 2), math.max(0, reach - marker.Height() / 2)
+            area.Left:Set(function() return marker.Left() - across end)
+            area.Right:Set(function() return marker.Right() + across end)
+            area.Top:Set(function() return marker.Top() - down end)
+            area.Bottom:Set(function() return marker.Bottom() + down end)
+        end
+    end
+end
+
 function LobbyView:RefreshMap()
     local api = self.api
     local info = api.GameInfo()
@@ -1481,6 +1614,7 @@ function LobbyView:RefreshMap()
             self.preview:SetScenario(self.scenario, true)
             pcall(api.ConfigureMapListeners, self.preview, self.scenario)
             self:LightRowsFromMap()
+            self:WidenMapMarkers()
         end
         pcall(api.ShowMapPositions, self.preview, self.scenario)
     end
@@ -2380,13 +2514,23 @@ function LobbyView:Build()
     -- Multiplayer saves (issue #576): the host can continue a saved game; the engine's lobby hook does the rest.
     local restore = api.Restore
     local withRestore = withPresets and restore and true or false
+    -- A skirmish has the same button for its saved games, as FAF's lobby does (#1188).
+    local skirmish = api.IsSinglePlayer()
+    local withLoad = skirmish or withRestore
     self.loadSave = Theme.Button(root, 'Load save', function()
-        view:OpenSaves()
+        if skirmish then
+            api.OpenLoad()
+        else
+            view:OpenSaves()
+        end
     end, 'ghost', { icon = 'upload', width = 130 })
-    self.loadSave.Right:Set(function() return view.presets.Left() - Scale(10) end)
+    self.loadSave.Right:Set(function()
+        -- Presets is hidden in a skirmish: no gap for it.
+        return (withPresets and view.presets.Left() or classic.Left()) - Scale(10)
+    end)
     LayoutHelpers.AtTopIn(self.loadSave, root, at.buttons)
-    Theme.SetVisible(self.loadSave, withRestore and not tabbed)
-    local firstButton = withRestore and self.loadSave or (withPresets and self.presets or classic)
+    Theme.SetVisible(self.loadSave, withLoad and not tabbed)
+    local firstButton = withLoad and self.loadSave or (withPresets and self.presets or classic)
     if tabbed then
         firstButton = low and leave or nil
         -- What is seldom needed, behind one button.
@@ -2394,7 +2538,7 @@ function LobbyView:Build()
         if withPresets then
             table.insert(items, { 'Presets', button = self.presets })
         end
-        if withRestore then
+        if withLoad then
             table.insert(items, { 'Load save', button = self.loadSave })
         end
         if tight and LayoutHelpers.InvScaleNumber(root.Height()) >= 768 then
@@ -2441,13 +2585,16 @@ function LobbyView:Build()
         end)
     end
     -- Test switch: /loadsavepress presses Load save 5 s after the screen is built, then the newest save in the list,
-    -- each through its button's own click handler, as a host would.
-    if withRestore and HasCommandLineArg('/loadsavepress') then
+    -- each through its button's own click handler, as a host would. A skirmish's list is FAF's window: only the press.
+    if withLoad and HasCommandLineArg('/loadsavepress') then
         ForkThread(function()
             WaitSeconds(5)
             if view.root and not IsDestroyed(view.root) then
                 LOG('LOBBY SCREEN: test: pressing Load save')
                 view.loadSave.onClick(view.loadSave)
+                if skirmish then
+                    return
+                end
                 WaitSeconds(2)
                 local first = view.saveButtons and view.saveButtons[1]
                 if first then
@@ -2853,18 +3000,20 @@ function LobbyView:Build()
         local shown = math.min(view.chatFit, view.chatCount)
         return view.chatCount - view.chatBack - shown + 1, shown, view.chatCount
     end
+    function history.PixelsPerRow()
+        return Scale(kChatLine)
+    end
     function history:ScrollToFloat(first)
         view.chatScroller:SetMax(math.max(0, view.chatCount - view.chatFit), true)
         view.chatScroller:Jump(first - 1)
     end
-    function history:ScrollWheel(event)
-        view.chatScroller:SetMax(math.max(0, view.chatCount - view.chatFit), true)
-        view.chatScroller:ScrollBy(Theme.WheelNotches(event) * 2.5)
-    end
     self.chatMark = Widgets.ScrollMark(history, history)
     self.chatMark:Update()
-    Theme.WheelArea(history, function(_, _, event) history:ScrollWheel(event) end)
-
+    Theme.WheelArea(history, function(up, notches)
+        local maxBack = math.max(0, view.chatCount - view.chatFit)
+        view.chatScroller:SetMax(maxBack, true)
+        view.chatScroller:ScrollBy(notches * 2.5)
+    end)
     -- A skirmish in a roomy window has nobody to chat with: its band holds the maps instead (the mockup's skirmish).
     if not low and not withOthers then
         local maps = Theme.Panel(tabbed and chatSide or root, C.panel, C.line)

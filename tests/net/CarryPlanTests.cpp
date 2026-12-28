@@ -15,6 +15,7 @@
 #include "moho/net/CarryPlan.h"
 #include "moho/net/CMessage.h"
 #include "moho/net/IMessageReceiver.h"
+#include "platform/PlatformDefines.h"
 
 using moho::ECarryReason;
 using moho::SCarryLobbyPlayer;
@@ -157,6 +158,25 @@ TEST(
       }
     }
   }
+}
+
+// Issue #720: a game is among those that simulate for others by its own exe only where that was played.
+TEST(
+  CarryPlan,
+  OwnExeIsOfferedOnlyWhereItWasPlayed
+)
+{
+#if SCFA_PLATFORM_WINDOWS
+  EXPECT_EQ(moho::kCarrySimulateOwnExeDefault, sizeof(void*) == 8 ? 1 : 0);
+#else
+  EXPECT_EQ(moho::kCarrySimulateOwnExeDefault, 0);
+#endif
+  EXPECT_TRUE(moho::CarryOffersToSimulate(true, true, 1));
+  EXPECT_FALSE(moho::CarryOffersToSimulate(true, true, 0));
+  // A program named or found beside the game doesn't ask the setting, and without a program there is no offer.
+  EXPECT_TRUE(moho::CarryOffersToSimulate(true, false, 0));
+  EXPECT_FALSE(moho::CarryOffersToSimulate(false, false, 1));
+  EXPECT_FALSE(moho::CarryOffersToSimulate(false, true, 1));
 }
 
 TEST(

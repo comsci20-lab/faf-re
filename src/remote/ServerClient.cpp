@@ -21,7 +21,8 @@ namespace scfa::remote
   } // namespace
 
   bool SeatMaySend(
-    const moho::ECmdStreamOp op
+    const moho::ECmdStreamOp op,
+    const ESeatCheats cheats
   ) noexcept
   {
     switch (op) {
@@ -38,17 +39,20 @@ namespace scfa::remote
     case moho::ECmdStreamOp::CMDST_RemoveCommandFromQueue:
     case moho::ECmdStreamOp::CMDST_LuaSimCallback:
       return true;
-    case moho::ECmdStreamOp::CMDST_Advance:
-    case moho::ECmdStreamOp::CMDST_SetCommandSource:
-    case moho::ECmdStreamOp::CMDST_CommandSourceTerminated:
-    case moho::ECmdStreamOp::CMDST_VerifyChecksum:
     case moho::ECmdStreamOp::CMDST_SingleStep:
     case moho::ECmdStreamOp::CMDST_CreateUnit:
     case moho::ECmdStreamOp::CMDST_CreateProp:
     case moho::ECmdStreamOp::CMDST_DestroyEntity:
     case moho::ECmdStreamOp::CMDST_WarpEntity:
+      return cheats != ESeatCheats::Off;
+    // These run any Lua a player writes, or end the server's program (SimAssert).
     case moho::ECmdStreamOp::CMDST_DebugCommand:
     case moho::ECmdStreamOp::CMDST_ExecuteLuaInSim:
+      return cheats == ESeatCheats::WithLua;
+    case moho::ECmdStreamOp::CMDST_Advance:
+    case moho::ECmdStreamOp::CMDST_SetCommandSource:
+    case moho::ECmdStreamOp::CMDST_CommandSourceTerminated:
+    case moho::ECmdStreamOp::CMDST_VerifyChecksum:
     case moho::ECmdStreamOp::CMDST_EndGame:
       return false;
     }
@@ -155,7 +159,7 @@ namespace scfa::remote
     // Plan WP15.4: past its pause budget a player's pause is refused like a command it may not send.
     const bool pauseSpent =
       op == moho::ECmdStreamOp::CMDST_RequestPause && !mPauseAllowed.load(std::memory_order_relaxed);
-    if (type >= kOpCount || !SeatMaySend(op) || pauseSpent) {
+    if (type >= kOpCount || !SeatMaySend(op, mCheats.load(std::memory_order_relaxed)) || pauseSpent) {
       const std::size_t slot = type < kOpCount ? type : 0u;
       if (++mRefused[slot] <= kRefusalsLoggedPerOp) {
         scfa::Logf(

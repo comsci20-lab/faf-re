@@ -863,7 +863,7 @@ namespace platform::http
       }
       const bool redirect =
         head->status == 301 || head->status == 302 || head->status == 303 || head->status == 307 || head->status == 308;
-      if (redirect && !head->location.empty() && hop < 5) {
+      if (redirect && call.followRedirects && !head->location.empty() && hop < 5) {
         if (auto followed = Follow(current, target, *head); !followed) {
           return std::unexpected(followed.error());
         }
@@ -982,7 +982,7 @@ namespace platform::http
       }
       const bool redirect =
         head->status == 301 || head->status == 302 || head->status == 303 || head->status == 307 || head->status == 308;
-      if (redirect && !head->location.empty() && hop < 5) {
+      if (redirect && call.followRedirects && !head->location.empty() && hop < 5) {
         if (auto followed = Follow(current, target, *head); !followed) {
           return std::unexpected(followed.error());
         }

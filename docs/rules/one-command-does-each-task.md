@@ -33,4 +33,4 @@ A second way has other settings, and players with two different builds leave eac
 
 ## Exception
 
-What stands with its reason in `kBuildThemselves` and `kRoot` of the first. Both lists only get shorter.
+What stands with its reason in `kBuildThemselves` and `kRoot` of the first. Both lists only get shorter, but for a file that GitHub or a tool finds only in the root, such as a README in another language: the commit that adds it adds its row to `kRoot`, or `rules` fails on master and in every pull request.

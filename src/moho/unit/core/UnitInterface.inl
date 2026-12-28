@@ -91,8 +91,17 @@ void Unit::PrepareSyncWalk(
 )
 {
   result.mKind = SSyncWalkResult::EKind::Serial;
+  if (mInterfaceCreated == 0u && mQueueRelinkBlocked != 0u) {
+    // The client has no such unit. One that stays hidden sends nothing; its queues' flags wait for its first record.
+    Unit::UpdateVisibility();
+    if (mOnDestroyDispatched != 0u || mVarDat.mVisibilityHidden == 0u) {
+      mVarDat.mRequestRefreshUI = 0u;
+      result.mKind = SSyncWalkResult::EKind::Nothing;
+    }
+    return;
+  }
   if (
-    mOnDestroyDispatched != 0u || mInterfaceCreated == 0u || mQueueRelinkBlocked == 0u || !mAttachedEntities.empty() ||
+    mOnDestroyDispatched != 0u || mQueueRelinkBlocked == 0u || !mAttachedEntities.empty() ||
     mVarDat.mAuxValueVector.size() != 0u ||
 #if SCFA_ARCH_64BIT
     QueueNeedsSyncRefresh() // sim_QueueHint

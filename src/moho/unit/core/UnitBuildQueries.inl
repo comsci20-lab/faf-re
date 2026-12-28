@@ -318,13 +318,18 @@ bool Unit::CanBuild(
   const RUnitBlueprint* const blueprint
 ) const
 {
+  return MayBuild(blueprint) && GetBlueprint()->Economy.CategoryCache.ContainsBit(blueprint->mBlueprintOrdinal);
+}
+
+bool Unit::MayBuild(
+  const RUnitBlueprint* const blueprint
+) const
+{
   const EntityCategorySet& armyBuildCategories = ArmyRef->mVarDat.mCategoryFilterSet;
-  const EntityCategorySet& unitBlueprintBuildCategories = GetBlueprint()->Economy.CategoryCache;
   const EntityCategorySet& unitBuildRestrictions = std::as_const(*this).GetAttributes().restrictionCategory;
 
   const std::uint32_t categoryBitIndex = blueprint->mBlueprintOrdinal;
-  return armyBuildCategories.ContainsBit(categoryBitIndex) &&
-    unitBlueprintBuildCategories.ContainsBit(categoryBitIndex) && !unitBuildRestrictions.ContainsBit(categoryBitIndex);
+  return armyBuildCategories.ContainsBit(categoryBitIndex) && !unitBuildRestrictions.ContainsBit(categoryBitIndex);
 }
 
 /**

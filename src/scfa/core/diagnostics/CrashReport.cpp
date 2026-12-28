@@ -523,10 +523,74 @@ namespace scfa::diag
     // Symbolised stacks for every thread
     // ------------------------------------------------------------------
 
+    // The stack of the other thread that is being walked, from its stack pointer up (one at a time, as the reports).
+    // shortcut: a deeper stack loses its outer frames in the report, a larger buffer when a report is cut short.
+    unsigned char sStackCopy[256 * 1024];
+    std::uintptr_t sStackBegin = 0; // its stack pointer
+    std::uintptr_t sStackEnd = 0;   // the end of the used stack
+    std::size_t sStackCopied = 0;
+
+    // Called while the thread is suspended: nothing here may allocate, log or use dbghelp.
+    void CopyStack(
+      const CONTEXT& context
+    )
+    {
+#if SCFA_ARCH_X86
+      sStackBegin = context.Esp;
+#else
+      sStackBegin = context.Rsp;
+#endif
+      sStackEnd = sStackBegin;
+      sStackCopied = 0;
+      MEMORY_BASIC_INFORMATION region{};
+      if (::VirtualQuery(reinterpret_cast<const void*>(sStackBegin), &region, sizeof(region)) == 0) {
+        return;
+      }
+      sStackEnd = reinterpret_cast<std::uintptr_t>(region.BaseAddress) + region.RegionSize;
+      const std::size_t used = sStackEnd - sStackBegin;
+      SIZE_T copied = 0;
+      (void)::ReadProcessMemory(
+        ::GetCurrentProcess(),
+        reinterpret_cast<const void*>(sStackBegin),
+        sStackCopy,
+        used < sizeof(sStackCopy) ? used : sizeof(sStackCopy),
+        &copied
+      );
+      sStackCopied = copied;
+    }
+
+    // StackWalk64's reads: the stack from the copy (the thread runs again), everything else from the process.
+    BOOL CALLBACK ReadStackCopy(
+      const HANDLE process,
+      const DWORD64 address,
+      void* const buffer,
+      const DWORD bytes,
+      DWORD* const read
+    )
+    {
+      // x86: dbghelp may sign-extend an address above 2 GB.
+      const auto at = static_cast<std::uintptr_t>(address);
+      if (at >= sStackBegin && at < sStackEnd) {
+        const std::size_t offset = at - sStackBegin;
+        if (offset + bytes > sStackCopied) {
+          *read = 0;
+          return FALSE;
+        }
+        std::memcpy(buffer, sStackCopy + offset, bytes);
+        *read = bytes;
+        return TRUE;
+      }
+      SIZE_T done = 0;
+      const BOOL ok = ::ReadProcessMemory(process, reinterpret_cast<const void*>(at), buffer, bytes, &done);
+      *read = static_cast<DWORD>(done);
+      return ok;
+    }
+
     std::uint32_t CaptureThreadFrames(
       HANDLE thread,
       CONTEXT& context,
-      std::uintptr_t* frames
+      std::uintptr_t* frames,
+      const PREAD_PROCESS_MEMORY_ROUTINE64 readMemory
     )
     {
       std::uint32_t count = 0;
@@ -558,7 +622,7 @@ namespace scfa::diag
             thread,
             &frame,
             &context,
-            nullptr,
+            readMemory,
             ::SymFunctionTableAccess64,
             ::SymGetModuleBase64,
             nullptr
@@ -591,12 +655,6 @@ namespace scfa::diag
       }
     }
 
-    struct SuspendedThread
-    {
-      DWORD id = 0;
-      HANDLE handle = nullptr;
-    };
-
     void WriteFaultingThreadStack(
       std::FILE* const sink,
       const CrashReportContext& context
@@ -610,7 +668,7 @@ namespace scfa::diag
         // this IS the faulting thread.
         CONTEXT contextCopy = *context.exceptionInfo->ContextRecord;
         std::uintptr_t frames[kMaxFramesPerThread] = {};
-        const std::uint32_t frameCount = CaptureThreadFrames(::GetCurrentThread(), contextCopy, frames);
+        const std::uint32_t frameCount = CaptureThreadFrames(::GetCurrentThread(), contextCopy, frames, nullptr);
         WriteThreadStackLines(sink, "fault", ::GetCurrentThreadId(), frames, frameCount);
       } else {
         ReportLine(sink, "[fault] no SEH context; see scfa_diag.log [STACK] records");
@@ -654,6 +712,8 @@ namespace scfa::diag
         if (thread == nullptr) {
           continue;
         }
+        // Until ResumeThread, only system calls: the stopped thread may hold the heap lock, the loader lock or ntdll's
+        // function table lock, and whatever then takes it (dbghelp, any allocation) waits for ever.
         if (::SuspendThread(thread) == static_cast<DWORD>(-1)) {
           (void)::CloseHandle(thread);
           continue;
@@ -661,12 +721,13 @@ namespace scfa::diag
 
         CONTEXT context{};
         context.ContextFlags = CONTEXT_FULL;
-        std::uintptr_t frames[kMaxFramesPerThread];
-        std::uint32_t frameCount = 0;
-        if (::GetThreadContext(thread, &context) != FALSE) {
-          frameCount = CaptureThreadFrames(thread, context, frames);
+        const bool stopped = ::GetThreadContext(thread, &context) != FALSE;
+        if (stopped) {
+          CopyStack(context);
         }
         (void)::ResumeThread(thread);
+        std::uintptr_t frames[kMaxFramesPerThread];
+        const std::uint32_t frameCount = stopped ? CaptureThreadFrames(thread, context, frames, &ReadStackCopy) : 0;
         (void)::CloseHandle(thread);
 
         WriteThreadStackLines(sink, "thread", entry.th32ThreadID, frames, frameCount);

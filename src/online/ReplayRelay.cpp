@@ -51,7 +51,8 @@ namespace scfa::online
       if (status != 200 || !answer || answer->String("accessUrl").empty()) {
         return std::unexpected("The FAF user service answered " + std::to_string(status) + " without a replay link.");
       }
-      return answer->String("accessUrl");
+      const std::string url = answer->String("accessUrl");
+      return settings.reachAt ? settings.reachAt(url) : url;
     }
   } // namespace
 

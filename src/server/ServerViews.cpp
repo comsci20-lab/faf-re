@@ -15,8 +15,7 @@
 
 #include "lua/LuaObject.h"
 #include "scfa/core/utils/Logging.h"
-#include "moho/ai/CAiNavigatorLand.h"
-#include "moho/ai/CAiPathNavigator.h"
+#include "remote/OwnPathGather.h"
 #include "moho/audio/HSound.h"
 #include "moho/audio/SAudioRequest.h"
 #include "moho/render/CDecalBuffer.h"
@@ -449,13 +448,14 @@ namespace scfa::server
       // The lanes after the effects: the eighth, the command records of the units its army has (plan WP5.14,
       // remote/wire/CommandLane.h); the ninth and tenth, the decals and the sounds its army may see and hear
       // (remote/wire/DecalSoundLanes.h); the eleventh, the beat's state: who paused the game and whether the sim
-      // ticked (remote/wire/BeatState.h), in any beat that isn't a plain running one; the twelfth, #795, the planned
+      // ticked and how many beats it has stood (remote/wire/BeatState.h), in any beat that isn't a plain running one
+      // and in a whole view of a game that has stood before; the twelfth, #795, the planned
       // paths of its army's land units (remote/wire/PathLane.h), as changes. A lane absent before one that goes is
       // written empty (no change), the effects lane too, so the client finds each where it looks.
       const std::vector<std::uint8_t>* const decals = army < mDecalLanes.size() ? &mDecalLanes[army] : nullptr;
       const std::vector<std::uint8_t>* const sounds = army < mSoundLanes.size() ? &mSoundLanes[army] : nullptr;
       std::vector<std::uint8_t> state;
-      remote::wire::WriteBeatState(mBeatPausedBy, mBeatTicked, state);
+      remote::wire::WriteBeatState(mBeatPausedBy, mBeatTicked, mBeatStood, lanes.fresh, state);
       const auto span = [](const std::vector<std::uint8_t>* const bytes) {
         return bytes != nullptr ? std::span<const std::uint8_t>(*bytes) : std::span<const std::uint8_t>();
       };
@@ -596,6 +596,7 @@ namespace scfa::server
     GatherOwnPaths(sim);
     mBeatPausedBy = sim.mPausedByCommandSource; // for the beat's state lane
     mBeatTicked = sim.mAdvancedThisTick;
+    mBeatStood = std::max(0, static_cast<std::int32_t>(sim.mCurBeat - sim.mCurTick));
     CViewLanes::OnViewFrames(sim);
   }
 
@@ -603,66 +604,13 @@ namespace scfa::server
     moho::Sim& sim
   )
   {
-    std::uint32_t armies = 0u;
+    std::uint32_t armyMask = 0u;
     for (const auto& [army, uid] : mPlayers) {
       if (army < mOwnPaths.size()) {
-        armies |= std::uint32_t{1} << army;
-        mOwnPaths[army].clear();
+        armyMask |= std::uint32_t{1} << army;
       }
     }
-    if (armies == 0u || sim.mEntityDB == nullptr) {
-      return;
-    }
-    // Read from the navigator's fields only: its accessors (`GetTargetPos`) fold what they return into the checksum.
-    for (const auto& [id, entity] : sim.mEntityDB->mAllUnits) {
-      if (entity == nullptr || entity->mOnDestroyDispatched != 0u || entity->ArmyRef == nullptr) {
-        continue;
-      }
-      const std::int32_t army = entity->ArmyRef->mConstDat.mArmyIndex;
-      if (army < 0 || army >= 32 || ((armies >> army) & 1u) == 0u) {
-        continue;
-      }
-      const moho::Unit* const unit = entity->IsUnit();
-      if (unit == nullptr || unit->IsDead() || unit->AiNavigator == nullptr) {
-        continue;
-      }
-      const auto* const land = dynamic_cast<const moho::CAiNavigatorLand*>(unit->AiNavigator);
-      if (land == nullptr || land->mPathNavigator == nullptr) {
-        continue;
-      }
-      const moho::CAiPathNavigator& navigator = *land->mPathNavigator;
-      remote::wire::SUnitPath path;
-      path.id = static_cast<std::uint32_t>(id);
-      // A unit keeping its place in a formation steers at that place, which moves with the formation every few beats:
-      // it gets no route (its client follows the data's motion), or every member's would go again each time.
-      const moho::math::Vector3f& leader = navigator.mLeaderTargetPos;
-      const bool inFormation =
-        navigator.mHasLeaderTargetPos != 0u && (leader.x != 0.0f || leader.y != 0.0f || leader.z != 0.0f);
-      if (!inFormation && navigator.mState == moho::AIPATHNAVSTATE_HasPath) {
-        const moho::SFootprint& footprint = unit->GetFootprint();
-        const float halfX = static_cast<float>(footprint.mSizeX) * 0.5f;
-        const float halfZ = static_cast<float>(footprint.mSizeZ) * 0.5f;
-        const auto world = [halfX, halfZ](const moho::SOCellPos& cell) {
-          return remote::wire::QuantizePathPoint(
-            static_cast<float>(cell.x) + halfX, static_cast<float>(cell.z) + halfZ
-          );
-        };
-        // The cell it steers at, then the rest of the route.
-        mPathRoute.clear();
-        mPathRoute.push_back(world(navigator.mTargetPos));
-        const moho::SNavPath& route = navigator.mPath;
-        for (const moho::SOCellPos* cell = route.start; cell != nullptr && cell != route.finish; ++cell) {
-          const remote::wire::SPathPoint point = world(*cell);
-          if (point != mPathRoute.back()) {
-            mPathRoute.push_back(point);
-          }
-        }
-        remote::wire::PathCorners(mPathRoute, path.points);
-      }
-      if (!path.points.empty()) {
-        mOwnPaths[static_cast<std::size_t>(army)].push_back(std::move(path));
-      }
-    }
+    remote::GatherArmyPaths(sim, armyMask, mPathRoute, mOwnPaths);
   }
 
   void CServerViews::GatherDecalsAndSounds(

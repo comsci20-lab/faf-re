@@ -109,11 +109,14 @@ namespace scfa::headless
     std::string viewBenchPath;   // when set: the server's per-beat view work, timed (CSV; ReplayViewBench.h)
     bool inboundCheck = false;   // with `viewIds`: every command through view ids and back (ReplayInboundCheck.h)
     std::string stateDigestPath; // when set: "beat digest" of what the sim published, every beat
-    std::string botObsPath;    // with `focusArmy` >= 0: that army's view and commands, as JSON lines (BotObservation.h)
-    int botObsEvery = 10;      // with `botObsPath`: one sample every this many beats
-    bool fpuReport = false;    // at beat 1: every thread's x87 control word and MXCSR
-    std::string boneStatsPath; // when set: changed bones per unit and beat (CSV), per blueprint at the end
-    std::string laneSizesPath; // when set: per-beat element counts and bytes of every sync lane (CSV)
+    std::string botObsPath; // with `focusArmy` >= 0: that army's view and commands, as JSON lines (BotObservation.h)
+    int botObsEvery = 10;   // with `botObsPath`: one sample every this many beats
+    std::string predictTracePath;   // with `focusArmy` >= 0: ground-truth prediction trace (PredictTrace.h)
+    int predictTraceFrom = -1;      // with `predictTracePath`: first beat to emit (-1: from beat 0)
+    int predictTraceTo = -1;        // with `predictTracePath`: last beat to emit (-1: to end)
+    bool fpuReport = false;         // at beat 1: every thread's x87 control word and MXCSR
+    std::string boneStatsPath;      // when set: changed bones per unit and beat (CSV), per blueprint at the end
+    std::string laneSizesPath;      // when set: per-beat element counts and bytes of every sync lane (CSV)
     std::string blueprintOrderPath; // when set: every blueprint by ordinal, in load order (plan WPL.16)
     std::string luaPairsPath;       // when set: the sim Lua state's pairs() order before BeginSession (plan WPL.18)
     int keyframeEvery = 0;          // when > 0: save the sim every this many beats (ReplayKeyframes.h)
@@ -136,6 +139,7 @@ namespace scfa::headless
     moho::CWldSessionLoaderImpl* loader = nullptr;             // when set: loads the map with it, not the game's loader
     const std::atomic<bool>* stop = nullptr;                   // when set: the run ends at the first beat it reads true
     std::vector<moho::SSimLoadRecord>* loadTraceOut = nullptr; // when set: the load records, as `loadTracePath` writes
+    std::string language; // issue #720: the session's language, for a `loader` whose loads don't set one
   };
 
   struct SReplayResult
@@ -172,9 +176,10 @@ namespace scfa::headless
     std::uint64_t viewBenchFailures = 0;
     std::string inboundSummary; // with `inboundCheck`
     std::uint64_t inboundFailures = 0;
-    std::string boneSummary;     // with `boneStatsPath`: one summary line
-    std::string botObsSummary;   // with `botObsPath`: one summary line
-    std::string keyframeSummary; // with `keyframeEvery`: one summary line
+    std::string boneSummary;         // with `boneStatsPath`: one summary line
+    std::string botObsSummary;       // with `botObsPath`: one summary line
+    std::string predictTraceSummary; // with `predictTracePath`: one summary line
+    std::string keyframeSummary;     // with `keyframeEvery`: one summary line
     int keyframeFailures = 0;
     std::string fpuReport; // with `fpuReport`: one line per thread
   };

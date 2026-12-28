@@ -8,6 +8,7 @@
 
 #include "moho/net/CNetUDPConnection.h"
 #include "moho/net/CNetUDPConnector.h"
+#include "moho/net/Common.h"
 #include "moho/net/INetConnection.h"
 #include "moho/net/INetConnector.h"
 
@@ -16,11 +17,34 @@
 
 #include <chrono>
 #include <cstdint>
+#include <cstdlib>
 #include <thread>
 
 namespace net_test
 {
   using Clock = std::chrono::steady_clock;
+
+  /// Puts every connector of this program on `address`; before the first one, as the engine reads it once
+  /// (NET_TestLocalAddress).
+  inline void ListenOn(
+    const char* const address
+  )
+  {
+#if SCFA_PLATFORM_WINDOWS
+    (void)_putenv_s("SCFA_NET_LOCAL_ADDRESS", address);
+#else
+    (void)setenv("SCFA_NET_LOCAL_ADDRESS", address, 1);
+#endif
+  }
+
+  /// This computer alone, if nothing else is set: about a program that listens on every address Windows asks whoever is
+  /// at the screen, anew for each build folder.
+  inline const bool kListensHere = [] {
+    if (std::getenv("SCFA_NET_LOCAL_ADDRESS") == nullptr) {
+      ListenOn("127.0.0.1");
+    }
+    return true;
+  }();
 
   /// A connection's goodbye takes a round trip; one that hears nothing gives up after 10 s.
   constexpr Clock::duration kConnectorGoneWithin = std::chrono::seconds(15);
@@ -60,7 +84,7 @@ namespace net_test
       sockaddr_in name{};
       name.sin_family = AF_INET;
       name.sin_port = htons(port);
-      name.sin_addr.s_addr = htonl(0);
+      name.sin_addr.s_addr = moho::NET_TestLocalAddress();
       const bool bound = probe != platform::net::kInvalidSocket && platform::net::Bind(probe, name) == 0;
       if (probe != platform::net::kInvalidSocket) {
         platform::net::CloseSocket(probe);

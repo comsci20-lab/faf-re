@@ -3,6 +3,7 @@
 #include "moho/unit/tasks/CUnitPatrolTask.h"
 #include "scfa/core/profiling/Profiler.h"
 #include "moho/unit/tasks/CUnitPatrolTaskTypeInfo.h"
+#include "moho/unit/tasks/PatrolSearch.h"
 
 #include <utility>
 #include <cmath>
@@ -216,7 +217,7 @@ namespace moho
   CUnitPatrolTask::~CUnitPatrolTask()
   {
 #if SCFA_ARCH_64BIT
-    COGrid::ReleasePatrolCandidates(this); // Added in our engine implementation, sim_PatrolCandidates
+    COGrid::ReleasePatrolProps(this); // Added in our engine implementation, sim_PatrolCandidates
 #endif
     // (1) Unconditionally unlink the command-event listener lane (then
     // self-relink the node).
@@ -382,6 +383,160 @@ namespace moho
     return bestEnemy;
   }
 
+  namespace
+  {
+    /**
+     * One reclaim/attack sweep of a patrolling unit: which candidates count, and with what weight. Reads the sim and
+     * changes nothing, so candidates may be asked about in any order.
+     */
+    struct SPatrolSweep
+    {
+      Unit* unit;
+      CArmyImpl* army;
+      const EntitySetTemplate<Entity>& claimed;
+      bool energyStorageNearFull;
+      bool massStorageNearFull;
+      float noRushCenterX;
+      float noRushCenterZ;
+      moho::math::Vector3f selfPos;
+      std::int8_t reclaims = -1; // UnitReclaims' answer, once asked
+
+      [[nodiscard]] bool UnitReclaims()
+      {
+        if (reclaims < 0) {
+          reclaims = unit->IsInCategory("RECLAIM") ? 1 : 0;
+        }
+        return reclaims != 0;
+      }
+
+      /// Whether `Accepts` takes any prop: none for a unit that can't reclaim, or while both stores are near full.
+      [[nodiscard]] bool CountsProps()
+      {
+        return (!energyStorageNearFull || !massStorageNearFull) && UnitReclaims();
+      }
+
+      /// Every test of a candidate but its distance and the search box.
+      [[nodiscard]] bool Accepts(
+        Entity* const candidate,
+        float& weight
+      )
+      {
+        // Both type tests run for every candidate, in this order: `IsUnit`, then
+        // `IsProp`.
+        Unit* const candidateUnit = candidate->IsUnit();
+        Prop* const candidateProp = candidate->IsProp();
+        weight = 1.0f;
+
+        // Reading it as `IsBeingBuilt` sent every unit under construction down
+        // the prop-reclaim branch, where the only gates are "I can reclaim" and
+        // "it is RECLAIMABLE". An allied unit on the factory pad passes both, and
+        // `Execute` then turns an allied candidate into a `CUnitRepairTask` -- so
+        // an engineer rolling off a factory with an attack-move rally point
+        // immediately turned around and assisted the factory instead of going out
+        // to reclaim. With the real test the same unit falls through to the unit
+        // branch below and is dropped by the stationary check, which is what
+        // leaves the engineer free to reclaim.
+        if (candidateUnit == nullptr || candidateUnit->IsDead()) {
+          // Prop reclaim branch. A candidate that is neither a live unit nor a
+          // prop is skipped outright.
+          if (candidateProp == nullptr) {
+            return false;
+          }
+          if (!UnitReclaims()) {
+            return false;
+          }
+          if (!candidateProp->IsInCategory("RECLAIMABLE")) {
+            return false;
+          }
+          if (energyStorageNearFull || massStorageNearFull) {
+            const auto* const propBlueprint = static_cast<const RPropBlueprint*>(candidateProp->BluePrint);
+            bool hasReclaimValue = false;
+            if (!energyStorageNearFull) {
+              hasReclaimValue = propBlueprint->Economy.ReclaimEnergyMax > 0.0f;
+            }
+            if ((massStorageNearFull || propBlueprint->Economy.ReclaimMassMax <= 0.0f) && !hasReclaimValue) {
+              return false;
+            }
+          }
+          weight = 1.0f;
+
+          // The already-claimed set is consulted on the prop lane only: the two
+          // unit lanes below jump straight past it to the map-bounds test.
+          if (claimed.Contains(candidateProp)) {
+            return false;
+          }
+        } else {
+          // Unit attack/reclaim branch.
+          if (candidateUnit == unit) {
+            return false;
+          }
+          if (candidate->mVarDat.mLastTransform.pos_ != candidate->mVarDat.mCurTransform.pos_) {
+            return false; // stationary — already at rest, ignore
+          }
+          if (candidate->mVarDat.mLayerMask == LAYER_Air) {
+            return false;
+          }
+
+          const EAlliance alliance = unit->ArmyRef->GetAllianceWith(candidate->ArmyRef);
+          if (alliance == ALLIANCE_Neutral) {
+            return false;
+          }
+          if (alliance == ALLIANCE_Enemy) {
+            if (!candidate->IsInCategory("RECLAIMABLE")) {
+              return false;
+            }
+            weight = 0.5f;
+          } else {
+            // Allied damaged unit, but only while both stores are near full.
+            if (
+              !energyStorageNearFull || !massStorageNearFull ||
+              candidate->mVarDat.mHealth >= (candidate->mVarDat.mMaxHealth * 0.9f) ||
+              candidateUnit->IsUnitState(UNITSTATE_BeingReclaimed)
+            ) {
+              return false;
+            }
+            weight = 2.0f;
+          }
+        }
+
+        const bool wholeMap = army->UseWholeMap();
+        if (!candidate->SimulationRef->mMapData->IsWithin(candidate->mVarDat.mCurTransform.pos_, 1.0f, wholeMap)) {
+          return false;
+        }
+
+        // Guard-return radius gate around the no-rush center.
+        if (army->mVarDat.mNoRushTimer > 0) {
+          const float ddz = noRushCenterZ - candidate->mVarDat.mCurTransform.pos_.z;
+          const float ddx = noRushCenterX - candidate->mVarDat.mCurTransform.pos_.x;
+          const float noRushDistance = std::sqrt(ddz * ddz + ddx * ddx);
+          if (noRushDistance > army->mVarDat.mNoRushRadius) {
+            return false;
+          }
+        }
+        return true;
+      }
+
+      [[nodiscard]] float WeightedDistanceSq(
+        const moho::math::Vector3f& position,
+        const float weight
+      ) const
+      {
+        const float dx = selfPos.x - position.x;
+        const float dy = selfPos.y - position.y;
+        const float dz = selfPos.z - position.z;
+        return (dx * dx + dy * dy + dz * dz) * weight;
+      }
+
+#if SCFA_ARCH_64BIT
+      /// The armies whose units `Accepts` always refuses, for a gather that leaves out cells holding nothing else.
+      [[nodiscard]] std::uint64_t RefusedArmies() const noexcept
+      {
+        return PATROL_RefusedArmies(*army, energyStorageNearFull && massStorageNearFull);
+      }
+#endif
+    };
+  } // namespace
+
   /**
    * Scores COGrid entities inside the patrol search box for reclaim (props) or opportunistic attack (units), honoring
    * the PATROLHELPER precondition, the COMMAND/SACU_BEHAVIOR formation opt-out, the army no-rush zone, alliance.
@@ -421,17 +576,32 @@ namespace moho
     const float noRushCenterX = army->mVarDat.mArmyStart.X() + army->mVarDat.mNoRushOffset.x;
     const float noRushCenterZ = army->mVarDat.mArmyStart.Y() + army->mVarDat.mNoRushOffset.y;
 
-    scfa::core::FastVectorN<CollisionResult, 10> collisions;
+    SPatrolSweep sweep{
+      unit,
+      army,
+      mMembership,
+      energyStorageNearFull,
+      massStorageNearFull,
+      noRushCenterX,
+      noRushCenterZ,
+      unit->GetPosition()
+    };
     Sim* const sim = unit->SimulationRef;
 #if SCFA_ARCH_64BIT
-    // Added in our engine implementation (sim_PatrolCandidates): the same candidates in the same order; only
-    // `sourceEntity` is read below.
-    sim->mOGrid->CollectPatrolCandidates(collisions, mSearchBox, this);
-#else
+    // Added in our engine implementation (sim_PatrolCandidates): the same answer without testing every candidate.
+    SPatrolProps* const kept = sim_PatrolCandidates ? sim->mOGrid->KeepPatrolProps(mSearchBox, this) : nullptr;
+    Entity* keptAnswer = nullptr;
+    const bool answered =
+      kept != nullptr && PATROL_FindNearest(sweep, sim->mOGrid->mEntityOccupationManager, *kept, keptAnswer);
+    if (answered && !sim_PatrolCandidatesCheck) {
+      return keptAnswer;
+    }
+#endif
+
+    scfa::core::FastVectorN<CollisionResult, 10> collisions;
     sim->mOGrid->CollectEntitiesInBox(
       collisions, static_cast<EEntityType>(ENTITYTYPE_Unit | ENTITYTYPE_Prop), mSearchBox
     );
-#endif
 
     Entity* bestCandidate = nullptr;
     float bestWeightedDistanceSq = scfa::pInf;
@@ -439,111 +609,24 @@ namespace moho
     const std::ptrdiff_t count = collisions.end() - collisions.begin();
     for (std::ptrdiff_t i = 0; i < count; ++i) {
       Entity* const candidate = collisions.begin()[i].sourceEntity;
-      // Both type tests run for every candidate, in this order: `IsUnit`, then
-      // `IsProp`.
-      Unit* const candidateUnit = candidate->IsUnit();
-      Prop* const candidateProp = candidate->IsProp();
       float weight = 1.0f;
-
-      // Reading it as `IsBeingBuilt` sent every unit under construction down
-      // the prop-reclaim branch, where the only gates are "I can reclaim" and
-      // "it is RECLAIMABLE". An allied unit on the factory pad passes both, and
-      // `Execute` then turns an allied candidate into a `CUnitRepairTask` -- so
-      // an engineer rolling off a factory with an attack-move rally point
-      // immediately turned around and assisted the factory instead of going out
-      // to reclaim. With the real test the same unit falls through to the unit
-      // branch below and is dropped by the stationary check, which is what
-      // leaves the engineer free to reclaim.
-      if (candidateUnit == nullptr || candidateUnit->IsDead()) {
-        // Prop reclaim branch. A candidate that is neither a live unit nor a
-        // prop is skipped outright.
-        if (candidateProp == nullptr) {
-          continue;
-        }
-        if (!unit->IsInCategory("RECLAIM")) {
-          continue;
-        }
-        if (!candidateProp->IsInCategory("RECLAIMABLE")) {
-          continue;
-        }
-        if (energyStorageNearFull || massStorageNearFull) {
-          const auto* const propBlueprint = static_cast<const RPropBlueprint*>(candidateProp->BluePrint);
-          bool hasReclaimValue = false;
-          if (!energyStorageNearFull) {
-            hasReclaimValue = propBlueprint->Economy.ReclaimEnergyMax > 0.0f;
-          }
-          if ((massStorageNearFull || propBlueprint->Economy.ReclaimMassMax <= 0.0f) && !hasReclaimValue) {
-            continue;
-          }
-        }
-        weight = 1.0f;
-
-        // The already-claimed set is consulted on the prop lane only: the two
-        // unit lanes below jump straight past it to the map-bounds test.
-        if (mMembership.Contains(candidateProp)) {
-          continue;
-        }
-      } else {
-        // Unit attack/reclaim branch.
-        if (candidateUnit == unit) {
-          continue;
-        }
-        if (candidate->mVarDat.mLastTransform.pos_ != candidate->mVarDat.mCurTransform.pos_) {
-          continue; // stationary — already at rest, ignore
-        }
-        if (candidate->mVarDat.mLayerMask == LAYER_Air) {
-          continue;
-        }
-
-        const EAlliance alliance = unit->ArmyRef->GetAllianceWith(candidate->ArmyRef);
-        if (alliance == ALLIANCE_Neutral) {
-          continue;
-        }
-        if (alliance == ALLIANCE_Enemy) {
-          if (!candidate->IsInCategory("RECLAIMABLE")) {
-            continue;
-          }
-          weight = 0.5f;
-        } else {
-          // Allied damaged unit, but only while both stores are near full.
-          if (
-            !energyStorageNearFull || !massStorageNearFull ||
-            candidate->mVarDat.mHealth >= (candidate->mVarDat.mMaxHealth * 0.9f) ||
-            candidateUnit->IsUnitState(UNITSTATE_BeingReclaimed)
-          ) {
-            continue;
-          }
-          weight = 2.0f;
-        }
-      }
-
-      const bool wholeMap = army->UseWholeMap();
-      if (!candidate->SimulationRef->mMapData->IsWithin(candidate->mVarDat.mCurTransform.pos_, 1.0f, wholeMap)) {
+      if (!sweep.Accepts(candidate, weight)) {
         continue;
       }
 
-      // Guard-return radius gate around the no-rush center.
-      if (army->mVarDat.mNoRushTimer > 0) {
-        const float ddz = noRushCenterZ - candidate->mVarDat.mCurTransform.pos_.z;
-        const float ddx = noRushCenterX - candidate->mVarDat.mCurTransform.pos_.x;
-        const float noRushDistance = std::sqrt(ddz * ddz + ddx * ddx);
-        if (noRushDistance > army->mVarDat.mNoRushRadius) {
-          continue;
-        }
-      }
-
       // Weighted squared distance from this unit to the candidate; keep nearest.
-      const moho::math::Vector3f& selfPos = unit->GetPosition();
-      const float dx = selfPos.x - candidate->mVarDat.mCurTransform.pos_.x;
-      const float dy = selfPos.y - candidate->mVarDat.mCurTransform.pos_.y;
-      const float dz = selfPos.z - candidate->mVarDat.mCurTransform.pos_.z;
-      const float weightedDistanceSq = (dx * dx + dy * dy + dz * dz) * weight;
+      const float weightedDistanceSq = sweep.WeightedDistanceSq(candidate->mVarDat.mCurTransform.pos_, weight);
       if (bestWeightedDistanceSq > weightedDistanceSq) {
         bestWeightedDistanceSq = weightedDistanceSq;
         bestCandidate = candidate;
       }
     }
 
+#if SCFA_ARCH_64BIT
+    if (answered) {
+      COGrid::CheckPatrolProps(*kept, collisions, keptAnswer == bestCandidate);
+    }
+#endif
     return bestCandidate;
   }
 

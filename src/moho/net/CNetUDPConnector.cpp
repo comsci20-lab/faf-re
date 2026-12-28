@@ -549,7 +549,7 @@ void CNetUDPConnector::HandleReceivedDatagram(
 
   if (net_DebugLevel >= 2) {
     const fa::string packetString = packet->ToString();
-    const fa::string hostString = NET_GetHostName(addrHost);
+    const fa::string hostString = NET_GetDottedOctetFromUInt32(addrHost);
     const fa::string timeString = scfa::FileTimeToString(timeNow);
     scfa::Debugf(
       "%s:                     recv %s:%hu, %s", timeString.c_str(), hostString.c_str(), portHost, packetString.c_str()
@@ -571,7 +571,7 @@ void CNetUDPConnector::HandleReceivedDatagram(
 
   if (static_cast<unsigned>(n) < 15U) {
     if (net_DebugLevel) {
-      const fa::string host = NET_GetHostName(addrHost);
+      const fa::string host = NET_GetDottedOctetFromUInt32(addrHost);
       scfa::Logf(
         "CNetUDPConnector<%hu>::ReceiveData(): ignoring short (%d bytes) packet from %s:%hu",
         GetLocalPort(),
@@ -587,7 +587,7 @@ void CNetUDPConnector::HandleReceivedDatagram(
     const int expected = static_cast<int>(packet->header.mPayloadLength) + kNetPacketHeaderSize;
     if (n != expected) {
       if (net_DebugLevel) {
-        const fa::string host = NET_GetHostName(addrHost);
+        const fa::string host = NET_GetDottedOctetFromUInt32(addrHost);
         scfa::Logf(
           "CNetUDPConnector<%hu>::ReceiveData(): ignoring packet with payload length mismatch "
           "(got %d, header says %d) from %s:%hu",
@@ -618,7 +618,7 @@ void CNetUDPConnector::HandleReceivedDatagram(
 
     if (!target) {
       if (net_DebugLevel) {
-        const fa::string host = NET_GetHostName(addrHost);
+        const fa::string host = NET_GetDottedOctetFromUInt32(addrHost);
         scfa::Logf(
           "CNetUDPConnector<%hu>::ReceiveData(): ignoring packet of type %d from unknown host %s:%hu",
           GetLocalPort(),
@@ -648,7 +648,7 @@ void CNetUDPConnector::HandleReceivedDatagram(
       break;
     default:
       if (net_DebugLevel) {
-        const fa::string host = NET_GetHostName(addrHost);
+        const fa::string host = NET_GetDottedOctetFromUInt32(addrHost);
         scfa::Logf(
           "CNetUDPConnector<%hu>::ReceiveData(): ignoring unimplemented packet of type %d from %s:%hu",
           GetLocalPort(),
@@ -661,7 +661,7 @@ void CNetUDPConnector::HandleReceivedDatagram(
     }
   } else {
     if (net_DebugLevel) {
-      const fa::string host = NET_GetHostName(addrHost);
+      const fa::string host = NET_GetDottedOctetFromUInt32(addrHost);
       scfa::Logf(
         "CNetUDPConnector<%hu>::ReceiveData(): ignoring unknown packet type (%d) from %s:%hu",
         GetLocalPort(),
@@ -694,7 +694,7 @@ void CNetUDPConnector::ProcessConnect(
 {
   if (packet->mSize != kNetPacketHeaderSize + sizeof(SPacketBodyConnect)) {
     if (net_DebugLevel) {
-      const auto host = NET_GetHostName(address);
+      const auto host = NET_GetDottedOctetFromUInt32(address);
       scfa::Logf(
         "CNetUDPConnector<%hu>::ProcessConnect(): ignoring wrong length CONNECT (got %d bytes, required %d) from %s:%d",
         GetLocalPort(),
@@ -711,7 +711,7 @@ void CNetUDPConnector::ProcessConnect(
 
   if (connectPacket.protocol != ENetProtocolType::kUdp) {
     if (net_DebugLevel) {
-      const auto host = NET_GetHostName(address);
+      const auto host = NET_GetDottedOctetFromUInt32(address);
       scfa::Logf(
         "CNetUDPConnector<%hu>::ProcessConnect(): ignoring connect with wrong protocol (got %d, required %d) from "
         "%s:%d",
@@ -747,7 +747,7 @@ void CNetUDPConnector::ProcessConnect(
   // drains them, and nothing does once the game runs.
   if (pendingConnections >= kMaxPendingUdpConnections) {
     if (net_DebugLevel) {
-      const auto host = NET_GetHostName(address);
+      const auto host = NET_GetDottedOctetFromUInt32(address);
       scfa::Logf(
         "CNetUDPConnector<%hu>::ProcessConnect(): ignoring CONNECT from %s:%d, %d connections already pending",
         GetLocalPort(),
@@ -1025,7 +1025,7 @@ int32_t CNetUDPConnector::SendData()
     mSendStampBuffer.Add(0, curTime, packet.mPacket->mSize);
     if (net_DebugLevel >= 2) {
       fa::string packStr = packet.mPacket->ToString();
-      fa::string hostStr = NET_GetHostName(packet.mAddr);
+      fa::string hostStr = NET_GetDottedOctetFromUInt32(packet.mAddr);
       curTime = GetTime();
       fa::string timeStr = scfa::FileTimeToString(curTime);
       scfa::Debugf("%s: send %s:%d, %s", timeStr.c_str(), hostStr.c_str(), packet.mPort, packStr.c_str());

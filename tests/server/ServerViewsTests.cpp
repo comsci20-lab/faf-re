@@ -190,9 +190,12 @@ namespace
     std::vector<std::string> mHeard;  // the cue of every one-shot and every loop started
     std::size_t mDeposits = 0;
     std::uint32_t mResets = 0;
-    std::uint32_t mChecks = 0; // `ViewCheck`s compared
-    std::uint32_t mWhole = 0;  // whole views
-    std::uint32_t mBeat = 0;   // the last view's
+    std::uint32_t mChecks = 0;     // `ViewCheck`s compared
+    std::uint32_t mWhole = 0;      // whole views
+    std::uint32_t mBeat = 0;       // the last view's
+    std::int32_t mStood = -1;      // the beats the game has stood, as that view said it
+    std::int32_t mWholeStood = -1; // the same of the last whole view, and its beat
+    std::uint32_t mWholeBeat = 0;
     std::uint32_t mTableMessages = 0;
 
   private:
@@ -267,7 +270,11 @@ namespace
     {
       client::SViewMessage view;
       ASSERT_TRUE(client::ReadViewMessage(message, view));
-      mWhole += wire::PeekFrameBaseline(view.own) == wire::kNoBaseline ? 1u : 0u;
+      if (wire::PeekFrameBaseline(view.own) == wire::kNoBaseline) {
+        ++mWhole;
+        mWholeStood = view.stood;
+        mWholeBeat = view.beat;
+      }
       ASSERT_TRUE(mOwnFrames.Decode(view.own, mCodec, mOwn));
       mTeam = {};
       if (!view.team.empty()) {
@@ -289,6 +296,7 @@ namespace
         mHeard.push_back(Sound(loop.sound));
       }
       mBeat = view.beat;
+      mStood = view.stood;
     }
 
     /** The server's hashes of what the player should hold now. */
@@ -467,13 +475,15 @@ namespace
       mPacket.mAudioRequests.PushBack(request);
     }
 
-    /** One beat of the sim, given to these servers' views. */
+    /** One beat of the sim, given to these servers' views; the sim's tick stands while `Pause` holds. */
     void Beat(
       const std::initializer_list<CServer*> servers
     )
     {
       ++mSim->mCurBeat;
-      ++mSim->mCurTick;
+      if (mSim->mAdvancedThisTick) {
+        ++mSim->mCurTick;
+      }
       mPacket.mCurBeat = static_cast<std::int32_t>(mSim->mCurBeat);
       mPacket.mCurTick = static_cast<std::int32_t>(mSim->mCurTick);
       for (CServer* const server : servers) {
@@ -486,6 +496,15 @@ namespace
       }
       mChanged.clear();
       mPacket.mAudioRequests.ResetStorageToInline();
+    }
+
+    /** From the next beat on the game stands, paused by command source 0, or goes on. */
+    void Pause(
+      const bool paused
+    )
+    {
+      mSim->mPausedByCommandSource = paused ? 0 : -1;
+      mSim->mAdvancedThisTick = !paused;
     }
 
     /** That beat's view, at each player. */
@@ -828,4 +847,50 @@ TEST_F(
   EXPECT_EQ(later->mDeposits, 2u);
   EXPECT_EQ(later->mTold, (Strings{"own", "/own.dds"}));
   EXPECT_EQ(later->Shown(kOther | 2u), "own|/own.dds");
+}
+
+TEST_F(
+  ServerViews,
+  AViewSaysHowManyBeatsTheGameStoodAlsoToAPlayerWhoReturns
+)
+{
+  StartArmies(1);
+  CServer server(1, false);
+  const auto a = server.Join(0);
+  const auto beats = [&](const int count) {
+    for (int beat = 0; beat < count; ++beat) {
+      Beat({&server});
+      Arrive({a.get()});
+    }
+  };
+  // Beats until the player who lost the link has a whole view again.
+  const auto comeBack = [&] {
+    const std::uint32_t whole = a->mWhole;
+    a->Reconnect();
+    while (a->mWhole == whole && mSim->mCurBeat < 400u) {
+      Beat({&server});
+      for (int i = 0; i < 20; ++i) {
+        a->Pump();
+      }
+    }
+    ASSERT_GT(a->mWhole, whole);
+  };
+
+  beats(3);
+  EXPECT_EQ(a->mStood, -1) << "a game that never stood has nothing to say";
+  Pause(true);
+  beats(4);
+  EXPECT_EQ(a->mStood, 4);
+
+  // The link is lost in the pause: the first whole view has the count of its own beat.
+  comeBack();
+  EXPECT_EQ(a->mWholeStood, static_cast<std::int32_t>(a->mWholeBeat) - 3);
+  Pause(false);
+  beats(2);
+  EXPECT_EQ(a->mStood, -1) << "a running beat repeats nothing";
+
+  // And after it: the count stands, and the view of a running beat says it when it is whole.
+  const auto stood = static_cast<std::int32_t>(mSim->mCurBeat - mSim->mCurTick);
+  comeBack();
+  EXPECT_EQ(a->mWholeStood, stood);
 }

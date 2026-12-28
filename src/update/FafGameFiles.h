@@ -53,6 +53,12 @@ namespace scfa::update
   };
 
   /**
+   * A file's address in an answer of the API at `apiBase`, on that server entry's own content address: FAF's API names
+   * the usual one to everybody. As it is for an API that is none of FafServers().
+   */
+  [[nodiscard]] std::string FileUrlFrom(const std::string& apiBase, const std::string& url);
+
+  /**
    * The files of featured mod `mod` at `version` ("latest" or a number) from FAF's API at `apiBase`, with an access
    * token of FAF's sign-in. Only entries whose group and name are plain names (one path element each) with an MD5.
    */

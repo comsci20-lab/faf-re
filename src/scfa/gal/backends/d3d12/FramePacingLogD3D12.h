@@ -13,6 +13,7 @@
 #include <windows.h>
 #include <wrl/client.h>
 
+#include "scfa/gal/DisplayedFrames.h"
 #include "scfa/gal/backends/common/SlowFrame.h"
 
 namespace scfa::gal::dxgi
@@ -40,7 +41,8 @@ namespace scfa::gal::d3d12
     void EndCard(CommandRecorder& list);
     void NoteSubmitted() noexcept;
     void NotePresentBegin() noexcept;
-    void NotePresentEnd(const dxgi::SwapChain* swapChain, bool vsync);
+    /** The log and panel both use the same reading after the present. */
+    DisplayFrameSample NotePresentEnd(const dxgi::SwapChain* swapChain, bool vsync, bool panelOpen);
     /** Around the wait for the next frame slot; `serial` is the frame's own, `waitedFor` the one its slot waits for. */
     void NoteWaitBegin(std::uint64_t serial, std::uint64_t waitedFor, std::uint64_t completed) noexcept;
     void NoteWaitEnd(std::uint64_t completed);

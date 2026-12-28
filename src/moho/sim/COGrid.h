@@ -71,6 +71,49 @@ namespace moho
   /// or a grid goes away.
   extern std::uint32_t gPropPlaceGeneration;
   extern bool sim_PatrolCandidates;
+  extern bool sim_PatrolCandidatesCheck;
+
+  /**
+   * Added in our engine implementation (`sim_PatrolCandidates`): a prop in the cells of a patrol leg's search box. It
+   * can't move or change its shape without a stamp of its blocks, so its position and box test are kept with it.
+   */
+  struct SPatrolProp
+  {
+    enum class EBoxTest : std::uint8_t
+    {
+      Open, // not tested yet
+      Hit,
+      Miss,
+    };
+
+    Entity* mEntity;
+    moho::math::Vector3f mPosition;
+    std::uint32_t mWalk;  // the walk position of its first cell in the walked rect
+    std::uint32_t mBlock; // that cell's block, counted within the walked rect
+    EBoxTest mBoxTest;
+  };
+
+  /// Added in our engine implementation (`sim_PatrolCandidates`): the props one patrol task keeps, in gather order.
+  struct SPatrolProps
+  {
+    moho::math::Box3f mBox{};
+    moho::math::AxisAlignedBox3f mBounds{};
+    CollisionDBRect mRect{};
+    const EntityOccupationManager* mGrid = nullptr;
+    std::uint32_t mGeneration = 0u;
+    std::uint32_t mSerial = 0u;
+    int mStartX = 0;
+    int mStartZ = 0;
+    int mCountX = 0;
+    int mCountZ = 0;
+    bool mValid = false;
+    bool mHitsOnly = false; // for this box: too many props to keep untested, so only those that hit it are kept
+    std::vector<SPatrolProp> mProps;
+  };
+
+  /// Added in our engine implementation (`sim_PatrolCandidates`): `CollectEntitiesInBox`'s two tests of one candidate.
+  [[nodiscard]] bool
+  COGRID_BoxHitsEntity(const moho::math::Box3f& box, const moho::math::AxisAlignedBox3f& bounds, const Entity& entity);
 
   /**
    * Added in our engine implementation (`sim_PatrolCandidates`): where a row-by-row gather of `query` (with
@@ -133,6 +176,18 @@ namespace moho
     std::vector<std::uint32_t> mPropBlockStamps;
     void EnsurePropBlockStamps();
     void StampPropCell(int bucketIndex) noexcept;
+
+    /**
+     * Added in our engine implementation (`sim_PatrolCandidates`): brings `kept` up to date for its walked rect, from
+     * the blocks stamped since, or whole when it isn't valid. False when a prop's cells wrap at the grid's edge.
+     */
+    [[nodiscard]] bool UpdatePatrolProps(SPatrolProps& kept) const;
+
+    /**
+     * Added in our engine implementation (`sim_PatrolCandidates`): `kept` as the props in the cells of `box` now. False
+     * when only the full gather can answer. Sim thread only.
+     */
+    [[nodiscard]] bool KeepPatrolProps(SPatrolProps& kept, const moho::math::Box3f& box);
 #endif
 
     /**
@@ -297,13 +352,22 @@ namespace moho
     );
 
 #if SCFA_ARCH_64BIT
-    /** Added in our engine implementation. */
-    void CollectPatrolCandidates(
-      scfa::core::FastVectorN<CollisionResult, 10>& outCollisions,
-      const moho::math::Box3f& box,
-      const void* owner
+    /**
+     * Added in our engine implementation (`sim_PatrolCandidates`): the props in the cells of `box` that `owner` (a
+     * patrol task) keeps, brought up to date; null when only the full gather can answer.
+     */
+    [[nodiscard]] SPatrolProps* KeepPatrolProps(const moho::math::Box3f& box, const void* owner);
+    static void ReleasePatrolProps(const void* owner) noexcept;
+
+    /**
+     * Added in our engine implementation (`sim_PatrolCandidatesCheck`): compares `kept` with a full gather's hits,
+     * notes whether both gave the same answer, and logs each difference.
+     */
+    static void CheckPatrolProps(
+      const SPatrolProps& kept,
+      const scfa::core::FastVectorN<CollisionResult, 10>& fullHits,
+      bool sameAnswer
     );
-    static void ReleasePatrolCandidates(const void* owner) noexcept;
 #endif
 
     /**

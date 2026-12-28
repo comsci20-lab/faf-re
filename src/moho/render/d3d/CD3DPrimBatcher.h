@@ -109,10 +109,20 @@ namespace moho
     [[nodiscard]] TextureBinding GetTextureBinding() const;
     void SetTextureBinding(const TextureBinding& binding);
 
-    /**
-     * Emits one colored/UV quad primitive from four prebuilt vertices.
-     */
-    void DrawQuad(const Vertex& topLeft, const Vertex& topRight, const Vertex& bottomRight, const Vertex& bottomLeft);
+    enum class QuadClip
+    {
+      Apply,
+      AlreadyClipped,
+    };
+
+    /** Emits one colored/UV quad primitive from four prebuilt vertices. */
+    void DrawQuad(
+      const Vertex& topLeft,
+      const Vertex& topRight,
+      const Vertex& bottomRight,
+      const Vertex& bottomLeft,
+      QuadClip clip = QuadClip::Apply
+    );
 
     /**
      * Builds one unit-UV quad from four positions and delegates to the vertex overload.

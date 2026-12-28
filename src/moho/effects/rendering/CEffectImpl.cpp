@@ -249,7 +249,7 @@ namespace moho
     EFFECT_StepTouched(this); // sim_EffectSteps: the record is written back first
     mNewAttachment = 1;
     mEntityInfo.mAttachTargetWeak.ResetFromObject(entity);
-    if (!EFFECT_LifetimeOnly()) { // nothing else reads the history
+    if (!EFFECT_LifetimeOnly(mManager)) { // nothing else reads the history
       entity->InitPositionHistory();
     }
     Interpolate();
@@ -264,7 +264,7 @@ namespace moho
     mNewAttachment = 1;
     mEntityInfo.mParentBoneIndex = boneIndex < 0 ? 0 : boneIndex;
     mEntityInfo.mAttachTargetWeak.ResetFromObject(entity);
-    if (!EFFECT_LifetimeOnly()) { // nothing else reads the history
+    if (!EFFECT_LifetimeOnly(mManager)) { // nothing else reads the history
       entity->InitPositionHistory();
     }
     Interpolate();

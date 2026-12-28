@@ -57,8 +57,8 @@ namespace scfa::remote::net
      */
     GameInfo = 6,
     /**
-     * Server to player, reliable, one per command in the order sent: varint the beat it went in (0 if it
-     * didn't), then an `ECommandAnswer` byte.
+     * Server to player, reliable, one per command in the order sent: varint the beat it went in, counted as the
+     * views count (0 if it didn't), then an `ECommandAnswer` byte.
      */
     CommandAnswer = 7,
     /**

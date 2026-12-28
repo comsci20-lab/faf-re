@@ -123,6 +123,12 @@ namespace scfa::online
   [[nodiscard]] std::string ReplayDownloadUrl(const std::string& replayBase, const std::string& id);
 
   /**
+   * The same replay's file on FAF's content server, where the replay host leads: replays/0/28/26/16/28261612.fafreplay
+   * for game 28261612. Empty for an id that is no number.
+   */
+  [[nodiscard]] std::string ReplayFileUrl(const std::string& contentBase, const std::string& id);
+
+  /**
    * A map's file on FAF's content server by its folder name: <contentBase>/maps/<subfolder><folder, lower case,
    * escaped><extension>.
    */

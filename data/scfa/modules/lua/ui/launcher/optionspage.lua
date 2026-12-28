@@ -148,12 +148,13 @@ end
 -- Keep the shared options table intact for the classic dialog. Reuse the actual option
 -- objects so the existing scale callbacks, saved values and previews still apply.
 function LauncherSections(data)
+    data = import('/scfa/modules/lua/ui/restart.lua').Listed(data)
     if not data.ui then return data end
     local groups = {
         { T('Menu and lobby size'), 'menu_scale', 'menu_text_scale' },
         { T('Keyboard'), 'scfa_block_windows_key' },
         { T('Network diagnostics'), 'scfa_menu_ice_debug', 'scfa_menu_ice_scale' },
-        { T('Hosting'), 'scfa_lobby_rotate_invitations' },
+        { T('Hosting'), 'scfa_lobby_rotate_invitations', 'scfa_lan_files' },
         { T('Notifications'), 'scfa_menu_toasts', 'scfa_menu_desktop', 'scfa_menu_match_sound',
             'scfa_menu_room_alerts', 'scfa_menu_message_notices', 'scfa_menu_party_notices',
             'scfa_menu_friend_notices' },
@@ -193,9 +194,14 @@ function LauncherSections(data)
     return sections
 end
 
+-- The views Model made that still exist: this page and the in-game options window (game/optionsglass.lua). Each has its
+-- root control as `root` and paints itself with `Repaint`.
+local views = setmetatable({}, { __mode = 'k' })
+
 --- The option values of `view` (its data, tab and Paint): load, change, apply, revert and defaults. The launcher's
 --- options page and the game's compact options window share it; `view.Hush` is called before a change.
 function Model(view)
+    views[view] = true
     --- The values as they are saved, and the ones being edited.
     function view:Load()
         local ok, current = pcall(Logic().GetCurrent)
@@ -1141,5 +1147,32 @@ function Build(launcher, page)
         self:Paint()
     end
 
+    view.root = page
+    function view:Repaint()
+        if self.pending and self.tab ~= 'keys' and self.tab ~= 'phone' then
+            self:Paint()
+        end
+    end
     return view
+end
+
+--- The window has another size: what an option says of it (Render resolution's Default) is read again.
+function OnWindowResized()
+    local isDestroyed = rawget(_G, 'IsDestroyed')
+    local shown = {}
+    local alive = false
+    for view in views do
+        if view.root and not (isDestroyed and isDestroyed(view.root)) then
+            alive = true
+            if not view.root:IsHidden() then
+                table.insert(shown, view)
+            end
+        end
+    end
+    if alive then
+        pcall(Logic().GetOptionsData) -- a hidden view shows the new text once it is up again
+    end
+    for _, view in shown do
+        view:Repaint()
+    end
 end

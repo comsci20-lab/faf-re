@@ -278,7 +278,7 @@ namespace scfa::setup::test
       hooks.download.longestWait = std::chrono::milliseconds(2);
       hooks.download.idleTimeoutMs = 5000;
       hooks.openPage = [](const std::string&) {};
-      hooks.makeShortcuts = [](const System&) {
+      hooks.makeShortcuts = [](const System&, const ShortcutWanted&) {
         return std::expected<std::vector<std::string>, std::string>(std::vector<std::string>{});
       };
       hooks.afterInstall = [](const System&, bool) {};

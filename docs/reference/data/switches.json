@@ -459,6 +459,18 @@
   },
   {
    "names": [
+    "sim_WorkerOrderCheck"
+   ],
+   "kind": "console variable",
+   "area": "Simulation",
+   "section": "Switches",
+   "default": "0",
+   "startup": "`/con`",
+   "applies": "live (next dispatch; the job stream when it opens)",
+   "text": "Debug only, and only in builds with the CMake switch `SCFA_WORKER_ORDER_CHECK` (the presets of the tests and of both sanitizers); a release does not know it. Every parallel sim phase takes its parallel path (`sim_Workers` must be above 0), but the dispatching thread runs all its pieces itself, in a changed order that is the same in every run. 1 runs them last to first, 2 and up shuffle them from that value. Odd values run the pieces of an overlapped phase and stream jobs as early as workers could, even values as late as the phase allows. Results are identical with any value; a phase whose result depends on the order gives the same wrong result each time. Checksums and `--state-digests` show it only in sim state: they hold no client-only data (poses, effects, decals, short records). Headless prints per phase how many dispatches ran in another order. A phase is tested only if it is in that report with `reordered` above 0: one that stayed serial (below its grain, nested, no workers) is missing from it, and `NOT COVERED` means not tested either. It does not run code that only a worker runs, because every piece runs on the dispatching thread, so play the game with workers and 0 as well. Path searches run ahead are used in another order only with an even value and `sim_ParallelPathCancel=0`: odd values run each as it is queued, and otherwise the shuffled ones are cancelled before they search. [When to play with it](../development/PR_REPLAY_CHECK.md#with-the-pieces-of-a-parallel-phase-in-another-order)"
+  },
+  {
+   "names": [
     "sim_JobStreamPrefetch"
    ],
    "kind": "console variable",
@@ -795,6 +807,18 @@
   },
   {
    "names": [
+    "task_WalkAheadNested"
+   ],
+   "kind": "console variable",
+   "area": "Simulation",
+   "section": "Switches",
+   "default": "1",
+   "startup": "`/con`",
+   "applies": "live",
+   "text": "64-bit, with `task_WalkAhead`: the small task stages walked inside another walk (each unit's attacker has one for its weapons) share their places ahead, so the next units' threads, tasks, stages, weapons and the weapons' targets are loaded too (same order). 0 keeps the new order of the threads' fields; after a live change to 0, the places noted before are still loaded until the walk changes there"
+  },
+  {
+   "names": [
     "sim_TaskThreadPool"
    ],
    "kind": "console variable",
@@ -996,6 +1020,18 @@
    "startup": "`/con`",
    "applies": "live",
    "text": "With `sim_ParallelSync`, what the sync walk does for each unit and hidden recon blip runs on sim workers (same packet)"
+  },
+  {
+   "names": [
+    "sim_SyncWalkChunks"
+   ],
+   "kind": "console variable",
+   "area": "Simulation",
+   "section": "Switches",
+   "default": "1",
+   "startup": "`/con`",
+   "applies": "live",
+   "text": "64-bit, with `sim_ParallelSyncWalk` and `sim_DirtyEntityOrder`: one job on the sim workers refreshes the units' sync blocks and does their part of the sync walk, the sim thread only hands out the places of the records, and the workers write them, short ones too; a unit whose pose did not change keeps its pose handles (same packet)"
   },
   {
    "names": [
@@ -1347,6 +1383,18 @@
   },
   {
    "names": [
+    "sim_SyncWalkCheck"
+   ],
+   "kind": "console variable",
+   "area": "Simulation",
+   "section": "Switches",
+   "default": "0",
+   "startup": "`/con`",
+   "applies": "live",
+   "text": "Debug only, for `sim_DirtyEntityOrder` and `sim_SyncWalkChunks`: compares the array with the dirty list on every beat, and every record of the packet with that list and the entities; a difference is logged as `SYNCWALK-CHECK`, and so are the counts every 500 packets"
+  },
+  {
+   "names": [
     "sim_SyncEntityDelta"
    ],
    "kind": "console variable",
@@ -1488,6 +1536,18 @@
    "startup": "`/con`",
    "applies": "live",
    "text": "the walks over the dirty entities (the coordinate pass and the sync) ask for the next entities' lines while the current one is handled"
+  },
+  {
+   "names": [
+    "sim_DirtyEntityOrder"
+   ],
+   "kind": "console variable",
+   "area": "Simulation",
+   "section": "Switches",
+   "default": "1",
+   "startup": "`/con`",
+   "applies": "live",
+   "text": "64-bit: the coordinate pass and the sync take the dirty entities from an array kept beside their list, in the same order, instead of following the list entity by entity (same sim, same packet)"
   },
   {
    "names": [
@@ -1775,7 +1835,7 @@
    "default": "1",
    "startup": "`/noearlysession` sets 0 (as does `wld_EarlyCommandLineSession=0` in `/con`)",
    "applies": "startup",
-   "text": "A `/map` (or `/scenario`) or `/replay` launch begins its session, and the session's load, right after `userInit.lua` and the profile (`CScApp::Init`) instead of after the app's first frame, so the rules and the map load while the fonts, the user interface, the window and the graphics device are set up. The same session: FAF's `StartCommandLineSession` (or `REPLAY_SetupViewerSession`) runs as the first frame would run it, and the load is the one `WLD_DoPreload` then asks for (`WLD_StartPendingSessionLoad`). `/con` is applied first, as it is before the session otherwise, and so is in place before the device is created. The load waits before `SessionInit.lua` until `WLD_DoPreload` has made the UI frames, as its scripts need them. Not with `/debug` or `/interlocked` or in a server-mode build; a setup that fails is left to the first frame. A command-line skirmish or replay about 0.45 s sooner past the loading screen"
+   "text": "A `/map` (or `/scenario`) or `/replay` launch begins its session, and the session's load, right after `userInit.lua` and the profile (`CScApp::Init`) instead of after the app's first frame, so the rules and the map load while the fonts, the user interface, the window and the graphics device are set up. The same session: FAF's `StartCommandLineSession` (or `REPLAY_SetupViewerSession`) runs as the first frame would run it, and the load is the one `WLD_DoPreload` then asks for (`WLD_StartPendingSessionLoad`). The variables of `/con` are set first, and so are in place before the device is created; its commands (`SC_PrimaryAdapter`, ...) run on the first frame, when the device is there. The load waits before `SessionInit.lua` until `WLD_DoPreload` has made the UI frames, as its scripts need them. Not with `/debug` or `/interlocked` or in a server-mode build; a setup that fails is left to the first frame. A command-line skirmish or replay about 0.45 s sooner past the loading screen"
   },
   {
    "names": [
@@ -2099,7 +2159,7 @@
    "default": "1",
    "startup": "`/con`",
    "applies": "live",
-   "text": "64-bit: a patrolling unit's reclaim/attack search keeps, for its leg's box, the props that hit the box in gather order, and while no prop entered, left or changed in any 8 x 8-cell block the box's query walks (the grid stamps those blocks), it gathers and box-tests only the units and puts each before the props of its first cell, where the full gather puts it. Same candidates, same order"
+   "text": "64-bit: a patrolling unit's reclaim/attack search picks its nearest candidate without testing every shape in its leg's box. It keeps the props in the cells of the box with their positions, while none entered, left or changed in the 8 x 8-cell blocks there (the grid stamps those blocks), and gathers only units it could pick. When those cells hold more than 4,096 props, as along a leg across a wooded map, each prop is tested once and only those that hit the box are kept. A candidate's shape is tested against the box last, only when the candidate is nearer than the best so far; a kept prop's answer is kept too. A unit as near as a prop wins or loses by the first cell the full gather meets it in, so the pick is the same"
   },
   {
    "names": [
@@ -2111,7 +2171,7 @@
    "default": "0",
    "startup": "`/con`",
    "applies": "live",
-   "text": "With `sim_PatrolCandidates`: the full gather answers every search and a kept answer is compared with it (`PATROLCAND mismatch` lines; a `PATROLCAND stats` line every 65536 searches)"
+   "text": "With `sim_PatrolCandidates`: the full gather answers every search; the pick and every kept prop are compared with it (`PATROLCAND mismatch` lines; a `PATROLCAND stats` line every 4096 searches)"
   },
   {
    "names": [
@@ -2123,7 +2183,7 @@
    "default": "1",
    "startup": "`/con`",
    "applies": "live",
-   "text": "With `sim_PatrolCandidates`: when props changed in some of the 8 x 8-cell blocks a kept box walks, the kept list drops only the props first met in those blocks and gathers those blocks again (same tests, each prop at its first walked cell, merged in walk order), instead of the whole box; more than half the blocks changed rebuilds it whole. `sim_PatrolCandidatesCheck` compares these answers too"
+   "text": "With `sim_PatrolCandidates`: when props changed in some of the 8 x 8-cell blocks a kept box walks, the kept list drops only the props first met in those blocks and gathers those blocks again (each prop at its first walked cell, merged in walk order), instead of the whole box; more than half the blocks changed rebuilds it whole. `sim_PatrolCandidatesCheck` compares these answers too"
   },
   {
    "names": [
@@ -3053,7 +3113,7 @@
    "default": "1",
    "startup": "`/con`",
    "applies": "live",
-   "text": "Interface: draws the blinking caret of a text box in a draw of its own. The caret has another opacity each frame, so in a draw with its neighbours it kept all of them from being drawn from last frame's layer (`ui_DrawLayers`). 0 draws it together with them. Original look with chat, net graph and Options open, GTX 1060, Direct3D 12, 1920x1080: interface pass 0.43 instead of 0.69 ms on the graphics card; no change with the remastered look."
+   "text": "Interface: draws the blinking caret of a text box in a draw of its own. The caret has another opacity each frame, so in a draw with its neighbours it kept all of them from being drawn from last frame's layer (`ui_DrawLayers`). 0 draws it together with them. Original look with chat and Options open, GTX 1060, Direct3D 12, 1920x1080: interface pass 0.43 instead of 0.69 ms on the graphics card; no change with the remastered look."
   },
   {
    "names": [
@@ -3065,7 +3125,7 @@
    "default": "1",
    "startup": "`/con`",
    "applies": "live",
-   "text": "Interface: begins a new draw at a control that asks for it (`Control:SetDrawApart`; the net graph's lowest moving sheet does). The graph changes about ten times a second, and everything drawn before it can then still be last frame's layer (`ui_DrawLayers`). 0 draws them together. With chat, net graph and Options open, GTX 1060, Direct3D 12, 1920x1080: interface pass 0.18 instead of 0.34 ms on the graphics card in the original look, 0.23 instead of 0.25 ms in the remastered one."
+   "text": "Interface: begins a new draw at a control that asks for it (`Control:SetDrawApart`). Everything drawn before such a control can then still be last frame's layer (`ui_DrawLayers`). 0 draws them together. With chat and Options open, GTX 1060, Direct3D 12, 1920x1080: interface pass 0.18 instead of 0.34 ms on the graphics card in the original look, 0.23 instead of 0.25 ms in the remastered one."
   },
   {
    "names": [
@@ -3124,8 +3184,8 @@
    "section": "Switches",
    "default": "1",
    "startup": "`/con`",
-   "applies": "when the net graph is next built (open it again)",
-   "text": "The net graph's bars (frames, beats and their caps and marks, the server lanes) are drawn as one list of GPU rectangles per depth (`Bitmap:SetBars`), sent to the engine only when a bar changed, where the renderer draws the interface's shapes; the same pixels as before. With the graph at level 3 in a game on a GTX 1060 (Direct3D 12, 1080p, the updated look, 8 switches each way) the interface held 1264 controls instead of 1516, drew 799 instead of 1052 and read 15.5 layout values a frame instead of 52.5; the graph's own work each frame went from 0.148 to 0.102 ms. 0 keeps a bitmap per bar, moved edge by edge each sample"
+   "applies": "when the bars are next set",
+   "text": "Bars given to `Bitmap:SetBars` are drawn as one list of GPU rectangles per depth, where the renderer draws the interface's shapes; the same pixels as before. 0 keeps a bitmap per bar, moved edge by edge each sample"
   },
   {
    "names": [
@@ -3817,7 +3877,7 @@
    "default": "0 (a phone or tablet, `ren_DeviceClass`: -1)",
    "startup": "`/con`",
    "applies": "at device creation",
-   "text": "Direct3D 12 and Vulkan on GPUs with inline ray queries (DXR 1.1 / `VK_KHR_ray_query`): whether the device sets ray tracing up. -1 it doesn't (a phone or tablet starts so: Samsung's Xclipse 920 driver took 12 to 84 s per shader with ray code), 0 decides from the device's class, 1 sets it up where the device can. The features that trace (`ren_RayWaterReflections`, `ren_RayAo`, `ren_RayBounce`) have their own switches; the ray-traced scene is built only while one of them is on (`RayScene::Active`). Sun shadows always come from the shadow map: ray-traced sun shadows were removed (they cost 1 to 5 ms hard and 5 to 21 ms soft on a Radeon RX 7900 XTX and were not clearly better than the cascades, [RAY_TRACING.md](../graphics/RAY_TRACING.md)). Direct3D 9 and 11 and the x86 build never trace",
+   "text": "Direct3D 12 and Vulkan on GPUs with inline ray queries (DXR 1.1 / `VK_KHR_ray_query`): whether the device sets ray tracing up. -1 it doesn't (a phone or tablet starts so: Samsung's Xclipse 920 driver took 12 to 84 s per shader with ray code), 0 decides from the device's class, 1 sets it up where the device can. Direct3D 12 never sets it up on Windows' software renderer. The features that trace (`ren_RayWaterReflections`, `ren_RayAo`, `ren_RayBounce`) have their own switches; the ray-traced scene is built only while one of them is on (`RayScene::Active`). Sun shadows always come from the shadow map: ray-traced sun shadows were removed (they cost 1 to 5 ms hard and 5 to 21 ms soft on a Radeon RX 7900 XTX and were not clearly better than the cascades, [RAY_TRACING.md](../graphics/RAY_TRACING.md)). Direct3D 9 and 11 and the x86 build never trace",
    "group": "Shadows"
   },
   {
@@ -3997,10 +4057,10 @@
    "kind": "console variable",
    "area": "Graphics",
    "section": "Switches",
-   "default": "1 (a Lowest or Low class device, `ren_DeviceClass`: 0 or 1)",
-   "startup": "`/con`, `/renderscale auto\\|100\\|85\\|75\\|67\\|50`, and Options > Video > Render resolution",
+   "default": "1; a new profile starts on -1 (`ren_DeviceClass` 2 or 3; on Android 1) or 0 (`ren_DeviceClass` 0 or 1)",
+   "startup": "`/con`, `/renderscale default\\|auto\\|100\\|85\\|75\\|67\\|50`, and Options > Video > Render resolution",
    "applies": "live",
-   "text": "The share of the view's width and height the world is drawn at (0.5 to 1; 1, the default, draws at full size; 0, Automatic, takes the share that leaves about 1.5 million pixels, and the full size on a view with fewer), the one setting of two ways to draw smaller. With `ren_Taa` running (Direct3D 12 and Vulkan): the world is drawn at this share of the view's width and height (0.5 to 1) into the top-left of the view, as a split view is (the passes and the water's refraction mapping follow the camera's viewport), and the TAA pass rebuilds the full view from it and the history (temporal upscaling): each output pixel takes the nearest drawn sample, weighted by its distance to the pixel's centre once the offset is taken out, and the reprojected history clipped to that sample's neighbourhood; alpha (the glow amount, the water mask) comes from the nearest drawn sample. The interface, strategic icons and the post passes run at full size; the camera's per-pixel rows stay the full view's, so selection brackets and footprints keep their size on screen. The world is drawn smaller only when the full-size history exists and the post passes will run. Known limits: unit silhouettes (`ren_UnitSilhouette`, off by default) are drawn at full size against the smaller depth and come out misplaced; markers sized from the viewport's width (projectile arcs) come out up to 1 / scale thicker. 1 draws at full size, on macOS at the size chosen in Primary Adapter ([Display](../playing/DISPLAY.md#macos-the-display-keeps-its-mode)). Without it (`ren_Taa` off, or Direct3D 11 where it cannot run): the 3D world is drawn into smaller targets and each world view is upscaled into the back buffer (an edge-adaptive Lanczos-style kernel, sharpened by `ren_RenderScaleSharpness`) when its world is done; the post effects (`ren_Fxaa`, `ren_Sharpen`, `ren_Grade`) then run on the upscaled view, at the window's size (on Android, Automatic with `ren_RenderScaleFast` replaces the upscale and these with one pass), and the view's overlays, the cartographic views, the bloom and the interface stay native. Render only: the camera and the simulation are untouched. The upscaled path is off while a frame dump (`dump_Frames`) runs While the world is drawn scaled, `ren_Hdr` is not used (its float frame is the head's size and the scaled targets do not fit it); at 1 it works as before.",
+   "text": "The share of the view's width and height the world is drawn at (0.5 to 1; 1 draws at full size, on macOS at the size chosen in Primary Adapter ([Display](../playing/DISPLAY.md#macos-the-display-keeps-its-mode)); below 0, Default, takes 75 % of each side, but at least 1920x1080 and at most the full size, which it keeps while `ren_Hdr` draws without `ren_Taa`; 0, Automatic, takes the share that leaves about 1.5 million pixels, and the full size on a view with fewer), the one setting of two ways to draw smaller. With `ren_Taa` running (Direct3D 12 and Vulkan): the world is drawn at this share of the view's width and height (0.5 to 1) into the top-left of the view, as a split view is (the passes and the water's refraction mapping follow the camera's viewport), and the TAA pass rebuilds the full view from it and the history (temporal upscaling): each output pixel takes the nearest drawn sample, weighted by its distance to the pixel's centre once the offset is taken out, and the reprojected history clipped to that sample's neighbourhood; alpha (the glow amount, the water mask) comes from the nearest drawn sample. The interface, strategic icons and the post passes run at full size; the camera's per-pixel rows stay the full view's, so selection brackets and footprints keep their size on screen. The world is drawn smaller only when the full-size history exists and the post passes will run. Known limits: unit silhouettes (`ren_UnitSilhouette`, off by default) are drawn at full size against the smaller depth and come out misplaced; markers sized from the viewport's width (projectile arcs) come out up to 1 / scale thicker. 1 draws at full size. Without it (`ren_Taa` off, or Direct3D 11 where it cannot run): the 3D world is drawn into smaller targets and each world view is upscaled into the back buffer (an edge-adaptive Lanczos-style kernel, sharpened by `ren_RenderScaleSharpness`) when its world is done; the post effects (`ren_Fxaa`, `ren_Sharpen`, `ren_Grade`) then run on the upscaled view, at the window's size (on Android, Automatic with `ren_RenderScaleFast` replaces the upscale and these with one pass), and the view's overlays, the cartographic views, the bloom and the interface stay native. Render only: the camera and the simulation are untouched. The upscaled path is off while a frame dump (`dump_Frames`) runs. With `ren_Hdr`, the float frame is made the scaled size while the world is drawn scaled, and is tone mapped into the scaled colour target before the upscale; at 1 it works as before.",
    "group": "Sharpness and frame rate"
   },
   {
@@ -4040,6 +4100,19 @@
    "startup": "`/con`",
    "applies": "live",
    "text": "`ren_Atmosphere` without `ren_AtmosphereVolume`: 1 a sample of the half-size fog is kept in 12 bytes (light and opacity as 16-bit floats, the distance as a full one) and read once a tap when it is blended over the view; 0 keeps 32 bytes and reads each tap twice. The weights and the taps are the same; 16-bit light moves some pixels by one step of 255. On a TITAN RTX at 4K it saves 0.2 ms with the horizon in the picture and next to nothing elsewhere, on a GTX 1060 nothing",
+   "group": "Sky, fog and weather"
+  },
+  {
+   "names": [
+    "ren_AtmosphereQuads"
+   ],
+   "kind": "console variable",
+   "area": "Graphics",
+   "section": "Switches",
+   "default": "1",
+   "startup": "`/con`",
+   "applies": "live",
+   "text": "`ren_Atmosphere`, with and without `ren_AtmosphereVolume`: the half-size fog is blurred over the view with sixteen samples a pixel, and the four pixels of a 2x2 block have the same sixteen. 1: each of the four reads four of them, weighs them for the whole block, and they trade their sums by screen derivatives, 9 reads a pixel in place of 33; the fog is the same but for the rounding of the sums. 0: every pixel reads all sixteen, as before. A view at an odd pixel and `ren_AtmospherePack 1` draw as with 0. On a TITAN RTX at 3840x2130 the blend goes from 1.0 to 0.65 ms",
    "group": "Sky, fog and weather"
   },
   {
@@ -4465,6 +4538,19 @@
   },
   {
    "names": [
+    "ren_LightLayerQuads"
+   ],
+   "kind": "console variable",
+   "area": "Graphics",
+   "section": "Switches",
+   "default": "1",
+   "startup": "`/con`",
+   "applies": "live",
+   "text": "The pass of `ren_LightLayer` that puts the light on the frame: a pixel takes it from the 4x4 points around it, and the four pixels of a 2x2 block have the same sixteen. 1: each of the four reads four of them, weighs them for the whole block, and they trade their sums by screen derivatives; the light is the same but for the rounding of the sums. 0: every pixel reads all sixteen, as before. Where a block's pixels lie between different points (a view at an odd pixel, points every 3rd or 5th pixel, half of the frames of `ren_RayPoints 2` with points every 2nd pixel) the old pass draws with both values. On a TITAN RTX at 3840x2130 the pass goes from 1.1-1.2 to 0.8 ms",
+   "group": "Renderer and graphics card"
+  },
+  {
+   "names": [
     "ren_Ao"
    ],
    "kind": "console variable",
@@ -4539,7 +4625,7 @@
    "default": "-1",
    "startup": "`/lowpowergpu 0\\|1` (`/con` comes too late: the card is classed before the first frame)",
    "applies": "once, when the render features are first asked for after the device starts",
-   "text": "Whether the engine treats the graphics card as a weak one: -1 decides from the device (an integrated GPU, by Direct3D 12's UMA architecture, Direct3D 11.3's unified memory or Vulkan's device type, or less than 2.5 GiB of its own memory) or any computer with a system battery, a laptop (SDL3's power information, src/platform/Power.h), 0 never, 1 always. Every card starts on the Balanced preset (src/moho/render/VisualPreset.cpp; issue #702), and Enhanced is the player's choice; a phone, or a weak computer, starts on more than the preset (`ren_DeviceClass`). Every Options > Video entry the presets set takes the starting preset's state as its default, so a profile that doesn't hold it yet (a first start) gets it; what a profile holds changes only with the device's class. Balanced stays close to the shipped look: it turns off the colour grade, ambient occlusion, the wave simulation, the screen-space water reflections, caustics, detailed water, the near shadow cascades, soft particles and the opt-in effects of the registry, and keeps anti-aliasing, sharpening, 4x texture filtering, Low water quality and Low shadow filtering. Options > Video > Graphics preset sets them together, with FAF's quality rows (Low, Medium, High, Ultra for the keys original, balanced, enhanced, high; Custom after a change by hand); it is the tab's first row, followed by the screen rows and named groups (Detail, Lighting, Glow and colour, Effects, Shadows, Water, Sky/grass/weather, Edges and sharpness), and FAF's Fidelity Presets row is left out; the log names the card and the verdict (`render features: graphics card ...`). Issue #553",
+   "text": "Whether the engine treats the graphics card as a weak one: -1 decides from the device (an integrated GPU, by Direct3D 12's UMA architecture, Direct3D 11.3's unified memory or Vulkan's device type, or less than 2.5 GiB of its own memory, or a software renderer, where the processor draws) or any computer with a system battery, a laptop (SDL3's power information, src/platform/Power.h), 0 never, 1 always. Every card starts on the Balanced preset (src/moho/render/VisualPreset.cpp; issue #702), a processor that draws on Original, and Enhanced is the player's choice; a phone, or a weak computer, starts on more than the preset (`ren_DeviceClass`). Every Options > Video entry the presets set takes the starting preset's state as its default, so a profile that doesn't hold it yet (a first start) gets it; what a profile holds changes only with the device's class. Balanced stays close to the shipped look: it turns off the colour grade, ambient occlusion, the wave simulation, the screen-space water reflections, caustics, detailed water, the near shadow cascades, soft particles and the opt-in effects of the registry, and keeps anti-aliasing, sharpening, 4x texture filtering, Low water quality and Low shadow filtering. Options > Video > Graphics preset sets them together, with FAF's quality rows (Low, Medium, High, Ultra for the keys original, balanced, enhanced, high; Custom after a change by hand); it is the tab's first row, followed by the screen rows and named groups (Detail, Lighting, Glow and colour, Effects, Shadows, Water, Sky/grass/weather, Edges and sharpness), and FAF's Fidelity Presets row is left out; the log names the card and the verdict (`render features: graphics card ...`). Issue #553",
    "group": "Particles and effects"
   },
   {
@@ -4552,7 +4638,7 @@
    "default": "-1",
    "startup": "`/deviceclass lowest\\|low\\|medium\\|high` (`/con` comes too late, as for `ren_LowPowerGpu`)",
    "applies": "once, with `ren_LowPowerGpu`",
-   "text": "The class of the device, which decides what a profile's options start on (src/moho/render/DeviceClass.cpp, issue #666): -1 decides from the device, 0 to 3 force Lowest, Low, Medium or High. Lowest: a phone or tablet whose graphics chip has no ray tracing hardware. Low: any other phone or tablet, or integrated graphics beside 4 processors or fewer or less than 5 GiB of memory. Medium: any other weak card or laptop (`ren_LowPowerGpu`). High: the rest. Medium and High start on the Balanced and the Enhanced preset and the options' own defaults, as before there were classes. Lowest starts as Low does, with the game's own Low settings (what FAF's Fidelity Presets Low sets), so its Graphics preset reads Medium over Low quality rows until the player picks a level. Low starts on the Balanced preset, Render resolution Automatic (`ren_RenderScale` 0), Frame Rate Limit 60 fps, and neither a battle nor the film behind the launcher. The profile remembers the class it was filled for (`scfa_device_class`): on a device of another class, at the next start, each option still at the old class's value takes the new one's, and what the player changed stays; a forced class does the same. A profile from before the classes counts as filled for the computer's own class, and for Medium on a phone. The tip of Options > Video > Graphics preset names the class and the reason (in English; the other languages show the translated help without it), the log too (`render features: graphics card ...`, `options: filled for ...`)",
+   "text": "The class of the device, which decides what a profile's options start on (src/moho/render/DeviceClass.cpp, issue #666): -1 decides from the device, 0 to 3 force Lowest, Low, Medium or High. Lowest: a phone or tablet whose graphics chip has no ray tracing hardware, or a computer whose processor draws, as no graphics card has a driver for the renderer (Mesa's llvmpipe, Windows' WARP; common in a virtual machine). Low: any other phone or tablet, or integrated graphics beside 4 processors or fewer or less than 5 GiB of memory. Medium: any other weak card or laptop (`ren_LowPowerGpu`). High: the rest. Medium and High start on the Balanced and the Enhanced preset and the options' own defaults, as before there were classes. Lowest starts as Low does, with the game's own Low settings (what FAF's Fidelity Presets Low sets), so its Graphics preset reads Medium over Low quality rows until the player picks a level; a computer in that class starts on the Original preset too (it reads Low), Render resolution 50% and Frame Rate Limit 30 fps. Where the processor draws, the launcher says so once. Low starts on the Balanced preset, Render resolution Automatic (`ren_RenderScale` 0), Frame Rate Limit 60 fps, and neither a battle nor the film behind the launcher. The profile remembers the class it was filled for (`scfa_device_class`): on a device of another class, at the next start, each option still at the old class's value takes the new one's, and what the player changed stays; a forced class does the same. A profile from before the classes counts as filled for the computer's own class, and for Medium on a phone. The tip of Options > Video > Graphics preset names the class and the reason (in English; the other languages show the translated help without it), the log too (`render features: graphics card ...`, `options: filled for ...`)",
    "group": "Renderer and graphics card"
   },
   {
@@ -5220,7 +5306,7 @@
    "default": "0",
    "startup": "`/con`",
    "applies": "live",
-   "text": "Direct3D 11, 12 and Vulkan (#511): the main world view draws into a floating-point frame (R16G16B16A16_FLOAT, two targets of the window's size: the frame and its copy for water and effects) instead of the 8-bit window buffer, and one pass maps it into the window buffer with `ren_HdrCurve` just before TAA, FXAA, sharpening and grading. Unit icons, the bloom and the screen interface stay on the 8-bit buffer; selection brackets, range rings and the playable boundary are drawn inside the world view and keep their 8-bit colours by `ren_HdrUiExact`. Other views (minimap, second view) and Direct3D 9 are unchanged. On Direct3D 11 the tone map reads the float frame through the gal program's render-target binding; SCMP_009 at 1080p, roll-off against `ren_Hdr 0`: 0.12-0.25 % of pixels more than 8 levels apart on Direct3D 11, 0.11-0.31 % on Direct3D 12",
+   "text": "Direct3D 11, 12 and Vulkan (#511): the main world view draws into a floating-point frame (R16G16B16A16_FLOAT, two targets of the window's size, or of the scaled size while the world is drawn scaled: the frame and its copy for water and effects) instead of the 8-bit window buffer, and one pass maps it into the window buffer with `ren_HdrCurve` just before TAA, FXAA, sharpening and grading. Unit icons, the bloom and the screen interface stay on the 8-bit buffer; selection brackets, range rings and the playable boundary are drawn inside the world view and keep their 8-bit colours by `ren_HdrUiExact`. Other views (minimap, second view) and Direct3D 9 are unchanged. On Direct3D 11 the tone map reads the float frame through the gal program's render-target binding; SCMP_009 at 1080p, roll-off against `ren_Hdr 0`: 0.12-0.25 % of pixels more than 8 levels apart on Direct3D 11, 0.11-0.31 % on Direct3D 12",
    "group": "Light, HDR and colour"
   },
   {
@@ -5530,6 +5616,19 @@
   },
   {
    "names": [
+    "ren_HdrUiRect"
+   ],
+   "kind": "console variable",
+   "area": "Graphics",
+   "section": "Switches",
+   "default": "1",
+   "startup": "`/con`",
+   "applies": "live",
+   "text": "`ren_HdrUiCut` on Direct3D 12 and Vulkan: 1 what is done around an interface pass in the world (the copy before it, the marks and the cut after it) keeps to the rectangle of the view that the pass can cover, worked out from the range rings, the brackets and the map's border before they are drawn, and nothing is done when none of them is in view; 0 takes the whole view each time. It is the whole view also for a ring round the camera, filled ranges (`range_Fill`), brackets drawn without `ren_GpuSelectBrackets` and rings the renderer did not look at beforehand. The picture is the same",
+   "group": "Light, HDR and colour"
+  },
+  {
+   "names": [
     "ren_HdrDebug"
    ],
    "kind": "console variable",
@@ -5785,7 +5884,7 @@
    "default": "1",
    "startup": "`/con`",
    "applies": "live",
-   "text": "With `ren_WreckGlow`, on Direct3D 12 and Vulkan: scorched ground under each wreck, melted flecks in it while the wreck is hot, and up to 32 torn pieces of metal round it, each at most 0.2 units long either way. Drawn only, nothing in the sim. The scorch fades within four seconds after the wreck is reclaimed. The wrecks a map places have none",
+   "text": "With `ren_WreckGlow`, on Direct3D 12 and Vulkan: scorched ground under each wreck, melted flecks in it while the wreck is hot, and up to 24 torn pieces of metal round it, each at most 0.2 units long either way, the smallest gone first as the camera pulls back. Drawn only, nothing in the sim. The scorch fades within four seconds after the wreck is reclaimed. The wrecks a map places have none",
    "group": "Terrain and props"
   },
   {
@@ -7145,6 +7244,45 @@
   },
   {
    "names": [
+    "ren_PerformancePanel"
+   ],
+   "kind": "console variable",
+   "area": "Graphics",
+   "section": "Switches",
+   "default": "0",
+   "startup": "`/con`, the key for the frames per second, Shift+F11",
+   "applies": "live",
+   "text": "The [performance panel](../playing/PERFORMANCE_PANEL.md): frames, the simulation's speed, processor, graphics card, memory, network, and what holds the game back. At 0 nothing is measured",
+   "group": "Renderer and graphics card"
+  },
+  {
+   "names": [
+    "ren_PerformancePanelLarge"
+   ],
+   "kind": "console variable",
+   "area": "Graphics",
+   "section": "Switches",
+   "default": "0",
+   "startup": "`/con`, the arrow of the panel",
+   "applies": "live",
+   "text": "1 shows the panel as the large window with tabs, bars and graphs, 0 as the small one",
+   "group": "Renderer and graphics card"
+  },
+  {
+   "names": [
+    "ren_PerformancePanelTab"
+   ],
+   "kind": "console variable",
+   "area": "Graphics",
+   "section": "Switches",
+   "default": "0",
+   "startup": "`/con`, the tabs of the panel",
+   "applies": "live",
+   "text": "The open tab of the large window: 0 Overview, 1 Graphics, 2 CPU, 3 Simulation, 4 Network",
+   "group": "Renderer and graphics card"
+  },
+  {
+   "names": [
     "ren_FpsLimit"
    ],
    "kind": "console variable",
@@ -7431,6 +7569,19 @@
   },
   {
    "names": [
+    "ren_ShadowTileOnce"
+   ],
+   "kind": "console variable",
+   "area": "Graphics",
+   "section": "Switches",
+   "default": "1",
+   "startup": "`/con`",
+   "applies": "live",
+   "text": "With `ren_ShadowCascades` and `ren_ShadowTileReuse` on: a mesh whose whole shadow lies in a finer shadow tile is left out of the coarser ones. A lookup takes the finest tile that holds its point, so the coarser copy was never seen. A mesh counts as 3.25 of its bounding sphere's radii, as far as any of the game's models reaches, and the finer tile's edge is kept clear by what a lookup beside it reads. Ray-traced effects still get every mesh. 0 draws a mesh into every tile it touches",
+   "group": "Shadows"
+  },
+  {
+   "names": [
     "ren_TerrainGpuBuffers"
    ],
    "kind": "console variable",
@@ -7479,6 +7630,19 @@
    "startup": "`/con`",
    "applies": "each frame",
    "text": "With `ren_MeshAutoLod` or, for wrecks, `ren_WreckLod`: the largest error on screen, in pixels of the view's width, a coarser triangle list may have; larger draws fewer triangles and shows more",
+   "group": "Renderer and graphics card"
+  },
+  {
+   "names": [
+    "ren_FarTeamColour"
+   ],
+   "kind": "console variable",
+   "area": "Graphics",
+   "section": "Switches",
+   "default": "1",
+   "startup": "`/con`",
+   "applies": "each frame",
+   "text": "A unit keeps its team colour when the camera zooms out: where the texture of its far model has no team colour and that of its near model has, as with the Cybran Mantis and many Seraphim units, the near model is drawn at the far distance too, with more triangles. 0: the far model, nearly black or without colour for such a unit. Render only",
    "group": "Renderer and graphics card"
   },
   {
@@ -8527,6 +8691,18 @@
   },
   {
    "names": [
+    "sim_FixBuildFromReach"
+   ],
+   "kind": "console variable",
+   "area": "Simulation",
+   "section": "FAF game version",
+   "default": "−1",
+   "startup": "`/con`",
+   "applies": "next game",
+   "text": "Building from the edge of the range for tests: −1 as the game's launch says (the lobby option **Build From Range**, `Options.ScfaBuildFromReach`), 0 off, 1 on. On, an engineer walks to a spot that reaches the building and as many of the next ones it has queued as one can, no further away than the building's edge and on none of their places, instead of walking up to it. When something keeps it from that spot it walks up as before. Units that fly build as before. A replay played with another value than it was recorded with desyncs. The host starts a game with the option on only when every player's engine announces it ([PEER_FEATURES.md](../modding/PEER_FEATURES.md))"
+  },
+  {
+   "names": [
     "sim_FixRivers"
    ],
    "kind": "console variable",
@@ -8560,6 +8736,42 @@
    "startup": "`/con`",
    "applies": "next game",
    "text": "A paused missile launcher loads the missile that units assisting it have finished: −1 on in every game that records its sim fixes (`Options.ScfaSimFixes`: every player on this engine), 0 off, 1 on. In the original game the missile stays at 100 % until the launcher goes on, and the assisting units go on paying for it. The launcher begins no other missile while it is paused. Every player of a game needs the same setting; a replay plays with it when its game recorded it"
+  },
+  {
+   "names": [
+    "sim_FixUnitRules"
+   ],
+   "kind": "console variable",
+   "area": "Simulation",
+   "section": "FAF game version",
+   "default": "−1",
+   "startup": "`/con`",
+   "applies": "next game",
+   "text": "Engine fixes to unit orders and scripts, all under one switch: −1 on in every game that records its sim fixes (`Options.ScfaSimFixes`: every player on this engine), once every player's build has them (the peer feature `UnitRuleFixes`), 0 off, 1 on. Every player of a game needs the same setting; a replay plays with it when its game recorded it.<br>**Orders:** a unit whose upkeep is switched off gets the unspent part back once, not at every further call; an upgrade a player orders starts only when no restriction of the army or the unit forbids it; an engineer never joins an enemy's construction; a paused engineer doesn't start on a building site that already exists; a builder that can't reclaim gives up a site with a wreck on it; engineers that repair a building go on to its upgrade when that begins; an order moved off a wreck loses the wreck's bonus; a unit doesn't start to assist when that would close a circle with a factory in it, which freezes FAF's scripts; canceling a queued upgrade keeps the other upgrades the unit can still make; a unit destroyed in this tick no longer blocks a factory's exit.<br>**Scripts:** `TestCommandCaps` and `TestToggleCaps` answer for the unit as it is now, not for its blueprint; `SetStat` makes a missing stat and refuses text; `IssueFormMove` and the other formation orders give the plain order for `NoFormation` or an unknown name; `GetMaxZigZag` and `GetZigZagFrequency` return the blueprint's value instead of −1; a projectile's functions that set its velocity, acceleration, turn rate, spin, zigzag or ground target raise an error for an infinite or undefined number; `GetRebuildBonus` gets the wreck as its second argument.<br>**Added later, still under the same switch:** air and other units ordered together each keep the spacing of their own largest unit; a player's teleport needs the ability and a place in the playable area; `CanBuildStructureAt` answers no outside the playable area; an engineer rebuilds only what it may build; an idle unit whose weapon already has a target still gets its attack order; a unit's weapons let go of their targets when a transport has picked it up; a unit a script stores in a carrier takes no rally orders; `UnitWeapon:GetBlueprint` finds its weapon behind a dummy weapon; `Entity:Kill` and `GetUnitsAroundPoint` take nil for an argument that isn't given"
+  },
+  {
+   "names": [
+    "sim_FixOrderChecks"
+   ],
+   "kind": "console variable",
+   "area": "Simulation",
+   "section": "FAF game version",
+   "default": "−1",
+   "startup": "`/con`",
+   "applies": "next game",
+   "text": "An order needs a real place, and an interface message brings a script only units its sender may order. −1 on in every game that records its sim fixes, once every player's build has it (the peer feature `OrderChecks`), 0 off, 1 on. Every player of a game needs the same setting"
+  },
+  {
+   "names": [
+    "sim_FixBalance"
+   ],
+   "kind": "console variable",
+   "area": "Simulation",
+   "section": "FAF game version",
+   "default": "−1",
+   "startup": "`/con`",
+   "applies": "next game",
+   "text": "Engine fixes that change the balance, for tests: −1 and 0 off, 1 on. A slowed or faster unit's speed multiplier counts once where its orders limit its speed, not twice; a shot flies on when what it hit has gone or stopped colliding in the same tick; a weapon takes a target it can hit now before its current one out of range; Stop pauses a launcher building with a missile in work instead of throwing the missile away; an animation given a length in ticks ends on its last tick; a weapon that is switched off lets go of its target; the capture progress shown to every engineer counts, so the others go on where the first one stopped. Every player of a game needs the same setting; a replay plays with it when its game recorded its sim fixes"
   },
   {
    "names": [
@@ -9004,7 +9216,7 @@
    "default": "off",
    "startup": "startup flag",
    "applies": "lobby",
-   "text": "Test switch: the host's lobby screen presses Load save 5 s after it opens, then the newest save in the list, each through its button's own click handler (with `/restoresavelobbylaunch` the host then launches once the lobby matches the save)"
+   "text": "Test switch: the host's lobby screen presses Load save 5 s after it opens, then the newest save in the list, each through its button's own click handler (with `/restoresavelobbylaunch` the host then launches once the lobby matches the save). In a skirmish it only presses Load save"
   },
   {
    "names": [
@@ -9344,6 +9556,30 @@
   },
   {
    "names": [
+    "net_CarrySimulateOwnExe"
+   ],
+   "kind": "console variable",
+   "area": "Network",
+   "section": "Network transport",
+   "default": "1 in the 64-bit Windows game, 0 elsewhere",
+   "startup": "`/con`",
+   "applies": "next lobby",
+   "text": "What this PC tells a lobby with carried players (#720): 1: this game's own exe can simulate for others; 0: this PC can only be carried. Off on Linux, macOS and 32-bit Windows because no game was played yet with such a PC simulating. It changes only the offer: `/simulate` and a program named with `/simulateprogram` work with either value"
+  },
+  {
+   "names": [
+    "net_CarryInProcess"
+   ],
+   "kind": "console variable",
+   "area": "Network",
+   "section": "Network transport",
+   "default": "0",
+   "startup": "`/con`",
+   "applies": "next game",
+   "text": "On a simulating PC of a game with carried players (#720): 1 runs the simulation on threads of the game's own process; 0 starts the game's exe a second time for it. A crash in the simulation then ends the game too. When it can't run there (another simulation in the process, options that don't read, a Linux, macOS or 32-bit Windows game), the log says why and the second program is started. 64-bit Windows only so far. See [CARRIED_PLAYERS_LOBBY.md](../network/CARRIED_PLAYERS_LOBBY.md#in-the-games-own-process)"
+  },
+  {
+   "names": [
     "net_ServerLinkThread"
    ],
    "kind": "console variable",
@@ -9581,7 +9817,19 @@
    "default": "—",
    "startup": "command line",
    "applies": "startup only",
-   "text": "Makes this PC a simulating one of a game with carried players without a lobby, for tests (#720): the game starts its own exe again without a window as the simulating program (`--live-match`), with that match, and joins it as the program's own player. With it: `/serveruid` and `/servertoken` (this PC's player in the match and its token), `/simulatelisten address:port` (where the program serves), `/simulatesignal folder` (where the simulating programs leave each other their link offers); optional `/simulatebind address`, `/simulateout folder`, `/simulateprogram file` (another program in the exe's place) and `/fallbackserver address:port`. Not with `/connectserver` or a lockstep start"
+   "text": "Makes this PC a simulating one of a game with carried players without a lobby, for tests (#720): the game starts its own exe again without a window as the simulating program (`--live-match`), with that match, and joins it as the program's own player. On Windows, Linux and macOS; an Android app starts no programs. With it: `/serveruid` and `/servertoken` (this PC's player in the match and its token), `/simulatelisten address:port` (where the program serves), `/simulatesignal folder` (where the simulating programs leave each other their link offers); optional `/simulatebind address`, `/simulateout folder`, `/simulateprogram file` (another program in the exe's place) and `/fallbackserver address:port`. Not with `/connectserver` or a lockstep start"
+  },
+  {
+   "names": [
+    "/simulateinprocess"
+   ],
+   "kind": "start-up flag",
+   "area": "Server",
+   "section": "Server mode",
+   "default": "—",
+   "startup": "command line",
+   "applies": "startup only",
+   "text": "As `net_CarryInProcess 1`, for every game with carried players until the game closes, on 64-bit Windows only; also one started with `/simulate` (then `/simulateprogram` is used only when the simulation can't run in the process)"
   },
   {
    "names": [
@@ -9723,7 +9971,7 @@
    "area": "Network",
    "section": "Server mode",
    "default": "1",
-   "startup": "`/con`",
+   "startup": "`/con`, game options (Faster Unit Response)",
    "applies": "live",
    "text": "Server-mode games: your own units are shown where the server will have them when an order given now goes in (`src/remote/client/OwnUnitPredictor.h`, [CLIENT_SERVER.md](../servers/CLIENT_SERVER.md) \"Own units on the client\"), so a move answers the click at once instead of after the round trip and the view buffer. Up to the newest view they show the server's data; past it, a move the data doesn't hold yet is steered with the unit's blueprint speed, acceleration, brake and turn rate, else the last beat's motion goes on. Corrections fade (`net_ClientPredictSmoothMs`). Aircraft that hover (gunships) are led while under way on a plain move or a Stop, by the sim's rule for them. Winged aircraft, transports, aircraft at rest or moved in a formation, structures, loaded and unfinished units are never led. 0: own units are shown on the display's beat with everything else. The log line `own units` every 600 views gives the moves predicted, the lead and the corrections"
   },
@@ -9738,6 +9986,42 @@
    "startup": "`/con`",
    "applies": "live",
    "text": "With `net_ClientPredict`: the most beats own units are shown ahead of the display (the lead is the view buffer's depth plus the median of the last commands' answer beats past the newest view)"
+  },
+  {
+   "names": [
+    "net_ClientPredictMaxExtrapolate"
+   ],
+   "kind": "console variable",
+   "area": "Network",
+   "section": "Server mode",
+   "default": "-1",
+   "startup": "`/con`",
+   "applies": "live",
+   "text": "With `net_ClientPredict`: the most beats own units are shown past the newest view from the server (-1 to 30). -1: no limit but `net_ClientPredictMaxLead`. 0: own units are shown at the newest view and never past it, so nothing is guessed, and an order shows once the server's answer is there. `net_ClientPredictMode` 3 always works as 0"
+  },
+  {
+   "names": [
+    "net_ClientPredictMode"
+   ],
+   "kind": "console variable",
+   "area": "Network",
+   "section": "Server mode",
+   "default": "4",
+   "startup": "`/con`",
+   "applies": "live",
+   "text": "With `net_ClientPredict`: how your own units are shown ahead (0 to 4). 4: ground and naval units are steered by the simulation's rule (they back up to a target close behind them, roll out first and slide through a turn), only for as long as the client can know their way, and are shown at the newest view otherwise ([CLIENT_SERVER.md](../servers/CLIENT_SERVER.md) \"The model\"). 0 to 3 turn each unit's nose to its target and drive it there. 0: all of them by the same number of beats. 1: each unit by its own, full after an order and back to the newest view while the unit goes on steadily; a Stop brakes at once, and a unit under way is never drawn slower than a share of its speed. 2: as 1, and units close to each other stay within a beat of the newest view, since a crowd's pushes can't be foretold. 3: every unit at the newest view: the fewest corrections, and an order shows only once the server's answer is there"
+  },
+  {
+   "names": [
+    "net_ClientPredictCrowdDamp"
+   ],
+   "kind": "console variable",
+   "area": "Network",
+   "section": "Server mode",
+   "default": "1",
+   "startup": "`/con`",
+   "applies": "live",
+   "text": "With `net_ClientPredict`: past the newest view, a bump of one beat (a change of speed or turn that the beat before doesn't show, a ground unit pushed aside) isn't carried on. 0 carries the last beat's motion on as it is"
   },
   {
    "names": [
@@ -10699,7 +10983,21 @@
    "default": "—, 10",
    "startup": "",
    "applies": "",
-   "text": "With `--focus <army>`: training data for a bot that plays as that army's player (`src/headless/BotObservation.h`). One JSON line every `n` beats: the army's economy, its own units, and the other armies' units as its UI shows them. Those arrive only as recon blips, shown at three levels: the generic icon's class (structure, land, naval, air) whenever detected; the unit's own strategic icon and owner once seen (intel bit 0x10); its exact blueprint while its mesh is drawn (mobile: in sight now, structure: seen once). Its health is written only while in sight now, and known fakes are left out. A unit the UI draws map-wide (visibility mode MapPlayableRect, such as civilians revealed at the start) shows its type and owner without intel; its flags column then carries 0x100. Each line also holds every command the army's player sent since the last one, keeping only the army's own units. Other armies' economies are left out. The sim and what it publishes are unchanged (`--state-digests` the same with and without it). Not with `--command-check`, `--inbound-check`, `--target-audit`, `--seats`, `--seats-listen`, `--focus-switch`, `--resume-from`, `--seek` or a rejoin. An army with no command source (an AI) gets a warning: its file has no commands. A line's view already shows that line's commands running, so a command's decision view is an earlier line. Not written yet: props and wrecks, the army's own units' queues, the Lua `Sync` table and sim callbacks' arguments. `tools/neural-bot/obs.py file --check` summarises a file and checks those rules"
+   "text": "Server-mode build, with `--focus <army>`: training data for a bot that plays as that army's player (`src/headless/BotObservation.h`). One JSON line every `n` beats: the army's economy, its own units, and the other armies' units as its UI shows them. Those arrive only as recon blips, shown at three levels: the generic icon's class (structure, land, naval, air) whenever detected; the unit's own strategic icon and owner once seen (intel bit 0x10); its exact blueprint while its mesh is drawn (mobile: in sight now, structure: seen once). Its health is written only while in sight now, and known fakes are left out. A unit the UI draws map-wide (visibility mode MapPlayableRect, such as civilians revealed at the start) shows its type and owner without intel; its flags column then carries 0x100. Each line also holds every command the army's player sent since the last one, keeping only the army's own units. Each line also gives, as changes, what the army's team sees and shares (`src/headless/BotTeamView.h`): the wrecks and rocks on the map at the start and every later one whose place the team has seen, the team's armies, 64 x 64 pictures of what its sight (above and under water), radar, sonar and omni sensors cover now, its allies' economy, the armies out of the game, nuclear launch warnings (with the target for the team's own only) and the allies' pings. Enemies' economies are left out. A game without fog of war is marked, and the tools refuse it. The sim and what it publishes are unchanged (`--state-digests` the same with and without it). Not with `--command-check`, `--inbound-check`, `--target-audit`, `--oracle-check`, `--changeset-check`, `--view-packets`, `--view-frames`, `--view-bench`, `--loopback`, `--seats`, `--seats-listen`, `--focus-switch`, `--resume-from`, `--seek` or a rejoin. An army with no command source (an AI) gets a warning: its file has no commands. A line's view already shows that line's commands running, so a command's decision view is an earlier line. An own unit's row ends with its first order and where it leads, how many orders wait, and whether it is paused, its fire state, switches, shield, fuel, missiles, cargo, heading, and the mass and energy it makes and uses. A script order carries its Lua data (an enhancement's name), and a sim callback that names the army's units its arguments. `tools/neural-bot/obs.py file --check` summarises a file and checks those rules"
+  },
+  {
+   "names": [
+    "--predict-trace file",
+    "--predict-trace-from beat",
+    "--predict-trace-to beat"
+   ],
+   "kind": "start-up flag",
+   "area": "Headless program",
+   "section": "headless",
+   "default": "—, first, last",
+   "startup": "",
+   "applies": "",
+   "text": "Server-mode build, with `--focus <army>`: a recording of that army for testing the client's prediction of its own units (`src/headless/PredictTrace.h`). One JSON line for each unit that changed (its place, facing and what its movement is limited by), each route, target and player order, for the beats from `-from` to `-to`. `tools/predict-replay` (`scfa_predict_replay --trace file`) plays it through the prediction at chosen pings and modes and reports how fast the drawn units answered and how far off they were. Doesn't change the replay's checksums. Not together with `--bot-obs`, `--resume-from`, `--seek` or the options that watch a player's view"
   },
   {
    "names": [
@@ -10807,7 +11105,7 @@
    "default": "off",
    "startup": "",
    "applies": "",
-   "text": "Runs the sim mods the match's `GameMods` names, and lets a player-hosted lobby launch with sim mods. Without it a match naming any is refused with exit code 4, and so is such a launch, as a sim mod's Lua runs unchecked in the server's sim. For a server whose operator trusts the mods, such as a player hosting on their own PC with the mods they play with; the server's game data must hold the mods (mounted by its `/init` file) and so must each player's game, or their unit lists differ (`MatchContentCheck` reports it)"
+   "text": "Runs the sim mods the match's `GameMods` names, and lets a player-hosted lobby launch with sim mods. In a game with cheats on, players may also send debug commands (`SimLua` among them) and call Lua functions of the sim. Without it a match naming any is refused with exit code 4, and so is such a launch, as a sim mod's Lua runs unchecked in the server's sim. For a server whose operator trusts the mods, such as a player hosting on their own PC with the mods they play with; the server's game data must hold the mods (mounted by its `/init` file) and so must each player's game, or their unit lists differ (`MatchContentCheck` reports it)"
   },
   {
    "names": [
@@ -11171,7 +11469,7 @@
    "default": "off",
    "startup": "",
    "applies": "",
-   "text": "The control API, for the control service only: TCP, up to 4 connections at once (an event stream beside requests), each proving the key; a reply goes to the connection that asked, events to all. Both ends prove they hold the key, then every message is sealed (`src/server/ControlChannel.h`). Requests are JSON objects: `status`, `force_start` (lobby), `pause` and `resume` (game), `eject` with `uid` and `reason`, `allow` and `disallow` with an `address` (the handshake allowlist, as `MatchAddresses`), `set_options` with `options` (\"Key=Value,Key=Value\"; an organised lobby's game options: the launch, the pins, and the other participants' lobby screens in the host's name; `ScenarioFile`, `GameSpeed` and `TeamLock` stay the match file's), `substitute` (game) with `uid`, `token` and `name` (another person takes that seat: the old player's connection goes, the new one joins with the seat's uid and the new token as a player coming back), `extend_timeouts` (game) with `uid` and `count` (the server keeps each player's pause budget, the match's `Timeouts`; the sim gets unlimited, so replays need nothing new; a pause past the budget is refused), `end` (game) with optional `results` (\"1=victory,2=defeat\", army numbers from 1; with results the game counts as ended and `result.json` has them, without as stopped) and `reason`. Events: `joined`, `left`, `away`, `back` and `host` (with a `uid`), `launched` (`by` the host or the operator), `game_started`, `result` (an army's `army` number from 1, `name` and `result` as the sim's `GameResult` has it, e.g. \"victory 10\", when it gets one or it changes), `stats` (the sim's army stats at the game's end, `Sync.StatsToSend` as JSON, as each player's game would send them as `JsonStats`), `game_ended` (`ended`, `beats`, `stopped_by`, `error`), `content` (a seat's `uid`, `name`, `content` verdict `same`/`differs`/`missing`, `mods` verdict `allowed`/`outside`/`missing` and its reported `ui_mods`, as each verdict is made), and every console line as `log`. `status`'s seats carry the same verdicts and `load` (`loading`, `rules` or `loaded`). Needs `--control-key`. `scfa_server_control --server <ip:port> --key <file> --op <op>` (Linux build target) is a client for operators and tests"
+   "text": "The control API, for the control service only: TCP, up to 4 connections at once (an event stream beside requests), each proving the key; a reply goes to the connection that asked, events to all. Both ends prove they hold the key, then every message is sealed (`src/server/ControlChannel.h`). Requests are JSON objects: `status`, `force_start` (lobby), `pause` and `resume` (game), `eject` with `uid` and `reason`, `allow` and `disallow` with an `address` (the handshake allowlist, as `MatchAddresses`), `set_options` with `options` (\"Key=Value,Key=Value\"; an organised lobby's game options: the launch, the pins, and the other participants' lobby screens in the host's name; `ScenarioFile`, `GameSpeed` and `TeamLock` stay the match file's), `substitute` (game) with `uid`, `token` and `name` (another person takes that seat: the old player's connection goes, the new one joins with the seat's uid and the new token as a player coming back), `extend_timeouts` (game) with `uid` and `count` (the server keeps each player's pause budget, the match's `Timeouts`; the sim gets unlimited, so replays need nothing new; a pause past the budget is refused), `end` (game) with optional `results` (\"1=victory,2=defeat\", army numbers from 1; with results the game counts as ended and `result.json` has them, without as stopped) and `reason`. Events: `joined`, `left`, `away`, `back` and `host` (with a `uid`), `launched` (`by` the host or the operator), `game_started`, `result` (an army's `army` number from 1, `name` and `result` as the sim's `GameResult` has it, e.g. \"victory 10\", when it gets one or it changes), `stats` (the sim's army stats at the game's end, `Sync.StatsToSend` as JSON, as each player's game would send them as `JsonStats`), `game_ended` (`ended`, `beats`, `tick`, `stopped_by`, `error`), `content` (a seat's `uid`, `name`, `content` verdict `same`/`differs`/`missing`, `mods` verdict `allowed`/`outside`/`missing` and its reported `ui_mods`, as each verdict is made), and every console line as `log`. `status`'s seats carry the same verdicts and `load` (`loading`, `rules` or `loaded`). Needs `--control-key`. `scfa_server_control --server <ip:port> --key <file> --op <op>` (Linux build target) is a client for operators and tests"
   },
   {
    "names": [

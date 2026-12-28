@@ -1,17 +1,17 @@
--- Keep FAF's FPS sampling and toggle; adjust only its local display.
-local originalShowFPS = ShowFPS
+-- Engine hook (data/scfa, mounted at /scfa): appended to FAF's /lua/debug/uidebug.lua.
+--
+-- The key for the frames per second switches the engine's performance panel (moho/render/PerformancePanel.h). FAF's
+-- counter took a mean of smoothed values in Lua with every frame.
+
+--- Tells the engine how the interface looks: the colours of the player's faction and its font. Its scale the engine knows.
+function StylePerformancePanel()
+    local UIUtil = import('/lua/ui/uiutil.lua')
+    local look = import('/scfa/modules/lua/ui/remaster/vector.lua').Palette(UIUtil.GetCurrentSkinName())
+    ConExecute(string.format('ren_PerformancePanelStyle %s %s %s %s %s', look.glow, look.soft, look.text, look.tint,
+        UIUtil.bodyFont()))
+end
+
 function ShowFPS()
-    originalShowFPS()
-    if not fps then return end
-
-    fps:SetFont('Arial Black', 24)
-    LayoutHelpers.AtLeftTopIn(fps, GetFrame(0), 10, 8)
-    fps.Right:Set(function() return fps.Left() + fps.Width() end)
-
-    if stdPanel then
-        stdPanel:SetFont('Arial Black', 24)
-        stdPanel.Left:Set(function() return fps.Right() + LayoutHelpers.ScaleNumber(12) end)
-        stdPanel.Top:Set(function() return fps.Top() end)
-        stdPanel.Right:Set(function() return stdPanel.Left() + stdPanel.Width() end)
-    end
+    StylePerformancePanel()
+    ConExecute('ren_PerformancePanel')
 end

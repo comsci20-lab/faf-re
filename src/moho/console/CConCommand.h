@@ -5,6 +5,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <functional>
+#include <string_view>
 
 #include "legacy/containers/String.h"
 #include "legacy/containers/Vector.h"
@@ -175,6 +177,24 @@ namespace moho
   void CON_Execute(const char* commandText);
 
   /**
+   * @brief Executes a Lua chunk synchronously and records failure in the enclosing console dispatch.
+   * @param scriptText Null-terminated chunk. A null pointer or empty chunk fails the dispatch.
+   * @param state Lua state chosen by the command. A missing or unbound state fails the dispatch.
+   */
+  void CON_ExecuteLuaChunk(const char* scriptText, LuaPlus::LuaState* state);
+
+  /**
+   * @brief Executes a console command chain and reports its dispatch verdict.
+   * @param commandText Console text, with optional semicolon separators.
+   * @return True if at least one command ran and none reported failure on this thread, including nested dispatch and
+   * Lua.
+   * @note Dispatch cannot certify deferred work or a command run on another thread.
+   * @note Unknown commands, failed Lua chunks and registered commands' `fa::runtime_error` leave the chain running.
+   *       Exceptions outside the dispatcher's existing catch propagate to the caller.
+   */
+  [[nodiscard]] bool CON_TryExecute(const char* commandText);
+
+  /**
    * Formats a console command string with varargs and executes it.
    */
   void CON_Executef(const char* format, ...);
@@ -193,6 +213,14 @@ namespace moho
    * Finds one registered console command by exact command-name key.
    */
   [[nodiscard]] CConCommand* CON_FindCommand(const char* commandName);
+
+  /// Added in our engine implementation (issue #1042): true for a console variable, not a function, alias or unknown
+  /// name. Only a variable is safe to run before the graphics device exists.
+  [[nodiscard]] bool CON_IsVariable(const char* name);
+
+  /// Added in our engine implementation (issue #1042): runs, in order, the commands of a `/con` list
+  /// (`name=value;command argument`) whose name `wanted` accepts.
+  void CON_ExecuteStartupCommands(std::string_view list, const std::function<bool(const char* name)>& wanted);
 
   /**
    * Lua callback thunk that unwraps `LuaPlus::LuaState*` and dispatches to

@@ -45,6 +45,7 @@ namespace moho
   class ID3DRenderTarget;
   class ID3DDepthStencil;
   class Shadow;
+  struct ShadowTileCovered;
   struct ShaderVar;
   enum EEntityType : std::uint32_t;
   struct Vector4f;
@@ -224,6 +225,9 @@ namespace moho
     std::shared_ptr<const autolod::LevelSet> autoLevels{};
     std::shared_ptr<const autolod::ComingLevels> comingLevels{};
     bool autoLevelsTried = false;
+    /// Added in our engine implementation (ren_FarTeamColour): the nearer LOD that is drawn in place of this one,
+    /// whose texture has no team colour; null for every other LOD. The mesh owns both.
+    const MeshLOD* teamColourLod = nullptr;
   };
 
   class Mesh : public CResourceWatcher
@@ -717,6 +721,7 @@ namespace moho
   [[nodiscard]] float MeshAutoLodPixels(const GeomCamera3& viewCamera) noexcept;
   extern bool ren_MeshAutoLod;
   extern float ren_MeshAutoLodPixels;
+  extern bool ren_FarTeamColour;
   extern bool ren_WreckLod;
   extern float ren_WreckLodPixels;
 
@@ -833,6 +838,10 @@ namespace moho
       const GeomCamera3& camera,
       const std::vector<SavedBucket>& saved
     );
+
+    /// Added in our engine implementation (ren_ShadowTileOnce): takes the instances whose shadow a finer tile holds
+    /// out of `meshes`.
+    void LeaveOutCovered(const ShadowTileCovered& covered);
 
     /**
      * Renders one mesh instance with one thumbnail camera into the caller- provided color/depth targets: clears + binds

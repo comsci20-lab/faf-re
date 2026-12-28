@@ -21,6 +21,8 @@ namespace moho
   // The share the next frame draws the world at, given the player's own share (`ceiling`). Called by the view the
   // temporal resolve rebuilds, or for the scaled world of a head; `ceiling` itself while no frame rate is set.
   [[nodiscard]] float REN_DynamicRenderScale(float ceiling);
+  /// The share the world was last drawn at, for what tells the player of it.
+  [[nodiscard]] float REN_RenderShareInUse() noexcept;
 
   // The shares chosen since the last call, for the log's pace line; empty when no frame rate was held.
   [[nodiscard]] std::string REN_DynamicRenderScaleReport();

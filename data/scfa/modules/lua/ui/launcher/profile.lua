@@ -193,7 +193,6 @@ local function Build(launcher)
         { 'paragraph', id = 'message', size = 13, color = C.subtle,
             at = { alignLeft = { 'body', 60 }, alignRight = { 'body', 60 }, alignTop = { 'body', 120 } } },
     } })
-    cover.Depth:Set(function() return launcher.root.Depth() + 600 end)
     local nodes = dialog.nodes
     local panel = cover.panel
     local body = nodes.body

@@ -362,6 +362,16 @@
     {"name": "rightClicks", "type": "boolean", "text": "true when a right click on the tip's control does something of its own"}
    ]
   },
+  "user|CLobby|FetchFromPeer": {
+   "arguments": [
+    {"name": "uid", "type": "string", "text": "the player who gives it, as `GetPeers` has the id"},
+    {"name": "asked", "type": "table", "text": "`kind` (`'map'` or `'mod'`), the player's `port` and `key`, `file` (the share's name for it), `name` (the map's folder or the mod's uid), `title` (a mod's name) and `kib` (what the player agreed to, in KiB of its files)"}
+   ],
+   "returns": [
+    {"name": "id", "type": "number | nil", "text": "a job for `FafLibrary_Job`; nil when it can't start"},
+    {"name": "why", "type": "string", "text": "the reason when it can't"}
+   ]
+  },
   "user|CLobby|GetCarryPlan": {
    "text": "The lobby host's last plan for a game with carried players ([CARRIED_PLAYERS_LOBBY.md](../../network/CARRIED_PLAYERS_LOBBY.md)). The engine calls the lobby object's `CarryPlanChanged(self)`, when it has one, each time the plan changes.",
    "returns": [
@@ -408,6 +418,69 @@
     {"name": "scale", "type": "number", "text": "by which every length of the layers is multiplied", "optional": true}
    ]
   },
+  "user||GetConsoleVariable": {
+   "arguments": [
+    {"name": "name", "type": "string", "text": "the variable's name, as in the console"}
+   ]
+  },
+  "user||GetFactoryQueue": {
+   "text": "`GetCurrentFactoryForQueueDisplay` and `SetCurrentFactoryForQueueDisplay` keep answering for the factory on show.",
+   "arguments": [
+    {"name": "unit", "type": "UserUnit", "text": "the factory"}
+   ]
+  },
+  "user||GetSurfaceHeight": {
+   "arguments": [
+    {"name": "x", "type": "number", "text": "the place's x on the map"},
+    {"name": "z", "type": "number", "text": "the place's z on the map"}
+   ]
+  },
+  "user||GetTerrainHeight": {
+   "arguments": [
+    {"name": "x", "type": "number", "text": "the place's x on the map"},
+    {"name": "z", "type": "number", "text": "the place's z on the map"}
+   ]
+  },
+  "user||GetUnitsByCategory": {
+   "text": "The units are those `UISelectionByCategory` would select; the selection stays as it is.",
+   "arguments": [
+    {"name": "expression", "type": "string", "text": "category names: a space between two asks for both, a comma for either, such as `LAND MOBILE, NAVAL`"},
+    {"name": "onlyIdle", "type": "boolean", "text": "true for units without orders only"},
+    {"name": "onlyInView", "type": "boolean", "text": "true for units on the screen only"}
+   ]
+  },
+  "user||IssueBlueprintCommandToUnits": {
+   "text": "FAF's Lua has a function of the same name that selects the units for a moment; it can keep the engine's when there is one.",
+   "arguments": [
+    {"name": "units", "type": "UserUnit[]", "text": "units of the player's army; others are left out"},
+    {"name": "command", "type": "string", "text": "the order, such as `UNITCOMMAND_BuildFactory`"},
+    {"name": "blueprintId", "type": "string", "text": "what to build"},
+    {"name": "count", "type": "number", "text": "how many"},
+    {"name": "clear", "type": "boolean", "text": "true to drop the orders they have"}
+   ]
+  },
+  "user|CUIWorldView|SetIgnoreUnits": {
+   "text": "For orders that go to the ground on purpose, such as a forced move, in place of a small `ui_SelectTolerance`.",
+   "arguments": [
+    {"name": "ignore", "type": "boolean", "text": "true while units under the cursor don't count"}
+   ]
+  },
+  "user|CameraImpl|MoveToPosition": {
+   "text": "What is nil or left out stays as it is.",
+   "arguments": [
+    {"name": "position", "type": "Vector", "text": "the place to look at"},
+    {"name": "seconds", "type": "number", "text": "how long the move takes; 0 or left out: at once"},
+    {"name": "zoom", "type": "number", "text": "the new zoom"},
+    {"name": "heading", "type": "number", "text": "the new heading, in radians"},
+    {"name": "pitch", "type": "number", "text": "the new pitch, in radians"}
+   ]
+  },
+  "user|CMauiControl|SetKeepHidden": {
+   "text": "`Show` on a parent shows its children too, also one the script has hidden itself. With this set, such a child stays hidden until `Show` is called on the child.",
+   "arguments": [
+    {"name": "keep", "type": "boolean", "text": "true to stay hidden when the parent is shown"}
+   ]
+  },
   "user|CMauiControl|SetClip": {
    "arguments": [
     {"name": "clip", "type": "boolean", "text": "true to cut what the control's children draw at the control's edges"}
@@ -451,6 +524,14 @@
     {"type": "string", "text": "the font's family name, to pass to `Text:SetFont`; nil when the file is refused"}
    ],
    "example": "local family = LoadFont('/mods/mymod/fonts/Orbitron-Bold.ttf')\nif family then\n    title:SetFont(family, 18)\nend"
+  },
+  "user||MoveItemInBuildQueue": {
+   "text": "An item is a run of orders for one unit type, a row of `GetFactoryQueue`. The unit in production keeps its progress and stays first: an item moved to row 1 comes right behind it, and when row 1 is moved, only the orders after that unit go. The move is sent as orders that the original game knows, so it works in games with other players on it. False in a replay, for a factory of another army, for rows that hold an upgrade, and when nothing would change.",
+   "arguments": [
+    {"name": "from", "type": "integer", "text": "the item to move, from 1"},
+    {"name": "to", "type": "integer", "text": "the item whose place it takes, from 1"},
+    {"name": "factory", "type": "UserUnit", "text": "a factory in place of the one on show"}
+   ]
   },
   "user||QueueMoveCommand": {
    "arguments": [
@@ -1376,7 +1457,7 @@
   },
   "user||FafOnline_Games": {
    "returns": [
-    {"type": "table", "text": "the games, each with its `mods`, `teams` and `players`"}
+    {"type": "table", "text": "the games, each with its `mods` and its `teams`, whose `players` have `login` and, once the lobby told us about them, `id`, `rating`, `games`, `country`, `clan`, `friend` and `foe`"}
    ]
   },
   "user||FafOnline_Host": {
@@ -1484,14 +1565,23 @@
     {"type": "table", "text": "the action `FafOnline_RestartOn` was given, once; nil without one"}
    ]
   },
-  "user||ScfaNet_Graph": {
-   "returns": [
-    {"type": "table", "text": "`net_Graph`'s level and the numbers of the game's kind: beats and waits in a lockstep game, view buffer, lanes and prediction in a server game"}
-   ]
-  },
   "user||ScfaNet_Links": {
    "returns": [
     {"type": "table", "text": "the session's mode, who runs the links, and each link with its numbers"}
+   ]
+  },
+  "user||ScfaLanShare_Give": {
+   "arguments": [
+    {"name": "kind", "type": "string", "text": "`'map'` or `'mods'`"},
+    {"name": "files", "type": "table", "text": "a file in each folder to give, by the name it gets: `{ map = '/maps/x/x_scenario.lua' }`"}
+   ]
+  },
+  "user||ScfaLanShare_State": {
+   "arguments": [
+    {"name": "kind", "type": "string", "text": "`'map'` or `'mods'`"}
+   ],
+   "returns": [
+    {"type": "table | nil", "text": "`state` (`'packing'`, `'ready'` or `'stopped'`), `why`, `port`, `key`, `kib`, `names` and `refused`; nil while nothing of that kind is given"}
    ]
   },
   "user||ScfaPhoneShare_ApkState": {

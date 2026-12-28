@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <utility>
 
 #include "scfa/core/containers/String.h"
 #include "scfa/core/utils/Logging.h"
@@ -274,10 +275,39 @@ namespace moho
     }
     if (mPreOrders[index].count <= count) {
       mPreOrders.erase(mPreOrders.begin() + static_cast<std::ptrdiff_t>(index));
+      JoinEqualNeighbours();
     } else {
       mPreOrders[index].count -= count;
     }
     return true;
+  }
+
+  void PlannedUnitProxy::MovePreOrder(
+    const std::size_t from,
+    const std::size_t to
+  )
+  {
+    if (from == to || from >= mPreOrders.size() || to >= mPreOrders.size()) {
+      return;
+    }
+    const PreOrder moved = mPreOrders[from];
+    mPreOrders.erase(mPreOrders.begin() + static_cast<std::ptrdiff_t>(from));
+    mPreOrders.insert(mPreOrders.begin() + static_cast<std::ptrdiff_t>(to), moved);
+
+    JoinEqualNeighbours();
+  }
+
+  void PlannedUnitProxy::JoinEqualNeighbours()
+  {
+    std::vector<PreOrder> joined;
+    for (const PreOrder& order : mPreOrders) {
+      if (!joined.empty() && joined.back().blueprintId == order.blueprintId) {
+        joined.back().count += order.count;
+      } else {
+        joined.push_back(order);
+      }
+    }
+    mPreOrders = std::move(joined);
   }
 
   void PlannedUnitProxy::ClearPreOrders() noexcept
@@ -842,24 +872,6 @@ namespace moho
       (void)selection.Add(proxy.mUserUnit);
     }
     session.SetSelection(selection);
-  }
-
-  void PlannedFactoryManager::QueueOrdersOnSelected(
-    const CWldSession& session,
-    const std::string& bpId,
-    const std::int32_t count,
-    const bool clear
-  )
-  {
-    if (!IsFactoryPreOrdersEnabled() || bpId.empty() || count <= 0) {
-      return;
-    }
-    for (PlannedUnitProxy* const proxy : GetSelectedProxies(session)) {
-      if (clear) {
-        proxy->ClearPreOrders();
-      }
-      proxy->AddPreOrder(bpId, count);
-    }
   }
 
   void PlannedFactoryManager::NoteNewUnit(

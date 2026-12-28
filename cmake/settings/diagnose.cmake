@@ -71,6 +71,13 @@ scfa_setting(races-link link "the same" FOR everything WHEN TSAN
   MACOS -fsanitize=thread
   ANDROID -fsanitize=thread)
 
+# A definition and no option, so that a game for people has none of it: src/moho/sim/SimWorkerOrder.h.
+scfa_setting(order-check compile "the sim's parallel phases can run their pieces in another order" FOR engine WHEN ORDER_CHECK
+  WINDOWS /DSCFA_WORKER_ORDER_CHECK
+  LINUX -DSCFA_WORKER_ORDER_CHECK
+  MACOS -DSCFA_WORKER_ORDER_CHECK
+  ANDROID -DSCFA_WORKER_ORDER_CHECK)
+
 scfa_setting(coverage compile "counts which lines the tests reach" FOR everything WHEN LINE_COUNTS
   WINDOWS -fprofile-instr-generate -fcoverage-mapping
   LINUX -fprofile-instr-generate -fcoverage-mapping

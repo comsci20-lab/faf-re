@@ -124,6 +124,9 @@ namespace moho
      */
     int MotionTick() override;
 
+    /** Added in our engine implementation: whether what this projectile hit last tick is gone or no longer collides. */
+    [[nodiscard]] bool HitTargetIsGone();
+
     /**
      * Impact/detonation handler: fires the `OnImpact` script, updates launcher army shots-hit/missed realtime stats,
      * dispatches the target/self collision detonation callback by impact category.
@@ -219,7 +222,6 @@ namespace moho
     EImpactType mImpactType;
     bool mIsChildProjectile;
   };
-
 
   /**
    * Allocates one projectile and forwards launch parameters into the

@@ -857,6 +857,13 @@ namespace moho
   [[nodiscard]] fa::string USER_GetAppDocDir();
 
   /**
+   * Added in our engine implementation: the same folder by its English name, whatever the game's language, in which
+   * USER_GetAppDocDir names it ("Eigene Spiele"). FAF's init files and the original's SupComDataPath.lua mount the
+   * player's maps and mods from there.
+   */
+  [[nodiscard]] fa::string USER_GetVaultDir();
+
+  /**
    * Ensures the user document tree exists by creating:
    * `<Documents>\\My Games\\<Company>\\<Product>`.
    */

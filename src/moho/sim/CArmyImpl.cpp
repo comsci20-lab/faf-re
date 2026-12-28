@@ -1484,7 +1484,7 @@ namespace moho
     // beat checksum hashes in order (replay 27049782, beat 200).
     for (const auto& [entityId, entity] : Simulation->mEntityDB->mAllUnits) {
       if (entity->ArmyRef == this) {
-        entity->ListLinkBefore(&Simulation->mCoordEntities);
+        entity->LinkDirty(*Simulation);
       }
     }
   }

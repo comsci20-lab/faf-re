@@ -3,6 +3,8 @@
 #pragma once
 
 #include <cstdint>
+#include <expected>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -12,6 +14,9 @@
 // without a window (online/SimulatingProgram.h), with the game's match and joins it as the program's own player; a
 // carried PC's game joins the simulating PC that carries it. Either goes on with a second simulating PC when its own
 // ends.
+//
+// With net_CarryInProcess 1, or `/simulateinprocess`, the simulating part runs on threads of the game's own process
+// instead of a second program (headless/SimulateInGame.cpp); when it can't start there, the program is started.
 //
 // A lobby starts it at launch (`SIMULATE_StartFromLobby`, moho/net/MatchLobbyCarry.h). `/simulate <match file>` starts
 // a simulating PC's part from the command line, for tests; with it go:
@@ -23,6 +28,12 @@
 //   /simulateout <folder>                   the program's log, output and recording (optional)
 //   /simulateprogram <file>                 the program, when it isn't beside the game (optional)
 //   /fallbackserver <address:port>          the second simulating PC (optional)
+
+namespace scfa::online
+{
+  class ISimulatingPart;
+  struct SimulatingProgramSpec;
+} // namespace scfa::online
 
 namespace moho
 {
@@ -59,10 +70,18 @@ namespace moho
     std::vector<std::pair<std::int32_t, std::vector<char>>> earlySignals;
   };
 
-  /** The game's entry says whether this exe simulates when it is started with `--live-match`. */
+  /** The game's entry says whether this exe has the simulating part, which `--live-match` starts. */
   void SIMULATE_SetOwnExeSimulates(bool simulates) noexcept;
+  /** Starts a simulating part on threads of this process; an error says why it can't run there now. */
+  using SimulateInProcessStart = std::expected<std::unique_ptr<scfa::online::ISimulatingPart>, std::string> (*)(
+    const scfa::online::SimulatingProgramSpec& spec
+  );
+  /** Issue #720: the game's entry gives the start for net_CarryInProcess, when this exe has one. */
+  void SIMULATE_SetInProcessStart(SimulateInProcessStart start) noexcept;
   /** What this game starts to simulate: its own exe, or a program beside it; empty when this game can't simulate. */
   [[nodiscard]] std::string SIMULATE_ProgramPath();
+  /** Whether this game tells a lobby that it can simulate for others (`net_CarrySimulateOwnExe`). */
+  [[nodiscard]] bool SIMULATE_OffersToSimulate();
   /** This PC's own simulating program at `port`: where it serves (`listen`), or where this PC's game joins it. */
   [[nodiscard]] std::string SIMULATE_OwnEndpoint(std::uint16_t port, bool listen);
 

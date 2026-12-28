@@ -15,7 +15,8 @@
 // PC as a simulating one"): the simulating program a player's game runs beside itself. In a game where only some PCs
 // simulate, such a PC's game starts this program with the game's match; the program simulates in lockstep with the
 // other simulating PCs' programs and serves the players it carries, its own player's game window among them, which
-// joins it like any carried player. The program ends with the game.
+// joins it like any carried player. The program ends with the game. With net_CarryInProcess the same player runs on
+// threads of the game's own process instead (headless/SimulateInGame.cpp), given the same arguments.
 
 namespace scfa::online
 {
@@ -51,26 +52,44 @@ namespace scfa::online
   /** Whether `output` (what the program printed so far) says that it takes its players now. */
   [[nodiscard]] bool SimulatingProgramServes(const std::string& output);
 
-  class SimulatingProgram
+  /** Checks what either way of simulating needs of `spec` (its match, player, address) and makes its folders. */
+  [[nodiscard]] std::expected<void, std::string> PrepareSimulatingPart(const SimulatingProgramSpec& spec);
+
+  /** This PC's simulating part while a game plays: a program of its own, or threads of the game's process. */
+  class ISimulatingPart
+  {
+  public:
+    ISimulatingPart() = default;
+    virtual ~ISimulatingPart() = default;
+    ISimulatingPart(const ISimulatingPart&) = delete;
+    ISimulatingPart& operator=(const ISimulatingPart&) = delete;
+
+    /** It hasn't ended. */
+    [[nodiscard]] virtual bool Running() = 0;
+    /** It takes its players: this PC's game can join it. */
+    [[nodiscard]] virtual bool Serving() = 0;
+    /** Where what it said is kept, for the player when it ended early. */
+    [[nodiscard]] virtual std::string OutputFile() const = 0;
+    /** The last it said, for the player when it ended early. */
+    [[nodiscard]] virtual std::string LastOutputLine() const = 0;
+    /** Ends it, and returns once it has ended. */
+    virtual void Stop() = 0;
+  };
+
+  class SimulatingProgram final : public ISimulatingPart
   {
   public:
     /** Makes the folders and starts the program. */
     [[nodiscard]] static std::expected<std::unique_ptr<SimulatingProgram>, std::string>
     Start(const SimulatingProgramSpec& spec);
-    ~SimulatingProgram();
-    SimulatingProgram(const SimulatingProgram&) = delete;
-    SimulatingProgram& operator=(const SimulatingProgram&) = delete;
+    ~SimulatingProgram() override;
 
-    /** The program still runs. */
-    [[nodiscard]] bool Running();
-    /** The program takes its players (its output says so): this PC's game can join it. */
-    [[nodiscard]] bool Serving();
-    /** What the program printed. */
-    [[nodiscard]] std::string OutputFile() const;
-    /** The last line the program printed, for the player when it ended early. */
-    [[nodiscard]] std::string LastOutputLine() const;
-    /** Ends the program. */
-    void Stop();
+    [[nodiscard]] bool Running() override;
+    /** As the program's output says. */
+    [[nodiscard]] bool Serving() override;
+    [[nodiscard]] std::string OutputFile() const override;
+    [[nodiscard]] std::string LastOutputLine() const override;
+    void Stop() override;
 
   private:
     SimulatingProgram() = default;

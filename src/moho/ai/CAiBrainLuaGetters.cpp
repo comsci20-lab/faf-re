@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/ai/CAiBrainLuaPrivate.h"
+#include "moho/sim/FafGameVersion.h"
 #include "moho/sim/SimConVarAccess.h"
 
 #include <bit>
@@ -3063,7 +3064,10 @@ int moho::cfunc_CAiBrainGetUnitsAroundPointL(
 
   EntitySetTemplate<Unit> gatheredUnits{};
 
-  if (lua_gettop(rawState) == 5) {
+  // Changed in our engine implementation: a nil alliance is one that wasn't given.
+  const bool allianceGiven = lua_gettop(rawState) == 5 &&
+    !(lua_type(rawState, 5) == LUA_TNIL && SCFA_IsSimFixActive(EScfaSimFix::UnitRuleFixes));
+  if (allianceGiven) {
     EAlliance requestedAlliance{};
     scfa::RRef allianceRef{};
     allianceRef = scfa::MakeRRef<moho::EAlliance>(&requestedAlliance);

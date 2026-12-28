@@ -13,6 +13,8 @@
 #include <string>
 #include <vector>
 
+#include "remote/Seat.h"
+
 // Added in our engine implementation, dedicated server (plan WP3.6, WP3.7): a player's commands on their
 // way into the sim.
 //
@@ -33,7 +35,6 @@ namespace moho
 
 namespace scfa::remote
 {
-  class ISeat;
   class CViewIdMap;
 } // namespace scfa::remote
 
@@ -63,6 +64,13 @@ namespace scfa::server
     void AddSeat(std::int32_t uid, remote::ISeat& seat);
     /** The army whose view this player has; without one, only ids that are never renumbered go through. */
     void SetArmy(std::int32_t uid, std::int32_t army);
+    /** Which cheat and debug ops are decoded: the same as the seats have. */
+    void SetCheats(
+      const remote::ESeatCheats cheats
+    ) noexcept
+    {
+      mCheats.store(cheats, std::memory_order_relaxed);
+    }
 
     /** From any thread: one command as the sim's stream has it (type, size, payload). False: too many waiting. */
     [[nodiscard]] bool Push(std::int32_t uid, const std::uint8_t* command, std::size_t size);
@@ -108,6 +116,7 @@ namespace scfa::server
     std::mutex mLock;
     std::map<std::int32_t, SSeat> mSeats;
     std::atomic<std::size_t> mWaiting{0};
+    std::atomic<remote::ESeatCheats> mCheats{remote::ESeatCheats::Off};
     std::vector<STaken> mTaking;
     std::unique_ptr<SDecoding> mDecoding; // made on the sim's thread, when the first command comes
     std::uint64_t mApplied = 0;

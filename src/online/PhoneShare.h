@@ -23,6 +23,7 @@
 #include <cstdint>
 #include <expected>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -97,8 +98,18 @@ namespace scfa::online
     std::string address = "0.0.0.0";
     bool announce = true;
     std::chrono::seconds idle{15 * 60};
+    /** Whether an address may connect at all; empty: every one (LAN games' files go to the local network alone). */
+    std::function<bool(const std::string& address)> admits;
+    /** The page at / for a phone's browser. */
+    bool page = true;
     /** How long a connection may take to send a request's whole head. */
     std::chrono::milliseconds requestTime{10000};
+    /**
+     * Called on a connection's thread as it ends, for the tests, which hold it there: false once its last answer is
+     * out, true once the peer can also see the connection closed. Several threads may be in it at once, and stopping
+     * the share waits for them all: whoever holds them lets them go first.
+     */
+    std::function<void(bool closed)> ending;
   };
 
   struct PhoneShareState

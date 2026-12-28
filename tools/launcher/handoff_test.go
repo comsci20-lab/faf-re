@@ -185,7 +185,8 @@ func handoffRun(t *testing.T, mode Mode) {
 	if err := joiner.Send(map[string]any{"command": "game_join", "uid": 777}); err != nil {
 		t.Fatal(err)
 	}
-	if err := host.Send(map[string]any{"command": "game_host", "title": host.Intent.Title, "mod": "mpemu_localvault",
+	if err := host.Send(map[string]any{"command": "game_host", "access": "public", "enforce_rating_range": false,
+		"options": []any{}, "version": 0, "title": host.Intent.Title, "mod": "mpemu_localvault",
 		"mapname": host.Intent.Map, "visibility": "public"}); err != nil {
 		t.Fatal(err)
 	}

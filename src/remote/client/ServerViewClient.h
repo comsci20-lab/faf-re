@@ -65,13 +65,14 @@ namespace scfa::remote::client
     std::span<const std::uint8_t> lua;
     std::span<const std::uint8_t> poses; // plan WP8.1: the sixth lane, when the server sends poses
     bool hasPoses = false;
-    std::span<const std::uint8_t> effects; // plan WP9.1 step 3: the seventh (wire/EffectLane.h); empty: no op
+    std::span<const std::uint8_t> effects;  // plan WP9.1 step 3: the seventh (wire/EffectLane.h); empty: no op
     std::span<const std::uint8_t> commands; // plan WP5.14: the eighth (wire/CommandLane.h); empty: no change
     bool hasCommands = false;               // the server sends command records
     std::span<const std::uint8_t> decals;   // the ninth (wire/DecalSoundLanes.h); empty: no change
     std::span<const std::uint8_t> sounds;   // the tenth; empty: no sound
     std::int32_t pausedBy = -1;             // the eleventh: who paused the game (`SSyncData::mPausedBy`), or -1
     std::int8_t ticked = -1;                // and whether the sim ticked in the beat (wire/BeatState.h); -1: not said
+    std::int32_t stood = -1;                // and the beats the game has stood so far; -1: not said
     std::span<const std::uint8_t> paths;    // #795, the twelfth: own units' paths (wire/PathLane.h); empty: no change
     std::uint32_t lanesSkipped = 0;         // lanes after those this build knows, skipped
   };

@@ -988,13 +988,13 @@ namespace
   }
 
   /** bool = ScfaUi_ShapesActive(): Bitmap:SetShapes layers are drawn by the GPU on this renderer. */
-  // Added in our engine implementation: the net graph's bars as one GPU shape list per lane (Bitmap:SetBars)
+  // Added in our engine implementation: Bitmap:SetBars bars as one GPU shape list per lane
   bool ui_GraphBars = true;
 
   moho::TConVar<bool> gTConVar_ui_GraphBars(
     "ui_GraphBars",
-    "Interface: 1 draws the net graph's bars as one GPU shape list per lane where the renderer draws shapes (the "
-    "default); 0 keeps a bitmap per bar. Taken when the graph is next built (open it again).",
+    "Interface: 1 draws Bitmap:SetBars bars as one GPU shape list per lane where the renderer draws shapes (the "
+    "default); 0 keeps a bitmap per bar. Taken when the bars are next set.",
     &ui_GraphBars
   );
 
@@ -1151,8 +1151,8 @@ namespace
       &Binding<&GraphBarsBody>,
       nullptr,
       "<global>",
-      "bool ScfaUi_GraphBars() - whether ui_GraphBars is on: the net graph draws its bars as one GPU shape list per "
-      "lane."
+      "bool ScfaUi_GraphBars() - whether ui_GraphBars is on: Bitmap:SetBars bars are drawn as one GPU shape list "
+      "per lane."
     );
     static CScrLuaBinder shapeScale(
       moho::SCR_UserLuaInitSet(),

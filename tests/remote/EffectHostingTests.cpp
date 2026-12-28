@@ -26,6 +26,7 @@
 #include "moho/effects/rendering/EffectTickObserver.h"
 #include "moho/effects/rendering/SEfxCurve.h"
 #include "moho/particles/SParticleBuffer.h"
+#include "moho/render/CDecalTypes.h"
 #include "moho/render/EBeamParam.h"
 #include "moho/render/EEmitterCurve.h"
 #include "moho/render/EEmitterParam.h"
@@ -1632,7 +1633,7 @@ TEST(
   });
 
   const std::vector<scfa::remote::wire::SGridSlot> emptyGrids;
-  effects.BeginBeat(11u, 0, emptyGrids);
+  effects.BeginBeat(11u, 11u, 0, emptyGrids);
 
   // Effect 1: single-entity beam on own unit (`BEAM_LENGTH` = 5.0 via `SetFloat`, not `values[5]`).
   scfa::remote::wire::SEffectLaneOp beamOp;
@@ -1888,7 +1889,7 @@ TEST(
   applyFrame(12u, true, 12.5f);
   leadLast = poseAt(18.0f, 3.0f, 0.0f);
   leadCur = poseAt(18.0f, 4.5f, 0.0f);
-  effects.BeginBeat(12u, 0, emptyGrids);
+  effects.BeginBeat(12u, 12u, 0, emptyGrids);
   EXPECT_EQ(effects.Counts().ledTargets, 1u);
   moho::SSyncData emitted12;
   emitted12.mCurBeat = 12;
@@ -1909,7 +1910,7 @@ TEST(
   // Beat 13: `led -> unled` through `BeginBeat` -> `hasData == false`, `baked* == data*`.
   leadEnabled = false;
   applyFrame(13u, true, 13.5f);
-  effects.BeginBeat(13u, 0, emptyGrids);
+  effects.BeginBeat(13u, 13u, 0, emptyGrids);
   moho::SSyncData emitted13;
   emitted13.mCurBeat = 13;
   effects.EndBeat(&emitted13);
@@ -1924,7 +1925,7 @@ TEST(
 
   // Beat 14: observer (`focusArmy = -1`) while `kOwnId` is STILL ALIVE (unled) -> emits no spans.
   applyFrame(14u, true, 14.5f);
-  effects.BeginBeat(14u, -1, emptyGrids);
+  effects.BeginBeat(14u, 14u, -1, emptyGrids);
   moho::SSyncData emitted14;
   emitted14.mCurBeat = 14;
   effects.EndBeat(&emitted14);
@@ -1933,7 +1934,7 @@ TEST(
   // Beat 15: real death through `CSyncRebuilder::ApplyFrame` -> own-source effects (1, 2) end; enemy-source (3, 4)
   // survive (`CEfxBeam::Update` checks `sourceEntity.Dying()` only, not `endEntity.Dying()`).
   applyFrame(15u, false, 14.5f, 41.0f);
-  effects.BeginBeat(15u, 0, emptyGrids);
+  effects.BeginBeat(15u, 15u, 0, emptyGrids);
   moho::SSyncData emitted15;
   emitted15.mCurBeat = 15;
   effects.EndBeat(&emitted15);
@@ -2195,4 +2196,118 @@ TEST(
   ASSERT_TRUE(views.Apply(view3, pkt3));
   EXPECT_EQ(leadCallsBefore, 2);
   EXPECT_EQ(leadCallsAfter, 1) << "SetEffectLead called after HostEffects must replace mHosted's callback";
+}
+
+TEST(
+  DecalSoundLanes,
+  ServerViewClientKeepsOnlyAnEndTickLaterThanThePackets
+)
+{
+  using scfa::remote::client::CServerViewClient;
+  using scfa::remote::client::SServerGameInfo;
+  using scfa::remote::client::SViewMessage;
+  using scfa::remote::wire::BitWriter;
+  using scfa::remote::wire::SDecalLane;
+  using scfa::remote::wire::SDecalRecord;
+
+  CStubRules rules;
+  CServerViewClient views(rules, SServerGameInfo{});
+
+  BitWriter writer;
+  ASSERT_TRUE(scfa::remote::wire::EncodeFrame({}, nullptr, {}, writer));
+  SDecalLane lane;
+  // Against the packet's tick 100: later, equal, earlier, none.
+  for (const std::uint32_t endTick : {101u, 100u, 99u, 0u}) {
+    SDecalRecord record;
+    record.object = static_cast<std::uint32_t>(lane.added.size()) + 1u;
+    record.startTick = endTick;
+    lane.added.push_back(record);
+  }
+  std::vector<std::uint8_t> decals;
+  scfa::remote::wire::EncodeDecalLane(lane, decals);
+  SViewMessage view;
+  view.beat = 1u;
+  view.own = writer.Bytes();
+  view.decals = decals;
+  moho::SSyncData packet;
+  packet.mCurTick = 100; // the game's driver stamps it before `Apply`
+  ASSERT_TRUE(views.Apply(view, packet));
+
+  ASSERT_EQ(packet.mAddDecals.size(), 4u);
+  EXPECT_EQ(packet.mAddDecals[0].mStartTick, 101u);
+  EXPECT_EQ(packet.mAddDecals[1].mStartTick, 0u);
+  EXPECT_EQ(packet.mAddDecals[2].mStartTick, 0u);
+  EXPECT_EQ(packet.mAddDecals[3].mStartTick, 0u);
+}
+
+TEST(
+  EffectHosting,
+  SyncRebuilderUsesJumpStartForNewlyCreatedEntity
+)
+{
+  using scfa::remote::client::CSyncRebuilder;
+  using scfa::remote::wire::SEntityRecord;
+  using scfa::remote::wire::SFrameCodec;
+  using scfa::remote::wire::SViewFrame;
+
+  SFrameCodec codec;
+  codec.position = scfa::remote::wire::SPositionQuantizer::ForMap(1024.0f, 1024.0f);
+  CSyncRebuilder rebuilder(codec, {}, {});
+
+  constexpr std::uint32_t kProjId = 0x10000000u;
+  constexpr std::uint32_t kStaticId = 0x00000001u;
+  const float muzzleX = 649.04f;
+  const float muzzleY = 20.00f;
+  const float muzzleZ = 350.47f;
+  const float endX = 653.73f;
+  const float endY = 19.86f;
+  const float endZ = 350.47f;
+
+  SViewFrame frame;
+  frame.frameId = 1u;
+  frame.beat = 55u;
+
+  SEntityRecord staticRec;
+  staticRec.id = kStaticId;
+  staticRec.isUnit = false;
+  staticRec.farPosition = false;
+  staticRec.position = {
+    codec.position.x.Encode(muzzleX), codec.position.y.Encode(muzzleY), codec.position.z.Encode(muzzleZ)
+  };
+  staticRec.yawOnly = true;
+  staticRec.orientation = 0u;
+  frame.entities.push_back(staticRec);
+
+  SEntityRecord projRec;
+  projRec.id = kProjId;
+  projRec.isUnit = false;
+  projRec.farPosition = false;
+  projRec.position = {codec.position.x.Encode(endX), codec.position.y.Encode(endY), codec.position.z.Encode(endZ)};
+  projRec.jumped = true;
+  projRec.jumpStarts = true;
+  projRec.jumpStart = {
+    codec.position.x.Encode(muzzleX), codec.position.y.Encode(muzzleY), codec.position.z.Encode(muzzleZ)
+  };
+  projRec.yawOnly = true;
+  projRec.orientation = 0u;
+  frame.entities.push_back(projRec);
+
+  moho::SSyncData sync;
+  ASSERT_TRUE(rebuilder.ApplyFrame(std::move(frame), 0u, sync));
+
+  // Stationary new entity has mLastTransform == mCurTransform.
+  CSyncRebuilder::SHeldView staticView;
+  ASSERT_TRUE(rebuilder.FindHeld(kStaticId, false, staticView) && staticView.data != nullptr);
+  EXPECT_EQ(staticView.data->mLastTransform.pos_, staticView.data->mCurTransform.pos_);
+
+  // Projectile that already moved during its spawn tick keeps its muzzle start in mLastTransform.
+  CSyncRebuilder::SHeldView projView;
+  ASSERT_TRUE(rebuilder.FindHeld(kProjId, false, projView) && projView.data != nullptr);
+  EXPECT_NEAR(projView.data->mLastTransform.pos_.x, muzzleX, codec.position.x.step * 2.0f);
+  EXPECT_NEAR(projView.data->mLastTransform.pos_.y, muzzleY, codec.position.y.step * 2.0f);
+  EXPECT_NEAR(projView.data->mLastTransform.pos_.z, muzzleZ, codec.position.z.step * 2.0f);
+  EXPECT_NEAR(projView.data->mCurTransform.pos_.x, endX, codec.position.x.step * 2.0f);
+  EXPECT_NEAR(projView.data->mCurTransform.pos_.y, endY, codec.position.y.step * 2.0f);
+  EXPECT_NEAR(projView.data->mCurTransform.pos_.z, endZ, codec.position.z.step * 2.0f);
+  EXPECT_EQ(rebuilder.Stats().jumps, 0u) << "spawn-tick jumpStart must not count as a mid-life warp";
 }

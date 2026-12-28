@@ -72,6 +72,22 @@ namespace scfa::online
       return static_cast<int>(value->number);
     }
 
+    /** The faction of a matchmaker game: a number from FAF's lobby server, a name from its game service. */
+    std::optional<int> ReadFaction(
+      const JsonNode& node
+    )
+    {
+      const std::string name = node.String("faction");
+      int number = 1;
+      for (const char* const known : {"uef", "aeon", "cybran", "seraphim", "random"}) {
+        if (name == known) {
+          return number;
+        }
+        ++number;
+      }
+      return OptionalInt(node, "faction");
+    }
+
     const char* FactionSwitch(
       const int faction
     )
@@ -149,7 +165,7 @@ namespace scfa::online
     launch.gameType = message.String("game_type");
     launch.ratingType = message.String("rating_type");
     launch.initMode = static_cast<int>(message.Number("init_mode"));
-    launch.faction = OptionalInt(message, "faction");
+    launch.faction = ReadFaction(message);
     launch.team = OptionalInt(message, "team");
     launch.expectedPlayers = OptionalInt(message, "expected_players");
     launch.mapPosition = OptionalInt(message, "map_position");

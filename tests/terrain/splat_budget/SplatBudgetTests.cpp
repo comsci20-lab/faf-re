@@ -7,10 +7,14 @@
 #include <cstdint>
 #include <initializer_list>
 #include <limits>
+#include <memory>
 #include <thread>
 #include <vector>
 
 #include "scfa/core/containers/FastVector.h"
+#include "moho/render/CDecalTypes.h"
+#include "moho/sim/CWldMap.h"
+#include "moho/sim/STIMap.h"
 #include "moho/terrain/SplatBudget.h"
 #include "moho/terrain/splat/CWldSplat.h"
 
@@ -538,4 +542,114 @@ TEST(
   EXPECT_EQ(Keeper(small, 0.0f, 0.0f, 3, 2.0f), -1);
   // The same three under a scorch of their own size do.
   EXPECT_EQ(Keeper(small, 0.0f, 0.0f, 3, 0.5f), 2);
+}
+
+namespace
+{
+  // A splat's corners take their heights from the map, so the manager needs a terrain to add one.
+  std::unique_ptr<moho::IWldTerrainRes> SplatTerrain()
+  {
+    std::unique_ptr<moho::IWldTerrainRes> terrain(moho::WLD_CreateHeadlessTerrainRes());
+    terrain->mMap = new moho::STIMap(64u, 64u);
+    return terrain;
+  }
+
+  // Adds one splat without a texture, with the removal id `object` and the end tick `endTick` (0: none).
+  void AddSplat(
+    moho::CDecalManager& manager,
+    const std::uint32_t object,
+    const std::uint32_t endTick
+  )
+  {
+    moho::SDecalInfo info;
+    info.mPos = moho::math::Vector3f(32.0f, 0.0f, 32.0f);
+    info.mSize = moho::math::Vector3f(2.0f, 1.0f, 2.0f);
+    info.mIsSplat = 1u;
+    info.mStartTick = endTick;
+    info.mObj = object;
+    fa::vector<moho::SDecalInfo> added;
+    added.push_back(info);
+    manager.AddDecals(added);
+  }
+
+  void Remove(
+    moho::CDecalManager& manager,
+    const std::uint32_t object
+  )
+  {
+    fa::vector<std::uint32_t> removed;
+    removed.push_back(object);
+    manager.RemoveDecals(removed);
+  }
+
+  void RunTicks(
+    moho::CDecalManager& manager,
+    const std::int32_t first,
+    const std::int32_t last
+  )
+  {
+    for (std::int32_t tick = first; tick <= last; ++tick) {
+      manager.ProcessRemovals(tick);
+    }
+  }
+} // namespace
+
+TEST(
+  SplatRemoval,
+  ARemovalEndsASplatWithoutAnEndTick
+)
+{
+  const auto terrain = SplatTerrain();
+  moho::CDecalManager manager(terrain.get());
+  AddSplat(manager, 7u, 0u);
+  AddSplat(manager, 8u, 0u);
+  RunTicks(manager, 1, 200);
+  ASSERT_EQ(manager.GetSplatCount(), 2);
+
+  Remove(manager, 7u);
+  manager.ProcessRemovals(201);
+  ASSERT_EQ(manager.GetSplatCount(), 2); // it fades before it goes
+  EXPECT_LT(manager.GetSplat(0)->mCurrentAlpha, 1.0f);
+  RunTicks(manager, 202, 300);
+  ASSERT_EQ(manager.GetSplatCount(), 1);
+  EXPECT_EQ(manager.GetSplat(0)->mDecalHandle, 8);
+  EXPECT_EQ(manager.GetSplat(0)->mCurrentAlpha, 1.0f);
+
+  Remove(manager, 8u);
+  RunTicks(manager, 301, 400);
+  EXPECT_EQ(manager.GetSplatCount(), 0);
+}
+
+TEST(
+  SplatRemoval,
+  ARemovalDoesNotEndASplatBeforeItsOwnEndTick
+)
+{
+  const auto terrain = SplatTerrain();
+  moho::CDecalManager manager(terrain.get());
+  AddSplat(manager, 7u, 100u);
+
+  Remove(manager, 7u);
+  RunTicks(manager, 1, 100);
+  ASSERT_EQ(manager.GetSplatCount(), 1);
+  EXPECT_EQ(manager.GetSplat(0)->mRemoveTick, 100);
+  EXPECT_EQ(manager.GetSplat(0)->mCurrentAlpha, 1.0f);
+  RunTicks(manager, 101, 200);
+  EXPECT_EQ(manager.GetSplatCount(), 0);
+}
+
+TEST(
+  SplatRemoval,
+  AnUnknownIdChangesNothing
+)
+{
+  const auto terrain = SplatTerrain();
+  moho::CDecalManager manager(terrain.get());
+  AddSplat(manager, 7u, 0u);
+
+  Remove(manager, 9u);
+  RunTicks(manager, 1, 200);
+  ASSERT_EQ(manager.GetSplatCount(), 1);
+  EXPECT_EQ(manager.GetSplat(0)->mRemoveTick, 0);
+  EXPECT_EQ(manager.GetSplat(0)->mCurrentAlpha, 1.0f);
 }

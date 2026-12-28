@@ -106,7 +106,23 @@ namespace platform::posix
       state.keysToggled[static_cast<std::size_t>(virtualKey)] =
         !state.keysToggled[static_cast<std::size_t>(virtualKey)];
     }
-    state.keysDown[static_cast<std::size_t>(virtualKey)] = down;
+    // SDL reports the side first. Releasing that side leaves the generic key down
+    // if its partner is still held. The event itself remains an up.
+    bool held = down;
+    if (!down) {
+      switch (virtualKey) {
+      case VK_SHIFT:
+        held = state.keysDown[VK_LSHIFT] || state.keysDown[VK_RSHIFT];
+        break;
+      case VK_CONTROL:
+        held = state.keysDown[VK_LCONTROL] || state.keysDown[VK_RCONTROL];
+        break;
+      case VK_MENU:
+        held = state.keysDown[VK_LMENU] || state.keysDown[VK_RMENU];
+        break;
+      }
+    }
+    state.keysDown[static_cast<std::size_t>(virtualKey)] = held;
   }
 
   void SetFocusedWindow(

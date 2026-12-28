@@ -10,6 +10,7 @@
 #include "moho/misc/StartupHelpers.h"
 #include "moho/sim/FafGameVersion.h"
 #include "moho/sim/CWldSessionLoaderImpl.h"
+#include "moho/sim/EmbeddedSim.h"
 #include "moho/sim/Sim.h"
 #include "moho/sim/SimBeatTimes.h"
 #include "moho/sim/SimBlockLane.h"
@@ -719,7 +720,7 @@ bool scfa::headless::PROBE_Start(
   if (gRunning.load()) {
     return false;
   }
-  if (moho::Sim::sInstance != nullptr) { // a game's sim: one sim at a time in the process
+  if (moho::Sim::sInstance != nullptr || moho::SIM_EmbeddedRuns()) { // a game's sim: one sim at a time in the process
     scfa::Logf("simprobe: not started, a game is running");
     return false;
   }

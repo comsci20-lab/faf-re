@@ -577,7 +577,22 @@ func (l *Lobby) command(c *Conn, me *lobbyPlayer, command string, msg map[string
 	case "matchmaker_info":
 		_ = writeJSON(c, map[string]any{"command": "matchmaker_info", "queues": []any{}})
 	case "game_host":
+		// FAF's message broker refuses a request that lacks one of these, and its game service such a title.
+		for _, member := range []string{"title", "access", "visibility", "enforce_rating_range", "options", "version"} {
+			if _, ok := msg[member]; !ok {
+				_ = writeJSON(c, map[string]any{"command": "failed_message", "request_id": msg["request_id"],
+					"message": "Invalid message received", "message_key": "message.invalid"})
+				event(me, "is refused a game: no "+member)
+				return
+			}
+		}
 		title, _ := msg["title"].(string)
+		if strings.ContainsFunc(title, func(r rune) bool { return r > 127 }) {
+			_ = writeJSON(c, map[string]any{"command": "game_host_failed", "request_id": msg["request_id"],
+				"reason": "title_not_ascii"})
+			event(me, "is refused a game: its title isn't ASCII")
+			return
+		}
 		mod, _ := msg["mod"].(string)
 		mapname, _ := msg["mapname"].(string)
 		l.mu.Lock()

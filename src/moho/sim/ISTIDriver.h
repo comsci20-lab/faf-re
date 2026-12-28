@@ -164,5 +164,16 @@ namespace moho
     // Slot 39.
     virtual void
     DrawNetworkStats(CD3DPrimBatcher* batcher, float anchorX, float anchorY, float scaleX, float scaleY) = 0;
+
+    /**
+     * Added in our engine implementation: the newest cookie (what `IssueCommand` and the others return) whose command
+     * the data of `beat` holds. A lockstep driver's cookie is the beat itself.
+     */
+    [[nodiscard]] virtual CmdId TakenCookie(
+      const std::int32_t beat
+    )
+    {
+      return static_cast<CmdId>(beat);
+    }
   };
 } // namespace moho

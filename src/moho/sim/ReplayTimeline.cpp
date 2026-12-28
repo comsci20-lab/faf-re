@@ -626,13 +626,13 @@ namespace moho
 #if !SCFA_PLATFORM_WINDOWS
     // The Linux client (issue #255): the hidden process's id; PR_SET_PDEATHSIG ends it with the game.
     pid_t sPreparePid = 0;
-    // Killed, and its end not yet heard of: a slow disk can hold up even that, so nobody waits for it. Later beats ask
-    // for its end, and the next one starts after it. When the game ends first, the system takes it over.
-    bool sPrepareStopped = false;
 #else
     HANDLE sPrepareJob = nullptr;
     HANDLE sPrepareProcess = nullptr;
 #endif
+    // Killed, and its end not yet heard of: a slow disk can hold up even that, so nobody waits for it. Later beats ask
+    // for its end, and the next one starts after it. When the game ends first, the system takes it over.
+    bool sPrepareStopped = false;
     std::int32_t sPreparedTick = -1;
     bool sPrepareStartDue = false;
 
@@ -641,13 +641,13 @@ namespace moho
       return KeyframeDirectory() / "prepared";
     }
 
-#if !SCFA_PLATFORM_WINDOWS
     /**
      * Whether the hidden process runs and may go on; never waits for it. One that has ended is forgotten: its id is
      * free for a process started later, which must get no signal. Windows' handle holds the id until it is closed.
      */
     bool PreparationRuns()
     {
+#if !SCFA_PLATFORM_WINDOWS
       if (sPreparePid <= 0) {
         return false;
       }
@@ -661,8 +661,23 @@ namespace moho
         scfa::Warnf("Replay timeline: no more keyframes are prepared ahead: %s", end->what.c_str());
       }
       return false;
-    }
+#else
+      if (sPrepareProcess == nullptr) {
+        return false;
+      }
+      if (::WaitForSingleObject(sPrepareProcess, 0u) == WAIT_TIMEOUT) {
+        return !sPrepareStopped;
+      }
+      ::CloseHandle(sPrepareProcess);
+      sPrepareProcess = nullptr;
+      if (sPrepareJob != nullptr) {
+        ::CloseHandle(sPrepareJob);
+        sPrepareJob = nullptr;
+      }
+      sPrepareStopped = false;
+      return false;
 #endif
+    }
 
     void StopKeyframePreparation()
     {
@@ -672,32 +687,21 @@ namespace moho
         const std::lock_guard<std::mutex> lock(sCompressLock);
         sPrepareScanning = false;
       }
-#if !SCFA_PLATFORM_WINDOWS
       if (PreparationRuns()) {
+#if !SCFA_PLATFORM_WINDOWS
         (void)::kill(sPreparePid, SIGKILL);
+#else
+        ::TerminateProcess(sPrepareProcess, 0u);
+#endif
         sPrepareStopped = true;
       }
-#else
-      if (sPrepareProcess != nullptr) {
-        ::TerminateProcess(sPrepareProcess, 0u);
-        ::WaitForSingleObject(sPrepareProcess, 3000u);
-        ::CloseHandle(sPrepareProcess);
-        sPrepareProcess = nullptr;
-      }
-      if (sPrepareJob != nullptr) {
-        ::CloseHandle(sPrepareJob);
-        sPrepareJob = nullptr;
-      }
-#endif
     }
 
     void StartKeyframePreparation()
     {
-#if !SCFA_PLATFORM_WINDOWS
-      if (PreparationRuns() || sPreparePid > 0) {
+      if (PreparationRuns() || sPrepareStopped) {
         return; // the one of the last replay is not gone: still due at the next beat
       }
-#endif
       sPrepareStartDue = false;
       if (!replay_PrepareKeyframes || replay_KeyframeEvery <= 0) {
         return;
@@ -1181,11 +1185,7 @@ namespace moho
 
   bool REPLAY_MomentsComing()
   {
-#if !SCFA_PLATFORM_WINDOWS
     return PreparationRuns();
-#else
-    return sPrepareProcess != nullptr && ::WaitForSingleObject(sPrepareProcess, 0u) == WAIT_TIMEOUT;
-#endif
   }
 
   std::vector<std::int32_t> REPLAY_KeyframeTicks()
@@ -1289,11 +1289,7 @@ namespace moho
       StartKeyframePreparation();
     }
     // Turned off while it runs: the CPU it uses comes back at once, and what it has written stays.
-#if !SCFA_PLATFORM_WINDOWS
     if (PreparationRuns() && !replay_PrepareKeyframes) { // asked at each beat: one that did not start is heard of here
-#else
-    if (!replay_PrepareKeyframes && sPrepareProcess != nullptr) {
-#endif
       TakePreparedKeyframes();
       StopKeyframePreparation();
     }
@@ -1328,18 +1324,9 @@ namespace moho
       return;
     }
     // Or will be: a save stops the sim, which shows.
-#if !SCFA_PLATFORM_WINDOWS
     if (replay_KeyframeQuietDisk && PreparationRuns()) {
       return;
     }
-#else
-    if (
-      replay_KeyframeQuietDisk && sPrepareProcess != nullptr &&
-      ::WaitForSingleObject(sPrepareProcess, 0u) == WAIT_TIMEOUT
-    ) {
-      return;
-    }
-#endif
     if (HaveKeyframeNear(tick)) {
       return;
     }

@@ -30,6 +30,7 @@ namespace moho
 
   extern int ren_Atmosphere;
   extern int ren_AtmosphereVolume;
+  extern int ren_AtmosphereQuads;
 
   class Atmosphere
   {
@@ -57,6 +58,7 @@ namespace moho
     std::shared_ptr<scfa::gal::GpuProgram> mComposite;
     std::shared_ptr<scfa::gal::GpuProgram> mPackedCompute; // ren_AtmospherePack: the two for packed terms
     std::shared_ptr<scfa::gal::GpuProgram> mPackedComposite;
+    std::shared_ptr<scfa::gal::GpuProgram> mCompositeInQuads; // ren_AtmosphereQuads
     // ren_AtmosphereVolume: the volume's programs and its two buffers (cells, then the summed cells).
     std::shared_ptr<scfa::gal::GpuProgram> mFroxels;
     std::shared_ptr<scfa::gal::GpuProgram> mFroxelSum;

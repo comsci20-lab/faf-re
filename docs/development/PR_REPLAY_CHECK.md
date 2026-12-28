@@ -91,7 +91,30 @@ Every replay here plays back on master with every recorded checksum matching, so
    main_test.exe /init init.lua /nobugreport /replay C:\full\path\26902315.scfareplay /replayid 26902315 /nosound /windowed 1280 720 /log game.log
    ```
 
-   For x86, run `main_test_x86.exe` from the `bin` folder the same way. Press numpad `+` a few times once the game starts so the sim runs flat out. Add `/simworkers 8` to test the threaded sim. Replays without a game-over event stop on their last frame; close the game once the game time stops moving. More options: [scripts/perf/README.md](../../scripts/perf/README.md#playing-a-replay-on-the-rebuilt-engine).
+   For x86, run `main_test_x86.exe` from the `bin` folder the same way. Press `=` (or numpad `+`) a few times once the game starts so the sim runs flat out. Add `/simworkers 8` to test the threaded sim. Replays without a game-over event stop on their last frame; close the game once the game time stops moving. More options: [scripts/perf/README.md](../../scripts/perf/README.md#playing-a-replay-on-the-rebuilt-engine).
+
+### With the pieces of a parallel phase in another order
+
+When a pull request adds or changes a parallel phase of the sim (`CSimWorkerPool`, `CSimJobStream`), also play a game that runs it with [`sim_WorkerOrderCheck`](../reference/SWITCHES.md) 1, 2 and 3, which no release build has. A phase whose result depends on the order of its pieces then gives the same wrong result each time:
+
+```
+scfa build dev headless -DSCFA_WORKER_ORDER_CHECK=ON
+headless --replay 26881085.scfareplay /init init.lua /nosound /simworkers 3 /con "sim_WorkerOrderCheck=1" --state-digests order1.txt
+```
+
+Play it with 0 too: every value must match the recorded checksums and write the same `--state-digests` file, which also covers a game without recorded checksums.
+
+**Your phase must be in the report at the end, with `reordered` above 0.** A phase that stayed serial (below its grain, nested, no workers) is missing from the report, and a missing phase or `NOT COVERED` means it was not tested: play a game that runs it. On Linux the report names a phase `headless+0x434f20`: `llvm-symbolizer --no-inlines --obj=<path of headless> 0x434f20` prints its function.
+
+**Checksums and state digests hold no client-only data** (poses, effects, decals, short records), so an error there passes. For poses, effects, command records, the Lua `Sync` and what each player is sent, play it once more with each value, with a view for every player. Only this run has the phases of the server's views:
+
+```
+headless --replay 26943656.scfareplay /init init.lua /nosound /simworkers 3 /con "sim_WorkerOrderCheck=1" --keep-client-data --parallel-views --view-bench view1.csv --view-bytes view1.txt --view-poses --view-effects --view-commands --view-tables --lua-routing
+```
+
+The `--view-bytes` files must be the same for every value, except the lines of the lane `prints`: they hash the log lines, which carry timings. Nothing here compares decals or short records.
+
+The switch leaves out code that only a worker runs, so play the game with `/simworkers 8` and without the switch as well. `=OFF` takes the option out of the build folder again.
 
 ## Reading the result
 

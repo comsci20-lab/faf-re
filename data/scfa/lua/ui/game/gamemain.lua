@@ -433,18 +433,15 @@ function CreateUI(isReplay)
 end
 
 -- ============================================================================
--- The net graph (net_Graph 0-3, Shift+F11): a game's link beat by beat at the lower right
--- (/scfa/modules/lua/ui/game/netgraph.lua); not over the launcher's background battle.
+-- The performance panel is drawn by the engine (moho/render/PerformancePanel.cpp), which has no way to the interface's
+-- font and the faction's colours: it is told them once, when the game's interface is there.
 -- ============================================================================
-local netGraphCreateUI = CreateUI
+local performanceCreateUI = CreateUI
 function CreateUI(isReplay)
-    netGraphCreateUI(isReplay)
-    if not isReplay and MenuBattle() then
-        return
-    end
-    local ok, why = pcall(function() import('/scfa/modules/lua/ui/game/netgraph.lua').Start() end)
+    performanceCreateUI(isReplay)
+    local ok, why = pcall(function() import('/lua/debug/uidebug.lua').StylePerformancePanel() end)
     if not ok then
-        WARN('net graph: ' .. tostring(why))
+        WARN('performance panel: ' .. tostring(why))
     end
 end
 

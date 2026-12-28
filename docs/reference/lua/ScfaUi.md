@@ -152,7 +152,7 @@ boolean ScfaUi_GraphBars()
 
 *Interface · since 2026.12.005 · [source](../../../src/moho/ui/UiArtLua.cpp)*
 
-Whether ui_GraphBars is on: the net graph draws its bars as one GPU shape list per lane.
+Whether ui_GraphBars is on: Bitmap:SetBars bars are drawn as one GPU shape list per lane.
 
 **Returns**
 

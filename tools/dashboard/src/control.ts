@@ -131,6 +131,7 @@ export interface ServiceLobby {
   state: string;
   phase?: string;
   beat?: number;
+  tick?: number;
   /** tournament or custom, as the host has it. */
   kind?: string;
   /** organiser or player. */
@@ -290,6 +291,7 @@ export function lobbyFrom(view: ServiceLobby): Lobby {
     started_at: view.started_at || record?.started_at || null,
     phase: view.phase ?? null,
     beat: view.beat ?? null,
+    tick: view.tick ?? null,
     exit: view.exit ?? null,
     service: view,
   };

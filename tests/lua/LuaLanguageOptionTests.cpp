@@ -181,19 +181,26 @@ namespace
                    QuickDialog = function(parent, text, label) table.insert(events, 'asked: ' .. label) end }
         function BaseModalStill() return UIUtil.MakeInputModal == BaseModal end
         local function BaseSetRestart(question) restartQuestion = question end
-        OptionsLogic = { SetSummonRestartDialogCallback = BaseSetRestart }
+        allOptions, listedOptions = { 'all' }, { 'listed' }
+        local Options = { options = allOptions }
+        function ShownOptions() return Options.options end
+        OptionsLogic = { SetSummonRestartDialogCallback = BaseSetRestart,
+                         GetOptionsData = function() logicRead = Options.options end }
         function BaseSetRestartStill() return OptionsLogic.SetSummonRestartDialogCallback == BaseSetRestart end
         offered = false
         local Restart = { Offered = function() return offered end,
+                          Listed = function(data) return data == allOptions and listedOptions end,
                           Button = function(proceed) return 'Restart now', proceed end }
         function GetFrame() return {} end
         function import(path)
           if path == '/lua/ui/uiutil.lua' then return UIUtil end
           if path == '/lua/options/optionslogic.lua' then return OptionsLogic end
           if path == '/scfa/modules/lua/ui/restart.lua' then return Restart end
+          if path == '/lua/options/options.lua' then return Options end
           return {}
         end
         function CreateDialog(over, exitBehavior)
+          shown = ShownOptions()
           if fails then error('broken dialog') end
           table.insert(events, 'open')
           local dialog = { OnDestroy = function() table.insert(events, 'destroyed') end }
@@ -273,6 +280,19 @@ namespace
     Run("offered = true restartQuestion(function() end, function() end)");
     EXPECT_EQ(Str("return Events()"), "open modal FAF asked asked: Restart now");
   }
+  TEST_F(
+    LuaOptionsDialogHook,
+    ItShowsTheListedOptionsOnlyWhileItIsBuilt
+  )
+  {
+    Run("CreateDialog()");
+    EXPECT_TRUE(Bool("return shown == listedOptions and ShownOptions() == allOptions"));
+    EXPECT_TRUE(Bool("return logicRead == allOptions")); // which it keeps
+    Run("shown, fails = nil, true");
+    EXPECT_FALSE(Bool("return (pcall(CreateDialog))"));
+    EXPECT_TRUE(Bool("return shown == listedOptions and ShownOptions() == allOptions"));
+  }
+
   // The restart offered by the options screens (data/scfa/modules/lua/ui/restart.lua) for options taken at a start.
   class LuaRestartOffer : public scfa_lua_tests::LuaFixture
   {
@@ -328,6 +348,38 @@ namespace
     Run("canStart, FafOnline_RestartGame = true, nil");
     EXPECT_FALSE(Bool("return Offered()"));
     EXPECT_EQ(Str("return Pressed()"), "Quit now: saved and quitting");
+  }
+
+  TEST_F(
+    LuaRestartOffer,
+    OutsideAMatchEveryOptionIsListed
+  )
+  {
+    Run("data = { video = { items = { { key = 'graphics_api', restart = true } } } }");
+    EXPECT_TRUE(Bool("return Listed(data) == data"));
+  }
+
+  TEST_F(
+    LuaRestartOffer,
+    AMatchListsNoOptionThatNeedsARestartNorAnEmptiedHeader
+  )
+  {
+    Run(R"(
+      inMatch = true
+      items = {
+        { type = 'header', title = 'Screen' }, { key = 'vsync' }, { key = 'graphics_api', restart = true },
+        { type = 'header', title = 'Cards' }, { key = 'graphics_adapter', restart = true },
+        { type = 'header', title = 'Effects' }, { key = 'bloom' },
+      }
+      data = { video = { title = 'Video', items = items } }
+      listed = Listed(data)
+      shown = ''
+      for _, item in ipairs(listed.video.items) do shown = shown .. (item.key or item.title) .. ' ' end
+    )");
+    EXPECT_EQ(Str("return shown"), "Screen vsync Effects bloom ");
+    EXPECT_EQ(Str("return listed.video.title"), "Video");
+    EXPECT_TRUE(Bool("return listed.video.items[2] == items[2]"));
+    EXPECT_TRUE(Bool("return data.video.items == items and table.getn(items) == 7"));
   }
 
   TEST_F(

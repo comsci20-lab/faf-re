@@ -14,6 +14,7 @@
 #include <cstring>
 
 #include "scfa/core/utils/Logging.h"
+#include "scfa/gal/DxgiAdapterInfo.h"
 #include "scfa/gal/backends/common/BackendErrors.h"
 #include "scfa/gal/effects/RayTracedShadows.h"
 
@@ -130,6 +131,13 @@ namespace scfa::gal
     effects::gRayQueryShaders = false;
     if (!effects::RayTracingWanted()) {
       scfa::Logf("D3D12: ray tracing off (ren_RayTracing -1 at device creation)");
+      return;
+    }
+    // Windows' software renderer says it can trace, but that of Windows Server 2025 (10.0.26100) divides by zero when
+    // it builds a scene without instances, which is what each start begins with. It would be too slow for rays anyway.
+    const DXGI_ADAPTER_DESC1& adapter = mFactory.Adapters()[mAdapterIndex].desc;
+    if (IsSoftwareAdapter(adapter.VendorId, adapter.DeviceId, adapter.Flags)) {
+      scfa::Logf("D3D12: ray tracing off (software renderer)");
       return;
     }
     D3D12_FEATURE_DATA_D3D12_OPTIONS5 options5{};

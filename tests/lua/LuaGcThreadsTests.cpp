@@ -163,4 +163,26 @@ namespace
     }
     EXPECT_EQ(log.differences, 0);
   }
+
+  // A sweep on one thread keeps a copy of the list of survivors, in room made for a quarter more than last time.
+  // lua_GcCheck compares the copy with the list after each collection, here with far more survivors, fewer and none.
+  TEST_F(
+    LuaGcThreads,
+    TheSurvivorsAreCopiedWhenTheirNumberJumps
+  )
+  {
+    moho::lua_GcCheck = true;
+    CheckLog log;
+    std::thread sim([] {
+      moho::tIsSimThread = true;
+      LuaPlus::LuaState state(LuaPlus::LuaState::LIB_BASE);
+      RunIn(
+        state,
+        "for _, n in ipairs({10, 20000, 20000, 300, 0, 9000, 60000, 1}) do held = {} for i = 1, n do held[i] = {i} end "
+        "collectgarbage() for i = 1, n do assert(held[i][1] == i) end collectgarbage() end"
+      );
+    });
+    sim.join();
+    EXPECT_EQ(log.differences, 0);
+  }
 } // namespace

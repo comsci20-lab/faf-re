@@ -592,13 +592,13 @@ void moho::CON_LUA(
   const fa::vector<fa::string>& args
 )
 {
-  if (args.size() < 2u) {
-    return;
-  }
-
   const fa::string scriptText = JoinConCommandTokens(args, 1u);
-  CON_Printf("%s", scriptText.c_str());
-  (void)SCR_LuaDoString(scriptText.c_str(), USER_GetLuaState());
+  LuaPlus::LuaState* state = nullptr;
+  if (args.size() >= 2u) {
+    CON_Printf("%s", scriptText.c_str());
+    state = USER_GetLuaState();
+  }
+  CON_ExecuteLuaChunk(scriptText.c_str(), state);
 }
 
 /**
@@ -967,15 +967,9 @@ void moho::UI_Lua(
   const fa::vector<fa::string>& args
 )
 {
-  if (args.size() < 2u) {
-    return;
-  }
-
   const fa::string scriptText = JoinConCommandTokens(args, 1u);
-  CUIManager* const uiManager = static_cast<CUIManager*>(UI_GetManager());
-  if (uiManager != nullptr && uiManager->mLuaState != nullptr) {
-    (void)SCR_LuaDoString(scriptText.c_str(), uiManager->mLuaState);
-  }
+  const auto* const uiManager = args.size() < 2u ? nullptr : static_cast<CUIManager*>(UI_GetManager());
+  CON_ExecuteLuaChunk(scriptText.c_str(), uiManager != nullptr ? uiManager->mLuaState : nullptr);
 }
 
 /**
@@ -1091,13 +1085,18 @@ void moho::WIN_ShowLogDialog(
 void moho::CON_ExecutePasteBuffer()
 {
   const fa::string clipboardText = WIN_GetClipboardText();
+  if (clipboardText.empty()) {
+    // Report an empty paste before creating the user VM and its disk watcher.
+    CON_ExecuteLuaChunk("", nullptr);
+    return;
+  }
 
   LuaPlus::LuaState* state = USER_GetLuaState();
   if (CWldSession* const session = WLD_GetActiveSession(); session != nullptr) {
     state = session->mState;
   }
 
-  (void)SCR_LuaDoString(clipboardText.c_str(), state);
+  CON_ExecuteLuaChunk(clipboardText.c_str(), state);
 }
 
 /**

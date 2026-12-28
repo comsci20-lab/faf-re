@@ -6,6 +6,7 @@
 #include "moho/effects/rendering/EffectTickObserver.h"
 
 #include <algorithm>
+#include <atomic>
 #include <memory>
 #include <new>
 #include <typeinfo>
@@ -108,15 +109,19 @@ namespace moho
     // Added in our engine implementation (sim_WalkMemo): the order the effects were
     // walked in last time.
     CWalkMemo sEffectMemo;
+    // Added in our engine implementation (issue #720): the same for a manager with no sim, whose effects tick on the
+    // window's thread while a sim in this process may walk its own.
+    CWalkMemo sHostedEffectMemo;
 
     /// Asks for the lines an emitter's tick reads (a beam's are among them) of the effect 8 places ahead.
     void LoadEffectsAhead(
+      CWalkMemo& memo,
       const IEffect* const effect
     )
     {
       if (sim_WalkMemo) {
         static constexpr std::size_t kLines[] = {0u, 64u, 128u, 192u, 384u, 2048u};
-        CWalkMemo::Load(sEffectMemo.Visit(effect, 8u), kLines);
+        CWalkMemo::Load(memo.Visit(effect, 8u), kLines);
       }
     }
 
@@ -551,6 +556,7 @@ namespace moho
   namespace
   {
     bool gEffectsLifetimeOnly = false;
+    std::atomic<bool> gSimEffectsLifetimeOnly{false};
   } // namespace
 
   void EFFECT_SetLifetimeOnly(
@@ -563,6 +569,21 @@ namespace moho
   bool EFFECT_LifetimeOnly() noexcept
   {
     return gEffectsLifetimeOnly;
+  }
+
+  void EFFECT_SetSimLifetimeOnly(
+    const bool lifetimeOnly
+  ) noexcept
+  {
+    gSimEffectsLifetimeOnly.store(lifetimeOnly, std::memory_order_relaxed);
+  }
+
+  bool EFFECT_LifetimeOnly(
+    const IEffectManager* const manager
+  ) noexcept
+  {
+    return gEffectsLifetimeOnly ||
+      (gSimEffectsLifetimeOnly.load(std::memory_order_relaxed) && manager != nullptr && manager->GetSim() != nullptr);
   }
 
   std::uint8_t EFFECT_Fidelities(
@@ -621,11 +642,12 @@ namespace moho
     if (TickParallel()) {
       return;
     }
-    sEffectMemo.Begin();
+    CWalkMemo& memo = mSim != nullptr ? sEffectMemo : sHostedEffectMemo;
+    memo.Begin();
 
     // The successor is read before each OnTick.
     for (IEffect* const effect : mActiveEffects.owners_safe()) {
-      LoadEffectsAhead(effect);
+      LoadEffectsAhead(memo, effect);
       effect->OnTick();
     }
   }
@@ -645,7 +667,7 @@ namespace moho
     sEffectTickSnapshot.clear();
     sEffectMemo.Begin();
     for (IEffect* const effect : mActiveEffects.owners()) {
-      LoadEffectsAhead(effect);
+      LoadEffectsAhead(sEffectMemo, effect);
       if (!TicksOnWorkers(effect)) {
         return false;
       }
@@ -723,7 +745,7 @@ namespace moho
     const CEffectWorld world(*this);
     const bool noCameras = world.Cameras().empty();
     const std::uint32_t curTick = world.CurTick();
-    const bool lifetimeOnly = EFFECT_LifetimeOnly();
+    const bool lifetimeOnly = EFFECT_LifetimeOnly(this);
     // With an observer or a dbg_ effect switch the steps on records are off: every effect runs its own OnTick.
     const bool onRecords = gEffectTickObserver == nullptr && !dbg_EfxBeams && !dbg_Emitter && !dbg_Trail;
     const bool workers = mSim != nullptr && sim_ParallelEffects && CSimWorkerPool::ParallelEnabled() && !dbg_EfxBeams &&

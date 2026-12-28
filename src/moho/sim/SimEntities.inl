@@ -486,6 +486,12 @@ void Sim::LuaSimCallback(
         continue;
       }
 
+      // Added in our engine implementation: the message names the units, so another player's are left out, as orders
+      // do.
+      if (SCFA_IsSimFixActive(EScfaSimFix::OrderChecks) && !OkayToMessWith(unit)) {
+        continue;
+      }
+
       selectedUnits.SetObject(luaIndex, unit->GetLuaObject());
       ++luaIndex;
     }

@@ -9,6 +9,7 @@ What is in this package
   scfa-launch                    starts it with your Forged Alliance install and FAF's game data
   libdxcompiler.so, libdxil.so   shader compiler; must stay next to ForgedAlliance
   libfaf-glibc-compat.so         a few C library functions the shader compiler needs on older systems
+  scfa-re.png                    the game's picture, for its window and for an entry in your menu (Icon=)
   scfa/lua/...                   the engine's own Lua hook files; must sit in a folder named scfa
                                  next to ForgedAlliance (the engine mounts it at /scfa)
   scfa-lua.nx2                   fixes to FAF's interface Lua that FAF hasn't released yet; the engine

@@ -638,3 +638,39 @@ func TestHostMapCacheIsForAdmins(t *testing.T) {
 		}
 	}
 }
+
+// The sim's tick reaches the viewer in the lobby and in its status; a host that sends none leaves both without it.
+func TestLobbyViewCarriesTheTick(t *testing.T) {
+	h := newFakeHost(t, 10)
+	e := newEnv(t, map[string]*fakeHost{"h": h}, envOpts{store: testStore(t)})
+	eventually(t, "host polled", func() bool { s, _ := e.s.reg.get("h").state(); return s.Reachable })
+	code, out := e.do(e.browser(uidTO), http.MethodPost, "/api/v1/lobbies", cupLobby(), nil)
+	if code != 200 {
+		t.Fatalf("create: %d %v", code, out)
+	}
+	key := out["lobby"].(map[string]any)["key"].(string)
+	id := key[strings.Index(key, "/")+1:]
+	view := func() map[string]any {
+		_, out := e.do(e.browser(uidOutsider), http.MethodGet, "/api/v1/lobbies/"+key, nil, nil)
+		l, _ := out["lobby"].(map[string]any)
+		return l
+	}
+	status := func() map[string]any {
+		st, _ := view()["status"].(map[string]any)
+		return st
+	}
+	h.setStatus(id, map[string]any{"phase": "game", "beat": 70})
+	eventually(t, "status without a tick", func() bool { return status()["beat"] == float64(70) })
+	if l := view(); l["tick"] != nil || status()["tick"] != nil {
+		t.Fatalf("a tick nobody sent: %v", l)
+	}
+	h.mu.Lock()
+	for _, l := range h.lobbies {
+		if l["id"] == id {
+			l["beat"], l["tick"] = 90, 50
+		}
+	}
+	h.mu.Unlock()
+	h.setStatus(id, map[string]any{"phase": "game", "beat": 90, "tick": 50})
+	eventually(t, "tick in the view", func() bool { return view()["tick"] == float64(50) && status()["tick"] == float64(50) })
+}

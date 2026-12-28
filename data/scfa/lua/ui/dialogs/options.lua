@@ -5,7 +5,8 @@
 -- while it is open: its Apply button leaves it open, and the next opening would find the tab of a dialog that is
 -- gone. ScfaWhenClosed runs such work a frame after the dialog is gone, however it went (its buttons, or the screen
 -- under it torn down). The dialog is the control CreateDialog makes modal; without one nothing waits. Its question
--- for options that take effect only at a start offers to restart the game where it can (restart.lua).
+-- for options that take effect only at a start offers to restart the game where it can (restart.lua), and in a match
+-- it does not list them.
 do
     local baseCreateDialog = CreateDialog
     local open = false
@@ -65,6 +66,11 @@ do
     function CreateDialog(over, exitBehavior)
         local UIUtil = import('/lua/ui/uiutil.lua')
         local OptionsLogic = import('/lua/options/optionslogic.lua')
+        local Options = import('/lua/options/options.lua')
+        -- The logic keeps the table it reads first, and fills it: it must have it before the dialog gets another.
+        OptionsLogic.GetOptionsData()
+        local allOptions = Options.options
+        local listed = import('/scfa/modules/lua/ui/restart.lua').Listed(allOptions)
         local baseModal = UIUtil.MakeInputModal
         local baseSetRestart = OptionsLogic.SetSummonRestartDialogCallback
         local modal = nil
@@ -75,7 +81,9 @@ do
         OptionsLogic.SetSummonRestartDialogCallback = function(question)
             return baseSetRestart(question and RestartQuestion(question) or question)
         end
+        Options.options = listed
         local made, why = pcall(baseCreateDialog, over, exitBehavior)
+        Options.options = allOptions
         UIUtil.MakeInputModal = baseModal
         OptionsLogic.SetSummonRestartDialogCallback = baseSetRestart
         if not made then

@@ -83,6 +83,7 @@ namespace scfa::remote::client
     out.sounds = {};
     out.pausedBy = -1;
     out.ticked = -1;
+    out.stood = -1;
     out.paths = {};
     out.lanesSkipped = 0;
     for (std::size_t lane = 0; !reader.AtEnd(); ++lane) {
@@ -111,6 +112,7 @@ namespace scfa::remote::client
         }
         out.pausedBy = state.pausedBy;
         out.ticked = state.ticked;
+        out.stood = state.stood;
       } else if (lane == 6u) {
         out.paths = span;
       } else {
@@ -315,7 +317,7 @@ namespace scfa::remote::client
     const bool whole = wire::PeekFrameBaseline(view.own) == wire::kNoBaseline;
     if (mHosted) {
       // Plan WP9.3: the entities hosted effects follow, as this frame left them, before the lane's ops.
-      mHosted->BeginBeat(view.beat, packet.mFocusArmy, mGrids);
+      mHosted->BeginBeat(static_cast<std::uint32_t>(packet.mCurTick), view.beat, packet.mFocusArmy, mGrids);
     }
     if (!mEffects->Apply(view.effects, whole)) {
       ++mStats.effectFailures;
@@ -376,12 +378,10 @@ namespace scfa::remote::client
         info.mType = name(record->type);
         info.mIsSplat = record->splat ? 1u : 0u;
         info.mLODParam = record->lod;
-        // No end tick of its own: the server's lane removes the decal when the sim drops it at its end
-        // (`CDecalBuffer::CleanupTick`), by the sim's tick, which stops while the game is paused. The session's tick
-        // here is a display tick made from the beat (`CInterpBuffer::OnView`), which runs on through a pause, so with
-        // the sim's end tick every tread mark and footprint a game made after a pause was past its end when it came,
-        // and `CDecalManager::ProcessRemovals` faded it at once.
-        info.mStartTick = 0u;
+        // The sim's end tick (0: none), which the session's tick runs on the clock of (GameTick.h). One not later than
+        // this client's tick (an older server's game joined again, its clock ahead) is left out: the lane's removal
+        // ends the mark.
+        info.mStartTick = static_cast<std::int64_t>(record->startTick) > packet.mCurTick ? record->startTick : 0u;
         info.mObj = record->object;
         info.mArmy = record->army;
         info.mFidelity = record->fidelity;

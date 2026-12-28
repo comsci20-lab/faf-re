@@ -612,3 +612,98 @@ TEST(
   EXPECT_EQ(CrowdBytes(), saved);
   moho::NAV_ResetSession();
 }
+
+// The cells on a goal's edge are those a walk over the whole rectangle finds, in its order, for every small size, an
+// empty and a turned rectangle; the walk ends at the first cell taken.
+TEST(
+  GoalEdge,
+  IsTheEdgeOfTheWholeWalkInItsOrder
+)
+{
+  using Cells = std::vector<std::pair<int, int>>;
+  for (int width = -2; width <= 6; ++width) {
+    for (int height = -2; height <= 6; ++height) {
+      moho::SNavGoal goal(moho::SOCellPos{0, 0});
+      goal.minX = -3;
+      goal.minZ = 11;
+      goal.maxX = goal.minX + width;
+      goal.maxZ = goal.minZ + height;
+      Cells whole;
+      for (int x = goal.minX; x <= goal.maxX; ++x) {
+        for (int z = goal.minZ; z <= goal.maxZ; ++z) {
+          if (x == goal.minX || x == goal.maxX || z == goal.minZ || z == goal.maxZ) {
+            whole.emplace_back(x, z);
+          }
+        }
+      }
+      for (std::size_t last = 0; last <= whole.size(); ++last) {
+        Cells edge;
+        const bool taken = moho::AnyGoalEdgeCell(goal, [&](const int x, const int z) {
+          edge.emplace_back(x, z);
+          return edge.size() == last + 1u;
+        });
+        EXPECT_EQ(taken, last < whole.size());
+        EXPECT_EQ(
+          edge, Cells(whole.begin(), whole.begin() + static_cast<std::ptrdiff_t>(std::min(last + 1u, whole.size())))
+        ) << width
+          << " x " << height;
+      }
+    }
+  }
+}
+
+// An aircraft's goal cell is the one a walk over the whole rectangle finds, maxima exclusive: every small size, empty
+// and turned rectangles, distances that tie, and cells past what a cell coordinate can hold.
+TEST(
+  GoalEdge,
+  TheNearestCellIsThatOfTheWholeWalk
+)
+{
+  const auto wholeWalk = [](const moho::SNavGoal& goal, const SOCellPos from) {
+    std::int32_t bestX = goal.minX;
+    std::int32_t bestZ = goal.minZ;
+    float best = std::numeric_limits<float>::infinity();
+    for (std::int32_t x = goal.minX; x < goal.maxX; ++x) {
+      for (std::int32_t z = goal.minZ; z < goal.maxZ; ++z) {
+        if (x != goal.minX && x != goal.maxX - 1 && z != goal.minZ && z != goal.maxZ - 1) {
+          continue;
+        }
+        const auto dx = static_cast<std::int16_t>(from.x - static_cast<std::int16_t>(x));
+        const auto dz = static_cast<std::int16_t>(from.z - static_cast<std::int16_t>(z));
+        const float distance =
+          (static_cast<float>(dx) * static_cast<float>(dx)) + (static_cast<float>(dz) * static_cast<float>(dz));
+        if (distance < best) {
+          best = distance;
+          bestX = x;
+          bestZ = z;
+        }
+      }
+    }
+    return SOCellPos{static_cast<std::int16_t>(bestX), static_cast<std::int16_t>(bestZ)};
+  };
+
+  std::size_t wrong = 0;
+  for (const std::int32_t corner : {-3, 500, 32'764, 65'533}) {
+    for (int width = -2; width <= 8; ++width) {
+      for (int height = -2; height <= 8; ++height) {
+        moho::SNavGoal goal(SOCellPos{0, 0});
+        goal.minX = corner;
+        goal.minZ = corner + 2;
+        goal.maxX = goal.minX + width;
+        goal.maxZ = goal.minZ + height;
+        // From beside the rectangle to beyond it, so also from its middle, where several cells are equally near.
+        for (int right = -3; right <= 11; ++right) {
+          for (int down = -3; down <= 11; ++down) {
+            const SOCellPos from{
+              static_cast<std::int16_t>(goal.minX + right), static_cast<std::int16_t>(goal.minZ + down)
+            };
+            const SOCellPos expected = wholeWalk(goal, from);
+            const SOCellPos found = moho::NearestGoalEdgeCell(goal, from);
+            wrong += found.x != expected.x || found.z != expected.z;
+          }
+        }
+      }
+    }
+  }
+  EXPECT_EQ(wrong, 0u);
+}

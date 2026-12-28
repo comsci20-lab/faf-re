@@ -50,6 +50,7 @@
 #include "moho/serialization/SSavedGameHeader.h"
 #include "moho/sim/CVFSImpl.h"
 #include "moho/sim/CWldSession.h"
+#include "moho/sim/EmbeddedSim.h"
 #include "moho/sim/ISTIDriver.h"
 #include "moho/sim/Sim.h"
 #include "moho/sim/SimArchiveMode.h"
@@ -964,8 +965,8 @@ namespace moho
       SSessionSaveWorld& world
     )
     {
-      return gSessionSaveWorld != nullptr && gSessionSaveWorld(world) && world.driver != nullptr &&
-        world.manager != nullptr;
+      const auto fill = SIM_OnEmbeddedRunner() ? gSessionSaveEmbeddedWorld : gSessionSaveWorld;
+      return fill != nullptr && fill(world) && world.driver != nullptr && world.manager != nullptr;
     }
 
     /// Asks every active player to agree to a save. Main thread.

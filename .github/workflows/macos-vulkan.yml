@@ -20,6 +20,7 @@ on:
       - "src/scfa/gal/backends/vulkan/**"
       - "tests/vulkan/**"
       - "tests/memory/**"
+      - "tests/shell/Mac*"
       - ".github/workflows/macos-vulkan.yml"
   workflow_dispatch:
 
@@ -33,20 +34,24 @@ concurrency:
 cache-mode: read
 jobs:
   library:
-    if: github.repository == 'Draiget/scfa-re'
-    runs-on: macos-26
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: $/.github/actions/tools
+        with:
+          more: llvm
       - uses: $/.github/actions/python
         with:
-          packages: ninja numpy pillow
+          packages: numpy pillow
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: dependencies/.downloads
           key: deps-${{ hashFiles('cmake/settings/tools.cmake') }}
           restore-keys: deps-
       - run: cmake --preset macos-arm64-test
-      - run: cmake --build --preset macos-arm64-test --target scfa_vulkan_library_tests
-      - run: ctest --test-dir build/macos-arm64-test --output-on-failure --no-tests=error -R "^vulkan_library"
+      - run: cmake --build --preset macos-arm64-test --target scfa_vulkan_library_tests scfa_mac_quit_tests
+      - run: ctest --test-dir build/macos-arm64-test --output-on-failure --no-tests=error -R ^vulkan_library
+      - run: ctest --test-dir build/macos-arm64-test --output-on-failure --no-tests=error -R ^mac_quit

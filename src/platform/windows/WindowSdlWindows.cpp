@@ -16,9 +16,12 @@
 #include <commctrl.h>
 
 #include "platform/Window.h"
+#include "platform/windows/WindowsKeyMessageRepeat.h"
 
 namespace
 {
+  namespace windows_repeat = platform::window::sdl::windows_key_message_repeat;
+
   constexpr UINT_PTR kSubclassId = 0x46414653u; // 'FAFS'
   constexpr wchar_t kChildWindowClass[] = L"ScfaChildWindow";
 
@@ -149,42 +152,35 @@ namespace
     return ::DefSubclassProc(window, message, wParam, lParam);
   }
 
-  // Whether the message SDL gives a window now is of a key that was down before it, as Windows says.
-  bool gKeyWasDown = false;
-
-  // SDL's look at each message before the window gets it.
-  bool SDLCALL NoteKeyMessage(
+  /** @brief Record Windows' repeat scan code before SDL dispatches the message on this thread. */
+  bool SDLCALL NoteWindowsKeyMessage(
     void*,
     MSG* const message
   )
   {
     const bool down = message->message == WM_KEYDOWN || message->message == WM_SYSKEYDOWN;
-    gKeyWasDown = down && (HIWORD(message->lParam) & KF_REPEAT) != 0;
-    return true;
-  }
-
-  // SDL's look at each event before it is queued. SDL tells a repeat by the keys it saw go down, and it lets go of all
-  // keys as a window loses the keyboard: a key held since then would repeat in the next window as one just pressed. The
-  // game's key handler leaves such a repeat out (CUIKeyHandler::OnKeyDown), and so does the log window
-  // (ToolWindow.cpp).
-  bool SDLCALL MarkRepeat(
-    void*,
-    SDL_Event* const event
-  )
-  {
-    if (gKeyWasDown && event->type == SDL_EVENT_KEY_DOWN) {
-      event->key.repeat = true;
+    const WORD keyFlags = HIWORD(message->lParam);
+    Uint16 rawScancode = 0;
+    if (down && (keyFlags & KF_REPEAT) != 0) {
+      rawScancode = windows_repeat::RawScancodeFromMessage(LOBYTE(keyFlags), (keyFlags & KF_EXTENDED) != 0);
+      if (rawScancode == 0) {
+        const WORD mappedScancode = LOWORD(::MapVirtualKeyW(LOWORD(message->wParam), MAPVK_VK_TO_VSC_EX));
+        rawScancode = windows_repeat::RawScancodeFromMessage(0, false, mappedScancode);
+      }
     }
+    windows_repeat::RememberRepeatScancode(rawScancode);
     return true;
   }
 } // namespace
 
 namespace platform::window::sdl
 {
+  void BeforeInit() {} // a window's icon and name on the taskbar come from the program's file
+
   void OnInit()
   {
-    SDL_SetWindowsMessageHook(&NoteKeyMessage, nullptr);
-    SDL_SetEventFilter(&MarkRepeat, nullptr);
+    SDL_SetWindowsMessageHook(&NoteWindowsKeyMessage, nullptr);
+    SDL_SetEventFilter(&windows_repeat::MarkRepeat, nullptr);
     // The window library's full-screen frame stayed up when another program took the keyboard, and so does the
     // borderless frame: SDL minimises only a window in a display mode of its own (full screen below the display's
     // resolution, platform::window::SetFullscreenMode), which gives the desktop its mode back on Alt+Tab and takes
@@ -207,6 +203,13 @@ namespace platform::window::sdl
   }
 
   void OnShutdown() {}
+
+  double ShortestRefreshInterval(
+    const SDL_Rect& /*bounds*/
+  )
+  {
+    return 0.0;
+  }
 
   void OnCreateProperties(
     const unsigned int properties

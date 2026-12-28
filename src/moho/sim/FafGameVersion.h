@@ -69,7 +69,23 @@ namespace moho
     /// Engine feature: the units of a player the lobby host gave an income bonus produce that much more mass and energy
     /// (`SCFA_SessionResourceBonus`). On for a session whose launch says so (`kScfaHandicapOption`).
     ResourceBonus = 12,
-    Count = 13,
+    /// Engine feature: an engineer builds from as far away as it can reach, where it reaches as many of its queued
+    /// buildings as it can, instead of walking up to the next one (moho/unit/tasks/BuildReach.h). On for a session
+    /// whose launch says so (`kScfaBuildFromReachOption`); `sim_FixBuildFromReach` forces it for tests.
+    BuildFromReach = 13,
+    /// Fixes of our own to what units and their scripts may do, one switch for all: a switched-off unit's refund is
+    /// paid once, upgrades and build sites follow the build rules, and scripts get answers about the unit as it is now
+    /// (docs/reference/SWITCHES.md lists them). In every new game that records its fixes, once every player's build has
+    /// them (`EPeerFeature::UnitRuleFixes`).
+    UnitRuleFixes = 14,
+    /// Fix of our own: an order's places must be numbers, and an interface message brings a script only units its
+    /// sender may order. Recorded like the unit rule fixes (`EPeerFeature::OrderChecks`).
+    OrderChecks = 15,
+    /// Fixes of our own that change the balance: slowed units, late hits, weapons' choice of target, the Stop order of
+    /// missile launchers, animation lengths, shared capture progress (docs/reference/SWITCHES.md lists them). On only
+    /// by `sim_FixBalance`.
+    BalanceFixes = 16,
+    Count = 17,
   };
 
   /// `SScfaSimFixInfo::mFirstGameVersion` of a fix no FAF release carries yet: on only by its switch.
@@ -197,6 +213,12 @@ namespace moho
   [[nodiscard]] int SCFA_SessionResourceBonus(std::string_view playerName) noexcept;
 
   /**
+   * Added in our engine implementation: the lobby option that turns `EScfaSimFix::BuildFromReach` on ('On'), under the
+   * same rule (`EPeerFeature::BuildFromReach`).
+   */
+  inline constexpr const char* kScfaBuildFromReachOption = "ScfaBuildFromReach";
+
+  /**
    * Whether the serialized `ScenarioInfo` of a launch has `Options[key]` on: true, or the text "On" / "true" (any
    * case), as a lobby option's value key is. Reads the text without a Lua state when the key isn't in it.
    */
@@ -217,8 +239,9 @@ namespace moho
    */
   [[nodiscard]] std::uint32_t SCFA_NewGameSimFixes(const LuaPlus::LuaObject& options);
 
-  /// Added in our engine implementation (#712): writes `SCFA_NewGameSimFixes` into `options[kScfaSimFixesOption]`.
-  void SCFA_RecordSimFixes(LuaPlus::LuaObject& options);
+  /// Added in our engine implementation (#712): writes `SCFA_NewGameSimFixes` into `options[kScfaSimFixesOption]`, less
+  /// `withheld`, the fixes (one bit per `EScfaSimFix`) that some player's build doesn't have.
+  void SCFA_RecordSimFixes(LuaPlus::LuaObject& options, std::uint32_t withheld = 0u);
 
   /// The serialized `ScenarioInfo` of a session's launch, for `SCFA_BeginSession`; empty when it has none.
   [[nodiscard]] std::string_view SCFA_SessionScenarioText(const SWldSessionInfo& sessionInfo) noexcept;

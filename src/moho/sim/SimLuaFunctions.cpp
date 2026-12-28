@@ -197,7 +197,7 @@ namespace
     moho::Entity& entity
   ) noexcept
   {
-    entity.ListLinkBefore(&entity.SimulationRef->mCoordEntities);
+    entity.LinkDirty(*entity.SimulationRef);
   }
 
   [[nodiscard]] bool IsIntelEnabledForType(
@@ -3330,7 +3330,8 @@ int moho::cfunc_SessionIsReplaySim(
     return 0;
   }
 
-  const CWldSession* const session = WLD_GetActiveSession();
+  // Added in our engine implementation (issue #720): the window's session isn't the embedded player's.
+  const CWldSession* const session = SIM_IsEmbeddedSimThread() ? nullptr : WLD_GetActiveSession();
   lua_pushboolean(luaContext, (session && session->IsReplay) ? 1 : 0);
   return 1;
 }

@@ -770,6 +770,7 @@ namespace
     ShellWindow* const target = KeyTarget(top);
     ShellKeyEvent event(type);
     event.m_keyCode = keyCode;
+    event.m_typedText = source.type == platform::window::EventType::Text;
     FillModifiers(source.modifiers, event.m_controlDown, event.m_shiftDown, event.m_altDown, event.m_metaDown);
     event.m_controlDown = event.m_controlDown || controlOverride;
     // WM_KEYDOWN's wParam and lParam: the virtual key, and bit 30 when the key was already down.
@@ -802,7 +803,10 @@ namespace
   )
   {
     const int virtualKey = source.virtualKey;
-    const bool control = (source.modifiers & platform::window::kModifierControl) != 0;
+    // Added in our engine implementation: AltGr comes as Ctrl and Alt, and types a letter instead of copying or
+    // cutting.
+    const bool control = (source.modifiers & platform::window::kModifierControl) != 0 &&
+      (source.modifiers & platform::window::kModifierAlt) == 0;
     switch (virtualKey) {
     case VK_BACK:
       DeliverChar(top, SHELL_KEY_BACK, source, false);
@@ -1303,6 +1307,7 @@ int ShellKeyToVirtualKey(
     return VK_SHIFT;
   case SHELL_KEY_CONTROL:
     return VK_CONTROL;
+  case SHELL_KEY_ALT: // Added in our engine implementation: the name Alt answers as Menu does
   case SHELL_KEY_MENU:
     return VK_MENU;
   case SHELL_KEY_PAUSE:

@@ -1081,6 +1081,10 @@ namespace moho
     [[nodiscard]]
     bool CanBuild(const RUnitBlueprint* blueprint) const;
 
+    /// Added in our engine implementation: true when neither the army's nor the unit's restrictions forbid the
+    /// blueprint. An upgrade needn't be on the unit's own build list, as `CanBuild` asks.
+    [[nodiscard]] bool MayBuild(const RUnitBlueprint* blueprint) const;
+
     /**
      * Checks whether this unit's army economy can start a build lane given
      * requested energy/mass startup costs.
@@ -1217,6 +1221,14 @@ namespace moho
       float reach,
       bool useWholeMap
     );
+
+    /**
+     * Added in our engine implementation (`EScfaSimFix::BuildFromReach`): whether this unit can stand with its corner
+     * in `cell`, by the checks of `PrepareMove`, and walk from there to (`toX`, `toZ`) as far as the ground goes: no
+     * cliff or shore between. What stands on the ground doesn't count.
+     */
+    [[nodiscard]]
+    bool CanBuildFromCell(const SOCellPos& cell, float toX, float toZ, bool useWholeMap);
 
     /**
      * Scans perimeter candidate cells around `target` using this unit footprint, filters by occupancy/pathability

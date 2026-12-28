@@ -51,7 +51,7 @@ namespace scfa::remote::client
   {
     EBeatKind kind = EBeatKind::Real;
     std::int32_t beat = 0;  // the server beat of its data (`SSyncData::mCurBeat`); made up: the last real one's
-    std::int32_t tick = 0;  // the display tick it stands at (`SSyncData::mCurTick`), never lower than the last one's
+    std::int32_t tick = 0;  // the display tick it stands at, in beats (GameTick.h), never lower than the last one's
     bool advanced = true;   // the session gives it display time (`SSyncData::mAdvanced`)
     std::int32_t ahead = 0; // made up: beats past the last real view (1 .. synthBeats)
   };
@@ -119,6 +119,8 @@ namespace scfa::remote::client
     /** A pace outside these is held to them (a server at half speed; one a quarter fast while it catches up). */
     static constexpr double kLeastPace = 0.5;
     static constexpr double kMostPace = 1.25;
+    /** The longest the session is made to wait for the depth: at the game's start, and while the game stands. */
+    static constexpr double kMostHoldSeconds = 1.0;
 
     void Configure(const SInterpConfig& config) noexcept;
     [[nodiscard]] const SInterpConfig& Config() const noexcept
@@ -170,6 +172,18 @@ namespace scfa::remote::client
     [[nodiscard]] bool HoldStart() const noexcept
     {
       return mShownTick < 0 && (mLastRealBeat < 0 || mLastRealBeat < mFirstBeat + mTarget);
+    }
+    /**
+     * While the game stands the session asks for a beat every frame, which would empty the buffer: whether the one at
+     * display tick `tick` waits for the views to get the target depth past it (`kMostHoldSeconds` after the last shown
+     * beat at the most).
+     */
+    [[nodiscard]] bool HoldStanding(
+      const std::int32_t tick,
+      const double now
+    ) const noexcept
+    {
+      return mShownTick >= 0 && tick + mTarget > mLastRealBeat && now - mShownAt < kMostHoldSeconds;
     }
     /** The newest real beat (-1 before the first view). */
     [[nodiscard]] std::int32_t LastRealBeat() const noexcept

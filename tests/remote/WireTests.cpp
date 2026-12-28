@@ -3910,7 +3910,7 @@ TEST(
   const std::vector<std::uint8_t> withOps = {1u, 2u, 3u};
   const auto roundTrip = [](const std::int32_t pausedBy, const bool ticked) {
     std::vector<std::uint8_t> bytes;
-    WriteBeatState(pausedBy, ticked, bytes);
+    WriteBeatState(pausedBy, ticked, -1, false, bytes);
     SBeatState state;
     EXPECT_TRUE(ReadBeatState(bytes, state));
     return std::pair{state, bytes.size()};
@@ -3958,6 +3958,40 @@ TEST(
 
 TEST(
   ViewMessage,
+  TheBeatStateCountsTheBeatsTheGameStood
+)
+{
+  using scfa::remote::wire::ReadBeatState;
+  using scfa::remote::wire::SBeatState;
+  using scfa::remote::wire::WriteBeatState;
+  const auto write = [](const std::int32_t pausedBy, const bool ticked, const std::int32_t stood, const bool fresh) {
+    std::vector<std::uint8_t> bytes;
+    WriteBeatState(pausedBy, ticked, stood, fresh, bytes);
+    return bytes;
+  };
+  SBeatState state;
+  ASSERT_TRUE(ReadBeatState(write(3, false, 300, false), state));
+  EXPECT_EQ(state, (SBeatState{3, 0, 300}));
+
+  // A running beat of a game that stood before says so in a whole view only.
+  EXPECT_TRUE(write(-1, true, 300, false).empty());
+  EXPECT_TRUE(write(-1, true, 0, true).empty());
+  ASSERT_TRUE(ReadBeatState(write(-1, true, 300, true), state));
+  EXPECT_EQ(state, (SBeatState{-1, 1, 300}));
+
+  // Older servers' lanes, one varint and two, don't say.
+  ASSERT_TRUE(ReadBeatState(std::vector<std::uint8_t>{4u}, state));
+  EXPECT_EQ(state.stood, -1);
+  ASSERT_TRUE(ReadBeatState(std::vector<std::uint8_t>{4u, 0u}, state));
+  EXPECT_EQ(state.stood, -1);
+
+  // A cut count, and one past what a beat number holds.
+  EXPECT_FALSE(ReadBeatState(std::vector<std::uint8_t>{4u, 0u, 0x80u}, state));
+  EXPECT_FALSE(ReadBeatState(std::vector<std::uint8_t>{4u, 0u, 0x80u, 0x80u, 0x80u, 0x80u, 0x08u}, state));
+}
+
+TEST(
+  ViewMessage,
   ReadsTheBeatsTickFromItsStateLane
 )
 {
@@ -3965,7 +3999,7 @@ TEST(
   using scfa::remote::client::SViewMessage;
   const auto make = [](const std::int32_t pausedBy, const bool ticked) {
     std::vector<std::uint8_t> state;
-    scfa::remote::wire::WriteBeatState(pausedBy, ticked, state);
+    scfa::remote::wire::WriteBeatState(pausedBy, ticked, -1, false, state);
     std::vector<std::uint8_t> message;
     scfa::remote::net::ByteWriter writer(message);
     writer.Byte(static_cast<std::uint8_t>(scfa::remote::net::ESeatMessage::View));

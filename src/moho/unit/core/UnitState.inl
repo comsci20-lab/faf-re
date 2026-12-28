@@ -498,9 +498,21 @@ void Unit::UpdateBlipsInRange()
  * guard-formation lanes, and marks this unit sync-dirty.
  */
 void Unit::SetGuardedUnit(
-  Unit* const guarded
+  Unit* guarded
 )
 {
+  // Added in our engine implementation: no unit closes a circle of assisting units with a factory in it, as the game's
+  // scripts follow a factory's chain to its end.
+  if (guarded != nullptr && SCFA_IsSimFixActive(EScfaSimFix::UnitRuleFixes) && AssistChainReaches(guarded, this)) {
+    bool hasFactory = IsInCategory("FACTORY");
+    for (Unit* next = guarded; next != this && !hasFactory; next = next->GetGuardedUnit()) {
+      hasFactory = next->IsInCategory("FACTORY");
+    }
+    if (hasFactory) {
+      guarded = nullptr;
+    }
+  }
+
   Unit* const oldGuardedUnit = GuardedUnitRef.GetObjectPtr();
   if (oldGuardedUnit != nullptr) {
     (void)oldGuardedUnit->GuardedByList.Remove(this);

@@ -104,7 +104,7 @@ export function lobbyTable(lobbies: Lobby[], compact = false): HTMLElement {
               "div",
               { class: "state-cell" },
               stateChip(lobby.state),
-              lobby.phase === "game" && isNumber(lobby.beat) ? h("span", { class: "game-clock" }, clock(lobby.beat)) : null,
+              lobby.phase === "game" && isNumber(lobby.beat) ? h("span", { class: "game-clock" }, clock(lobby.tick ?? lobby.beat)) : null,
               lobby.state === "failed" && lobby.exit ? h("span", { class: "small bad-text" }, lobby.exit) : null,
               view?.stale === true ? h("span", { class: "small warn-text", title: "Its host didn't answer at the service's last look" }, "host not answering") : null,
             ),

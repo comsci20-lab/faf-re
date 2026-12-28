@@ -10,8 +10,27 @@ Thanks for helping. This engine has one job above all others: play every game ex
 - Say when you start, so nobody else does the same work: comment "working on this" on the issue, or open a draft PR early. Check open issues and draft PRs before you begin. If you stop, say so, so someone else can take it over.
 - One topic per pull request. A bug fix, a refactor and a new switch are three PRs.
 - The engine is licensed under `AGPL-3.0-or-later` ([LEGAL.md](LEGAL.md)). A pull request gives your change under that license and lets the maintainer license it under another free or open-source license later ([Contributions](LEGAL.md#contributions)). Code from another project says where it comes from and under which license.
-- The checks in `.github/workflows` run only in Draiget/scfa-re: in a fork they are skipped, so a fork's pushes use none of its Actions minutes and need none of this repository's secrets. A pull request here runs them.
+- To try a check in your fork, open `Actions`, select the workflow, then choose `Run workflow` and your branch. A fork's pushes skip these checks. Run `scfa format` to format your changed lines before you push.
 - Build and run it yourself, on x64 and x86: [Build](README.md#build). `.\build.ps1 -Arch both` builds both. A pull request whose description says it was not built, or not run, is closed without review.
+
+### Workflows you cannot run by hand in a fork
+
+- **AddressSanitizer**: looks at upstream `master` alone, after a merge and every night. `scfa test memory` runs the same tests on your computer.
+- **Change plan**: needs the build graphs from upstream master.
+- **Commit titles**: checks titles using the pull request's base branch.
+- **Docs**: uses the site's deploy key and publishes to GitHub Pages.
+- **Downloads for the cache**: fills and cleans the cache on upstream master.
+- **Format**: checks changed lines using the pull request's base branch.
+- **Guards**: reads and removes review labels on upstream pull requests.
+- **Nightly release**: uses upstream parity results and can publish releases.
+- **Nightly retry**: reruns failed upstream nightly jobs.
+- **PR labels**: sets labels on upstream pull requests.
+- **PR sim impact**: checks the PR description from the base branch.
+- **Parity prewarm**: fills the replay cache and uses protected game data.
+- **Replay check**: needs the replay label or a maintainer's manual run and protected game data.
+- **Replay parity**: uses the upstream replay cache and protected game data.
+- **Scam comments**: hides comments on upstream issues and pull requests.
+- **Tool updates**: updates the upstream issue that tracks new tool releases.
 
 ## Build, test and check with the commands
 
@@ -39,9 +58,11 @@ One file in [`docs/rules`](docs/rules) for each, and **its name is the rule**, s
 - [A warning stops the build](docs/rules/a-warning-stops-the-build.md)
 - [Every build setting stands in `cmake/settings`](docs/rules/every-build-setting-stands-in-cmake-settings.md)
 - [Every command serves every system or says why](docs/rules/every-command-serves-every-system-or-says-why.md)
+- [Every default key is on a small keyboard](docs/rules/every-default-key-is-on-a-small-keyboard.md)
 - [Every gain stays and the cause is cured](docs/rules/every-gain-stays-and-the-cause-is-cured.md)
 - [Every possible optimization is on by default](docs/rules/every-possible-optimization-is-on-by-default.md)
 - [Every program fails early, loudly and never stalls](docs/rules/every-program-fails-early-loudly-and-never-stalls.md)
+- [Every raise brings its new abilities](docs/rules/every-raise-brings-its-new-abilities.md)
 - [Every script passes its linter](docs/rules/every-script-passes-its-linter.md)
 - **[Every version stands in one file](docs/rules/every-version-stands-in-one-file.md)**: `cmake/settings/tools.cmake`, for tools, libraries, images and SDKs.
 - [No compiler option may change simulation results](docs/rules/no-compiler-option-may-change-simulation-results.md)
@@ -112,7 +133,7 @@ It fetches that clang-format by its digest, once, and leaves the one of your com
 
 ### Language level
 
-The code is C++23. Windows builds use clang-cl with Microsoft's standard library. Linux builds use an older clang and its libc++, the row `LINUX llvm` of [`cmake/settings/tools.cmake`](cmake/settings/tools.cmake), which has less of the C++23 library. Use only what both have; the Linux jobs fail otherwise.
+The code is C++23. Each system compiles it with the standard library of its own compiler, in the versions of [`tools.cmake`](cmake/settings/tools.cmake): Microsoft's on Windows, libc++ on Linux, macOS and Android, which has less of the C++23 library. Use only what all have; the jobs of the others fail otherwise.
 
 Prefer the C++23 spelling where it fits:
 
@@ -122,7 +143,7 @@ Prefer the C++23 spelling where it fits:
 - An explicit object parameter (`template <class Self> auto& Get(this Self& self)`) instead of a const and a mutable copy of the same method, or a CRTP base.
 - A function that can fail returns `std::expected<T, std::string>` (`std::expected<void, std::string>` when there is no value), not a `bool` and an error out-parameter: the engine's own code does this throughout. Success text that the old message parameter also carried goes in the value (`std::expected<std::string, std::string>`). `std::optional`'s `and_then`, `transform` and `or_else`. `std::ranges::to`. `if consteval`.
 
-That libc++ lacks `std::flat_map`, `std::move_only_function`, `std::generator`, `std::stacktrace`, `std::out_ptr`, `std::bind_back`, `std::spanstream`, `std::ranges::contains`, `std::ranges::fold_left`, and `views::zip`, `views::enumerate`, `views::chunk` and `views::stride`. That clang lacks `[[assume]]`. It does support explicit object parameters but leaves `__cpp_explicit_this_parameter` undefined, so don't test that macro.
+[libc++'s status page](https://libcxx.llvm.org/Status/Cxx23.html) says which release brought what. No release has `std::move_only_function`, `std::generator`, `std::stacktrace`, `std::spanstream` and `views::chunk` yet. The NDK's and Xcode's libc++ is older than the one for Linux: `views::zip`, `views::enumerate`, `views::stride` and `std::ranges::fold_left` came late and may lack there.
 
 Keep `SCFA_UNREACHABLE`, which reports an error and carries on. For a point no input can reach, such as the end of a switch that returns for every value of an enum the engine itself produces, use `SCFA_UNREACHABLE()` (`scfa/core/utils/Unreachable.h`): `std::unreachable()` in release builds, a report and an abort otherwise. Never use it where the value can come from a replay, the network, Lua or a file.
 
@@ -161,6 +182,8 @@ Use **GoogleTest (GTest)** for all unit and integration tests. Do not roll custo
 ### How to connect a check
 
 Before a push, `scfa check` runs what the workflows of a pull request run on GitHub. For "passed" to be true, it has to know every one of them. A workflow that it does not know, or a part that is left out without a word, comes back as GitHub's red cross, after the author was told that all is well. So every workflow in `.github/workflows` that a pull request starts has a file of the same name in [`cmake/launch/checks`](cmake/launch/checks), added in the same pull request as the workflow. The workflow [`check-files.yml`](.github/workflows/check-files.yml) fails without it and says which file to create.
+
+Add `workflow_dispatch:` under `on:` to let contributors run the check by hand. Use the `scfa_check_condition` from [`workflows.cmake`](cmake/launch/workflows.cmake) as the job's `if:`. It allows the configured events upstream and only a manual run in a fork. For a job with a secret or write permissions, require `github.repository == 'Draiget/scfa-re'` instead.
 
 The file says what it needs, then runs the workflow's own commands. This one belongs to a workflow `example.yml`:
 
@@ -220,7 +243,7 @@ feat(lua): GetDepositsAroundPoint in the UI state
 docs(switches): sim_Workers takes effect on the next dispatch
 ```
 
-The body says why, and for a fix to match the original game, what shows the difference: a replay and the beat, a log, a side-by-side comparison. Check your titles before pushing (with Node.js):
+The body says why, and for a fix to match the original game, what shows the difference: a replay and the beat, a log, a side-by-side comparison. Check your titles before pushing (with Node.js, from `RELEASE` of [`tools.cmake`](cmake/settings/tools.cmake) on):
 
 ```powershell
 node .github/scripts/commit-lint.js --range origin/master..HEAD

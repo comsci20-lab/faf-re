@@ -587,8 +587,7 @@ namespace moho
       shaderVars.shadowTexture.SetRenderTargetTexture(shadowTexture);
 
     } else {
-      const std::uint32_t shadowsDisabledBlob = 0U;
-      SetShaderVarPtr(shaderVars.shadowsEnabled, &shadowsDisabledBlob, 4U);
+      BindTerrainWithoutShadows(shaderVars);
     }
 
     shaderVars.noiseTexture.GetTexture(sHighFidelityNoiseFillTexture);

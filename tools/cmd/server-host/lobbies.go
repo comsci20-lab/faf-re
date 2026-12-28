@@ -89,6 +89,7 @@ type Lobby struct {
 	StartedAt      string         `json:"started_at"` // when its server started
 	Phase          string         `json:"phase"`
 	Beat           int            `json:"beat"`
+	Tick           int            `json:"tick,omitempty"` // the sim's own, which stands in a pause; 0 from an older server
 	Exit           string         `json:"exit"`
 	Dir            string         `json:"dir"`
 	Recoveries     int            `json:"recoveries"` // issue #196: times its game went on in a new server after its server stopped
@@ -1047,7 +1048,7 @@ func (m *manager) watch(l *Lobby) {
 		case <-time.After(wait):
 		}
 		st, ok := m.childStatus(l)
-		phase, beat := st.phase, st.beat
+		phase, beat, tick := st.phase, st.beat, st.tick
 		m.mu.Lock()
 		pid := l.PID // a recovery (issue #196) changes it
 		m.mu.Unlock()
@@ -1063,7 +1064,7 @@ func (m *manager) watch(l *Lobby) {
 			l.lastTicks, l.lastSample = ticks, now
 		}
 		if ok && running(l.State) {
-			l.Phase, l.Beat = phase, beat
+			l.Phase, l.Beat, l.Tick = phase, beat, tick
 			if st.delay != nil && !l.DelayFixed {
 				l.ObserverDelay = *st.delay
 			}
@@ -1163,6 +1164,7 @@ func (m *manager) resize(l *Lobby, humans int) {
 type childState struct {
 	phase   string
 	beat    int
+	tick    int
 	started bool
 	humans  int
 	delay   *float64
@@ -1179,6 +1181,7 @@ func (m *manager) childStatus(l *Lobby) (childState, bool) {
 	var st struct {
 		Phase   string   `json:"phase"`
 		Beat    int      `json:"beat"`
+		Tick    int      `json:"tick"`
 		Started bool     `json:"started"`
 		Delay   *float64 `json:"observer_delay_seconds"`
 		Seats   []struct {
@@ -1189,7 +1192,7 @@ func (m *manager) childStatus(l *Lobby) (childState, bool) {
 	if resp.StatusCode != http.StatusOK || json.NewDecoder(resp.Body).Decode(&st) != nil {
 		return childState{}, false
 	}
-	s := childState{phase: st.Phase, beat: st.Beat, started: st.Started, delay: st.Delay}
+	s := childState{phase: st.Phase, beat: st.Beat, tick: st.Tick, started: st.Started, delay: st.Delay}
 	for _, seat := range st.Seats {
 		if seat.Joined && !seat.Gone {
 			s.humans++

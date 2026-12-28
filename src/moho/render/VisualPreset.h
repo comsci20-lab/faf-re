@@ -7,9 +7,9 @@
 //
 // The engine decides what a new profile starts with: Balanced on every graphics card, as close to the shipped look as
 // it can be, with only what makes that look cleaner without changing it. Enhanced, the defaults each feature
-// registers, is the player's choice. Original turns every addition off. The class of the card (a weak one shares the
-// system's memory or has less than 2.5 GiB of its own; a computer with a battery is a laptop) still decides the other
-// starting options (DeviceClass.cpp).
+// registers, is the player's choice. Original turns every addition off; only a computer whose processor draws starts
+// there. The class of the card (a weak one shares the system's memory or has less than 2.5 GiB of its own; a computer
+// with a battery is a laptop) still decides the other starting options (DeviceClass.cpp).
 //
 // This file holds only the decisions, with no device and no Lua, so tests can check them on any platform. The render
 // feature registry (RenderFeatures.cpp) applies them to its entries and hands the results to the options screen.
@@ -38,6 +38,7 @@ namespace moho::render
   {
     bool known = false;                     // false until a device reported its runtime info
     bool integrated = false;                // shares the system's memory (DeviceRuntimeInfo::integratedGpu)
+    bool software = false;                  // none: the processor draws (DeviceRuntimeInfo::softwareRenderer)
     std::uint64_t dedicatedVideoMemory = 0; // bytes; 0 when the API can't say
     bool battery = false;                   // the computer has a system battery: a laptop (platform/Power.h)
     bool tracesRays = false;                // it has the hardware, used or not
@@ -46,7 +47,9 @@ namespace moho::render
   struct GpuVerdict
   {
     bool lowPower = false;
-    std::string reason; // why: "integrated", "battery", "1024 MiB of video memory", "ren_LowPowerGpu", "" if strong
+    // Why: "integrated", "battery", "1024 MiB of video memory", "the processor draws, ...", "ren_LowPowerGpu"; empty
+    // for a strong one.
+    std::string reason;
   };
 
   // A card with less of its own memory than this counts as weak: the 2 GB cards report a little under 2048 MiB, the

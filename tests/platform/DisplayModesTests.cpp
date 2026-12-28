@@ -3,16 +3,20 @@
 
 // The display's modes as the options list them (platform/DisplayModes.h), with displays that are only numbers here.
 
+#include <limits>
 #include <vector>
 
 #include <gtest/gtest.h>
 
 #include "platform/DisplayModes.h"
 #include "platform/PictureSizes.h"
+#include "platform/RefreshRate.h"
 
 namespace
 {
   using platform::window::DisplayMode;
+  using platform::window::ShownRate;
+  using platform::window::WholeHz;
   using platform::window::WithModeInUse;
 
   const std::vector<DisplayMode> kListed = {{3840, 2160, 60}, {2560, 1440, 60}, {1920, 1080, 165}};
@@ -142,5 +146,37 @@ namespace
     EXPECT_TRUE(inMatch.Take(0u, 2, &match)); // the window moves during the match
     EXPECT_TRUE(inMatch.Take(0u, 2, &menu));  // the menu comes back and has not seen it
     EXPECT_FALSE(inMatch.Take(0u, 2, &menu));
+  }
+
+  // On macOS a tool such as BetterDisplay runs a display at 120 or 164.99 Hz while its mode goes on saying 60 (issue
+  // #1190). The rate of the mode counted then.
+  TEST(
+    RefreshRate,
+    TheScreenIsBelievedAndNotItsMode
+  )
+  {
+    EXPECT_DOUBLE_EQ(ShownRate(1.0 / 120.0, 60.0), 120.0);
+    EXPECT_DOUBLE_EQ(ShownRate(1.0 / 164.99, 60.0), 164.99);
+    EXPECT_DOUBLE_EQ(ShownRate(1.0 / 60.0, 120.0), 60.0);
+  }
+
+  TEST(
+    RefreshRate,
+    TheModeStandsInWhereTheScreenSaysNothing
+  )
+  {
+    EXPECT_DOUBLE_EQ(ShownRate(0.0, 59.94), 59.94);
+    EXPECT_DOUBLE_EQ(ShownRate(0.0, 0.0), 0.0);
+    EXPECT_DOUBLE_EQ(ShownRate(std::numeric_limits<double>::infinity(), 60.0), 60.0);
+  }
+
+  TEST(
+    RefreshRate,
+    ADeviceTakesAWholeNumber
+  )
+  {
+    EXPECT_EQ(WholeHz(59.94), 60U);
+    EXPECT_EQ(WholeHz(164.99), 165U);
+    EXPECT_EQ(WholeHz(0.0), 0U);
   }
 } // namespace

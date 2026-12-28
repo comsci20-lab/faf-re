@@ -119,6 +119,15 @@ float3 Burnt(float3 was, float kept, float3 hue)
     return min(light * keep * hue / max(was, 0.05 * light), 2.0);
 }
 
+// A single multiplier keeps the ground's hue. Choose one that leaves as much light as the tint would have
+// left on this patch, so giving the ground its colour back does not flatten the lit rim or the shadow inside it.
+float3 GroundHue(float3 was, float3 tint, float amount)
+{
+    const float3 light = max(was, 1e-4) * float3(0.3, 0.55, 0.15);
+    const float neutral = dot(light, tint) / (light.x + light.y + light.z);
+    return lerp(tint, neutral.xxx, amount);
+}
+
 struct MarkVertex
 {
     float4 position : SV_Position;
@@ -297,6 +306,14 @@ float DeepIn(float away, float wobble, float strength)
 #define JOIN 0.6 // of a radius: a mark that lies this much shallower at a point than the deepest takes no part there
 #define JOIN_FALL 3.5 // how fast a mark's part in a common hollow falls with how much shallower it lies
 
+// Wide scorches share a single coat. The middle has more say than the fringe. A fading patch gives up its share.
+float ScorchWeight(float2 local, float strength)
+{
+    const float w = saturate(1.0 - dot(local, local) / (MARK_REACH * MARK_REACH));
+    const float cube = w * w * w;
+    return strength * cube * cube;
+}
+
 // Half of what the lit ground under the mark is multiplied with (GpuBlend::MultiplyDouble).
 float4 MarkPS(MarkVertex input) : SV_Target
 {
@@ -320,12 +337,26 @@ float4 MarkPS(MarkVertex input) : SV_Target
     const float seed = input.mark.w;
     const float pixels = Eye.w / max(far, 0.001);
     const float2 heading = plain / max(reached, 0.05);
+    const uint listed = min((uint)input.listed.x, 12u);
 
     // Burnt ground with no crater (a nuke's, a commander's: their crater is a mark of its own in its middle): soot
     // and ash on the ground as it lies, blackest in the middle where the blast stood. It covers much of a close
     // view, so it takes none of a crater's work.
     [branch]
     if (pit <= 0.0) {
+        float share = 1.0;
+        if (listed > 0u) {
+            const float own = ScorchWeight(plain, input.mark.z);
+            float total = own;
+            const Mark neighbours = Marks[(uint)input.place.w];
+            [loop]
+            for (uint place = 0u; place < listed; ++place) {
+                const Mark other = Marks[Listed(neighbours, place)];
+                total += ScorchWeight((ground.xz - other.at) / other.radius, other.strength);
+            }
+            share = own / max(total, 1e-7);
+            clip(share - 0.004);
+        }
         const float2 lying = plain * radius;
         const float4 grain = Earth(lying, 1.0, pixels, seed * 83.0, 4);
         const float2 burnt = Soot(lying, reached, heading, input.mark.y, seed, grain, min(1.0, 2.5 / radius));
@@ -339,10 +370,18 @@ float4 MarkPS(MarkVertex input) : SV_Target
             (0.92 + 0.2 * rays) * (1.0 - 0.2 * smoothstep(0.9, 0.0, reached));
         float3 ash = light * float3(1.22, 1.14, 1.06);
         if (Late.w > 0.5) {
-            ash = Burnt(GroundWas(inView), light, float3(1.07, 1.0, 0.9));
+            // Keep some of the original contrast across a slope. Only the wide soot is limited here: it must not
+            // amplify a weak channel (blue on grass). The crater still throws lighter earth over its rim.
+            const float3 was = GroundWas(inView);
+            ash = lerp(light.xxx, min(Burnt(was, light, float3(1.07, 1.0, 0.9)), 1.0), 0.7);
+            ash = GroundHue(was, ash, 0.65 * smoothstep(0.35, 1.5, reached));
         }
-        const float within = smoothstep(MARK_REACH, MARK_REACH - 0.4, reached);
-        return float4(0.5 * lerp(1.0, lerp(1.0, ash, 0.9 * burnt.x), within * input.mark.z), 1.0);
+        // Like the support commander's scorch, leave gaps in a broad feathered edge while the crater keeps its relief.
+        const float fringe = reached + (stretches - 0.5) * 0.7 + 0.18 * grain.x;
+        const float cover = smoothstep(1.9, 0.35, fringe) * burnt.x;
+        // The draws multiply. Two equal shares must each contribute the square root of the colour factor.
+        const float3 coat = lerp(1.0, ash, cover * input.mark.z);
+        return float4(0.5 * pow(max(coat, 1e-3), share), 1.0);
     }
 
     const float wobble = Wobble(heading, radius, seed, pixels);
@@ -355,7 +394,6 @@ float4 MarkPS(MarkVertex input) : SV_Target
     float parts = 1.0;
     float2 theirWays = 0.0;
     const float deep = DeepIn(reached, wobble, input.mark.z);
-    const uint listed = min((uint)input.listed.x, 12u);
     [loop]
     for (uint place = 0u; place < listed; ++place) {
         const Mark other = Marks[Listed(Marks[(uint)input.place.w], place)];
@@ -480,8 +518,9 @@ float4 MarkPS(MarkVertex input) : SV_Target
     float3 burntGround = float3(0.74, 0.6, 0.5);
     float3 sooted = sootLight * float3(1.22, 1.14, 1.06);
     float3 earthen = float3(1.22, 1.06, 0.9);
+    float3 was = 1.0;
     if (Late.w > 0.5) {
-        const float3 was = GroundWas(inView);
+        was = GroundWas(inView);
         burntGround = Burnt(was, 0.66, float3(1.26, 0.95, 0.6));
         sooted = Burnt(was, sootLight, float3(1.07, 1.0, 0.9));
         // dug-up earth is brown whatever grew on it, and a little lighter than the ground it lies on
@@ -501,7 +540,11 @@ float4 MarkPS(MarkVertex input) : SV_Target
         // dug out of burnt ground, the bowl shows the earth under the soot: lighter than the ground round it
         lerp(1.0, 1.5, input.listed.y * smoothstep(1.2, 0.5, bent));
     // where two marks meet each does its part of the seam
-    const float3 factor = pow(max(whole, 1e-3), mine);
+    float3 factor = pow(max(whole, 1e-3), mine);
+    // Where both coats meet, the thrown soil picks up the local colour towards the rim.
+    if (input.listed.y > 0.0 && Late.w > 0.5) {
+        factor = GroundHue(was, factor, 0.78 * input.listed.y * smoothstep(0.5, 1.2, bent));
+    }
 
     const float edge = smoothstep(MARK_REACH, MARK_REACH - 0.4, reached);
     return float4(0.5 * lerp(1.0, factor, edge * input.mark.z), 1.0);

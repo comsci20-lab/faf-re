@@ -144,7 +144,7 @@ namespace moho
     , mCollisionListenerBound(0u)
     , mCollisionCheckTickCounter(0)
   {
-    ListUnlink();
+    UnlinkDirty();
     StandardInit(
       launcherWeapon != nullptr ? launcherWeapon->mSim : nullptr, ReserveCollisionBeamEntityId(launcherWeapon)
     );

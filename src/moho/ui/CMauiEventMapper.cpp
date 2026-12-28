@@ -303,6 +303,7 @@ namespace
     eventPayload.mWheelData = 0;
     eventPayload.mKeyCode = keyEvent.m_keyCode;
     eventPayload.mRawKeyCode = keyEvent.m_rawCode;
+    eventPayload.mTypedText = keyEvent.m_typedText;
 
     std::uint32_t modifierBits = 0u;
     if (keyEvent.m_shiftDown) {

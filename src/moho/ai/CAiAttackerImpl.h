@@ -163,6 +163,9 @@ namespace moho
      */
     void Stop();
 
+    /** Added in our engine implementation: every weapon of the unit lets go of its target. */
+    void DropWeaponTargets();
+
     /**
      * Records a new targeting `State` into `mReportingState` and broadcasts it to
      * the attacker's listeners, but only when the state actually changes.

@@ -64,6 +64,7 @@
 #include "moho/sim/SimArchiveMode.h"
 #include "moho/sim/SimBlockLane.h"
 #include "moho/sim/SimThreadRole.h"
+#include "moho/sim/SimWorkerOrder.h"
 #include "moho/sim/SimWorkerPool.h"
 #include "moho/console/CConCommand.h"
 #if SCFA_PLATFORM_POSIX

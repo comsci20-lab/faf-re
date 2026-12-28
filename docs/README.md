@@ -58,7 +58,10 @@ Folder: [`playing/`](playing/). Features a player meets, and how to use them.
 |---|---|---|
 | [Forged Alliance (scfa-re) on a Mac](playing/MACOS.md) | `MACOS.md` | The Mac app: installing it, what it downloads, building it yourself. <sub>guide</sub> |
 | [Display, full screen and graphics card](playing/DISPLAY.md) | `DISPLAY.md` | Where the window goes, the full-screen modes, and which graphics card draws the game. <sub>guide</sub> |
+| [Keyboard](playing/KEYBOARD.md) | `KEYBOARD.md` | The default keys on a laptop or a small keyboard without number pad and function row, and the rule for a new default key. <sub>guide</sub> |
+| [Performance panel](playing/PERFORMANCE_PANEL.md) | `PERFORMANCE_PANEL.md` | How fast the game runs, what it uses of the computer and what holds it back; what each number means, and its reading as JSON. <sub>guide</sub> |
 | [Touch controls](playing/TOUCH_CONTROLS.md) | `TOUCH_CONTROLS.md` | Playing with fingers on a phone or tablet: the touch schemes and every gesture. <sub>design</sub> |
+| [Map and sim mods from the host in a LAN game](playing/LAN_FILES.md) | `LAN_FILES.md` | A player who joins a LAN game gets its map and sim mods from the host's computer. <sub>guide</sub> |
 | [Share to phone](playing/PHONE_SHARE.md) | `PHONE_SHARE.md` | Sending the game's files from a computer to the Android app over the local network. <sub>guide</sub> |
 | [Replay viewer](playing/REPLAY_VIEWER.md) | `REPLAY_VIEWER.md` | How the replay timeline moves back and forward through a game. <sub>design</sub> |
 | [Multiplayer saves](playing/MULTIPLAYER_SAVES.md) | `MULTIPLAYER_SAVES.md` | Saving a multiplayer game together and continuing it later from a lobby. <sub>design</sub> |
@@ -73,6 +76,7 @@ Folder: [`modding/`](modding/). What a mod or a map can use that the original ga
 |---|---|---|
 | [Fonts and text scale for mods](modding/MOD_FONTS.md) | `MOD_FONTS.md` | Loading a mod's own font and following the interface's text scale. <sub>guide</sub> |
 | [Water bodies: lakes at their own levels](modding/WATER_BODIES.md) | `WATER_BODIES.md` | Lakes, pools and rivers at their own water levels, set in a map's scenario file. <sub>guide</sub> |
+| [Interface events](modding/INTERFACE_EVENTS.md) | `INTERFACE_EVENTS.md` | Functions the engine calls in the interface's scripts: another army is viewed, a modifier key goes down or up. <sub>guide</sub> |
 | [Peer features](modding/PEER_FEATURES.md) | `PEER_FEATURES.md` | Features that need every player on this engine: which they are, how players learn what the others have, how to add one. <sub>design</sub> |
 | [Rivers: sloped water, flow and falls](modding/RIVERS.md) | `RIVERS.md` | A map's water body as a river: a surface that follows a centreline downhill, a flow direction, and falls. <sub>design</sub> |
 | [Map environment: time of day, weather, fog and exposure](modding/MAP_ENVIRONMENT.md) | `MAP_ENVIRONMENT.md` | The hour of the day, the weather, the fog and the exposure a map's environment file or its scripts set, and what the player's options allow of it. <sub>guide</sub> |
@@ -94,6 +98,7 @@ Folder: [`graphics/`](graphics/). How the renderers and each graphics feature wo
 | [What the water shows of the scene around it](graphics/WATER_REFLECTIONS.md) | `WATER_REFLECTIONS.md` | What the water shows of the scene: terrain, buildings and trees in the reflection, depth, caustics. <sub>design</sub> |
 | [FAF SFD movies](graphics/SCFA_SFD_COMPATIBILITY.md) | `SCFA_SFD_COMPATIBILITY.md` | The engine's own player for the game's SFD movies, built on FFmpeg, and what it doesn't do yet. <sub>design</sub> |
 | [How the graphics are put together](graphics/ARCHITECTURE.md) | `ARCHITECTURE.md` | The core, the ports and the adapters of the drawing code: folders, who may include what, what each build binds and when, what a call costs, and how Metal, FSR, DLSS, XeSS and MetalFX come in. <sub>plan</sub> |
+| [Refresh rate](graphics/REFRESH_RATE.md) | `REFRESH_RATE.md` | How the game learns at which rate a display really runs, what macOS, Windows, Linux and Android name instead, and why there is no setting for it <sub>design</sub> |
 | [Resolution and size](graphics/RESOLUTION_AND_SIZE.md) | `RESOLUTION_AND_SIZE.md` | What Resolution, 3D resolution, Interface size and Interface resolution mean, how a frame is made from them, how a television is told from a monitor, and the parts in which it is to be built. <sub>plan</sub> |
 
 ## Multiplayer network
@@ -134,6 +139,7 @@ Folder: [`development/`](development/). Getting a build, how the engine is put t
 | [From nothing to your first pull request, fast](development/DEVELOPING.md) | `DEVELOPING.md` | From an empty machine to a first pull request, with the smallest command that proves each step. <sub>guide</sub> |
 | [How to build right](development/BUILDING.md) | `BUILDING.md` | Which build command to use, which settings may change and which may not. <sub>guide</sub> |
 | [Architecture](development/ARCHITECTURE.md) | `ARCHITECTURE.md` | How the engine is put together, in diagrams, with links into the detail pages. <sub>design</sub> |
+| [Scripted input](development/SCRIPTED_INPUT.md) | `SCRIPTED_INPUT.md` | How to drive a client, detect a refused action and verify its effect. <sub>design</sub> |
 | [The launch commands: decisions and reasons](development/COMMANDS.md) | `COMMANDS.md` | The launch commands: what was decided about each, why, and what a change needs. <sub>design</sub> |
 | [Toolchains](development/TOOLCHAINS.md) | `TOOLCHAINS.md` | Where every tool's version is set, for each system. <sub>reference</sub> |
 | [PR replay check](development/PR_REPLAY_CHECK.md) | `PR_REPLAY_CHECK.md` | The replays to play before a pull request that can change the simulation, and how to read the result. <sub>guide</sub> |

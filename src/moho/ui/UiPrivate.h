@@ -735,6 +735,8 @@ namespace
 /// The dragger that owns the mouse until it is released or replaced. A
 /// weak link, so a dragger that deletes itself drops out of it.
 extern moho::WeakPtr<IMauiDragger> sCurrentDragger;
+/// Added in our engine implementation: the control the drag ends with (PostDragger's `owner`); empty for none.
+extern moho::WeakPtr<moho::CMauiControl> sCurrentDraggerOwner;
 extern std::int32_t sCurrentDraggerKeycode;
 extern std::uint8_t sMouseIsCaptured;
 extern std::uint8_t sMouseIsScrubbing;
@@ -1040,6 +1042,7 @@ static std::uint8_t func_SetMouseCapture(
     return;
   }
 
+  sCurrentDraggerOwner.ResetFromObject(nullptr);
   if (currentDragger != nullptr) {
     currentDragger->OnCurrentDraggerReplaced();
   }

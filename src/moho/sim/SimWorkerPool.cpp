@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/sim/SimWorkerPool.h"
+#include "moho/sim/WorkerJobChunks.h"
 #include "scfa/core/profiling/Profiler.h"
 
 #include <algorithm>
@@ -11,6 +12,7 @@
 #include <exception>
 #include <mutex>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include <Windows.h>
@@ -25,6 +27,7 @@
 #include "moho/core/CpuBudget.h"
 #include "moho/core/ThreadPlacement.h"
 #include "moho/misc/StartupHelpers.h"
+#include "moho/sim/SimWorkerOrder.h"
 
 namespace moho
 {
@@ -148,24 +151,26 @@ namespace moho
 
     std::mutex dispatchMutex; // one dispatcher at a time
 
-    std::mutex mutex; // guards everything below except the atomics
+    std::mutex mutex; // guards everything below except `chunks`
     std::condition_variable wake;
     std::condition_variable done;
     std::uint64_t generation = 0;
     bool stopping = false;
-    unsigned int activeWorkers = 0; // workers currently inside a job
 
-    // The current job. Written under `mutex` before `generation` is bumped; a worker registers
-    // under `mutex` too, so its reads happen-after the dispatcher's writes.
-    RangeFunction fn = nullptr;
-    void* context = nullptr;
-    std::size_t count = 0;
-    std::size_t grain = 1;
-    std::size_t chunkCount = 0;
-    SFpuControlState fpu{};
-    std::int64_t workerDelayTicks = 0; // sim_WorkerJobDelayUs in QueryPerformanceCounter ticks
-    std::atomic<std::size_t> nextChunk{0};
-    std::atomic<std::size_t> chunksLeft{0};
+    struct SJob
+    {
+      std::uint32_t number = 0;
+      RangeFunction fn = nullptr;
+      void* context = nullptr; // valid while one of the job's chunks is claimed
+      std::size_t count = 0;
+      std::size_t grain = 1;
+      std::size_t chunkCount = 0;
+      SFpuControlState fpu{};
+      std::int64_t workerDelayTicks = 0; // sim_WorkerJobDelayUs in QueryPerformanceCounter ticks
+      bool helpers = false;              // StartHelpers: no chunks, each worker runs `fn` once with `count` as its tag
+    };
+    SJob job; // the current one, under `mutex`; every thread works from its own copy
+    CWorkerJobChunks chunks;
 
     std::mutex errorMutex;
     std::exception_ptr firstError;
@@ -174,9 +179,93 @@ namespace moho
     std::unique_lock<std::mutex> asyncDispatchLock;
     bool asyncPending = false;
 
-    void RunChunks()
+#if defined(SCFA_WORKER_ORDER_CHECK)
+    /// sim_WorkerOrderCheck: a job the dispatching thread runs alone. The workers never see it, so it is kept apart
+    /// from the fields above, which one that woke late may still read.
+    struct SOrderedJob
     {
-      const bool delayed = workerDelayTicks > 0 && IsSimWorkerThread();
+      int order = 0; // the switch's value when the job was dispatched; 0: no such job
+      RangeFunction fn = nullptr;
+      void* context = nullptr;
+      std::size_t count = 0;
+      std::size_t grain = 1;
+
+      /// Runs every chunk once in the switch's order and returns the first error one threw.
+      [[nodiscard]] std::exception_ptr Run(
+        const worker_order::EPlace place
+      ) const
+      {
+        std::exception_ptr error;
+        const std::size_t chunks = (count + grain - 1u) / grain;
+        for (const std::size_t chunk :
+             worker_order::NextOrder(order, reinterpret_cast<const void*>(fn), chunks, place)) {
+          const std::size_t begin = chunk * grain;
+          try {
+            fn(context, begin, std::min(count, begin + grain));
+          } catch (...) {
+            if (!error) {
+              error = std::current_exception();
+            }
+          }
+        }
+        return error;
+      }
+    };
+    SOrderedJob asyncOrdered; // StartAsync's, until FinishAsync
+    std::exception_ptr asyncOrderedError;
+#endif
+
+    /// Makes this the current job and wakes the workers. Only while the job before it is done.
+    void Open(
+      const std::size_t count,
+      const std::size_t grain,
+      const RangeFunction fn,
+      void* const context,
+      const bool helpers = false
+    )
+    {
+      {
+        const std::lock_guard<std::mutex> lock(mutex);
+        ++generation;
+        job = {
+          .number = static_cast<std::uint32_t>(generation),
+          .fn = fn,
+          .context = context,
+          .count = count,
+          .grain = grain,
+          .chunkCount = helpers ? 0u : (count + grain - 1u) / grain,
+          .fpu = SFpuControlState::Capture(),
+          .helpers = helpers,
+        };
+        if (sim_WorkerJobDelayUs > 0) {
+          LARGE_INTEGER frequency{};
+          ::QueryPerformanceFrequency(&frequency);
+          job.workerDelayTicks = frequency.QuadPart * sim_WorkerJobDelayUs / 1000000;
+        }
+        firstError = nullptr;
+        chunks.Begin(job.number, job.chunkCount);
+      }
+      wake.notify_all();
+    }
+
+    /// The dispatching thread's part: takes chunks as long as there are some, then waits for those others claimed.
+    void HelpAndWait()
+    {
+      RunChunks(job);
+      if (!chunks.Done()) {
+        std::unique_lock<std::mutex> lock(mutex);
+        done.wait(lock, [this] {
+          return chunks.Done();
+        });
+      }
+    }
+
+    /// Runs chunks of `job` until none is left to claim.
+    void RunChunks(
+      const SJob& job
+    )
+    {
+      const bool delayed = job.workerDelayTicks > 0 && IsSimWorkerThread();
       for (;;) {
         if (delayed) {
           LARGE_INTEGER start{};
@@ -185,18 +274,18 @@ namespace moho
           do {
             platform::SpinPause();
             ::QueryPerformanceCounter(&now);
-          } while (now.QuadPart - start.QuadPart < workerDelayTicks);
+          } while (now.QuadPart - start.QuadPart < job.workerDelayTicks);
         }
-        const std::size_t chunk = nextChunk.fetch_add(1u, std::memory_order_relaxed);
-        if (chunk >= chunkCount) {
+        const std::optional<std::size_t> chunk = chunks.Claim(job.number, job.chunkCount);
+        if (!chunk) {
           return;
         }
 
-        const std::size_t begin = chunk * grain;
-        const std::size_t end = std::min(count, begin + grain);
+        const std::size_t begin = *chunk * job.grain;
+        const std::size_t end = std::min(job.count, begin + job.grain);
         try {
           SCFA_PROFILE_ZONE_NAMED("SimWorker Task");
-          fn(context, begin, end);
+          job.fn(job.context, begin, end);
         } catch (...) {
           const std::lock_guard<std::mutex> errorLock(errorMutex);
           if (!firstError) {
@@ -204,7 +293,7 @@ namespace moho
           }
         }
 
-        if (chunksLeft.fetch_sub(1u, std::memory_order_acq_rel) == 1u) {
+        if (chunks.Finish()) {
           const std::lock_guard<std::mutex> lock(mutex);
           done.notify_all();
         }
@@ -226,7 +315,7 @@ namespace moho
       // `seenGeneration` is the generation current when this thread was started, so a pool that
       // was resized wakes it only for jobs dispatched after that.
       for (;;) {
-        SFpuControlState jobFpu{};
+        SJob own;
         {
           std::unique_lock<std::mutex> lock(mutex);
           wake.wait(lock, [&] {
@@ -236,23 +325,21 @@ namespace moho
             return;
           }
           seenGeneration = generation;
-          ++activeWorkers;
-          jobFpu = fpu;
+          own = job;
         }
 
-        jobFpu.Apply();
+        own.fpu.Apply();
 #if MOHO_SIM_AFFINITY_CHECKS
-        if (!(SFpuControlState::Capture() == jobFpu)) {
+        if (!(SFpuControlState::Capture() == own.fpu)) {
           scfa::HandleAssertFailure(
             "invariant broken: sim worker failed to adopt the dispatcher's FPU control state", __LINE__, __FILE__
           );
         }
 #endif
-        RunChunks();
-
-        const std::lock_guard<std::mutex> lock(mutex);
-        if (--activeWorkers == 0u) {
-          done.notify_all();
+        if (own.helpers) {
+          own.fn(own.context, own.count, own.count);
+        } else {
+          RunChunks(own);
         }
       }
     }
@@ -399,49 +486,27 @@ namespace moho
     }
 
     const std::lock_guard<std::mutex> dispatchLock(impl.dispatchMutex);
+#if defined(SCFA_WORKER_ORDER_CHECK)
+    if (const int order = sim_WorkerOrderCheck; order > 0) [[unlikely]] {
+      tIsDispatchingSimJob = true;
+      const std::exception_ptr error =
+        Impl::SOrderedJob{order, fn, context, count, grain}.Run(worker_order::EPlace::Run);
+      tIsDispatchingSimJob = false;
+      if (error) {
+        std::rethrow_exception(error);
+      }
+      return;
+    }
+#endif
     if (impl.threads.empty()) {
       impl.Start();
     }
 
-    {
-      std::unique_lock<std::mutex> lock(impl.mutex);
-      // A worker that woke late for the previous job may still be registered. Let it leave before
-      // the job fields are overwritten.
-      impl.done.wait(lock, [&] {
-        return impl.activeWorkers == 0u;
-      });
-
-      impl.fn = fn;
-      impl.context = context;
-      impl.count = count;
-      impl.grain = grain;
-      impl.chunkCount = (count + grain - 1u) / grain;
-      impl.fpu = SFpuControlState::Capture();
-      impl.workerDelayTicks = 0;
-      if (sim_WorkerJobDelayUs > 0) {
-        LARGE_INTEGER frequency{};
-        ::QueryPerformanceFrequency(&frequency);
-        impl.workerDelayTicks = frequency.QuadPart * sim_WorkerJobDelayUs / 1000000;
-      }
-      impl.nextChunk.store(0u, std::memory_order_relaxed);
-      impl.chunksLeft.store(impl.chunkCount, std::memory_order_relaxed);
-      impl.firstError = nullptr;
-      ++impl.generation;
-    }
-    impl.wake.notify_all();
+    impl.Open(count, grain, fn, context);
 
     tIsDispatchingSimJob = true;
-    impl.RunChunks();
+    impl.HelpAndWait();
     tIsDispatchingSimJob = false;
-
-    {
-      std::unique_lock<std::mutex> lock(impl.mutex);
-      // Every chunk finished, and no worker still holds a pointer into this job (the caller's
-      // context dies when we return).
-      impl.done.wait(lock, [&] {
-        return impl.chunksLeft.load(std::memory_order_acquire) == 0u && impl.activeWorkers == 0u;
-      });
-    }
 
     if (impl.firstError) {
       std::rethrow_exception(impl.firstError);
@@ -475,34 +540,52 @@ namespace moho
     }
 
     impl.asyncDispatchLock = std::unique_lock<std::mutex>(impl.dispatchMutex);
+#if defined(SCFA_WORKER_ORDER_CHECK)
+    if (const int order = sim_WorkerOrderCheck; order > 0) [[unlikely]] {
+      impl.asyncOrdered = {order, fn, context, count, grain};
+      impl.asyncPending = true;
+      tIsDispatchingSimJob = true;
+      if (worker_order::RunsEarly(order)) {
+        impl.asyncOrderedError = impl.asyncOrdered.Run(worker_order::EPlace::Early);
+      }
+      return true;
+    }
+#endif
     if (impl.threads.empty()) {
       impl.Start();
     }
-    {
-      std::unique_lock<std::mutex> lock(impl.mutex);
-      impl.done.wait(lock, [&] {
-        return impl.activeWorkers == 0u;
-      });
+    impl.Open(count, grain, fn, context);
 
-      impl.fn = fn;
-      impl.context = context;
-      impl.count = count;
-      impl.grain = grain;
-      impl.chunkCount = (count + grain - 1u) / grain;
-      impl.fpu = SFpuControlState::Capture();
-      impl.workerDelayTicks = 0;
-      if (sim_WorkerJobDelayUs > 0) {
-        LARGE_INTEGER frequency{};
-        ::QueryPerformanceFrequency(&frequency);
-        impl.workerDelayTicks = frequency.QuadPart * sim_WorkerJobDelayUs / 1000000;
-      }
-      impl.nextChunk.store(0u, std::memory_order_relaxed);
-      impl.chunksLeft.store(impl.chunkCount, std::memory_order_relaxed);
-      impl.firstError = nullptr;
-      ++impl.generation;
+    impl.asyncPending = true;
+    tIsDispatchingSimJob = true;
+    return true;
+  }
+
+  bool CSimWorkerPool::StartHelpers(
+    const RangeFunction fn,
+    void* const context,
+    const std::uint32_t tag
+  )
+  {
+    Impl& impl = *mImpl;
+    if (
+      impl.asyncPending || IsSimWorkerThread() || tIsDispatchingSimJob || impl.workerCount == 0u ||
+      impl.Wanted() != impl.workerCount
+    ) {
+      return false;
     }
-    impl.wake.notify_all();
 
+    impl.asyncDispatchLock = std::unique_lock<std::mutex>(impl.dispatchMutex);
+    bool wake = true;
+#if defined(SCFA_WORKER_ORDER_CHECK)
+    wake = sim_WorkerOrderCheck <= 0; // the dispatching thread runs everything itself
+#endif
+    if (wake) {
+      if (impl.threads.empty()) {
+        impl.Start();
+      }
+      impl.Open(tag, 1u, fn, context, true);
+    }
     impl.asyncPending = true;
     tIsDispatchingSimJob = true;
     return true;
@@ -514,14 +597,23 @@ namespace moho
     if (!impl.asyncPending) {
       return;
     }
-
-    impl.RunChunks();
-    {
-      std::unique_lock<std::mutex> lock(impl.mutex);
-      impl.done.wait(lock, [&] {
-        return impl.chunksLeft.load(std::memory_order_acquire) == 0u && impl.activeWorkers == 0u;
-      });
+#if defined(SCFA_WORKER_ORDER_CHECK)
+    if (impl.asyncOrdered.order > 0) [[unlikely]] {
+      if (!worker_order::RunsEarly(impl.asyncOrdered.order)) {
+        impl.asyncOrderedError = impl.asyncOrdered.Run(worker_order::EPlace::Late);
+      }
+      impl.asyncOrdered = {};
+      impl.asyncPending = false;
+      tIsDispatchingSimJob = false;
+      impl.asyncDispatchLock.unlock();
+      if (const std::exception_ptr error = std::exchange(impl.asyncOrderedError, nullptr)) {
+        std::rethrow_exception(error);
+      }
+      return;
     }
+#endif
+
+    impl.HelpAndWait();
     impl.asyncPending = false;
     tIsDispatchingSimJob = false;
     impl.asyncDispatchLock.unlock();

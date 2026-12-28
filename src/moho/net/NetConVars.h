@@ -99,6 +99,8 @@ namespace moho
   extern int32_t net_CarryUploadKbps; // Added in our engine implementation (issue #722)
   extern int32_t net_CarryPort;       // Added in our engine implementation (issue #722)
   extern int32_t net_CarryTunnel;     // Added in our engine implementation (issue #720)
+  extern int32_t net_CarrySimulateOwnExe; // Added in our engine implementation (issue #720)
+  extern int32_t net_CarryInProcess;      // Added in our engine implementation (issue #720), off by default
   extern int32_t net_ServerLinkThread;
   extern int32_t net_ServerLinkCongestion;
   extern int32_t net_ServerLinkTimeoutFromAck;

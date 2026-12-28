@@ -44,6 +44,8 @@ namespace moho
   class CD3DDynamicTextureSheet;
   class ID3DRenderTarget;
   class UiVecPack;
+  struct SMsdfGlyphGeometry;
+  struct SMsdfGlyphStrip;
 
   /// `ren_GpuText`: draw MSDF text through MsdfTextGpuRenderer when the backend can (-1 auto, 1 force, 0 never).
   extern int ren_GpuText;
@@ -136,11 +138,14 @@ namespace moho
      */
     [[nodiscard]] bool BeginString(CD3DPrimBatcher& batcher, const std::shared_ptr<CD3DDynamicTextureSheet>& page);
 
-    /**
-     * Queues one glyph; with clip set it is cut to that screen rectangle first (non-axis-aligned quads are
-     * AABB-culled or left unchanged).
-     */
-    void AddGlyph(const MsdfUiQuad& glyph, const scfa::Rect2f* clip = nullptr);
+    /** Queues one screen-space glyph strip with its clip already applied. */
+    void QueueGlyphStrip(
+      const SMsdfGlyphGeometry& geometry,
+      const SMsdfGlyphStrip& strip,
+      std::uint32_t color,
+      float depth,
+      float pixelRange
+    );
 
     /**
      * Adds an image quad whose vertices already have their atlas coordinates. False when it has to go

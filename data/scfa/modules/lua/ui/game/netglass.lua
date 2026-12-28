@@ -11,6 +11,7 @@ local UIUtil = import('/lua/ui/uiutil.lua')
 local Frame = import('/scfa/modules/lua/ui/remaster/frame.lua')
 local Vector = import('/scfa/modules/lua/ui/remaster/vector.lua')
 local Glass = import('/scfa/modules/lua/ui/remaster/glass.lua')
+local ClientArmies = import('/scfa/modules/lua/ui/game/clientarmies.lua')
 
 local P = Vector.Parts
 local Argb = Glass.Argb
@@ -94,6 +95,9 @@ function Open(clients, onClose)
     root.Depth:Set(frame:GetTopmostDepth() + 10)
     local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
     LayoutHelpers.FillParent(root, frame)
+    if (rawget(_G, 'Touch_Screen') and Touch_Screen()) or (rawget(_G, 'Griff_Wanted') and Griff_Wanted()) then
+        import('/scfa/modules/lua/ui/griff/opened.lua').Add(root)
+    end
     local dim = Bitmap(root)
     dim:SetSolidColor('73000000')
     LayoutHelpers.FillParent(dim, root)
@@ -165,7 +169,7 @@ function Open(clients, onClose)
         rowCanvas = rowScroll.canvas
     end
 
-    local armies = GetArmiesTable().armiesTable
+    local armies = ClientArmies.Of(list, GetArmiesTable().armiesTable)
     local rows = {}
     for i = 1, count do
         local cy = kTop + (i - 1) * kRow + kRow / 2
@@ -214,7 +218,7 @@ function Open(clients, onClose)
 
     local function Refresh()
         local now = clients()
-        local outs = GetArmiesTable().armiesTable
+        local outs = ClientArmies.Of(now, GetArmiesTable().armiesTable)
         local links = Links()
         local server = links.mode == 'server'
         chips[1]:SetText(LOC(server and 'Game server' or links.mode and 'Peer to peer' or '–'))

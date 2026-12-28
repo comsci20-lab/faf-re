@@ -30,7 +30,7 @@ Only an official, signed release of this engine takes a handoff (see [Who may st
    | Intent | Fields | What the game does |
    |---|---|---|
    | `{"kind": "join", "game": "<uid>", "password": "..."}` | the game's uid as the lobby server lists it | joins it (`game_join`) |
-   | `{"kind": "host", "title", "map", "mod", "password", "visibility", "rating_min", "rating_max", "enforce_rating"}` | `map` is the map's folder name; `mod` empty means the featured mod the game runs; `visibility` is `public` (default) or `friends`; the rating fields are optional | hosts it (`game_host`) |
+   | `{"kind": "host", "title", "map", "mod", "password", "visibility", "rating_min", "rating_max", "enforce_rating"}` | `title` has only ASCII characters, or FAF refuses it; `map` is the map's folder name; `mod` empty means the featured mod the game runs; `visibility` is `public` (default) or `friends`; the rating fields are optional | hosts it (`game_host`) |
    | `{"kind": "queue", "queues": ["<name>", ...]}` | matchmaker queues, for example `ladder1v1`; `"queue": "<name>"` for one | searches in each (`game_matchmaking`) |
 
 4. **Shows the states** and keeps the connection open while the game runs:

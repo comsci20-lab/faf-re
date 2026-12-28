@@ -51,6 +51,7 @@ export interface Status {
   host?: number;
   started?: boolean;
   beat?: number;
+  tick?: number;
   paused?: boolean;
   seats?: Seat[];
   /** The configured start-when-ready countdown in seconds; 0 or absent when off. */
@@ -91,6 +92,7 @@ export interface Army {
 export interface Armies {
   ok: true;
   beat?: number;
+  tick?: number;
   armies: Army[];
   [key: string]: unknown;
 }
@@ -317,6 +319,7 @@ export interface Lobby {
   hint?: Hint | null;
   phase?: string | null;
   beat?: number | null;
+  tick?: number | null;
   /** How the process exited, for a failed lobby. */
   exit?: string | null;
   observers?: LobbyObserver[] | null;
@@ -989,6 +992,7 @@ export interface PublicLobby {
   state: string;
   phase?: string | null;
   beat?: number | null;
+  tick?: number | null;
   map?: LobbyMapRef | null;
   seats?: LobbySeat[] | null;
   options?: Record<string, SettingKey> | null;

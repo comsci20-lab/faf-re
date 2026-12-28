@@ -276,12 +276,12 @@ The fields, in their order:
 
 - `key`, `host`, `id`, `name`;
 - `state`: `starting`, `lobby`, `game`, `ended`, `failed` or `stopped`;
-- `phase`, `beat`, `kind`, `control`;
+- `phase`, `beat`, `tick` (the sim's tick, which stands in a pause), `kind`, `control`;
 - `origin`: `organised` made through the service, `hosted` a player's request, `host` made on the host itself;
 - `tournament`, `created_by` (`uid`, `name`), `map`, `options`;
 - `seats`: `seat`, `kind`, `name`, `uid`, `open`, `ai`, `faction`, `team`. `open` marks a human seat asked for without a player, which has no `uid`: the host's stand-in uid for it is no FAF id and never makes a viewer that seat's player;
 - `observers` (`name`, `uid`, `referee`), `observer_delay_seconds`, `created`, `started_at`, `exit`;
-- `status`, from the lobby server while it runs: `phase`, `host`, `beat`, `paused`, `started`, `countdown_seconds`, and each seat's `uid`, `name`, `joined`, `loaded`, `lost`, `gone`, `away`, `ping_ms`, `ready`, `slot`;
+- `status`, from the lobby server while it runs: `phase`, `host`, `beat`, `tick`, `paused`, `started`, `countdown_seconds`, and each seat's `uid`, `name`, `joined`, `loaded`, `lost`, `gone`, `away`, `ping_ms`, `ready`, `slot`;
 - `stale`, `updated`;
 - `you`: the viewer's `seat` and `join` line, or `watch` line;
 - `can_operate`, `can_stop`.

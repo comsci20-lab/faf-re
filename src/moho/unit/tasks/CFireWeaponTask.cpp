@@ -207,6 +207,23 @@ namespace moho
     }
 
     UnitWeapon* const weapon = mWeapon;
+#if SCFA_ARCH_64BIT
+    // Added in our engine implementation (task_WalkAheadNested): what the tests below read of the weapon, and of its
+    // target when the next step tests it.
+    if (weapon != nullptr && task_WalkAheadNested) {
+      const Entity* const target = mFireClock <= 1 && weapon->mTarget.targetType == EAiTargetType::AITARGET_Entity
+        ? weapon->mTarget.targetEntity.GetObjectPtr()
+        : nullptr;
+      const void* const notes[] = {
+        &weapon->mEnabled,
+        &weapon->mTarget.targetEntity,
+        &weapon->mWeaponBlueprint,
+        target,
+        target != nullptr ? &target->mVarDat.mIsDead : nullptr,
+      };
+      TaskWalkNote(notes);
+    }
+#endif
     if (!weapon || weapon->mEnabled == 0u) {
       return mFireClock != 0 ? 1 : -2;
     }

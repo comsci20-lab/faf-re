@@ -135,13 +135,21 @@ namespace scfa::setup
       }
     }
 
-    bool AnyExists(
-      const std::vector<std::string>& paths
+    /**
+     * Whether the player still has one of these shortcuts in `folder`: where setup put it, moved there with the folder
+     * (a desktop that OneDrive took over), or as a link of the player's own to another one.
+     */
+    bool KeptIn(
+      const std::vector<std::string>& shortcuts,
+      const std::filesystem::path& folder
     )
     {
-      std::error_code error;
-      return std::ranges::any_of(paths, [&](const std::string& path) {
-        return std::filesystem::exists(moho::PathFromUtf8(path), error);
+      return std::ranges::any_of(shortcuts, [&](const std::string& shortcut) {
+        const std::filesystem::path made = moho::PathFromUtf8(shortcut);
+        const std::filesystem::path here = folder / made.filename();
+        std::error_code error;
+        return std::filesystem::exists(here, error) &&
+          (!std::filesystem::exists(made, error) || std::filesystem::equivalent(here, made, error));
       });
     }
 
@@ -621,25 +629,31 @@ namespace scfa::setup
       }
     }
     RemoveEmptyDirs(s.installDir, old.files);
-    // An update (the game's updater passes --no-shortcut) still remakes the shortcuts an earlier install made, as
-    // long as the player kept one: what they start, or their name, may have changed (faf-launch became scfa-launch
-    // on 2026-12-08). The ones the new set doesn't hold are removed.
-    const bool refresh = o.noShortcut && AnyExists(old.shortcuts);
-    if (!o.noShortcut || refresh) {
-      const Hooks& hooks = CurrentHooks();
-      const auto links = hooks.makeShortcuts ? hooks.makeShortcuts(s) : CreateShortcuts(s);
-      if (!links) {
-        std::printf("  The shortcut could not be made: %s\n", links.error().c_str());
-      } else {
-        for (const std::string& l : old.shortcuts) {
-          if (!Contains(*links, l)) {
-            std::filesystem::remove(moho::PathFromUtf8(l), error);
-          }
+    // An update (the game's updater passes --no-shortcut) still remakes the shortcuts an earlier install made, each
+    // where the player kept it: what they start, or their name, may have changed (faf-launch became scfa-launch on
+    // 2026-12-08). It adds none where there is none, whether the player removed it or no install made one there yet:
+    // only a player who runs setup gets something new on the desktop. The ones the new set doesn't hold are removed.
+    const ShortcutWanted wanted = [&](const std::filesystem::path& folder) {
+      return !o.noShortcut || KeptIn(old.shortcuts, folder);
+    };
+    const Hooks& hooks = CurrentHooks();
+    const auto links = hooks.makeShortcuts ? hooks.makeShortcuts(s, wanted) : CreateShortcuts(s, wanted);
+    if (!links) {
+      std::printf("  The shortcut could not be made: %s\n", links.error().c_str());
+    } else {
+      for (const std::string& l : old.shortcuts) {
+        const std::filesystem::path before = moho::PathFromUtf8(l);
+        // The same file under another name too: ~/Desktop may be a link to the desktop's folder.
+        const bool remade = std::ranges::any_of(*links, [&](const std::string& link) {
+          return std::filesystem::equivalent(moho::PathFromUtf8(link), before, error);
+        });
+        if (!remade) {
+          std::filesystem::remove(before, error);
         }
-        record.shortcuts = *links;
-        for (const std::string& l : *links) {
-          std::printf("  Shortcut: %s\n", l.c_str());
-        }
+      }
+      record.shortcuts = *links;
+      for (const std::string& l : *links) {
+        std::printf("  Shortcut: %s\n", l.c_str());
       }
     }
     record.extras = DropRetiredUid(s.installDir, record.extras);

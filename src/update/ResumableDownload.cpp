@@ -192,6 +192,9 @@ namespace moho
               return std::unexpected("can't write the download beside its file (is the disk full?)");
             }
             got += piece->size();
+            if (policy.most != 0 && (append ? have : 0) + got > policy.most) {
+              return std::unexpected("the server sent more than " + std::to_string(policy.most) + " bytes");
+            }
             if (watch.received != nullptr) {
               *watch.received += piece->size();
             }

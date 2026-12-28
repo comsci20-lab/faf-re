@@ -1986,8 +1986,17 @@ bool UserUnit::FindWeaponBy(
   const auto& weaponBlueprints = blueprint->Weapons.WeaponBlueprints;
   const UnitWeaponInfo* const weaponRuntime = mUnitVarDat.mWeaponInfo.data();
 
+  // Changed in our engine implementation: a dummy weapon has no live entry, so the live ones are counted without them.
+  std::size_t liveIndex = 0;
   for (std::size_t i = 0; i < weaponBlueprints.size(); ++i) {
     const auto& weaponBlueprint = weaponBlueprints[i];
+    if (weaponBlueprint.DummyWeapon != 0u) {
+      continue;
+    }
+    const std::size_t weaponIndex = liveIndex++;
+    if (weaponIndex >= mUnitVarDat.mWeaponInfo.size()) {
+      break;
+    }
     if (
       rangeCategoryFilter != kRangeCategoryAll &&
       rangeCategoryFilter != std::to_underlying(weaponBlueprint.RangeCategory)
@@ -1995,7 +2004,7 @@ bool UserUnit::FindWeaponBy(
       continue;
     }
 
-    const auto& weaponStats = weaponRuntime[weaponBlueprint.WeaponIndex];
+    const auto& weaponStats = weaponRuntime[weaponIndex];
     if (weaponStats.mMaxRadius > *outMaxRange) {
       *outMaxRange = weaponStats.mMaxRadius;
     }

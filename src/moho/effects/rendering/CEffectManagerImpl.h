@@ -25,6 +25,13 @@ namespace moho
    */
   void EFFECT_SetLifetimeOnly(bool lifetimeOnly) noexcept;
   [[nodiscard]] bool EFFECT_LifetimeOnly() noexcept;
+  /**
+   * Added in our engine implementation (issue #720): the same for the effects of sims only, when a sim whose effects
+   * nothing draws runs in the game's own process; the window's own effects (a manager with no sim) go on drawing.
+   */
+  void EFFECT_SetSimLifetimeOnly(bool lifetimeOnly) noexcept;
+  /** Whether the effects of `manager` only run out their lifetime: the whole program's do, or its sim's. */
+  [[nodiscard]] bool EFFECT_LifetimeOnly(const IEffectManager* manager) noexcept;
 
   struct REffectBlueprint;
 

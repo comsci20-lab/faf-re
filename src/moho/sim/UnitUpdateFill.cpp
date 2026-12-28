@@ -9,6 +9,7 @@
 #include "moho/sim/SimWorkerPool.h"
 #include "moho/unit/core/Unit.h"
 
+#include <algorithm>
 #include <cstring>
 #include <unordered_map>
 
@@ -89,6 +90,9 @@ namespace moho
     }
     FillRange(0, sUnitUpdateFillCount);
     FillEntityRange(0, sEntityUpdateFillCount);
+    for (std::size_t chunk = 0; chunk < mChunkCount; ++chunk) {
+      mChunkFill(*mSyncData, chunk);
+    }
     sUnitUpdateFillCount = 0;
     sEntityUpdateFillCount = 0;
     sActiveUnitUpdateFills = nullptr;
@@ -105,6 +109,32 @@ namespace moho
     sActiveSyncData = nullptr;
     const std::size_t count = sUnitUpdateFillCount;
     const std::size_t entityCount = sEntityUpdateFillCount;
+    if (mChunkCount != 0u) {
+      // sim_SyncWalkChunks: the chunks first (most of the work), then the records queued one by one.
+      const std::size_t ranges = (count + entityCount + kUnitUpdateFillGrain - 1u) / kUnitUpdateFillGrain;
+      CSimWorkerPool::Get().ParallelFor(
+        mChunkCount + ranges, 1u, [this, count, entityCount](const std::size_t first, const std::size_t last) {
+        for (std::size_t task = first; task < last; ++task) {
+          if (task < mChunkCount) {
+            mChunkFill(*mSyncData, task);
+            continue;
+          }
+          const std::size_t begin = (task - mChunkCount) * kUnitUpdateFillGrain;
+          const std::size_t end = std::min(begin + kUnitUpdateFillGrain, count + entityCount);
+          if (begin < count) {
+            FillRange(begin, end < count ? end : count);
+          }
+          if (end > count) {
+            FillEntityRange(begin > count ? begin - count : 0u, end - count);
+          }
+        }
+      }
+      );
+      sUnitUpdateFillCount = 0;
+      sEntityUpdateFillCount = 0;
+      mSyncData = nullptr;
+      return;
+    }
     if (sim_SyncFillsOneDispatch) {
       // Unit fills first, then entity fills, as one index range. They write different record
       // vectors and only read their sources, so a chunk may hold the end of one and the start of
@@ -697,6 +727,22 @@ namespace moho
         static_cast<unsigned long long>(sEntityDeltaMismatches)
       );
     }
+  }
+
+  const char* UnitColdDifference(
+    const SSTIUnitVariableData& a,
+    const SSTIUnitVariableData& b
+  )
+  {
+    return FirstColdDifference(a, b);
+  }
+
+  const char* EntityColdDifference(
+    const SSTIEntityVariableData& a,
+    const SSTIEntityVariableData& b
+  )
+  {
+    return FirstEntityColdDifference(a, b);
   }
 
   void QueueEntityHotUpdate(

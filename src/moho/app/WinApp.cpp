@@ -31,12 +31,13 @@
 #include <float.h>
 #include <commctrl.h>
 #include <objbase.h>
-#include <TlHelp32.h>
 
 #include "legacy/thread/Mutex.h"
 #include "CWaitHandleSet.h"
 #include "CScApp.h"
 #include "FrameSpaces.h"
+#include "TestInputLaunchPath.h"
+#include "TestInputSession.h"
 #include "scfa/core/diagnostics/CrashReport.h"
 #include "scfa/core/utils/Logging.h"
 #include "scfa/core/time/Timer.h"
@@ -50,6 +51,7 @@
 #include "moho/ui/TouchLayer.h"
 #include "moho/misc/TimeBar.h"
 #include "moho/render/d3d/CD3DDevice.h"
+#include "moho/render/WRenViewport.h"
 #include "moho/resource/ResourceManager.h"
 #include "moho/core/Thread.h"
 
@@ -383,41 +385,6 @@ namespace
   }
 
   [[maybe_unused]] constexpr WORD kCrashDialogTemplateId = 0x7A;
-  /**
-   * Suspends every thread of this process except the calling one, so a crash report can walk their stacks without them
-   * moving. Counterpart to `ResumeSiblingThreads` semantics: callers must terminate the process afterwards.
-   */
-  void SuspendSiblingThreadsForCrashReport()
-  {
-    const HANDLE snapshot = ::CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-    if (snapshot == INVALID_HANDLE_VALUE) {
-      return;
-    }
-
-    THREADENTRY32 threadEntry{};
-    threadEntry.dwSize = sizeof(threadEntry);
-    if (::Thread32First(snapshot, &threadEntry) == FALSE) {
-      ::CloseHandle(snapshot);
-      return;
-    }
-
-    const DWORD processId = ::GetCurrentProcessId();
-    const DWORD currentThreadId = ::GetCurrentThreadId();
-    do {
-      if (threadEntry.th32OwnerProcessID != processId || threadEntry.th32ThreadID == currentThreadId) {
-        continue;
-      }
-
-      HANDLE threadHandle = ::OpenThread(THREAD_SUSPEND_RESUME, FALSE, threadEntry.th32ThreadID);
-      if (threadHandle != nullptr) {
-        (void)::SuspendThread(threadHandle);
-        ::CloseHandle(threadHandle);
-      }
-    } while (::Thread32Next(snapshot, &threadEntry) != FALSE);
-
-    ::CloseHandle(snapshot);
-  }
-
   void TryReportFault(
     _EXCEPTION_POINTERS* const exceptionInfo
   )
@@ -671,7 +638,6 @@ namespace
       // callback used to do.
       moho::PLAT_CreateGameLogForReport();
       PLAT_CreateDxdiagForReport();
-      SuspendSiblingThreadsForCrashReport();
       TryReportFault(exceptionInfo);
     }
 
@@ -784,50 +750,6 @@ void moho::WIN_SetMainWindow(
   sMainWindow = mainWindow;
 }
 
-namespace
-{
-  // Added in our engine implementation: `/testinput <file>`, a test run's scripted input
-  // (platform/sdl/TestInput.h). Its console steps run through CON_Execute, and every logged line
-  // reaches its waits.
-  class TestInputLogTarget final : public scfa::LogTarget
-  {
-  public:
-    TestInputLogTarget()
-      : scfa::LogTarget(true)
-    {}
-
-    void OnMessage(
-      const scfa::LogSeverity level,
-      const fa::string& message,
-      const fa::vector<fa::string>& context,
-      const int previousDepth
-    ) override
-    {
-      (void)level;
-      (void)context;
-      (void)previousDepth;
-      platform::window::test::NoteLogLine(message.c_str());
-    }
-  };
-
-  void RunTestInputCommand(
-    const char* const command
-  )
-  {
-    moho::CON_Execute(command);
-  }
-
-  void StartTestInput()
-  {
-    fa::vector<fa::string> args;
-    if (!moho::CFG_GetArgOption("/testinput", 1, &args) || args.empty()) {
-      return;
-    }
-    static TestInputLogTarget sLogTarget; // registered for the rest of the process
-    (void)platform::window::test::Start(args[0].c_str(), &RunTestInputCommand);
-  }
-} // namespace
-
 /**
  * Drives app bootstrap, frame pumping, and shutdown around the IWinApp interface.
  */
@@ -894,7 +816,16 @@ void moho::WIN_AppExecute(
   // the flag this loop runs on.
   gShellApp->SetExitOnFrameDelete(true);
   ShellGetApp().SetKeepGoing();
-  StartTestInput();
+  TestInputSession testInputSession;
+  StartTestInputFromLaunchArgs([&testInputSession](const char* scriptPath) {
+    testInputSession.Start([scriptPath] {
+      const platform::window::test::ScriptWindows windows{
+        sMainWindow ? sMainWindow->GetPlatformWindow() : nullptr,
+        ren_Viewport ? ren_Viewport->GetPlatformWindow() : nullptr
+      };
+      return platform::window::test::Start(scriptPath, &CON_TryExecute, windows);
+    });
+  });
 
   platform::SetX87PrecisionControl(_PC_24); // _controlfp(0x20000, 0x30000)
 
@@ -965,38 +896,40 @@ void moho::WIN_AppExecute(
     WIN_GetWaitHandleSet()->MsgWaitEx(moho::D3D_IsDirectPaintPending() ? 0u : timeoutMs);
   }
 
-  app->Destroy();
-  WINX_Exit();
-  PLAT_Exit();
+  testInputSession.CloseThenTearDownApp([app] {
+    app->Destroy();
+    WINX_Exit();
+    PLAT_Exit();
 
-  // Drain what the teardown queued, then let wx go.
-  if (gShellApp != nullptr) {
-    bool moreIdle = true;
-    for (;;) {
-      if (gShellApp->Pending()) {
-        gShellApp->Dispatch();
-        moreIdle = true;
-        continue;
+    // Drain what the teardown queued, then let wx go.
+    if (gShellApp != nullptr) {
+      bool moreIdle = true;
+      for (;;) {
+        if (gShellApp->Pending()) {
+          gShellApp->Dispatch();
+          moreIdle = true;
+          continue;
+        }
+        if (!moreIdle) {
+          break;
+        }
+        moreIdle = gShellApp->ProcessIdle();
       }
-      if (!moreIdle) {
-        break;
-      }
-      moreIdle = gShellApp->ProcessIdle();
+      gShellApp->OnExit();
+      ShellApp::CleanUp();
     }
-    gShellApp->OnExit();
-    ShellApp::CleanUp();
-  }
 
 #if SCFA_PLATFORM_WINDOWS
-  if (sWindowHook != nullptr) {
-    ::UnhookWindowsHookEx(sWindowHook);
-    sWindowHook = nullptr;
-  }
+    if (sWindowHook != nullptr) {
+      ::UnhookWindowsHookEx(sWindowHook);
+      sWindowHook = nullptr;
+    }
 #endif
 
-  RES_Exit();
-  platform::window::Shutdown();
-  sSupComApp = nullptr;
+    RES_Exit();
+    platform::window::Shutdown();
+    sSupComApp = nullptr;
+  });
 }
 
 /**
@@ -1191,7 +1124,7 @@ namespace
     platform::tools::RenderAll();
     // Added in our engine implementation: a test run's scripted input goes on while the
     // debugger holds the thread.
-    platform::window::test::Tick();
+    platform::window::test::TickWhilePaused();
     if (processIdle && gShellApp != nullptr) {
       processIdle = gShellApp->ProcessIdle();
     }

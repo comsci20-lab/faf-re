@@ -84,9 +84,9 @@ export function icon(name: string, className = "icon"): HTMLSpanElement {
   return span;
 }
 
-/** Game time from beats (10 beats a game second): m:ss, or h:mm:ss past the hour. */
-export function clock(beat: number): string {
-  const seconds = Math.max(0, Math.floor(beat / 10));
+/** Game time from the sim's ticks (10 a game second; beats go on in a pause): m:ss, or h:mm:ss past the hour. */
+export function clock(tick: number): string {
+  const seconds = Math.max(0, Math.floor(tick / 10));
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
   const rest = String(seconds % 60).padStart(2, "0");

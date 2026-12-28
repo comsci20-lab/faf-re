@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -34,6 +35,57 @@ namespace moho
     float mAtlasBottom = 0.0f;
     float mAtlasRight = 0.0f;
     float mAtlasTop = 0.0f;
+    // The first and last height bands that contain ink, packed into the low and high nibbles.
+    std::uint32_t mHeightBands = 0u;
+  };
+
+  struct SMsdfHeightMetrics
+  {
+    float mXHeight = 0.0f;
+    float mCapHeight = 0.0f;
+    float mXOvershoot = 0.0f;
+    float mCapOvershoot = 0.0f;
+  };
+
+  struct SMsdfGlyphRows
+  {
+    struct Edge
+    {
+      float mHeight; // nominal pixels above the baseline
+      float mAtlasY; // texels
+
+      [[nodiscard]] float ScreenY(
+        float baseline,
+        float textScale
+      ) const
+      {
+        return baseline - mHeight * textScale;
+      }
+    };
+    static constexpr std::size_t kMaxStrips = 6;
+    std::array<Edge, kMaxStrips + 1> mEdges;
+    std::size_t mCount;
+  };
+
+  // A face at its nominal size, bounded by the font ascent used for layout.
+  class MsdfHeightMap
+  {
+  public:
+    MsdfHeightMap(const SMsdfHeightMetrics& metrics, std::int32_t pixelSize, float ascent);
+
+    [[nodiscard]] float Height(float emHeight) const;
+    [[nodiscard]] SMsdfGlyphRows GlyphRows(const SMsdfGlyph& glyph) const;
+
+  private:
+    [[nodiscard]] float BandHeight(std::size_t band, float emHeight) const;
+    void ApplyLineBox(float ascent);
+    void UpdateChanges();
+
+    std::array<float, 5> mSource{};
+    std::array<float, 5> mTarget{};
+    std::array<float, 6> mSlope{};
+    float mPixelsPerEm;
+    std::uint32_t mChanges = 0u;
   };
 
   /** One small glyph rasterized at an exact pixel size, for text too small for a distance field (issue #308). */
@@ -103,6 +155,7 @@ namespace moho
     float mAscent = 0.0f;
     float mDescent = 0.0f;
     float mLineGap = 0.0f;
+    SMsdfHeightMetrics mHeightMetrics;
     std::vector<SMsdfStrike> mStrikes; // by pixel size
   };
 

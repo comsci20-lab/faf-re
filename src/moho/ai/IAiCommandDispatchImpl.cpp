@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/ai/IAiCommandDispatchImpl.h"
+#include "moho/sim/FafGameVersion.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -337,6 +338,15 @@ namespace
     }
 
     case EUnitCommandType::UNITCOMMAND_Teleport: {
+      // Added in our engine implementation: a player's teleport needs the ability and a place in the playable area. A
+      // script's (its id has the high bit) goes on as ever.
+      if (command->mConstDat.cmd >= 0 && SCFA_IsSimFixActive(EScfaSimFix::UnitRuleFixes)) {
+        const bool able = (std::as_const(*unit).GetAttributes().commandCapsMask & RULEUCC_Teleport) != 0u;
+        const moho::math::Vector3f place = command->mTarget.GetTargetPosGun(false);
+        if (!able || !unit->SimulationRef->mMapData->IsWithin(place, 0.0f, unit->ArmyRef->UseWholeMap())) {
+          return;
+        }
+      }
       CUnitTeleportTask::Create(&command->mTarget, dispatch, unit, &unit->GetTransform());
       return;
     }
@@ -580,6 +590,13 @@ namespace
       if (!targetBp) {
         return;
       }
+      // Added in our engine implementation: a player's upgrade follows the army's and the unit's build restrictions. A
+      // script's (its id has the high bit) doesn't: a factory given away goes on with an upgrade its new army can't
+      // start.
+      const bool orderedByScript = command->mConstDat.cmd < 0;
+      if (!orderedByScript && SCFA_IsSimFixActive(EScfaSimFix::UnitRuleFixes) && !unit->MayBuild(targetBp)) {
+        return;
+      }
       const RUnitBlueprint* const selfBp = unit->GetBlueprint();
       if (!targetBp->General.UpgradesFrom.name.empty()) {
         if (_stricmp(selfBp->mBlueprintId.c_str(), targetBp->General.UpgradesFrom.name.c_str()) != 0) {
@@ -798,7 +815,19 @@ int IAiCommandDispatchImpl::Stop()
   }
 
   if (mUnit->AiSiloBuild != nullptr) {
-    mUnit->AiSiloBuild->SiloStopBuild();
+    // Added in our engine implementation: Stop pauses a launcher building that has a missile in work, so the missile
+    // isn't thrown away. A mobile unit has other work that a pause would stop.
+    bool held = false;
+    if (
+      SCFA_IsSimFixActive(EScfaSimFix::BalanceFixes) && mUnit->IsUnitState(UNITSTATE_SiloBuildingAmmo) &&
+      !mUnit->IsMobile()
+    ) {
+      mUnit->SetPaused(true);
+      held = mUnit->mUnitVarDat.mIsPaused;
+    }
+    if (!held) {
+      mUnit->AiSiloBuild->SiloStopBuild();
+    }
   }
 
   // Without it a stationary unit whose queue was just cleared is never

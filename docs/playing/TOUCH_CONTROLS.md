@@ -52,12 +52,13 @@ So does any control FAF's lists there don't name, such as a mod's, whose handler
 
 ## Menus
 
-Outside a game the fingers read and scroll screens (`src/platform/touch/PageInput.h`). So they do in a game whose UI says so (`Touch_SetFingers`): the battle that plays behind the launcher's menus says so, and every other game's UI says the fingers are the game's.
+Outside a game the fingers read and scroll screens (`src/platform/touch/PageInput.h`). So they do in a game whose UI says so (`Touch_SetFingers`): the battle that plays behind the launcher's menus says so, and every other game's UI says the fingers are the game's. Over an open dialog or window of such a game, the minimap excepted, they are the menus' too (`Touch_SetMenuBoxes`).
 
 - A tap is a click, also after a rest, as a careful finger is slow.
 - A finger that rests 500 ms (it buzzes a second time) and lifts without moving is a click of the right button.
-- A finger that moves mainly up or down scrolls the list under it and presses nothing. A list that says where it is, as FAF's and the launcher's do, follows the finger one to one by whole lines (`src/platform/touch/ListDrag.h`). One that only the wheel scrolls gets one notch for every 5 mm of the finger's way, at the place the finger came down.
+- A finger that moves mainly up or down scrolls the list under it and presses nothing. The launcher's lists, the lobby's chat and the remastered windows follow the finger by the pixel and glide on when it lifts while it moves (`ScrollTouch` in `data/scfa/modules/lua/ui/launcher/widgets.lua`); the next finger on a gliding list stops it, and a tap that does so clicks nothing. FAF's own lists follow it one to one by whole lines (`src/platform/touch/ListDrag.h`). One that only the wheel scrolls gets one notch for every 5 mm of the finger's way, at the place the finger came down.
 - A finger that moves mainly sideways is a mouse's drag from where it came down: a slider.
+- A finger on a window's title or border takes it along at once, in every direction (`TouchHandle`, set by the hook of `lua/maui/window.lua` and by `Movable` in `widgets.lua`).
 - A finger that rested 300 ms and then moves is a mouse's drag in any direction: a scroll bar's thumb, a window.
 - Two fingers do nothing.
 - The phone's Back is Esc: it closes the newest open dialog or list, and asks whether to leave when none is open. While the keyboard is up, the first Back only hides that.
@@ -71,6 +72,7 @@ A phone's screen is about a fifth as high as a desktop's, so the launcher, the l
 - **FAF's own dialogs** with one layout for every window (save, load, the replays' list, Notify, the score screen) are laid out at the scale that fits the window, when it is too small for the chosen one (`Fitted` and `BeginScore` in `uiscale.lua`).
 - **A campaign's speaker** stands beside the multifunction panel at half its size with the words at its right (the `missiontext.lua` hook), in a low window and on any touch screen. FAF puts the words below the picture. There they were under a low window's edge, and the picture covered the touch scheme's buttons, which a touch screen has whatever its window's height.
 - **With a touch screen**, whatever the window, a list's and a dropdown's rows are 36 units high instead of 28, a checkbox's mark is larger, a tap on an option shows its help, and the texts say tap instead of click (`Touch` in `theme.lua`).
+- **A key binding is set with taps**, as a touch screen has no keyboard: Change key (Options > Key bindings) shows the digits, the letters, Tab, Space and F1 to F12 to tap, with Ctrl, Alt and Shift to light for a combination (`keyspage.lua`).
 
 ## Tap help
 

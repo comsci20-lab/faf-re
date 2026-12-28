@@ -1,8 +1,10 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/lua/ScrLuaUserData.h"
+#include "moho/sim/EmbeddedSim.h"
 #include "moho/sim/SimPrivate2.h"
 #include "moho/sim/SimConVarAccess.h"
+#include "moho/sim/FafGameVersion.h"
 #include "moho/render/environment/EnvironmentLua.h"
 #include "moho/render/lights/SimLights.h"
 #include "moho/entity/EntityMemoryManager.h"

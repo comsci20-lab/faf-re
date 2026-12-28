@@ -24,6 +24,7 @@
 #include <string>
 
 #include "scfa/gal/Device.hpp"
+#include "scfa/gal/DxgiAdapterInfo.h"
 #include "scfa/gal/Error.hpp"
 #include "scfa/gal/HalfFloat.h"
 #include "scfa/gal/Head.hpp"
@@ -294,6 +295,19 @@ TEST(
   info.adapter = "Test adapter";
   info.dedicatedVideoMemory = 1024ULL * 1024ULL * 1024ULL;
   EXPECT_NO_THROW(scfa::gal::common::LogRuntimeInfo("D3D12", info));
+}
+
+TEST(
+  GalRuntimeInfo,
+  TheProcessorDrawsOnWarp
+)
+{
+  using scfa::gal::IsSoftwareAdapter;
+  EXPECT_TRUE(IsSoftwareAdapter(0x1414U, 0x008CU, DXGI_ADAPTER_FLAG_SOFTWARE));
+  EXPECT_TRUE(IsSoftwareAdapter(0x1414U, 0x008CU, 0U)) << "the adapter of a display without a driver";
+  EXPECT_TRUE(IsSoftwareAdapter(0x10DEU, 0x1234U, DXGI_ADAPTER_FLAG_SOFTWARE));
+  EXPECT_FALSE(IsSoftwareAdapter(0x1002U, 0x744CU, 0U));
+  EXPECT_FALSE(IsSoftwareAdapter(0x1414U, 0x0001U, 0U)) << "Microsoft's other adapters";
 }
 
 TEST(

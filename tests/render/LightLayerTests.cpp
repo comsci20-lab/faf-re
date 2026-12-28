@@ -24,6 +24,7 @@
 
 #include "moho/render/DynamicLightsShader.h"
 #include "moho/render/LightLayerShader.h"
+#include "moho/render/QuadShare.h"
 #include "moho/render/RayPoints.h"
 #include "moho/render/RayPointsShader.h"
 
@@ -36,6 +37,8 @@ namespace
   constexpr int kHeight = 243;
   constexpr int kLeft = 5; // the view's place in the target
   constexpr int kTop = 3;
+  constexpr int kTargetWidth = kWidth + kLeft + 1; // room for the view at even pixels too
+  constexpr int kTargetHeight = kHeight + kTop + 1;
   constexpr float kEye[3] = {500.0f, 60.0f, 460.0f};
   constexpr float kBoxLow[3] = {495.0f, 0.0f, 500.0f};
   constexpr float kBoxHigh[3] = {503.0f, 5.0f, 508.0f};
@@ -87,7 +90,7 @@ namespace
     const XMMATRIX both = XMMatrixMultiply(turned, projection);
     const XMMATRIX inverse = XMMatrixInverse(nullptr, both);
     Scene scene;
-    scene.depth.assign(static_cast<std::size_t>((kWidth + kLeft) * (kHeight + kTop)), 1.0f);
+    scene.depth.assign(static_cast<std::size_t>(kTargetWidth * kTargetHeight), 1.0f);
     scene.box.assign(static_cast<std::size_t>(kWidth * kHeight), 2U);
     scene.frame.resize(scene.depth.size());
     for (std::size_t pixel = 0; pixel < scene.frame.size(); ++pixel) {
@@ -125,7 +128,7 @@ namespace
         XMStoreFloat3(
           &clip, XMVector3TransformCoord(XMVectorSet(to[0] * along, to[1] * along, to[2] * along, 1.0f), both)
         );
-        scene.depth[static_cast<std::size_t>((y + kTop) * (kWidth + kLeft) + x + kLeft)] = clip.z;
+        scene.depth[static_cast<std::size_t>((y + kTop) * kTargetWidth + x + kLeft)] = clip.z;
         scene.box[static_cast<std::size_t>(y * kWidth + x)] = box ? 1U : 0U;
       }
     }
@@ -217,8 +220,8 @@ namespace
     ) const
     {
       D3D11_TEXTURE2D_DESC desc{};
-      desc.Width = kWidth + kLeft;
-      desc.Height = kHeight + kTop;
+      desc.Width = kTargetWidth;
+      desc.Height = kTargetHeight;
       desc.MipLevels = 1;
       desc.ArraySize = 1;
       desc.Format = format;
@@ -308,7 +311,9 @@ namespace
       const T& constants,
       const Buffer& terms,
       const Scene& scene,
-      const bool twice
+      const bool twice,
+      const int left = kLeft,
+      const int top = kTop
     ) const
     {
       const ComPtr<ID3DBlob> vertexCode = Compile(source, vertexEntry, "vs_5_0");
@@ -331,8 +336,8 @@ namespace
         bytes.push_back(packed);
       }
       D3D11_TEXTURE2D_DESC desc{};
-      desc.Width = kWidth + kLeft;
-      desc.Height = kHeight + kTop;
+      desc.Width = kTargetWidth;
+      desc.Height = kTargetHeight;
       desc.MipLevels = 1;
       desc.ArraySize = 1;
       desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
@@ -364,7 +369,7 @@ namespace
       context->ClearState();
       context->OMSetRenderTargets(1, targetWrite.GetAddressOf(), nullptr);
       context->OMSetBlendState(blend.Get(), nullptr, 0xFFFFFFFFU);
-      const D3D11_VIEWPORT viewport{kLeft, kTop, kWidth, kHeight, 0.0f, 1.0f};
+      const D3D11_VIEWPORT viewport{static_cast<float>(left), static_cast<float>(top), kWidth, kHeight, 0.0f, 1.0f};
       context->RSSetViewports(1, &viewport);
       context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
       context->VSSetShader(vertex.Get(), nullptr, 0U);
@@ -381,9 +386,9 @@ namespace
       Picture picture;
       for (int y = 0; y < kHeight; ++y) {
         const std::uint8_t* const row =
-          static_cast<const std::uint8_t*>(mapped.pData) + static_cast<std::size_t>(y + kTop) * mapped.RowPitch;
+          static_cast<const std::uint8_t*>(mapped.pData) + static_cast<std::size_t>(y + top) * mapped.RowPitch;
         for (int x = 0; x < kWidth; ++x) {
-          const std::uint8_t* const at = row + static_cast<std::size_t>(x + kLeft) * 4U;
+          const std::uint8_t* const at = row + static_cast<std::size_t>(x + left) * 4U;
           picture.push_back({at[0] / 255.0f, at[1] / 255.0f, at[2] / 255.0f, at[3] / 255.0f});
         }
       }
@@ -394,7 +399,8 @@ namespace
 
   [[nodiscard]] std::string LayerSource()
   {
-    return std::string(moho::kRayPointsShaderHelpers) + moho::kLightLayerShaderHelpers + moho::kLightLayerShaderSource;
+    return std::string(moho::kRayPointsShaderHelpers) + moho::kLightLayerShaderHelpers + moho::kQuadShareShaderHelpers +
+      moho::kLightLayerShaderSource;
   }
 
   [[nodiscard]] LayerConstants LayerFor(
@@ -572,7 +578,7 @@ TEST(
         for (int x = 0; x < kWidth; ++x) {
           const auto pixel = static_cast<std::size_t>(y * kWidth + x);
           const std::array<float, 4>& before =
-            scene.frame[static_cast<std::size_t>((y + kTop) * (kWidth + kLeft) + x + kLeft)];
+            scene.frame[static_cast<std::size_t>((y + kTop) * kTargetWidth + x + kLeft)];
           std::array<float, 3> expected{before[0], before[1], before[2]};
           if (scene.box[pixel] != 2U) {
             for (float& channel : expected) {
@@ -626,7 +632,7 @@ TEST(
   double fullAdded = 0.0;
   double lessAdded = 0.0;
   for (std::size_t pixel = 0; pixel < full.size(); ++pixel) {
-    const std::size_t at = (pixel / kWidth + kTop) * (kWidth + kLeft) + pixel % kWidth + kLeft;
+    const std::size_t at = (pixel / kWidth + kTop) * kTargetWidth + pixel % kWidth + kLeft;
     ASSERT_LE(less[pixel][1], full[pixel][1]);
     fullAdded += static_cast<double>(full[pixel][1]) - scene.frame[at][1];
     lessAdded += static_cast<double>(less[pixel][1]) - scene.frame[at][1];
@@ -657,7 +663,7 @@ TEST(
         const auto x = static_cast<int>(pixel) % kWidth;
         const auto y = static_cast<int>(pixel) / kWidth;
         const std::array<float, 4>& plain =
-          scene.frame[static_cast<std::size_t>((y + kTop) * (kWidth + kLeft) + x + kLeft)];
+          scene.frame[static_cast<std::size_t>((y + kTop) * kTargetWidth + x + kLeft)];
         float worst = 0.0f;
         for (std::size_t channel = 0; channel < 3U; ++channel) {
           const float apart = std::abs(after[pixel][channel] - before[pixel][channel]);
@@ -684,6 +690,142 @@ TEST(
       EXPECT_GT(added, 0.005);
       EXPECT_LT(mean, added * 0.03); // 0.04 to 0.05 in a layer without the falloff
       EXPECT_LT(off, static_cast<int>(after.size()) / 100);
+    }
+  }
+}
+
+TEST(
+  LightLayerQuads,
+  ShareOnlyBlocksBetweenTheSamePoints
+)
+{
+  for (const int step : {2, 3, 4, 6}) {
+    for (const int place : {0, 1, 2}) {
+      for (const int corner : {0, 5, 6}) {
+        // the first of the 4x4 points around a pixel, as LayerAt finds it
+        const auto first = [&](const int pixel) {
+          return static_cast<int>(std::floor(static_cast<float>(pixel - corner - place) / static_cast<float>(step)));
+        };
+        bool same = true;
+        for (int block = 8; block < 60; block += 2) {
+          same = same && first(block) == first(block + 1);
+        }
+        const bool shares = moho::QuadsShareSamples(corner, 0, step, place, 0);
+        EXPECT_TRUE(same || !shares) << "step " << step << ", place " << place << ", view at " << corner;
+        EXPECT_EQ(shares, step != 3 && place != 1 && corner != 5);
+        EXPECT_EQ(shares, moho::QuadsShareSamples(0, corner, step, 0, place));
+      }
+    }
+  }
+  EXPECT_FALSE(moho::QuadsShareSamples(0, 0, 0, 0, 0));
+}
+
+// Every point has light of its own, up to a lamp's 60, so a point left out, taken twice or weighed for another pixel
+// shows; the two ways may only differ by the rounding of their sums.
+TEST(
+  LightLayerQuads,
+  GiveTheLightEveryPixelGathersAlone
+)
+{
+  const Runner runner;
+  ASSERT_TRUE(runner.ready);
+  Scene scene = MakeScene();
+  for (int y = 0; y < kHeight; ++y) {
+    for (int x = 25 + y % 2; x < kWidth; x += 25) { // gaps a pixel wide: the sky in every place of a block
+      scene.depth[static_cast<std::size_t>((y + kTop) * kTargetWidth + x + kLeft)] = 1.0f;
+      scene.box[static_cast<std::size_t>(y * kWidth + x)] = 2U;
+    }
+  }
+  const std::string apart = LayerSource() + R"hlsl(
+float3 ApartOf(float3 a, float3 b)
+{
+    return abs(a - b) / max(max(a, b), 0.01);
+}
+// How far the two are apart as shares of the light: 255 is a thousandth. Blue is 1 where the pixel has light at all.
+float4 ApartPS(float4 position : SV_Position) : SV_Target
+{
+    float ambient[2];
+    float3 lamps[2];
+    float3 bounce[2];
+    LayerAt(position, ambient[0], lamps[0], bounce[0]);
+    LayerAtInQuads(position, ambient[1], lamps[1], bounce[1]);
+    const float3 light = max(ApartOf(lamps[0], lamps[1]), ApartOf(bounce[0], bounce[1]));
+    return float4(ApartOf(ambient[0].xxx, ambient[1].xxx).x * 1000.0, max(light.x, max(light.y, light.z)) * 1000.0,
+                  lamps[1].x > 0.0 && bounce[1].y > 0.0 && ambient[1] < 1.0 ? 1.0 : 0.0, 1.0);
+}
+)hlsl";
+  for (const std::uint32_t step : {2U, 4U, 6U, 8U}) {
+    for (const float place : {0.0f, 2.0f}) {
+      const std::uint32_t across = moho::RayPointsAlong(kWidth, step);
+      const std::uint32_t down = moho::RayPointsAlong(kHeight, step);
+      if (place >= static_cast<float>(step)) {
+        continue;
+      }
+      LayerConstants constants = LayerFor(scene, step);
+      constants.rayGrid[1] = place;
+      constants.rayGrid[2] = step > 2U ? 2.0f - place : 0.0f; // a moving grid's place differs by axis
+      constants.params[0] = 0.0f;                             // bounce light is not cut at 1
+      const Buffer points = runner.MakeBuffer(16U, moho::RayPointElements(across * down, step));
+      runner.Dispatch(LayerSource(), "LayerSurfaceCS", constants, points, &scene, across, down);
+      runner.Dispatch(
+        FillSource(
+          "frac(index * 0.618)",
+          "(float3(frac(index * 0.37), frac(index * 0.73), frac(index * 0.11)) * 60.0 + 0.01)",
+          "(float3(frac(index * 0.29), frac(index * 0.83), frac(index * 0.47)) * 2.0 + 0.01)"
+        ),
+        "FillCS",
+        constants,
+        points,
+        nullptr,
+        across,
+        down
+      );
+      constexpr int kEven[2] = {kLeft + 1, kTop + 1};
+      constants.viewRect[0] = static_cast<float>(kEven[0]);
+      constants.viewRect[1] = static_cast<float>(kEven[1]);
+      ASSERT_TRUE(
+        moho::QuadsShareSamples(
+          kEven[0],
+          kEven[1],
+          static_cast<int>(step),
+          static_cast<int>(constants.rayGrid[1]),
+          static_cast<int>(constants.rayGrid[2])
+        )
+      );
+      const Picture picture =
+        runner.Composite(apart, "LayerVS", "ApartPS", constants, points, scene, false, kEven[0], kEven[1]);
+      ASSERT_EQ(picture.size(), scene.box.size());
+      float worst = 0.0f;
+      int lit = 0;
+      for (std::size_t pixel = 0; pixel < picture.size(); ++pixel) {
+        worst = std::max({worst, picture[pixel][0], picture[pixel][1]});
+        lit += picture[pixel][2] > 0.5f ? 1 : 0;
+        if (scene.box[pixel] == 2U) {
+          ASSERT_EQ(picture[pixel][2], 0.0f); // the sky keeps its colour beside lit ground
+        }
+      }
+      std::printf("step %u, place %.0f: at most %.6f of the light apart\n", step, place, worst * 1.0e-3f);
+      EXPECT_LT(worst, 0.1f); // a ten-thousandth
+      EXPECT_GT(lit, kWidth * kHeight * 9 / 10);
+
+      // and what the two passes leave of the frame
+      for (const bool over : {false, true}) {
+        const auto draw = [&](const char* const entry) {
+          return runner.Composite(LayerSource(), "LayerVS", entry, constants, points, scene, !over, kEven[0], kEven[1]);
+        };
+        const Picture alone = draw(over ? "LayerOverPS" : "LayerFactorPS");
+        const Picture shared = draw(over ? "LayerOverInQuadsPS" : "LayerFactorInQuadsPS");
+        ASSERT_EQ(alone.size(), shared.size());
+        int off = 0;
+        for (std::size_t pixel = 0; pixel < alone.size(); ++pixel) {
+          for (std::size_t channel = 0; channel < 4U; ++channel) {
+            const float difference = std::abs(alone[pixel][channel] - shared[pixel][channel]);
+            ASSERT_LT(difference, 1.5f / 255.0f) << pixel;
+            off += difference > 0.0f ? 1 : 0;
+          }
+        }
+        EXPECT_LT(off, kWidth * kHeight / 1000);
+      }
     }
   }
 }

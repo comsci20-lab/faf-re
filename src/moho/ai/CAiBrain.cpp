@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/ai/CAiBrainPrivate.h"
+#include "moho/sim/FafGameVersion.h"
 
 namespace moho
 {
@@ -1484,6 +1485,11 @@ bool moho::CAiBrain::CanBuildStructureAt(
 {
   (void)cellX;
   (void)cellZ;
+
+  // Added in our engine implementation: no builder can build outside the playable area.
+  if (SCFA_IsSimFixActive(EScfaSimFix::UnitRuleFixes) && !mSim->mMapData->IsWithin(pos, 0.0f, mArmy->UseWholeMap())) {
+    return false;
+  }
 
   // Stage 1: grid placement check. `func_LocationIsFree` writes its resolved
   // occupation into a scratch result that is otherwise unused here.

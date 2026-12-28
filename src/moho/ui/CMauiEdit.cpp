@@ -2556,6 +2556,14 @@ void moho::CMauiEdit::HandleKeyEvent(
 {
   const int keyCode = eventData->mKeyCode;
 
+  // Added in our engine implementation: letters whose number is also a special key's, and letters typed with AltGr.
+  if (MAUI_TypesCharacter(*eventData)) {
+    if (!RunScriptOnCharPressedThunk(this, keyCode)) {
+      InsertChar(static_cast<wchar_t>(keyCode));
+    }
+    return;
+  }
+
   auto processDefaultKeyPath = [&]() {
     if ((eventData->mModifiers & MEM_Ctrl) != 0u) {
       constexpr int kCtrlCChar = 3;

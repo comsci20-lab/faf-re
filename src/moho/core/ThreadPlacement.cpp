@@ -52,6 +52,9 @@ namespace moho
     {
       std::vector<SLogicalCpu> mLogical;
       DWORD mNode = 0;
+      std::uint8_t mEfficiencyClass = 0;
+      std::uint64_t mL3CacheBytes = 0;
+      std::uint32_t mL3Domain = 0;
     };
 
     struct SPlacementPlan
@@ -138,6 +141,7 @@ namespace moho
           return;
         }
         SPhysicalCore core;
+        core.mEfficiencyClass = record.Processor.EfficiencyClass;
         for (WORD g = 0; g < record.Processor.GroupCount; ++g) {
           const GROUP_AFFINITY& mask = record.Processor.GroupMask[g];
           multiGroup = multiGroup || mask.Group != 0;
@@ -170,8 +174,42 @@ namespace moho
           }
         }
       });
-      std::stable_sort(cores.begin(), cores.end(), [](const SPhysicalCore& a, const SPhysicalCore& b) {
-        return a.mNode < b.mNode;
+      // L3 cache size and domain of each core, so stacked-cache CCDs (AMD X3D) come first and threads share one L3.
+      std::uint32_t nextL3Domain = 0;
+      ForEachProcessorRecord(QueryProcessorRelation(RelationCache), [&](const auto& record) {
+        if (record.Relationship != RelationCache || record.Cache.Level != 3) {
+          return;
+        }
+        const std::uint32_t domain = nextL3Domain++;
+        const std::uint64_t bytes = record.Cache.CacheSize;
+        const WORD groupCount = record.Cache.GroupCount == 0 ? 1u : record.Cache.GroupCount;
+        const GROUP_AFFINITY* const masks =
+          record.Cache.GroupCount == 0 ? &record.Cache.GroupMask : record.Cache.GroupMasks;
+        for (WORD g = 0; g < groupCount; ++g) {
+          const GROUP_AFFINITY& mask = masks[g];
+          for (SPhysicalCore& core : cores) {
+            const SLogicalCpu& first = core.mLogical.front();
+            if (first.mGroup == mask.Group && (mask.Mask & (KAFFINITY{1} << first.mNumber)) != 0u) {
+              core.mL3CacheBytes = bytes;
+              core.mL3Domain = domain;
+            }
+          }
+        }
+      });
+
+      const auto rankOf = [](const SPhysicalCore& core) noexcept -> SPlacementCoreRank {
+        const SLogicalCpu& first = core.mLogical.front();
+        return {
+          .mNode = core.mNode,
+          .mEfficiencyClass = core.mEfficiencyClass,
+          .mL3CacheBytes = core.mL3CacheBytes,
+          .mL3Domain = core.mL3Domain,
+          .mGroup = first.mGroup,
+          .mFirstCpu = first.mNumber,
+        };
+      };
+      std::stable_sort(cores.begin(), cores.end(), [&](const SPhysicalCore& a, const SPhysicalCore& b) {
+        return PreferCoreForPlacement(rankOf(a), rankOf(b));
       });
 
       if (cores.size() < 4u) {
@@ -184,13 +222,12 @@ namespace moho
         return;
       }
 
-      // Core 0 takes most interrupts and DPCs: the dedicated threads start at core 1, and core 0 is
-      // the last physical core the workers get.
-      sPlan.mMain = cores[1].mLogical.front();
-      sPlan.mSim = cores[2].mLogical.front();
-      sPlan.mIssue = cores[3].mLogical.front();
-      sPlan.mWorkerCores.assign(cores.begin() + 4, cores.end());
-      sPlan.mWorkerCores.push_back(cores[0]);
+      // `PreferCoreForPlacement` already places hardware core 0 last inside its tier (it takes most interrupts
+      // and DPCs), so taking the front gives main/sim/issue the fastest cores and largest L3 domain.
+      sPlan.mMain = cores[0].mLogical.front();
+      sPlan.mSim = cores[1].mLogical.front();
+      sPlan.mIssue = cores[2].mLogical.front();
+      sPlan.mWorkerCores.assign(cores.begin() + 3, cores.end());
       sPlan.mValid = true;
 
       std::string workers;
@@ -202,15 +239,21 @@ namespace moho
         }
       }
       scfa::Logf(
-        "ThreadPlacement: mode %d, %zu physical cores / %d logical processors; main cpu %s, sim cpu %s, issue cpu %s "
-        "(their SMT siblings left idle); worker cores (sim workers from the left, user workers from the right, "
-        "siblings after '/'): %s",
+        "ThreadPlacement: mode %d, %zu physical cores / %d logical processors; main cpu %s (eff %u, L3 %llu KB), "
+        "sim cpu %s (eff %u, L3 %llu KB), issue cpu %s (eff %u, L3 %llu KB) (their SMT siblings left idle); "
+        "worker cores (sim workers from the left, user workers from the right, siblings after '/'): %s",
         sys_ThreadPlacement,
         cores.size(),
         logicalCount,
         FormatCpu(sPlan.mMain, multiGroup).c_str(),
+        static_cast<unsigned>(cores[0].mEfficiencyClass),
+        static_cast<unsigned long long>(cores[0].mL3CacheBytes / 1024u),
         FormatCpu(sPlan.mSim, multiGroup).c_str(),
+        static_cast<unsigned>(cores[1].mEfficiencyClass),
+        static_cast<unsigned long long>(cores[1].mL3CacheBytes / 1024u),
         FormatCpu(sPlan.mIssue, multiGroup).c_str(),
+        static_cast<unsigned>(cores[2].mEfficiencyClass),
+        static_cast<unsigned long long>(cores[2].mL3CacheBytes / 1024u),
         workers.c_str()
       );
     }
@@ -435,6 +478,31 @@ namespace moho
     sWanted = wanted;
   }
 #endif
+
+  bool PreferCoreForPlacement(
+    const SPlacementCoreRank& a,
+    const SPlacementCoreRank& b
+  ) noexcept
+  {
+    if (a.mNode != b.mNode) {
+      return a.mNode < b.mNode;
+    }
+    if (a.mEfficiencyClass != b.mEfficiencyClass) {
+      return a.mEfficiencyClass > b.mEfficiencyClass;
+    }
+    if (a.mL3CacheBytes != b.mL3CacheBytes) {
+      return a.mL3CacheBytes > b.mL3CacheBytes;
+    }
+    if (a.mL3Domain != b.mL3Domain) {
+      return a.mL3Domain < b.mL3Domain;
+    }
+    const bool aIsCore0 = a.mGroup == 0u && a.mFirstCpu == 0u;
+    const bool bIsCore0 = b.mGroup == 0u && b.mFirstCpu == 0u;
+    if (aIsCore0 != bIsCore0) {
+      return !aIsCore0;
+    }
+    return false;
+  }
 
   SThreadPlacement PlacementFor(
     const EThreadRole role,

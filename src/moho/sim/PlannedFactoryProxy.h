@@ -82,6 +82,10 @@ namespace moho
 
     void AddPreOrder(const std::string& bpId, std::int32_t count = 1);
     bool RemovePreOrderByIndex(std::size_t index, std::int32_t count);
+    /// Moves an entry to another one's place.
+    void MovePreOrder(std::size_t from, std::size_t to);
+    /// The queue panel shows neighbours of one kind as one row and names entries by their rows.
+    void JoinEqualNeighbours();
     void ClearPreOrders() noexcept;
 
     void AddRallyOrder(const RallyPointOrder& order, bool clear);
@@ -186,9 +190,6 @@ namespace moho
       const SSTICommandIssueData& data,
       bool clearQueue
     );
-
-    /// Production orders for the selected planned factories (`IssueBlueprintCommand`).
-    void QueueOrdersOnSelected(const CWldSession& session, const std::string& bpId, std::int32_t count, bool clear);
 
     /// From `UserUnit::Tick`, once per unit: remembers a unit that appeared while factories are planned.
     void NoteNewUnit(const UserUnit& unit);

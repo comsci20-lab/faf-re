@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <stdexcept>
 #include <system_error>
 
 #include "platform/PlatformDefines.h"
@@ -24,6 +25,21 @@ std::filesystem::path moho::NativeFolder(
 #else
   return PathFromUtf8(folder);
 #endif
+}
+
+void moho::MakeFolder(
+  const std::string& engineFolder
+)
+{
+  const std::filesystem::path folder = NativeFolder(engineFolder);
+  std::error_code error;
+  std::filesystem::create_directory(folder, error);
+  if (error == std::errc::no_such_file_or_directory) {
+    std::filesystem::create_directories(folder, error);
+  }
+  if (error) {
+    throw std::runtime_error("Could not create directory " + engineFolder + ": " + error.message());
+  }
 }
 
 std::vector<std::filesystem::path> moho::FafDataFolders(

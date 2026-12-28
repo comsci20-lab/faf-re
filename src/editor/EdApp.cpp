@@ -9619,6 +9619,9 @@ namespace scfa::editor
       gTestRun = IsTestRunCommandLine();
       ImGuiIO& io = ImGui::GetIO();
       io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_DockingEnable;
+      // Lines and circles lie where they did before Dear ImGui 1.93, which moved them by half a pixel: our icons, plots
+      // and marks are drawn for that place. https://github.com/ocornut/imgui/issues/9504
+      io.ConfigDebugDrawListDefaultsToStrokeLegacy = true;
       const std::filesystem::path settings = EditorSettingsFolder();
       if (settings.empty()) {
         io.IniFilename = nullptr;
@@ -9875,7 +9878,7 @@ namespace scfa::editor
         recent.palette = false;
         c.Add(std::move(recent));
       }
-      add("file.exit", "Exit", "File", "Alt+F4", [this] {
+      add("file.exit", "Exit", "File", "Alt+F4, Ctrl+Shift+Q", [this] {
         if (!AskBeforeExit()) {
           mShell->RequestExit();
         }
@@ -9894,7 +9897,7 @@ namespace scfa::editor
       add("edit.redo", "Redo", "Edit", "Ctrl+Y, Ctrl+Shift+Z", [this] {
         (void)mScene.Redo();
       }, notReview);
-      add("edit.delete", "Delete selection", "Edit", "Delete", [this] {
+      add("edit.delete", "Delete selection", "Edit", "Delete, Ctrl+Backspace", [this] {
         mScene.DeleteSelected();
       }, canEdit);
       add("edit.cut", "Cut", "Edit", "Ctrl+X", [this] {
@@ -10044,7 +10047,7 @@ namespace scfa::editor
         mShowLayouts = true;
       }, {}, {}, "The panels as they are kept under a name, and loaded again (FAF Studio's save / load layout)");
       // Help: F1 the topic of the panel under the mouse (over the map view, the view's).
-      add("help.open", "Help", "Help", "F1", [this] {
+      add("help.open", "Help", "Help", "F1, Shift+/", [this] {
         mShell->OpenHelp(MouseOverView() ? std::string("view") : mShell->HelpTopicUnderMouse());
       }, {}, {}, "The help topic of the panel under the mouse");
       add("help.tour", "Tour", "Help", "", [this] {
@@ -10105,7 +10108,7 @@ namespace scfa::editor
         mScene.SetNamesShown(!mScene.NamesShown());
         PostStatusMessage(mScene.NamesShown() ? "Marker and area names shown in the view" : "Names in the view hidden");
       }, {}, {}, "The markers' and areas' names written beside them (all when close, the selected and hovered far)");
-      add("view.frame", "Frame the whole map", "View", "Home", [this] {
+      add("view.frame", "Frame the whole map", "View", "Home, Shift+F", [this] {
         mScene.FrameMap();
       }, mapOpen);
       // Q / E: the selected props turn under the Select tool, else the camera (the first that can run takes the key).
@@ -10167,7 +10170,7 @@ namespace scfa::editor
         }
         );
       }
-      add("play.pause", "Pause / resume", "Play", "Pause", [] {
+      add("play.pause", "Pause / resume", "Play", "Pause, Alt+Shift+B", [] {
         moho::CWldSession* const session = moho::WLD_GetActiveSession();
         if (session == nullptr) {
           return;
@@ -10348,14 +10351,14 @@ namespace scfa::editor
       RegisterThemeCommands();
 
       // Play
-      add("play.editorview", "Editor's view during a play", "Play", "F6", [this] {
+      add("play.editorview", "Editor's view during a play", "Play", "F6, Alt+Shift+V", [this] {
         ToggleEditorView();
       }, [this]() -> std::string {
         return mPlay.Active() ? "" : "no play is running";
       }, [this] {
         return mPlay.Active() && mShell->EditorViewInPlay();
       });
-      add("play.toggle", "Play", "Play", "F5", [this] {
+      add("play.toggle", "Play", "Play", "F5, Alt+Shift+G", [this] {
         if (mPlay.Active()) {
           mPlay.Stop();
         } else if (mPlay.CanPlay()) {

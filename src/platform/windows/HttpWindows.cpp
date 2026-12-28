@@ -256,7 +256,7 @@ namespace platform::http
     }
     HINTERNET session = ::WinHttpOpen(
       Agent(call.userAgent).c_str(),
-      WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+      call.direct ? WINHTTP_ACCESS_TYPE_NO_PROXY : WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
       WINHTTP_NO_PROXY_NAME,
       WINHTTP_NO_PROXY_BYPASS,
       0
@@ -376,8 +376,9 @@ namespace platform::http
     for (int hop = 0;; ++hop) {
       Target target;
       std::string redirect;
-      const auto sent =
-        RequestOnce(call, target, status, body, received, total, hop < kMaxRedirects ? &redirect : nullptr);
+      const auto sent = RequestOnce(
+        call, target, status, body, received, total, call.followRedirects && hop < kMaxRedirects ? &redirect : nullptr
+      );
       if (!sent || redirect.empty()) {
         return sent;
       }
@@ -429,7 +430,7 @@ namespace platform::http
       }
       HINTERNET session = ::WinHttpOpen(
         Agent(call.userAgent).c_str(),
-        WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+        call.direct ? WINHTTP_ACCESS_TYPE_NO_PROXY : WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
         WINHTTP_NO_PROXY_NAME,
         WINHTTP_NO_PROXY_BYPASS,
         0
@@ -485,7 +486,9 @@ namespace platform::http
         WINHTTP_NO_HEADER_INDEX
       );
       if (
-        const std::string redirect = hop < kMaxRedirects ? RedirectOf(request, code) : std::string(); !redirect.empty()
+        const std::string redirect =
+          call.followRedirects && hop < kMaxRedirects ? RedirectOf(request, code) : std::string();
+        !redirect.empty()
       ) {
         if (auto followed = Follow(call, target, code, redirect); !followed) {
           Close();

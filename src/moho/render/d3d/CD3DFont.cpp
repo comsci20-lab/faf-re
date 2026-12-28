@@ -16,6 +16,7 @@
 #include <mutex>
 #include <memory>
 #include <new>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
@@ -36,6 +37,7 @@
 #include "moho/render/d3d/ShaderVar.h"
 #include "moho/render/font/InterfaceLineBox.h"
 #include "moho/render/font/MsdfFontRegistry.h"
+#include "moho/render/font/MsdfGlyphGeometry.h"
 #include "moho/render/font/MsdfTextGpuRenderer.h"
 #include "moho/render/textures/CD3DDynamicTextureSheet.h"
 #include "moho/render/textures/DXTCodec.h"
@@ -598,11 +600,13 @@ namespace moho
       std::string mFace;
       std::int32_t mPointSize = 0;
       std::shared_ptr<const SMsdfFontAtlas> mAtlas;
+      std::optional<MsdfHeightMap> mHeightMap;
       // A family from `LoadFont` (`mod:<hash>`): GDI never hears of it and draws the default font until the
       // atlas arrives, and from then on the atlas's metrics and advances replace GDI's.
       bool mIsMod = false;
       const SMsdfStrike* mStrike = nullptr; // into mAtlas: this size as a bitmap, when it has one
       std::shared_ptr<const SMsdfFontAtlas> mFallbackAtlas;
+      std::optional<MsdfHeightMap> mFallbackHeightMap;
       // The atlas page had no room for this mod font's atlas: it draws in the default font, with that font's
       // advances too, rather than GDI's glyphs at the mod font's spacing. Its bitmaps of small sizes still apply.
       bool mNoPage = false;
@@ -838,6 +842,9 @@ namespace moho
         }
       } else if (!binding.mAtlas) {
         binding.mAtlas = MSDF_FindAtlas(binding.mFace.c_str());
+        if (binding.mAtlas) {
+          binding.mHeightMap.emplace(binding.mAtlas->mHeightMetrics, binding.mPointSize, font.mAscent);
+        }
       }
       if (!binding.mAtlas) {
         return false;
@@ -845,6 +852,10 @@ namespace moho
       const SMsdfFontAtlas& atlas = *binding.mAtlas;
       if (binding.mIsMod && !binding.mFallbackAtlas) {
         binding.mFallbackAtlas = MSDF_FindAtlas(kModFontFallbackFace);
+        if (binding.mFallbackAtlas) {
+          // Fallback ink shares the line box of the text being laid out.
+          binding.mFallbackHeightMap.emplace(binding.mFallbackAtlas->mHeightMetrics, binding.mPointSize, font.mAscent);
+        }
       }
       const SMsdfFontAtlas* const fallback = binding.mIsMod ? binding.mFallbackAtlas.get() : nullptr;
 
@@ -931,12 +942,22 @@ namespace moho
         primBatcher.SetTexture(std::static_pointer_cast<ID3DTextureSheet>(sheet));
       }
 
-      std::uint32_t profileDrawn = 0U; // SCFA_GPU_PROFILE: glyph quads this string adds
+      std::uint32_t profileGlyphs = 0u;
+      std::uint32_t profileStrips = 0u;
+      const scfa::Rect2f* const clip = primBatcher.HasClipRect() ? &primBatcher.GetClipRect() : nullptr;
       const float inverseWidth = 1.0f / static_cast<float>(kMsdfPageWidth);
       const float inverseHeight = 1.0f / static_cast<float>(kMsdfPageHeight);
-      const auto corner = [&](const Vector3f& pen, const float x, const float y) {
-        return Vector3f{pen.x + x * size, pen.y - y * size, pen.z};
+      const auto placeRun = [&](const MsdfHeightMap& map, const std::int32_t x, const std::int32_t y) {
+        const SMsdfGlyphPlacement place{
+          origin.y, size, textScale, static_cast<float>(x), static_cast<float>(y), inverseWidth, inverseHeight
+        };
+        return MsdfGlyphRunGeometry(map, place, clip);
       };
+      const auto primaryRun = placeRun(*binding.mHeightMap, pageX, pageY);
+      std::optional<MsdfGlyphRunGeometry> fallbackRun;
+      if (usesFallback) {
+        fallbackRun.emplace(placeRun(*binding.mFallbackHeightMap, fallbackPageX, fallbackPageY));
+      }
       Vector3f cursor = origin;
       float totalAdvance = 0.0f;
       // Draws one character; false once the clip width is reached.
@@ -947,39 +968,21 @@ namespace moho
         if (std::isfinite(maxAdvance) && totalAdvance > maxAdvance) {
           return false;
         }
-        const float glyphPageX = static_cast<float>(fromFallback ? fallbackPageX : pageX);
-        const float glyphPageY = static_cast<float>(fromFallback ? fallbackPageY : pageY);
-        const SMsdfGlyph& glyph = *found;
-        if (glyph.mAtlasRight > glyph.mAtlasLeft) {
-          ++profileDrawn;
-          const Vector3f topLeft = corner(cursor, glyph.mPlaneLeft, glyph.mPlaneTop);
-          const Vector3f bottomRight = corner(cursor, glyph.mPlaneRight, glyph.mPlaneBottom);
-          const float u0 = (glyph.mAtlasLeft + glyphPageX) * inverseWidth;
-          const float u1 = (glyph.mAtlasRight + glyphPageX) * inverseWidth;
-          const float v0 = (glyph.mAtlasTop + glyphPageY) * inverseHeight;
-          const float v1 = (glyph.mAtlasBottom + glyphPageY) * inverseHeight;
+        const auto& run = fromFallback ? *fallbackRun : primaryRun;
+        const auto geometry = run.Make(*found, cursor.x);
+        profileGlyphs += geometry.GlyphCount();
+        profileStrips += static_cast<std::uint32_t>(geometry.mCount);
+        for (std::size_t i = 0; i < geometry.mCount; ++i) {
+          const SMsdfGlyphStrip& strip = geometry.mStrips[i];
           if (instanced) {
-            MsdfUiQuad quad;
-            const float xs[4] = {topLeft.x, bottomRight.x, bottomRight.x, topLeft.x};
-            const float ys[4] = {topLeft.y, topLeft.y, bottomRight.y, bottomRight.y};
-            const float us[4] = {u0, u1, u1, u0};
-            const float vs[4] = {v0, v0, v1, v1};
-            for (int c = 0; c < 4; ++c) {
-              quad.mX[c] = xs[c];
-              quad.mY[c] = ys[c];
-              quad.mU[c] = us[c];
-              quad.mV[c] = vs[c];
-              quad.mColor[c] = color;
-            }
-            quad.mPixelRange = pixelRange;
-            quad.mZ = topLeft.z;
-            instancedText.AddGlyph(quad, primBatcher.HasClipRect() ? &primBatcher.GetClipRect() : nullptr);
+            instancedText.QueueGlyphStrip(geometry, strip, color, cursor.z, pixelRange);
           } else {
             primBatcher.DrawQuad(
-              CD3DPrimBatcher::Vertex{topLeft.x, topLeft.y, topLeft.z, color, u0, v0},
-              CD3DPrimBatcher::Vertex{bottomRight.x, topLeft.y, topLeft.z, color, u1, v0},
-              CD3DPrimBatcher::Vertex{bottomRight.x, bottomRight.y, topLeft.z, color, u1, v1},
-              CD3DPrimBatcher::Vertex{topLeft.x, bottomRight.y, topLeft.z, color, u0, v1}
+              CD3DPrimBatcher::Vertex{geometry.mLeft, strip.mTop, cursor.z, color, geometry.mU0, strip.mV0},
+              CD3DPrimBatcher::Vertex{geometry.mRight, strip.mTop, cursor.z, color, geometry.mU1, strip.mV0},
+              CD3DPrimBatcher::Vertex{geometry.mRight, strip.mBottom, cursor.z, color, geometry.mU1, strip.mV1},
+              CD3DPrimBatcher::Vertex{geometry.mLeft, strip.mBottom, cursor.z, color, geometry.mU0, strip.mV1},
+              CD3DPrimBatcher::QuadClip::AlreadyClipped
             );
           }
         }
@@ -1012,7 +1015,8 @@ namespace moho
         effect->mCurrentTechnique = previousTechnique;
         primBatcher.SetTextureBinding(previousTexture);
       }
-      SCFA_PROFILE_COUNT("font.msdfglyphs", profileDrawn);
+      SCFA_PROFILE_COUNT("font.msdfglyphs", profileGlyphs);
+      SCFA_PROFILE_COUNT("font.msdfstrips", profileStrips);
       outCursor = cursor;
       return true;
     }
@@ -1494,6 +1498,7 @@ namespace moho
       font.mHeight = font.mAscent + font.mDescent;
       font.mInternalLeading = (std::max)(0.0f, font.mHeight - size);
       font.mExternalLeading = (std::max)(0.0f, std::round(atlas.mLineGap * size));
+      binding.mHeightMap.emplace(atlas.mHeightMetrics, binding.mPointSize, font.mAscent);
       MSDF_FlushPendingText();
       DestroyGlyphPageCache(font.mCharInfo);
       InitializeGlyphPageCache(font.mCharInfo);

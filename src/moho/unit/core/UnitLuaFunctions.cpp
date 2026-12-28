@@ -1,5 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+#include "moho/sim/FafGameVersion.h"
 #include "moho/unit/core/UnitLuaPrivate.h"
 #include "moho/effects/rendering/EffectOps.h"
 #include <utility>
@@ -1006,8 +1007,8 @@ CScrLuaInitForm* moho::func_UnitRestoreToggleCaps_LuaFuncDef()
 }
 
 /**
- * Resolves `(unit, commandCapName)` and returns whether the corresponding blueprint capability bit is present. Note:
- * Binary lane tests `RUnitBlueprintGeneral::CommandCaps`.
+ * Resolves `(unit, commandCapName)` and returns whether the unit has that capability now (in games without
+ * `EScfaSimFix::UnitRuleFixes`: whether its blueprint has it).
  */
 int moho::cfunc_UnitTestCommandCapsL(
   LuaPlus::LuaState* const state
@@ -1030,7 +1031,9 @@ int moho::cfunc_UnitTestCommandCapsL(
 
   const RUnitBlueprint* const blueprint = unit->GetBlueprint();
   const bool hasCapability =
-    (static_cast<std::uint32_t>(blueprint->General.CommandCaps) & static_cast<std::uint32_t>(commandCap)) != 0u;
+    ((SCFA_IsSimFixActive(EScfaSimFix::UnitRuleFixes) ? std::as_const(*unit).GetAttributes().commandCapsMask
+                                                      : static_cast<std::uint32_t>(blueprint->General.CommandCaps)) &
+     static_cast<std::uint32_t>(commandCap)) != 0u;
   lua_pushboolean(rawState, hasCapability ? 1 : 0);
   (void)lua_gettop(rawState);
   return 1;
@@ -1064,8 +1067,8 @@ CScrLuaInitForm* moho::func_UnitTestCommandCaps_LuaFuncDef()
 }
 
 /**
- * Resolves `(unit, toggleCapName)` and returns whether that toggle capability
- * bit is present in the owning blueprint.
+ * Resolves `(unit, toggleCapName)` and returns whether the unit has that toggle now (in games without
+ * `EScfaSimFix::UnitRuleFixes`: whether its blueprint has it).
  */
 int moho::cfunc_UnitTestToggleCapsL(
   LuaPlus::LuaState* const state
@@ -1088,7 +1091,9 @@ int moho::cfunc_UnitTestToggleCapsL(
 
   const RUnitBlueprint* const blueprint = unit->GetBlueprint();
   const bool hasCapability =
-    (static_cast<std::uint32_t>(blueprint->General.ToggleCaps) & static_cast<std::uint32_t>(toggleCap)) != 0u;
+    ((SCFA_IsSimFixActive(EScfaSimFix::UnitRuleFixes) ? std::as_const(*unit).GetAttributes().toggleCapsMask
+                                                      : static_cast<std::uint32_t>(blueprint->General.ToggleCaps)) &
+     static_cast<std::uint32_t>(toggleCap)) != 0u;
   lua_pushboolean(rawState, hasCapability ? 1 : 0);
   (void)lua_gettop(rawState);
   return 1;

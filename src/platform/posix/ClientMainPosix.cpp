@@ -97,6 +97,11 @@ namespace
     if (gGameReplayPlayerMain != nullptr && moho::CFG_GetArgOption("/replaykeyframes", 0, nullptr)) {
       return gGameReplayPlayerMain(0, nullptr);
     }
+    // Added in our engine implementation (issue #720): the same for a game with carried players, where a simulating
+    // PC's game starts this program again to simulate and to serve the players (moho/app/SimulateStart.cpp).
+    if (gGameReplayPlayerMain != nullptr && moho::CFG_GetArgOption("--live-match", 0, nullptr)) {
+      return gGameReplayPlayerMain(0, nullptr);
+    }
 
     scfa::SetThreadName(0xFFFFFFFFu, "Main");
 

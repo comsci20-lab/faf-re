@@ -286,8 +286,8 @@ namespace platform::window
   bool GetUsableSize(int number, int* width, int* height, float* pixelsPerUnit);
 
   // Issue #566: the displays, numbered from 1 in the window system's order (the order the Display option lists
-  // them in). x, y, width, height: the bounds in screen coordinates (window positions); pixelWidth, pixelHeight
-  // and refreshHz: the desktop mode. Empty before Init.
+  // them in). x, y, width, height: the bounds in screen coordinates (window positions); pixelWidth and pixelHeight:
+  // the desktop mode. Empty before Init.
   struct DisplayInfo
   {
     std::string name;
@@ -297,7 +297,9 @@ namespace platform::window
     int height = 0;
     int pixelWidth = 0;
     int pixelHeight = 0;
-    int refreshHz = 0;
+    /// The pictures a second that the display really shows (platform/RefreshRate.h), 164.99 for example; the most of
+    /// them where the rate varies. The rate of a mode is another thing: DisplayMode::refreshHz.
+    double refreshHz = 0.0;
     bool primary = false;
   };
   [[nodiscard]] std::vector<DisplayInfo> ListDisplays();

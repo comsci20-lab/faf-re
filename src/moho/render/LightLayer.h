@@ -32,6 +32,7 @@ namespace moho
 
   extern int ren_LightLayer;
   extern int ren_LightCopySkip;
+  extern int ren_LightLayerQuads;
 
   class LightLayer
   {
@@ -106,6 +107,8 @@ namespace moho
     std::shared_ptr<scfa::gal::GpuProgram> mSurface;
     std::shared_ptr<scfa::gal::GpuProgram> mFactor;
     std::shared_ptr<scfa::gal::GpuProgram> mOver;
+    std::shared_ptr<scfa::gal::GpuProgram> mFactorInQuads; // ren_LightLayerQuads: the two with the points read once
+    std::shared_ptr<scfa::gal::GpuProgram> mOverInQuads;
     LightLayerPass mPass;
     RayPointGrid mGrid;
     RayPointBuffer mBuffer;

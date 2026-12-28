@@ -107,7 +107,7 @@ namespace
 
     moho::INetTCPSocket* socket = moho::NET_TCPConnect(address, port);
     if (socket == nullptr) {
-      const fa::string hostName = moho::NET_GetHostName(address);
+      const fa::string hostName = moho::NET_GetDottedOctetFromUInt32(address);
       scfa::Logf("NET_TCPConnect(%s:%d) errors.", hostName.c_str(), static_cast<int>(port));
       return {};
     }

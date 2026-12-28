@@ -249,6 +249,10 @@ namespace moho
 
   CHostManager* NET_GetHostManager();
 
+  /**
+   * The name reverse DNS gives a host-order IPv4 address, or "A.B.C.D" when it has none. The first call for an address
+   * can block for seconds: only for a name a player reads. A log line uses NET_GetDottedOctetFromUInt32.
+   */
   fa::string NET_GetHostName(u_long address);
 
   /**

@@ -98,6 +98,9 @@ namespace moho
       return mBaseTex != nullptr;
     }
 
+    /** Added in our engine implementation: the texture's file, from memory while it is there, else from the disk. */
+    [[nodiscard]] scfa::MemBuffer<const char> FileBytes() const;
+
   private:
     /**
      * Builds retained base texture from context data on first use and clears source bytes.

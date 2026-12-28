@@ -45,7 +45,7 @@ cache-mode: read
 jobs:
   corpus:
     if: github.repository == 'Draiget/scfa-re'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     outputs:
       buckets: ${{ steps.buckets.outputs.buckets }}
     steps:
@@ -53,6 +53,7 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: tools/parity-data
+      - uses: $/.github/actions/python
       - id: buckets
         run: |
           python3 - <<'EOF' >> "$GITHUB_OUTPUT"
@@ -66,7 +67,7 @@ jobs:
   game:
     cache-mode: write
     if: github.repository == 'Draiget/scfa-re'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - id: have
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -93,7 +94,7 @@ jobs:
   retail:
     cache-mode: write
     if: github.repository == 'Draiget/scfa-re'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # PARITY_RETAIL_URL and PARITY_RETAIL_KEY are this environment's secrets, given to master only.
     # No deployment: the secrets come without one, and nothing is deployed.
     environment:
@@ -143,7 +144,7 @@ jobs:
     cache-mode: write
     if: github.repository == 'Draiget/scfa-re'
     needs: corpus
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     strategy:
       max-parallel: ${{ fromJSON(inputs.parallel || '4') }}
       fail-fast: false
@@ -190,7 +191,7 @@ jobs:
     cache-mode: write
     needs: replays
     if: github.repository == 'Draiget/scfa-re' && (always() && needs.replays.result != 'cancelled')
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

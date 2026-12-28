@@ -137,6 +137,36 @@ Two `gal::Device` queries decide it (`src/moho/render/GpuPathSettings.cpp`):
 - **Log:** the resolved state is logged once at startup and by `ren_Info`, as `GPU-driven paths: ren_GpuIcons=auto:on, ...`.
 - `ui_IconRecords`, `ren_CacheFogFootprint` and `ren_FogCover` are CPU-side and on by default on every backend. All of these variables are also listed in [Switches](../reference/SWITCHES.md).
 
+### Small interface text
+
+A distance field has no hinting. An outline that extends partway into the row above a letter leaves a faint row of pixels.
+
+[`MsdfHeightMap`](../../src/moho/render/font/MsdfFontCook.h) fits heights once when a font and size bind their atlas. On a whole baseline, it places the round tops of o and O 1/16 px inside their target rows to allow for bilinear sampling and 8-bit channels. Both top bands have a 1/8 px cap to keep flat tops and nearby lining digits in those rows.
+
+| State | Geometry |
+|---|---|
+| Nominal size 8 to 40 px | Choose adjacent whole rows in order. Prefer candidates within 10% for both broad bands, then the smallest displacement. When none fit, minimize the larger excess. |
+| Baseline and descenders | Keep their original geometry. |
+| Above the cap band | Use the layout font's ascent as the ceiling. Limit any upward lift to preserve the order of accents and capital bodies and at least half the original scale above the cap. If the cap has no headroom and a band would lift, keep the original geometry. |
+| Fractional baseline or animated scale | Preserve the translation and scale. The top-row coverage check applies at nominal scale on a whole-pixel baseline. |
+| Outside 8 to 40 px, or missing or invalid face heights | Use the original geometry. |
+| Glyph strips and clipping | Both paths cut the same placed strips at the clip edges. Coincident anchors share a split, and every submitted strip has positive height. |
+| Fallback glyphs | Fit the fallback outline at the bound size within the same line box. |
+| Stored atlas, CPU or GPU cook | Loading verifies the zstd content checksum and checks the atlas against its cook options. It also checks face heights, bounds glyph planes, and requires each end band to intersect the plane. Older formats are rebuilt. |
+| Width, advance, baseline, line box, script measurements | Retain the existing metrics. |
+
+| Other approaches | Effect |
+|---|---|
+| Independent fits | A shared outline such as E and the body of É can land at different heights. |
+| Fitting only x and H | Shorter lining digits can retain faint top rows even when O lands at the row edge. |
+| Hinted bitmaps per size | Requires size-specific textures and resamples the bitmap during scale animation. |
+
+E and É share the fitted height of their capital body. On a whole baseline, [`MsdfFontCookTests.cpp`](../../tests/font/MsdfFontCookTests.cpp) samples letters and all ten digits at 8–40 px over 16 horizontal phases, using the engine's Arial-based line box for Exo 2 SemiBold, Bold and SemiBold Italic. The sampled top row reaches at least half the peak below it. At 12, 16, 24, 30 and 40 px each sampled flat letter averages at least 75% of the next row's peak. Bold's dotted i is outside the sample and can still have a faint row above its dot.
+
+On Seton's Clutch at 1920 × 1080 (macOS arm64, Apple M4, Vulkan on MoltenVK), the sampled HUD drew 375 MSDF glyphs on whole rows at each of 100%, 125% and 150% UI Scale. Matching text in the bitmap draw used the same baseline rows. Fractional origins are possible elsewhere, and a phase sweep of Exo 2 at 16 px finds fractional origins that restore a faint first row.
+
+The earlier shader comparison used a release build on Apple M4 with Vulkan on MoltenVK. On Seton's Clutch at 1920 × 1080 the interface queued 301 to 305 letters, 3.8 strips each, and drew almost all from its kept layer. Across three alternating rounds, strips added a median 8 µs of CPU time per frame. The GPU time difference was within run-to-run variation. The shader prototype also required a second implementation of the map and its own vertex format on Direct3D 9 and 10.
+
 ## Toolchain setup
 
 Configuring the CMake build fetches all three into `dependencies/` (`cmake/ScfaDependencies.cmake`):
@@ -292,7 +322,7 @@ All of it is render only (nothing reads or writes sim state) and honours `SCFA_N
 
 - **Post pipeline.** `WRenViewport::RenderWorldViewPostEffects` runs once per world view, before the view's overlay pass. The head is copied into the view's refraction target and drawn back through the anti-aliasing (`FxaaRenderer`, or `SmaaRenderer` for `ren_Fxaa 2`) and then `PostRenderer` (sharpening `ren_Sharpen` and the grade `ren_Grade`: 1 vibrance, 2 film, one pass), each inside the view's viewport and colour only. Strategic icons, range rings, the cartographic views and the interface stay pixel-exact. The programs use the GPU-driven model (`GpuDriven.h`), so one HLSL source serves Direct3D 11, 12 and Vulkan; `GpuBindings::targets` (a colour target read as a texture in t4..t5) is implemented by all three. `ren_Fxaa` is 0 off, 1 FXAA, 2 SMAA 1x.
 - **SMAA** is a lightweight form (`SmaaShader.h`): edge detection, blend weights from a closed-form coverage (no area or search textures), neighbourhood blending; no diagonal search and no corner rounding. Its two working targets are the size of the head copy; a view smaller than the head clears them first (the weight search reads past the view's rectangle).
-- **Render scale** (`ren_RenderScale`, upstream's float 0.5 to 1, the share of the view the world is drawn at; the option keys 100, 85, 75, 67, 50 are upstream's). In full screen on macOS it is a share of the size chosen in Primary Adapter ([Display](../playing/DISPLAY.md#macos-the-display-keeps-its-mode)). 0 is Automatic: the share that leaves about 1.5 million pixels (`AutomaticRenderScale`), worked out for every frame from the view's size, as a phone can change its screen's resolution at any time. With temporal anti-aliasing running (`ren_Taa`, Direct3D 12 and Vulkan) its resolve rebuilds the full view from the smaller picture.
+- **Render scale** (`ren_RenderScale`, upstream's float 0.5 to 1, the share of the view the world is drawn at; the option keys 100, 85, 75, 67, 50 are upstream's). In full screen on macOS it is a share of the size chosen in Primary Adapter ([Display](../playing/DISPLAY.md#macos-the-display-keeps-its-mode)), and Default is worked out from that size in place of the window's. Below 0 is Default, where the Medium and High classes of a computer start (`DefaultRenderShare`): 75 % of each side of the window, but at least 1920 pixels on the long side and 1080 on the short one, and never more than the window has. 3840x2160 gives 2880x1620, 2560x1440 gives 1920x1080. A size the player chose always wins. 0 is Automatic: the share that leaves about 1.5 million pixels (`AutomaticRenderScale`), worked out for every frame from the view's size, as a phone can change its screen's resolution at any time. With temporal anti-aliasing running (`ren_Taa`, Direct3D 12 and Vulkan) its resolve rebuilds the full view from the smaller picture.
 
   Everywhere else (`ren_Taa` off, Direct3D 11) `moho/render/RenderScale.{h,cpp}` and `scfa/gal/RenderScalePass.{h,cpp}` do it spatially: `WRenViewport::Render` swaps the head's colour and depth lanes and the viewport's frame-copy and normal targets for smaller ones for the world loop.
 

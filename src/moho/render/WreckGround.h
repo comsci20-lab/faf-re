@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -60,7 +61,9 @@ namespace moho
       bool placed = false;
       float at[3]{};
       float radius = 0.0f;
-      double goneAt = 0.0; // seconds
+      float seed = 0.0f;
+      std::array<float, 4> scatter{}; // half width, half depth, heading, geometric mean half span
+      double goneAt = 0.0;            // seconds
     };
 
     scfa::gal::Device* mDevice = nullptr;

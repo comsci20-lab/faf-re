@@ -62,9 +62,10 @@ namespace moho
 
     /**
      * Before the ground draws for the head `head` over the view at (`x`, `y`), `width` by `height`: forgets last
-     * frame's decal marks. The two captures below then mark where this frame's decals lie.
+     * frame's decal marks. The two captures below then mark where this frame's decals lie. `targetWidth` by
+     * `targetHeight` is the size of the targets the ground draws into; 0 for the head's own.
      */
-    void BeginFrame(int head, int x, int y, int width, int height);
+    void BeginFrame(int head, int x, int y, int width, int height, int targetWidth, int targetHeight);
 
     /** The terrain pass, just before its decals: a copy of the ground so far; the bound target is put back. */
     void CaptureBeforeDecals();
@@ -112,6 +113,8 @@ namespace moho
     std::uint32_t mMaskCapacity = 0U;
     std::shared_ptr<CD3DRenderTarget> mBeforeDecals;
     std::shared_ptr<CD3DRenderTarget> mAfterDecals;
+    int mTargetWidth = 0; // the size of the targets the ground draws into this frame, 0 for the head's own
+    int mTargetHeight = 0;
     int mCopyWidth = 0; // the size the two copies were made at
     int mCopyHeight = 0;
     int mHead = -1;

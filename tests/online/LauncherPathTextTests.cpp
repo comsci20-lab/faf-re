@@ -7,6 +7,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <stdexcept>
 #include <string>
 #include <system_error>
 
@@ -55,5 +56,27 @@ TEST(
     const std::string engine = moho::PathToUtf8(root) + "/" + name + "\\replays\\";
     EXPECT_TRUE(fs::exists(moho::NativeFolder(engine) / "LastGame.SCFAReplay")) << name;
   }
+  fs::remove_all(root, ignored);
+}
+
+// The start makes Documents/My Games/... under the name of the language it runs in. German, chosen in the menus, calls
+// the folder "Eigene Spiele": the first replay after that ended the game, as nothing above its folder was there.
+TEST(
+  LauncherPathText,
+  AFolderIsMadeWithThoseAboveIt
+)
+{
+  const fs::path root = fs::temp_directory_path() / "scfa-launcher-make-folder";
+  std::error_code ignored;
+  fs::remove_all(root, ignored);
+  fs::create_directories(root);
+  const std::string engine = moho::PathToUtf8(root) + "/Eigene Spiele\\Gas Powered Games\\replays\\" + kNames[2] + "\\";
+  moho::MakeFolder(engine);
+  EXPECT_TRUE(
+    fs::is_directory(root / "Eigene Spiele" / "Gas Powered Games" / "replays" / moho::PathFromUtf8(kNames[2]))
+  );
+  EXPECT_NO_THROW(moho::MakeFolder(engine)) << "one that is there already";
+  std::ofstream(root / "file") << "x";
+  EXPECT_THROW(moho::MakeFolder(moho::PathToUtf8(root) + "/file\\replays\\"), std::runtime_error);
   fs::remove_all(root, ignored);
 }

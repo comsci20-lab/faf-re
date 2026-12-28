@@ -1170,8 +1170,6 @@ namespace moho
     const scfa::fastvector<UserUnit*>& units
   )
   {
-    const std::int32_t unitCount = static_cast<std::int32_t>(units.Size());
-
     for (UserUnit* const unit : units) {
       if (unit == nullptr) {
         continue;
@@ -1189,11 +1187,12 @@ namespace moho
       }
 
       const EntId entityId = unit->mParams.mEntityId;
+      CmdId removedCommandId = 0;
       if (ISTIDriver* const simDriver = sSimDriver.get(); simDriver != nullptr) {
-        (void)simDriver->RemoveCommandFromUnitQueue(lastHelper->mConstantData.cmd, entityId);
+        removedCommandId = simDriver->RemoveCommandFromUnitQueue(lastHelper->mConstantData.cmd, entityId);
       }
 
-      RecordUnitManagerCommandHelperRemoval(lastHelper, manager, unitCount);
+      RecordUnitManagerCommandHelperRemoval(lastHelper, manager, removedCommandId);
     }
 
     if (CWldSession* const session = WLD_GetActiveSession(); session != nullptr) {

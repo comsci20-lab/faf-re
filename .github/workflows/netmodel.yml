@@ -7,6 +7,8 @@ on:
     branches: [master]
     paths: &paths
       - "tools/netmodel/**"
+      - "cmake/settings/tools.cmake"
+      - ".github/actions/**"
       - ".github/workflows/netmodel.yml"
   pull_request:
     paths: *paths
@@ -22,16 +24,19 @@ concurrency:
 cache-mode: none
 jobs:
   test:
-    if: github.repository == 'Draiget/scfa-re'
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: $/.github/actions/tools
       - name: Toolchain
         run: |
-          rustup toolchain install stable --profile minimal
+          release=$(cmake "-DTOOL=ALL rust RELEASE" -P cmake/ScfaTools.cmake)
+          rustup toolchain install "$release" --profile minimal
+          rustup default "$release"
           cargo --version
       - name: Tests
         working-directory: tools/netmodel

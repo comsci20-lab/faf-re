@@ -290,6 +290,7 @@ namespace scfa::server
     std::uint64_t mSplatsMade = 0;   // by the sim, once each
     std::int32_t mBeatPausedBy = -1; // the beat's `Sim::mPausedByCommandSource`, as the decals
     bool mBeatTicked = true;         // whether the sim ticked in the beat, for its state lane
+    std::int32_t mBeatStood = 0;     // beats so far the sim didn't tick (`mCurBeat - mCurTick`), likewise
     // #795, the path lane: the paths are gathered on the sim thread in `OnViewFrames`, as the decals; each player's
     // sender (what its client holds) is its own job's.
     std::array<std::vector<remote::wire::SUnitPath>, remote::wire::CDecalRoutes::kArmies> mOwnPaths;

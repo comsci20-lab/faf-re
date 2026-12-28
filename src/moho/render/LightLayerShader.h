@@ -7,7 +7,7 @@
 // HLSL of `ren_LightLayer` (LightLayer.h). `kLightLayerShaderHelpers` goes after RayPointsShader.h's helpers in front
 // of a pass's own source, together with `#define SCFA_RAY_POINTS 1` and `#define SCFA_LIGHT_LAYER 1`: the kernels of
 // ambient light, the lamps and bounce light then write into one buffer. `kLightLayerShaderSource`, after the same
-// helpers, is the pass that puts the layer on the frame.
+// helpers and QuadShare.h's, is the pass that puts the layer on the frame.
 //
 // A point of the layer, one uint4:
 //   x  its surface's facing on an octahedron, 10 bits an axis; how rough the depth is around it, 4 bits; the ambient
@@ -246,6 +246,80 @@ void LayerAt(float4 position, out float ambient, out float3 lamps, out float3 bo
     }
 }
 
+// LayerAt for a view and a grid at even places (ren_LightLayerQuads, QuadShare.h): the 4x4 points are the same for a
+// block of 2x2 pixels, so each pixel reads four of them, weighs them for the whole block, and the block adds up.
+void LayerAtInQuads(float4 position, out float ambient, out float3 lamps, out float3 bounce)
+{
+    const int2 size = int2(BufferSize.xy);
+    const int2 view = int2(ViewRect.zw);
+    const uint2 place = uint2(position.xy) & 1u;
+    const float2 turn = QuadTurn(place);
+    const int2 corner = int2(position.xy) - int2(ViewRect.xy) - int2(place); // the block's first pixel
+    const int2 local = clamp(corner + int2(place), int2(0, 0), view - 1);    // a block can reach over the view's edge
+    const uint2 slot = RayDepthSlot(uint2(local), (uint)RayGrid.x, uint2(size));
+    const float depth = asfloat(LayerInput[slot.x][slot.y]);
+    const bool surface = depth > 0.0 && depth < 1.0;
+    const float3 center = SeenPosition(int2(ViewRect.xy) + local, depth);
+    // Where the block's pixels are, in QuadTotal's order; the sky at the camera, or its distance would drown the others.
+    float4 seen[4];
+    seen[0] = surface ? float4(center, length(center)) : 0.0;
+    seen[1] = QuadBeside(seen[0], turn);
+    seen[2] = QuadUnder(seen[0], turn);
+    seen[3] = QuadBeside(seen[2], turn);
+
+    // This pixel's two columns and two rows of the 4x4 points, and what each counts by how far its pixel is from the
+    // block's two columns and two rows of pixels, this pixel's own first.
+    const int2 step = int2((int)RayGrid.x, (int)RayGrid.x);
+    const int2 base = int2(floor((float2(corner) - RayGrid.yz) / RayGrid.x)) - 1 + int2(place) * 2;
+    const int2 columns = clamp(base.x + int2(0, 1), 0, size.x - 1);
+    const int2 rows = clamp(base.y + int2(0, 1), 0, size.y - 1);
+    const int2 across = min(columns * step + (int)RayGrid.y, view.x - 1);
+    const int2 down = min(rows * step + (int)RayGrid.z, view.y - 1);
+    float2 byColumn[2];
+    float2 byRow[2];
+    [unroll]
+    for (uint side = 0; side < 2; ++side) {
+        const int2 pixel = corner + int2(place ^ side);
+        const float2 dx = float2(pixel.x - across) / RayGrid.x;
+        const float2 dy = float2(pixel.y - down) / RayGrid.x;
+        byColumn[side] = exp(-0.5 * dx * dx);
+        byRow[side] = exp(-0.5 * dy * dy);
+    }
+
+    // Bounce light and what ambient light takes, which sums to exactly 0 in the open: the frame keeps every bit there.
+    float4 kept[4];
+    float4 lit[4]; // the lamps' light, the weights
+    [unroll]
+    for (uint k = 0; k < 4; ++k) {
+        kept[k] = 0.0;
+        lit[k] = 0.0;
+    }
+    [unroll]
+    for (uint y = 0; y < 2; ++y) {
+        [unroll]
+        for (uint x = 0; x < 2; ++x) {
+            const uint4 stored = LayerInput[rows[y] * size.x + columns[x]];
+            const float4 keeps = float4(LayerLight(stored.z), (255u - (stored.x >> 24)) * (1.0 / 255.0));
+            const float4 lights = float4(LayerLight(stored.w), 1.0);
+            [unroll]
+            for (uint to = 0; to < 4; ++to) {
+                const float w = byColumn[to & 1][x] * byRow[to >> 1][y] *
+                    LayerWeight(stored.xy, seen[to].xyz, seen[to].w, RayGrid.w);
+                kept[to] += keeps * w;
+                lit[to] += lights * w;
+            }
+        }
+    }
+    const float4 allKept = QuadTotal(kept, turn);
+    const float4 allLit = QuadTotal(lit, turn);
+    ambient = surface ? 1.0 - allKept.w / allLit.w : 1.0;
+    bounce = surface ? allKept.xyz / allLit.w : 0.0;
+    lamps = surface ? allLit.xyz / allLit.w : 0.0;
+    if (Params.x > 0.0) {
+        bounce = min(bounce, 1.0);
+    }
+}
+
 // Without lamps: half of what the frame is multiplied with (GpuBlend::MultiplyDouble), so it needs no copy.
 float4 LayerFactorPS(float4 position : SV_Position) : SV_Target
 {
@@ -256,18 +330,41 @@ float4 LayerFactorPS(float4 position : SV_Position) : SV_Target
     return float4(ambient * (1.0 + bounce) * 0.5, 1.0);
 }
 
+float4 LayerFactorInQuadsPS(float4 position : SV_Position) : SV_Target
+{
+    float ambient;
+    float3 lamps;
+    float3 bounce;
+    LayerAtInQuads(position, ambient, lamps, bounce);
+    return float4(ambient * (1.0 + bounce) * 0.5, 1.0);
+}
+
 // Ambient light, then the lamps over what it leaves, then bounce light on both.
+float4 LayerOver(float4 position, float ambient, float3 lamps, float3 bounce)
+{
+    float3 lit = LayerLampsOver(Frame.Load(int3(position.xy, 0)).rgb * ambient, lamps, Lamps, LampsBright.x);
+    if (Params.x > 0.0) {
+        lit = saturate(lit);
+    }
+    return float4(lit * (1.0 + bounce), 1.0);
+}
+
 float4 LayerOverPS(float4 position : SV_Position) : SV_Target
 {
     float ambient;
     float3 lamps;
     float3 bounce;
     LayerAt(position, ambient, lamps, bounce);
-    float3 lit = LayerLampsOver(Frame.Load(int3(position.xy, 0)).rgb * ambient, lamps, Lamps, LampsBright.x);
-    if (Params.x > 0.0) {
-        lit = saturate(lit);
-    }
-    return float4(lit * (1.0 + bounce), 1.0);
+    return LayerOver(position, ambient, lamps, bounce);
+}
+
+float4 LayerOverInQuadsPS(float4 position : SV_Position) : SV_Target
+{
+    float ambient;
+    float3 lamps;
+    float3 bounce;
+    LayerAtInQuads(position, ambient, lamps, bounce);
+    return LayerOver(position, ambient, lamps, bounce);
 }
 )hlsl";
 } // namespace moho

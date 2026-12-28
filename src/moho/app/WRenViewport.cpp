@@ -19,6 +19,7 @@
 #include "moho/render/PostRenderer.h"
 #include "moho/render/EffectCover.h"
 #include "moho/render/HdrRenderer.h"
+#include "moho/render/ScreenCover.h"
 #include "moho/render/RenderScale.h"
 #include "moho/render/SmaaRenderer.h"
 #include "moho/render/SkySim.h"
@@ -38,6 +39,7 @@
 #include "moho/render/lights/WreckGlowPatch.h"
 #include "moho/mesh/MeshBoneEffectPatch.h"
 #include "moho/render/GeometryDebug.h"
+#include "moho/render/PerformanceHooks.h"
 #include "moho/sim/STIMap.h"
 #include "moho/terrain/TerrainDecalEarlyOut.h"
 #include "moho/terrain/TerrainTessellation.h"
@@ -54,6 +56,7 @@
 #include "moho/unit/core/UserUnit.h"
 #include "platform/NanSign.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdlib>
 #include <optional>
@@ -730,7 +733,8 @@ void moho::REN_DebugStuff(
   // implementation (issue #322): the network panel is one more overlay.
   if (
     !moho::ren_ShowFrameTimes && !moho::ren_ShowNetworkStats && !moho::ren_ShowBandwidthUsage &&
-    !moho::UI_ShowControlUnderMouse && !moho::net_ShowPanel && !moho::geomdebug::ren_GeometryDebug
+    !moho::UI_ShowControlUnderMouse && !moho::net_ShowPanel && !moho::geomdebug::ren_GeometryDebug &&
+    !moho::perfpanel::ren_PerformancePanel
   ) {
     return; // batcher shared_ptr destructs here
   }
@@ -800,6 +804,10 @@ void moho::REN_DebugStuff(
   moho::NETPANEL_Draw(primBatcher, widthF, heightF);
   // Added in our engine implementation (ren_GeometryDebug): the geometry debug view's panel, under the economy bar.
   moho::geomdebug::Draw(primBatcher, 12.0f, heightF * 0.30f, std::max(1.0f, heightF / 1080.0f));
+  // Added in our engine implementation (ren_PerformancePanel): between the economy and the score, on the first display.
+  if (head == 0) {
+    moho::perfpanel::Draw(primBatcher, widthF);
+  }
 
   // Flush the accumulated debug geometry.
   primBatcher->Flush();
@@ -1316,6 +1324,8 @@ void moho::WRenViewport::D3DWindowOnDeviceRender()
     return;
   }
   const scfa::gal::RenderProfileScope profileFrame("Frame"); // FAF instrumentation (scfa/gal/RenderProfiler.h)
+  moho::perfpanel::Sync(); // Added in our engine implementation (ren_PerformancePanel)
+  const scfa::gal::WholeFrameScope wholeFrame;
   const RenderLockScope renderLock{};
   // What a dropped frame's world view left: its camera, and a temporal frame still waiting for its resolve.
   mCam = nullptr;
@@ -1558,12 +1568,28 @@ namespace
   class ScaledWorldScope;
   ScaledWorldScope* sScaledWorldScope = nullptr;
 
+  // A view is skipped when its slot-9 query answers true, when slot 12 does (so
+  // every minimap is left to the cartographic pass and never gets the 3D
+  // world/fog pass), when it belongs to another head, and, under
+  // `ren_HideSecondary`, when it is not the first view.
+  [[nodiscard]] bool DrawsWorldOn(
+    const moho::SWorldViewInfo& worldView,
+    const int head,
+    const moho::SWorldViewInfo* const begin
+  )
+  {
+    return worldView.mView != nullptr && !worldView.mView->Func2() && !worldView.mView->CanShake() &&
+      worldView.mHead == head && !(moho::ren_HideSecondary && &worldView != begin);
+  }
+
   // Scaled drawing of the world loop: begins when the level asks for it, always puts the engine's lanes back, even when
   // the loop throws.
   class ScaledWorldScope
   {
   public:
+    // `hasWorld`: a head without a 3D view needs no smaller targets.
     ScaledWorldScope(
+      const bool hasWorld,
       moho::CD3DDevice& device,
       const int head,
       std::shared_ptr<moho::CD3DRenderTarget>& primary,
@@ -1575,7 +1601,7 @@ namespace
       , mSecondary(secondary)
       , mViewportDepth(viewportDepth)
     {
-      if (moho::REN_BeginScaledWorld(mFrame, device, head, primary, secondary, viewportDepth)) {
+      if (hasWorld && moho::REN_BeginScaledWorld(mFrame, device, head, primary, secondary, viewportDepth)) {
         sActiveScaledWorld = &mFrame;
       }
       sScaledWorldScope = this;
@@ -1773,18 +1799,7 @@ void moho::WRenViewport::RenderWorldView(
   const bool regenerateShoreline
 )
 {
-  if (worldView->mView == nullptr) {
-    return;
-  }
-
-  // A view is skipped when its slot-9 query answers true, when slot 12 does (so
-  // every minimap is left to the cartographic pass and never gets the 3D
-  // world/fog pass), when it belongs to another head, and, under
-  // `ren_HideSecondary`, when it is not the first view.
-  if (
-    worldView->mView->Func2() || worldView->mView->CanShake() || worldView->mHead != head ||
-    (moho::ren_HideSecondary && worldView != begin)
-  ) {
+  if (!DrawsWorldOn(*worldView, head, begin)) {
     return;
   }
 
@@ -1831,15 +1846,18 @@ void moho::WRenViewport::RenderWorldView(
   // frame, mapped into the head just before the post passes (EndView below); the scope puts the head back on any
   // other way out, also when a pass throws.
   //
-  // Added in our engine implementation (render scale): the float frame is the head's size and takes the head's
-  // target slots, which a scaled world has already filled with its smaller targets, so the two do not mix: while the
-  // world is drawn scaled (ren_RenderScale below 100 %), it is drawn without the float frame.
+  // Added in our engine implementation (render scale): the head's target slots already hold the scaled world's smaller
+  // targets, so the float frame is made their size, and the tone map runs into the scaled colour target before the
+  // scaled view is upscaled into the head.
   const bool worldDrawnScaled = sActiveScaledWorld != nullptr && sActiveScaledWorld->active;
   const moho::HdrRenderer::ViewScope hdrScope{};
-  if (
-    worldView == begin && !worldDrawnScaled && !RenderAdditionsDisabled() && !moho::TemporalAA::Get().PreviewRender()
-  ) {
-    (void)moho::HdrRenderer::Get().BeginView(mHead, mPrimaryTargetLocks[mHead]);
+  if (worldView == begin && !RenderAdditionsDisabled() && !moho::TemporalAA::Get().PreviewRender()) {
+    (void)moho::HdrRenderer::Get().BeginView(
+      mHead,
+      mPrimaryTargetLocks[mHead],
+      worldDrawnScaled ? sActiveScaledWorld->width : 0,
+      worldDrawnScaled ? sActiveScaledWorld->height : 0
+    );
   }
 
   // Ground clutter, refreshed once per frame off the primary world view.
@@ -1972,12 +1990,26 @@ void moho::WRenViewport::RenderWorldView(
     (grassActive || weatherActive || moho::AmbientOcclusionRenderer::Get().IsActive() ||
      moho::BounceLight::Get().IsActive() || moho::SkySim::Get().HasCloudShadows()) &&
     ground.KeepTerrain();
+  // Added in our engine implementation (ren_HdrUiRect): the interface drawn in the world, marked where it can be.
+  const auto beginInterface = [this](const auto& addTo) {
+    moho::HdrRenderer& hdr = moho::HdrRenderer::Get();
+    if (!hdr.TakesCover()) {
+      hdr.BeginInterface();
+      return;
+    }
+    moho::ScreenCover cover(&mCam->viewProjection.r[0].x, &mCam->inverseView.r[3].x);
+    addTo(cover);
+    hdr.BeginInterface(&cover);
+  };
+  const auto coverRanges = [this](moho::ScreenCover& cover) {
+    mRangeRenderer.CoverInView(cover);
+  };
   const moho::RangeFieldView rangeView{mCam, mScreenPos.x, mScreenPos.y, mScreenSize.x, mScreenSize.y};
   if (drawRanges && !rangesLate) {
     const scfa::gal::RenderProfileScope profileRanges("Ranges");
     // Added in our engine implementation (ren_Hdr): the rings keep the 8-bit picture's
     // colours (HdrRenderer).
-    moho::HdrRenderer::Get().BeginInterface();
+    beginInterface(coverRanges);
     mRangeRenderer.RenderInView(
       rangeSession, rangeCamera, static_cast<unsigned int>(head), moho::REN_GetSimDeltaSeconds(), rangeView
     );
@@ -2245,7 +2277,7 @@ void moho::WRenViewport::RenderWorldView(
       SetViewportToLocalScreen();
     }
     const moho::GroundInterface::DepthScope belowGrass;
-    moho::HdrRenderer::Get().BeginInterface();
+    beginInterface(coverRanges);
     mRangeRenderer.RenderInView(
       rangeSession, rangeCamera, static_cast<unsigned int>(head), moho::REN_GetSimDeltaSeconds(), rangeView
     );
@@ -2314,8 +2346,16 @@ void moho::WRenViewport::RenderWorldView(
   moho::CWldSession* const renderSession = moho::WLD_GetActiveSession();
   // Added in our engine implementation (ren_Hdr): the interface drawn here keeps the 8-bit picture's
   // colours (HdrRenderer).
-  moho::HdrRenderer::Get().BeginInterface();
-  if (moho::ren_PlayableBoundary && renderSession != nullptr && worldView->mView != nullptr) {
+  const bool drawBoundary = moho::ren_PlayableBoundary && renderSession != nullptr && worldView->mView != nullptr;
+  beginInterface([&](moho::ScreenCover& cover) {
+    if (drawBoundary) {
+      moho::CoverPlayableBoundary(*renderSession, cover);
+    }
+    if (moho::ren_Ui) {
+      moho::CoverWorldUi(renderSession, *mCam, moho::REN_GetSimDeltaSeconds(), cover);
+    }
+  });
+  if (drawBoundary) {
     moho::RenderPlayableBoundary(static_cast<unsigned int>(head), mBoundaryRenderer, *renderSession, *mCam);
   }
 
@@ -2439,10 +2479,17 @@ void moho::WRenViewport::RenderWorldView(
 
   if (moho::ren_Ui && worldView->mView != nullptr) {
     const scfa::gal::RenderProfileScope profileViewOverlay("ViewOverlay");
-    // Added in our engine implementation (ren_GroundInterface): grass doesn't hide order lines. A world drawn at a
-    // lower resolution (either render scale) left a depth of another size than the overlay's.
+    // Added in our engine implementation (render scale): Temporal AA at a lower resolution leaves the smaller world's
+    // depth in the head's own, and the outlines of queued buildings would be compared with other points of the world.
+    // Without a depth that fits they are drawn whole. The other render scale draws the world into targets of its own.
+    const bool worldDepthFits = scfa::gal::WorldDepthFitsView(worldSize[0], worldSize[1], mScreenSize.x, mScreenSize.y);
+    if (!scaledViewResolved && !worldDepthFits) {
+      SetViewportToLocalScreen(); // a clear covers the viewport, so another view's part stays
+      scfa::gal::Device::GetInstance()->Clear(false, true, false, 0U, 1.0f, 0);
+    }
+    // Added in our engine implementation (ren_GroundInterface): grass doesn't hide order lines.
     std::optional<moho::GroundInterface::DepthScope> belowGrass;
-    if (!scaledViewResolved && linesOverGrass && mScreenSize.x == worldSize[0] && mScreenSize.y == worldSize[1]) {
+    if (!scaledViewResolved && linesOverGrass && worldDepthFits) {
       belowGrass.emplace();
     }
     worldView->mView->Render(
@@ -2616,12 +2663,12 @@ void moho::WRenViewport::Render(
   // targets (the head, the viewport's frame-copy and normal targets and the view rectangles are swapped for scaled
   // ones) and each view is upscaled into the back buffer when its world is done; the frames drawn above and everything
   // after the loop (cartographic view, interface, bloom) stay at the window's size.
+  const bool hasWorld = std::any_of(begin, end, [head, begin](const SWorldViewInfo& worldView) {
+    return DrawsWorldOn(worldView, head, begin);
+  });
   ScaledWorldScope scaledWorld(
-    *device, head, mPrimaryTargetLocks[head], mSecondaryTargetLocks[head], mDepthStencilLocks[head]
+    hasWorld, *device, head, mPrimaryTargetLocks[head], mSecondaryTargetLocks[head], mDepthStencilLocks[head]
   );
-  if (begin == end) {
-    scaledWorld.Finish(nullptr);
-  }
 
   gWorldDrawnThisFrame = false;
   for (SWorldViewInfo* worldView = begin; worldView != end; ++worldView) {
@@ -2797,7 +2844,16 @@ void moho::WRenViewport::RenderCompositeTerrain(
   // Added in our engine implementation (ren_Grass): the terrain pass copies the ground before its decals, and the copy
   // after them marks where they lie, so the grass keeps off them.
   moho::GrassCover& grass = moho::GrassCover::Get();
-  grass.BeginFrame(mHead, mScreenPos.x, mScreenPos.y, mScreenSize.x, mScreenSize.y);
+  const bool groundDrawnScaled = sActiveScaledWorld != nullptr && sActiveScaledWorld->active;
+  grass.BeginFrame(
+    mHead,
+    mScreenPos.x,
+    mScreenPos.y,
+    mScreenSize.x,
+    mScreenSize.y,
+    groundDrawnScaled ? sActiveScaledWorld->width : 0,
+    groundDrawnScaled ? sActiveScaledWorld->height : 0
+  );
   (void)terrain->DrawNormals(
     moho::REN_GetGameTick(), moho::REN_GetSimDeltaSeconds(), mPrimaryTargetLocks[mHead], shadowContext
   );

@@ -54,6 +54,10 @@ namespace scfa_lua_tests
     /** Loads the launcher's text lookup (data/scfa/modules/lua/ui/launcher/lang.lua) as the module `launcherLang`, for
      * a test's import to give the launcher's Lua. The game's language is unset, so its texts stay in English. */
     void LoadLauncherLang();
+
+    /** Loads the launcher's names of FAF's servers (servers.lua) as the module `launcherServers`; after
+     * LoadLauncherLang. */
+    void LoadLauncherServers();
   };
 
   /**

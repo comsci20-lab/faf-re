@@ -130,6 +130,12 @@ namespace moho
 
   [[nodiscard]] TerrainShaderVarSet& GetTerrainShaderVars();
 
+  /**
+   * Added in our engine implementation: turns shadows off in the ground's shaders and gives them a shadow texture that
+   * is lit everywhere, as the Expansion maps' shader and its decals read it without asking whether shadows are on.
+   */
+  void BindTerrainWithoutShadows(TerrainShaderVarSet& shaderVars);
+
   void BindTextureShaderVar(ShaderVar& shaderVar, const std::shared_ptr<ID3DTextureSheet>& textureSheet);
   void SetShaderVarMem(ShaderVar& shaderVar, std::uint32_t floatCount, const float* values);
   void SetShaderVarPtr(ShaderVar& shaderVar, const void* data, std::uint32_t byteCount);

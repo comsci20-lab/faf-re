@@ -42,6 +42,13 @@ namespace platform::http
      * a slow connection; once it is true the rest is given up. Null: the body goes in one piece.
      */
     const std::atomic<bool>* stop = nullptr;
+    /**
+     * Whether an answer that names another address is followed there. Off for a server that isn't trusted to choose
+     * one: its 301 to 308 is then the answer.
+     */
+    bool followRedirects = true;
+    /** Past any proxy of the system: for a computer on this network, which a proxy need not reach. */
+    bool direct = false;
   };
 
   /**

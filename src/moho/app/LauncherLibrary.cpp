@@ -39,6 +39,7 @@
 #include "lua/LuaObject.h"
 #include "moho/app/BugReport.h"
 #include "moho/app/FetchedFiles.h"
+#include "moho/app/LanModInfo.h"
 #include "moho/app/LauncherPaths.h"
 #include "moho/app/MapGenerator.h"
 #include "moho/app/OnlineLauncher.h"
@@ -55,6 +56,7 @@
 #include "moho/sim/DesyncTelemetry.h"
 #include "online/FafReplay.h"
 #include "online/FafVault.h"
+#include "online/LanFiles.h"
 #include "online/Zip.h"
 #include "platform/Http.h"
 #include "platform/PlatformDefines.h"
@@ -332,7 +334,9 @@ namespace
   std::expected<void, std::string> JobDownload(
     Job& job,
     const platform::http::Call& call,
-    std::string& body
+    std::string& body,
+    const moho::DownloadPolicy& policy = {},
+    const bool keepPart = true
   )
   {
     std::string file;
@@ -391,8 +395,8 @@ namespace
                      : why + "; going on with what came (" + std::to_string(job.received.load()) + " bytes)")
       );
     };
-    if (const auto got = moho::DOWNLOAD_ToPart(call, part, call.url, watch); !got) {
-      if (own || got.error().starts_with("the server answered HTTP")) {
+    if (const auto got = moho::DOWNLOAD_ToPart(call, part, call.url, watch, policy); !got) {
+      if (own || !keepPart || got.error().starts_with("the server answered HTTP")) {
         moho::DOWNLOAD_DropPart(part); // a refusal (no such file), or a part no later job would go on from
       }
       return got;
@@ -952,7 +956,10 @@ namespace
       lua_pushnil(L);
       return 1;
     }
-    const std::string url = ReplayDownloadUrl(ReplayBase(), id);
+    // The replay host leads to the file's usual address, so through the relay in Russia the file itself is asked for.
+    const bool relayed = moho::ONLINE_ThroughRelay() && std::getenv(SCFA_ENV("ONLINE_REPLAY")) == nullptr;
+    const std::string url =
+      relayed ? ReplayFileUrl(moho::ONLINE_ContentBase(), id) : ReplayDownloadUrl(ReplayBase(), id);
     const std::filesystem::path target = DownloadsFolder() / (id + ".fafreplay");
     const std::string name = lua_isstring(L, 2) ? lua_tostring(L, 2) : "the replay of game " + id;
     lua_pushnumber(L, static_cast<lua_Number>(StartJob("replay", [url, target](Job& job) {
@@ -986,10 +993,10 @@ namespace
   // Mods.
 
   /**
-   * The vault folder FAF's game files use (maps, mods): `custom_vault_path` in FAF's fa_path.lua beside the bin folder
-   * the game runs from, as its init file reads it; else the folder the game's replay folder is in.
+   * The vault folder that the player's FAF client chose: `custom_vault_path` in FAF's fa_path.lua beside the bin folder
+   * the game runs from, as its init file reads it. Empty without one.
    */
-  std::filesystem::path VaultFolder()
+  std::filesystem::path ClientVaultFolder()
   {
     if (const std::filesystem::path test = moho::PathFromEnv(SCFA_ENV("ONLINE_VAULT")); !test.empty()) {
       return test; // a test hook, unset for players
@@ -1006,7 +1013,14 @@ namespace
         return moho::PathFromUtf8(text.substr(open + 1, close - open - 1));
       }
     }
-    return moho::NativeFolder(moho::USER_GetReplayDir().c_str()).parent_path();
+    return {};
+  }
+
+  /** The vault folder of FAF's game files (maps, mods): the client's, else the one that the init file mounts itself. */
+  std::filesystem::path VaultFolder()
+  {
+    const std::filesystem::path client = ClientVaultFolder();
+    return client.empty() ? moho::NativeFolder(moho::USER_GetVaultDir().c_str()) : client;
   }
 
   std::filesystem::path ModsFolder()
@@ -1726,17 +1740,16 @@ namespace
   }
 
   /**
-   * The mod archive's files unpacked (fetched::Install) into its one top folder: that folder, or why not: not exactly
-   * one top folder, a path that would leave it, no mod_info.lua.
+   * The mod archive's files (or why it had none) into its one top folder (fetched::Install): that folder, or why not:
+   * not exactly one top folder, a path that would leave it, no mod_info.lua.
    */
-  std::expected<std::filesystem::path, std::string> InstallModZip(
-    const std::string& zip,
+  std::expected<std::filesystem::path, std::string> InstallModFiles(
+    const std::expected<std::vector<ZipEntry>, std::string>& entries,
     const std::string& uid,
     const moho::fetched::Folders& folders,
     const bool forGame
   )
   {
-    auto entries = ReadZip(zip);
     if (!entries) {
       return std::unexpected(entries.error());
     }
@@ -1785,7 +1798,7 @@ namespace
     lua_State* const L
   )
   {
-    const std::string url = lua_istable(L, 1) ? TableString(L, 1, "url") : "";
+    const std::string url = moho::ONLINE_ContentUrl(lua_istable(L, 1) ? TableString(L, 1, "url") : "");
     const std::string uid = lua_istable(L, 1) ? TableString(L, 1, "uid") : "";
     if (!AllowedModUrl(url)) {
       lua_pushnil(L);
@@ -1805,7 +1818,7 @@ namespace
         return;
       }
       std::unique_lock<std::mutex> installing(gInstallLock); // one unpacks at a time (they share <root>.part)
-      const auto installed = InstallModZip(body, uid, folders, forGame);
+      const auto installed = InstallModFiles(ReadZip(body), uid, folders, forGame);
       installing.unlock();
       if (!installed) {
         job.Fail(installed.error());
@@ -2039,14 +2052,14 @@ namespace
     return {own, cache == moho::ONLINE_DataFolder() ? own : cache / "maps"};
   }
 
-  /** The map archive `zip` unpacked (fetched::Install; an older copy replaced): its folder, or why not. */
-  std::expected<std::filesystem::path, std::string> InstallMapZip(
-    const std::string& zip,
+  /** The map archive's files, or why it had none, installed (fetched::Install; an older copy replaced): its folder, or
+   * why not. */
+  std::expected<std::filesystem::path, std::string> InstallMapFiles(
+    const std::expected<std::vector<ZipEntry>, std::string>& entries,
     const moho::fetched::Folders& folders,
     const bool forGame
   )
   {
-    auto entries = ReadZip(zip);
     if (!entries) {
       return std::unexpected(entries.error());
     }
@@ -2104,7 +2117,7 @@ namespace
         return;
       }
       std::unique_lock<std::mutex> installing(gInstallLock); // one unpacks at a time (they share <root>.part)
-      const auto installed = InstallMapZip(body, folders, forGame);
+      const auto installed = InstallMapFiles(ReadZip(body), folders, forGame);
       installing.unlock();
       if (!installed) {
         job.Fail(installed.error());
@@ -2147,6 +2160,7 @@ namespace
     if (url.empty()) {
       url = ContentMapUrl(name, "", ".zip");
     }
+    url = moho::ONLINE_ContentUrl(url);
     if (!AllowedModUrl(url)) {
       lua_pushnil(L);
       lua_pushstring(L, "maps download only from FAF's content server");
@@ -2154,6 +2168,127 @@ namespace
     }
     lua_pushnumber(L, static_cast<lua_Number>(StartMapInstall(url, name, TableBool(L, 1, "forGame"))));
     return 1;
+  }
+
+  /** The folder in `into` with that name in any case, or nothing. */
+  std::filesystem::path FolderNamed(
+    const std::filesystem::path& into,
+    const std::string& name
+  )
+  {
+    std::error_code error;
+    std::filesystem::directory_iterator entry(into, error);
+    for (; !error && entry != std::filesystem::directory_iterator(); entry.increment(error)) {
+      if (Lower(moho::PathToUtf8(entry->path().filename())) == Lower(name)) {
+        return entry->path();
+      }
+    }
+    return {};
+  }
+
+  /**
+   * What the host of a LAN game gave, installed: its folder, or why not. It never takes the place of anything: a folder
+   * of that name that is here already is the player's own, and may be another version.
+   */
+  std::expected<std::filesystem::path, std::string> InstallFromHost(
+    const scfa::online::LanWanted& wanted,
+    const std::string& zip,
+    const moho::fetched::Folders& folders,
+    const std::atomic<bool>& stop
+  )
+  {
+    auto content = scfa::online::OpenLanArchive(zip, wanted, &stop);
+    if (!content) {
+      return std::unexpected(content.error());
+    }
+    const bool map = wanted.kind == scfa::online::LanKind::Map;
+    if (!map) {
+      if (const auto info = moho::ReadLanModInfo(content->modInfo); !info) {
+        return std::unexpected(info.error());
+      }
+    }
+    const std::string& root = content->root;
+    for (const std::filesystem::path& into : {folders.own, folders.cache}) {
+      // The system has the last word: it can take two names for one folder that differ in more than their case.
+      std::filesystem::path here = FolderNamed(into, root);
+      std::error_code error;
+      if (here.empty() && std::filesystem::exists(into / moho::PathFromUtf8(root), error)) {
+        here = into / moho::PathFromUtf8(root);
+      }
+      if (!here.empty()) {
+        return std::unexpected(
+          "another version is on this computer already, in " + moho::PathToUtf8(here) +
+          ": rename or remove that folder to get the host's"
+        );
+      }
+    }
+    // A map the player didn't choose goes where a match's does; a mod they agreed to is one of theirs.
+    const std::expected<std::vector<ZipEntry>, std::string> entries(std::move(content->entries));
+    if (map) {
+      return InstallMapFiles(entries, folders, true);
+    }
+    auto installed = InstallModFiles(entries, {}, folders, false);
+    // The system can take two of the archive's names for one file (MOD_IN~1.LUA), and the later one is there then: what
+    // the game will read has to be what was looked at.
+    if (installed) {
+      std::ifstream in(*installed / "mod_info.lua", std::ios::binary);
+      const std::string read(std::istreambuf_iterator<char>(in), {});
+      in.close();
+      if (read != content->modInfo) {
+        std::error_code error;
+        std::filesystem::remove_all(*installed, error);
+        return std::unexpected(std::string("its files take each other's place"));
+      }
+    }
+    return installed;
+  }
+
+  /** A "map" or "mod" job: `fetch` from the host's computer, usable at once like one from FAF. */
+  int StartLanFetch(
+    const moho::LanFetch& fetch
+  )
+  {
+    const bool map = fetch.wanted.kind == scfa::online::LanKind::Map;
+    const std::string kind = map ? "map" : "mod";
+    return StartJob(kind, [fetch, kind, folders = map ? MapFolders() : ModFolders()](Job& job) {
+      const auto file = scfa::online::AskForLanFile(fetch.address, fetch.port, fetch.key, fetch.file, &job.stop);
+      if (!file) {
+        job.Fail(file.error());
+        return;
+      }
+      if (file->size > fetch.wanted.most + scfa::online::kLanArchiveMore) {
+        job.Fail("the host gives more than it said");
+        return;
+      }
+      platform::http::Call call;
+      call.url = file->url;
+      call.userAgent = UserAgent();
+      call.followRedirects = false;
+      call.direct = true;
+      // The host stands beside this computer: one that doesn't answer for some seconds has left.
+      moho::DownloadPolicy policy;
+      policy.idleTimeoutMs = 10000;
+      policy.quietTries = 3;
+      policy.firstWait = std::chrono::milliseconds(500);
+      policy.most = file->size;
+      std::string body;
+      // Each share has links of its own, so no later job would go on from what is left.
+      if (const auto got = JobDownload(job, call, body, policy, false); !got) {
+        job.Fail(got.error());
+        return;
+      }
+      std::unique_lock<std::mutex> installing(gInstallLock); // one unpacks at a time (they share <root>.part)
+      const auto installed = InstallFromHost(fetch.wanted, body, folders, job.stop);
+      installing.unlock();
+      if (!installed) {
+        job.Fail(installed.error());
+        return;
+      }
+      LogLine("installed the " + kind + " " + moho::PathToUtf8(*installed) + " from the host's computer");
+      std::lock_guard<std::mutex> guard(job.lock);
+      job.path = moho::PathToUtf8(*installed);
+      job.message = moho::PathToUtf8(installed->filename());
+    }, fetch.wanted.title);
   }
 
   // Added in our engine implementation (issue #650): a generated map (FAF's map generator, Neroxis) isn't in FAF's map
@@ -2661,9 +2796,14 @@ namespace
   // (the API's signed upload address from /mods/upload/start, the archive put there, /mods/upload/complete), as the FAF
   // client sends them.
 
-  /** The files under `folder` as zip entries named "<folder's name>/...", folders ending in "/"; or why not. */
+  /**
+   * The files under `folder` as zip entries named "<folder's name>/...", folders ending in "/"; or why not. `forLan`:
+   * only what another player's computer takes (online/LanFiles.h), without what starts with a dot (.git).
+   */
   std::expected<std::vector<scfa::online::ZipEntry>, std::string> FolderEntries(
-    const std::filesystem::path& folder
+    const std::filesystem::path& folder,
+    const bool forLan = false,
+    const std::atomic<bool>* const stop = nullptr
   )
   {
     constexpr std::uintmax_t kLimit = 512ull * 1024 * 1024;
@@ -2675,8 +2815,18 @@ namespace
     for (auto it = std::filesystem::recursive_directory_iterator(folder, error);
          !error && it != std::filesystem::recursive_directory_iterator();
          it.increment(error)) {
+      if (stop != nullptr && stop->load()) {
+        return std::unexpected(std::string("stopped"));
+      }
       if (it->is_symlink(error)) {
         continue; // nothing outside the folder goes along
+      }
+      if (forLan && moho::PathToUtf8(it->path().filename()).starts_with(".")) {
+        it.disable_recursion_pending();
+        continue;
+      }
+      if (forLan && !it->is_directory(error) && !scfa::online::LanFileKind(moho::PathToUtf8(it->path().filename()))) {
+        continue;
       }
       const std::u8string relative = std::filesystem::relative(it->path(), folder, error).generic_u8string();
       const std::string name = top + "/" + reinterpret_cast<const char*>(relative.c_str());
@@ -3045,7 +3195,7 @@ namespace
     lua_State* const L
   )
   {
-    return PushThumbnail(L, lua_isstring(L, 1) ? lua_tostring(L, 1) : "");
+    return PushThumbnail(L, moho::ONLINE_ServiceUrl(lua_isstring(L, 1) ? lua_tostring(L, 1) : ""));
   }
 
   /**
@@ -3846,6 +3996,26 @@ std::expected<std::string, std::string> moho::LIBRARY_PlayableReplay(
   return moho::PathToUtf8(play);
 }
 
+void moho::LIBRARY_BringBackVault()
+{
+  if (!ClientVaultFolder().empty()) {
+    return;
+  }
+  const std::filesystem::path vault = VaultFolder();
+  std::vector<std::pair<std::filesystem::path, std::string>> folders;
+  for (const std::filesystem::path& folder : fetched::BringBack(vault)) {
+    const std::string kind = moho::PathToUtf8(folder.parent_path().filename());
+    folders.emplace_back(folder, "/" + kind + "/" + moho::PathToUtf8(folder.filename()));
+  }
+  if (!folders.empty()) {
+    (void)DISK_MountDirectoriesNow(folders);
+    LogLine(
+      "moved " + std::to_string(folders.size()) + " map(s) and mod(s) of an earlier version to " +
+      moho::PathToUtf8(vault)
+    );
+  }
+}
+
 void moho::LIBRARY_MountFetchedMaps()
 {
   const fetched::Folders maps = MapFolders();
@@ -3923,6 +4093,62 @@ std::expected<int, std::string> moho::LIBRARY_FetchMap(
   }
   LogLine("the match's map " + folder + " isn't here; downloading " + url);
   return StartMapInstall(url, folder, true);
+}
+
+std::expected<int, std::string> moho::LIBRARY_FetchFromHost(
+  const LanFetch& fetch
+)
+{
+  if (!scfa::online::OnLocalNetwork(fetch.address)) {
+    return std::unexpected("the host isn't on this network");
+  }
+  const scfa::online::LanWanted& wanted = fetch.wanted;
+  if (wanted.kind == scfa::online::LanKind::Map ? !SafeFolderName(wanted.name) : wanted.name.empty()) {
+    return std::unexpected("no name to ask the host for");
+  }
+  if (wanted.most == 0) {
+    return std::unexpected("the host didn't say how large it is, or it is too large");
+  }
+  LogLine("getting " + fetch.file + " (" + wanted.title + ") from the host's computer");
+  return StartLanFetch(fetch);
+}
+
+std::expected<moho::LanArchive, std::string> moho::LIBRARY_PackForLan(
+  const std::filesystem::path& folder,
+  const scfa::online::LanKind kind,
+  const std::filesystem::path& archive,
+  const std::atomic<bool>& stop
+)
+{
+  const auto entries = FolderEntries(folder, true, &stop);
+  if (!entries) {
+    return std::unexpected(entries.error());
+  }
+  // As the other side will look at it, so that a refusal is known before anybody is asked.
+  const auto root = scfa::online::CheckLanFiles(*entries, kind, moho::PathToUtf8(folder.filename()));
+  if (!root) {
+    return std::unexpected(root.error());
+  }
+  LanArchive packed;
+  for (const ZipEntry& entry : *entries) {
+    packed.unpacked += entry.data.size();
+    if (kind == scfa::online::LanKind::Mod && Lower(entry.name) == Lower(*root) + "/mod_info.lua") {
+      const auto info = ReadLanModInfo(entry.data);
+      if (!info) {
+        return std::unexpected(info.error());
+      }
+      packed.name = info->name;
+    }
+  }
+  const auto zip = scfa::online::WriteZip(*entries, &stop);
+  if (!zip) {
+    return std::unexpected(zip.error());
+  }
+  if (const auto written = WriteWhole(archive, *zip); !written) {
+    return std::unexpected(written.error());
+  }
+  packed.packed = zip->size();
+  return packed;
 }
 
 moho::LibraryJobState moho::LIBRARY_PollJob(

@@ -64,6 +64,10 @@ MENU = (
     ("Switches", "reference/switches-by-area.html"),
     ("Graphics", "reference/graphics.html"),
 )
+# The project's page: it has the steps to install for each system, and its look is the one of style.css.
+PROJECT = "https://scfa.draiget.dev/"
+INSTALL = PROJECT + "#install-it"
+BANNER = "images/battle-clear-day.jpg"
 STATE_PAGES = {"sim": "lua-sim.html", "user": "lua-interface.html", "core": "lua-both.html", "init": "lua-startup.html"}
 MARK = (
     '<svg class="mark" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 '
@@ -92,6 +96,7 @@ catch(e){}</script>
 <button class="menu" type="button" aria-label="Pages">&#9776;</button>
 <a class="brand" href="%(root)sindex.html">scfa-re <span>docs</span></a>
 <nav class="sections">%(menu)s</nav>
+<a class="get" href="%(install)s">Install</a>
 <div class="find"><input type="search" placeholder="Search pages, Lua functions, switches   /" aria-label="Search">
 <div class="found" hidden></div></div>
 <button class="theme" type="button" aria-label="Light or dark">&#9680;</button>
@@ -362,6 +367,7 @@ class Site:
             "states": " data-states='%s'" % esc(json.dumps({k: v[0] for k, v in lua_api.STATE_TITLES.items()}))
             if scripts
             else "",
+            "install": INSTALL,
             "repo": REPO,
             "mark": MARK,
             "wide": " wide" if wide else "",
@@ -419,11 +425,19 @@ class Site:
             (rows, "graphics options added", "reference/graphics.html"),
         ]
         body = [
-            '<section class="hero"><h1>scfa-re documentation</h1>',
+            '<section class="hero"><img class="banner" src="%s" alt=""><h1>scfa-re documentation</h1>'
+            % esc(link(BANNER)),
             (
                 "<p>Forged Alliance's engine rebuilt as C++ and maintained as a normal engine. These pages say what it "
                 "adds, how to use it, and how its parts work.</p>"
             ),
+            (
+                '<p class="start"><a class="big" href="%s"><b>How to install</b>'
+                "<span>Windows, Linux, macOS and Android</span></a>"
+                '<a href="%s">The project\'s page</a><a href="%s">The steps on GitHub</a>'
+                '<a href="%s">In Russian</a></p>'
+            )
+            % (INSTALL, PROJECT, esc(link("../README.md#install-a-release")), esc(link("../README.ru.md"))),
             '<div class="tiles">%s</div></section>'
             % "".join(
                 '<a class="tile" href="%s"><b>%d</b><span>%s</span></a>' % (to, number, esc(text))
@@ -442,7 +456,7 @@ class Site:
             anchor = markdown.slug(group["title"], seen)
             headings.append((2, group["title"], anchor))
             cards = "".join(
-                '<a class="card" href="%s"><b>%s</b><span class="kind %s">%s</span><p>%s</p></a>'
+                '<a class="card" href="%s"><span class="kind %s">%s</span><b>%s</b><p>%s</p></a>'
                 % (
                     esc(link(entry["file"])),
                     esc(entry["kind"]),

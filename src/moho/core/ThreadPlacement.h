@@ -47,6 +47,29 @@ namespace moho
   };
 
   /**
+   * Added in our engine implementation: the attributes `BuildPlan` sorts physical cores by before assigning roles.
+   */
+  struct SPlacementCoreRank
+  {
+    std::uint32_t mNode = 0;
+    std::uint8_t mEfficiencyClass = 0; // higher is faster (Windows PROCESSOR_RELATIONSHIP::EfficiencyClass)
+    std::uint64_t mL3CacheBytes = 0;
+    std::uint32_t mL3Domain = 0; // groups cores that share an L3 cache record
+    std::uint16_t mGroup = 0;
+    std::uint8_t mFirstCpu = 0;
+  };
+
+  /**
+   * Added in our engine implementation: strict weak ordering for core preference:
+   * 1. NUMA node ascending;
+   * 2. efficiency class descending (P-cores before E-cores on hybrid CPUs);
+   * 3. L3 cache size descending (V-Cache CCD before standard CCD on X3D CPUs);
+   * 4. L3 domain ascending (keep dedicated threads and first sim workers inside one L3 domain);
+   * 5. hardware core 0 (group 0, cpu 0) last within its tier, as it takes most interrupts and DPCs.
+   */
+  [[nodiscard]] bool PreferCoreForPlacement(const SPlacementCoreRank& a, const SPlacementCoreRank& b) noexcept;
+
+  /**
    * Added in our engine implementation: the placement of a thread according to `sys_ThreadPlacement`, whose value
    * counts at this call. The first thread that asks in mode 1 or 2 makes the plan, once, from
    * `GetLogicalProcessorInformationEx`.

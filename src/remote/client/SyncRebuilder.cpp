@@ -32,6 +32,7 @@
 #include "moho/unit/core/Unit.h"
 #include "remote/AnimationTracks.h"
 #include "remote/FrameBuilder.h"
+#include "remote/client/PredictMotion.h"
 #include "moho/animation/CAniSkel.h"
 #include "moho/resource/RScaResource.h"
 #include "legacy/thread/Mutex.h"
@@ -1214,6 +1215,12 @@ namespace scfa::remote::client
         );
       }
       data.mLastTransform = created ? shown : (jumped ? jumpLast : held.data.mCurTransform);
+      if (created && record.jumped && record.jumpStarts) {
+        const wire::QuantizedPosition& start = record.jumpStart;
+        data.mLastTransform.pos_ = moho::math::Vector3f(
+          mCodec.position.x.Decode(start[0]), mCodec.position.y.Decode(start[1]), mCodec.position.z.Decode(start[2])
+        );
+      }
       data.mCurTransform = shown;
       if (!created) {
         // Issue #529: a step longer than any unit moves in a beat (aircraft cover about 3 units): the screen draws the
@@ -1457,6 +1464,8 @@ namespace scfa::remote::client
         out.speedMult = scalars[1];
         out.accelerationMult = scalars[2];
         out.turnMult = scalars[3];
+        out.idle = record->unit.detail->commands.empty();
+        out.waits = HeldInPlace(record->unit.unitStates, record->unit.detail->stunTicks);
       }
       out.poseTracks = static_cast<std::uint32_t>(it->second.poseTracks.size());
       out.poseClockStill = !it->second.poseTracks.empty() &&

@@ -12,11 +12,8 @@
 #include <type_traits>
 #include <gtest/gtest.h>
 
-#if SCFA_PLATFORM_MACOS // the Objective-C runtime
-// Of <objc/runtime.h> and <objc/message.h>: their BOOL is another type than that of the engine's <Windows.h>.
-extern "C" void* objc_getClass(const char* name);
-extern "C" void* sel_registerName(const char* name);
-extern "C" void objc_msgSend();
+#if SCFA_PLATFORM_MACOS // Cocoa's terminate:
+#include "MacQuitApplication.h"
 #endif
 
 namespace
@@ -81,17 +78,21 @@ TEST_F(
 }
 
 #if SCFA_PLATFORM_MACOS // Cocoa's terminate:
-// Quit in the menu and in the Dock, and Cmd+Q, send this message to the application. Without the engine's hook the test
-// program ends here.
+// Dummy SDL creates no application. Let the real startup hook install itself on the stand-in.
+// Without that hook terminate: increments the stand-in counter and the queue stays empty.
 TEST_F(
   QuitQueue,
   TheApplicationsQuitArrives
 )
 {
-  const auto ask = reinterpret_cast<void* (*)(void*, void*)>(&objc_msgSend);
-  const auto tell = reinterpret_cast<void (*)(void*, void*, void*)>(&objc_msgSend);
-  void* const application = ask(objc_getClass("NSApplication"), sel_registerName("sharedApplication"));
-  tell(application, sel_registerName("terminate:"), nullptr);
+  auto& application = mac_quit_test::Application();
+  ASSERT_NE(application.receiver, nullptr);
+  application.systemQuits = 0;
+  ASSERT_STREQ(SDL_GetCurrentVideoDriver(), "dummy");
+  ASSERT_TRUE(mac_quit_test::InstallOnStandIn(&platform::window::sdl::OnInit));
+  mac_quit_test::RequestQuit();
+  EXPECT_EQ(application.systemQuits, 0U);
   EXPECT_EQ(Quits(), 1);
+  EXPECT_EQ(Quits(), 0);
 }
 #endif

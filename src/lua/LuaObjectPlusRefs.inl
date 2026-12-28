@@ -362,7 +362,36 @@ namespace
       SharedWork shared;
       LuaState* rootObjects = nullptr; // first round: the LuaPlus objects of this LuaState are roots too
       bool timing = false;             // SCFA_LUAGC_TIMING: participants count their busy and idle time
+#if defined(SCFA_WORKER_ORDER_CHECK)
+      bool inTurn = false;             // sim_WorkerOrderCheck: the participants run one after another, on one thread
+#endif
     };
+
+#if defined(SCFA_WORKER_ORDER_CHECK)
+    /// `sim_WorkerOrderCheck`: participants that run in turn cannot wait for one that comes later, so nobody counts as
+    /// holding work before the first starts. Out of line and `noexcept`: the stored profile knows the caller's shape.
+    [[gnu::noinline]] void NoteTurns(
+      Round& round,
+      const EGcPoolKind kind
+    ) noexcept
+    {
+      round.inTurn = kind != EGcPoolKind::User && moho::sim_WorkerOrderCheck > 0;
+      if (round.inTurn) {
+        round.shared.busy = 0;
+      }
+    }
+
+    /// The participant that walks the LuaPlus objects starts: in turn it counts itself as holding work only now.
+    [[gnu::noinline]] void CountRootWalkerIn(
+      Round& round
+    ) noexcept
+    {
+      if (round.inTurn) {
+        const std::lock_guard lock(round.shared.mutex);
+        ++round.shared.busy;
+      }
+    }
+#endif
 
     /// After a successful claim: queue the object for traversal (reallymarkobject's switch).
     void QueueClaimed(
@@ -886,6 +915,9 @@ namespace
       round.shared.poolSize.store(round.shared.pool.size(), std::memory_order_relaxed);
       // A participant walking the LuaPlus objects counts as holding work until it is done.
       round.shared.busy = rootObjects != nullptr ? 1 : 0;
+#if defined(SCFA_WORKER_ORDER_CHECK)
+      NoteTurns(round, pool.kind);
+#endif
       round.rootObjects = rootObjects;
       rootObjects = nullptr;
 
@@ -893,6 +925,9 @@ namespace
       pool.ParallelFor(round.workers.size(), 1u, [&round](const std::size_t begin, const std::size_t end) {
         for (std::size_t index = begin; index < end; ++index) {
           if (index == 0u && round.rootObjects != nullptr) {
+#if defined(SCFA_WORKER_ORDER_CHECK)
+            CountRootWalkerIn(round);
+#endif
             const long long rootStart = round.timing ? lua::GcTimer::Now() : 0;
             MarkRootObjects(round, round.workers[index], round.rootObjects);
             if (round.timing) {
@@ -1966,6 +2001,61 @@ namespace
     }
 
     /**
+     * Added in our engine implementation: the survivors of one sweep, written into `list` over its old entries. Not
+     * `push_back`: where the stored profile takes the sweep for code that never runs, that is a call for every object.
+     */
+    class SurvivorWriter
+    {
+    public:
+      SurvivorWriter(
+        std::vector<GCObject*>& list,
+        const std::size_t expected
+      )
+        : mList(list)
+      {
+        if (mList.size() < expected) {
+          mList.resize(expected);
+        }
+        Restart();
+      }
+
+      [[gnu::always_inline]] void Add(
+        GCObject* const object
+      )
+      {
+        if (mNext == mEnd) [[unlikely]] {
+          Grow();
+        }
+        *mNext++ = object;
+      }
+
+      /// Cuts the list behind the last survivor; nothing is added after it until Restart.
+      void Finish()
+      {
+        mList.resize(static_cast<std::size_t>(mNext - mList.data()));
+      }
+
+      void Restart() noexcept
+      {
+        mNext = mList.data();
+        mEnd = mNext + mList.size();
+      }
+
+    private:
+      [[gnu::noinline]] void Grow()
+      {
+        const std::size_t count = mList.size();
+        mList.resize(count + count / 2u + 1024u);
+        mNext = mList.data() + count;
+        mEnd = mList.data() + mList.size();
+      }
+
+      std::vector<GCObject*>& mList;
+      GCObject** mNext = nullptr;
+      GCObject** mEnd = nullptr;
+    };
+
+    /**
      * Added in our engine implementation (`lua_GcSweepSkipLive`, with lua_GcSideMarks and lua_GcSweepShadow):
      * `sweeplist(&g->rootgc, nullptr, state, 0)` that never reads a survivor the bitmap marks.
      */
@@ -1982,9 +2072,7 @@ namespace
       }
       const std::vector<GCObject*>& previous = shadow.survivors;
       const std::size_t count = previous.size();
-      std::vector<GCObject*>& kept = shadow.next;
-      kept.clear();
-      kept.reserve(count + count / 4u + 1024u);
+      SurvivorWriter kept(shadow.next, count + count / 4u + 1024u);
 
       GCObject** link = &g->rootgc;
       const auto step = [&](GCObject* const object) {
@@ -1993,7 +2081,7 @@ namespace
           if ((markByte & 1u) != 0u) {
             object->gch.marked = static_cast<lu_byte>(markByte & 0xFEu);
           }
-          kept.push_back(object);
+          kept.Add(object);
           link = &object->gch.next;
         } else {
           *link = object->gch.next;
@@ -2032,7 +2120,7 @@ namespace
           }
           GCObject* const object = previous[index];
           if (side_marks::MarkedInRange(object)) {
-            kept.push_back(object);
+            kept.Add(object);
             link = &object->gch.next;
             continue;
           }
@@ -2047,13 +2135,14 @@ namespace
           if (++sReported <= 10) {
             scfa::Warnf("lua_GcSweepSkipLive: the survivor copy is out of date, sweeping by the links");
           }
-          std::vector<GCObject*> done(kept);
+          kept.Finish();
+          std::vector<GCObject*> done(shadow.next);
           std::sort(done.begin(), done.end()); // host order: searched, never walked
-          kept.clear();
+          kept.Restart();
           link = &g->rootgc;
           for (current = *link; current != nullptr; current = *link) {
             if (std::binary_search(done.begin(), done.end(), current)) {
-              kept.push_back(current);
+              kept.Add(current);
               link = &current->gch.next;
             } else {
               step(current);
@@ -2066,7 +2155,8 @@ namespace
         }
       }
 
-      shadow.survivors.swap(kept);
+      kept.Finish();
+      shadow.survivors.swap(shadow.next);
       shadow.epoch = epoch;
       log.g = g; // from here on, this thread logs what is linked into this heap
       log.objects.clear();

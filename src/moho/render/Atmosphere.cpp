@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "scfa/core/utils/Logging.h"
@@ -23,6 +24,7 @@
 #include "moho/render/BoundDepthSupport.h"
 #include "moho/render/DynamicLights.h"
 #include "moho/render/HdrRenderer.h"
+#include "moho/render/QuadShare.h"
 #include "moho/render/camera/GeomCamera3.h"
 #include "moho/render/shadow/ShadowFilter.h"
 #include "moho/sim/CWldMap.h"
@@ -41,6 +43,7 @@ namespace moho
   int ren_AtmosphereSteps = 16;
   int ren_AtmosphereVolume = 0;
   int ren_AtmospherePack = 0;
+  int ren_AtmosphereQuads = 1;
   float ren_AtmosphereDrift = 0.5f;
   float ren_AtmosphereLightGlow = 1.0f;
   float ren_AtmosphereHaze = 0.003f;
@@ -123,6 +126,13 @@ namespace moho
       "ren_Atmosphere: 1 keeps the fog of each second pixel in 12 bytes and reads each sample once in the blend over "
       "the view; 0 (the default) keeps 32 bytes and reads each twice. Not with ren_AtmosphereVolume.",
       &ren_AtmospherePack
+    );
+    TConVar<int> gTConVar_ren_AtmosphereQuads(
+      "ren_AtmosphereQuads",
+      "ren_Atmosphere: 1 (the default) the four pixels of a 2x2 block share the fog's samples around them, each "
+      "reading a quarter; 0 every pixel reads all sixteen, as before. The picture is the same. Only for a view at even "
+      "pixels, and not with ren_AtmospherePack.",
+      &ren_AtmosphereQuads
     );
     TConVar<float> gTConVar_ren_AtmosphereDrift(
       "ren_AtmosphereDrift",
@@ -231,6 +241,15 @@ namespace moho
         packed.name = "AtmosphereCompositePacked";
         packed.pixelEntry = "AtmosphereCompositePackedPS";
         mPackedComposite = device->CreateGpuProgram(packed);
+
+        const std::string quads =
+          std::string(kQuadShareShaderHelpers) + kAtmosphereShaderSource + kAtmosphereQuadsShaderSource;
+        scfa::gal::GpuProgramDesc shared = composite;
+        shared.name = "AtmosphereCompositeInQuads";
+        shared.source = quads.c_str();
+        shared.sourceBytes = quads.size();
+        shared.pixelEntry = "AtmosphereCompositeInQuadsPS";
+        mCompositeInQuads = device->CreateGpuProgram(shared);
 
         scfa::gal::GpuProgramDesc volume = compute;
         volume.name = "AtmosphereFroxels";
@@ -637,7 +656,8 @@ namespace moho
     const scfa::gal::RenderProfileScope profile("AtmosphereBlend");
 
     scfa::gal::GpuDrawCall draw{};
-    draw.program = (packed ? mPackedComposite : mComposite).get();
+    const bool inQuads = ren_AtmosphereQuads > 0 && mCompositeInQuads != nullptr && QuadsShareSamples(x, y, 2, 0, 0);
+    draw.program = (packed ? mPackedComposite : inQuads ? mCompositeInQuads : mComposite).get();
     draw.bindings.constants = &constants;
     draw.bindings.constantBytes = sizeof(constants);
     draw.bindings.readBuffers[0] = mTerms.get();

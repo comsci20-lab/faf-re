@@ -268,4 +268,14 @@ namespace moho
     }
     return {};
   }
+
+  bool MSDF_LoadCookedAtlas(
+    const void* bytes,
+    const std::size_t byteCount,
+    const SMsdfCookOptions& options,
+    SMsdfFontAtlas& out
+  )
+  {
+    return MSDF_LoadAtlas(bytes, byteCount, out) && MSDF_CheckCookedAtlas(out, options).has_value();
+  }
 } // namespace moho

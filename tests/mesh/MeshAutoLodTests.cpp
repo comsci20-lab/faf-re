@@ -13,6 +13,7 @@
 
 #include "moho/mesh/MeshAutoLod.h"
 #include "moho/mesh/MeshBatchKey.h"
+#include "moho/mesh/MeshDrawLimits.h"
 #include "moho/resource/SScmFile.h"
 
 namespace
@@ -402,5 +403,62 @@ namespace
     farKey.mAutoLevel = 1U;
     EXPECT_TRUE(less(farKey, nearKey));
     EXPECT_FALSE(less(nearKey, farKey));
+  }
+
+  TEST(
+    MeshDrawLimits,
+    OversizedMeshStillGetsOneInstance
+  )
+  {
+    using moho::meshdraw::InstanceBudget;
+    EXPECT_EQ(InstanceBudget(65536U, 0), 0);
+    EXPECT_EQ(InstanceBudget(0U, 17), 0);
+    EXPECT_EQ(InstanceBudget(65536U, -1), 0);
+    EXPECT_EQ(InstanceBudget(65536U, 128), 512);
+    EXPECT_EQ(InstanceBudget(65536U, 65536), 1);
+    EXPECT_EQ(InstanceBudget(65536U, 65537), 1);
+    EXPECT_EQ(InstanceBudget(65536U, 76366), 1);
+    EXPECT_EQ(InstanceBudget(UINT32_MAX, 1), INT32_MAX);
+  }
+
+  TEST(
+    MeshDrawLimits,
+    EachPassCoversTheSelectedRangeInWholeTriangles
+  )
+  {
+    for (const auto triangles : {1U, 65535U, 65536U, 65537U, 76366U, 131072U, 131073U, 1000000U, 715827882U}) {
+      for (const auto first : {0U, 229098U}) {
+        for (const auto cap : {65536U, 1048575U, UINT32_MAX}) {
+          for (int pass = 0; pass < 2; ++pass) {
+            auto cursor = first;
+            auto calls = 0U;
+            moho::meshdraw::ForEachSlice(first, 3U * triangles, cap, [&](std::uint32_t start, std::uint32_t count) {
+              EXPECT_EQ(start, cursor);
+              EXPECT_GT(count, 0U);
+              EXPECT_EQ(count % 3U, 0U);
+              EXPECT_LE(count / 3U, cap);
+              cursor += count;
+              ++calls;
+            });
+            EXPECT_EQ(cursor, first + 3U * triangles);
+            EXPECT_EQ(calls, 1U + (triangles - 1U) / cap);
+          }
+        }
+      }
+    }
+  }
+
+  TEST(
+    MeshDrawLimits,
+    EmptyAndInvalid
+  )
+  {
+    const auto unexpected = [](std::uint32_t, std::uint32_t) {
+      ADD_FAILURE();
+    };
+    moho::meshdraw::ForEachSlice(0U, 0U, 65536U, unexpected);
+    moho::meshdraw::ForEachSlice(0U, 2U, 65536U, unexpected);
+    moho::meshdraw::ForEachSlice(33U, 3U, 0U, unexpected);
+    moho::meshdraw::ForEachSlice(UINT32_MAX - 1U, 3U, 65536U, unexpected);
   }
 } // namespace

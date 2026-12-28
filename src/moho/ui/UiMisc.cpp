@@ -140,6 +140,7 @@ namespace
 /// The dragger that owns the mouse until it is released or replaced. A
 /// weak link, so a dragger that deletes itself drops out of it.
 moho::WeakPtr<IMauiDragger> sCurrentDragger{};
+moho::WeakPtr<moho::CMauiControl> sCurrentDraggerOwner{};
 std::int32_t sCurrentDraggerKeycode = 0;
 std::uint8_t sMouseIsCaptured = 0;
 std::uint8_t sMouseIsScrubbing = 0;
@@ -2141,7 +2142,8 @@ namespace
       (void)::moho::func_CMauiControlIsHidden_LuaFuncDef();
       (void)::moho::func_CMauiControlGetRenderPass_LuaFuncDef();
       (void)::moho::func_CMauiControlSetRenderPass_LuaFuncDef();
-      (void)::moho::func_CMauiControlSetDrawApart_LuaFuncDef(); // Added in our engine implementation
+      (void)::moho::func_CMauiControlSetDrawApart_LuaFuncDef();  // Added in our engine implementation
+      (void)::moho::func_CMauiControlSetKeepHidden_LuaFuncDef(); // Added in our engine implementation
       // FAF community binary-patch addition, not part of the original 2007
       // registration sequence -- see cfunc_CUIWorldViewSetCustomRender.
       (void)::moho::func_CUIWorldViewSetCustomRender_LuaFuncDef();
@@ -2290,6 +2292,7 @@ namespace
       (void)::moho::func_CUIWorldViewLockInput_LuaFuncDef();
       (void)::moho::func_CUIWorldViewIsInputLocked_LuaFuncDef();
       (void)::moho::func_CUIWorldViewSetHighlightEnabled_LuaFuncDef();
+      (void)::moho::func_CUIWorldViewSetIgnoreUnits_LuaFuncDef(); // Added in our engine implementation
       (void)::moho::func_InternalCreateWldUIProvider_LuaFuncDef();
       (void)::moho::func_InternalCreateWorldMesh_LuaFuncDef();
       (void)::moho::func_CLuaWldUIProviderDestroy_LuaFuncDef();

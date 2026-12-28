@@ -23,6 +23,7 @@ on:
       - "tools/x87-oracle/**" # scfa_x87_files_tests
       - "tools/ui-vec/**"
       - "docs/reference/SWITCHES.md" # the switch names every build generates a header from
+      - "docs/playing/KEYBOARD.md" # scfa_lua_tests holds its table of keys to the game's
       - "docs/images/logo.png" # the launcher's logo, packed with the interface textures
       - "cmake/**"
       - "dependencies/**"
@@ -52,9 +53,9 @@ concurrency:
 cache-mode: read
 jobs:
   build-and-test:
-    if: github.repository == 'Draiget/scfa-re'
-    runs-on: ubuntu-24.04
-    container: ubuntu:22.04@sha256:076e7bf82319619f28dd0aa9c02ab34b055ad37100395b4f49a2ffba04fb5e11
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-26.04
+    container: ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f
     timeout-minutes: 90
     steps:
       - &git
@@ -95,9 +96,9 @@ jobs:
 
   # The client as people get it: with the profile, ThinLTO and direct virtual calls.
   released-client:
-    if: github.repository == 'Draiget/scfa-re'
-    runs-on: ubuntu-24.04
-    container: ubuntu:22.04@sha256:076e7bf82319619f28dd0aa9c02ab34b055ad37100395b4f49a2ffba04fb5e11
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-26.04
+    container: ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f
     steps:
       - *git
       - *checkout

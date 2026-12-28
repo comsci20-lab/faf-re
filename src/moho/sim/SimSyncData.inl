@@ -708,7 +708,8 @@ void moho::SIM_PrepareLuaState(
   RRuleGameRules* const rules
 )
 {
-  if (rules == nullptr || !sim_PrepareLuaStateEarly) {
+  // Issue #720: the one slot isn't shared between the embedded player's load and the window's; its sim builds its own.
+  if (rules == nullptr || !sim_PrepareLuaStateEarly || SIM_EmbeddedRuns()) {
     return;
   }
 #if SCFA_ARCH_64BIT

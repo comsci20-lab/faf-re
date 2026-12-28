@@ -39,8 +39,8 @@ cache-mode: read
 jobs:
   build:
     cache-mode: write
-    if: github.repository == 'Draiget/scfa-re'
-    runs-on: ubuntu-24.04
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-26.04
     timeout-minutes: 120
     steps:
       # The commits without their files: the app's versionCode counts them (android/app/build.gradle.kts).

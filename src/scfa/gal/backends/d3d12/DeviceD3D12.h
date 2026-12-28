@@ -46,6 +46,7 @@
 #include "scfa/core/streams/MemBufferStream.h"
 #include "scfa/gal/Device.hpp"
 #include "scfa/gal/DeviceContext.hpp"
+#include "scfa/gal/DisplayedFrames.h"
 #include "scfa/gal/FitPass.h"
 #include "scfa/gal/OutputContext.hpp"
 #include "scfa/gal/PipelineList.h"
@@ -436,6 +437,7 @@ namespace scfa::gal
     std::uint32_t mFrameIndex = 0;
     std::uint64_t mFrameCount = 0;
     d3d12::FramePacingLog mFramePacingLog; // d3d_SlowFrameLog
+    DisplayFrameSample mDisplayBaseline{};
 
     struct Garbage
     {

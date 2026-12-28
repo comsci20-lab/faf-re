@@ -49,6 +49,7 @@
 #include "moho/sim/SimConVarAccess.h"
 #include "moho/sim/SimThreadRole.h"
 #include "moho/sim/SimJobStream.h"
+#include "moho/sim/SimWorkerOrder.h"
 #include "moho/sim/SimWorkerPool.h"
 #include "platform/SpinPause.h"
 #include "moho/ai/CAiPathFinderSearch.h"
@@ -2983,6 +2984,9 @@ namespace moho
       SJob& job = *static_cast<SJob*>(context);
       if (job.mCancel.load(std::memory_order_relaxed)) {
         job.mStopped = true; // sim_ParallelPathCancel: cancelled before it started (a barrier or the phase end ran it)
+#if defined(SCFA_WORKER_ORDER_CHECK)
+        worker_order::NoteCancelled(reinterpret_cast<const void*>(&RunJob));
+#endif
         return;
       }
       thread_local std::unique_ptr<PathQueue::ImplBase> tScratch;

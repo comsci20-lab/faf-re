@@ -37,7 +37,10 @@
    "pages": [
     {"file": "playing/MACOS.md", "title": "Forged Alliance (scfa-re) on a Mac", "kind": "guide", "about": "The Mac app: installing it, what it downloads, building it yourself."},
     {"file": "playing/DISPLAY.md", "title": "Display, full screen and graphics card", "kind": "guide", "about": "Where the window goes, the full-screen modes, and which graphics card draws the game."},
+    {"file": "playing/KEYBOARD.md", "title": "Keyboard", "kind": "guide", "about": "The default keys on a laptop or a small keyboard without number pad and function row, and the rule for a new default key."},
+    {"file": "playing/PERFORMANCE_PANEL.md", "title": "Performance panel", "kind": "guide", "about": "How fast the game runs, what it uses of the computer and what holds it back; what each number means, and its reading as JSON."},
     {"file": "playing/TOUCH_CONTROLS.md", "title": "Touch controls", "kind": "design", "about": "Playing with fingers on a phone or tablet: the touch schemes and every gesture."},
+    {"file": "playing/LAN_FILES.md", "title": "Map and sim mods from the host in a LAN game", "kind": "guide", "about": "A player who joins a LAN game gets its map and sim mods from the host's computer."},
     {"file": "playing/PHONE_SHARE.md", "title": "Share to phone", "kind": "guide", "about": "Sending the game's files from a computer to the Android app over the local network."},
     {"file": "playing/REPLAY_VIEWER.md", "title": "Replay viewer", "kind": "design", "about": "How the replay timeline moves back and forward through a game."},
     {"file": "playing/MULTIPLAYER_SAVES.md", "title": "Multiplayer saves", "kind": "design", "about": "Saving a multiplayer game together and continuing it later from a lobby."},
@@ -52,6 +55,7 @@
    "pages": [
     {"file": "modding/MOD_FONTS.md", "title": "Fonts and text scale for mods", "kind": "guide", "about": "Loading a mod's own font and following the interface's text scale."},
     {"file": "modding/WATER_BODIES.md", "title": "Water bodies: lakes at their own levels", "kind": "guide", "about": "Lakes, pools and rivers at their own water levels, set in a map's scenario file."},
+    {"file": "modding/INTERFACE_EVENTS.md", "title": "Interface events", "kind": "guide", "about": "Functions the engine calls in the interface's scripts: another army is viewed, a modifier key goes down or up."},
     {"file": "modding/PEER_FEATURES.md", "title": "Peer features", "kind": "design", "about": "Features that need every player on this engine: which they are, how players learn what the others have, how to add one."},
     {"file": "modding/RIVERS.md", "title": "Rivers: sloped water, flow and falls", "kind": "design", "about": "A map's water body as a river: a surface that follows a centreline downhill, a flow direction, and falls."},
     {"file": "modding/MAP_ENVIRONMENT.md", "title": "Map environment: time of day, weather, fog and exposure", "kind": "guide", "about": "The hour of the day, the weather, the fog and the exposure a map's environment file or its scripts set, and what the player's options allow of it."}
@@ -73,6 +77,7 @@
     {"file": "graphics/WATER_REFLECTIONS.md", "title": "What the water shows of the scene around it", "kind": "design", "about": "What the water shows of the scene: terrain, buildings and trees in the reflection, depth, caustics."},
     {"file": "graphics/SCFA_SFD_COMPATIBILITY.md", "title": "FAF SFD movies", "kind": "design", "about": "The engine's own player for the game's SFD movies, built on FFmpeg, and what it doesn't do yet."},
     {"file": "graphics/ARCHITECTURE.md", "title": "How the graphics are put together", "kind": "plan", "about": "The core, the ports and the adapters of the drawing code: folders, who may include what, what each build binds and when, what a call costs, and how Metal, FSR, DLSS, XeSS and MetalFX come in."},
+    {"file": "graphics/REFRESH_RATE.md", "title": "Refresh rate", "kind": "design", "about": "How the game learns at which rate a display really runs, what macOS, Windows, Linux and Android name instead, and why there is no setting for it"},
     {"file": "graphics/RESOLUTION_AND_SIZE.md", "title": "Resolution and size", "kind": "plan", "about": "What Resolution, 3D resolution, Interface size and Interface resolution mean, how a frame is made from them, how a television is told from a monitor, and the parts in which it is to be built."}
    ]
   },
@@ -113,6 +118,7 @@
     {"file": "development/DEVELOPING.md", "title": "From nothing to your first pull request, fast", "kind": "guide", "about": "From an empty machine to a first pull request, with the smallest command that proves each step."},
     {"file": "development/BUILDING.md", "title": "How to build right", "kind": "guide", "about": "Which build command to use, which settings may change and which may not."},
     {"file": "development/ARCHITECTURE.md", "title": "Architecture", "kind": "design", "about": "How the engine is put together, in diagrams, with links into the detail pages."},
+    {"file": "development/SCRIPTED_INPUT.md", "title": "Scripted input", "kind": "design", "about": "How to drive a client, detect a refused action and verify its effect."},
     {"file": "development/COMMANDS.md", "title": "The launch commands: decisions and reasons", "kind": "design", "about": "The launch commands: what was decided about each, why, and what a change needs."},
     {"file": "development/TOOLCHAINS.md", "title": "Toolchains", "kind": "reference", "about": "Where every tool's version is set, for each system."},
     {"file": "development/PR_REPLAY_CHECK.md", "title": "PR replay check", "kind": "guide", "about": "The replays to play before a pull request that can change the simulation, and how to read the result."},

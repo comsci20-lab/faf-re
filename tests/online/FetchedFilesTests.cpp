@@ -5,6 +5,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -71,6 +72,15 @@ namespace
       return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
     }
 
+    static void Write(
+      const std::filesystem::path& file,
+      const std::string& text
+    )
+    {
+      std::filesystem::create_directories(file.parent_path());
+      std::ofstream(file, std::ios::binary) << text;
+    }
+
     std::filesystem::path mRoot;
     moho::fetched::Folders mFolders;
   };
@@ -86,6 +96,39 @@ namespace
   }
 
   // FAF's init file mounts these for the maps and mods in the player's folders, and knows no other folder.
+  TEST_F(
+    FetchedFiles,
+    WhatLaysInAFolderOfTheGamesLanguageComesBack
+  )
+  {
+    const std::filesystem::path product =
+      std::filesystem::path("Gas Powered Games") / "Supreme Commander Forged Alliance";
+    const std::filesystem::path vault = mRoot / "Documents" / "My Games" / product;
+    const std::filesystem::path german = mRoot / "Documents" / "Eigene Spiele" / product;
+    const std::filesystem::path french = mRoot / "Documents" / "Mes parties" / product;
+    Write(vault / "mods" / "both" / "mod_info.lua", "the player's");
+    Write(german / "mods" / "both" / "mod_info.lua", "an older one");
+    Write(german / "mods" / "lost" / "mod_info.lua", "lost");
+    Write(german / "replays" / "Ann" / "a.SCFAReplay", "a replay");
+    Write(french / "maps" / "lost.v0001" / "lost_scenario.lua", "a map");
+    Write(mRoot / "Documents" / "letters" / "mods" / "not one.txt", "the player's own");
+
+    std::vector<std::filesystem::path> moved = moho::fetched::BringBack(vault);
+    std::ranges::sort(moved);
+    EXPECT_EQ(moved, (std::vector{vault / "maps" / "lost.v0001", vault / "mods" / "lost"}));
+    EXPECT_EQ(Read(vault / "mods" / "lost" / "mod_info.lua"), "lost");
+    EXPECT_EQ(Read(vault / "maps" / "lost.v0001" / "lost_scenario.lua"), "a map");
+    // What the player has already stays, and so does everything that isn't a map or mod: the game looks for the replays
+    // in the folder of its language.
+    EXPECT_EQ(Read(vault / "mods" / "both" / "mod_info.lua"), "the player's");
+    EXPECT_TRUE(std::filesystem::exists(german / "mods" / "both"));
+    EXPECT_TRUE(std::filesystem::exists(german / "replays" / "Ann" / "a.SCFAReplay"));
+    EXPECT_TRUE(std::filesystem::exists(mRoot / "Documents" / "letters" / "mods" / "not one.txt"));
+
+    EXPECT_TRUE(moho::fetched::BringBack(vault).empty()); // nothing more at the next start
+    EXPECT_TRUE(moho::fetched::BringBack(mRoot / "none" / "My Games" / product).empty());
+  }
+
   TEST_F(
     FetchedFiles,
     WhatTheInitFileMountsOnTheSideStaysWithThePlayer

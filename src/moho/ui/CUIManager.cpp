@@ -7,6 +7,7 @@
 #include <Windows.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <new>
 #include <vector>
@@ -23,12 +24,16 @@
 #include "moho/render/font/MsdfTextGpuRenderer.h"
 #include "moho/console/TConVarbool.h"
 #include "moho/lua/CScrLuaInitForm.h"
+#include "moho/lua/CScrLuaObjectFactory.h"
 #include "moho/app/FrameSpaces.h"
 #include "moho/app/UserWorkerPool.h"
 #include "platform/Window.h"
 #include "scfa/gal/LongFrameLog.h"
+#include "moho/sim/CWldSession.h"
+#include "moho/ui/EMauiKeyCodeTypeInfo.h"
 #include "moho/ui/TouchMouse.h"
 #include "moho/ui/UiBusy.h"
+#include "moho/ui/UiGameEvents.h"
 #include "moho/ui/UiDisplayScale.h"
 #include "moho/ui/UiShapeFallback.h"
 #include "moho/ui/UiTransition.h"
@@ -484,6 +489,39 @@ void moho::CUIManager::ClearFrames()
   SetFrameLuaState(nullptr);
 }
 
+namespace
+{
+  /**
+   * Added in our engine implementation: tells the interface when Shift, Ctrl or Alt goes down or up during a game, by
+   * gamemain.lua's `OnModifierKeysChanged(shift, ctrl, alt)` when it has one. While the window has no
+   * focus, or the player types into a text box, none counts as down.
+   */
+  void TellUiOfModifierKeys(
+    LuaPlus::LuaState* const state
+  )
+  {
+    static std::array<bool, 3> sDown{};
+    if (state == nullptr || moho::WLD_GetFrameAction() != moho::EWldFrameAction::Playing) {
+      return;
+    }
+    const std::array<bool, 3> down{
+      moho::MAUI_KeyIsDown(moho::MKEY_SHIFT),
+      moho::MAUI_KeyIsDown(moho::MKEY_CONTROL),
+      moho::MAUI_KeyIsDown(moho::MKEY_ALT)
+    };
+    if (down == sDown) {
+      return;
+    }
+    sDown = down;
+    moho::UI_CallGameEvent(state, "OnModifierKeysChanged", [&down](lua_State* const luaState) {
+      for (const bool key : down) {
+        lua_pushboolean(luaState, key ? 1 : 0);
+      }
+      return 3;
+    });
+  }
+} // namespace
+
 void moho::CUIManager::UpdateFrameRate(
   const float deltaSeconds
 )
@@ -528,6 +566,7 @@ void moho::CUIManager::UpdateFrameRate(
   // Added in our engine implementation (UI scaling and DPI): tells the UI when the window's
   // display scale changed.
   UI_NoteDisplayScale(mLuaState);
+  TellUiOfModifierKeys(mLuaState);
 
   if (mLuaState != nullptr) {
     UpdateEngineStatsForLua(mLuaState);
@@ -610,6 +649,7 @@ bool moho::CUIManager::DoBeat()
   SCFA_PROFILE_ZONE_NAMED("UI::Beat");
   const scfa::gal::CpuProfileScope profileBeat("UiBeat"); // FAF instrumentation
   UI_FactoryCommandQueueHandlerBeat();
+  UI_SelectedOrdersBeat(mLuaState); // Added in our engine implementation
   return UI_LuaBeat();
 }
 

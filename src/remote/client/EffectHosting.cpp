@@ -641,12 +641,14 @@ namespace scfa::remote::client
   }
 
   void CClientEffects::BeginBeat(
+    const std::uint32_t tick,
     const std::uint32_t beat,
     const int focusArmy,
     const std::vector<wire::SGridSlot>& grids
   )
   {
     ++mCounts.beats;
+    mTick = tick;
     mBeat = beat;
     mFocusArmy = focusArmy;
     mGrids = &grids;

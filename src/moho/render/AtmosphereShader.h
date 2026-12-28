@@ -555,4 +555,67 @@ float4 AtmosphereCompositePackedPS(float4 position : SV_Position) : SV_Target
     return float4(clamp(sum.rgb / sum.a, 0.0, HazeColor.w), sum.a);
 }
 )hlsl";
+
+  // ren_AtmosphereQuads: goes after QuadShare.h's helpers and the source above.
+  inline constexpr char kAtmosphereQuadsShaderSource[] = R"hlsl(
+// AtmosphereCompositePS for a view at even pixels: the sixteen samples are the same for a block of 2x2 pixels, so each
+// pixel reads four of them, weighs them for the whole block, and the block adds up.
+float4 AtmosphereCompositeInQuadsPS(float4 position : SV_Position) : SV_Target
+{
+    const int2 size = int2(BufferSize.xy);
+    const uint2 place = uint2(position.xy) & 1u;
+    const float2 turn = QuadTurn(place);
+    // the sample the block's four pixels lie in decides how far away they are; read by each, as the sky's is too large
+    // to trade
+    const int2 base = (int2(position.xy) - int2(ViewRect.xy)) >> 1;
+    const int2 nearest = clamp(base, int2(0, 0), size - 1);
+    const float reference = AtmosphereInput[(nearest.y * size.x + nearest.x) * 2 + 1].x;
+    const float perUnit = 1.0 / (min(reference, 1.0e6) * 0.03 + 0.05);
+
+    const int2 first = base - 1 + int2(place) * 2;
+    const int2 columns = clamp(first.x + int2(0, 1), 0, size.x - 1);
+    const int2 rows = clamp(first.y + int2(0, 1), 0, size.y - 1);
+    // what each counts by its distance from the block's two columns and two rows of pixels, this pixel's own first
+    float2 byColumn[2];
+    float2 byRow[2];
+    [unroll]
+    for (uint side = 0; side < 2; ++side) {
+        const float2 at = float2(base) + float2(place ^ side) * 0.5;
+        const float2 dx = at.x - float2(columns);
+        const float2 dy = at.y - float2(rows);
+        byColumn[side] = exp(-0.5 * dx * dx);
+        byRow[side] = exp(-0.5 * dy * dy);
+    }
+
+    float4 sums[4];
+    float4 weights = 0.0; // in QuadTotal's order
+    [unroll]
+    for (uint k = 0; k < 4; ++k) {
+        sums[k] = 0.0;
+    }
+    [unroll]
+    for (uint y = 0; y < 2; ++y) {
+        [unroll]
+        for (uint x = 0; x < 2; ++x) {
+            const uint slot = (rows[y] * size.x + columns[x]) * 2;
+            const float4 term = AtmosphereInput[slot];
+            const float near = saturate(1.0 - abs(AtmosphereInput[slot + 1].x - reference) * perUnit);
+            [unroll]
+            for (uint to = 0; to < 4; ++to) {
+                const float w = byColumn[to & 1][x] * byRow[to >> 1][y] * near + 1.0e-4;
+                sums[to] += term * w;
+                weights[to] += w;
+            }
+        }
+    }
+    const float4 total = QuadTotal(sums, turn);
+    const float2 upright = weights.xy + QuadUnder(weights.zwzw, turn).xy;
+    const float weight = upright.x + QuadBeside(upright.yyyy, turn).x;
+    const float4 sum = total / weight;
+    if (sum.a <= 1.0e-4) {
+        discard;
+    }
+    return float4(clamp(sum.rgb / sum.a, 0.0, HazeColor.w), sum.a);
+}
+)hlsl";
 } // namespace moho

@@ -12,6 +12,7 @@
 #include "moho/ai/IAiSteering.h"
 #include "moho/ai/IFormationInstance.h"
 #include "moho/entity/Entity.h"
+#include "moho/path/SNavGoal.h"
 #include "moho/resource/blueprints/RUnitBlueprint.h"
 #include "moho/sim/SFootprint.h"
 #include "moho/sim/Sim.h"
@@ -388,41 +389,9 @@ SOCellPos CAiNavigatorAir::BuildGoalCell(
   const SFootprint& footprint = mUnit->GetFootprint();
   const moho::math::Vector3f unitPos = mUnit->GetPosition();
 
-  const std::int16_t unitCellX = GridCellCoord(unitPos.x, footprint.mSizeX);
-  const std::int16_t unitCellZ = GridCellCoord(unitPos.z, footprint.mSizeZ);
-
-  const std::int32_t minX = goal.minX;
-  const std::int32_t minZ = goal.minZ;
-  const std::int32_t maxX = goal.maxX;
-  const std::int32_t maxZ = goal.maxZ;
-  if (minX == (maxX - 1) && minZ == (maxZ - 1)) {
-    return SOCellPos{static_cast<std::int16_t>(minX), static_cast<std::int16_t>(minZ)};
-  }
-
-  std::int32_t bestX = minX;
-  std::int32_t bestZ = minZ;
-  float bestDistSq = scfa::pInf;
-
-  for (std::int32_t x = minX; x < maxX; ++x) {
-    for (std::int32_t z = minZ; z < maxZ; ++z) {
-      const bool onPerimeter = (x == minX) || (x == (maxX - 1)) || (z == minZ) || (z == (maxZ - 1));
-      if (!onPerimeter) {
-        continue;
-      }
-
-      const auto dx = static_cast<std::int16_t>(unitCellX - static_cast<std::int16_t>(x));
-      const auto dz = static_cast<std::int16_t>(unitCellZ - static_cast<std::int16_t>(z));
-      const float distSq =
-        (static_cast<float>(dx) * static_cast<float>(dx)) + (static_cast<float>(dz) * static_cast<float>(dz));
-      if (distSq < bestDistSq) {
-        bestDistSq = distSq;
-        bestX = x;
-        bestZ = z;
-      }
-    }
-  }
-
-  return SOCellPos{static_cast<std::int16_t>(bestX), static_cast<std::int16_t>(bestZ)};
+  return NearestGoalEdgeCell(
+    goal, SOCellPos{GridCellCoord(unitPos.x, footprint.mSizeX), GridCellCoord(unitPos.z, footprint.mSizeZ)}
+  );
 }
 
 void CAiNavigatorAir::ApplyCurrentTargetToMotion()

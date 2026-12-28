@@ -203,21 +203,30 @@ namespace scfa::gal::d3d12
     }
   }
 
-  void FramePacingLog::NotePresentEnd(
+  DisplayFrameSample FramePacingLog::NotePresentEnd(
     const dxgi::SwapChain* const swapChain,
-    const bool vsync
+    const bool vsync,
+    const bool panelOpen
   )
   {
-    if (mCurrent == nullptr) {
-      return;
+    if (mCurrent != nullptr) {
+      mCurrent->moments.presentEnd = Now();
     }
-    mCurrent->moments.presentEnd = Now();
-    if (swapChain == nullptr || swapChain->Get() == nullptr) {
-      return;
+    if ((!panelOpen && mCurrent == nullptr) || swapChain == nullptr || swapChain->Get() == nullptr) {
+      return {};
     }
-    mCurrent->statisticsResult = swapChain->Get()->GetFrameStatistics(&mCurrent->statistics);
-    static_cast<void>(swapChain->Get()->GetLastPresentCount(&mCurrent->lastPresent));
-    LogSwapChainFacts(*swapChain, vsync);
+    DXGI_FRAME_STATISTICS statistics{};
+    const HRESULT result = swapChain->Get()->GetFrameStatistics(&statistics);
+    if (mCurrent != nullptr) {
+      mCurrent->statisticsResult = result;
+      mCurrent->statistics = statistics;
+      static_cast<void>(swapChain->Get()->GetLastPresentCount(&mCurrent->lastPresent));
+      LogSwapChainFacts(*swapChain, vsync);
+    }
+    if (panelOpen && result == S_OK) {
+      return {statistics.PresentCount, statistics.PresentRefreshCount};
+    }
+    return {};
   }
 
   void FramePacingLog::NoteWaitBegin(

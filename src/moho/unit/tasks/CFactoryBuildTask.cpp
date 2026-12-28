@@ -1,5 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+#include "moho/ai/IAiTransport.h"
 #include "moho/unit/tasks/CFactoryBuildTask.h"
 
 #include <cstddef>
@@ -20,6 +21,7 @@
 #include "moho/resource/blueprints/RUnitBlueprint.h"
 #include "moho/sim/CSimConVarBase.h"
 #include "moho/sim/CSimConVarInstanceBase.h"
+#include "moho/sim/FafGameVersion.h"
 #include "moho/sim/Sim.h"
 #include "moho/unit/core/SUnitConstructionParams.h"
 #include "moho/unit/core/Unit.h"
@@ -342,15 +344,17 @@ namespace moho
       // and never reaches Complete for the destructor to report success with.
       mTaskState = static_cast<ETaskState>(static_cast<int>(mTaskState) + 1);
 
-      // Walk the guard chain to the terminal guarded unit.
-      Unit* terminalGuarded = mUnit;
-      for (;;) {
-        Unit* const next = terminalGuarded->GetGuardedUnit();
-        if (next == nullptr || next == mUnit) {
-          break;
+      // Added in our engine implementation: a unit the script has just stored in a carrier takes no rally orders.
+      if (SCFA_IsSimFixActive(EScfaSimFix::UnitRuleFixes) && newUnit != nullptr) {
+        const Unit* const carrier = newUnit->GetTransportedBy();
+        if (
+          carrier != nullptr && carrier->AiTransport != nullptr && carrier->AiTransport->TransportIsStoredUnit(newUnit)
+        ) {
+          return 0;
         }
-        terminalGuarded = next;
       }
+
+      Unit* const terminalGuarded = LastGuardedUnit(mUnit);
 
       // Select a TRANSPORTATION guard that is ferrying, preferring one that is
       // not currently moving; stop at the first stationary transport.
@@ -418,6 +422,32 @@ namespace moho
     }
   }
 
+  bool AssistChainReaches(
+    Unit* const unit,
+    const Unit* const other
+  )
+  {
+    EntitySetTemplate<Unit> visited{};
+    for (Unit* next = unit; next != nullptr && !visited.Contains(next); next = next->GetGuardedUnit()) {
+      if (next == other) {
+        return true;
+      }
+      (void)visited.Add(next);
+    }
+    return false;
+  }
+
+  Unit* LastGuardedUnit(
+    Unit* unit
+  )
+  {
+    EntitySetTemplate<Unit> visited{};
+    for (Unit* next = unit; next != nullptr && !visited.Contains(next); next = next->GetGuardedUnit()) {
+      (void)visited.Add(next);
+      unit = next;
+    }
+    return unit;
+  }
 } // namespace moho
 
 namespace

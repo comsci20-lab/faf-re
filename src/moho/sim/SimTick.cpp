@@ -10,8 +10,10 @@
 #include "platform/NanSign.h"
 #include "lua/LuaGcEventLog.h"
 #include "moho/sim/SimBeatTimes.h"
+#include "moho/sim/SyncWalkChunks.h"
 #include <vector>
 #include <algorithm>
+#include <span>
 #include <functional>
 #include "moho/sim/CIntelGrid.h"
 #include <mutex>
@@ -170,6 +172,153 @@ namespace
     formationDb->Update();
   }
 
+  /// sim_ParallelIntel: while it lives, the intel grids this thread writes to hold the writes back in `writes`.
+  struct SDeferIntelScope
+  {
+    explicit SDeferIntelScope(
+      std::vector<CIntelGrid::SDeferredWrite>* const writes
+    ) noexcept
+    {
+      CIntelGrid::DeferWrites(writes);
+    }
+    ~SDeferIntelScope()
+    {
+      CIntelGrid::DeferWrites(nullptr);
+    }
+  };
+
+  /**
+   * sim_ParallelIntel: starts making the held grid writes of `chunks` on the workers, one group per grid (groups share
+   * no cells, and a grid's writes are additions and set bits). True when `FinishAsync` is due.
+   */
+  bool StartHeldIntelWrites(
+    const std::vector<std::vector<CIntelGrid::SDeferredWrite>>& chunks
+  )
+  {
+    static std::vector<CIntelGrid::SDeferredWrite> sWrites;
+    static std::vector<std::size_t> sGroupStarts;
+    sWrites.clear();
+    for (const std::vector<CIntelGrid::SDeferredWrite>& chunk : chunks) {
+      sWrites.insert(sWrites.end(), chunk.begin(), chunk.end());
+    }
+    std::stable_sort(
+      sWrites.begin(), sWrites.end(), [](const CIntelGrid::SDeferredWrite& a, const CIntelGrid::SDeferredWrite& b) {
+      return std::less<const CIntelGrid*>{}(a.mGrid, b.mGrid);
+    }
+    );
+    sGroupStarts.clear();
+    for (std::size_t index = 0; index < sWrites.size(); ++index) {
+      if (index == 0u || sWrites[index].mGrid != sWrites[index - 1u].mGrid) {
+        sGroupStarts.push_back(index);
+      }
+    }
+    sGroupStarts.push_back(sWrites.size());
+    if (sGroupStarts.size() <= 1u) {
+      return false;
+    }
+    return CSimWorkerPool::Get().StartAsync(
+      sGroupStarts.size() - 1u, 1u, [](void*, const std::size_t begin, const std::size_t end) {
+      for (std::size_t group = begin; group < end; ++group) {
+        for (std::size_t index = sGroupStarts[group]; index < sGroupStarts[group + 1u]; ++index) {
+          CIntelGrid::ApplyDeferred(sWrites[index]);
+        }
+      }
+    }, nullptr
+    );
+  }
+
+#if SCFA_ARCH_64BIT
+  /**
+   * Added in our engine implementation (`sim_DirtyEntityOrder`): the coordinate pass over the array beside the dirty
+   * list. The jobs take ranges of it; this thread only makes the grid relinks they held back, in list order.
+   */
+  bool AdvanceCoordsInOrder(
+    Sim& sim
+  )
+  {
+    constexpr std::size_t kMinParallelEntities = 256u;
+    constexpr std::size_t kGrain = 64u;
+    constexpr std::size_t kAhead = 4u;
+    if (sim_SyncWalkCheck) {
+      CheckDirtyOrder(sim, "the array differs from the list before the coordinate pass");
+    }
+    const std::span<Entity* const> entities = sim.mDirtyOrder.Compact();
+    const bool prefetch = sim_DirtyWalkPrefetch;
+    if (entities.size() < kMinParallelEntities || !sim_ParallelCoords || !CSimWorkerPool::ParallelEnabled()) {
+      for (std::size_t index = 0; index < entities.size(); ++index) {
+        if (prefetch && index + kAhead < entities.size()) {
+          entities[index + kAhead]->PrefetchCoords();
+        }
+        entities[index]->mDirtyPlace = static_cast<std::uint32_t>(index + 1u);
+        AdvanceCoords(entities[index]);
+      }
+      return true;
+    }
+
+    // Each chunk packs the relinks it holds back at the start of its own range.
+    static std::vector<CollisionShapeBase::DeferredRelink> sRelinks;
+    static std::vector<std::uint32_t> sRelinkCounts;
+    static std::vector<std::vector<CIntelGrid::SDeferredWrite>> sIntelWrites;
+    const std::size_t chunkCount = (entities.size() + kGrain - 1u) / kGrain;
+    if (sRelinks.size() < entities.size()) {
+      sRelinks.resize(entities.size());
+    }
+    if (sRelinkCounts.size() < chunkCount) {
+      sRelinkCounts.resize(chunkCount);
+    }
+    const bool intelOnWorkers = sim_ParallelIntel;
+    if (intelOnWorkers) {
+      if (sIntelWrites.size() < chunkCount) {
+        sIntelWrites.resize(chunkCount);
+      }
+      for (std::vector<CIntelGrid::SDeferredWrite>& chunk : sIntelWrites) {
+        chunk.clear();
+      }
+    }
+    CSimWorkerPool::Get().ParallelFor(
+      entities.size(), kGrain, [entities, prefetch, intelOnWorkers](const std::size_t begin, const std::size_t end) {
+      const SDeferIntelScope defer(intelOnWorkers ? &sIntelWrites[begin / kGrain] : nullptr);
+      std::size_t relinks = begin;
+      for (std::size_t index = begin; index < end; ++index) {
+        if (prefetch && index + kAhead < end) {
+          entities[index + kAhead]->PrefetchCoords();
+        }
+        Entity& entity = *entities[index];
+        if (const auto place = static_cast<std::uint32_t>(index + 1u); entity.mDirtyPlace != place) {
+          entity.mDirtyPlace = place;
+        }
+        CollisionShapeBase::DeferredRelink relink;
+        entity.AdvanceCoordsOwn(relink);
+        if (relink.shape != nullptr) {
+          sRelinks[relinks++] = relink;
+        }
+        if (intelOnWorkers) {
+          entity.AdvanceCoordsIntel();
+        }
+      }
+      sRelinkCounts[begin / kGrain] = static_cast<std::uint32_t>(relinks - begin);
+    }
+    );
+
+    const bool asyncStarted = intelOnWorkers && StartHeldIntelWrites(sIntelWrites);
+    for (std::size_t chunk = 0; chunk < chunkCount; ++chunk) {
+      const CollisionShapeBase::DeferredRelink* const relinks = &sRelinks[chunk * kGrain];
+      for (std::uint32_t index = 0; index < sRelinkCounts[chunk]; ++index) {
+        CollisionShapeBase::ApplyDeferredRelink(relinks[index]);
+      }
+    }
+    if (asyncStarted) {
+      CSimWorkerPool::Get().FinishAsync();
+    }
+    if (!intelOnWorkers) {
+      for (Entity* const entity : entities) {
+        entity->AdvanceCoordsIntel();
+      }
+    }
+    return true;
+  }
+#endif
+
   /**
    * Added in our engine implementation (`sim_ParallelCoords`): the coordinate pass over `mCoordEntities` with each
    * entity's own half (`Entity::AdvanceCoordsOwn`: transform copies, position history, collision primitive and bounds).
@@ -180,6 +329,17 @@ namespace
   {
     constexpr std::size_t kMinParallelEntities = 256u;
     constexpr std::size_t kGrain = 64u;
+#if SCFA_ARCH_64BIT
+    if (sim_DirtyEntityOrder) {
+      return AdvanceCoordsInOrder(sim);
+    }
+    if (sim.mDirtyOrder.MostlyGaps()) { // still kept, so that the switch may change in a game
+      std::uint32_t place = 0u;
+      for (Entity* const entity : sim.mDirtyOrder.Compact()) {
+        entity->mDirtyPlace = ++place;
+      }
+    }
+#endif
     if (!sim_ParallelCoords || !CSimWorkerPool::ParallelEnabled()) {
       return false;
     }
@@ -218,20 +378,7 @@ namespace
     }
     CSimWorkerPool::Get().ParallelFor(
       sEntities.size(), kGrain, [prefetch, intelOnWorkers](const std::size_t begin, const std::size_t end) {
-      struct SDeferScope
-      {
-        explicit SDeferScope(
-          std::vector<CIntelGrid::SDeferredWrite>* const writes
-        ) noexcept
-        {
-          CIntelGrid::DeferWrites(writes);
-        }
-        ~SDeferScope()
-        {
-          CIntelGrid::DeferWrites(nullptr);
-        }
-      };
-      const SDeferScope defer(intelOnWorkers ? &sIntelWrites[begin / kGrain] : nullptr);
+      const SDeferIntelScope defer(intelOnWorkers ? &sIntelWrites[begin / kGrain] : nullptr);
       for (std::size_t index = begin; index < end; ++index) {
         if (prefetch && index + kAhead < end && sEntities[index + kAhead] != nullptr) {
           sEntities[index + kAhead]->PrefetchCoords();
@@ -246,40 +393,8 @@ namespace
     }
     );
 
-    // One group of held writes per grid, made on the workers while this thread relinks. Grouping by address only
-    // decides which worker makes which grid's writes: groups share no cells, and a grid's writes are int8 additions
-    // and set bits, so its cells end the same in any order.
-    static std::vector<CIntelGrid::SDeferredWrite> sWrites;
-    static std::vector<std::size_t> sGroupStarts;
-    bool asyncStarted = false;
-    if (intelOnWorkers) {
-      sWrites.clear();
-      for (const std::vector<CIntelGrid::SDeferredWrite>& chunk : sIntelWrites) {
-        sWrites.insert(sWrites.end(), chunk.begin(), chunk.end());
-      }
-      std::stable_sort(
-        sWrites.begin(), sWrites.end(), [](const CIntelGrid::SDeferredWrite& a, const CIntelGrid::SDeferredWrite& b) {
-        return std::less<const CIntelGrid*>{}(a.mGrid, b.mGrid);
-      }
-      );
-      sGroupStarts.clear();
-      for (std::size_t index = 0; index < sWrites.size(); ++index) {
-        if (index == 0u || sWrites[index].mGrid != sWrites[index - 1u].mGrid) {
-          sGroupStarts.push_back(index);
-        }
-      }
-      sGroupStarts.push_back(sWrites.size());
-      const auto applyGroups = [](void*, const std::size_t begin, const std::size_t end) {
-        for (std::size_t group = begin; group < end; ++group) {
-          for (std::size_t index = sGroupStarts[group]; index < sGroupStarts[group + 1u]; ++index) {
-            CIntelGrid::ApplyDeferred(sWrites[index]);
-          }
-        }
-      };
-      if (sGroupStarts.size() > 1u) {
-        asyncStarted = CSimWorkerPool::Get().StartAsync(sGroupStarts.size() - 1u, 1u, applyGroups, nullptr);
-      }
-    }
+    // Made on the workers while this thread relinks.
+    const bool asyncStarted = intelOnWorkers && StartHeldIntelWrites(sIntelWrites);
     for (std::size_t index = 0; index < sEntities.size(); ++index) {
       if (sEntities[index] != nullptr) {
         sEntities[index]->AdvanceCoordsShared(sRelinks[index], !intelOnWorkers);
@@ -577,6 +692,7 @@ void Sim::Sync(
   // workers, which finish it before anything else touches the packet.
   CUnitUpdateFills unitUpdateFills(outSyncData);
   bool walkPrepared = false;
+  bool walkInChunks = false; // sim_SyncWalkChunks
 #if SCFA_ARCH_64BIT
   {
     // sim_SyncUnitDelta: short unit records only for the game's own session, and not on a focus change, which
@@ -603,7 +719,19 @@ void Sim::Sync(
     }
   }
 #endif
-  if (sim_ParallelUnitSyncRefresh && CSimWorkerPool::ParallelEnabled()) {
+#if SCFA_ARCH_64BIT
+  {
+    bool chunksAllowed = !focusArmyChanged && unitUpdateFills.Active();
+#if SCFA_SERVER_MODE
+    {
+      const std::lock_guard<std::mutex> chunksLock(sSyncObserverLock); // an observer is told entity by entity
+      chunksAllowed = chunksAllowed && sSyncObserver == nullptr;
+    }
+#endif
+    walkInChunks = chunksAllowed && PrepareSyncChunks(*this);
+  }
+#endif
+  if (!walkInChunks && sim_ParallelUnitSyncRefresh && CSimWorkerPool::ParallelEnabled()) {
     static std::vector<Unit*> sSyncUnits;
     sSyncUnits.clear();
     sSyncWalk.clear();
@@ -668,6 +796,10 @@ void Sim::Sync(
 #endif
       }
     }
+#if SCFA_ARCH_64BIT
+  } else if (walkInChunks) {
+    syncedEntityCount = PlaceSyncChunks(*outSyncData, unitUpdateFills);
+#endif
   } else if (walkPrepared) {
     // An entity publishes at most one record of each kind.
     outSyncData->mUnitUpdates.reserve(outSyncData->mUnitUpdates.size() + sSyncWalk.size());
@@ -747,6 +879,9 @@ void Sim::Sync(
   }
   unitUpdateFills.Finish();
 #if SCFA_ARCH_64BIT
+  if (walkInChunks) {
+    FinishSyncChunks(*outSyncData);
+  }
   if (outSyncData != nullptr) {
     sLastHotUpdates = outSyncData->mUnitHotUpdates.size();
     sLastEntityHotUpdates = outSyncData->mEntityHotUpdates.size();

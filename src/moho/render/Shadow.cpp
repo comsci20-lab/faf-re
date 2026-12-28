@@ -232,6 +232,19 @@ namespace moho
       &ren_ShadowTileReuse
     );
 
+    /**
+     * Added in our engine implementation: `ren_ShadowTileOnce`. Lookups take the finest tile that holds a point, so a
+     * mesh whose whole shadow lies in a finer tile is never seen in a coarser one and isn't drawn there.
+     */
+    bool ren_ShadowTileOnce = true;
+
+    TConVar<bool> gTConVar_ren_ShadowTileOnce(
+      "ren_ShadowTileOnce",
+      "A mesh whose whole shadow lies in a finer shadow tile is left out of the coarser ones (1, the default), or "
+      "drawn into every tile it touches (0).",
+      &ren_ShadowTileOnce
+    );
+
     /** The whole-view tile's buckets this frame, while finer tiles follow. */
     std::vector<MeshRenderer::SavedBucket> sWholeTileBatch;
 
@@ -318,7 +331,10 @@ namespace moho
     {
       int finer = 0;
       GeomCamera3 cameras[kCascadeFiner];
+      /** What each atlas tile leaves to the finer ones: 0 the whole view, 1 + k the k-th finer tile. */
+      ShadowTileCovered covered[kCascadeTiles];
     };
+    static_assert(kCascadeFiner <= ShadowTileCovered::kMost, "a tile can leave meshes to every finer one");
     CascadeFrame sCascadeFrame;
     float sCascadeHeldWidth[kCascadeFiner]{};
     float sCascadeHeldHeight[kCascadeFiner]{};
@@ -1075,6 +1091,16 @@ namespace moho
         );
         std::memcpy(vectors[1 + 2 * entry], lookup.box, sizeof(lookup.box));
         std::memcpy(vectors[2 + 2 * entry], lookup.map, sizeof(lookup.map));
+
+        // Lookups try the entries in order, so an entry's tile leaves to every entry before it.
+        ShadowTileCovered& covered = sCascadeFrame.covered[atlasTile];
+        covered = ShadowTileCovered{
+          {lightView.r[0].x, lightView.r[1].x, lightView.r[2].x, lightView.r[3].x},
+          {lightView.r[0].y, lightView.r[1].y, lightView.r[2].y, lightView.r[3].y},
+        };
+        for (int finer = 0; finer < entry; ++finer) {
+          covered.Add(boxes[finer], whole ? base : boxes[entry], static_cast<float>(content), CascadeMarginTexels());
+        }
       }
       PublishCascades(vectors);
     }
@@ -1240,9 +1266,14 @@ namespace moho
           }
         }
         if (tile == 0) {
-          submitRays();
+          submitRays(); // of every mesh, also those a finer tile draws
+        }
+        if (ren_ShadowTileOnce && ren_ShadowTileReuse) {
+          const scfa::gal::RenderProfileScope profileOnce("ShadowOnce");
+          meshRenderer->LeaveOutCovered(sCascadeFrame.covered[tile]);
         }
         const scfa::gal::RenderProfileScope profileDepth("ShadowMeshes");
+        const scfa::gal::RenderProfileScope profileTile(tile == 0 ? "ShadowMeshesWhole" : "ShadowMeshesFiner");
         meshRenderer->RenderDepth(camera, meshRenderer->meshes);
       }
     } else {

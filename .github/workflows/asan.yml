@@ -59,9 +59,9 @@ cache-mode: read
 jobs:
   tests:
     if: github.repository == 'Draiget/scfa-re'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # The pinned toolchain's system (LINUX image in cmake/settings/tools.cmake).
-    container: ubuntu:22.04@sha256:076e7bf82319619f28dd0aa9c02ab34b055ad37100395b4f49a2ffba04fb5e11
+    container: ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f
     timeout-minutes: 120
     steps:
       # git for the checkout, zstd for the caches the runner's own jobs compress with it.
@@ -91,7 +91,7 @@ jobs:
   # As a person runs it: the code that only Windows compiles, and the engine's blocks there.
   windows:
     if: github.repository == 'Draiget/scfa-re'
-    runs-on: windows-2022
+    runs-on: windows-2025
     defaults:
       run:
         shell: pwsh

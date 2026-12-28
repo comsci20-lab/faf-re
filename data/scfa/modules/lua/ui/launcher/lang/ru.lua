@@ -150,6 +150,9 @@ Strings = {
     ['Press a key'] = 'Нажмите клавишу',
     ['For %s. Hold Ctrl, Alt or Shift with it for a combination.'] =
         'Для действия «%s». Для сочетания удерживайте Ctrl, Alt или Shift.',
+    ['Tap a key'] = 'Коснитесь клавиши',
+    ['For %s. Tap Ctrl, Alt or Shift too for a combination.'] =
+        'Для действия «%s». Для сочетания коснитесь также Ctrl, Alt или Shift.',
     ['Use this key'] = 'Назначить',
     ['%s is in use for "%s". It moves to %s, and that action keeps no key.'] =
         '%s уже назначена на «%s». Она перейдёт к действию «%s», а у того клавиши не останется.',
@@ -203,6 +206,11 @@ Strings = {
     ['signed in'] = 'вход выполнен',
     ['Main server'] = 'Основной сервер',
     ['Test server'] = 'Тестовый сервер',
+    ['Connect through'] = 'Подключение',
+    ['FAF directly'] = 'Напрямую к FAF',
+    ['FAF relay in Russia'] = 'Ретранслятор FAF в РФ',
+    ['Same FAF server, account and games. Use the relay if FAF hangs in Russia.'] =
+        'Сервер, аккаунт и игры те же. Ретранслятор нужен, если FAF в РФ зависает.',
     ['Players'] = 'Игроки',
     ['Avg. rating'] = 'Ср. рейтинг',
     ['Server: %s'] = 'Сервер: %s',
@@ -223,10 +231,10 @@ Strings = {
     ['Create game'] = 'Создать игру',
     ['Search games'] = 'Поиск игр',
     ['Search games, maps, hosts'] = 'Поиск игр, карт, хостов',
+    ['Highlight friends'] = 'Выделять друзей',
     ['Hide private'] = 'Скрыть закрытые',
     ['Hide sim mods'] = 'Скрыть игровые моды',
     ['Show map icons'] = 'Миниатюры карт',
-    ['Highlight friends'] = 'Выделять друзей',
     ['Show started'] = 'Показать начатые',
     ['Filters'] = 'Фильтры',
     ['Sort by'] = 'Сортировка',
@@ -262,6 +270,8 @@ Strings = {
     ['Joining the game on %s once the FAF lobby answers.'] = 'Вход в игру на %s, как только ответит лобби FAF.',
     ['Creating your game on %s once the FAF lobby answers.'] =
         'Создание вашей игры на %s, как только ответит лобби FAF.',
+    ['Joining the game once our servers answer.'] = 'Вход в игру, как только ответят наши серверы.',
+    ['Creating your game once our servers answer.'] = 'Создание вашей игры, как только ответят наши серверы.',
     ['Searching for a match once the FAF lobby answers.'] = 'Поиск игры начнётся, как только ответит лобби FAF.',
     ['Connecting to the FAF lobby. Create game unlocks once it answers.'] =
         'Подключение к лобби FAF. Создать игру можно будет, когда оно ответит.',
@@ -323,8 +333,6 @@ Strings = {
     ['Rating range'] = 'Диапазон рейтинга',
     ['Join code'] = 'Код входа',
     ["The game's name"] = 'Название игры',
-    ["%s's game"] = 'Игра %s',
-    ['My game'] = 'Моя игра',
     ['None: anyone can join'] = 'Нет: войти может любой',
     ["The game starts again on %s's files, then creates it."] = 'Игра перезапустится на файлах %s, затем создаст игру.',
     ['Everyone'] = 'Все',
@@ -356,6 +364,16 @@ Strings = {
     ['Size'] = 'Размер',
     ['Folder'] = 'Папка',
     ['Pick a map.'] = 'Выберите карту.',
+    ["%s's game"] = 'Игра %s',
+    ["FAF doesn't know this account."] = 'FAF не знает этот аккаунт.',
+    ["FAF doesn't know this featured mod."] = 'FAF не знает этот игровой мод.',
+    ['You are still in another game or in a search for a match.'] = 'Вы ещё в другой игре или в поиске матча.',
+    ['The host has left the game.'] = 'Хост вышел из игры.',
+    ['The game takes no players right now.'] = 'Игра сейчас не принимает игроков.',
+    ['The password is wrong.'] = 'Неверный пароль.',
+    ['Your rating is outside the range of this game.'] = 'Ваш рейтинг не подходит для этой игры.',
+    ['FAF takes only Latin letters, digits and common signs in the title.'] =
+        'FAF принимает в названии только латинские буквы, цифры и обычные знаки.',
     ['The game needs a title.'] = 'У игры должно быть название.',
     ['Pick a map with %d or more start spots.'] = 'Выберите карту, где не меньше %d стартовых позиций.',
     ['Could not start the server: %s'] = 'Не удалось запустить сервер: %s',
@@ -402,8 +420,22 @@ Strings = {
     ["The tutorial didn't start: %s"] = 'Обучение не запустилось: %s',
     ["This build can't switch featured mod."] = 'Эта сборка не умеет переключать игровой режим.',
     ["Can't switch to %s: %s"] = 'Не удалось переключиться на %s: %s',
+    ["Can't switch to %s: sign in to FAF first so its game files can be downloaded."] =
+        'Не удалось переключиться на %s: сначала войдите в FAF, чтобы скачать его игровые файлы.',
+    ["Already downloading %s's game files."] = 'Игровые файлы %s уже загружаются.',
+    ["Can't download %s's game files: %s"] = 'Не удалось скачать игровые файлы %s: %s',
+    ['another download took its place'] = 'её прервала другая загрузка',
+    ["Downloading %s's game files..."] = 'Загрузка игровых файлов %s...',
+    ["Downloading %s's game files... %d %%"] = 'Загрузка игровых файлов %s... %d %%',
+    ["Downloading %s's game files (%d/%d)... %d %%"] = 'Загрузка игровых файлов %s (%d/%d)... %d %%',
+    ["Downloading %s's game files (%d/%d)..."] = 'Загрузка игровых файлов %s (%d/%d)...',
+    ["%s's game files are installed; not switching, as a game started meanwhile."] =
+        'Игровые файлы %s установлены; переключение отменено, так как тем временем началась игра.',
+    ["%s's game files are installed; not switching while you are doing something else. Choose it again to switch."] =
+        'Игровые файлы %s установлены; переключения не было, так как вы заняты другим. Чтобы переключиться, выберите ещё раз.',
     ['Gave up waiting for the FAF lobby to join the game.'] = 'Лобби FAF так и не подключило к игре.',
     ['Gave up waiting for the FAF lobby to create the game.'] = 'Лобби FAF так и не создало игру.',
+    ['Gave up waiting for our servers to answer.'] = 'Наши серверы так и не ответили.',
     ['Gave up waiting for the FAF lobby to search for a match.'] = 'Лобби FAF так и не начало поиск игры.',
     ['Could not play the replay on its own game files: %s'] =
         'Не удалось воспроизвести запись на её игровых файлах: %s',
@@ -431,8 +463,12 @@ Strings = {
     ['My FAF profile'] = 'Мой профиль FAF',
     ['Play on the FAF test server'] = 'Играть на тестовом сервере FAF',
     ['Back to the FAF main server'] = 'Вернуться на основной сервер FAF',
+    ['Connect to FAF directly (same server and account)'] = 'Подключаться к FAF напрямую (сервер и аккаунт те же)',
+    ['Connect through the FAF relay in Russia (same server and account)'] =
+        'Подключаться через ретранслятор FAF в РФ (сервер и аккаунт те же)',
     ['%s as %s'] = '%s как %s',
     ['%s (sign in there)'] = '%s (войдите там)',
+    ['Connection: %s'] = 'Подключение: %s',
     ['Profile: %s'] = 'Профиль: %s',
     ['Switch to %s'] = 'Перейти на %s',
     ['Manage profiles...'] = 'Управление профилями...',
@@ -509,7 +545,7 @@ Strings = {
     ['Replays'] = 'Записи',
     ['Mods'] = 'Моды',
     -- The launcher's bars (launcher.lua)
-    ['Reconstructed Engine  -  %s'] = 'Восстановленный движок  -  %s',
+    ['Reconstructed Engine  -  %s'] = 'Воссозданный движок  -  %s',
     ['Play'] = 'Играть',
     ['Chat'] = 'Чат',
     ['Leaderboards'] = 'Рейтинги',
@@ -555,6 +591,15 @@ Strings = {
     ['Click to try again.'] = 'Нажмите, чтобы попробовать ещё раз.',
     ['The game crashed last time'] = 'В прошлый раз игра вылетела',
     ['Send a report, so that it can be fixed.'] = 'Отправьте отчёт, чтобы это можно было исправить.',
+    -- No driver for a graphics card (softwarerenderer.lua)
+    ['The processor draws the picture'] = 'Изображение рисует процессор',
+    ['That makes the game slow. Click to read why.'] = 'Поэтому игра идёт медленно. Нажмите, чтобы узнать почему.',
+    ['The game found no graphics card with a %s driver in this computer, so the processor draws the picture. ' ..
+        'That is many times slower, on the lowest settings too. With a graphics card that has such a driver ' ..
+        'the game runs far better.'] =
+        'Игра не нашла в этом компьютере видеокарту с драйвером %s, поэтому изображение рисует процессор. ' ..
+        'Это во много раз медленнее даже на самых низких настройках. С видеокартой, у которой есть такой драйвер, ' ..
+        'игра работает гораздо лучше.',
     ['Settings'] = 'Настройки',
     ['Back to the lobby'] = 'Назад в лобби',
     ['Exit the game'] = 'Выйти из игры',
@@ -562,6 +607,7 @@ Strings = {
     ['connected'] = 'подключено',
     ['lobby failed'] = 'ошибка лобби',
     ['FAF test server'] = 'Тестовый сервер FAF',
+    ['%s via Russia'] = '%s через РФ',
     ['Sign in on Play'] = 'Войдите на странице «Играть»',
     ['Custom games'] = 'Свои игры',
     ['Matchmaking'] = 'Подбор',
@@ -574,7 +620,7 @@ Strings = {
     ['Links'] = 'Ссылки',
     ['Contacts'] = 'Контакты',
     ['Game version %s'] = 'Версия игры %s',
-    ['Reconstructed Engine'] = 'Восстановленный движок',
+    ['Reconstructed Engine'] = 'Воссозданный движок',
     ['Online'] = 'В сети',
     ['Multiplayer'] = 'Сетевая игра',
     ['Offline'] = 'Без сети',
@@ -595,7 +641,7 @@ Strings = {
     ['up, %s'] = 'работает, %s',
     ['up, %s, organised games only'] = 'работает, %s, только организованные игры',
     ['not reachable'] = 'недоступен',
-    ['Reconstructed engine by Draiget & Contributors'] = 'Восстановленный движок: Draiget и участники',
+    ['Reconstructed engine by Draiget & Contributors'] = 'Воссозданный движок: Draiget и участники',
     ['FAF main server'] = 'Основной сервер FAF',
     ['FAF test server (testing only)'] = 'Тестовый сервер FAF (только для проверки)',
     ['Playing on %s'] = 'Игра на: %s',
@@ -713,6 +759,31 @@ Strings = {
     ["This game can't look for LAN games: %s"] = 'Игра не может искать игры по LAN: %s',
     ['Type the name you want to play under first (at the top right).'] =
         'Сначала введите имя, под которым будете играть (вверху справа).',
+    ['%s gets the sim mods of this game from this computer.'] =
+        '%s получает моды симуляции этой игры с этого компьютера.',
+    ['%s has the sim mods of this game now.'] = 'У игрока %s теперь есть моды симуляции этой игры.',
+    ["%s doesn't take the sim mods: they stay off."] = '%s не берёт моды симуляции: они остаются выключенными.',
+    ['The game waits for the sim mods of %s.'] = 'Игра ждёт модов симуляции: %s.',
+    ['Asking the host for the map %s'] = 'Запрос карты %s у хозяина',
+    ['Getting the map %s from the host... %d %%'] = 'Карта %s приходит от хозяина... %d %%',
+    ['The map %s is not on this computer; getting it from the host.'] =
+        'Карты %s нет на этом компьютере; она приходит от хозяина.',
+    ["the host didn't answer"] = 'хозяин не ответил',
+    ["the host's answer can't be read"] = 'ответ хозяина не читается',
+    ["the host can't give it"] = 'хозяин не может её передать',
+    ["the host can't give %s: %s"] = 'хозяин не может передать %s: %s',
+    ['Asking the host for the sim mods of this game'] = 'Запрос модов симуляции этой игры у хозяина',
+    ['Getting the sim mod %s from the host (%d of %d)... %d %%'] =
+        'Мод симуляции %s приходит от хозяина (%d из %d)... %d %%',
+    ['The sim mods of this game are here.'] = 'Моды симуляции этой игры на месте.',
+    ["The sim mods of this game didn't come: %s"] = 'Моды симуляции этой игры не пришли: %s',
+    ['Sim mods missing: %s'] = 'Не хватает модов симуляции: %s',
+    ['This game runs sim mods that you lack: %s. Get them from the host? A mod is code that runs in your game.'] =
+        'В этой игре включены моды симуляции, которых у вас нет: %s. Взять их у хозяина? Мод — это код, который выполняется в вашей игре.',
+    ['Get them'] = 'Взять',
+    ['Not now'] = 'Не сейчас',
+    ['You will be ready once the sim mods are here.'] = 'Вы будете готовы, как только придут моды симуляции.',
+    ["You won't be ready once the sim mods are here."] = 'Вы не будете готовы, когда придут моды симуляции.',
     ['Host a LAN game'] = 'Создать игру по LAN',
     ['Co-op mission'] = 'Кооперативная миссия',
     ['A name others see in their list'] = 'Название, которое увидят другие',
@@ -815,6 +886,8 @@ Strings = {
     ['Replay'] = 'Запись',
     ['Download'] = 'Загрузка',
     ['FAF game files'] = 'Игровые файлы FAF',
+    ['%s game files'] = 'Игровые файлы %s',
+    ['Nomads'] = 'Nomads',
     ['Update %s'] = 'Обновление %s',
     ['Game files %s for a replay'] = 'Игровые файлы %s для записи',
     ['(file %d of %d)'] = '(файл %d из %d)',
@@ -853,6 +926,8 @@ Strings = {
     ['Uploading %.1f MB...'] = 'Загрузка %.1f МБ...',
     ["Uploaded: FAF's vault has %s now."] = 'Загружено: %s теперь в хранилище FAF.',
     ['no answer'] = 'нет ответа',
+    ['the mod files are missing'] = 'файлов мода нет',
+    ['this host has given maps of %s already'] = 'этот хозяин уже передал карт на %s',
     ['Connect to FAF to upload.'] = 'Подключитесь к FAF, чтобы загрузить.',
     -- Campaign (coop.lua, campaigns.lua) and an operation's briefing (briefing.lua)
     ['Saves, films and tutorial'] = 'Сохранения, фильмы и обучение',

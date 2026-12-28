@@ -24,6 +24,8 @@
 #include "remote/SpeedLimit.h"
 #include "remote/client/BeatClock.h"
 #include "remote/client/BeatSynthesis.h"
+#include "remote/client/CommandCookies.h"
+#include "remote/client/GameTick.h"
 #include "remote/client/InterpBuffer.h"
 #include "remote/client/GuessRoute.h"
 #include "remote/client/OwnUnitPredictor.h"
@@ -40,8 +42,8 @@
 // the session is ready once this client has loaded, as the server holds the game until every player has (`Loaded`).
 //
 // What the server doesn't send yet stays empty in the packets (research map: session tables, poses, the lanes nobody
-// sends). The beat a command is issued at (`IssueCommand`'s return) is the newest beat shown plus one: the server's
-// answer (`CommandAnswer`, the beat it went in) comes later and is counted (plan WP3.7).
+// sends). A command's cookie (`IssueCommand`'s return) is its running number (CommandCookies.h): the server's answer
+// (`CommandAnswer`, the beat it went in) comes later and says which data holds it (`TakenCookie`, plan WP3.7).
 //
 // Plan WP10.9, WPR.14: the packets go to the session through a view buffer (InterpBuffer.h): the display is kept a
 // few beats behind the newest view (`GetSimSpeed` steers the session's clock), and when the session's clock reaches a
@@ -151,6 +153,7 @@ namespace scfa::remote::client
     void RequestSaveGame(moho::ISaveRequest* request) override;
     void
     DrawNetworkStats(moho::CD3DPrimBatcher* batcher, float anchorX, float anchorY, float scaleX, float scaleY) override;
+    [[nodiscard]] moho::CmdId TakenCookie(std::int32_t beat) override;
 
     [[nodiscard]] const CServerViewClient* Views() const noexcept
     {
@@ -170,8 +173,11 @@ namespace scfa::remote::client
     void UseServerContent(const wire::SContentTables& tables);
     /** Sends one command message (`CMarshaller` built it) as a `Command` frame. */
     void SendCommandFrame(moho::CMessage& message);
-    /** The beat a command just sent will be applied at, as best this side knows: the newest shown plus one. */
-    [[nodiscard]] moho::CmdId IssueBeat() const noexcept;
+    /**
+     * A queued order the player changes or takes back (`only`: for that unit alone): the frame sent next takes the
+     * units that hold it off what was predicted for them, so none is driven on to a place it isn't sent to any more.
+     */
+    void TakeOffPrediction(moho::CmdId id, std::optional<std::uint32_t> only = std::nullopt);
     /** Plan WP10.9: the view buffer's switches (`net_ClientInterp*`, `net_ClientExtrapolateBeats`), read live. */
     void ConfigureBuffer();
     /**
@@ -299,6 +305,8 @@ namespace scfa::remote::client
     // beats show (BeatSynthesis.h), and the fields of the last real packet a made-up one repeats.
     CInterpBuffer mInterp;
     CBeatSynthesizer mSynth;
+    CGameTick mGameTick;    // the packets' `mCurTick` and `mAdvanced` from the buffer's beat counts
+    bool mStanding = false; // the last packet taken was of a beat the game stood in
     // docs/servers/CLIENT_SERVER.md "Own units on the client": the player's own units shown ahead (OwnUnitPredictor.h),
     // the move the next command frame carries (set while `IssueCommand` marshals it), the army whose units it leads,
     // and each led unit's data as the session last got it (a unit a packet doesn't update still gets its led place).
@@ -357,18 +365,15 @@ namespace scfa::remote::client
     std::uint64_t mViewsBad = 0;
     std::uint64_t mCommandsSent = 0;
     std::uint64_t mAnswers[3] = {};
-    // Plan WP3.7 (#99): the beat a command's UI edits last until is the beat the server applies it in, which its
-    // `CommandAnswer` tells later. Each command sent remembers the beat shown then; each answer gives how far ahead
-    // of it the command went in, and an issued command's beat is the shown beat plus the largest of the last answers'.
+    // Plan WP3.7 (#99): a command's UI edits last until the data shown is of the beat the server applies it in, which
+    // its `CommandAnswer` tells later (`mCookies`). Each command sent also remembers the beat shown then; each answer
+    // gives how far ahead of it the command went in (the predictor's lead, `PredictLead`).
+    CCommandCookies mCookies;
     std::deque<std::int32_t> mSentAtShown; // per command sent, unanswered: the beat shown when it went
     std::uint32_t mReconnectsSeen = 0;     // issue #529: the server link's reconnects when last looked
     std::deque<std::uint64_t> mSentAtSend; // issue #529: per entry of mSentAtShown, the link's send count after it
     std::deque<std::int32_t> mRecentLeads; // the last answers' beat minus beat shown at sending
-    std::int32_t mIssueLead = kDefaultIssueLead;
-    std::uint64_t mAnswersPastEstimate =
-      0; // applied after the beat its command was given (the UI dropped its edit early)
     std::int32_t mLargestLead = 0;
-    static constexpr std::int32_t kDefaultIssueLead = 10; // a second of beats, until answers say otherwise
     static constexpr std::size_t kLeadWindow = 32;
     std::uint64_t mLuaLanesBad = 0;
     std::uint64_t mPathLanesBad = 0; // issue #795: path lanes that didn't decode

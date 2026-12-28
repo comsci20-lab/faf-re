@@ -5,6 +5,7 @@
 #include <atomic>
 #include <mutex>
 
+#include "moho/sim/EmbeddedSim.h"
 #include "moho/sim/ReplayTimeline.h"
 
 namespace moho
@@ -43,7 +44,9 @@ namespace moho
   {
     // A replay seek plays the skipped ticks fast, with the screen held: their splashes are not wanted, and queueing
     // them would hand the first frame after the seek the splashes of every skipped tick at once.
-    return gEnabled.load(std::memory_order_relaxed) && !gReplayFastForward.load(std::memory_order_relaxed);
+    // Issue #720: the embedded player's sim isn't what the window shows.
+    return gEnabled.load(std::memory_order_relaxed) && !gReplayFastForward.load(std::memory_order_relaxed) &&
+      !SIM_EmbeddedRuns();
   }
 
   void SimWaterImpact(

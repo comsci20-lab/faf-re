@@ -146,6 +146,25 @@ namespace moho
     });
   }
 
+  void RangeField::CoverEdges(
+    ScreenCover& cover,
+    const float lowest,
+    const float highest
+  ) const
+  {
+    for (const RangeFieldRing& ring : mRings) {
+      if (cover.IsWholeView()) {
+        return;
+      }
+      if (ring.edges[1] > ring.edges[0] || ring.edges[3] > ring.edges[2]) {
+        const float reach = Reach(ring);
+        const float low[3] = {ring.centerX - reach, lowest, ring.centerZ - reach};
+        const float high[3] = {ring.centerX + reach, highest, ring.centerZ + reach};
+        cover.AddBox(low, high);
+      }
+    }
+  }
+
   bool RangeField::Build(
     const RangeFieldBounds& bounds
   )

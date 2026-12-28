@@ -21,6 +21,13 @@ namespace moho
   [[nodiscard]] std::filesystem::path NativeFolder(const std::string& engineFolder);
 
   /**
+   * Makes one of the engine's own folders, and those above it when they are missing: "My Games" has a name in every
+   * language, so the language chosen in the menus moves the whole tree, which the start made under the old name only.
+   * Throws std::runtime_error when the folder can't be made.
+   */
+  void MakeFolder(const std::string& engineFolder);
+
+  /**
    * On POSIX also the ones the init files' gamedata links into: scfa-launch starts the game with an init file in a
    * folder of its own.
    */

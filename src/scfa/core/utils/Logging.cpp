@@ -448,7 +448,7 @@ LogTarget::~LogTarget()
  */
 LogContext::~LogContext()
 {
-  rw.lock();
+  std::unique_lock<core::SharedLock> lock(rw);
   while (head.next != &head) {
     LogTargetNode* const node = head.next;
     node->prev->next = node->next;
@@ -464,7 +464,7 @@ LogContext::~LogContext()
   }
   head.next = &head;
   head.prev = &head;
-  rw.unlock();
+  lock.unlock();
 
   if (tss.get() != nullptr) {
     tss.reset(nullptr);
@@ -489,7 +489,7 @@ void LogContext::AddTarget(
     return;
   }
 
-  rw.lock();
+  const std::lock_guard<core::SharedLock> lock(rw);
   auto* const node = new LogTargetNode{};
   node->obj = target;
   node->flushOnce = 1;
@@ -500,7 +500,6 @@ void LogContext::AddTarget(
   head.prev->next = node;
   head.prev = node;
   target->mNode = node;
-  rw.unlock();
 }
 
 /**
@@ -515,17 +514,15 @@ void LogContext::RemoveTarget(
     return;
   }
 
-  rw.lock();
+  const std::lock_guard<core::SharedLock> lock(rw);
   LogTargetNode* const node = target->mNode;
   if (node == nullptr) {
-    rw.unlock();
     return;
   }
 
   if (node->busy) {
     node->pendingRemove = 1;
     target->mNode = nullptr;
-    rw.unlock();
     return;
   }
 
@@ -535,7 +532,6 @@ void LogContext::RemoveTarget(
   node->next = node;
   delete node;
   target->mNode = nullptr;
-  rw.unlock();
 }
 
 /**
@@ -1014,12 +1010,10 @@ void LogContext::Dispatch(
   const fa::string& msg
 )
 {
-  if (level >= LogSeverity::Warn && head.next == &head) {
-    ::OutputDebugStringA(msg.c_str());
-    ::OutputDebugStringA("\n");
-  }
-
-  rw.lock();
+  // Given back on every way out: an allocation below can fail.
+  std::unique_lock<core::SharedLock> lock(rw);
+  // The first target can join or the last one leave on another thread. Check the same ring we dispatch to.
+  const bool needsDebugOutput = level >= LogSeverity::Warn && head.next == &head;
 
   ThreadState* const tls = tss.get();
   fa::vector<fa::string> snapshot;
@@ -1051,7 +1045,23 @@ void LogContext::Dispatch(
       continue;
     }
 
+    // Takes the mark off again, and a target that is to go out of the ring, however its turn ends.
+    struct TargetAtWork
+    {
+      LogTargetNode* node;
+      ~TargetAtWork()
+      {
+        node->busy = 0;
+        if (node->pendingRemove) {
+          node->prev->next = node->next;
+          node->next->prev = node->prev;
+          delete node;
+        }
+      }
+    };
+
     current->busy = 1;
+    const TargetAtWork atWork{current};
     const int sendPrev = current->flushOnce ? 0 : prevDepth;
     current->flushOnce = 0;
 
@@ -1059,26 +1069,28 @@ void LogContext::Dispatch(
       try {
         current->obj->OnMessage(level, msg, snapshot, sendPrev);
       } catch (const std::exception& ex) {
+        // Its node goes, so the target must not take it out a second time. One that has taken itself out may be gone.
+        if (!current->pendingRemove) {
+          current->obj->mNode = nullptr;
+        }
+        current->pendingRemove = 1;
         deferredOnMessageErrors.push_back(fa::string(ex.what() ? ex.what() : "<unknown>"));
-        current->pendingRemove = 1;
       } catch (...) {
-        deferredOnMessageErrors.push_back(fa::string("<unknown>"));
+        if (!current->pendingRemove) {
+          current->obj->mNode = nullptr;
+        }
         current->pendingRemove = 1;
+        deferredOnMessageErrors.push_back(fa::string("<unknown>"));
       }
-    }
-
-    current->busy = 0;
-    if (current->pendingRemove) {
-      current->prev->next = current->next;
-      current->next->prev = current->prev;
-      current->prev = current;
-      current->next = current;
-      delete current;
     }
   }
 
-  rw.unlock();
+  lock.unlock();
 
+  if (needsDebugOutput) {
+    ::OutputDebugStringA(msg.c_str());
+    ::OutputDebugStringA("\n");
+  }
   for (const fa::string& errorText : deferredOnMessageErrors) {
     LogContextPushFormatted(3, "LogTarget::OnMessage() puked: %s.\nDeleted target.", errorText.c_str());
   }
@@ -1124,13 +1136,12 @@ ScopedLogContext::~ScopedLogContext()
     return;
   }
 
-  g_LogCtx->rw.lock();
+  const std::lock_guard<core::SharedLock> lock(g_LogCtx->rw);
   // Capture before DetachFromOwnerAndState() runs: it nulls owner->mEntry (==
   // this->mEntry, since owner == this here).
   ThreadCtxEntry* const entry = mEntry;
   entry->DetachFromOwnerAndState();
   delete entry;
-  g_LogCtx->rw.unlock();
 
   mEntry = nullptr;
 }

@@ -563,8 +563,7 @@ namespace moho
       const std::shared_ptr<CD3DRenderTarget> shadowTexture = shadowContext->GetShadowTexture();
       shaderVars.shadowTexture.SetRenderTargetTexture(shadowTexture);
     } else {
-      const std::uint32_t shadowsDisabledBlob = 0U;
-      SetShaderVarPtr(shaderVars.shadowsEnabled, &shadowsDisabledBlob, 4U);
+      BindTerrainWithoutShadows(shaderVars);
     }
 
     // The noise-fill and bi-cubic-lookup sheets are the shared medium-fidelity

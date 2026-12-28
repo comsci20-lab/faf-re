@@ -58,7 +58,8 @@ namespace moho
      */
     void FinishAll();
 
-    /// Finishes every queued job and releases the workers and the pool's async dispatch.
+    /// Finishes every queued job and releases the pool's async dispatch. The workers leave when they notice; nothing
+    /// waits for one that sleeps or has lost its core.
     void Close();
 
     /// Shows the workers every queued job now, whatever `sim_JobStreamPublishBatch` holds back (sim thread).
@@ -88,7 +89,7 @@ namespace moho
       std::uint64_t mWaited = 0;           // jobs the sim thread waited for while a worker ran them
       std::uint64_t mWaitMicroseconds = 0; // time spent in those waits
       std::uint64_t mWakeCalls = 0;        // Enqueues that woke a sleeping worker (a system call)
-      std::uint64_t mOpens = 0;            // Open calls (one pool StartAsync / FinishAsync pair each)
+      std::uint64_t mOpens = 0;            // Open calls (one pool StartHelpers / FinishAsync pair each)
     };
     [[nodiscard]] const SStats& Stats() const noexcept;
 

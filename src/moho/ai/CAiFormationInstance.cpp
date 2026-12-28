@@ -2854,6 +2854,11 @@ namespace moho
    */
   void CFormationInstance::UpdateFormation()
   {
+    // Added in our engine implementation: air and other units each keep the spacing of their own largest unit, worked
+    // out anew each time, so one large aircraft doesn't spread out the tanks ordered with it.
+    const bool sizePerLayer = SCFA_IsSimFixActive(EScfaSimFix::UnitRuleFixes);
+    std::array<std::int32_t, kFormationLayerCount> layerMaxSize{};
+
     scfa::fastvector_n<WeakPtr<IUnit>, 4> units{};
     float forwardXSum = 0.0f;
     float forwardZSum = 0.0f;
@@ -2892,6 +2897,10 @@ namespace moho
         footprintSize = (sizeX > sizeZ) ? sizeX : sizeZ;
       }
       mMaxSize = std::max(mMaxSize, footprintSize);
+      if (sizePerLayer) {
+        std::int32_t& layerSize = layerMaxSize[static_cast<std::size_t>(GetLayer(unit))];
+        layerSize = std::max(layerSize, footprintSize);
+      }
     }
 
     if (units.empty()) {
@@ -2914,7 +2923,13 @@ namespace moho
 #if SCFA_ARCH_64BIT
       InvalidateMemberIndex();
 #endif
+      if (sizePerLayer) {
+        mMaxSize = layerMaxSize[static_cast<std::size_t>(layer)];
+      }
       Setup(units, layer);
+    }
+    if (sizePerLayer) {
+      mMaxSize = *std::ranges::max_element(layerMaxSize);
     }
 
     if (CommandIsForm()) {

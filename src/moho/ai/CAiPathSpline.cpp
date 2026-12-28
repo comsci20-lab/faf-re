@@ -27,6 +27,7 @@
 #include "scfa/core/reflection/StaticInitPhase.h"
 #include "scfa/core/utils/Logging.h"
 #include "moho/math/Vector3f.h"
+#include "moho/sim/FafGameVersion.h"
 #include "moho/sim/Sim.h"
 #include "moho/sim/STIMap.h"
 #include "scfa/core/reflection/Reflection.h"
@@ -113,17 +114,22 @@ SteeringParams::SteeringParams(
   const float speedMult = attributes.moveSpeedMult;
   const float accMult = attributes.accelerationMult;
 
-  float maxSpeed = physics.MaxSpeed;
+  // Added in our engine implementation: the limit has the unit's speed multiplier in it already.
+  const bool multiplyOnce = SCFA_IsSimFixActive(EScfaSimFix::BalanceFixes);
+  const float limitMult = multiplyOnce ? 1.0f : speedMult;
+  const float ownMult = multiplyOnce ? speedMult : 1.0f;
+
+  float maxSpeed = physics.MaxSpeed * ownMult;
   if (!(speedLimit > maxSpeed)) {
     maxSpeed = speedLimit;
   }
-  mMaxSpeed = (maxSpeed * speedMult) * kSpeedScalePerTick;
+  mMaxSpeed = (maxSpeed * limitMult) * kSpeedScalePerTick;
 
-  float maxReverseSpeed = physics.MaxSpeedReverse;
+  float maxReverseSpeed = physics.MaxSpeedReverse * ownMult;
   if (!(speedLimit > maxReverseSpeed)) {
     maxReverseSpeed = speedLimit;
   }
-  mMaxReverseSpeed = (maxReverseSpeed * speedMult) * kSpeedScalePerTick;
+  mMaxReverseSpeed = (maxReverseSpeed * limitMult) * kSpeedScalePerTick;
 
   float maxAcceleration = (physics.MaxAcceleration * accMult) * kAccelerationScalePerTick;
   mMaxAcceleration = maxAcceleration;

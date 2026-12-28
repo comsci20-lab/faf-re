@@ -21,6 +21,7 @@
 #include "scfa/core/utils/Logging.h"
 #include "moho/console/CConCommand.h"
 #include "moho/sim/SimWorkerPool.h"
+#include "moho/sim/WorkerJobChunks.h"
 
 namespace moho
 {
@@ -52,37 +53,81 @@ namespace moho
     unsigned int workerCount = 0;
     std::vector<std::thread> threads;
 
-    std::mutex mutex; // guards everything below except the atomics
+    std::mutex mutex; // guards everything below except `chunks`
     std::condition_variable wake;
     std::condition_variable done;
     std::uint64_t generation = 0;
     bool stopping = false;
-    unsigned int activeWorkers = 0;
 
-    RangeFunction fn = nullptr;
-    void* context = nullptr;
-    std::size_t count = 0;
-    std::size_t grain = 1;
-    std::size_t chunkCount = 0;
-    SFpuControlState fpu{};
-    std::atomic<std::size_t> nextChunk{0};
-    std::atomic<std::size_t> chunksLeft{0};
+    struct SJob
+    {
+      std::uint32_t number = 0;
+      RangeFunction fn = nullptr;
+      void* context = nullptr; // valid while one of the job's chunks is claimed
+      std::size_t count = 0;
+      std::size_t grain = 1;
+      std::size_t chunkCount = 0;
+      SFpuControlState fpu{};
+    };
+    SJob job; // the current one, under `mutex`; every thread works from its own copy
+    CWorkerJobChunks chunks;
 
     std::mutex errorMutex;
     std::exception_ptr firstError;
 
-    void RunChunks()
+    /// Makes this the current job and wakes the workers. Only while the job before it is done.
+    void Open(
+      const std::size_t count,
+      const std::size_t grain,
+      const RangeFunction fn,
+      void* const context
+    )
+    {
+      {
+        const std::lock_guard<std::mutex> lock(mutex);
+        ++generation;
+        job = {
+          .number = static_cast<std::uint32_t>(generation),
+          .fn = fn,
+          .context = context,
+          .count = count,
+          .grain = grain,
+          .chunkCount = (count + grain - 1u) / grain,
+          .fpu = SFpuControlState::Capture(),
+        };
+        firstError = nullptr;
+        chunks.Begin(job.number, job.chunkCount);
+      }
+      wake.notify_all();
+    }
+
+    /// The dispatching thread's part: takes chunks as long as there are some, then waits for those others claimed.
+    void HelpAndWait()
+    {
+      RunChunks(job);
+      if (!chunks.Done()) {
+        std::unique_lock<std::mutex> lock(mutex);
+        done.wait(lock, [this] {
+          return chunks.Done();
+        });
+      }
+    }
+
+    /// Runs chunks of `job` until none is left to claim.
+    void RunChunks(
+      const SJob& job
+    )
     {
       for (;;) {
-        const std::size_t chunk = nextChunk.fetch_add(1u, std::memory_order_relaxed);
-        if (chunk >= chunkCount) {
+        const std::optional<std::size_t> chunk = chunks.Claim(job.number, job.chunkCount);
+        if (!chunk) {
           return;
         }
 
-        const std::size_t begin = chunk * grain;
+        const std::size_t begin = *chunk * job.grain;
         try {
           SCFA_PROFILE_ZONE_NAMED("UserWorker Task");
-          fn(context, begin, std::min(count, begin + grain));
+          job.fn(job.context, begin, std::min(job.count, begin + job.grain));
         } catch (...) {
           const std::lock_guard<std::mutex> errorLock(errorMutex);
           if (!firstError) {
@@ -90,7 +135,7 @@ namespace moho
           }
         }
 
-        if (chunksLeft.fetch_sub(1u, std::memory_order_acq_rel) == 1u) {
+        if (chunks.Finish()) {
           const std::lock_guard<std::mutex> lock(mutex);
           done.notify_all();
         }
@@ -110,7 +155,7 @@ namespace moho
       PlaceCurrentThread(placement);
 
       for (;;) {
-        SFpuControlState jobFpu{};
+        SJob own;
         {
           std::unique_lock<std::mutex> lock(mutex);
           wake.wait(lock, [&] {
@@ -120,17 +165,11 @@ namespace moho
             return;
           }
           seenGeneration = generation;
-          ++activeWorkers;
-          jobFpu = fpu;
+          own = job;
         }
 
-        jobFpu.Apply();
-        RunChunks();
-
-        const std::lock_guard<std::mutex> lock(mutex);
-        if (--activeWorkers == 0u) {
-          done.notify_all();
-        }
+        own.fpu.Apply();
+        RunChunks(own);
       }
     }
 
@@ -244,35 +283,11 @@ namespace moho
       impl.Start();
     }
 
-    {
-      std::unique_lock<std::mutex> lock(impl.mutex);
-      impl.done.wait(lock, [&] {
-        return impl.activeWorkers == 0u;
-      });
-
-      impl.fn = fn;
-      impl.context = context;
-      impl.count = count;
-      impl.grain = grain;
-      impl.chunkCount = (count + grain - 1u) / grain;
-      impl.fpu = SFpuControlState::Capture();
-      impl.nextChunk.store(0u, std::memory_order_relaxed);
-      impl.chunksLeft.store(impl.chunkCount, std::memory_order_relaxed);
-      impl.firstError = nullptr;
-      ++impl.generation;
-    }
-    impl.wake.notify_all();
+    impl.Open(count, grain, fn, context);
 
     tInsideUserJob = true;
-    impl.RunChunks();
+    impl.HelpAndWait();
     tInsideUserJob = false;
-
-    {
-      std::unique_lock<std::mutex> lock(impl.mutex);
-      impl.done.wait(lock, [&] {
-        return impl.chunksLeft.load(std::memory_order_acquire) == 0u && impl.activeWorkers == 0u;
-      });
-    }
 
     if (impl.firstError) {
       std::rethrow_exception(impl.firstError);

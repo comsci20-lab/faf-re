@@ -240,11 +240,12 @@ void CNetUDPConnection::Close()
 }
 
 /**
- * Formats the remote endpoint as "host:port".
+ * Formats the remote endpoint as "a.b.c.d:port". Never by name: this runs on the game thread and on the connector's,
+ * its lock held, and reverse DNS can take seconds for an address nobody has a name for.
  */
 fa::string CNetUDPConnection::ToString()
 {
-  const auto host = NET_GetHostName(mAddr);
+  const auto host = NET_GetDottedOctetFromUInt32(mAddr);
   return scfa::STR_Printf("%s:%d", host.c_str(), static_cast<int>(mPort));
 }
 
@@ -341,12 +342,7 @@ CNetUDPConnection::CNetUDPConnection(
   // Link this connection into connector's intrusive list
   connector.RelinkConnectionToFront(*this);
 
-  // Whoever sends a CONNECT creates a pending connection, on the connector
-  // thread with its lock held. Naming it by reverse DNS would let the sender's
-  // address stall that thread, and the game thread waiting on the lock.
-  const fa::string peerName = state == kNetStatePending
-    ? scfa::STR_Printf("%s:%d", NET_GetDottedOctetFromUInt32(address).c_str(), static_cast<int>(port))
-    : CNetUDPConnection::ToString();
+  const fa::string peerName = CNetUDPConnection::ToString();
 
   // Select SEND compression (controlled by moho::net_CompressionMethod)
   switch (mOurCompressionMethod) {
@@ -1740,7 +1736,7 @@ void CNetUDPConnection::DispatchFromInput()
       // A peer can send any type byte; warn about the first few only.
       if (mUnroutedMessageCount < kMaxUnroutedMessageWarnings) {
         ++mUnroutedMessageCount;
-        fa::string host = NET_GetHostName(mAddr);
+        fa::string host = NET_GetDottedOctetFromUInt32(mAddr);
         scfa::Warnf(
           "No listener for message type %d received from %s:%d.", static_cast<unsigned>(msgType), host.c_str(), mPort
         );
@@ -1797,9 +1793,7 @@ void CNetUDPConnection::Debug()
 {
   const auto time = mConnector->GetTime();
   scfa::Logf("  CNetUDPConnection %p:", static_cast<const void*>(this));
-  const fa::string address = NET_GetDottedOctetFromUInt32(mAddr);
-  const fa::string hostname = NET_GetHostName(mAddr);
-  scfa::Logf("    remote host: %s[%s]:%d", hostname.c_str(), address.c_str(), mPort);
+  scfa::Logf("    remote host: %s", ToString().c_str());
   const char* state;
   fa::string stateBuffer;
   if (mState > kNetStateErrored) {

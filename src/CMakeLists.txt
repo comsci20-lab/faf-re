@@ -110,18 +110,11 @@ if(SCFA_TARGET_ARCH STREQUAL "x64")
 endif()
 
 # --- FFmpeg ---------------------------------------------------------------------------
-# FFmpeg for the SFD movie player (moho/movie/sfd), compiled here from the
-# dependencies/ffmpeg submodule (Draiget/ffmpeg-mirror: the unmodified release plus its
-# faf/ CMake build) into static libraries and linked into the executable: no DLLs. Its
-# objects get the same code generation rules as every other library (scfa_codegen).
-set(_scfa_ffmpeg "${SCFA_DEPENDENCIES_DIR}/ffmpeg")
-if(NOT EXISTS "${_scfa_ffmpeg}/faf/CMakeLists.txt")
-  message(FATAL_ERROR "FFmpeg sources not found in ${_scfa_ffmpeg} "
-                      "(git submodule update --init dependencies/ffmpeg); see docs/graphics/SCFA_SFD_COMPATIBILITY.md.")
-endif()
-add_subdirectory("${_scfa_ffmpeg}/faf" "${CMAKE_BINARY_DIR}/dependencies/ffmpeg")
+# For the player of the SFD movies (moho/movie/sfd): static libraries in the program, no DLLs. Its objects get the same code
+# generation rules as every other library (scfa_codegen).
+add_subdirectory("${PROJECT_SOURCE_DIR}/cmake/deps/ffmpeg" "${CMAKE_BINARY_DIR}/dependencies/ffmpeg")
 scfa_options_for(_scfa_options compile ffmpeg)
-foreach(_lib IN LISTS FFMPEG_FAF_LIBRARIES)
+foreach(_lib IN LISTS SCFA_FFMPEG_TARGETS)
   target_link_libraries(${_lib} PRIVATE scfa_codegen)
   target_compile_options(${_lib} PRIVATE ${_scfa_options})
 endforeach()
@@ -135,11 +128,12 @@ target_compile_definitions(scfa_engine PUBLIC
 
 target_include_directories(scfa_engine PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}"
-  "${SCFA_DEPENDENCIES_DIR}/zlib-1.2.3")
+  "${SCFA_DEPENDENCIES_DIR}/zlib")
 target_link_libraries(scfa_engine PUBLIC scfa_codegen)
 # The application shell (src/platform/shell) over SDL3, and the developer windows' Dear ImGui
 # (issues #407, #412).
-target_link_libraries(scfa_engine PUBLIC SDL3::SDL3-static scfa_imgui_sdl)
+add_subdirectory(platform/sdl/scripted-input/device)
+target_link_libraries(scfa_engine PUBLIC SDL3::SDL3-static scfa_imgui_sdl scfa_scripted_mouse_source)
 # The game's own peer links (moho/net/NetlinkPeers.cpp, native mode, issue #274; client only).
 target_link_libraries(scfa_engine PUBLIC scfa_netlink)
 # The in-game launcher's FAF sign-in and lobby (moho/app/OnlineLauncher.cpp, a client file).
@@ -215,11 +209,11 @@ endif()
 set(_scfa_sdk_um_lib "${SCFA_WINSDK_DIR}/Lib/${SCFA_WINSDK_VERSION}/um/${_scfa_sdk_arch}")
 
 # The same zlib on both architectures (cmake/deps/zlib, issue #406).
-set(_scfa_zlib zlib123)
+set(_scfa_zlib scfa_zlib)
 
 # The DirectX SDK libraries are searched before the Windows SDK's;
 # d3dcompiler.lib and dxguid.lib are taken from the Windows SDK by full path.
-target_include_directories(scfa_engine PRIVATE "${_scfa_ffmpeg}" "${CMAKE_BINARY_DIR}/dependencies/ffmpeg/include")
+target_include_directories(scfa_engine PRIVATE "${SCFA_FFMPEG_DIR}" "${CMAKE_BINARY_DIR}/dependencies/ffmpeg/include")
 target_link_directories(scfa_engine INTERFACE "${_scfa_dxsdk_lib}")
 target_link_libraries(scfa_engine PUBLIC
   $<LINK_ONLY:FFmpeg::FFmpeg>
@@ -420,7 +414,7 @@ target_compile_definitions(scfa_sim_settings INTERFACE
   $<TARGET_PROPERTY:scfa_engine,INTERFACE_COMPILE_DEFINITIONS>)
 target_include_directories(scfa_sim_settings INTERFACE
   "${CMAKE_CURRENT_SOURCE_DIR}"
-  "${SCFA_DEPENDENCIES_DIR}/zlib-1.2.3")
+  "${SCFA_DEPENDENCIES_DIR}/zlib")
 target_compile_options(scfa_sim_settings INTERFACE ${_scfa_own_options})
 target_link_libraries(scfa_sim_settings INTERFACE scfa_codegen)
 
@@ -465,7 +459,9 @@ add_executable(headless ${_scfa_headless_sources})
 # The game has the replay player too: `/replaykeyframes` (moho/sim/ReplayTimeline.cpp).
 set(_scfa_main_replay_player ${_scfa_headless_sources})
 list(REMOVE_ITEM _scfa_main_replay_player headless/HeadlessEntry.cpp)
-target_sources(scfa_main PRIVATE ${_scfa_main_replay_player} headless/GameEntry.cpp)
+# SimulateInGame.cpp: a simulating PC's part on threads of the game (net_CarryInProcess), empty without
+# SCFA_HEADLESS_LIVE.
+target_sources(scfa_main PRIVATE ${_scfa_main_replay_player} headless/GameEntry.cpp headless/SimulateInGame.cpp)
 if(SCFA_TARGET_ARCH STREQUAL "x64")
   set_target_properties(headless PROPERTIES OUTPUT_NAME headless_x64)
 endif()
@@ -558,6 +554,41 @@ if(SCFA_SERVER_MODE)
     set_target_properties(headless_live PROPERTIES OUTPUT_NAME headless_live_x64)
   endif()
 endif()
+
+# --- scfa_server_probe (docs/servers/CLIENT_SERVER.md) -----------------------------------------
+# Real-socket player stand-in for automated server-mode and `--predict` testing on Windows (same sources as Linux
+# `cmake/ScfaPosix.cmake`). Built only when asked for by name.
+if(SCFA_SERVER_MODE)
+  add_executable(scfa_server_probe EXCLUDE_FROM_ALL
+    "${CMAKE_SOURCE_DIR}/tools/server-probe/ProbeMain.cpp"
+    "${CMAKE_SOURCE_DIR}/tools/server-probe/ProbeRebuild.cpp"
+    remote/client/ServerViewClient.cpp
+    server/RoomScriptData.cpp
+    headless/SessionLoad.cpp
+    headless/ReplayLuaState.cpp)
+  target_link_libraries(scfa_server_probe PRIVATE scfa_sim scfa_netchannel scfa_monocypher)
+  target_compile_definitions(scfa_server_probe PRIVATE SCFA_SERVER_MODE=1)
+endif()
+
+# --- scfa_predict_replay (tools/predict-replay) -------------------------------------------------
+# Engine-free offline trace replayer for COwnUnitPredictor across modes 0..4. No scfa_sim dependency.
+add_executable(scfa_predict_replay EXCLUDE_FROM_ALL
+  "${CMAKE_SOURCE_DIR}/tools/predict-replay/PredictReplayMain.cpp"
+  "${CMAKE_SOURCE_DIR}/tools/predict-replay/PredictReplayCore.cpp"
+  remote/client/OwnUnitPredictor.cpp
+  remote/client/InterpBuffer.cpp
+  remote/client/BeatSynthesis.cpp
+  remote/client/PredictRoute.cpp
+  remote/client/PredictSteering.cpp
+  remote/wire/Quantize.cpp
+  remote/wire/PathLane.cpp
+  remote/net/Datagram.cpp)
+target_include_directories(scfa_predict_replay PRIVATE
+  "${CMAKE_SOURCE_DIR}/src"
+  "${CMAKE_SOURCE_DIR}/tools/predict-replay")
+target_compile_features(scfa_predict_replay PRIVATE cxx_std_20)
+target_link_libraries(scfa_predict_replay PRIVATE scfa_codegen)
+scfa_ours(scfa_predict_replay)
 
 # No UI, graphics or audio import (cmake/HeadlessImports.cmake): the link fails otherwise.
 add_custom_command(TARGET headless POST_BUILD

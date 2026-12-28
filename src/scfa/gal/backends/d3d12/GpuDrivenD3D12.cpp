@@ -584,6 +584,13 @@ namespace scfa::gal
     if (program->mVertexCode.empty() || program->mPixelCode.empty()) {
       return {};
     }
+    if (desc.prepareForBoundTargets) {
+      const std::lock_guard<std::recursive_mutex> lock(mMutex);
+      if (outputContext_.surface != nullptr && outputContext_.depthStencil != nullptr) {
+        // A draw with other formats still builds its own pipeline on demand.
+        static_cast<void>(GpuPipelineFor(*program));
+      }
+    }
     return program;
   }
 

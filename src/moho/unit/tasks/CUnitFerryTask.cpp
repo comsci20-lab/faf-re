@@ -82,11 +82,19 @@ namespace
     moho::WeakPtr<moho::Unit>& ferryUnitRef
   )
   {
+    // Added in our engine implementation: units that assist each other in a circle have no factory at the end, so the
+    // walk ends without one there instead of never.
+    moho::EntitySetTemplate<moho::Unit> visited{};
     while (true) {
       moho::Unit* const ferryUnit = ferryUnitRef.GetObjectPtr();
       if (ferryUnit == nullptr) {
         break;
       }
+      if (visited.Contains(ferryUnit)) {
+        ferryUnitRef.Set(nullptr);
+        break;
+      }
+      (void)visited.Add(ferryUnit);
 
       if (ferryUnit->IsInCategory(kFactoryCategoryName)) {
         return;

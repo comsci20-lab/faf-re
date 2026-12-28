@@ -35,19 +35,47 @@ acos scfa::remote::client::CSyncRebuilder::ApplyFrame(scfa::remote::wire::SViewF
 atan2f scfa::remote::client::COwnUnitPredictor::Raw(scfa::remote::client::COwnUnitPredictor::SUnit const&, int, scfa::remote::client::SSynthTransform&) const
 cosf scfa::remote::client::COwnUnitPredictor::Raw(scfa::remote::client::COwnUnitPredictor::SUnit const&, int, scfa::remote::client::SSynthTransform&) const
 sinf scfa::remote::client::COwnUnitPredictor::Raw(scfa::remote::client::COwnUnitPredictor::SUnit const&, int, scfa::remote::client::SSynthTransform&) const
+atan2f scfa::remote::client::COwnUnitPredictor::Display(unsigned int, scfa::remote::client::SSynthTransform&, scfa::remote::client::SSynthTransform&)
+cosf scfa::remote::client::COwnUnitPredictor::Display(unsigned int, scfa::remote::client::SSynthTransform&, scfa::remote::client::SSynthTransform&)
 expf scfa::remote::client::COwnUnitPredictor::Display(unsigned int, scfa::remote::client::SSynthTransform&, scfa::remote::client::SSynthTransform&)
+sinf scfa::remote::client::COwnUnitPredictor::Display(unsigned int, scfa::remote::client::SSynthTransform&, scfa::remote::client::SSynthTransform&)
 expf scfa::remote::client::COwnUnitPredictor::DisplayHover(scfa::remote::client::COwnUnitPredictor::SUnit&, scfa::remote::client::SSynthTransform&, scfa::remote::client::SSynthTransform&)
+atan2f scfa::remote::client::COwnUnitPredictor::DisplaySteered(scfa::remote::client::COwnUnitPredictor::SUnit&, scfa::remote::client::SSynthTransform&, scfa::remote::client::SSynthTransform&)
+cosf scfa::remote::client::COwnUnitPredictor::DisplaySteered(scfa::remote::client::COwnUnitPredictor::SUnit&, scfa::remote::client::SSynthTransform&, scfa::remote::client::SSynthTransform&)
+expf scfa::remote::client::COwnUnitPredictor::DisplaySteered(scfa::remote::client::COwnUnitPredictor::SUnit&, scfa::remote::client::SSynthTransform&, scfa::remote::client::SSynthTransform&)
+sinf scfa::remote::client::COwnUnitPredictor::DisplaySteered(scfa::remote::client::COwnUnitPredictor::SUnit&, scfa::remote::client::SSynthTransform&, scfa::remote::client::SSynthTransform&)
+atan2f scfa::remote::client::COwnUnitPredictor::SteeredLead(scfa::remote::client::COwnUnitPredictor::SUnit&, float, int, bool&) const
+atan2f scfa::remote::client::COwnUnitPredictor::KeepTravel(scfa::remote::client::COwnUnitPredictor::SUnit const&, float, float, float, float, float, scfa::remote::client::SSynthTransform const&, scfa::remote::client::SSynthTransform&) const
+cosf scfa::remote::client::COwnUnitPredictor::KeepTravel(scfa::remote::client::COwnUnitPredictor::SUnit const&, float, float, float, float, float, scfa::remote::client::SSynthTransform const&, scfa::remote::client::SSynthTransform&) const
+sinf scfa::remote::client::COwnUnitPredictor::KeepTravel(scfa::remote::client::COwnUnitPredictor::SUnit const&, float, float, float, float, float, scfa::remote::client::SSynthTransform const&, scfa::remote::client::SSynthTransform&) const
+tanf scfa::remote::client::COwnUnitPredictor::KeepTravel(scfa::remote::client::COwnUnitPredictor::SUnit const&, float, float, float, float, float, scfa::remote::client::SSynthTransform const&, scfa::remote::client::SSynthTransform&) const
+atan2f scfa::remote::client::COwnUnitPredictor::RawSteered(scfa::remote::client::COwnUnitPredictor::SUnit const&, int, float, scfa::remote::client::SSynthTransform&) const
+cosf scfa::remote::client::COwnUnitPredictor::RawSteered(scfa::remote::client::COwnUnitPredictor::SUnit const&, int, float, scfa::remote::client::SSynthTransform&) const
+sinf scfa::remote::client::COwnUnitPredictor::RawSteered(scfa::remote::client::COwnUnitPredictor::SUnit const&, int, float, scfa::remote::client::SSynthTransform&) const
 expf scfa::remote::client::COwnUnitPredictor::LeadAt(unsigned int, int, scfa::remote::client::SSynthTransform&) const
 # The same prediction measuring when the server's data first shows a unit acting on an order (its heading's change).
+atan2f scfa::remote::client::COwnUnitPredictor::SteadyBefore(scfa::remote::client::COwnUnitPredictor::SUnit const&, int) const
+atan2f scfa::remote::client::COwnUnitPredictor::SideStillOpen(scfa::remote::client::COwnUnitPredictor::SUnit const&, scfa::remote::client::COwnUnitPredictor::SGoal const&) const
+atan2f scfa::remote::client::COwnUnitPredictor::LeadTowards(scfa::remote::client::COwnUnitPredictor::SUnit const&, float, int) const
 atan2f scfa::remote::client::COwnUnitPredictor::FirstChangedStep(scfa::remote::client::COwnUnitPredictor::SUnit const&, int) const
 atan2f scfa::remote::client::COwnUnitPredictor::ReactedSince(scfa::remote::client::COwnUnitPredictor::SUnit const&, int) const
 # The same prediction turning a unit's drawn facing to its drawn step and holding the step to it (issue #795), and the
 # heading of a quaternion it reads for that (no longer inlined once it had more callers): the picture only.
-atan2f scfa::remote::client::COwnUnitPredictor::FaceDrawnStep(scfa::remote::client::COwnUnitPredictor::SUnit&, int, scfa::remote::client::SSynthTransform const&, scfa::remote::client::SSynthTransform&)
-cosf scfa::remote::client::COwnUnitPredictor::FaceDrawnStep(scfa::remote::client::COwnUnitPredictor::SUnit&, int, scfa::remote::client::SSynthTransform const&, scfa::remote::client::SSynthTransform&)
-sinf scfa::remote::client::COwnUnitPredictor::FaceDrawnStep(scfa::remote::client::COwnUnitPredictor::SUnit&, int, scfa::remote::client::SSynthTransform const&, scfa::remote::client::SSynthTransform&)
-tanf scfa::remote::client::COwnUnitPredictor::FaceDrawnStep(scfa::remote::client::COwnUnitPredictor::SUnit&, int, scfa::remote::client::SSynthTransform const&, scfa::remote::client::SSynthTransform&)
+atan2f scfa::remote::client::COwnUnitPredictor::FaceDrawnStep(scfa::remote::client::COwnUnitPredictor::SUnit&, int, float, scfa::remote::client::SSynthTransform const&, scfa::remote::client::SSynthTransform&)
+atan2f scfa::remote::client::COwnUnitPredictor::FaceDrawnStep(scfa::remote::client::COwnUnitPredictor::SUnit&, int, float, scfa::remote::client::SSynthTransform const&, scfa::remote::client::SSynthTransform&)::$_0::operator()() const
+cosf scfa::remote::client::COwnUnitPredictor::FaceDrawnStep(scfa::remote::client::COwnUnitPredictor::SUnit&, int, float, scfa::remote::client::SSynthTransform const&, scfa::remote::client::SSynthTransform&)
+cosf scfa::remote::client::COwnUnitPredictor::FaceDrawnStep(scfa::remote::client::COwnUnitPredictor::SUnit&, int, float, scfa::remote::client::SSynthTransform const&, scfa::remote::client::SSynthTransform&)::$_0::operator()() const
+sinf scfa::remote::client::COwnUnitPredictor::FaceDrawnStep(scfa::remote::client::COwnUnitPredictor::SUnit&, int, float, scfa::remote::client::SSynthTransform const&, scfa::remote::client::SSynthTransform&)
+sinf scfa::remote::client::COwnUnitPredictor::FaceDrawnStep(scfa::remote::client::COwnUnitPredictor::SUnit&, int, float, scfa::remote::client::SSynthTransform const&, scfa::remote::client::SSynthTransform&)::$_0::operator()() const
+tanf scfa::remote::client::COwnUnitPredictor::FaceDrawnStep(scfa::remote::client::COwnUnitPredictor::SUnit&, int, float, scfa::remote::client::SSynthTransform const&, scfa::remote::client::SSynthTransform&)
 atan2f scfa::remote::client::(anonymous namespace)::YawOf(scfa::remote::client::(anonymous namespace)::SQuat const&)
+# The simulation's steering rule as the same prediction plays it (PredictSteering.h), and followed in the server's data.
+atan2f scfa::remote::client::COwnUnitPredictor::FollowSteering(scfa::remote::client::COwnUnitPredictor::SUnit&, scfa::remote::client::COwnUnitPredictor::SGoal const&) const
+cosf scfa::remote::client::StartSteering(scfa::remote::client::SSteering&, scfa::remote::client::SPredictMotion const&, float, scfa::remote::client::SSteerTarget const&)
+sinf scfa::remote::client::StartSteering(scfa::remote::client::SSteering&, scfa::remote::client::SPredictMotion const&, float, scfa::remote::client::SSteerTarget const&)
+atan2f scfa::remote::client::StepSteering(scfa::remote::client::SSteering&, scfa::remote::client::SPredictMotion const&, float, scfa::remote::client::SSteerTarget const&, std::__1::function<bool (float, float)> const&)
+cosf scfa::remote::client::StepSteering(scfa::remote::client::SSteering&, scfa::remote::client::SPredictMotion const&, float, scfa::remote::client::SSteerTarget const&, std::__1::function<bool (float, float)> const&)
+sinf scfa::remote::client::StepSteering(scfa::remote::client::SSteering&, scfa::remote::client::SPredictMotion const&, float, scfa::remote::client::SSteerTarget const&, std::__1::function<bool (float, float)> const&)
 # The client's trace of one own unit's prediction (net_ClientPredictTrace): the facings it logs.
 atan2f scfa::remote::client::CNetworkSimDriver::PredictOwnUnits(moho::SSyncData&, scfa::remote::client::SBeatStamp const&, std::__1::vector<scfa::remote::client::SHostedEffectSpan, std::__1::allocator<scfa::remote::client::SHostedEffectSpan> > const&)
 # The client's beat clock: the beat rate the server's sim rate implies, for pacing and skew stats.

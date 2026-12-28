@@ -966,6 +966,28 @@ struct NUMA_NODE_RELATIONSHIP
   WORD GroupCount;
   GROUP_AFFINITY GroupMask;
 };
+enum PROCESSOR_CACHE_TYPE
+{
+  CacheUnified,
+  CacheInstruction,
+  CacheData,
+  CacheTrace,
+};
+struct CACHE_RELATIONSHIP
+{
+  BYTE Level;
+  BYTE Associativity;
+  WORD LineSize;
+  DWORD CacheSize;
+  PROCESSOR_CACHE_TYPE Type;
+  BYTE Reserved[18];
+  WORD GroupCount;
+  union
+  {
+    GROUP_AFFINITY GroupMask;
+    GROUP_AFFINITY GroupMasks[1];
+  };
+};
 struct SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX
 {
   LOGICAL_PROCESSOR_RELATIONSHIP Relationship;
@@ -974,6 +996,7 @@ struct SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX
   {
     PROCESSOR_RELATIONSHIP Processor;
     NUMA_NODE_RELATIONSHIP NumaNode;
+    CACHE_RELATIONSHIP Cache;
   };
 };
 void GetCurrentProcessorNumberEx(PROCESSOR_NUMBER* number);

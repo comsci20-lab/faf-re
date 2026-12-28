@@ -234,7 +234,10 @@ class Cells(unittest.TestCase):
 
     def test_a_help_that_is_no_call_stays_whole(self):
         self.assertEqual(lua_api.what(self.data("Go")), "Go")
-        self.assertEqual(lua_api.what(self.data("net_Graph's level")), "net_Graph's level")
+        self.assertEqual(
+            lua_api.what(self.data("the session's mode, who runs the links, and each link with its numbers")),
+            "The session's mode, who runs the links, and each link with its numbers",
+        )
 
 
 class Details(unittest.TestCase):

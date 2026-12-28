@@ -15,7 +15,7 @@
 #include "moho/render/HitMarkOverlaps.h"
 
 // The grid search for overlapping marks lists what trying every pair lists: a shelled field's dense heap of small
-// craters, large ones over many cells, marks far away that stretch the grid, and burnt ground that takes no part.
+// craters, the wider patches of burnt ground, distant marks that stretch the grid and marks that take no part.
 TEST(
   HitMarkOverlaps,
   TheGridListsWhatEveryPairLists
@@ -30,7 +30,7 @@ TEST(
       const float radius = i % 40 == 0 ? 6.0f + 2.0f * unit(random) : 0.3f + 2.0f * unit(random);
       const float x = distant ? 3000.0f * unit(random) : 500.0f + 60.0f * spread * unit(random);
       const float z = distant ? 3000.0f * unit(random) : 400.0f + 40.0f * spread * unit(random);
-      discs.push_back({x, z, radius, i % 25 == 7 ? 0.0f : 2.0f * radius});
+      discs.push_back({x, z, radius, i % 25 == 7 ? 0.0f : 2.0f * radius, i % 40 == 0});
     }
     constexpr std::size_t kMost = 12U;
     std::vector<std::uint32_t> starts;
@@ -44,7 +44,7 @@ TEST(
         const float dx = discs[j].x - discs[i].x;
         const float dz = discs[j].z - discs[i].z;
         const float both = discs[i].reach + discs[j].reach;
-        if (j != i && discs[j].reach > 0.0f && dx * dx + dz * dz < both * both) {
+        if (j != i && discs[j].wide == discs[i].wide && discs[j].reach > 0.0f && dx * dx + dz * dz < both * both) {
           every.emplace_back((dx * dx + dz * dz) / (discs[j].radius * discs[j].radius), static_cast<std::uint32_t>(j));
         }
       }
@@ -73,6 +73,20 @@ TEST(
   moho::HitMarkOverlaps({{1.0f, 1.0f, 1.0f, 0.0f}, {1.5f, 1.0f, 1.0f, 0.0f}}, 12U, starts, listed);
   EXPECT_TRUE(listed.empty());
   EXPECT_EQ(starts.size(), 3U);
+}
+
+// Each blast puts the crater and the scorch at the same point. Even with only one slot, each must find the other
+// blast's mark of its own kind.
+TEST(
+  HitMarkOverlaps,
+  WideScorchesAndCratersKeepSeparateNeighbours
+)
+{
+  std::vector<std::uint32_t> starts;
+  std::vector<std::uint32_t> listed;
+  moho::HitMarkOverlaps({{0, 0, 3, 6}, {0, 0, 6, 12, true}, {5, 0, 3, 6}, {5, 0, 6, 12, true}}, 1U, starts, listed);
+  EXPECT_EQ(starts, (std::vector<std::uint32_t>{0, 1, 2, 3, 4}));
+  EXPECT_EQ(listed, (std::vector<std::uint32_t>{2, 3, 0, 1}));
 }
 
 // A mark laid at no place at all, or far off any map (a script's decal with a broken position), takes no part and

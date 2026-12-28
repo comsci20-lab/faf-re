@@ -54,6 +54,7 @@
 #include "moho/ui/IUIManager.h"
 #include "remote/SeatRoster.h"
 #include "remote/AnimationTracks.h"
+#include "remote/client/FirstTargets.h"
 #include "remote/client/PredictMotion.h"
 #include "remote/client/WalkPhase.h"
 #include "remote/client/ServerConnect.h"
@@ -129,7 +130,10 @@ namespace scfa::remote::client
     // docs/servers/CLIENT_SERVER.md "Own units on the client": the player's own units shown ahead of the rest
     // (docs/reference/SWITCHES.md, server mode), read live. Only what this client shows changes, never what it sends.
     std::int32_t net_ClientPredict = 1;
+    std::int32_t net_ClientPredictMode = 4;
     std::int32_t net_ClientPredictMaxLead = 8;
+    std::int32_t net_ClientPredictMaxExtrapolate = -1;
+    std::int32_t net_ClientPredictCrowdDamp = 1;
     std::int32_t net_ClientPredictSmoothMs = 150;
     std::int32_t net_ClientPredictPoses = 1;
     std::int32_t net_ClientPredictAir = 1;
@@ -143,10 +147,29 @@ namespace scfa::remote::client
       "goes in, so they answer a click at once; 0 shows them with everything else.",
       &net_ClientPredict
     );
+    moho::TConVar<std::int32_t> gTConVar_net_ClientPredictMode(
+      "net_ClientPredictMode",
+      "Server-mode games: 4 (default) steers your own units by the simulation's rule and leaves them to the newest "
+      "server view where that can't be foretold; 0 all by one lead, 1 a lead per unit, 2 as 1 and less in a crowd, "
+      "3 newest server view only.",
+      &net_ClientPredictMode
+    );
     moho::TConVar<std::int32_t> gTConVar_net_ClientPredictMaxLead(
       "net_ClientPredictMaxLead",
       "Server-mode games: the most beats your own units are shown ahead of the rest (default 8).",
       &net_ClientPredictMaxLead
+    );
+    moho::TConVar<std::int32_t> gTConVar_net_ClientPredictMaxExtrapolate(
+      "net_ClientPredictMaxExtrapolate",
+      "Server-mode games: cap beats extrapolated past the newest server view (-1 original: PredictLead + "
+      "ReactionBeats; 0 newest server view only; 1 at most +1 beat).",
+      &net_ClientPredictMaxExtrapolate
+    );
+    moho::TConVar<std::int32_t> gTConVar_net_ClientPredictCrowdDamp(
+      "net_ClientPredictCrowdDamp",
+      "Server-mode games: 1 (default) damps alternating speed/turn crowd bumps and ground sideways shoves during "
+      "prediction extrapolation; 0 uses original un-damped extrapolation.",
+      &net_ClientPredictCrowdDamp
     );
     moho::TConVar<std::int32_t> gTConVar_net_ClientPredictSmoothMs(
       "net_ClientPredictSmoothMs",
@@ -300,6 +323,15 @@ namespace scfa::remote::client
       }
       return same;
     }
+
+    /** The map the active session shows; null without one. */
+    [[nodiscard]] moho::STIMap* SessionMap() noexcept
+    {
+      moho::CWldSession* const session = moho::WLD_GetActiveSession();
+      return session != nullptr && session->mWldMap != nullptr && session->mWldMap->mTerrainRes != nullptr
+        ? session->mWldMap->mTerrainRes->mMap
+        : nullptr;
+    }
   } // namespace
 
   /**
@@ -397,6 +429,23 @@ namespace scfa::remote::client
       const moho::CHeightField* const field = mCarried && mCarried->terrain ? mCarried->terrain.get() : mSeedHeights;
       return field != nullptr ? field->GetElevation(x, z) : 0.0f;
     });
+    mPredict.SetPlayableArea([]() -> std::array<float, 4> {
+      const moho::STIMap* const map = SessionMap();
+      if (map == nullptr) {
+        return {-1e9f, -1e9f, 1e9f, 1e9f};
+      }
+      const scfa::Rect2i& area = map->mPlayableRect;
+      return {
+        static_cast<float>(area.x0),
+        static_cast<float>(area.z0),
+        static_cast<float>(area.x1),
+        static_cast<float>(area.z1)
+      };
+    });
+    mPredict.SetWater([](const float x, const float z) {
+      const moho::STIMap* const map = SessionMap();
+      return map != nullptr ? map->GetWaterElevationAt(x, z) : moho::kWaterBodyNoWater;
+    });
     mPredict.SetRoutePlanner([this](
                                const std::uint32_t id,
                                const float fromX,
@@ -407,6 +456,17 @@ namespace scfa::remote::client
                              ) {
       GuessRoute(id, fromX, fromZ, toX, toZ, corners);
     });
+    mPredict.SetGroundTest([this](const std::uint32_t id, const float x, const float z) {
+      const moho::STIMap* const map = SessionMap();
+      return !mViews || map == nullptr || mGuesser.MayStand(*map, mViews->Rebuilder(), mViewsTaken, id, x, z);
+    });
+    mPredict.SetWayUnsure(
+      [this](
+        const std::uint32_t id, const float fromX, const float fromZ, const std::vector<std::array<float, 2>>& way
+      ) {
+      return mViews && mGuesser.WayUnsure(mViews->Rebuilder(), id, fromX, fromZ, way);
+    }
+    );
     mEmptySync = EmptyTableBytes(*mEmptySyncLua);
     mResources.reset(new moho::CSimResources());
     mSeedHeights = heights;
@@ -481,7 +541,7 @@ namespace scfa::remote::client
     scfa::Logf(
       "server driver %s: %llu views (%llu applied, %llu bad, %llu frame failures), beat %d, %llu commands sent, "
       "answers %llu applied / "
-      "%llu refused / %llu dropped (issue lead %d beats, largest %d, %llu applied past their beat), %llu Lua lanes "
+      "%llu refused / %llu dropped (largest answer lead %d beats), %llu Lua lanes "
       "bad, "
       "%llu without their LuaSync; session tables: %llu records (%llu bad, %llu resets), "
       "%zu deposits, %llu terrain edits, %llu unknown ids; clock: server rate %+d, %.1f beats/s on its clock, %.1f "
@@ -499,9 +559,7 @@ namespace scfa::remote::client
       static_cast<unsigned long long>(mAnswers[0]),
       static_cast<unsigned long long>(mAnswers[1]),
       static_cast<unsigned long long>(mAnswers[2]),
-      static_cast<int>(mIssueLead),
       static_cast<int>(mLargestLead),
-      static_cast<unsigned long long>(mAnswersPastEstimate),
       static_cast<unsigned long long>(mLuaLanesBad),
       static_cast<unsigned long long>(mLuaMissing),
       static_cast<unsigned long long>(views.tableRecords),
@@ -670,14 +728,24 @@ namespace scfa::remote::client
     config.maxLeadBeats = std::clamp<std::int32_t>(net_ClientPredictMaxLead, 0, 30);
     config.smoothSeconds = static_cast<float>(std::clamp<std::int32_t>(net_ClientPredictSmoothMs, 0, 2000)) / 1000.0f;
     config.leadAircraft = net_ClientPredictAir != 0;
+    config.dampCrowdOscillation = net_ClientPredictCrowdDamp != 0;
+    const std::int32_t mode = std::clamp<std::int32_t>(net_ClientPredictMode, 0, 4);
+    config.perUnitLead = mode == 1 || mode == 2;
+    config.strictStepFloor = mode >= 1 && mode <= 3;
+    config.adaptiveCrowdHorizon = mode == 2;
+    config.steerAsServer = mode == 4;
     if (config == mPredict.Config() && mPredictLogged != 0u) {
       return;
     }
     mPredict.SetConfig(config);
     mPredictLogged = std::max<std::uint64_t>(mPredictLogged, 1u);
     scfa::Logf(
-      "server driver: own units %s, up to %d beats ahead, corrections fade over %d ms",
+      "server driver: own units %s, mode %d, maxExtrapolate %d, crowdDamp %d, up to %d beats ahead, corrections fade "
+      "over %d ms",
       config.enabled ? "predicted" : "not predicted",
+      static_cast<int>(mode),
+      static_cast<int>(std::clamp<std::int32_t>(net_ClientPredictMaxExtrapolate, -1, 30)),
+      config.dampCrowdOscillation ? 1 : 0,
       static_cast<int>(config.maxLeadBeats),
       static_cast<int>(config.smoothSeconds * 1000.0f)
     );
@@ -726,12 +794,14 @@ namespace scfa::remote::client
       }
       CSyncRebuilder::SHeldView held;
       const bool found = rebuilder.FindHeld(id, false, held);
-      const SPredictMotion motion = PredictMotionOf(
+      SPredictMotion motion = PredictMotionOf(
         found ? held.blueprint : nullptr,
         found && held.isUnit,
         entry.mVariableData,
         {held.speedMult, held.accelerationMult, held.turnMult}
       );
+      motion.waits = found && held.waits;
+      motion.idle = found && held.idle;
       mPredict.OnServerTransform(packet.mCurBeat, id, ToSynth(entry.mVariableData.mCurTransform), motion);
     }
     if (!paths.empty()) {
@@ -805,12 +875,8 @@ namespace scfa::remote::client
   )
   {
     corners.clear();
-    moho::CWldSession* const session = moho::WLD_GetActiveSession();
-    if (!mViews || session == nullptr || session->mWldMap == nullptr || session->mWldMap->mTerrainRes == nullptr) {
-      return;
-    }
-    const moho::STIMap* const map = session->mWldMap->mTerrainRes->mMap;
-    if (map == nullptr) {
+    const moho::STIMap* const map = SessionMap();
+    if (!mViews || map == nullptr) {
       return;
     }
     (void)mGuesser.Guess(*map, mViews->Rebuilder(), mViewsTaken, id, fromX, fromZ, toX, toZ, corners);
@@ -855,7 +921,12 @@ namespace scfa::remote::client
     // and the unit acts on it the predictor's reaction later. Measured from the newest view, not from the buffer's
     // target depth: the display can stand further behind than that (slow frames), and orders then showed late.
     const std::int32_t behind = mPredict.NewestBeat() >= displayBeat ? mPredict.NewestBeat() - displayBeat : 0;
-    const std::int32_t wanted = behind + PredictLead() + mPredict.ReactionBeats();
+    const std::int32_t rawWanted = behind + PredictLead() + mPredict.ReactionBeats();
+    const std::int32_t mode = std::clamp<std::int32_t>(net_ClientPredictMode, 0, 4);
+    // In `mode == 3` (`mNewest + strict floor`), `net_ClientPredictMaxExtrapolate` is superseded by 0.
+    // In the other modes, a non-negative `net_ClientPredictMaxExtrapolate` caps the shared ceiling `wanted`.
+    const std::int32_t maxPast = mode == 3 ? 0 : std::clamp<std::int32_t>(net_ClientPredictMaxExtrapolate, -1, 30);
+    const std::int32_t wanted = maxPast >= 0 ? std::min(rawWanted, behind + maxPast) : rawWanted;
     // The lead shown moves with the display, a beat a tick: a view that comes a tick late (or two at once) changes
     // `behind` for a tick, and following it stopped every own unit for a tick and moved it two the next. The lead
     // follows what it should be once that has stood a while, a beat at a time, or at once when far off.
@@ -1430,8 +1501,9 @@ namespace scfa::remote::client
     const SBeatStamp stamp = mInterp.OnView(static_cast<std::int32_t>(view.beat), serverSeconds, now, shown != nullptr);
     SetSessionDisplayPace(mInterp.ServerPace()); // the session's display runs at the server's pace
     mFirstViewAt = mFirstViewAt < 0.0 ? now : mFirstViewAt;
-    packet.mCurTick = stamp.tick;
-    packet.mAdvanced = stamp.advanced;
+    const CGameTick::SStamp game = mGameTick.Stamp(stamp.tick, stamp.advanced);
+    packet.mCurTick = game.tick;
+    packet.mAdvanced = game.advanced;
 
     const CSyncRebuilder& rebuilder = mViews->Rebuilder();
     const CBeatSynthesizer::Lookup lookup = HeldLookup(rebuilder);
@@ -1497,8 +1569,9 @@ namespace scfa::remote::client
   {
     auto packet = std::make_unique<moho::SSyncData>();
     packet->mCurBeat = stamp.beat;
-    packet->mCurTick = stamp.tick;
-    packet->mAdvanced = true;
+    const CGameTick::SStamp game = mGameTick.Stamp(stamp.tick, stamp.advanced);
+    packet->mCurTick = game.tick;
+    packet->mAdvanced = game.advanced;
     packet->mFocusArmy = mCarried->focusArmy;
     packet->mFogOfWar = mCarried->fogOfWar;
     packet->mPausedBy = mCarried->pausedBy;
@@ -1820,21 +1893,20 @@ namespace scfa::remote::client
       const std::int32_t shownAtSending = mSentAtShown.front();
       mSentAtShown.pop_front();
       mPredict.OnCommandAnswered(answer == 0u ? std::optional<std::int32_t>(beat) : std::nullopt);
+      mCookies.Answered(answer == 0u ? std::optional<std::int32_t>(beat) : std::nullopt);
       if (!mSentAtSend.empty()) {
         mSentAtSend.pop_front();
       }
       if (answer != 0u) {
         return; // refused or dropped: no beat
       }
-      // #99: how far ahead of the beat shown at sending it went in; the issue beat follows the largest lately.
+      // How far ahead of the beat shown at sending it went in (`PredictLead`).
       const std::int32_t lead = beat - shownAtSending;
-      mAnswersPastEstimate += lead > mIssueLead ? 1u : 0u;
       mLargestLead = std::max(mLargestLead, lead);
       mRecentLeads.push_back(lead);
       if (mRecentLeads.size() > kLeadWindow) {
         mRecentLeads.pop_front();
       }
-      mIssueLead = std::max<std::int32_t>(1, *std::max_element(mRecentLeads.begin(), mRecentLeads.end()) + 1);
       return;
     }
     case net::ESeatMessage::Roster: {
@@ -1973,7 +2045,10 @@ namespace scfa::remote::client
     }
     auto packet = std::make_unique<moho::SSyncData>();
     packet->mCurBeat = static_cast<std::int32_t>(view.beat);
-    packet->mCurTick = static_cast<std::int32_t>(view.beat);
+    mGameTick.OnView(
+      static_cast<std::int32_t>(view.beat), wire::BeatTicked({view.pausedBy, view.ticked}, view.effects), view.stood
+    );
+    packet->mCurTick = mGameTick.Of(static_cast<std::int32_t>(view.beat));
     packet->mAdvanced = true;
     // The game's fog setting, as a lockstep sim's beat carries it (SimTick): the session copies it into ren_FogOfWar,
     // which decides the fog overlay, terrain and unit visibility. Left false, every server game showed the whole map.
@@ -2097,6 +2172,7 @@ namespace scfa::remote::client
     frame.insert(frame.end(), bytes, bytes + message.mBuff.Size());
     if (SendServerGameMessage(frame)) {
       ++mCommandsSent;
+      mCookies.Sent();
       mSentAtShown.push_back(mLastBeat < 0 ? 0 : mLastBeat); // answered in this order (CommandAnswer)
       // Every command goes to the predictor in the same order, so its answers pair up; a move carries its order.
       mPredict.OnCommandSent(std::exchange(mNextCommand, std::nullopt).value_or(COwnUnitPredictor::SSentCommand{}));
@@ -2104,10 +2180,11 @@ namespace scfa::remote::client
     }
   }
 
-  moho::CmdId CNetworkSimDriver::IssueBeat() const noexcept
+  moho::CmdId CNetworkSimDriver::TakenCookie(
+    const std::int32_t beat
+  )
   {
-    // #99: the beat the server is likely to apply it in, as the last answers measured it from the beat shown.
-    return static_cast<moho::CmdId>((mLastBeat < 0 ? 0 : mLastBeat) + mIssueLead);
+    return mCookies.Taken(beat);
   }
 
   void CNetworkSimDriver::DisconnectClients()
@@ -2148,6 +2225,7 @@ namespace scfa::remote::client
       while (!mSentAtSend.empty() && mSentAtSend.front() <= atLoss) {
         mSentAtSend.pop_front();
         mSentAtShown.pop_front();
+        mCookies.Answered(std::nullopt);
       }
     }
     while (TakeServerGameMessage(message)) {
@@ -2194,11 +2272,14 @@ namespace scfa::remote::client
   {
     // Plan WP10.9: the session asks when its clock reached its next tick (`CWldSession::SessionFrame`).
     if (!mPackets.empty()) {
-      // The game's start: the first beat waits until the buffer holds its depth (a second at the most).
-      constexpr double kMostStartHold = 1.0;
-      return mRealTaken != 0u || !mInterp.HoldStart() || NowSeconds() - mFirstViewAt >= kMostStartHold;
+      if (mStanding) {
+        return !mInterp.HoldStanding(mStamps.front().tick, NowSeconds());
+      }
+      // The game's start: the first beat waits until the buffer holds its depth.
+      return mRealTaken != 0u || !mInterp.HoldStart() || NowSeconds() - mFirstViewAt >= CInterpBuffer::kMostHoldSeconds;
     }
-    if (mRealTaken == 0u || mShutDown || !mViews) {
+    // While the game stands there is nothing to make up.
+    if (mStanding || mRealTaken == 0u || mShutDown || !mViews) {
       return false;
     }
     // None has come for that tick: the buffer may let one be made up, or the picture waits.
@@ -2244,6 +2325,8 @@ namespace scfa::remote::client
         const double now = NowSeconds();
         PredictOwnUnits(*outSyncData, stamp, spans);
         mInterp.OnTaken(stamp, now);
+        // A catch-up beat of a paused view stands too.
+        mStanding = !outSyncData->mAdvanced && (stamp.advanced || outSyncData->mPausedBy >= 0);
         mRealTaken += stamp.kind != EBeatKind::Synthesized ? 1u : 0u;
         RecordBuffer(now);
       }
@@ -2366,7 +2449,7 @@ namespace scfa::remote::client
     mMarshaller.RequestPause();
     mPauseAskedAt = NowSeconds();
     if (outCommandCookie != nullptr) {
-      *outCommandCookie = static_cast<std::int32_t>(IssueBeat());
+      *outCommandCookie = mCookies.Cookie();
     }
   }
 
@@ -2376,7 +2459,7 @@ namespace scfa::remote::client
   {
     mMarshaller.Resume();
     if (outCommandCookie != nullptr) {
-      *outCommandCookie = static_cast<std::int32_t>(IssueBeat());
+      *outCommandCookie = mCookies.Cookie();
     }
   }
 
@@ -2385,7 +2468,7 @@ namespace scfa::remote::client
   moho::CmdId CNetworkSimDriver::SingleStep()
   {
     mMarshaller.SingleStep();
-    return IssueBeat();
+    return mCookies.Cookie();
   }
 
   moho::CmdId CNetworkSimDriver::CreateUnit(
@@ -2396,7 +2479,7 @@ namespace scfa::remote::client
   )
   {
     mMarshaller.CreateUnit(armyIndex, id, pos, heading);
-    return IssueBeat();
+    return mCookies.Cookie();
   }
 
   moho::CmdId CNetworkSimDriver::CreateProp(
@@ -2405,7 +2488,7 @@ namespace scfa::remote::client
   )
   {
     mMarshaller.CreateProp(id, loc);
-    return IssueBeat();
+    return mCookies.Cookie();
   }
 
   moho::CmdId CNetworkSimDriver::DestroyEntity(
@@ -2413,7 +2496,7 @@ namespace scfa::remote::client
   )
   {
     mMarshaller.DestroyEntity(entityId);
-    return IssueBeat();
+    return mCookies.Cookie();
   }
 
   moho::CmdId CNetworkSimDriver::WarpEntity(
@@ -2422,7 +2505,7 @@ namespace scfa::remote::client
   )
   {
     mMarshaller.WarpEntity(entityId, transform);
-    return IssueBeat();
+    return mCookies.Cookie();
   }
 
   moho::CmdId CNetworkSimDriver::ProcessInfoPair(
@@ -2432,7 +2515,7 @@ namespace scfa::remote::client
   )
   {
     mMarshaller.ProcessInfoPair(entityId, key, val);
-    return IssueBeat();
+    return mCookies.Cookie();
   }
 
   moho::CmdId CNetworkSimDriver::IssueCommand(
@@ -2454,6 +2537,7 @@ namespace scfa::remote::client
     const bool patrol =
       type == EUnitCommandType::UNITCOMMAND_Patrol || type == EUnitCommandType::UNITCOMMAND_FormPatrol;
     COwnUnitPredictor::SSentCommand order;
+    order.order = data.nextCommandId;
     // The point the order sends its units to, and the size of what stands (or will stand) there.
     bool havePoint = false;
     float extent = 0.0f;
@@ -2483,13 +2567,17 @@ namespace scfa::remote::client
     order.stop = clear && type == EUnitCommandType::UNITCOMMAND_Stop;
     order.approach = !order.move && havePoint && IsApproachOrder(type);
     order.other = clear && !order.move && !order.stop && !order.approach;
-    if (order.move || order.stop || order.approach || order.other) {
+    if (!clear || order.move || order.stop || order.approach || order.other) {
       for (const moho::EntId entity : entities) {
         const auto id = static_cast<std::uint32_t>(entity);
         if (!clear) {
           // Added to the queue: the next thing to do only for a unit with nothing queued, as the views last had it.
           const auto held = mOwnDelivered->unitData.find(id);
           if (held == mOwnDelivered->unitData.end() || !held->second.mCommands.empty()) {
+            order.behind.push_back(id);
+            continue;
+          }
+          if (!order.move && !order.approach) {
             continue;
           }
         }
@@ -2500,14 +2588,18 @@ namespace scfa::remote::client
           order.reach.push_back(PredictReachOf(found ? unit.blueprint : nullptr, found && unit.isUnit, type, extent));
         }
       }
-      if (!order.ids.empty()) {
+      if (!order.ids.empty() || !order.behind.empty()) {
+        if (order.move && mViews) {
+          // An engineer on an attack-move or a patrol reclaims what is on its way first.
+          FillFirstTargets(mViews->Rebuilder(), SessionMap(), mViews->Armies(), mViews->Info().army, type, order);
+        }
         order.expectedBeat = (mLastBeat < 0 ? 0 : mLastBeat) + PredictLead();
         mNextCommand = std::move(order);
       }
     }
     mMarshaller.IssueCommand(entities, data, clear);
     mNextCommand.reset();
-    return IssueBeat();
+    return mCookies.Cookie();
   }
 
   moho::CmdId CNetworkSimDriver::IssueFactoryCommand(
@@ -2517,7 +2609,24 @@ namespace scfa::remote::client
   )
   {
     mMarshaller.IssueFactoryCommand(entities, data, clear);
-    return IssueBeat();
+    return mCookies.Cookie();
+  }
+
+  void CNetworkSimDriver::TakeOffPrediction(
+    const moho::CmdId id,
+    const std::optional<std::uint32_t> only
+  )
+  {
+    COwnUnitPredictor::SSentCommand order;
+    order.other = true;
+    for (const auto& [unit, held] : mOwnDelivered->unitData) {
+      const bool first = !held.mCommands.empty() && *held.mCommands.begin() == id;
+      if ((!only || *only == unit) && mPredict.ActsOn(unit, id, first)) {
+        order.ids.push_back(unit);
+      }
+    }
+    order.expectedBeat = (mLastBeat < 0 ? 0 : mLastBeat) + PredictLead();
+    mNextCommand = std::move(order);
   }
 
   moho::CmdId CNetworkSimDriver::IncreaseCommandCount(
@@ -2526,7 +2635,7 @@ namespace scfa::remote::client
   )
   {
     mMarshaller.IncreaseCommandCount(id, count);
-    return IssueBeat();
+    return mCookies.Cookie();
   }
 
   moho::CmdId CNetworkSimDriver::DecreaseCommandCount(
@@ -2534,8 +2643,10 @@ namespace scfa::remote::client
     const int count
   )
   {
+    TakeOffPrediction(id);
     mMarshaller.DecreaseCommandCount(id, count);
-    return IssueBeat();
+    mNextCommand.reset();
+    return mCookies.Cookie();
   }
 
   moho::CmdId CNetworkSimDriver::SetCommandTarget(
@@ -2543,8 +2654,10 @@ namespace scfa::remote::client
     const moho::SSTITarget& target
   )
   {
+    TakeOffPrediction(id);
     mMarshaller.SetCommandTarget(id, target);
-    return IssueBeat();
+    mNextCommand.reset();
+    return mCookies.Cookie();
   }
 
   moho::CmdId CNetworkSimDriver::SetCommandType(
@@ -2552,8 +2665,10 @@ namespace scfa::remote::client
     const moho::EUnitCommandType type
   )
   {
+    TakeOffPrediction(id);
     mMarshaller.SetCommandType(id, type);
-    return IssueBeat();
+    mNextCommand.reset();
+    return mCookies.Cookie();
   }
 
   moho::CmdId CNetworkSimDriver::SetCommandCells(
@@ -2562,8 +2677,10 @@ namespace scfa::remote::client
     const moho::math::Vector3<float>& target
   )
   {
+    TakeOffPrediction(id);
     mMarshaller.SetCommandCells(id, cells, target);
-    return IssueBeat();
+    mNextCommand.reset();
+    return mCookies.Cookie();
   }
 
   moho::CmdId CNetworkSimDriver::RemoveCommandFromUnitQueue(
@@ -2571,8 +2688,10 @@ namespace scfa::remote::client
     const moho::EntId unitId
   )
   {
+    TakeOffPrediction(id, static_cast<std::uint32_t>(unitId));
     mMarshaller.RemoveCommandFromUnitQueue(id, unitId);
-    return IssueBeat();
+    mNextCommand.reset();
+    return mCookies.Cookie();
   }
 
   moho::CmdId CNetworkSimDriver::ExecuteLuaInSim(
@@ -2581,7 +2700,7 @@ namespace scfa::remote::client
   )
   {
     mMarshaller.ExecuteLuaInSim(lua, args);
-    return IssueBeat();
+    return mCookies.Cookie();
   }
 
   moho::CmdId CNetworkSimDriver::LuaSimCallback(
@@ -2591,7 +2710,7 @@ namespace scfa::remote::client
   )
   {
     mMarshaller.LuaSimCallback(fnName, args, entities);
-    return IssueBeat();
+    return mCookies.Cookie();
   }
 
   moho::CmdId CNetworkSimDriver::ExecuteDebugCommand(
@@ -2602,7 +2721,7 @@ namespace scfa::remote::client
   )
   {
     mMarshaller.ExecuteDebugCommand(command, worldPos, focusArmy, entities);
-    return IssueBeat();
+    return mCookies.Cookie();
   }
 
   moho::Sim* CNetworkSimDriver::ProcessEvents()
@@ -2702,12 +2821,11 @@ namespace scfa::remote::client
     AddStatsLine(
       lines,
       mAnswers[1] + mAnswers[2] != 0u ? kWarn : kPlain,
-      "orders: %llu sent, %llu applied, %llu refused, %llu dropped; issue lead %d beats",
+      "orders: %llu sent, %llu applied, %llu refused, %llu dropped",
       static_cast<unsigned long long>(mCommandsSent),
       static_cast<unsigned long long>(mAnswers[0]),
       static_cast<unsigned long long>(mAnswers[1]),
-      static_cast<unsigned long long>(mAnswers[2]),
-      static_cast<int>(mIssueLead)
+      static_cast<unsigned long long>(mAnswers[2])
     );
 
     // The players as the server's roster has them: its ping, how long since it heard them, and how long the oldest

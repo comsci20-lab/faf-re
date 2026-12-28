@@ -195,6 +195,7 @@ type hostLobby struct {
 	State     string          `json:"state"`
 	Phase     string          `json:"phase"`
 	Beat      int             `json:"beat"`
+	Tick      int             `json:"tick,omitempty"`
 	Kind      string          `json:"kind"`
 	Control   string          `json:"control"`
 	Side      string          `json:"side"`

@@ -148,7 +148,7 @@ function renderRequest(request: GameRequest, follow: Followed): void {
           : h(
               "div",
               { class: "request-lobby" },
-              h("h2", {}, lobby.name ?? "Your lobby", h("span", { class: "dim small" }, ` · ${lobby.map?.name ?? lobby.map?.id ?? ""}${isNumber(lobby.map?.km) ? ` · ${lobby.map.km} km` : ""}${lobby.phase === "game" && isNumber(lobby.beat) ? ` · ${clock(lobby.beat)}` : ""}`)),
+              h("h2", {}, lobby.name ?? "Your lobby", h("span", { class: "dim small" }, ` · ${lobby.map?.name ?? lobby.map?.id ?? ""}${isNumber(lobby.map?.km) ? ` · ${lobby.map.km} km` : ""}${lobby.phase === "game" && isNumber(lobby.beat) ? ` · ${clock(lobby.tick ?? lobby.beat)}` : ""}`)),
               joinBlock(lobby),
               h("p", { class: "dim small" }, "The game is our engine: start it with ", h("code", { class: "inline-code" }, "main_x64.exe /init init_faf.lua"), " and the join line."),
             ),

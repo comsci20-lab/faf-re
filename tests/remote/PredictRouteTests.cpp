@@ -248,3 +248,22 @@ TEST(
   EXPECT_EQ(CapsLeft(sub, kTakenTerrain, false), sub);
   EXPECT_EQ(CapsLeft(land, 0u, false), land);
 }
+
+TEST(
+  PredictRoute,
+  AWayPassesAStructureWithinTwoCellsOfTheUnit
+)
+{
+  using scfa::remote::client::PassesStructures;
+  using scfa::remote::client::SCellRect;
+  // A 2 x 2 generator on the cells 20 .. 21 by 20 .. 21.
+  const auto taken = [](const SCellRect& cells) {
+    return cells.x0 < 22 && cells.x1 > 20 && cells.z0 < 22 && cells.z1 > 20;
+  };
+  EXPECT_TRUE(PassesStructures(1, 1, 18.5f, 5.5f, {{18.5f, 40.5f}}, taken));               // a cell between them
+  EXPECT_FALSE(PassesStructures(1, 1, 16.5f, 5.5f, {{16.5f, 40.5f}}, taken));              // three
+  EXPECT_TRUE(PassesStructures(5, 5, 16.5f, 5.5f, {{16.5f, 40.5f}}, taken));               // a unit five cells wide
+  EXPECT_FALSE(PassesStructures(1, 1, 18.5f, 5.5f, {{18.5f, 10.5f}}, taken));              // it stops well short
+  EXPECT_TRUE(PassesStructures(1, 1, 5.5f, 5.5f, {{5.5f, 21.5f}, {40.5f, 21.5f}}, taken)); // on the second leg
+  EXPECT_FALSE(PassesStructures(1, 1, 20.5f, 20.5f, {}, taken));                           // it goes nowhere
+}

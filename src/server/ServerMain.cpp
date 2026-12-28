@@ -290,12 +290,12 @@ namespace
     return text;
   }
 
-  /** A beat is a tenth of a second of game time. */
+  /** A tick is a tenth of a second of game time; beats go on in a pause, ticks don't. */
   [[nodiscard]] std::string GameClockText(
-    const int beat
+    const int tick
   )
   {
-    return ClockText(beat / 10.0);
+    return ClockText(tick / 10.0);
   }
 
   [[nodiscard]] long ResidentMegabytes()
@@ -1102,6 +1102,7 @@ namespace
     bool ended = false;
     int beats = 0;
     int lastBeat = 0;
+    int lastTick = 0;
     double seconds = 0.0;
     std::string stoppedBy;
     std::string error;
@@ -2857,7 +2858,16 @@ namespace
       // FogOfWar is "none".
       const LuaPlus::LuaObject fogOption = config["GameOptions"]["FogOfWar"];
       const bool fogOfWar = !(fogOption.IsString() && std::strcmp(fogOption.GetString(), "none") == 0);
+      // The host of a lobby turns cheats on; whether players' Lua may run here is the operator's to say, as for mods.
+      const scfa::remote::ESeatCheats cheats = !sessionInfo->mLaunchInfo->mCheatsEnabled
+        ? scfa::remote::ESeatCheats::Off
+        : moho::CFG_GetArgOption("--allow-sim-mods", 0, nullptr) ? scfa::remote::ESeatCheats::WithLua
+                                                                 : scfa::remote::ESeatCheats::Units;
+      net->Intake().SetCheats(cheats);
       for (const moho::SLaunchClient& client : roster.Remotes()) {
+        if (const auto seat = pauseSeats.find(client.commandSource); seat != pauseSeats.end()) {
+          seat->second->SetCheats(cheats);
+        }
         std::int32_t playerArmy = -1;
         for (std::size_t army = 0; army < armies.size(); ++army) {
           if (armies[army].mUnitSources.Contains(client.commandSource)) {
@@ -3314,8 +3324,6 @@ namespace
     double lastSample = 0.0;
     double lastStatus = 0.0;
     double lastBeatAt = 0.0;
-    // Beats go on while the game is paused, and no game time with them.
-    int pausedBeats = 0;
     std::int32_t pausedBy = -1;
     scfa::server::CArmyBoard armyBoard; // plan WP17.15: each army's state for `armies`
     const auto boardPlayers = [&end]() {
@@ -3511,7 +3519,7 @@ namespace
         Say(
           "Status: game time %s, real time %s, speed %+d (requested %+d%s), %.1f beats/s, a beat takes %.0f ms, memory "
           "%ld MB, %.0f KB/s to players%s, %lu warnings in the log",
-          GameClockText(end.lastBeat - pausedBeats).c_str(),
+          GameClockText(end.lastTick).c_str(),
           ClockText(elapsed).c_str(),
           speed,
           asked,
@@ -3670,10 +3678,10 @@ namespace
             }
             control->Reply(
               request.id,
-              "\"phase\":\"game\",\"started\":" + std::string(started ? "true" : "false") + ",\"beat\":" +
-                std::to_string(end.lastBeat) + ",\"paused\":" + std::string(pausedBy != -1 ? "true" : "false") +
-                ",\"observer_delay_seconds\":" + std::to_string(static_cast<int>(spectatorDelay)) + waiting + "," +
-                controlSeats()
+              "\"phase\":\"game\",\"started\":" + std::string(started ? "true" : "false") +
+                ",\"beat\":" + std::to_string(end.lastBeat) + ",\"tick\":" + std::to_string(end.lastTick) +
+                ",\"paused\":" + std::string(pausedBy != -1 ? "true" : "false") + ",\"observer_delay_seconds\":" +
+                std::to_string(static_cast<int>(spectatorDelay)) + waiting + "," + controlSeats()
             );
           } else if (request.op == "save") {
             // Issue #577: the game as it is a few beats from now, into --out.
@@ -3688,7 +3696,10 @@ namespace
               control->Reply(request.id, "\"beat\":" + std::to_string(beat));
             }
           } else if (request.op == "armies") {
-            control->Reply(request.id, armyBoard.Json(end.lastBeat, boardPlayers()));
+            control->Reply(
+              request.id,
+              "\"tick\":" + std::to_string(end.lastTick) + "," + armyBoard.Json(end.lastBeat, boardPlayers())
+            );
           } else if (request.op == "pause" || request.op == "resume") {
             const bool pause = request.op == "pause";
             if (!started) {
@@ -4024,11 +4035,7 @@ namespace
         watchSpeed(elapsed);
         if (!stalled && elapsed - lastBeatAt >= kStallSeconds) {
           stalled = true;
-          Say(
-            "WARNING: no beat for %.0f s, at game time %s",
-            kStallSeconds,
-            GameClockText(end.lastBeat - pausedBeats).c_str()
-          );
+          Say("WARNING: no beat for %.0f s, at game time %s", kStallSeconds, GameClockText(end.lastTick).c_str());
         }
       }
 
@@ -4064,6 +4071,7 @@ namespace
         }
         ++end.beats;
         end.lastBeat = packet->mCurBeat;
+        end.lastTick = packet->mCurTick;
         lastBeatAt = SecondsSince(playStart);
         armyBoard.ReadPacket(*packet);
         // Plan WP16.1: as headless writes them (ReplayRunner), line for line.
@@ -4095,19 +4103,18 @@ namespace
         if (net) {
           net->NoteBeat(end.lastBeat);
         }
-        pausedBeats += packet->mPausedBy != -1 ? 1 : 0;
         if (packet->mPausedBy != pausedBy) {
           const auto& sources = sessionInfo->mLaunchInfo->mCommandSources.mSrcs;
           if (packet->mPausedBy == -1) {
-            Say("Game resumed, at game time %s", GameClockText(end.lastBeat - pausedBeats).c_str());
+            Say("Game resumed, at game time %s", GameClockText(end.lastTick).c_str());
           } else if (static_cast<std::size_t>(packet->mPausedBy) < sources.size()) {
             Say(
               "Game paused by %s, at game time %s",
               sources[static_cast<std::size_t>(packet->mPausedBy)].mName.c_str(),
-              GameClockText(end.lastBeat - pausedBeats).c_str()
+              GameClockText(end.lastTick).c_str()
             );
           } else {
-            Say("Game paused, at game time %s", GameClockText(end.lastBeat - pausedBeats).c_str());
+            Say("Game paused, at game time %s", GameClockText(end.lastTick).c_str());
           }
           // Plan WP15.4: the pause a player's budget pays for, as the sim would have spent it (only from running to
           // paused).
@@ -4152,22 +4159,20 @@ namespace
               Say("Resuming the game the stopped server had paused");
               driver->Resume();
             }
-            Say(
-              "Recovered at game time %s: %s",
-              GameClockText(end.lastBeat - pausedBeats).c_str(),
-              recoveryFeed->Report().c_str()
-            );
+            Say("Recovered at game time %s: %s", GameClockText(end.lastTick).c_str(), recoveryFeed->Report().c_str());
           }
         }
         if (stalled) {
           stalled = false;
-          Say("Beats are coming again, at game time %s", GameClockText(end.lastBeat - pausedBeats).c_str());
+          Say("Beats are coming again, at game time %s", GameClockText(end.lastTick).c_str());
         }
         if (!started) {
           // `WLD_DoInitializing`: the first beat is applied, then this client declares itself ready.
           started = true;
           Say("Game started");
-          controlEvent("game_started", "\"beat\":" + std::to_string(end.lastBeat));
+          controlEvent(
+            "game_started", "\"beat\":" + std::to_string(end.lastBeat) + ",\"tick\":" + std::to_string(end.lastTick)
+          );
           if (moho::CClientManagerImpl* const manager = driver->GetClientManager(); manager != nullptr) {
             manager->Cleanup();
           }
@@ -4337,27 +4342,25 @@ namespace
     controlEvent(
       "game_ended",
       "\"ended\":" + std::string(end.ended ? "true" : "false") + ",\"beats\":" + std::to_string(end.beats) +
-        ",\"stopped_by\":" + scfa::server::JsonString(end.stoppedBy) +
+        ",\"tick\":" + std::to_string(end.lastTick) + ",\"stopped_by\":" + scfa::server::JsonString(end.stoppedBy) +
         ",\"error\":" + scfa::server::JsonString(end.error)
     );
     if (end.ended) {
       Say(
-        "Game ended: game time %s, real time %s",
-        GameClockText(end.lastBeat - pausedBeats).c_str(),
-        ClockText(end.seconds).c_str()
+        "Game ended: game time %s, real time %s", GameClockText(end.lastTick).c_str(), ClockText(end.seconds).c_str()
       );
     } else if (!end.error.empty()) {
       Say(
         "ERROR: the game didn't finish: %s, at game time %s, real time %s",
         end.error.c_str(),
-        GameClockText(end.lastBeat - pausedBeats).c_str(),
+        GameClockText(end.lastTick).c_str(),
         ClockText(end.seconds).c_str()
       );
     } else {
       Say(
         "Game stopped (%s): game time %s, real time %s",
         end.stoppedBy.c_str(),
-        GameClockText(end.lastBeat - pausedBeats).c_str(),
+        GameClockText(end.lastTick).c_str(),
         ClockText(end.seconds).c_str()
       );
     }

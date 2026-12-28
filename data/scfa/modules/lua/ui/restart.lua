@@ -16,6 +16,37 @@ function Offered()
     return ok and true or false
 end
 
+--- The tabs (`options` of options.lua) as an options screen lists them. A match can neither take up an option marked
+--- `restart` nor restart, so there they are left out, in a copy: FAF's logic keeps reading and saving all of them.
+function Listed(data)
+    if not import('/scfa/modules/lua/ui/language.lua').InMatch() then
+        return data
+    end
+    local listed = {}
+    for key, tab in data do
+        local copy = {}
+        for name, value in tab do
+            copy[name] = value
+        end
+        copy.items = {}
+        -- A header waits for the first option under it that stays.
+        local header = nil
+        for _, item in ipairs(tab.items) do
+            if item.type == 'header' then
+                header = item
+            elseif not item.restart then
+                if header then
+                    table.insert(copy.items, header)
+                    header = nil
+                end
+                table.insert(copy.items, item)
+            end
+        end
+        listed[key] = copy
+    end
+    return listed
+end
+
 --- The restart button: proceed (the options screen's) saves the options and asks the game to quit; the new start comes
 --- after, so it reads them. If it can't start, the game only quits, as the button used to.
 function Restart(proceed)

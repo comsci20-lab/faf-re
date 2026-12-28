@@ -16,7 +16,7 @@
 #   To change it: https://github.com/Draiget/scfa-re/blob/master/CONTRIBUTING.md#how-to-connect-a-check
 
 # Engine addition: https://github.com/Draiget/scfa-re/issues/610
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/../ScfaPolicy.cmake" NO_POLICY_SCOPE)
 
 get_filename_component(ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 
@@ -31,6 +31,7 @@ set(INTERFACE scfa_check_needs scfa_check_setup scfa_check_configure scfa_check_
 include("${CMAKE_CURRENT_LIST_DIR}/../ScfaGlob.cmake")
 include("${ROOT}/cmake/ScfaGitVariables.cmake")
 include("${ROOT}/cmake/launch/workflows.cmake")
+scfa_check_condition(CHECK_CONDITION)
 scfa_workflow_names(WORKFLOWS)
 foreach(name IN LISTS WORKFLOWS)
   scfa_read_workflow(text "${name}")
@@ -712,6 +713,7 @@ endfunction()
 
 # What is wrong with the workflow that runs the command <pattern>, a guard, which each pull request has to start.
 function(look_at_guard what pattern)
+  set(on_purpose "CONTRIBUTING.md, \"How to connect a check\", says how to change this on purpose.")
   set(guard "")
   foreach(name IN LISTS WORKFLOWS)
     plain(text "${WORKFLOW_${name}}")
@@ -721,7 +723,6 @@ function(look_at_guard what pattern)
       break()
     endif()
   endforeach()
-  set(on_purpose "CONTRIBUTING.md, \"How to connect a check\", says how to change this on purpose.")
   if(NOT guard)
     wrong("No workflow runs ${what} for each pull request, whatever it changes. Then nobody sees a workflow that is not \
 connected to `scfa check`, or a file that breaks a rule. ${on_purpose}")
@@ -731,7 +732,7 @@ connected to `scfa check`, or a file that breaks a rule. ${on_purpose}")
     "${WORKFLOW_${guard}}")
   foreach(word IN LISTS words)
     string(STRIP "${word}" word)
-    if(NOT word STREQUAL "if: github.repository == 'Draiget/scfa-re'")
+    if(NOT word STREQUAL "if: ${CHECK_CONDITION}")
       wrong("The workflow ${guard} runs ${what} and has `${word}`, which can switch that off. ${on_purpose}")
     endif()
   endforeach()
@@ -759,6 +760,13 @@ word. What a part needs belongs into its file.")
   if(CHECK MATCHES "[.]ya?ml" OR CHANGE MATCHES "[.]ya?ml")
     wrong("cmake/launch/commands/check.cmake or cmake/launch/change.cmake looks for workflows itself. \
 cmake/launch/workflows.cmake does it, so that `check` and this check see the same ones.")
+  endif()
+
+  # The shared value and every job can change together, so agreement alone cannot keep the guards running.
+  set(expected_condition "github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'")
+  if(NOT CHECK_CONDITION STREQUAL expected_condition)
+    wrong("scfa_check_condition must say `${expected_condition}` so each pull request can start the guards. \
+CONTRIBUTING.md, \"How to connect a check\", says how to change this on purpose.")
   endif()
 
   # This file and tests/launch guard each other.
@@ -963,6 +971,16 @@ foreach(variable CHECK CHANGE)
 endforeach()
 
 # Both guards, switched off in each way.
+foreach(condition "false" "github.repository == 'Draiget/scfa-re'"
+    "github.repository == 'Other/scfa-re' || github.event_name == 'workflow_dispatch'")
+  block()
+    foreach(name IN LISTS WORKFLOWS)
+      string(REPLACE "${CHECK_CONDITION}" "${condition}" WORKFLOW_${name} "${WORKFLOW_${name}}")
+    endforeach()
+    set(CHECK_CONDITION "${condition}")
+    expect("shared condition and all its jobs say ${condition}" look_at_the_whole "scfa_check_condition must say")
+  endblock()
+endforeach()
 set_property(GLOBAL PROPERTY GUARDS "")
 look_at_the_whole()
 get_property(guards GLOBAL PROPERTY GUARDS)
@@ -988,7 +1006,7 @@ foreach(name IN LISTS guards)
         expect("${name} with ${filter}" look_at_the_whole "No workflow runs")
       endblock()
     endforeach()
-    foreach(word "if: false" "continue-on-error: true" "paths-ignore:")
+    foreach(word "if: false" "if: github.actor == 'a'" "if: github.event_name == 'push'" "continue-on-error: true" "paths-ignore:")
       block()
         string(APPEND WORKFLOW_${name} "\n    ${word}\n")
         expect("${name} with ${word}" look_at_the_whole "The workflow ${name} runs" "`${word}`")

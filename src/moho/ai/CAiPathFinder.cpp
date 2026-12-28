@@ -518,29 +518,18 @@ void CAiPathFinder::SetGoal(
     );
   }
 
-  for (std::int32_t x = goal.minX; x <= goal.maxX; ++x) {
-    for (std::int32_t z = goal.minZ; z <= goal.maxZ; ++z) {
-      const bool edge = (x == goal.minX) || (x == goal.maxX) || (z == goal.minZ) || (z == goal.maxZ);
-      if (!edge) {
-        continue;
-      }
-
-      const SOCellPos cell{
-        static_cast<std::int16_t>(x),
-        static_cast<std::int16_t>(z),
-      };
-      EOccupancyCaps caps = OCCUPY_MobileCheck(footprint, *mOGrid->sim->mMapData, cell);
-      if (mUnit->mVarDat.mLayerMask == LAYER_Water) {
-        caps = static_cast<EOccupancyCaps>(std::to_underlying(caps) & ~std::to_underlying(EOccupancyCaps::OC_SUB));
-      }
-      if (std::to_underlying(OCCUPY_FootprintFits(*mOGrid, cell, footprint, caps)) != 0u) {
-        mGoalBoundaryFits = 1;
-        return;
-      }
+  const bool fits = AnyGoalEdgeCell(goal, [&](const std::int32_t x, const std::int32_t z) {
+    const SOCellPos cell{
+      static_cast<std::int16_t>(x),
+      static_cast<std::int16_t>(z),
+    };
+    EOccupancyCaps caps = OCCUPY_MobileCheck(footprint, *mOGrid->sim->mMapData, cell);
+    if (mUnit->mVarDat.mLayerMask == LAYER_Water) {
+      caps = static_cast<EOccupancyCaps>(std::to_underlying(caps) & ~std::to_underlying(EOccupancyCaps::OC_SUB));
     }
-  }
-
-  mGoalBoundaryFits = 0;
+    return std::to_underlying(OCCUPY_FootprintFits(*mOGrid, cell, footprint, caps)) != 0u;
+  });
+  mGoalBoundaryFits = fits ? 1u : 0u;
 }
 
 bool CAiPathFinder::RunDirectProbe()

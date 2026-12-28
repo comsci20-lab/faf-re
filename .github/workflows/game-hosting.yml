@@ -34,7 +34,7 @@ cache-mode: read
 jobs:
   test:
     cache-mode: write
-    if: github.repository == 'Draiget/scfa-re'
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:

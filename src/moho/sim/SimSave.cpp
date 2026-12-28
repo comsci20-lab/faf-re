@@ -256,7 +256,7 @@ void Sim::SerDirtyEnts(
   Entity* entity = nullptr;
   (void)archive->ReadPointer(&entity, &ownerRef);
   while (entity != nullptr) {
-    entity->ListLinkBefore(&mCoordEntities);
+    entity->LinkDirty(*this);
     ownerRef = scfa::RRef{};
     (void)archive->ReadPointer(&entity, &ownerRef);
   }

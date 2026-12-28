@@ -12,6 +12,7 @@ local T = Lang.T
 local N = Lang.N
 local Mark = Lang.Mark
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
+local Servers = import('/scfa/modules/lua/ui/launcher/servers.lua')
 local Prefs = import('/lua/user/prefs.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
@@ -59,12 +60,13 @@ local function Available()
     return rawget(_G, 'FafLibrary_LocalReplays') ~= nil
 end
 
---- The public address used by FAF's replay download service. Keep the ID as text.
+--- The public address used by FAF's replay download service. Keep the ID as text. A link is for everybody, so it has
+--- the usual address also when this game reaches the server at another one.
 function VaultReplayLink(item, server)
     if not item.available or type(item.id) ~= 'string' or not string.find(item.id, '^[1-9]%d*$') then
         return nil
     end
-    local host = server == 'test' and 'https://replay.faforever.xyz/' or 'https://replay.faforever.com/'
+    local host = Servers.IsTest(server) and 'https://replay.faforever.xyz/' or 'https://replay.faforever.com/'
     return host .. item.id
 end
 

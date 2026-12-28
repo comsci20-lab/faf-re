@@ -395,7 +395,8 @@ namespace moho
 
     /**
      * Scans all active decals for each requested runtime handle and marks
-     * matching decals for deferred removal.
+     * matching decals for deferred removal. Added in our engine implementation: a handle no decal has ends the splat
+     * that has it, when that splat has no end tick of its own.
      */
     void RemoveDecals(const fa::vector<std::uint32_t>& decalHandles) override;
 

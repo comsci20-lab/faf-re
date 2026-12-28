@@ -33,7 +33,7 @@ set(_scfa_client_only_patterns
   # D3D device resources.
   "^moho/misc/ID3DDeviceResources\\.cpp$"
   # The user world: session, user-side armies, entities and units.
-  "^moho/sim/(CWldSession|ReplayTimeline|CWldSessionCommands|CWldSessionCore|CWldSessionRender|CWldSessionTypes|UICommandGraph|WldSessionControl|UserArmy|UserLuaArmies|UserLuaFiles|UserLuaSession|UserLuaUi|UserLuaUnits|UserCommandIssue|UserCommandLuaFunctions|PlannedFactoryProxy|UserStartupRegistrations)\\.cpp$"
+  "^moho/sim/(CWldSession|ReplayTimeline|CWldSessionCommands|CWldSessionCore|CWldSessionRender|CWldSessionTypes|UICommandGraph|WldSessionControl|UserArmy|UserLuaArmies|UserLuaFiles|UserLuaQueries|UserLuaSession|UserLuaUi|UserLuaUnits|UserCommandIssue|UserCommandLuaFunctions|PlannedFactoryProxy|UserStartupRegistrations)\\.cpp$"
   # The user Lua state's decals (CreateDecal, moho.userDecal_methods).
   "^moho/script/(ScriptedDecal|ScriptedDecalTypeInfo)\\.cpp$"
   # Particle textures' render-device half (GetTexture).
@@ -58,7 +58,7 @@ set(_scfa_client_only_patterns
   "^moho/vision/VisionDB\\.cpp$"
   # The lobby, launcher link, its native peer links and LAN discovery (the game
   # connection and the replay stream stay).
-  "^moho/net/(MatchLobby|MatchLobbyCarry|MatchLobbyTypeInfo|MatchLobbyPeerFeatures|LauncherLink|NetlinkPeers|CDiscoveryService|CDiscoveryServiceTypeInfo)\\.cpp$"
+  "^moho/net/(MatchLobby|MatchLobbyCarry|MatchLobbyLanFiles|MatchLobbyTypeInfo|MatchLobbyPeerFeatures|LauncherLink|NetlinkPeers|CDiscoveryService|CDiscoveryServiceTypeInfo)\\.cpp$"
   # The user world's client-manager UI callbacks (the interface's defaults stay).
   "^moho/net/CWldUiInterface\\.cpp$"
   # The user session's listeners (idle units, pause, selection) and its save data.

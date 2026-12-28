@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks that the Linux download loads on the distributions it is for, each in its plain container
-# image (issue #394): the oldest it supports (glibc 2.34 to 2.36) and current releases and rolling
+# image (issue #394): the oldest it supports and current releases and rolling
 # distributions. Needs Docker; the nightly runs it on the runner after the Linux build.
 #
 #   tools/release/linux/check-package.sh <scfa-engine-*-linux-x64.tar.gz> [image...]
@@ -8,16 +8,21 @@
 # In each image `ldd -r` must resolve every library and symbol of ForgedAlliance and of the DXC
 # libraries (a weak version glibc lacks is fine: libfaf-glibc-compat.so has those functions), and
 # scfa-launch must run. Libraries the engine opens only while it runs (Vulkan, X11 or Wayland, audio)
-# are not checked: those come from the desktop.
+# are not checked: those come from the desktop. The picture that setup's menu and desktop entries
+# name must be in the package.
 set -euo pipefail
 
 tarball="$1"
 shift
 images=("$@")
 if [ ${#images[@]} -eq 0 ]; then
-  # Oldest supported: Ubuntu 22.04 (glibc 2.35; Mint 21), Debian 12 (2.36), AlmaLinux 9 (2.34, RHEL 9).
-  # Current: Ubuntu 24.04, Fedora, Arch (also SteamOS 3's base), openSUSE Tumbleweed.
-  images=(ubuntu:22.04 debian:12 almalinux:9 ubuntu:24.04 fedora:latest archlinux:latest opensuse/tumbleweed:latest)
+  # LINUX image, IMAGE server and each IMAGE linux-check-* of the file of versions.
+  tools="$(dirname "$0")/../../../cmake/settings/tools.cmake"
+  names=$(sed -nE 's/^(scfa_tool\(LINUX image|scfa_image\((server|linux-check-[a-z]+)) RELEASE ([^ ]+)$/\3/p' "$tools")
+  while read -r image; do images+=("$image"); done <<< "$names"
+  [ ${#images[@]} -ge 7 ] || {
+    echo "check-package: $tools names only ${#images[@]} images" >&2; exit 2
+  }
 fi
 [ -f "$tarball" ] || { echo "check-package: no such file: $tarball" >&2; exit 2; }
 
@@ -28,6 +33,10 @@ tar -xzf "$tarball" -C "$unpack"
 chmod 0755 "$unpack"
 
 failed=0
+if [ ! -s "$unpack/scfa-re.png" ]; then
+  echo "check-package: FAILED: scfa-re.png, the picture of setup's entries, is missing" >&2
+  failed=1
+fi
 for image in "${images[@]}"; do
   echo "--- $image"
   # MSYS (Git Bash) would rewrite the container paths into Windows ones.

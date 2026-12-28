@@ -5,6 +5,7 @@
 // features off their Enhanced default. The same for what each class of device starts on (issue #666). Linked with the
 // engine, so the registrations are the shipped ones.
 
+#include <algorithm>
 #include <string>
 #include <gtest/gtest.h>
 
@@ -53,7 +54,6 @@ namespace
   {
     for (const char* const key :
          {"ambient_occlusion",
-          "grade_on",
           "water_caustics",
           "water_sim",
           "water_reflections",
@@ -87,6 +87,23 @@ namespace
     }
   }
 
+  // Render resolution's Default is stored and set as -1, which RenderScale.h draws at DefaultRenderShare.
+  TEST(
+    VisualPresetRegistry,
+    ANewProfileOnAComputerSetsTheDefaultRenderResolution
+  )
+  {
+    const moho::render::Feature* const feature = FindFeature("render_scale");
+    ASSERT_NE(feature, nullptr);
+    const auto state = std::ranges::find(feature->states, std::string("-1"), &moho::render::FeatureState::key);
+    ASSERT_NE(state, feature->states.end());
+    EXPECT_EQ(state->value, "-1");
+    EXPECT_NE(state->detail, nullptr) << "the option does not say which size Default draws";
+#if !SCFA_PLATFORM_ANDROID // a phone's screen is its own size, 100 %
+    EXPECT_STREQ(StartingStateKey("render_scale", DeviceClass::High, false), "-1");
+#endif
+  }
+
   // A key no state has would quietly leave the registered default, on a Low device the unlimited one.
   TEST(
     VisualPresetRegistry,
@@ -97,10 +114,12 @@ namespace
       const moho::render::Feature* const feature = FindFeature(key);
       ASSERT_NE(feature, nullptr) << key;
       const std::string& registered = feature->states[static_cast<std::size_t>(feature->defaultLevel)].key;
-      EXPECT_EQ(registered, StartingStateKey(key, DeviceClass::High)) << key;
-      EXPECT_EQ(registered, StartingStateKey(key, DeviceClass::Medium)) << key;
-      for (const DeviceClass deviceClass : {DeviceClass::Lowest, DeviceClass::Low}) {
-        const char* const low = StartingStateKey(key, deviceClass);
+      EXPECT_EQ(registered, StartingStateKey(key, DeviceClass::High, false)) << key;
+      EXPECT_EQ(registered, StartingStateKey(key, DeviceClass::Medium, false)) << key;
+      for (const char* const low :
+           {StartingStateKey(key, DeviceClass::Lowest, true),
+            StartingStateKey(key, DeviceClass::Lowest, false),
+            StartingStateKey(key, DeviceClass::Low, false)}) {
         bool found = false;
         for (const moho::render::FeatureState& state : feature->states) {
           found = found || state.key == low;

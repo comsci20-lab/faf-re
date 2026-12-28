@@ -425,7 +425,7 @@ namespace moho
       mVarDat.mScale.z = scale;
     }
 
-    ListLinkBefore(&sim->mCoordEntities);
+    LinkDirty(*sim);
 
     // Scale velocity = Display.MeshScaleVelocity + rand(±Display.MeshScaleVelocityRange).
     {
@@ -630,6 +630,28 @@ namespace moho
   }
 
   /**
+   * Added in our engine implementation: whether the unit, shield or projectile this one hit last tick no longer exists
+   * or no longer collides. False for a hit on terrain or water.
+   */
+  bool Projectile::HitTargetIsGone()
+  {
+    switch (mImpactType) {
+    case IMPACT_Invalid:
+    case IMPACT_Terrain:
+    case IMPACT_Water:
+    case IMPACT_Air:
+    case IMPACT_Underwater:
+      return false;
+    default:
+      break;
+    }
+    Entity* const hit = mCollidedEntityWeak.GetObjectPtr();
+    // The collision scripts aren't asked again: some of them act on the shot.
+    return hit == nullptr || hit->mVarDat.mIsDead != 0u || hit->DestroyQueuedFlag != 0u ||
+      hit->CollisionExtents == nullptr;
+  }
+
+  /**
    * Per-frame projectile update. If an impact is already pending (mImpactInterpolation >= 0) it detonates immediately
    * via Impact() and returns.
    */
@@ -648,8 +670,13 @@ namespace moho
 
     // Already impacting: detonate this tick and continue.
     if (mImpactInterpolation >= 0.0f) {
-      this->Impact();
-      return 1;
+      if (!SCFA_IsSimFixActive(EScfaSimFix::BalanceFixes) || !HitTargetIsGone()) {
+        this->Impact();
+        return 1;
+      }
+      // Added in our engine implementation: what it hit has gone since, so it flies on.
+      mImpactInterpolation = -1.0f;
+      mCollidedEntityWeak.Set(nullptr);
     }
 
     // A ground bounce queued last tick installs its reflected velocity now.
@@ -673,7 +700,7 @@ namespace moho
     mVarDat.mScale.y += mScaleVelocity.y * kProjectileTickSeconds;
     mVarDat.mScale.z += mScaleVelocity.z * kProjectileTickSeconds;
 
-    ListLinkBefore(&SimulationRef->mCoordEntities);
+    LinkDirty(*SimulationRef);
 
     if (!mTrackTarget) {
       // --- Ballistic integration ---

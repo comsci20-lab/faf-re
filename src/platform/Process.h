@@ -97,8 +97,9 @@ namespace platform::process
    * Added in our engine implementation (docs/servers/CLIENT_SERVER.md "The master server"): a program this one runs
    * beside itself and ends with itself: the server of a game the player hosts. Its output goes to `logFile`; it ends
    * when `Stop` is called or the `Child` goes, and when this program ends at all (Windows: a job object that closes
-   * with the process; POSIX: the child asks the kernel for SIGTERM when its parent dies, Linux only, and `Stop` sends
-   * it).
+   * with the process; Linux: the child asks the kernel for SIGTERM when its parent dies; macOS has no such request, so
+   * there a program of ours is told this one's id and watches for its end itself, platform/posix/SystemPosix.h
+   * `ExitWithParent`).
    */
   class Child
   {

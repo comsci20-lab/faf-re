@@ -614,6 +614,7 @@ namespace
         SlotMenu = function() return { 'open' }, { 'Open' } end, Ping = function() return 20 end,
       } }, Room.View)
       function view:OpenSlotMenu(slot) menu = slot end
+      function view:OpenSlotMenuSoon(slot) menu = slot end -- a click's, once no second one took the seat
       rows = {}
       for slot = 1, 2 do
         rows[slot] = Place(Room.NewRow(view, page, slot, 'wide'), 100, 60 + 40 * slot, 900, 38)

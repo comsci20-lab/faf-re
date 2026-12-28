@@ -3,6 +3,8 @@
 // Whether macOS's `terminate:` comes from the player or from the system (src/platform/macos/Quit.h), issue #881. The
 // Apple events stay inside the process, and a class of the test stands for SDL's application: no window, no Dock icon.
 
+#include "MacQuitApplication.h"
+#include "platform/macos/ObjectiveC.h"
 #include "platform/macos/Quit.h"
 
 #include <optional>
@@ -16,56 +18,16 @@ extern "C" id NSApp; // AppKit's NSApplication.h
 
 namespace
 {
-  int gPlayerQuits = 0;
-  int gSystemQuits = 0;
+  using mac_quit_test::Application;
+  using platform::window::mac::Send;
 
-  template <class Result, class... Arguments>
-  Result Send(
-    const id object,
-    const char* const message,
-    const Arguments... arguments
-  )
-  {
-    return reinterpret_cast<Result (*)(id, SEL, Arguments...)>(&objc_msgSend)(
-      object, sel_registerName(message), arguments...
-    );
-  }
+  int gPlayerQuits = 0;
 
   id ClassNamed(
     const char* const name
   )
   {
     return reinterpret_cast<id>(objc_getClass(name));
-  }
-
-  // The application: `terminate:` as SDL has it, and `quit:reply:` as Cocoa answers the Apple event.
-  id Application()
-  {
-    static const id application = [] {
-      const Class made = objc_allocateClassPair(objc_getClass("NSObject"), "ScfaQuitTestApplication", 0);
-      (void)class_addMethod(
-        made,
-        sel_registerName("terminate:"),
-        reinterpret_cast<IMP>(+[](id, SEL, id) {
-        ++gSystemQuits;
-      }),
-        "v@:@"
-      );
-      (void)class_addMethod(
-        made,
-        sel_registerName("quit:reply:"),
-        reinterpret_cast<IMP>(+[](const id self, SEL, id, id) {
-        Send<void>(self, "terminate:", id{nullptr});
-      }),
-        "v@:@@"
-      );
-      objc_registerClassPair(made);
-      platform::window::mac::TakeOverTerminate(made, [] {
-        ++gPlayerQuits;
-      });
-      return Send<id>(Send<id>(reinterpret_cast<id>(made), "alloc"), "init");
-    }();
-    return application;
   }
 
   // Sends the application the event of a Quit from outside, with the reason if there is one.
@@ -78,7 +40,7 @@ namespace
     Send<void>(
       manager,
       "setEventHandler:andSelector:forEventClass:andEventID:",
-      Application(),
+      Application().receiver,
       sel_registerName("quit:reply:"),
       AEEventClass{kCoreEventClass},
       AEEventID{kAEQuitApplication}
@@ -106,21 +68,24 @@ namespace
   protected:
     void SetUp() override
     {
-      (void)Application();
+      ASSERT_NE(Application().receiver, nullptr);
+      platform::window::mac::TakeOverTerminate(Application().type, [] {
+        ++gPlayerQuits;
+      });
       gPlayerQuits = 0;
-      gSystemQuits = 0;
+      Application().systemQuits = 0;
     }
 
     void ExpectThePlayer() const
     {
       EXPECT_EQ(gPlayerQuits, 1);
-      EXPECT_EQ(gSystemQuits, 0);
+      EXPECT_EQ(Application().systemQuits, 0U);
     }
 
     void ExpectTheSystem() const
     {
       EXPECT_EQ(gPlayerQuits, 0);
-      EXPECT_EQ(gSystemQuits, 1);
+      EXPECT_EQ(Application().systemQuits, 1U);
     }
   };
 } // namespace
@@ -131,7 +96,7 @@ TEST_F(
   CmdQIsThePlayer
 )
 {
-  Send<void>(Application(), "terminate:", id{nullptr});
+  mac_quit_test::RequestQuit();
   ExpectThePlayer();
 }
 

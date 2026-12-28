@@ -10,6 +10,7 @@ local Group = import('/lua/maui/group.lua').Group
 local Prefs = import('/lua/user/prefs.lua')
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local T = import('/scfa/modules/lua/ui/launcher/lang.lua').T
+local Servers = import('/scfa/modules/lua/ui/launcher/servers.lua')
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
@@ -366,9 +367,10 @@ function Notifier:Poll()
     local status = self.launcher.lastStatus
     -- Keyed on the account, not the lobby connection: a lobby that reconnects keeps what was seen.
     -- A sign-in from the FAF client's token has no login until the lobby's welcome; that is no account yet. Each FAF
-    -- server has a sign-in of its own, so the same login on another server is another account.
+    -- server has a sign-in of its own, so the same login on another server is another account; on another way to the
+    -- same server it is the same one.
     local login = status and status.signIn == 'signedin' and status.login or ''
-    local account = login ~= '' and ((status.server or '') .. '/' .. login) or nil
+    local account = login ~= '' and (Servers.Base(status.server) .. '/' .. login) or nil
     if self.account ~= account then
         if self.account then
             self:ClearHistory()

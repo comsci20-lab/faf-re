@@ -24,6 +24,7 @@
 #include <iterator>
 #include <map>
 #include <optional>
+#include <regex>
 #include <set>
 #include <sstream>
 #include <string>
@@ -47,6 +48,17 @@ namespace
     std::ifstream file(path, std::ios::binary);
     EXPECT_TRUE(file) << "cannot read " << path;
     return {std::istreambuf_iterator<char>(file), {}};
+  }
+
+  /** The condition of each job that checks a pull request: cmake/launch/workflows.cmake. tests/launch looks at its
+   * words. */
+  std::string CheckCondition()
+  {
+    static const std::regex row(R"re(function\(scfa_check_condition out\)\n  set\(\$\{out\} "([^"]+)")re");
+    const std::string text = Read(kSource / "cmake/launch/workflows.cmake");
+    std::smatch found;
+    EXPECT_TRUE(std::regex_search(text, found, row));
+    return found[1];
   }
 
   std::vector<std::string> Lines(
@@ -448,10 +460,8 @@ namespace
     EXPECT_EQ(jobs["compare"].Keys(), (Keys{"if", "needs", "runs-on", "strategy", "steps"}));
     EXPECT_EQ(jobs["compare"]["strategy"].Keys(), (Keys{"fail-fast", "matrix"}));
     EXPECT_EQ(jobs["compare"]["strategy"]["matrix"].Keys(), Keys{"part"});
-    EXPECT_EQ(jobs["build"]["if"].value, "github.repository == 'Draiget/scfa-re'");
-    EXPECT_EQ(
-      jobs["compare"]["if"].value, "github.repository == 'Draiget/scfa-re' && needs.build.outputs.parts != '[]'"
-    );
+    EXPECT_EQ(jobs["build"]["if"].value, CheckCondition());
+    EXPECT_EQ(jobs["compare"]["if"].value, "(" + CheckCondition() + ") && needs.build.outputs.parts != '[]'");
     // A push compares only its own change. In a group with others, a later one would cancel it while it waits.
     EXPECT_EQ(
       Workflow()["concurrency"]["group"].value, "x87-reference-${{ github.event.pull_request.number || github.run_id }}"
@@ -493,13 +503,18 @@ namespace
   {
     const Node& jobs = Workflow()["jobs"];
     // The list goes from the program to a step's output, the job's, and the matrix. It is empty only when the base has
-    // the same program and the same digests; every failure on the way there leaves the whole list.
+    // the same program, digests and NDK; every failure on the way there leaves the whole list.
     const std::vector<Node>& steps = jobs["build"]["steps"].items;
     ASSERT_FALSE(steps.empty());
     EXPECT_EQ(steps.back()["id"].value, "parts")
       << "it replaces the sources and the build, so it must be the last step";
     EXPECT_EQ(steps.back()["env"]["BEFORE"].value, "${{ github.event.before }}");
-    EXPECT_EQ(steps.back()["run"].value, R"(parts=$("$X64/scfa_x87_soft_digest" --parts)
+    EXPECT_EQ(steps.back()["run"].value, R"sh(parts=$("$X64/scfa_x87_soft_digest" --parts)
+ndk() {
+cmake "-DTOOL=ANDROID ndk RELEASE" -P cmake/ScfaTools.cmake
+cmake "-DTOOL=ANDROID ndk SHA256 linux-x64" -P cmake/ScfaTools.cmake
+}
+ours=$(ndk)
 base=
 case "$GITHUB_EVENT_NAME" in
 pull_request) git rev-parse --verify HEAD^2 && base=$(git rev-parse --verify HEAD^1) || base= ;;
@@ -509,12 +524,13 @@ if [ -n "$base" ] &&
 git show "$base:tests/x87_reference/digests.txt" | cmp - tests/x87_reference/digests.txt &&
 mv "$ARM64" build/head &&
 git checkout --force --detach "$base" &&
+[ "$(ndk)" = "$ours" ] &&
 ./scfa check x87-reference &&
 cmp "$ARM64/scfa_x87_soft_digest" build/head/scfa_x87_soft_digest
 then
 parts='[]'
 fi
-echo "parts=$parts" | tee -a "$GITHUB_OUTPUT")");
+echo "parts=$parts" | tee -a "$GITHUB_OUTPUT")sh");
     EXPECT_EQ(jobs["build"]["outputs"]["parts"].value, "${{ steps.parts.outputs.parts }}");
     EXPECT_EQ(jobs["compare"]["needs"].value, "build");
     EXPECT_EQ(jobs["compare"]["strategy"]["matrix"]["part"].value, "${{ fromJSON(needs.build.outputs.parts) }}");

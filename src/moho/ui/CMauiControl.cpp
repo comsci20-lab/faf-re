@@ -880,7 +880,7 @@ int moho::cfunc_CMauiControlHideL(
 
   LuaPlus::LuaObject controlObject(LuaPlus::LuaStackObject(state, 1));
   CMauiControl* const control = SCR_FromLua_CMauiControl(controlObject, state);
-  control->SetHidden(true);
+  control->SetHiddenByScript(true);
   return 0;
 }
 
@@ -921,7 +921,7 @@ int moho::cfunc_CMauiControlShowL(
 
   LuaPlus::LuaObject controlObject(LuaPlus::LuaStackObject(state, 1));
   CMauiControl* const control = SCR_FromLua_CMauiControl(controlObject, state);
-  control->SetHidden(false);
+  control->SetHiddenByScript(false);
   return 0;
 }
 
@@ -966,7 +966,7 @@ int moho::cfunc_CMauiControlSetHiddenL(
 
   LuaPlus::LuaStackObject hiddenArg(state, 2);
   const bool hidden = LuaPlus::LuaStackObject::GetBoolean(&hiddenArg);
-  control->SetHidden(hidden);
+  control->SetHiddenByScript(hidden);
   return 0;
 }
 
@@ -1081,6 +1081,37 @@ moho::CScrLuaInitForm* moho::func_CMauiControlSetRenderPass_LuaFuncDef()
     &moho::CScrLuaMetatableFactory<moho::CMauiControl>::Instance(),
     "CMauiControl",
     kCMauiControlSetRenderPassHelpText
+  );
+  return &binder;
+}
+
+/**
+ * Added in our engine implementation: `CMauiControl:SetKeepHidden(keep)`.
+ */
+int moho::cfunc_CMauiControlSetKeepHidden(
+  lua_State* const luaContext
+)
+{
+  LuaPlus::LuaState* const state = ResolveBindingState(luaContext);
+  SCR_ExpectExactArgs(state, 2, "Control:SetKeepHidden(keep)");
+  LuaPlus::LuaObject controlObject(LuaPlus::LuaStackObject(state, 1));
+  SCR_FromLua_CMauiControl(controlObject, state)->SetKeepsHidden(lua_toboolean(state->m_state, 2) != 0);
+  return 0;
+}
+
+/**
+ * Added in our engine implementation: publishes the `CMauiControl:SetKeepHidden(keep)` Lua binder.
+ */
+moho::CScrLuaInitForm* moho::func_CMauiControlSetKeepHidden_LuaFuncDef()
+{
+  static CScrLuaBinder binder(
+    SCR_UserLuaInitSet(),
+    "SetKeepHidden",
+    &moho::cfunc_CMauiControlSetKeepHidden,
+    &CScrLuaMetatableFactory<CMauiControl>::Instance(),
+    "CMauiControl",
+    "Control:SetKeepHidden(keep) - true: showing the parent leaves this control hidden when a script hid it, and "
+    "showing this control while its parent is hidden lets it appear together with the parent"
   );
   return &binder;
 }
@@ -2141,6 +2172,12 @@ void moho::CMauiControl::DoInit()
  */
 void moho::CMauiControl::Destroy()
 {
+  // Added in our engine implementation: the drag this control owns ends with it. Its callbacks would reach dead
+  // controls, so none runs.
+  if (sCurrentDraggerOwner.GetObjectPtr() == this) {
+    UI_ClearCurrentDragger();
+  }
+
   CMauiControl* const parentControl = mParent;
 
   mInvalidated = true;
@@ -2344,13 +2381,45 @@ void moho::CMauiControl::SetHidden(
   CMauiControlListNode* const sentinel = static_cast<CMauiControlListNode*>(&mChildrenList);
   for (CMauiControlListNode* childNode = mChildrenList.mNext; childNode != sentinel; childNode = childNode->mNext) {
     if (CMauiControl* const childControl = ControlFromParentListNode(childNode); childControl != nullptr) {
-      childControl->SetHidden(hidden);
+      // Added in our engine implementation: a child that keeps its own hidden state stays hidden here.
+      if (hidden || !childControl->mKeepsHidden || !childControl->mHiddenByScript) {
+        childControl->SetHidden(hidden);
+      }
     }
   }
 
   if (!hidden && wasHidden && mTransitions != nullptr) {
     UI_OnHiddenChanged(this, false);
   }
+}
+
+/**
+ * Added in our engine implementation: `Hide`, `Show` and `SetHidden` of a script. A control that keeps its own hidden
+ * state remembers the call, and one shown while its parent is hidden appears together with the parent.
+ */
+void moho::CMauiControl::SetHiddenByScript(
+  const bool hidden
+)
+{
+  mHiddenByScript = hidden;
+  if (!hidden && mKeepsHidden && mParent != nullptr && mParent->IsHidden()) {
+    return;
+  }
+  SetHidden(hidden);
+}
+
+/**
+ * Added in our engine implementation: whether a parent's Show leaves this control hidden when a script hid it.
+ */
+void moho::CMauiControl::SetKeepsHidden(
+  const bool keeps
+) noexcept
+{
+  if (keeps && !mKeepsHidden) {
+    // Hidden under a shown parent is the control's own state; under a hidden one it is the last call's.
+    mHiddenByScript = mIsHidden && (mHiddenByScript || mParent == nullptr || !mParent->IsHidden());
+  }
+  mKeepsHidden = keeps;
 }
 
 /**
