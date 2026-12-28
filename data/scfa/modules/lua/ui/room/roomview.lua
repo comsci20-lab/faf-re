@@ -212,9 +212,10 @@ local kLayouts = {
         ping = { right = 82, width = 54 },
         link = { right = 140, width = 58 },
         cpu = { right = 204, width = 74 },
-        team = { right = 284, width = 90 },
-        faction = { right = 380, width = 136 },
-        color = { right = 522, width = 56 }, -- room for its heading
+        client = { right = 284, width = 60 },
+        team = { right = 350, width = 86 },
+        faction = { right = 442, width = 122 },
+        color = { right = 570, width = 56 }, -- room for its heading
     },
     -- The same in a game with other players, with each player's rating and games before the name (`at`: where their
     -- numbers end, from the row's left).
@@ -228,9 +229,10 @@ local kLayouts = {
         ping = { right = 82, width = 54 },
         link = { right = 140, width = 58 },
         cpu = { right = 204, width = 74 },
-        team = { right = 284, width = 90 },
-        faction = { right = 380, width = 136 },
-        color = { right = 522, width = 56 }, -- room for its heading
+        client = { right = 284, width = 60 },
+        team = { right = 350, width = 86 },
+        faction = { right = 442, width = 122 },
+        color = { right = 570, width = 56 }, -- room for its heading
     },
     narrow = {
         menu = { right = 6, width = 28 },
@@ -238,17 +240,39 @@ local kLayouts = {
         ping = { right = 78, width = 48 },
         link = { right = 130, width = 48 },
         cpu = { right = 184, width = 58 },
-        color = { right = 248, width = 44 },
-        faction = { right = 298, width = 104 },
-        team = { right = 408, width = 76 },
+        client = { right = 248, width = 56 },
+        color = { right = 310, width = 44 },
+        faction = { right = 360, width = 54 },
+        team = { right = 420, width = 76 },
     },
     compact = {
         menu = { right = 6, width = 28 },
         ready = { right = 36, width = 34 },
         ping = { right = 74, width = 44 },
-        color = { right = 122, width = 46 }, -- room for its heading
-        faction = { right = 172, width = 54 },
-        team = { right = 230, width = 78 },
+        client = { right = 122, width = 56 },
+        color = { right = 182, width = 46 }, -- room for its heading
+        faction = { right = 232, width = 54 },
+        team = { right = 290, width = 78 },
+    },
+    -- Skirmish has no client column. Keep the space for names and full faction labels.
+    wideSkirmish = {
+        first = 'color',
+        menu = { right = 6, width = 28 },
+        ready = { right = 38, width = 40 },
+        ping = { right = 82, width = 54 },
+        cpu = { right = 204, width = 74 },
+        team = { right = 284, width = 90 },
+        faction = { right = 380, width = 136 },
+        color = { right = 522, width = 56 },
+    },
+    narrowSkirmish = {
+        menu = { right = 6, width = 28 },
+        ready = { right = 38, width = 36 },
+        ping = { right = 78, width = 48 },
+        cpu = { right = 184, width = 58 },
+        color = { right = 248, width = 44 },
+        faction = { right = 298, width = 104 },
+        team = { right = 408, width = 76 },
     },
     -- The same in a skirmish, which has no ready box and no ping (their columns share the menu's place, hidden).
     compactSkirmish = {
@@ -312,9 +336,14 @@ end
 
 --- The layout for a table this many units wide.
 local function LayoutFor(units, withOthers)
-    if withOthers and units >= 916 then
+    if not withOthers then
+        if units >= 780 then return 'wideSkirmish' end
+        if units >= 640 then return 'narrowSkirmish' end
+        return 'compactSkirmish'
+    end
+    if units >= 964 then
         return 'wideRated' -- narrower, the columns of numbers before the names leave no room for a name
-    elseif units >= 780 then
+    elseif units >= 828 then
         return 'wide'
     elseif units >= 640 then
         return 'narrow'
@@ -515,6 +544,15 @@ local function MakeSlotRow(view, parent, slot, layout)
         cpuFill.Depth:Set(function() return cpuTrack.Depth() + 1 end)
         parts.cpu, parts.cpuText, parts.cpuTrack, parts.cpuFill = cpu, cpuText, cpuTrack, cpuFill
     end
+    if Column(layout, 'client') or under then
+        parts.client = Theme.Text(row, '', under and 11 or 12, C.muted)
+        if under then
+            parts.client.Left:Set(name.Left)
+        else
+            CenterOnColumn(parts.client, row, 'client', layout)
+        end
+        LayoutHelpers.AtVerticalCenterIn(parts.client, row, under and kUnderName or 0)
+    end
     if Column(layout, 'link') then
         parts.link = Theme.Text(row, '', 13, C.muted)
         parts.link.Left:Set(ColumnLeft(row, 'link', layout))
@@ -656,20 +694,36 @@ function LobbyView:LinkOf(player)
 end
 
 --- A player's round trip in ms: FAF's lobby ping, or the game's own link's where FAF has none yet.
-function LobbyView:PingOf(player, link)
-    local ping = self.api.Ping(player.OwnerID)
+function LobbyView:PingOf(player, link, peer)
+    local ping = peer and peer.ping and math.floor(peer.ping) or self.api.Ping(player.OwnerID)
     if (not ping or ping <= 0) and link and link.rtt and link.rtt >= 0 then
         return math.floor(link.rtt + 0.5)
     end
     return ping
 end
 
---- The rating, the ping and the tag under a name (the phone's layout), those that show one after the other; a name
+-- FAF-RE announces its feature set on connection. Classic sends no announcement.
+-- Allow the engine's six-second negotiation window and accept late announcements.
+local function ClientOf(row, mine, peer)
+    local id = row.player.OwnerID
+    if row.clientOwner ~= id or not peer or peer.status ~= 'Established' then
+        row.clientOwner, row.clientSince = id, false
+    end
+    if mine or (peer and type(peer.features) == 'table') then return 'FAF-RE', C.accent end
+    if peer and peer.status == 'Established' then
+        local now = GetSystemTimeSeconds()
+        row.clientSince = row.clientSince or now
+        if now - row.clientSince >= 6 then return 'Classic', C.muted end
+    end
+    return '...', C.subtle
+end
+
+--- The rating, client, ping and tag under a name (the phone's layout), those that show one after the other; a name
 --- with nothing under it stands in the row's middle.
 local function PlaceUnderName(row)
     local p = row.parts
     local shown = {}
-    for _, key in { 'rating', 'ping', 'badge' } do
+    for _, key in { 'rating', 'client', 'ping', 'badge' } do
         if p[key].wantShown then
             table.insert(shown, key)
         end
@@ -765,6 +819,10 @@ function LobbyView:PaintSlot(row)
     local under = kLayouts[row.layout].under
     Theme.SetVisible(p.rating, rated and true or false)
     Theme.SetVisible(p.ping, (human and withOthers and not (under and mine)) and true or false)
+    if p.client then
+        Theme.SetVisible(p.client, rated and true or false)
+        if not rated then row.clientOwner, row.clientSince = nil, false end
+    end
     if p.link then
         Theme.SetVisible(p.link, (human and withOthers) and true or false)
     end
@@ -860,6 +918,12 @@ function LobbyView:PaintSlot(row)
             Theme.SetVisible(p.badge, false)
         end
         if human and withOthers then
+            local peer = not mine and api.Peer and api.Peer(tostring(player.OwnerID))
+            if p.client then
+                local client, tint = ClientOf(row, mine, peer)
+                Theme.SetText(p.client, client)
+                Theme.SetColor(p.client, tint)
+            end
             if mine then
                 Theme.SetText(p.ping, '-')
                 Theme.SetColor(p.ping, C.subtle)
@@ -873,7 +937,7 @@ function LobbyView:PaintSlot(row)
                     Theme.SetText(p.link, text)
                     Theme.SetColor(p.link, color)
                 end
-                local ping = self:PingOf(player, link)
+                local ping = self:PingOf(player, link, peer)
                 Theme.SetText(p.ping, ping and (ping .. ' ms') or '...')
                 Theme.SetColor(p.ping, ping and PingColor(ping) or C.subtle)
             end
@@ -2682,9 +2746,6 @@ function LobbyView:Build()
     LayoutHelpers.AtTopIn(self.teamsNote, leftCol, 0)
     -- The table's columns by the width it has (kLayouts).
     self.layout = LayoutFor(LayoutHelpers.InvScaleNumber(leftCol.Width()), not api.IsSinglePlayer())
-    if self.layout == 'compact' and api.IsSinglePlayer() then
-        self.layout = 'compactSkirmish'
-    end
     if low then
         self.layout = api.IsSinglePlayer() and 'phoneSkirmish' or 'phone'
     end
@@ -2708,6 +2769,19 @@ function LobbyView:Build()
             return -- a low window's lines belong to the players
         end
         local caption = Theme.Caption(heads, text)
+        if column == 'client' then
+            Theme.HitArea(caption, function(_, event)
+                if event.Type == 'MouseEnter' then
+                    view.clientTip = view.clientTip or Theme.Tip(view.root, 340)
+                    view.clientTip:Say('FAF-RE announces its engine. After 6 seconds without an announcement, '
+                        .. 'we assume Classic. Older FAF-RE builds or players with announcements off can appear as Classic.',
+                        C.text, caption)
+                elseif event.Type == 'MouseExit' and view.clientTip then
+                    view.clientTip:Quiet()
+                end
+                return false
+            end)
+        end
         LayoutHelpers.AtTopIn(caption, heads, 0)
         if align == 'centre' then
             CenterOnColumn(caption, heads, column, layout)
@@ -2743,6 +2817,7 @@ function LobbyView:Build()
     -- The speed the game runs at, or the range it can drop through (simspeed.lua); a narrow column's heading is shorter.
     Head('CPU', 'cpu', 'left')
     if withOthers then
+        Head('Client', 'client', 'centre')
         Head('Link', 'link', 'left')
         Head('Ping', 'ping')
         Head('Ready', 'ready', 'centre')

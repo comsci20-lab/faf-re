@@ -39,6 +39,7 @@ namespace
         function import() return widgets end
       )" +
         source + R"(
+        clientOf = ClientOf
         now = 100
         function GetSystemTimeSeconds() return now end
         players = {[2] = {Human = true, OwnerID = 42, PlayerName = 'Guest'}}
@@ -68,6 +69,33 @@ namespace
     }
   };
 } // namespace
+
+TEST_F(
+  LuaRoomLinkReconnect,
+  ClientLabelsWaitForAnnouncementsAndFollowTheSeat
+)
+{
+  Run(R"(
+    for _, layout in {'wideRated', 'wide', 'narrow', 'compact', 'phone'} do
+        local row = newRow(layout)
+        assert(row.parts.client)
+        local link = {status = 'Established'}
+        assert(clientOf(row, true, nil) == 'FAF-RE')
+        assert(clientOf(row, false, nil) == '...')
+        assert(clientOf(row, false, link) == '...')
+        now = now + 6
+        assert(clientOf(row, false, link) == 'Classic')
+        link.features = {LobbyConnectionTest = true}
+        assert(clientOf(row, false, link) == 'FAF-RE')
+        link.features = nil
+        row.player = {OwnerID = 99}
+        assert(clientOf(row, false, link) == '...')
+        now = now + 7
+        assert(clientOf(row, false, nil) == '...')
+        assert(clientOf(row, false, link) == '...')
+    end
+  )");
+}
 
 TEST_F(
   LuaRoomLinkReconnect,
