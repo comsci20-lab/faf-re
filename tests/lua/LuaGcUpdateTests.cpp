@@ -1777,6 +1777,142 @@ namespace
     }
   }
 
+  // Thousands of coroutines dropped at once, which the collector's threads free: never resumed, waiting (these have a
+  // wrapper), ended, with a stack that grew, with locals that functions still use, and with ones nobody uses. The same
+  // bytes counted, thresholds, coroutines and objects in the same order as the shipped sweep leaves them.
+  TEST_F(
+    LuaGcDroppedCoroutines,
+    ThousandsAreFreedTogetherAsOneByOne
+  )
+  {
+    std::vector<int> plain;
+    for (const SCollector& way : kCollectors) {
+      for (const int collectors : {0, 8}) {
+        SCOPED_TRACE(way.name);
+        moho::sim_Workers = way.workers;
+        moho::lua_GcWorkers = collectors;
+        moho::lua_GcSideMarks = way.sideMarks;
+        moho::lua_GcUpdate = way.update;
+        std::vector<int> heap;
+        EXPECT_EQ(
+          Compared([&heap](LuaState& state) {
+          Run(state, R"(
+            threads, functions, made = {}, {}, 0
+            local function deep(n) if n > 0 then return 1 + deep(n - 1) end coroutine.yield() return 0 end
+            function start(name)
+              made = made + 1
+              local id, kind = made, math.mod(made, 7)
+              local thread = coroutine.create(function()
+                local mine, unused = id, -id
+                if kind == 1 then functions[math.mod(id, 900)] = function() mine = mine + 0 return mine end end
+                if kind == 2 then local function own() return unused end own() end
+                if kind == 3 then deep(60) end
+                if kind ~= 4 then coroutine.yield() end
+              end)
+              if kind ~= 0 then coroutine.resume(thread) end
+              threads[name] = thread
+            end
+          )");
+          const global_State* const g = state.GetCState()->l_G;
+          const auto note = [&heap, g] {
+            heap.push_back(static_cast<int>(g->nblocks));
+            heap.push_back(static_cast<int>(g->GCthreshold));
+            int threads = 0;
+            for (const GCObject* object = g->rootgc1; object != nullptr; object = object->gch.next) {
+              threads = threads * 31 % 1000003 + object->th.stacksize + object->th.size_ci;
+            }
+            heap.push_back(threads);
+            int locals = 0;
+            for (const GCObject* object = g->rootgc; object != nullptr; object = object->gch.next) {
+              if (object->gch.tt == LUA_TUPVALUE && object->uv.value.tt == LUA_TNUMBER) {
+                locals = (locals * 31 + static_cast<int>(object->uv.value.value.n) + 100000) % 1000003;
+              }
+            }
+            heap.push_back(locals);
+          };
+          for (int turn = 0; turn < 6; ++turn) {
+            Run(state, "for i = 1, 6000 do start(i) end collectgarbage()");
+            note(); // those of the turn before went, all of them older than the last collection
+            Run(state, "for i = 1, 6000 do if math.mod(i, 5) ~= 0 then threads[i] = nil end end collectgarbage()");
+            note(); // holes among the old ones
+            Run(state, "for i = 1, 3000 do start(i) start(i) end collectgarbage()");
+            note(); // new ones among them
+            Run(state, "for i = 1, 6000, 3 do if threads[i] then coroutine.resume(threads[i]) end end");
+            Run(state, "threads = {}");
+            // Named as the running one, a coroutine that goes gives this back to the main thread.
+            state.GetCState()->l_G->lstate = lua_newthread(state.GetCState());
+            lua_settop(state.GetCState(), -2);
+            lua_setgcthreshold(state.GetCState(), 0);
+            EXPECT_EQ(g->lstate, g->mainthread);
+            note();
+          }
+          Run(state, "for i = 1, 3000 do start(i) end");
+        }),
+          0
+        ) << first;
+        plain = plain.empty() ? heap : plain;
+        EXPECT_TRUE(Same(plain, heap));
+      }
+    }
+  }
+
+  // The threads of ForkThread: their wrapper belongs to the task, also when the thread goes first; a task that ended
+  // has taken it along.
+  TEST_F(
+    LuaGcDroppedCoroutines,
+    ATasksWrapperIsLeftToTheTask
+  )
+  {
+    std::vector<int> plain;
+    for (const SCollector& way : kCollectors) {
+      for (const int collectors : {0, 8}) {
+        SCOPED_TRACE(way.name);
+        moho::sim_Workers = way.workers;
+        moho::lua_GcWorkers = collectors;
+        moho::lua_GcSideMarks = way.sideMarks;
+        moho::lua_GcUpdate = way.update;
+        std::vector<int> heap;
+        EXPECT_EQ(
+          Compared([&heap](LuaState& state) {
+          Run(state, "collectgarbage()");
+          for (int turn = 0; turn < 3; ++turn) {
+            std::vector<LuaState*> running;
+            std::vector<LuaState*> dropped;
+            for (int index = 0; index < 3000; ++index) {
+              auto* const wrapper = new LuaState(&state);
+              wrapper->m_luaTask = reinterpret_cast<moho::CLuaTask*>(&heap); // only asked whether there is one
+              if (index % 3 == 0) {
+                delete wrapper; // its task ended
+              } else if (index % 3 == 1) {
+                wrapper->m_threadObj.Reset();
+                dropped.push_back(wrapper);
+              } else {
+                running.push_back(wrapper);
+              }
+            }
+            Run(state, "collectgarbage()");
+            heap.push_back(static_cast<int>(state.GetCState()->l_G->nblocks));
+            for (LuaState* const wrapper : dropped) {
+              EXPECT_NE(wrapper->m_state, nullptr);
+              wrapper->m_state = nullptr; // freed
+              delete wrapper;
+            }
+            for (LuaState* const wrapper : running) {
+              EXPECT_EQ(wrapper->m_state->stateUserData, wrapper);
+              delete wrapper;
+            }
+            Run(state, "collectgarbage()");
+            heap.push_back(static_cast<int>(state.GetCState()->l_G->nblocks));
+          }
+        }),
+          0
+        ) << first;
+        plain = plain.empty() ? heap : plain;
+        EXPECT_TRUE(Same(plain, heap));
+      }
+    }
+  }
+
   // The incremental collector has Lua 5.1's rule, which asks once: here for chains and functions found late as well.
   TEST_F(
     LuaGcDroppedCoroutines,

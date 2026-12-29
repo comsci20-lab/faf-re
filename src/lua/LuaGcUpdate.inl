@@ -1314,6 +1314,7 @@ namespace gc_update
     std::size_t fresh = 0; // new objects the sweep split
     std::size_t walked = 0;
     std::size_t freed = 0;
+    std::size_t freedThreads = 0;
     struct SLap
     {
       const char* name;
@@ -2805,6 +2806,9 @@ namespace gc_update
   struct SweepPart
   {
     Vector<Bits> dead; // unless it is freed at once
+    // What freeing coroutines leaves to the sim's thread: upvalues to link, and the wrappers `coroutine.resume` made.
+    Vector<Bits> closed;
+    Vector<LuaPlus::LuaState*> wrappers;
     std::size_t live = 0;
     lu_mem refund = 0; // of `nblocks`, for what was freed
   };
@@ -2844,7 +2848,7 @@ namespace gc_update
       visit(suspects);
     }
     for (SweepPart& part : sSweepParts) {
-      visit(part.dead);
+      each(part.dead, part.closed, part.wrappers);
     }
     for (RootWalk::Piece& piece : sRootWalk.pieces) {
       each(piece.edges, piece.every);
@@ -3368,7 +3372,7 @@ namespace gc_update
 
   // New objects per part: few enough that what is read to split them still lies in the cache when it is freed.
   constexpr std::size_t kPerSweepPart = 4096u;
-  constexpr std::size_t kWordsPerPart = 64u; // of `KeptList::going`
+  constexpr std::size_t kThreadsPerPart = 512u; // each is three blocks, and there are far fewer of them
 
   inline void LinkTo(
     const Bits object,
@@ -3413,14 +3417,50 @@ namespace gc_update
     static_cast<Gathering*>(gathering)->list.Add(block, static_cast<Gathering*>(gathering)->memory);
   }
 
+  constexpr std::size_t kBlocksAhead = 8u;
+
+  /// `luaE_freethread` for what goes from one part, but for what other coroutines share: `FinishThreads` does that.
+  void FreeThreads(
+    const Vector<Bits>& dead,
+    SweepPart& part,
+    lua_State* const state
+  )
+  {
+    for (std::size_t index = 0; index < dead.size(); ++index) {
+      if (index + 2u * kBlocksAhead < dead.size()) {
+        const char* const ahead = reinterpret_cast<const char*>(ObjectOf(dead[index + 2u * kBlocksAhead]));
+        __builtin_prefetch(ahead, 1);
+        __builtin_prefetch(ahead + sizeof(lua_State) - 1u);
+      }
+      if (index + kBlocksAhead < dead.size()) {
+        const lua_State& ahead = ObjectOf(dead[index + kBlocksAhead])->th;
+        __builtin_prefetch(ahead.stack, 1);
+        __builtin_prefetch(ahead.base_ci, 1);
+      }
+      lua_State* const thread = &ObjectOf(dead[index])->th;
+      LuaPlus::LuaState* const wrapper = thread->stateUserData;
+      if (wrapper != nullptr && wrapper->m_luaTask == nullptr) {
+        part.wrappers.push_back(wrapper);
+        wrapper->m_state = nullptr; // it outlives the coroutine by a moment
+      }
+      while (GCObject* const object = thread->openupval) {
+        part.closed.push_back(lua::PointerBits(object));
+        thread->openupval = object->gch.next;
+        object->uv.value = *object->uv.v;
+        object->uv.v = &object->uv.value;
+      }
+      FreeThreadBlocks(state, thread);
+    }
+  }
+
   /// `freeobj` for what goes from one part, with an allocator that only gathers: these objects' freeing touches nothing
   /// but their own blocks. `JoinFreed` gives the blocks back.
   void FreePart(
     Participant& p,
-    const std::size_t at
+    const std::size_t at,
+    const bool threads
   )
   {
-    constexpr std::size_t kBlocksAhead = 8u;
     global_State gathering{};
     gathering.freeFunc = &GatherFreed;
     Gathering into{sGathered[at], p.gather};
@@ -3428,6 +3468,10 @@ namespace gc_update
     lua_State state{};
     state.l_G = &gathering;
     Vector<Bits>& dead = p.dying;
+    if (threads) {
+      FreeThreads(dead, sSweepParts[at], &state);
+      dead.clear();
+    }
     for (std::size_t index = 0; index < dead.size(); ++index) {
       if (index + 2u * kBlocksAhead < dead.size()) {
         __builtin_prefetch(ObjectOf(dead[index + 2u * kBlocksAhead]));
@@ -3461,18 +3505,38 @@ namespace gc_update
     sGatherMore.clear();
   }
 
+  /// The rest of `FreeThreads` for the parts [0, parts), in the list's order.
+  void FinishThreads(
+    lua_State* const state,
+    const std::size_t parts
+  )
+  {
+    for (std::size_t at = 0; at < parts; ++at) {
+      SweepPart& part = sSweepParts[at];
+      for (const Bits bits : part.closed) {
+        luaC_link(state, ObjectOf(bits), LUA_TUPVALUE);
+      }
+      part.closed.clear();
+      for (LuaPlus::LuaState* const wrapper : part.wrappers) {
+        delete wrapper;
+      }
+      part.wrappers.clear();
+    }
+  }
+
   /// Splits one part of the new objects of a list: what goes, and what stays, linked to each other.
   template <class Goes>
   void SplitFresh(
     const Vector<Bits>& fresh,
     const std::size_t at,
+    const std::size_t perPart,
     Vector<Bits>& dead,
     Goes&& goes
   )
   {
     SweepPart& part = sSweepParts[at];
-    const std::size_t start = at * kPerSweepPart;
-    const std::size_t stop = std::min(fresh.size(), start + kPerSweepPart);
+    const std::size_t start = at * perPart;
+    const std::size_t stop = std::min(fresh.size(), start + perPart);
     Bits* out = sStays + start;
     Bits before = 0; // the last that stayed
     bool gap = false;
@@ -3519,16 +3583,21 @@ namespace gc_update
     KeptList& kept = sKept[list];
     Vector<Bits>& slots = kept.slots;
     Vector<Bits>& fresh = sViews[list].fresh;
+    const bool threads = list == sweep_boundaries::kListThreads;
+    const std::size_t perPart = threads ? kThreadsPerPart : kPerSweepPart;
+    const std::size_t wordsPerPart = perPart / 64u; // of `KeptList::going`
     const std::size_t size = slots.size();
     const std::size_t words = size / 64u + 1u;
-    const std::size_t freshParts = (fresh.size() + kPerSweepPart - 1u) / kPerSweepPart;
-    const std::size_t mostParts = freshParts + (words + kWordsPerPart - 1u) / kWordsPerPart;
+    const std::size_t freshParts = (fresh.size() + perPart - 1u) / perPart;
+    const std::size_t mostParts = freshParts + (words + wordsPerPart - 1u) / wordsPerPart;
     if (sSweepParts.size() < mostParts) {
       sSweepParts.resize(mostParts + mostParts / 2u);
       sGathered.resize(sSweepParts.size());
     }
     for (std::size_t at = 0; at < mostParts; ++at) {
       sSweepParts[at].dead.clear();
+      sSweepParts[at].closed.clear(); // empty, unless the sweep before threw
+      sSweepParts[at].wrappers.clear();
       sSweepParts[at].live = 0;
       sSweepParts[at].refund = 0;
     }
@@ -3560,9 +3629,9 @@ namespace gc_update
       fresh.size() * 3u + suspects.size() * 2u + oldByHeader.size() * 2u + (size - kept.asked) + alsoWork;
     ForAll(now, work, [&](Participant& p) {
       freshNext.Run([&](const std::size_t at) {
-        SplitFresh(fresh, at, plan.freeing ? p.dying : sSweepParts[at].dead, goes);
+        SplitFresh(fresh, at, perPart, plan.freeing ? p.dying : sSweepParts[at].dead, goes);
         if (plan.freeing) {
-          FreePart(p, at);
+          FreePart(p, at, threads);
         }
       });
       std::size_t count = 0;
@@ -3612,6 +3681,7 @@ namespace gc_update
     if (plan.last) {
       now.fresh += fresh.size();
       now.freed += fresh.size() - live + going;
+      now.freedThreads += threads ? fresh.size() - live + going : 0u;
     }
     slots.resize(size + live);
     const auto isHole = [&](const std::size_t place) {
@@ -3622,8 +3692,8 @@ namespace gc_update
     ForAll(now, live + going * 3u, [&](Participant& p) {
       partNext.Run([&](const std::size_t at) {
         Vector<Bits>& dead = plan.freeing ? p.dying : sSweepParts[freshParts + at].dead;
-        const std::size_t stop = words - at * kWordsPerPart;
-        const std::size_t start = stop > kWordsPerPart ? stop - kWordsPerPart : 0u;
+        const std::size_t stop = words - at * wordsPerPart;
+        const std::size_t start = stop > wordsPerPart ? stop - wordsPerPart : 0u;
         std::size_t done = size; // everything from here on is linked
         for (std::size_t word = stop; word-- > start;) {
           for (std::uint64_t bits = kept.going[word]; bits != 0u;) {
@@ -3650,13 +3720,13 @@ namespace gc_update
           }
         }
         if (plan.freeing) {
-          FreePart(p, freshParts + at);
+          FreePart(p, freshParts + at, threads);
         }
       });
       placeNext.Run([&](const std::size_t at) {
         std::size_t place = ends[at];
         for (std::size_t index = 0; index < sSweepParts[at].live; ++index) {
-          const Bits bits = sStays[at * kPerSweepPart + index];
+          const Bits bits = sStays[at * perPart + index];
           --place;
           slots[place] = bits;
           EntryOf(bits).place = static_cast<std::uint32_t>(place);
@@ -3691,7 +3761,7 @@ namespace gc_update
       if (count == 0u) {
         continue;
       }
-      const Bits* const stays = sStays + at * kPerSweepPart;
+      const Bits* const stays = sStays + at * perPart;
       if (before != 0u) {
         LinkTo(before, stays[0]);
       } else {
@@ -4414,13 +4484,15 @@ namespace gc_update
     }
     using namespace sweep_boundaries;
     scfa::Logf(
-      "[LUAGC-V] n=%ld fresh=%zu freed=%zu written=%zu undecided=%zu rescued=%zu searched=%zu walked=%zu functions=%zu "
+      "[LUAGC-V] n=%ld fresh=%zu freed=%zu coroutines=%zu written=%zu undecided=%zu rescued=%zu searched=%zu "
+      "walked=%zu functions=%zu "
       "weak=%zu removed=%zu segments=%u free=%zu words=%zu dropped=%zu entriesMB=%zu listsMB=%zu arraysMB=%zu "
       "bitsMB=%zu vectorsMB=%zu givebacks=%zu "
       "udata=%zu threads=%zu objects=%zu holes=%zu strings=%zu",
       n,
       now.fresh,
       now.freed,
+      now.freedThreads,
       now.written,
       now.undecided,
       now.rescued,
@@ -4498,9 +4570,17 @@ namespace gc_update
     objects.Plan(g, kListObjects, g->rootgc);
     GCObject* const classified = g->rootgc;
     objects.Repair(now.pool, g, kListObjects);
-    parts = SplitList(now, kListThreads, g->rootgc1, SplitPlan{true, false}, goes, 0u, [](Participant&) {});
-    FreeParts(state, parts);
-    now.Lap("sweep threads");
+    now.Lap("read objects");
+    if (g->lstate != nullptr && g->lstate != g->mainthread && goes(lua::PointerBits(g->lstate))) {
+      g->lstate = g->mainthread;
+    }
+    parts = SplitList(now, kListThreads, g->rootgc1, plan, goes, 0u, [](Participant&) {});
+    now.Lap("split threads");
+    giveBack(parts);
+    if (together) {
+      FinishThreads(state, parts);
+    }
+    now.Lap("free threads");
 
     Vector<Bits> closed; // newest first
     GCObject* object = g->rootgc;

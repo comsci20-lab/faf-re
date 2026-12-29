@@ -707,6 +707,17 @@ lua_State* luaE_newthread(
   return thread;
 }
 
+/// A coroutine's three blocks: the call infos, the stack and the thread itself.
+static void FreeThreadBlocks(
+  lua_State* const state,
+  lua_State* const thread
+)
+{
+  luaM_freearray<CallInfo>(state, thread->base_ci, static_cast<lu_mem>(thread->size_ci));
+  luaM_freearray<TObject>(state, thread->stack, static_cast<lu_mem>(thread->stacksize));
+  luaM_freelem<lua_State>(state, thread);
+}
+
 /**
  * Destroys a coroutine: closes its upvalues, then releases its call-info
  * array, its stack, and the thread object, all charged to the parent.
@@ -738,9 +749,7 @@ void luaE_freethread(
   }
 
   luaF_close(thread, thread->stack);
-  luaM_freearray<CallInfo>(state, thread->base_ci, static_cast<lu_mem>(thread->size_ci));
-  luaM_freearray<TObject>(state, thread->stack, static_cast<lu_mem>(thread->stacksize));
-  luaM_freelem<lua_State>(state, thread);
+  FreeThreadBlocks(state, thread);
 }
 
 /**
